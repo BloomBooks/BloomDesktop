@@ -161,66 +161,35 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
     const mainTitleUnlocked = useL10n(
         "This book is available for editing",
         "TeamCollection.Available",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
     const subTitleUnlocked = useL10n(
         "When you check it out, no one on the team will be able to modify it or see your changes until you check it back in.",
         "TeamCollection.AvailableDescription",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
     const mainTitleLockedByMe = useL10n(
         "This book is checked out to you",
         "TeamCollection.CheckedOutToYou",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
     const subTitleLockedByMe = useL10n(
         "Are you done for now? Click this button to send your changes to your team.",
         "TeamCollection.CheckedOutToYouDescription",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
-    const checkingIn = useL10n(
-        "Checking in...",
-        "TeamCollection.CheckingIn",
-        undefined,
-        undefined,
-        undefined,
-        true,
-    );
+    const checkingIn = useL10n("Checking in...", "TeamCollection.CheckingIn");
     const whatChanges = useL10n(
         "What changes did you make?",
         "TeamCollection.WhatChanges",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
     const mainTitleLocked = useL10n(
         "This book is checked out to %0",
         "TeamCollection.CheckedOutToSomeone",
         "The %0 is the name of the person who checked out the book (or possibly email).",
         lockedByDisplay,
-        undefined,
-        true,
     );
     const subTitleLocked = useL10n(
         "You cannot edit the book until %0 checks it in.",
         "TeamCollection.CheckedOutToSomeoneDescription",
         "The %0 is the name of the person who checked out the book.",
         lockedByDisplay,
-        undefined,
-        true,
     );
     const lockedInfo = useL10n(
         "%0 checked out this book on %1.",
@@ -228,94 +197,57 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
         "The %0 is a person's name, and the %1 is a date.",
         lockedByDisplay,
         props.when,
-        true,
     );
     const mainTitleLockedElsewhere = useL10n(
         "This book is checked out to you, but on a different computer",
         "TeamCollection.CheckedOutToYouElsewhere",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
     const subTitleLockedElsewhere = useL10n(
         "You cannot edit the book on this computer, until you check it in on %0.",
         "TeamCollection.CheckedOutToYouElsewhereDescription",
         "The %0 is the name of the computer where the book is checked out.",
         props.where,
-        undefined,
-        true,
     );
     const lockedElsewhereInfo = useL10n(
         "You checked out this book on %0.",
         "TeamCollection.YouCheckedOutOn",
         "The %0 is a date.",
         props.when,
-        undefined,
-        true,
     );
 
     const mainTitleRemoteChanged = useL10n(
         "The Team Collection folder received a changed version of the book you have selected.",
         "TeamCollection.NeedsReload",
-        "",
-        undefined,
-        undefined,
-        true,
     );
 
     const subTitleConflictingChange = useL10n(
         "The Checkin/Checkout system should normally prevent this, but it has happened. Bloom cannot automatically join the work that came in with the work you were doing; you will need Bloom team support for that. Bloom will move your version of the book to the Team Collection Lost & Found when you Reload.",
         "TeamCollection.ConflictingChangeDetails",
-        "",
-        undefined,
-        undefined,
-        true,
     );
 
     const subTitleNeedsReload = useL10n(
         "You need to reload the collection to get the latest version before you can check out and edit",
         "TeamCollection.YouShouldReload",
-        "",
-        undefined,
-        undefined,
-        true,
     );
 
     const mainTitleDisconnected = useL10n(
         "Disconnected",
         "TeamCollection.Disconnected",
-        "",
-        undefined,
-        undefined,
-        true,
     );
 
     const subTitleDisconnected = useL10n(
         "You cannot check out this book while disconnected.",
         "TeamCollection.CannotCheckoutDisconnected",
-        "",
-        undefined,
-        undefined,
-        true,
     );
 
     const subTitleCheckInFailed = useL10n(
         "Checkin failed. You may need to check your network connection and reload the collection.",
         "TeamCollection.CheckinFailed",
-        "",
-        undefined,
-        undefined,
-        true,
     );
 
     const subTitleDisconnectedCheckedOut = useL10n(
         "You can edit this book, but you will need to reconnect in order to send your changes to your team.",
         "TeamCollection.DisconnectedCheckedOut",
-        "",
-        undefined,
-        undefined,
-        true,
     );
 
     const menuItems: (SimpleMenuItem | "-")[] = [
@@ -726,7 +658,6 @@ export const getBloomButton = (
         enabled={!disabled}
         className={buttonClass}
         onClick={clickHandler}
-        temporarilyDisableI18nWarning={true}
         color={color || "primary"}
     >
         {english}

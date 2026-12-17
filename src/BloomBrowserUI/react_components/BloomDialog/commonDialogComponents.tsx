@@ -61,7 +61,6 @@ export const DialogFolderChooserWithApi: React.FunctionComponent<{
         >
             <BloomButton
                 l10nKey="Common.ChooseFolder"
-                temporarilyDisableI18nWarning={true}
                 enabled={true}
                 hasText={true}
                 variant="text"
@@ -183,7 +182,6 @@ export const DialogReportButton: React.FunctionComponent<{
     className?: string; // also supports Emotion CSS
     buttonText?: string; // defaults to 'Report'
     l10nKey?: string; // MUST replace this if you change buttonText
-    temporarilyDisableI18nWarning?: boolean; // may use this if the passed L10nKey is temporarily disabled
     shortMessage: string;
     messageGenerator: () => string;
 }> = (props) => (
@@ -193,7 +191,6 @@ export const DialogReportButton: React.FunctionComponent<{
         hasText={true}
         enabled={true}
         variant="text"
-        temporarilyDisableI18nWarning={props.temporarilyDisableI18nWarning}
         onClick={() =>
             postJson("problemReport/showDialog", {
                 shortMessage: props.shortMessage,
@@ -218,7 +215,6 @@ export const DialogHelpButton: React.FunctionComponent<{
     l10nKey?: string; // MUST replace this if you change buttonText
     default?: boolean;
     variant?: "text" | "contained" | "outlined" | undefined; // an explicit variant will overwrite default button variant
-    temporarilyDisableI18nWarning?: boolean; // may use this if the passed L10nKey is temporarily disabled
 }> = (props) => (
     <BloomButton
         className={props.className}
@@ -230,7 +226,6 @@ export const DialogHelpButton: React.FunctionComponent<{
         variant={
             props.variant ?? (props.default === true ? "contained" : "outlined")
         }
-        temporarilyDisableI18nWarning={props.temporarilyDisableI18nWarning}
         clickApiEndpoint={"help?topic=" + props.helpId}
     >
         {props.buttonText ?? "Help"}
