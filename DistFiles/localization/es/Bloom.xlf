@@ -385,7 +385,7 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="Collection.NothingNewerAvailable">
         <source xml:lang="en">This collection needs Bloom {0}, but you already have the newest Bloom available to you.</source>
-        <target xml:lang="es-ES" state="needs-translation">This collection needs Bloom {0}, but you already have the newest Bloom available to you.</target>
+        <target xml:lang="es-ES" state="translated">Esta colección necesita Bloom {0}, pero usted ya tiene la versión más reciente de Bloom que está disponible para usted.</target>
         <note>ID: Collection.NothingNewerAvailable</note>
       </trans-unit>
       <trans-unit id="Collection.OpenDifferentCollection">
@@ -400,27 +400,27 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="CollectionChooser.BookCountSingular">
         <source xml:lang="en">{0} book</source>
-        <target xml:lang="es-ES" state="needs-translation">{0} book</target>
+        <target xml:lang="es-ES" state="translated">{0} libro</target>
         <note>ID: CollectionChooser.BookCountSingular</note>
       </trans-unit>
       <trans-unit id="CollectionChooser.BookCountPlural">
         <source xml:lang="en">{0} books</source>
-        <target xml:lang="es-ES" state="needs-translation">{0} books</target>
+        <target xml:lang="es-ES" state="translated">{0} libros</target>
         <note>ID: CollectionChooser.BookCountPlural</note>
       </trans-unit>
       <trans-unit id="CollectionChooser.CheckedOutCount">
         <source xml:lang="en">{0} checked out to you</source>
-        <target xml:lang="es-ES" state="needs-translation">{0} checked out to you</target>
+        <target xml:lang="es-ES" state="translated">{0} retirados por usted</target>
         <note>ID: CollectionChooser.CheckedOutCount</note>
       </trans-unit>
       <trans-unit id="CollectionChooser.UnpublishedToBloomLibrary">
         <source xml:lang="en">Books not yet published to BloomLibrary.org</source>
-        <target xml:lang="es-ES" state="needs-translation">Books not yet published to BloomLibrary.org</target>
+        <target xml:lang="es-ES" state="translated">Libros aún no publicados en BloomLibrary.org</target>
         <note>ID: CollectionChooser.UnpublishedToBloomLibrary</note>
       </trans-unit>
       <trans-unit id="CollectionChooser.UnpublishedShort">
         <source xml:lang="en">{0} unpublished</source>
-        <target xml:lang="es-ES" state="needs-translation">{0} unpublished</target>
+        <target xml:lang="es-ES" state="translated">{0} sin publicar</target>
         <note>ID: CollectionChooser.UnpublishedShort</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.AdvancedProgramSettingsTabLabel" approved="yes">
@@ -655,12 +655,12 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.Program">
         <source xml:lang="en">Program</source>
-        <target xml:lang="es-ES" state="needs-translation">Program</target>
+        <target xml:lang="es-ES" state="translated">Programa</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Program</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.QrCodes">
         <source xml:lang="en">QR Codes</source>
-        <target xml:lang="es-ES" state="needs-translation">QR Codes</target>
+        <target xml:lang="es-ES" state="translated">Códigos QR</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.QrCodes</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.ShowQrCodes">
@@ -670,7 +670,7 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.ShowQrCodes.Description">
         <source xml:lang="en">Scanning the code or clicking the badge will take the user to the collection of books in this collection's primary language. Note, if you want to use this but your branding does not show it, contact us.</source>
-        <target xml:lang="es-ES" state="needs-translation">Scanning the code or clicking the badge will take the user to the collection of books in this collection's primary language. Note, if you want to use this but your branding does not show it, contact us.</target>
+        <target xml:lang="es-ES" state="translated">Al escanear el código o hacer clic en la insignia, el usuario irá a la colección de libros en el idioma principal de esta colección. Nota: si desea usar esto pero su branding no lo muestra, póngase en contacto con nosotros.</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.ShowQrCodes.Description</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.Caption">
@@ -680,12 +680,12 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.Caption.Description">
         <source xml:lang="en">Bloom shows the BloomLibrary.org address on its own line beneath this caption, so you don't need to include it here. If your caption contains "{0}", Bloom will fill this in with the name of the language.</source>
-        <target xml:lang="es-ES" state="needs-translation">Bloom shows the BloomLibrary.org address on its own line beneath this caption, so you don't need to include it here. If your caption contains "{0}", Bloom will fill this in with the name of the language.</target>
+        <target xml:lang="es-ES" state="translated">Bloom muestra la dirección de BloomLibrary.org en su propia línea debajo de este título, así que no necesita incluirla aquí. Si su título contiene "{0}", Bloom lo reemplazará con el nombre del idioma.</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Caption.Description</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.QrCodeBadgeText2">
         <source xml:lang="en">More books in {0} language:</source>
-        <target xml:lang="es-ES" state="needs-translation">More books in {0} language:</target>
+        <target xml:lang="es-ES" state="translated">Más libros en {0}:</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.QrCodeBadgeText2</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.SpecialScriptSettingsLink" approved="yes">
@@ -1115,7 +1115,7 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="ColorPicker.SampleColor" sil:dynamic="true">
         <source xml:lang="en">Sample Color</source>
-        <target xml:lang="es-ES" state="needs-translation">Sample Color</target>
+        <target xml:lang="es-ES" state="translated">Tomar una muestra de color</target>
         <note>ID: ColorPicker.SampleColor</note>
       </trans-unit>
       <trans-unit id="Common.Advanced" approved="yes">
@@ -1614,12 +1614,12 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.Standard">
         <source xml:lang="en">Standard</source>
-        <target xml:lang="es-ES" state="needs-translation">Standard</target>
+        <target xml:lang="es-ES" state="translated">Estándar</target>
         <note>ID: EditTab.CustomCover.Standard</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.StandardLayout">
         <source xml:lang="en">Standard Layout</source>
-        <target xml:lang="es-ES" state="needs-translation">Standard Layout</target>
+        <target xml:lang="es-ES" state="translated">Diseño estándar</target>
         <note>ID: EditTab.CustomCover.StandardLayout</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.Custom">
@@ -1629,7 +1629,7 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.CustomLayout">
         <source xml:lang="en">Custom Layout</source>
-        <target xml:lang="es-ES" state="needs-translation">Custom Layout</target>
+        <target xml:lang="es-ES" state="translated">Diseño personalizado</target>
         <note>ID: EditTab.CustomCover.CustomLayout</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomPage.ChangeLayout" sil:dynamic="true" approved="yes">
@@ -1649,12 +1649,12 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="EditTab.CustomPage.Image" sil:dynamic="true">
         <source xml:lang="en">Image</source>
-        <target xml:lang="es-ES" state="needs-translation">Image</target>
+        <target xml:lang="es-ES" state="translated">Imagen</target>
         <note>ID: EditTab.CustomPage.Image</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomPage.Canvas" sil:dynamic="true">
         <source xml:lang="en">Canvas</source>
-        <target xml:lang="es-ES" state="needs-translation">Canvas</target>
+        <target xml:lang="es-ES" state="translated">Lienzo</target>
         <note>ID: EditTab.CustomPage.Canvas</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomPage.Text" sil:dynamic="true" approved="yes">
@@ -1724,7 +1724,7 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="EditTab.DirectFormatting.RemoveFormat" sil:dynamic="true">
         <source xml:lang="en">Remove Formatting</source>
-        <target xml:lang="es-ES" state="needs-translation">Remove Formatting</target>
+        <target xml:lang="es-ES" state="translated">Quitar formato</target>
         <note>ID: EditTab.DirectFormatting.RemoveFormat</note>
       </trans-unit>
       <trans-unit id="EditTab.DirectFormatting.labelForDefaultColor" sil:dynamic="true" approved="yes">
@@ -1979,7 +1979,7 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="EditTab.FormatDialog.Canvas" sil:dynamic="true">
         <source xml:lang="en">Canvas Text</source>
-        <target xml:lang="es-ES" state="needs-translation">Canvas Text</target>
+        <target xml:lang="es-ES" state="translated">Texto del lienzo</target>
         <note>ID: EditTab.FormatDialog.Canvas</note>
       </trans-unit>
       <trans-unit id="EditTab.FormatDialog.Padding" sil:dynamic="true" approved="yes">
@@ -2190,7 +2190,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="EditTab.FrontMatter.TopicPrompt2">
         <source xml:lang="en">Choose topic</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose topic</target>
+        <target xml:lang="es-ES" state="translated">Elegir tema</target>
         <note>ID: EditTab.FrontMatter.TopicPrompt2</note>
       </trans-unit>
       <trans-unit id="EditTab.FrontMatter.TranslatedAcknowledgmentsPrompt" sil:dynamic="true" approved="yes">
@@ -2285,22 +2285,22 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="EditTab.Image.Transparency">
         <source xml:lang="en">Transparency</source>
-        <target xml:lang="es-ES" state="needs-translation">Transparency</target>
+        <target xml:lang="es-ES" state="translated">Transparencia</target>
         <note>ID: EditTab.Image.Transparency</note>
       </trans-unit>
       <trans-unit id="EditTab.Image.Transparency.Auto">
         <source xml:lang="en">Auto</source>
-        <target xml:lang="es-ES" state="needs-translation">Auto</target>
+        <target xml:lang="es-ES" state="translated">Automática</target>
         <note>ID: EditTab.Image.Transparency.Auto</note>
       </trans-unit>
       <trans-unit id="EditTab.Image.Transparency.Transparent">
         <source xml:lang="en">Transparent</source>
-        <target xml:lang="es-ES" state="needs-translation">Transparent</target>
+        <target xml:lang="es-ES" state="translated">Transparente</target>
         <note>ID: EditTab.Image.Transparency.Transparent</note>
       </trans-unit>
       <trans-unit id="EditTab.Image.Transparency.Opaque">
         <source xml:lang="en">Opaque</source>
-        <target xml:lang="es-ES" state="needs-translation">Opaque</target>
+        <target xml:lang="es-ES" state="translated">Opaca</target>
         <note>ID: EditTab.Image.Transparency.Opaque</note>
       </trans-unit>
       <trans-unit id="EditTab.Image.TooLarge" sil:dynamic="true" approved="yes">
@@ -2365,27 +2365,27 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="EditTab.LayoutChoicesMenu.Ebooks">
         <source xml:lang="en">Ebooks</source>
-        <target xml:lang="es-ES" state="needs-translation">Ebooks</target>
+        <target xml:lang="es-ES" state="translated">Libros electrónicos</target>
         <note>ID: EditTab.LayoutChoicesMenu.Ebooks</note>
       </trans-unit>
       <trans-unit id="EditTab.LayoutChoicesMenu.Other">
         <source xml:lang="en">Other</source>
-        <target xml:lang="es-ES" state="needs-translation">Other</target>
+        <target xml:lang="es-ES" state="translated">Otros</target>
         <note>ID: EditTab.LayoutChoicesMenu.Other</note>
       </trans-unit>
       <trans-unit id="EditTab.LayoutChoicesMenu.Portrait">
         <source xml:lang="en">Portrait</source>
-        <target xml:lang="es-ES" state="needs-translation">Portrait</target>
+        <target xml:lang="es-ES" state="translated">Vertical</target>
         <note>ID: EditTab.LayoutChoicesMenu.Portrait</note>
       </trans-unit>
       <trans-unit id="EditTab.LayoutChoicesMenu.Landscape">
         <source xml:lang="en">Landscape</source>
-        <target xml:lang="es-ES" state="needs-translation">Landscape</target>
+        <target xml:lang="es-ES" state="translated">Horizontal</target>
         <note>ID: EditTab.LayoutChoicesMenu.Landscape</note>
       </trans-unit>
       <trans-unit id="EditTab.LayoutChoicesMenu.Square">
         <source xml:lang="en">Square</source>
-        <target xml:lang="es-ES" state="needs-translation">Square</target>
+        <target xml:lang="es-ES" state="translated">Cuadrado</target>
         <note>ID: EditTab.LayoutChoicesMenu.Square</note>
       </trans-unit>
       <trans-unit id="EditTab.Overflow" sil:dynamic="true" approved="yes">
@@ -2580,7 +2580,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool" sil:dynamic="true">
         <source xml:lang="en">Canvas Tool</source>
-        <target xml:lang="es-ES" state="needs-translation">Canvas Tool</target>
+        <target xml:lang="es-ES" state="translated">Herramienta de objetos flotantes</target>
         <note>ID: EditTab.Toolbox.CanvasTool</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.Layer" translate="no">
@@ -2650,7 +2650,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.Options.BecomeBackground">
         <source xml:lang="en">Become background</source>
-        <target xml:lang="es-ES" state="needs-translation">Become background</target>
+        <target xml:lang="es-ES" state="translated">Convertir en fondo</target>
         <note>ID: EditTab.Toolbox.ComicTool.Options.BecomeBackground</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.Options.ChooseVideo" sil:dynamic="true">
@@ -2665,7 +2665,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.Options.UseForBookThumbnail" sil:dynamic="true">
         <source xml:lang="en">Use for book thumbnail</source>
-        <target xml:lang="es-ES" state="needs-translation">Use for book thumbnail</target>
+        <target xml:lang="es-ES" state="translated">Usar como miniatura del libro</target>
         <note>ID: EditTab.Toolbox.ComicTool.Options.UseForBookThumbnail</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.Options.Duplicate" sil:dynamic="true" approved="yes">
@@ -2675,12 +2675,12 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.Options.FieldType">
         <source xml:lang="en">Field Type:</source>
-        <target xml:lang="es-ES" state="needs-translation">Field Type:</target>
+        <target xml:lang="es-ES" state="translated">Tipo de campo:</target>
         <note>ID: EditTab.Toolbox.ComicTool.Options.FieldType</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.Options.FillBackground" sil:dynamic="true">
         <source xml:lang="en">Fill Background</source>
-        <target xml:lang="es-ES" state="needs-translation">Fill Background</target>
+        <target xml:lang="es-ES" state="translated">Rellenar el fondo</target>
         <note>ID: EditTab.Toolbox.ComicTool.Options.FillBackground</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.Options.FillSpace" sil:dynamic="true">
@@ -2795,7 +2795,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.Options.TextOutlineColor" sil:dynamic="true">
         <source xml:lang="en">Text Outline Color</source>
-        <target xml:lang="es-ES" state="needs-translation">Text Outline Color</target>
+        <target xml:lang="es-ES" state="translated">Color del contorno del texto</target>
         <note>ID: EditTab.Toolbox.ComicTool.Options.TextOutlineColor</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ComicTool.TextBlock" sil:dynamic="true" approved="yes">
@@ -3405,7 +3405,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="Errors.PathTooLong2">
         <source xml:lang="en">A file Bloom was working with had a path that was too long. You may need to give it a shorter name, or give your collection a shorter name, or move your collection closer to the root of your hard drive.</source>
-        <target xml:lang="es-ES" state="needs-translation">A file Bloom was working with had a path that was too long. You may need to give it a shorter name, or give your collection a shorter name, or move your collection closer to the root of your hard drive.</target>
+        <target xml:lang="es-ES" state="translated">La ruta de un archivo con el que Bloom estaba trabajando era demasiado larga. Es posible que tenga que darle un nombre más corto al archivo, darle un nombre más corto a su colección o mover su colección más cerca de la raíz de su disco duro.</target>
         <note>ID: Errors.PathTooLong2</note>
       </trans-unit>
       <trans-unit id="Errors.BookProblem" approved="yes">
@@ -3670,42 +3670,42 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="ImageLibrary.CollectionsOnThisComputer">
         <source xml:lang="en">Collections on this Computer</source>
-        <target xml:lang="es-ES" state="needs-translation">Collections on this Computer</target>
+        <target xml:lang="es-ES" state="translated">Colecciones en esta computadora</target>
         <note>ID: ImageLibrary.CollectionsOnThisComputer</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ImageChooser">
         <source xml:lang="en">Image Chooser</source>
-        <target xml:lang="es-ES" state="needs-translation">Image Chooser</target>
+        <target xml:lang="es-ES" state="translated">Selector de imágenes</target>
         <note>ID: ImageLibrary.ImageChooser</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.OnlineSources">
         <source xml:lang="en">Online Sources</source>
-        <target xml:lang="es-ES" state="needs-translation">Online Sources</target>
+        <target xml:lang="es-ES" state="translated">Fuentes en línea</target>
         <note>ID: ImageLibrary.OnlineSources</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.OpenFile">
         <source xml:lang="en">Open File...</source>
-        <target xml:lang="es-ES" state="needs-translation">Open File...</target>
+        <target xml:lang="es-ES" state="translated">Abrir archivo...</target>
         <note>ID: ImageLibrary.OpenFile</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.Search">
         <source xml:lang="en">Search</source>
-        <target xml:lang="es-ES" state="needs-translation">Search</target>
+        <target xml:lang="es-ES" state="translated">Buscar</target>
         <note>ID: ImageLibrary.Search</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ThisComputer">
         <source xml:lang="en">This Computer</source>
-        <target xml:lang="es-ES" state="needs-translation">This Computer</target>
+        <target xml:lang="es-ES" state="translated">Esta computadora</target>
         <note>ID: ImageLibrary.ThisComputer</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.UseThisImage">
         <source xml:lang="en">Use this image</source>
-        <target xml:lang="es-ES" state="needs-translation">Use this image</target>
+        <target xml:lang="es-ES" state="translated">Usar esta imagen</target>
         <note>ID: ImageLibrary.UseThisImage</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PasteApiKeyFromClipboard">
         <source xml:lang="en">Paste API key from clipboard</source>
-        <target xml:lang="es-ES" state="needs-translation">Paste API key from clipboard</target>
+        <target xml:lang="es-ES" state="translated">Pegar la clave de API desde el portapapeles</target>
         <note>ID: ImageLibrary.PasteApiKeyFromClipboard</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayApiKeyInstructions">
@@ -3715,37 +3715,37 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayOwnApiKeyInstructions">
         <source xml:lang="en">This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:</source>
-        <target xml:lang="es-ES" state="needs-translation">This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:</target>
+        <target xml:lang="es-ES" state="translated">Esta búsqueda normalmente usa la clave de API propia de Bloom. Si tiene problemas, tiene la opción de buscar en Pixabay con su propia clave de API:</target>
         <note>ID: ImageLibrary.PixabayOwnApiKeyInstructions</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayApiKeyLabel">
         <source xml:lang="en">Pixabay API Key</source>
-        <target xml:lang="es-ES" state="needs-translation">Pixabay API Key</target>
+        <target xml:lang="es-ES" state="translated">Clave de API de Pixabay</target>
         <note>ID: ImageLibrary.PixabayApiKeyLabel</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayFindKey">
         <source xml:lang="en">Copy the API key shown on that page, next to &quot;Your API key:&quot;</source>
-        <target xml:lang="es-ES" state="needs-translation">Copy the API key shown on that page, next to "Your API key:"</target>
+        <target xml:lang="es-ES" state="translated">Copie la clave de API que aparece en esa página, junto a "Your API key:"</target>
         <note>ID: ImageLibrary.PixabayFindKey</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayGoToApiKeyPage">
         <source xml:lang="en">go to the API key page</source>
-        <target xml:lang="es-ES" state="needs-translation">go to the API key page</target>
+        <target xml:lang="es-ES" state="translated">vaya a la página de la clave de API</target>
         <note>ID: ImageLibrary.PixabayGoToApiKeyPage</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayLogIn">
         <source xml:lang="en">Log in to Pixabay</source>
-        <target xml:lang="es-ES" state="needs-translation">Log in to Pixabay</target>
+        <target xml:lang="es-ES" state="translated">Inicie sesión en Pixabay</target>
         <note>ID: ImageLibrary.PixabayLogIn</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayOrIfLoggedIn">
         <source xml:lang="en">{0} or, if already logged in, {1}</source>
-        <target xml:lang="es-ES" state="needs-translation">{0} or, if already logged in, {1}</target>
+        <target xml:lang="es-ES" state="translated">{0} o, si ya inició sesión, {1}</target>
         <note>ID: ImageLibrary.PixabayOrIfLoggedIn</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayStep4">
         <source xml:lang="en">Paste it below</source>
-        <target xml:lang="es-ES" state="needs-translation">Paste it below</target>
+        <target xml:lang="es-ES" state="translated">Péguela abajo</target>
         <note>ID: ImageLibrary.PixabayStep4</note>
       </trans-unit>
       <trans-unit id="ImageUtils.PreparingImage" approved="yes">
@@ -3840,12 +3840,12 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="LayoutChoices.Ebook7x5Landscape" sil:dynamic="true">
         <source xml:lang="en">Ebook 7x5 Landscape</source>
-        <target xml:lang="es-ES" state="needs-translation">Ebook 7x5 Landscape</target>
+        <target xml:lang="es-ES" state="translated">Ebook 7x5 Horizontal</target>
         <note>ID: LayoutChoices.Ebook7x5Landscape</note>
       </trans-unit>
       <trans-unit id="LayoutChoices.Ebook2x3Portrait" sil:dynamic="true">
         <source xml:lang="en">Ebook 2x3 Portrait</source>
-        <target xml:lang="es-ES" state="needs-translation">Ebook 2x3 Portrait</target>
+        <target xml:lang="es-ES" state="translated">Ebook 2x3 Vertical</target>
         <note>ID: LayoutChoices.Ebook2x3Portrait</note>
       </trans-unit>
       <trans-unit id="LayoutChoices.HalfFolioPortrait" sil:dynamic="true" approved="yes">
@@ -4125,7 +4125,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="OpenCreateNewCollectionsDialog.BrowseOnThisComputer">
         <source xml:lang="en">Browse on this computer</source>
-        <target xml:lang="es-ES" state="needs-translation">Browse on this computer</target>
+        <target xml:lang="es-ES" state="translated">Buscar en esta computadora</target>
         <note>ID: OpenCreateNewCollectionsDialog.BrowseOnThisComputer</note>
       </trans-unit>
       <trans-unit id="OpenCreateNewCollectionsDialog.CreateNewCollection" approved="yes">
@@ -4160,7 +4160,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="BookGridSetupDialog.Title">
         <source xml:lang="en">Book Grid Setup</source>
-        <target xml:lang="es-ES" state="needs-translation">Book Grid Setup</target>
+        <target xml:lang="es-ES" state="translated">Configuración de la cuadrícula de libros</target>
         <note>ID: BookGridSetupDialog.Title</note>
       </trans-unit>
       <trans-unit id="BookGridSetup.BooksInCollection">
@@ -4180,12 +4180,12 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="BookGridSetup.LinksInGrid">
         <source xml:lang="en">Links in Grid (%0)</source>
-        <target xml:lang="es-ES" state="needs-translation">Links in Grid (%0)</target>
+        <target xml:lang="es-ES" state="translated">Enlaces en la cuadrícula (%0)</target>
         <note>ID: BookGridSetup.LinksInGrid</note>
       </trans-unit>
       <trans-unit id="BookGridSetup.BooksInApp">
         <source xml:lang="en">Books in App (%0)</source>
-        <target xml:lang="es-ES" state="needs-translation">Books in App (%0)</target>
+        <target xml:lang="es-ES" state="translated">Libros en la aplicación (%0)</target>
         <note>ID: BookGridSetup.BooksInApp</note>
       </trans-unit>
       <trans-unit id="PublishTab.Common.StopPublishing" approved="yes">
@@ -4607,7 +4607,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="PublishTab.Epub.NoCanvasSupport">
         <source xml:lang="en">Sorry, Bloom cannot produce ePUBs if there are any canvas pages. The first canvas is on page {0}.</source>
-        <target xml:lang="es-ES" state="needs-translation">Sorry, Bloom cannot produce ePUBs if there are any canvas pages. The first canvas is on page {0}.</target>
+        <target xml:lang="es-ES" state="translated">Lo sentimos, Bloom no puede producir ePUBs si hay páginas con lienzo. El primer lienzo está en la página {0}.</target>
         <note>ID: PublishTab.Epub.NoCanvasSupport</note>
       </trans-unit>
       <trans-unit id="PublishTab.Epub.PageLabel.Content" approved="yes">
@@ -4672,7 +4672,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="PublishTab.FeatureRequiresHigherTier">
         <source xml:lang="en">The feature "{0}" was removed from this book because it requires a higher subscription tier</source>
-        <target xml:lang="es-ES" state="needs-translation">The feature "{0}" was removed from this book because it requires a higher subscription tier</target>
+        <target xml:lang="es-ES" state="translated">La función "{0}" se eliminó de este libro porque requiere un nivel de suscripción superior</target>
         <note>ID: PublishTab.FeatureRequiresHigherTier</note>
       </trans-unit>
       <trans-unit id="PublishTab.NoBookletsMessage">
@@ -4792,12 +4792,12 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="PublishTab.PdfMaker.ExcludePrintBleed">
         <source xml:lang="en">Exclude print bleed around page edges</source>
-        <target xml:lang="es-ES" state="needs-translation">Exclude print bleed around page edges</target>
+        <target xml:lang="es-ES" state="translated">Excluir el sangrado de impresión alrededor de los bordes de la página</target>
         <note>ID: PublishTab.PdfMaker.ExcludePrintBleed</note>
       </trans-unit>
       <trans-unit id="PublishTab.PdfMaker.IncludeBackgroundColors">
         <source xml:lang="en">Include background colors</source>
-        <target xml:lang="es-ES" state="needs-translation">Include background colors</target>
+        <target xml:lang="es-ES" state="translated">Incluir los colores de fondo</target>
         <note>ID: PublishTab.PdfMaker.IncludeBackgroundColors</note>
       </trans-unit>
       <trans-unit id="PublishTab.PdfMaker.MakingFromHtml" approved="yes">
@@ -4932,7 +4932,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.GamesSkipped">
         <source xml:lang="en">Games will be skipped</source>
-        <target xml:lang="es-ES" state="needs-translation">Games will be skipped</target>
+        <target xml:lang="es-ES" state="translated">Los juegos se omitirán</target>
         <note>ID: PublishTab.RecordVideo.GamesSkipped</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.AudioFile" approved="yes">
@@ -5852,7 +5852,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
       </trans-unit>
       <trans-unit id="RegisterDialog.CheckInToChangeEmail">
         <source xml:lang="en">Check in to change email</source>
-        <target xml:lang="es-ES" state="needs-translation">Check in to change email</target>
+        <target xml:lang="es-ES" state="translated">Devuelva los libros para cambiar el correo electrónico</target>
         <note>ID: RegisterDialog.CheckInToChangeEmail</note>
       </trans-unit>
       <trans-unit id="RegisterDialog.FirstName" approved="yes">
@@ -6044,7 +6044,7 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="Subscription.Pro.EmailMismatch">
         <source xml:lang="en">Your Pro subscription for {0} does not match this BloomLibrary.org account: {1}.</source>
-        <target xml:lang="es-ES" state="needs-translation">Your Pro subscription for {0} does not match this BloomLibrary.org account: {1}.</target>
+        <target xml:lang="es-ES" state="translated">Su suscripción Pro para {0} no coincide con esta cuenta de BloomLibrary.org: {1}.</target>
         <note>ID: Subscription.Pro.EmailMismatch</note>
       </trans-unit>
       <trans-unit id="SubscriptionStatus.ExpiringSoonMessage">
@@ -6064,30 +6064,30 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="SubscriptionStatus.ProTeamCollectionNotSupported">
         <source xml:lang="en">Pro subscriptions are not supported for Team Collections. Please use a Local Community or Enterprise subscription.</source>
-        <target xml:lang="es-ES" state="needs-translation">Pro subscriptions are not supported for Team Collections. Please use a Local Community or Enterprise subscription.</target>
+        <target xml:lang="es-ES" state="translated">Las suscripciones Pro no son compatibles con las Colecciones de colaboración. Utilice una suscripción Comunidad local o Empresarial.</target>
         <note>ID: SubscriptionStatus.ProTeamCollectionNotSupported</note>
       </trans-unit>
       <trans-unit id="SubscriptionStatus.UsingProSubscription">
         <source xml:lang="en">Using **Pro** subscription for {0}. Expires {1}</source>
-        <target xml:lang="es-ES" state="needs-translation">Using **Pro** subscription for {0}. Expires {1}</target>
+        <target xml:lang="es-ES" state="translated">Usando la suscripción **Pro** para {0}. Expira el {1}</target>
         <note>ID: SubscriptionStatus.UsingProSubscription</note>
       </trans-unit>
       <trans-unit id="SubscriptionStatus.UsingLocalCommunitySubscription">
         <source xml:lang="en">Using **Local Community** subscription for {0}. Expires {1}</source>
-        <target xml:lang="es-ES" state="needs-translation">Using **Local Community** subscription for {0}. Expires {1}</target>
+        <target xml:lang="es-ES" state="translated">Usando la suscripción **Comunidad local** para {0}. Expira el {1}</target>
         <note>ID: SubscriptionStatus.UsingLocalCommunitySubscription</note>
       </trans-unit>
       <trans-unit id="SubscriptionStatus.UsingEnterpriseSubscription">
         <source xml:lang="en">Using **Enterprise** subscription for {0}. Expires **{1}**</source>
-        <target xml:lang="es-ES" state="needs-translation">Using **Enterprise** subscription for {0}. Expires **{1}**</target>
+        <target xml:lang="es-ES" state="translated">Usando la suscripción **Empresarial** para {0}. Expira el **{1}**</target>
         <note>ID: SubscriptionStatus.UsingEnterpriseSubscription</note>
       </trans-unit>
       <trans-unit id="TeamCollection.DuplicateIds">
         <source xml:lang="en">
           Bloom found two or more books that are already shared in your Team Collection and have the same ID ({0}).
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          Bloom found two or more books that are already shared in your Team Collection and have the same ID ({0}).
+        <target xml:lang="es-ES" state="translated">
+          Bloom encontró dos o más libros que ya están compartidos en su Colección de colaboración y que tienen el mismo ID ({0}).
         </target>
         <note>ID: TeamCollection.DuplicateIds</note>
       </trans-unit>
@@ -6095,8 +6095,8 @@ is mostly status, which shows on the Collection Tab -->
         <source xml:lang="en">
           For help with Team Collection problems, click {here}.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          For help with Team Collection problems, click {here}.
+        <target xml:lang="es-ES" state="translated">
+          Para obtener ayuda con problemas de la Colección de colaboración, haga clic {aquí}.
         </target>
         <note>ID: TeamCollection.GetHelp</note>
       </trans-unit>
@@ -6442,12 +6442,12 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TemplateBooks.PageDescription.Canvas" sil:dynamic="true">
         <source xml:lang="en">A page with an empty canvas that you can add to.</source>
-        <target xml:lang="es-ES" state="needs-translation">A page with an empty canvas that you can add to.</target>
+        <target xml:lang="es-ES" state="translated">Una página con un lienzo vacío al que puede agregar elementos.</target>
         <note>ID: TemplateBooks.PageDescription.Canvas</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageDescription.Comprehension Quiz" sil:dynamic="true">
         <source xml:lang="en">A simple quiz game that checks if readers understand key parts of the story they just read.</source>
-        <target xml:lang="es-ES" state="needs-translation">A simple quiz game that checks if readers understand key parts of the story they just read.</target>
+        <target xml:lang="es-ES" state="translated">Un cuestionario sencillo que comprueba si los lectores comprenden las partes clave de la historia que acaban de leer.</target>
         <note>ID: TemplateBooks.PageDescription.Comprehension Quiz</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageDescription.Custom" sil:dynamic="true" approved="yes">
@@ -6460,9 +6460,9 @@ is mostly status, which shows on the Collection Tab -->
           Start with a blank page and create your own game from scratch using the Game Tool.
           Best for advanced users.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          Start with a blank page and create your own game from scratch using the Game Tool.
-          Best for advanced users.
+        <target xml:lang="es-ES" state="translated">
+          Comience con una página en blanco y cree su propio juego desde cero con la Herramienta de juegos.
+          Recomendado para usuarios avanzados.
         </target>
         <note>ID: TemplateBooks.PageDescription.Custom Game</note>
       </trans-unit>
@@ -6502,10 +6502,10 @@ is mostly status, which shows on the Collection Tab -->
           Readers drag images to match their shadow shapes.
           This game can be customized in many ways using the Game Tool.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          ℹ️ This game requires images with transparent backgrounds.
-          Readers drag images to match their shadow shapes.
-          This game can be customized in many ways using the Game Tool.
+        <target xml:lang="es-ES" state="translated">
+          ℹ️ Este juego requiere imágenes con fondo transparente.
+          Los lectores arrastran las imágenes hasta la sombra que les corresponde.
+          Este juego se puede personalizar de muchas maneras con la Herramienta de juegos.
         </target>
         <note>ID: TemplateBooks.PageDescription.Drag Images to Shadows</note>
       </trans-unit>
@@ -6514,9 +6514,9 @@ is mostly status, which shows on the Collection Tab -->
           Readers drag images to the correct target areas on the screen.
           This game can be customized in many ways using the Game Tool.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          Readers drag images to the correct target areas on the screen.
-          This game can be customized in many ways using the Game Tool.
+        <target xml:lang="es-ES" state="translated">
+          Los lectores arrastran las imágenes a las áreas objetivo correctas de la pantalla.
+          Este juego se puede personalizar de muchas maneras con la Herramienta de juegos.
         </target>
         <note>ID: TemplateBooks.PageDescription.Drag Images to Targets</note>
       </trans-unit>
@@ -6525,9 +6525,9 @@ is mostly status, which shows on the Collection Tab -->
           Readers match each image to the correct word.
           This game can be customized in many ways using the Game Tool.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          Readers match each image to the correct word.
-          This game can be customized in many ways using the Game Tool.
+        <target xml:lang="es-ES" state="translated">
+          Los lectores relacionan cada imagen con la palabra correcta.
+          Este juego se puede personalizar de muchas maneras con la Herramienta de juegos.
         </target>
         <note>ID: TemplateBooks.PageDescription.Drag Images to Words</note>
       </trans-unit>
@@ -6536,9 +6536,9 @@ is mostly status, which shows on the Collection Tab -->
           Readers listen to several sound recordings and choose the one that matches a word.
           This game can be customized in many ways using the Game Tool.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          Readers listen to several sound recordings and choose the one that matches a word.
-          This game can be customized in many ways using the Game Tool.
+        <target xml:lang="es-ES" state="translated">
+          Los lectores escuchan varias grabaciones de sonido y eligen la que corresponde a una palabra.
+          Este juego se puede personalizar de muchas maneras con la Herramienta de juegos.
         </target>
         <note>ID: TemplateBooks.PageDescription.Drag Sound to Word</note>
       </trans-unit>
@@ -6547,9 +6547,9 @@ is mostly status, which shows on the Collection Tab -->
           Readers match several sound recordings to the correct words.
           This game can be customized in many ways using the Game Tool.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          Readers match several sound recordings to the correct words.
-          This game can be customized in many ways using the Game Tool.
+        <target xml:lang="es-ES" state="translated">
+          Los lectores relacionan varias grabaciones de sonido con las palabras correctas.
+          Este juego se puede personalizar de muchas maneras con la Herramienta de juegos.
         </target>
         <note>ID: TemplateBooks.PageDescription.Drag Sounds to Words</note>
       </trans-unit>
@@ -6557,8 +6557,8 @@ is mostly status, which shows on the Collection Tab -->
         <source xml:lang="en">
           Readers see an image and drag one of several words to match. This game can be customized in many ways using the Game Tool.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          Readers see an image and drag one of several words to match. This game can be customized in many ways using the Game Tool.
+        <target xml:lang="es-ES" state="translated">
+          Los lectores ven una imagen y arrastran la palabra que le corresponde, entre varias. Este juego se puede personalizar de muchas maneras con la Herramienta de juegos.
         </target>
         <note>ID: TemplateBooks.PageDescription.Match Word with Image</note>
       </trans-unit>
@@ -6566,8 +6566,8 @@ is mostly status, which shows on the Collection Tab -->
         <source xml:lang="en">
           Readers see a clue (an image, GIF, or Sign Language video) and must arrange scrambled words into a complete sentence.
         </source>
-        <target xml:lang="es-ES" state="needs-translation">
-          Readers see a clue (an image, GIF, or Sign Language video) and must arrange scrambled words into a complete sentence.
+        <target xml:lang="es-ES" state="translated">
+          Los lectores ven una pista (una imagen, un GIF o un video en lenguaje de señas) y deben ordenar palabras desordenadas para formar una oración completa.
         </target>
         <note>ID: TemplateBooks.PageDescription.Order Words</note>
       </trans-unit>
@@ -6578,7 +6578,7 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TemplateBooks.PageDescription.Page with Simple Book Grid" sil:dynamic="true">
         <source xml:lang="en">A simple Table of Contents page for use in Bloom Apps.</source>
-        <target xml:lang="es-ES" state="needs-translation">A simple Table of Contents page for use in Bloom Apps.</target>
+        <target xml:lang="es-ES" state="translated">Una página sencilla de tabla de contenido para usar en aplicaciones de Bloom.</target>
         <note>ID: TemplateBooks.PageDescription.Page with Simple Book Grid</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageDescription.Comic" sil:dynamic="true" approved="yes">
@@ -6918,7 +6918,7 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Canvas" sil:dynamic="true">
         <source xml:lang="en">Canvas</source>
-        <target xml:lang="es-ES" state="needs-translation">Canvas</target>
+        <target xml:lang="es-ES" state="translated">Lienzo</target>
         <note>ID: TemplateBooks.PageLabel.Canvas</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Just Video" sil:dynamic="true" approved="yes">
@@ -6998,7 +6998,7 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Page with Simple Book Grid" sil:dynamic="true">
         <source xml:lang="en">Page with Simple Book Grid</source>
-        <target xml:lang="es-ES" state="needs-translation">Page with Simple Book Grid</target>
+        <target xml:lang="es-ES" state="translated">Página con cuadrícula de libros sencilla</target>
         <note>ID: TemplateBooks.PageLabel.Page with Simple Book Grid</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Video Over Text" sil:dynamic="true" approved="yes">
@@ -7013,7 +7013,7 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Drag Images to Shadows" sil:dynamic="true">
         <source xml:lang="en">Drag Images to Shadows</source>
-        <target xml:lang="es-ES" state="needs-translation">Drag Images to Shadows</target>
+        <target xml:lang="es-ES" state="translated">Arrastra imágenes a sombras</target>
         <note>ID: TemplateBooks.PageLabel.Drag Images to Shadows</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Drag Images to Targets" sil:dynamic="true">
@@ -7028,22 +7028,22 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Drag Sound to Word Target" sil:dynamic="true">
         <source xml:lang="en">Drag Sound to Word Target</source>
-        <target xml:lang="es-ES" state="needs-translation">Drag Sound to Word Target</target>
+        <target xml:lang="es-ES" state="translated">Arrastra un sonido a la palabra objetivo</target>
         <note>ID: TemplateBooks.PageLabel.Drag Sound to Word Target</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Drag Sounds to Word Targets" sil:dynamic="true">
         <source xml:lang="en">Drag Sounds to Word Targets</source>
-        <target xml:lang="es-ES" state="needs-translation">Drag Sounds to Word Targets</target>
+        <target xml:lang="es-ES" state="translated">Arrastra sonidos a las palabras objetivo</target>
         <note>ID: TemplateBooks.PageLabel.Drag Sounds to Word Targets</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Match Word with Image" sil:dynamic="true">
         <source xml:lang="en">Match Word with Image</source>
-        <target xml:lang="es-ES" state="needs-translation">Match Word with Image</target>
+        <target xml:lang="es-ES" state="translated">Relaciona la palabra con la imagen</target>
         <note>ID: TemplateBooks.PageLabel.Match Word with Image</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Order Words" sil:dynamic="true">
         <source xml:lang="en">Order Words</source>
-        <target xml:lang="es-ES" state="needs-translation">Order Words</target>
+        <target xml:lang="es-ES" state="translated">Ordena las palabras</target>
         <note>ID: TemplateBooks.PageLabel.Order Words</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Custom Game" sil:dynamic="true">
