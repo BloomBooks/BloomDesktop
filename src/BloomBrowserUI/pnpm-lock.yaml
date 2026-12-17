@@ -98,8 +98,8 @@ importers:
         specifier: alpha
         version: 2.23.0-alpha.9
       bloom-table:
-        specifier: github:BloomBooks/bloom-table#dist-v0.1.15
-        version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9225c994cd35b130978e1a043c9422f4d00c9292(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: github:BloomBooks/bloom-table#dist-v0.1.17
+        version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       calculate-aspect-ratio:
         specifier: 0.1.3
         version: 0.1.3
@@ -2887,9 +2887,9 @@ packages:
   bloom-player@2.23.0-alpha.9:
     resolution: {integrity: sha512-LJLjQLbYCH/cLTWVDA97tKxKZlbvGgGiYUe1ihr0APJOR3yaqkpbXU9aq+2H3c32yCbYzmzBmOrc5zp2DvOL6g==}
 
-  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9225c994cd35b130978e1a043c9422f4d00c9292:
-    resolution: {gitHosted: true, integrity: sha512-A71HdnEk9MY1eJG/xfN4tyE0eSy8zUuuCx+G5szVbn9XYZs2SQA4Kbq8O7zxqWUUTqOQGmU2vmr1iv8NvXkr7g==, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9225c994cd35b130978e1a043c9422f4d00c9292}
-    version: 0.1.15
+  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8:
+    resolution: {gitHosted: true, integrity: sha512-hYo5OAeijPs7taV86k2W1Oiu+qcRBtLS0hnPzb5n0MBbSYfcIgdwfSEVsxW/zBk5RzJug1riThX6hbNmfUefww==, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8}
+    version: 0.1.17
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@emotion/react': ^11.0.0
@@ -9583,7 +9583,7 @@ snapshots:
 
   bloom-player@2.23.0-alpha.9: {}
 
-  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9225c994cd35b130978e1a043c9422f4d00c9292(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.3.31)(react@18.3.1)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1)
