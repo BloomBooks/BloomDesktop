@@ -18,22 +18,14 @@ namespace Bloom.ImageProcessing
         /// </summary>
         public static SKBitmap TryDecodeFile(string path)
         {
-            using (var data = ReadFile(path))
+            // Reading the bytes ourselves gets RobustFile's retries, and it keeps Skia's own
+            // file code, which is native, away from paths that have non-ASCII characters.
+            using (var data = SKData.CreateCopy(RobustFile.ReadAllBytes(path)))
             using (var codec = SKCodec.Create(data))
             {
                 // Skia makes no codec for content that it does not recognize as a picture.
                 return codec == null ? null : SKBitmap.Decode(codec);
             }
-        }
-
-        /// <summary>
-        /// Reads a file's content for Skia to decode. Reading the bytes ourselves gets
-        /// RobustFile's retries, and it keeps Skia's own file code, which is native, away from
-        /// paths that have non-ASCII characters. The caller disposes of the data.
-        /// </summary>
-        public static SKData ReadFile(string path)
-        {
-            return SKData.CreateCopy(RobustFile.ReadAllBytes(path));
         }
 
         /// <summary>
