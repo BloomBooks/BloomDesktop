@@ -1,6 +1,6 @@
 ---
 name: nightly-triage
-description: Triage a nightly CI run of BloomDesktop and record each failure on its YouTrack card, tagged "Nightly Failure" — a comment on the card that already covers that test, reopening it if it was closed, or a new card for a failure nobody has seen — then write a brief summary for the team. Use when asked to "investigate the nightly failure", "what was last night's failure?", "look at last night", "triage the nightlies", or "investigate recent nightly failures".
+description: Triage a nightly CI run of BloomDesktop and record each failure on its YouTrack card, tagged "Nightly Failure" — a comment on the card that already covers that test, moving it back to Ready For Work if it was closed or its fix did not hold, or a new card for a failure nobody has seen — then write a brief summary for the team. Use when asked to "investigate the nightly failure", "what was last night's failure?", "look at last night", "triage the nightlies", or "investigate recent nightly failures".
 ---
 
 # Nightly triage
@@ -70,18 +70,38 @@ When the tagged search finds nothing, search all BL cards for the test's title a
 `[Test Case ID n]`, because a developer may have filed the failure as an ordinary bug. When an
 untagged card clearly covers the failure, use it instead of making a new card: tag it Nightly
 Failure (POST `{"id":"104-289"}` to `/issues/<id>/tags`), add the `**Test:**` line to its
-description after the attribution line if it has none, and comment on it as for "Seen again".
+description after the attribution line if it has none, and go on with it as below.
 Without the tag, the card stays out of the Greenhouse's fix order.
 
-Then decide which of these it is:
+Then decide which of these it is. When the card is Closed, or its fix has merged and it is in Ready
+For Testing, Waiting for build or Waiting for publish, it is one of the last three:
 
 - **Seen again:** a card covers this test and it failed the same way. Comment on the card.
 - **Same test, new symptom:** a card covers this test but it failed in a different way. Comment
   on the card with the new symptom. Make a new card only if the cause is clearly different.
-- **The fix did not hold:** the card is Closed. Comment that it failed again after the fix, and
-  set its State to **Incoming** so it is looked at again. When step 7 closed the card, no fix was
-  made: say instead that it failed again after the nightlies that closed it passed.
+- **The fix did not hold:** the nightly ran with the card's merged fix. Comment that the test failed
+  again after the fix, and move the card back to Ready For Work (below). When step 7 closed the card,
+  no fix was made: say instead that it failed again after the nightlies that closed it passed.
+- **The nightly did not have the fix:** its commit is older than the card's merged fix, so the failure
+  says nothing about the fix. Comment that, and leave the card's State as it is. A comment on a Closed
+  card makes YouTrack move it to Incoming, so set such a card back to **Closed** afterwards.
 - **New:** no card covers it. Make one (step 4).
+
+**Whether a nightly had the fix:** it did when the merge commit of every merged pull request of this
+repository that the card links as its fix (`gh pr view <url> --json mergeCommit`) is in the commit
+that the nightly ran: `git merge-base --is-ancestor <merge commit> <headSha>` exits 0, after a `git fetch`.
+
+**Moving a card back to Ready For Work:** comment first, because a comment on a Closed card moves it
+to Incoming. When the card has no Kanban Board, set one as for a new card (step 4), because YouTrack
+refuses Ready For Work without it. Then set the State and clear the Assignee with one POST to
+`/issues/<id>`. A card that is assigned to someone, such as its tester, counts as theirs, so nobody
+else would take it up; the comment names the person whom this takes off the card.
+
+```
+{"customFields":[
+  {"name":"State","$type":"StateIssueCustomField","value":{"name":"Ready For Work"}},
+  {"name":"Assignee","$type":"SingleUserIssueCustomField","value":null}]}
+```
 
 One cause can break several tests at once; give them one card and list each test on its
 `**Test:**` line.
@@ -185,9 +205,9 @@ runs it, put the summary in your report so the developer can post it. If the run
 summary: the nightly's own report already says it passed.
 
 Keep it to a few lines: `[Claude triage]` on a line of its own, then which run was covered, then
-one line per failure saying whether it is new, seen again, or failed again after its fix, with a
-short name and its card. When step 7 leaves cards to the testers, one last line names them. For
-example:
+one line per failure saying whether it is new, seen again, failed again after its fix, or failed in a
+run that did not have its fix yet, with a short name and its card. When step 7 leaves cards to the
+testers, one last line names them. For example:
 
 ```
 [Claude triage]
@@ -199,9 +219,9 @@ plain.
 
 ## 6. Report
 
-Tell the developer what each run showed, and which cards you commented on, reopened, made or closed.
-That high-level picture is the deliverable. For each new or unexplained failure, say plainly that
-its cause is still open. Whether and when to investigate it further is a separate decision, and
+Tell the developer what each run showed, and which cards you commented on, moved back to Ready
+For Work, made or closed. That high-level picture is the deliverable. For each new or unexplained
+failure, say plainly that its cause is still open. Whether and when to investigate it further is a separate decision, and
 it is the developer's.
 
 Never present waiting to see whether a failure recurs as an option. A test that failed without a
@@ -240,7 +260,8 @@ A nightly passed a test only when all of these hold:
   pass there.
 
 Add a comment that names the run that failed and each later run in which the test passed, then
-set the card's State to **Closed**. When the test fails again, step 3 reopens the card.
+set the card's State to **Closed**. When the test fails again, step 3 moves the card back to Ready
+For Work.
 
 Do not close a card whose fix has merged while its State is **Ready For Testing** or **Waiting for
 build**, even when its test has passed in every nightly that this step asks for: the testers close
