@@ -8,6 +8,9 @@ using SkiaSharp;
 
 namespace BloomTests.Book
 {
+    /// <summary>
+    /// Tests of the QR code that the "Made with Bloom" badge shows.
+    /// </summary>
     [TestFixture]
     public class LanguageQrCodeTests
     {

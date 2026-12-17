@@ -7,6 +7,10 @@ using SkiaSharp;
 
 namespace BloomTests.ImageProcessing
 {
+    /// <summary>
+    /// Tests of the check that decides whether a JPEG looks like line art, which is what makes
+    /// Bloom show the JPEG Warning.
+    /// </summary>
     [TestFixture]
     public class JpegLineArtDetectorTests
     {
@@ -54,6 +58,10 @@ namespace BloomTests.ImageProcessing
             }
         }
 
+        /// <summary>
+        /// A few black lines on white, the kind of picture that the JPEG Warning is for, counts
+        /// as line art.
+        /// </summary>
         [Test]
         public void LooksLikeLineArt_BlackLinesOnWhite_True()
         {
@@ -61,19 +69,24 @@ namespace BloomTests.ImageProcessing
                 Assert.That(JpegLineArtDetector.LooksLikeLineArt(jpeg), Is.True);
         }
 
+        /// <summary>
+        /// The same drawing as the one that counts as line art, but with nothing white in it,
+        /// does not count.
+        /// </summary>
         [Test]
         public void LooksLikeLineArt_BlackLinesOnDarkBackground_False()
         {
-            // The same drawing as the one that counts as line art, but with nothing white in it.
             using (var jpeg = MakeJpeg(new SKColor(60, 60, 60), DrawInkLines))
                 Assert.That(JpegLineArtDetector.LooksLikeLineArt(jpeg), Is.False);
         }
 
+        /// <summary>
+        /// A picture whose left 60% is white, as in line art, but whose rest is a colorful
+        /// gradient, as in a photograph or color artwork on a white page, does not count.
+        /// </summary>
         [Test]
         public void LooksLikeLineArt_MostlyWhiteButWithManyColors_False()
         {
-            // The left 60% is white, as in line art, but the rest is a colorful gradient, as in
-            // a photograph or color artwork on a white page.
             const int gradientLeft = kWidth * 6 / 10;
             using (
                 var jpeg = MakeJpeg(

@@ -6,9 +6,16 @@ using SkiaSharp;
 
 namespace BloomTests.ImageProcessing
 {
+    /// <summary>
+    /// Tests of the SkiaSharp helpers that decode, resize and encode pictures.
+    /// </summary>
     [TestFixture]
     public class SkiaUtilsTests
     {
+        /// <summary>
+        /// A picture file decodes to its own size and pixels when its name has characters
+        /// outside ASCII.
+        /// </summary>
         [Test]
         public void TryDecodeFile_PngWithNonAsciiName_ReturnsItsPicture()
         {
@@ -31,6 +38,9 @@ namespace BloomTests.ImageProcessing
             }
         }
 
+        /// <summary>
+        /// A file that holds no picture gives null, which the caller turns into its own error.
+        /// </summary>
         [Test]
         public void TryDecodeFile_NotAPicture_ReturnsNull()
         {
@@ -42,6 +52,9 @@ namespace BloomTests.ImageProcessing
             }
         }
 
+        /// <summary>
+        /// The PNG holds each pixel as it was, whether opaque, fully transparent or partly so.
+        /// </summary>
         [Test]
         public void EncodePng_PictureWithTransparency_KeepsItsPixels()
         {
@@ -117,6 +130,10 @@ namespace BloomTests.ImageProcessing
             }
         }
 
+        /// <summary>
+        /// A resize to a size of another shape stretches the whole picture to fill it, with
+        /// nothing cropped and nothing added.
+        /// </summary>
         [Test]
         public void Resize_ToADifferentShape_StretchesThePicture()
         {

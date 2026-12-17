@@ -221,6 +221,10 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// Bringing up to date a book that shows the "Made with Bloom" badge writes the QR code
+        /// of the language's page into the book's folder.
+        /// </summary>
         [Test]
         public void UpdateQrCode_BookShouldHaveQrCode_WritesTheQrCodeFile()
         {
