@@ -42,6 +42,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getInstalledBloomExe } from "./installedExe";
 import { slowed } from "./slowMode";
 import { takeStartupLock } from "./startupLock";
 import { registrationFileOf } from "../helpers/registration";
@@ -310,7 +311,8 @@ export function getSourceCollectionsRoot(): string {
 }
 
 /**
- * Find the built Bloom.exe. The exe lands in a config/platform-specific folder depending on the
+ * Find the Bloom.exe to launch: the installed one when the run names one (getInstalledBloomExe),
+ * and otherwise the built one. The built exe lands in a config/platform-specific folder depending on the
  * build, so several of the known locations can hold one at once, and the MOST RECENTLY BUILT wins.
  *
  * Newest rather than a fixed order, because the order is not a preference anybody holds: a
@@ -322,6 +324,8 @@ export function getSourceCollectionsRoot(): string {
  * instead of the one it was given. Throws naming every folder it looked in.
  */
 export function findBloomExe(): string {
+    const installed = getInstalledBloomExe();
+    if (installed) return installed;
     const candidates = [
         "Debug/x64",
         "Debug/AnyCPU",
@@ -1047,7 +1051,7 @@ function findCollectionFile(collectionDir: string): string {
  * because Bloom can relaunch itself into a new process during startup; killing only the spawned
  * pid leaves an orphan holding the temp folder open, which then refuses to delete.
  */
-function killProcessTree(pids: number[]): void {
+export function killProcessTree(pids: number[]): void {
     for (const pid of pids) {
         try {
             if (process.platform === "win32")
@@ -1358,13 +1362,19 @@ async function startBloomOn(
             ? target
             : undefined;
     const exe = findBloomExe();
-    // findBloomExe takes the newest build in any configuration, so say which one this run uses:
-    // a stray Release or x64 build silently becoming the Bloom under test is otherwise invisible.
+    const installed = getInstalledBloomExe() !== undefined;
+    // findBloomExe takes the newest build in any configuration (or the installed Bloom), so say
+    // which one this run uses: a stray Release or x64 build silently becoming the Bloom under test
+    // is otherwise invisible.
     console.log(
         `BloomE2E: launching ${exe} (built ${fs.statSync(exe).mtime.toISOString()})`,
     );
-    assertBuildIsNotStale(exe);
-    ensurePageSizesLookupOnce();
+    // An installed Bloom brings everything it needs, and is older than this worktree's source by
+    // design.
+    if (!installed) {
+        assertBuildIsNotStale(exe);
+        ensurePageSizesLookupOnce();
+    }
 
     // Everything Bloom says, kept so a failed launch can report the reason.
     let bloomOutput = "";
@@ -1399,8 +1409,11 @@ async function startBloomOn(
     if (vitePort) args.push("--vite-port", vitePort);
     // --user-settings-folder: keep this Bloom's user settings to itself (point 4 at the top).
     args.push("--user-settings-folder", userSettingsDir);
-    // --log-name: write a log of its own (point 7 at the top).
-    args.push("--log-name", logName);
+    // --log-name: write a log of its own (point 7 at the top). Not to an installed Bloom: the
+    // published alphas that the installed tests start may predate --log-name, and such a Bloom
+    // takes "--log-name <name>" for files to open. It logs in %TEMP%\SIL\<its product name>, where
+    // the job that runs those tests collects every log.
+    if (!installed) args.push("--log-name", logName);
     // --experimental-features: turn these on for the whole run (see
     // ILaunchBloomOptions.experimentalFeatures).
     if (experimentalFeatures?.length)
@@ -2753,8 +2766,9 @@ export function prepareDownloadsWhileBloomRuns(
         const args = [bookOrder, "--e2e", "--automation"];
         if (launchWithDontDisturb()) args.push("--dont-disturb");
         args.push("--user-settings-folder", userSettingsDir);
-        // A log of its own (point 7 at the top).
-        args.push("--log-name", logs.name);
+        // A log of its own (point 7 at the top), except from an installed Bloom, as startBloomOn
+        // says.
+        if (!getInstalledBloomExe()) args.push("--log-name", logs.name);
         // Run in the temp folder, so that any relative path Bloom ends up with stays in it.
         const bloomProcess = execFile(exe, args, { env, cwd: tempRoot });
         const pid = bloomProcess.pid;
