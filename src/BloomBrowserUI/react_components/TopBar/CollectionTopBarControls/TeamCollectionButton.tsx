@@ -5,7 +5,6 @@ import { getBloomApiPrefix, post } from "../../../utils/bloomApi";
 import { kBloomYellow } from "../../../bloomMaterialUITheme";
 import { kBloomGray } from "../../../utils/colorUtils";
 import { TeamCollectionStatus } from "../../../teamCollection/TeamCollectionStatus";
-import { useL10n2 } from "../../l10nHooks";
 
 const bloomApiPrefix = getBloomApiPrefix(false);
 
@@ -23,14 +22,28 @@ const statusColors: Partial<Record<TeamCollectionStatus, string>> = {
     ClobberPending: kBloomYellow,
 };
 
-// We mostly don't localize Team Collections yet.
-// See comment below on nominalLabel.
-const statusLabels: Partial<Record<TeamCollectionStatus, string>> = {
-    Nominal: "Team Collection",
-    NewStuff: "Updates Available",
-    Disconnected: "Disconnected",
-    Error: "Problems Encountered",
-    ClobberPending: "Problems Encountered",
+const nominalLabel = {
+    l10nKey: "TeamCollection.TeamCollection",
+    english: "Team Collection",
+};
+const problemsLabel = {
+    l10nKey: "TeamCollection.ProblemsEncountered",
+    english: "Problems Encountered",
+};
+const statusLabels: Partial<
+    Record<TeamCollectionStatus, { l10nKey: string; english: string }>
+> = {
+    Nominal: nominalLabel,
+    NewStuff: {
+        l10nKey: "TeamCollection.UpdatesAvailable",
+        english: "Updates Available",
+    },
+    Disconnected: {
+        l10nKey: "TeamCollection.Disconnected",
+        english: "Disconnected",
+    },
+    Error: problemsLabel,
+    ClobberPending: problemsLabel,
 };
 
 const statusIcons: Partial<Record<TeamCollectionStatus, string>> = {
@@ -44,11 +57,6 @@ const statusIcons: Partial<Record<TeamCollectionStatus, string>> = {
 export const TeamCollectionButton: React.FunctionComponent<{
     status: TeamCollectionStatus;
 }> = (props) => {
-    // The eventual "right" solution here is probably to change
-    // the map to use l10nIds rather than the English strings, but only
-    // "Team Collection" has been internationalized thus far.
-    const nominalLabel = useL10n2({ key: "TeamCollection.TeamCollection" });
-
     const handleTeamCollectionClick = React.useCallback(() => {
         post("teamCollection/showStatusDialog");
     }, []);
@@ -58,8 +66,7 @@ export const TeamCollectionButton: React.FunctionComponent<{
     }
 
     const statusColor = statusColors[props.status] || "white";
-    let statusLabel = statusLabels[props.status] || "Team Collection";
-    if (statusLabel === statusLabels["Nominal"]) statusLabel = nominalLabel;
+    const statusLabel = statusLabels[props.status] || nominalLabel;
     const iconPath = statusIcons[props.status] || kTeamCollectionIcon;
     return (
         <div
@@ -81,9 +88,8 @@ export const TeamCollectionButton: React.FunctionComponent<{
             <TopBarButton
                 testId="team-collection-button"
                 iconPath={iconPath}
-                labelL10nKey=""
-                labelEnglish={statusLabel}
-                temporarilyDisableI18nWarning={true}
+                labelL10nKey={statusLabel.l10nKey}
+                labelEnglish={statusLabel.english}
                 onClick={handleTeamCollectionClick}
                 backgroundColor={kBloomGray}
                 textColor={statusColor}

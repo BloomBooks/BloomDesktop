@@ -37,7 +37,7 @@ const testPage = (statusPanel: JSX.Element) => (
 
 const checkinButton = getBloomButton(
     "Check in book",
-    "TeamCollection.Checkin",
+    "TeamCollection.CheckIn",
     "checkin-button",
     "Check In.svg",
 );
