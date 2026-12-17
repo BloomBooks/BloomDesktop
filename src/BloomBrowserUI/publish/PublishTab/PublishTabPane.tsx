@@ -64,7 +64,6 @@ export const CheckoutNeededScreen: React.FunctionComponent<{
                         css={css`
                             margin-top: 0;
                         `}
-                        temporarilyDisableI18nWarning={true}
                     >
                         Checkout Required
                     </H2>

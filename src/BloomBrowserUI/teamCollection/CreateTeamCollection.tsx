@@ -60,10 +60,6 @@ export const CreateTeamCollectionDialog: React.FunctionComponent<{
     const dialogTitle = useL10n(
         "Create a Team Collection",
         "TeamCollection.CreateTeamCollection",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
 
     const [collectionName] = useApiStringState(
@@ -108,7 +104,6 @@ export const CreateTeamCollectionDialog: React.FunctionComponent<{
             <DialogMiddle>
                 <TextWithEmbeddedLink
                     l10nKey="TeamCollection.CreateTeamCollection.Intro"
-                    temporarilyDisableI18nWarning={true}
                     href="https://docs.bloomlibrary.org/team-collections-sharing-services"
                 >
                     Team Collections work by sharing files between team members
@@ -123,7 +118,6 @@ export const CreateTeamCollectionDialog: React.FunctionComponent<{
                 >
                     <Div
                         l10nKey="TeamCollection.StorageFolderLabel"
-                        temporarilyDisableI18nWarning={true}
                         css={css`
                             margin-top: 1em;
                         `}
@@ -137,17 +131,13 @@ export const CreateTeamCollectionDialog: React.FunctionComponent<{
                 </DialogControlGroup>
                 {!errorMessage && (
                     <DialogControlGroup>
-                        <P
-                            l10nKey="TeamCollection.ChecklistIntro"
-                            temporarilyDisableI18nWarning={true}
-                        >
+                        <P l10nKey="TeamCollection.ChecklistIntro">
                             Please read and check each of these items:
                         </P>
                         <Checkbox
                             l10nKey="TeamCollection.NameWillWork"
                             l10nParam0={collectionName}
                             onCheckChanged={checkChanged}
-                            temporarilyDisableI18nWarning={true}
                             css={css`
                                 margin-top: 5px;
                             `}
@@ -161,7 +151,6 @@ export const CreateTeamCollectionDialog: React.FunctionComponent<{
                         <Checkbox
                             l10nKey="TeamCollection.OnlyOneCreator"
                             onCheckChanged={checkChanged}
-                            temporarilyDisableI18nWarning={true}
                             css={css`
                                 margin-top: 20px;
                             `}
@@ -172,7 +161,6 @@ export const CreateTeamCollectionDialog: React.FunctionComponent<{
                         <Checkbox
                             l10nKey="TeamCollection.OnlyCreatorCanChangeSettings"
                             onCheckChanged={checkChanged}
-                            temporarilyDisableI18nWarning={true}
                             css={css`
                                 margin-top: 20px;
                             `}
@@ -184,7 +172,6 @@ export const CreateTeamCollectionDialog: React.FunctionComponent<{
                         <Checkbox
                             l10nKey="TeamCollection.DropboxSettingsAcknowledgement"
                             onCheckChanged={checkChanged}
-                            temporarilyDisableI18nWarning={true}
                             css={css`
                                 margin-top: 20px;
                                 margin-bottom: 15px;
@@ -206,7 +193,6 @@ export const CreateTeamCollectionDialog: React.FunctionComponent<{
                     enabled={
                         !!repoFolderPath && !errorMessage && boxesChecked == 4
                     }
-                    temporarilyDisableI18nWarning={true}
                     onClick={() => {
                         tryToCreate();
                     }}
