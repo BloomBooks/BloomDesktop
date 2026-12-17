@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="CollectionTab.VelopackUpdateFailed">
         <source xml:lang="en">Bloom failed to update from version {0} to version {1}. If this continues to happen, try restarting your computer. If it still happens, please Report a Problem.</source>
-        <target xml:lang="fr" state="needs-translation">Bloom failed to update from version {0} to version {1}. If this continues to happen, try restarting your computer. If it still happens, please Report a Problem.</target>
+        <target xml:lang="fr" state="translated">La mise à jour de Bloom de la version {0} vers la version {1} a échoué. Si cela continue, essayez de redémarrer votre ordinateur. Si le problème persiste, veuillez utiliser "Signaler un problème".</target>
         <note>ID: CollectionTab.VelopackUpdateFailed</note>
       </trans-unit>
       <trans-unit id="Installer.InstallationInProgress" approved="yes">
@@ -416,12 +416,12 @@
       </trans-unit>
       <trans-unit id="ReportProblemDialog.OneDriveProblem">
         <source xml:lang="en">OneDrive Problem</source>
-        <target xml:lang="fr" state="needs-translation">OneDrive Problem</target>
+        <target xml:lang="fr" state="translated">Problème OneDrive</target>
         <note>ID: ReportProblemDialog.OneDriveProblem</note>
       </trans-unit>
       <trans-unit id="ReportProblemDialog.OneDriveErrorMessage">
         <source xml:lang="en">There is a problem with your Microsoft OneDrive which is preventing Bloom from accessing files.</source>
-        <target xml:lang="fr" state="needs-translation">There is a problem with your Microsoft OneDrive which is preventing Bloom from accessing files.</target>
+        <target xml:lang="fr" state="translated">Un problème avec votre Microsoft OneDrive empêche Bloom d'accéder aux fichiers.</target>
         <note>ID: ReportProblemDialog.OneDriveErrorMessage</note>
       </trans-unit>
       <trans-unit id="ProblemReport.PageStructureProblem" approved="yes">
@@ -536,22 +536,22 @@
       </trans-unit>
       <trans-unit id="EditTab.PasteHyperlink.Currently">
         <source xml:lang="en">Currently %0</source>
-        <target xml:lang="fr" state="needs-translation">Currently %0</target>
+        <target xml:lang="fr" state="translated">Actuellement : %0</target>
         <note>ID: EditTab.PasteHyperlink.Currently</note>
       </trans-unit>
       <trans-unit id="CollectionTab.BookMenu.MoveToCurrentCollection">
         <source xml:lang="en">Move into {0}</source>
-        <target xml:lang="fr" state="needs-translation">Move into {0}</target>
+        <target xml:lang="fr" state="translated">Déplacer vers {0}</target>
         <note>ID: CollectionTab.BookMenu.MoveToCurrentCollection</note>
       </trans-unit>
       <trans-unit id="EditTab.CopyTextFailed" sil:dynamic="true">
         <source xml:lang="en">Bloom was not able to copy that.</source>
-        <target xml:lang="fr" state="needs-translation">Bloom was not able to copy that.</target>
+        <target xml:lang="fr" state="translated">Bloom n'a pas pu copier cet élément.</target>
         <note>ID: EditTab.CopyTextFailed</note>
       </trans-unit>
       <trans-unit id="EditTab.PasteTextFailed" sil:dynamic="true">
         <source xml:lang="en">Bloom was not able to paste.</source>
-        <target xml:lang="fr" state="needs-translation">Bloom was not able to paste.</target>
+        <target xml:lang="fr" state="translated">Bloom n'a pas pu coller.</target>
         <note>ID: EditTab.PasteTextFailed</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.CouldNotDownloadImage" approved="yes">
@@ -561,12 +561,12 @@
       </trans-unit>
       <trans-unit id="ImageLibrary.PreviewTooLarge">
         <source xml:lang="en">This image is too large to preview here, but you can still use it.</source>
-        <target xml:lang="fr" state="needs-translation">This image is too large to preview here, but you can still use it.</target>
+        <target xml:lang="fr" state="translated">Cette image est trop grande pour être affichée en aperçu ici, mais vous pouvez quand même l'utiliser.</target>
         <note>ID: ImageLibrary.PreviewTooLarge</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PreviewUnavailable">
         <source xml:lang="en">This image could not be previewed.</source>
-        <target xml:lang="fr" state="needs-translation">This image could not be previewed.</target>
+        <target xml:lang="fr" state="translated">Impossible d'afficher l'aperçu de cette image.</target>
         <note>ID: ImageLibrary.PreviewUnavailable</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.CannotReachSource" approved="yes">
@@ -611,7 +611,7 @@
       </trans-unit>
       <trans-unit id="ImageUtils.ShrinkingImagesFailed">
         <source xml:lang="en">Bloom could not make this book's pictures smaller. It will try again the next time the book is updated.</source>
-        <target xml:lang="fr" state="needs-translation">Bloom could not make this book's pictures smaller. It will try again the next time the book is updated.</target>
+        <target xml:lang="fr" state="translated">Bloom n'a pas pu réduire la taille des images de ce livre. Il réessaiera lors de la prochaine mise à jour du livre.</target>
         <note>ID: ImageUtils.ShrinkingImagesFailed</note>
       </trans-unit>
       <trans-unit id="Shell.SavingBeforeWindowsShutsDown" translate="no">
