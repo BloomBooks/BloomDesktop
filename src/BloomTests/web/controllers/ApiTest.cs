@@ -1,4 +1,6 @@
-﻿using Bloom.Api;
+﻿using System;
+using System.Net.Http;
+using Bloom.Api;
 
 namespace BloomTests
 {
@@ -42,6 +44,27 @@ namespace BloomTests
                 return client.DownloadString(
                     BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endPoint + query
                 );
+            }
+        }
+
+        /// <summary>
+        /// Issues a GET to the given endpoint and returns the response body as bytes, for an
+        /// endpoint that replies with something other than text, such as a picture.
+        /// </summary>
+        public static byte[] GetBytes(BloomServer server, string endPoint, string query)
+        {
+            server.EnsureListening();
+            using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) })
+            {
+                return client
+                    .GetByteArrayAsync(
+                        BloomServer.ServerUrlWithBloomPrefixEndingInSlash
+                            + "api/"
+                            + endPoint
+                            + "?"
+                            + query
+                    )
+                    .Result;
             }
         }
 

@@ -162,6 +162,29 @@ namespace BloomTests.Book
             Assert.That(captionDiv.InnerXml, Is.EqualTo("A caption with no placeholder"));
         }
 
+        // A book's HTML with a "Made with Bloom" badge that has no QR code yet.
+        private static HtmlDom MakeDomWithBadge()
+        {
+            return new HtmlDom(
+                "<html><body><div class='bloom-branding-wrapper'><a>"
+                    + "<img class='branding' src='badge.png'/>"
+                    + "</a></div></body></html>"
+            );
+        }
+
+        // Gives the badge in dom the QR code of English, in the test's book folder.
+        private void UpdateEnglishQrCode(HtmlDom dom)
+        {
+            BookStorage.UpdateQrCode(
+                dom,
+                true,
+                "en",
+                "More books in {0}:",
+                "English",
+                _folder.Path
+            );
+        }
+
         /// <summary>
         /// When Windows refuses the write of the QR code image (antivirus, another process holding
         /// the file), UpdateQrCode must report a NonFatalProblem rather than throw, because the
@@ -170,11 +193,7 @@ namespace BloomTests.Book
         [Test]
         public void UpdateQrCode_QrFileCannotBeWritten_ReportsProblemAndStillUpdatesHtml()
         {
-            var dom = new HtmlDom(
-                "<html><body><div class='bloom-branding-wrapper'><a>"
-                    + "<img class='branding' src='badge.png'/>"
-                    + "</a></div></body></html>"
-            );
+            var dom = MakeDomWithBadge();
             var qrPath = _folder.Combine("lang-qr-code.png");
             RobustFile.WriteAllText(qrPath, "stand-in for an old QR code image");
             Assert.That(
@@ -188,14 +207,7 @@ namespace BloomTests.Book
             {
                 using (new NonFatalProblem.ExpectedByUnitTest())
                 {
-                    BookStorage.UpdateQrCode(
-                        dom,
-                        true,
-                        "en",
-                        "More books in {0}:",
-                        "English",
-                        _folder.Path
-                    );
+                    UpdateEnglishQrCode(dom);
                 }
             }
 
@@ -206,6 +218,26 @@ namespace BloomTests.Book
                 RobustFile.ReadAllText(qrPath),
                 Is.EqualTo("stand-in for an old QR code image"),
                 "the locked file should be left as it was"
+            );
+        }
+
+        [Test]
+        public void UpdateQrCode_BookShouldHaveQrCode_WritesTheQrCodeFile()
+        {
+            var dom = MakeDomWithBadge();
+            var qrPath = _folder.Combine("lang-qr-code.png");
+            Assert.That(
+                RobustFile.Exists(qrPath),
+                Is.False,
+                "sanity check: the book starts without a QR code file"
+            );
+
+            UpdateEnglishQrCode(dom);
+
+            Assert.That(
+                RobustFile.ReadAllBytes(qrPath),
+                Is.EqualTo(LanguageQrCode.MakePng("en")),
+                "the file should hold the QR code of the language's page"
             );
         }
 

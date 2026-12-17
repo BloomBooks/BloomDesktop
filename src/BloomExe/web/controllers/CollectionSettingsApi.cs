@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Drawing.Imaging;
 using System.Dynamic;
 using System.Globalization;
 using System.IO;
@@ -394,12 +393,10 @@ namespace Bloom.web.controllers
         /// </summary>
         private void HandleGetQrCode(ApiRequest request)
         {
-            using (var bitmap = BookStorage.MakeLanguageQrCodeBitmap(request.RequiredParam("tag")))
-            using (var png = new MemoryStream())
+            var pngBytes = LanguageQrCode.MakePng(request.RequiredParam("tag"));
+            using (var png = new MemoryStream(pngBytes))
             {
-                bitmap.Save(png, ImageFormat.Png);
-                png.Position = 0;
-                request.ReplyWithStreamContent(png, "image/png");
+                request.ReplyWithStreamContent(png, "image/png", pngBytes.Length);
             }
         }
 

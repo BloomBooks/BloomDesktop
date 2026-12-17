@@ -177,11 +177,6 @@ namespace Bloom.Api
             _requestInfo.ReplyWithFileContent(path);
         }
 
-        public void ReplyWithStreamContent(Stream input, string responseType)
-        {
-            _requestInfo.ReplyWithStreamContent(input, responseType);
-        }
-
         public void ReplyWithStreamContent(Stream input, string responseType, int length)
         {
             _requestInfo.ReplyWithStreamContent(input, responseType, length);

@@ -412,15 +412,10 @@ namespace Bloom.Api
             return true;
         }
 
-        public void ReplyWithStreamContent(Stream input, string responseType)
-        {
-            // Use the overload with the default buffer size of 2MB,
-            // hopefully plenty big enough for any resource we want to return this way...
-            // if possible, use the other overload with a length, which is much more
-            // efficient for small items.
-            ReplyWithStreamContent(input, responseType, 2 * 1024 * 1024);
-        }
-
+        /// <summary>
+        /// Replies with the stream's content, of which length is the number of bytes. A length
+        /// greater than the content pads the reply with zeros.
+        /// </summary>
         public void ReplyWithStreamContent(Stream input, string responseType, int length)
         {
             ResponseContentType = responseType;

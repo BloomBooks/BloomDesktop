@@ -3130,6 +3130,27 @@ namespace Bloom.ImageProcessing
         /// </summary>
         public static void SaveOrDeletePngImageToPath(System.Drawing.Image image, string imagePath)
         {
+            Action<Stream> writePng = null;
+            if (image != null)
+                writePng = stream => SIL.IO.RobustImageIO.SaveImage(image, stream, ImageFormat.Png);
+            SaveOrDeletePngFile(imagePath, writePng);
+        }
+
+        /// <summary>
+        /// Save the content of a PNG file to path. Like SaveOrDeletePngImageToPath, it reports a
+        /// failure to write the file as a NonFatalProblem and does not throw.
+        /// </summary>
+        public static void SavePngBytesToPath(byte[] pngBytes, string imagePath)
+        {
+            SaveOrDeletePngFile(imagePath, stream => stream.Write(pngBytes, 0, pngBytes.Length));
+        }
+
+        /// <summary>
+        /// Write a PNG file at imagePath by calling writePng on its stream, or delete the file if
+        /// writePng is null. A failure is reported as a NonFatalProblem and not thrown.
+        /// </summary>
+        private static void SaveOrDeletePngFile(string imagePath, Action<Stream> writePng)
+        {
             var originalReadOnly = FileAttributes.Normal;
             try
             {
@@ -3145,11 +3166,11 @@ namespace Bloom.ImageProcessing
                     if (originalReadOnly == FileAttributes.ReadOnly)
                         RobustFile.SetAttributes(imagePath, FileAttributes.Normal);
                 }
-                if (image != null)
+                if (writePng != null)
                 {
                     using (Stream fs = RobustIO.GetFileStream(imagePath, FileMode.Create))
                     {
-                        SIL.IO.RobustImageIO.SaveImage(image, fs, ImageFormat.Png);
+                        writePng(fs);
                     }
                     if (originalReadOnly == FileAttributes.ReadOnly)
                     {

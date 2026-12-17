@@ -112,11 +112,6 @@ namespace BloomTests
             HaveFullyProcessedRequest = true;
         }
 
-        public void ReplyWithStreamContent(Stream input, string responseType)
-        {
-            throw new NotImplementedException();
-        }
-
         public void ReplyWithStreamContent(Stream input, string responseType, int length)
         {
             throw new NotImplementedException();

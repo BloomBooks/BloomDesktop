@@ -1,6 +1,6 @@
 // Adding a black-and-white line drawing saved as a JPEG makes Bloom warn that JPEG is a poor format
 // for line art, and lets the person go ahead or cancel. Bloom checks a JPEG it is given for lots of
-// white and few colours (JpegWarningDialog.ShouldWarnAboutJpeg) and, when it looks like line art,
+// white and few colours (JpegLineArtDetector.LooksLikeLineArt) and, when it looks like line art,
 // shows the WinForms "JPEG Warning" box (EditingView.ShouldBailOutBecauseUserAgreedNotToUseJpeg).
 //
 // Automates the manual test "JPG Line Drawing Warning" (Test Case ID 264).

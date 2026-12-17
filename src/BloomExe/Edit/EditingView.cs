@@ -1280,9 +1280,10 @@ namespace Bloom.Edit
         /// </summary>
         internal bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(PalasoImage imageInfo)
         {
+            // The check reads the picture's file, which both callers loaded the picture from.
             if (
                 ImageUtils.AppearsToBeJpeg(imageInfo)
-                && JpegWarningDialog.ShouldWarnAboutJpeg(imageInfo.Image)
+                && JpegLineArtDetector.LooksLikeLineArt(imageInfo.GetCurrentFilePath())
             )
             {
                 using (LegacyDpiDialogLauncher.EnterLegacyDpiScope())
