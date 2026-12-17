@@ -112,9 +112,8 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
     function getBloomWillSetYouUp() {
         return (
             <P
-                l10nKey="TeamCollection.Joining"
+                l10nKey="TeamCollection.WillSetYouUp"
                 l10nParam0={props.collectionName}
-                temporarilyDisableI18nWarning={true}
             >
                 Bloom will set you up to work together with your team on this
                 collection of books.
@@ -197,10 +196,7 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
                 </ErrorBox>
                 {getMatchingCollection()}
                 <p>
-                    <Span
-                        l10nKey="TeamCollection.ConflictingCollection"
-                        temporarilyDisableI18nWarning={true}
-                    >
+                    <Span l10nKey="TeamCollection.ConflictingCollectionFolder">
                         Conflicting Team collection:
                     </Span>
                     <span>{props.conflictingCollection}</span>
