@@ -17,8 +17,14 @@
 // See BL-4781 and BL-5217
 // UPDATE for 4.7: we can work around this by switching to display:table. See BL-8000
 // The fix for BL-8000 causes overflow indication to disappear (BL-8014), so we reverted it.
+// A table cell's Middle and Bottom (data-valign) align the text in its translation group in the
+// same way; see the cell rules at the end of basePage.less. The cell part is in :where() so that the
+// selector is no more specific than the text box one, which keeps the display:flow-root of an
+// editable that holds an inline image (inlineImages.less) above this display:flex.
 .bloom-vertical-align-center,
-.bloom-vertical-align-bottom {
+.bloom-vertical-align-bottom,
+:where(.bloom-cell[data-valign="center"]) > .bloom-translationGroup,
+:where(.bloom-cell[data-valign="bottom"]) > .bloom-translationGroup {
     .bloom-editable.bloom-visibility-code-on {
         display: flex;
 
