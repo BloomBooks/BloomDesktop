@@ -331,9 +331,14 @@ jobs:
             # It needs neither build: the harness serves the components from its own Vite dev
             # server, which playwright.config.ts starts as its webServer. So this group depends on
             # nothing above it, and runs even when the builds failed.
+            #
+            # `playwright install` has no time limit of its own, so a stalled one would hold the job
+            # until its timeout-minutes. Playwright before 1.60.0 always stalls on Node 24.16.0, once
+            # the download reaches 100%. This step normally takes under 30 seconds.
             - name: Set up component-tester tests
               id: setup_component_tests
               if: ${{ !cancelled() && env.RUN_COMPONENT_TESTS == 'true' }}
+              timeout-minutes: 5
               working-directory: src/BloomBrowserUI/react_components/component-tester
               shell: bash
               run: |
@@ -366,13 +371,15 @@ jobs:
             # these tests only ever fail unattended: the run is gone by morning and a failure that
             # nobody can reproduce by hand leaves nothing else to look at. On failure only, for the
             # same reason as the BloomE2E report above. See that step for why !cancelled() matters.
+            # Kept 14 days, so that a failure over a long weekend still has its trace when someone
+            # looks.
             - name: Upload component-tester traces
               if: ${{ !cancelled() && steps.component_tests.outcome == 'failure' }}
               uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
               with:
                   name: component-tester-traces
                   path: src/BloomBrowserUI/react_components/component-tester/test-results/**
-                  retention-days: 4
+                  retention-days: 14
                   if-no-files-found: ignore
 
             # ----- Visual regression tests -----
@@ -391,6 +398,9 @@ jobs:
             - name: Set up visual regression tests
               id: setup_visual_regression
               if: ${{ !cancelled() && steps.build_frontend.outcome == 'success' && steps.build_csharp.outcome == 'success' && env.RUN_VISUAL_REGRESSION == 'true' }}
+              # A stalled `playwright install` would otherwise hold the job until its own
+              # timeout-minutes (see "Set up component-tester tests").
+              timeout-minutes: 5
               working-directory: src/BloomVisualRegressionTests
               shell: bash
               run: |
@@ -674,9 +684,11 @@ jobs:
             # What explains an e2e failure: Playwright's HTML report, plus the trace and failure
             # screenshot its config keeps (trace: retain-on-failure, screenshot: only-on-failure),
             # and what the fixture keeps beside them for a failed test (fixtures/bloomTest.ts,
-            # keepEvidenceOnFailure): Bloom's Log.txt and a copy of the collection folder as Bloom
-            # left it. Not the user-settings folder: this artifact is public, and user.config holds
-            # the Bloom Library login of a Bloom that signed in for real.
+            # keepEvidenceOnFailure): the log of each Bloom the test ran, as
+            # test-results/<test>/bloom-log.txt (bloom-log-1.txt, bloom-log-2.txt and so on when a
+            # restart made more than one), and a copy of the collection folder as Bloom left it. Not the user-settings folder: this
+            # artifact is public, and user.config holds the Bloom Library login of a Bloom that
+            # signed in for real.
             # On failure only: a green run's report says nothing a green check has not already said,
             # the same reason the visual-regression screenshots go up only on failure.
             #
@@ -699,13 +711,15 @@ jobs:
             # keeps them for visual regression (see its "Collect Bloom diagnostics"). Bloom writes
             # them to %TEMP%\SIL\Bloom, which on the runner is ~/AppData/Local/Temp/SIL/Bloom (the
             # env context does not hold the machine's TEMP, and runner.temp is a different folder).
+            # Each Bloom the e2e fixture launches writes its own <temp folder name>-<pid>_Log.txt
+            # there, and on CI the fixture leaves them for this step (launchBloom.ts, point 7).
             # Not the user-settings folders, for the reason given above.
             - name: Upload Bloom logs
               if: ${{ !cancelled() && steps.e2e_tests.outcome != 'skipped' }}
               uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
               with:
                   name: e2e-bloom-logs-shard-${{ matrix.shard }}
-                  path: ~/AppData/Local/Temp/SIL/Bloom/Log*.txt
+                  path: ~/AppData/Local/Temp/SIL/Bloom/*Log*.txt
                   retention-days: 4
                   if-no-files-found: ignore
 

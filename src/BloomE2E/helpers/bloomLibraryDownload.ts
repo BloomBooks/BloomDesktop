@@ -15,6 +15,7 @@ import * as Path from "node:path";
 import {
     DEV_PARSE_APPLICATION_ID,
     DEV_PARSE_SERVER_URL,
+    getFromSandboxRetryingServerErrors,
 } from "./bloomLibraryServer";
 import { slowed } from "../fixtures/slowMode";
 
@@ -86,12 +87,20 @@ export async function downloadBookFromBloomLibrary(
         library === "sandbox"
             ? [DEV_PARSE_SERVER_URL, DEV_PARSE_APPLICATION_ID]
             : [PARSE_SERVER_URL, PARSE_APPLICATION_ID];
-    const record = (await (
-        await fetchOk(
-            `${parseServerUrl}/classes/books/${encodeURIComponent(bookId)}?keys=baseUrl`,
-            { "X-Parse-Application-Id": parseApplicationId },
-        )
-    ).json()) as { baseUrl?: string };
+    const recordUrl = `${parseServerUrl}/classes/books/${encodeURIComponent(bookId)}?keys=baseUrl`;
+    const recordHeaders = { "X-Parse-Application-Id": parseApplicationId };
+    // The sandbox's parse-server has short outages, so a read of a sandbox record waits them out.
+    const recordResponse =
+        library === "sandbox"
+            ? await getFromSandboxRetryingServerErrors(
+                  recordUrl,
+                  recordHeaders,
+                  `reading the record of book ${bookId}`,
+              )
+            : await fetchOk(recordUrl, recordHeaders);
+    if (!recordResponse.ok)
+        throw new Error(`${recordUrl} answered ${recordResponse.status}.`);
+    const record = (await recordResponse.json()) as { baseUrl?: string };
     // e.g. https://s3.amazonaws.com/BloomLibraryBooks/<uploader>%2f<guid>%2f<book folder>%2f
     const match = /^https:\/\/s3\.amazonaws\.com\/([^/]+)\/(.+)$/.exec(
         record.baseUrl ?? "",

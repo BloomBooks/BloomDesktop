@@ -18,6 +18,7 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 import {
     addReferenceCollection,
     kReferenceCollectionPrefix,
@@ -88,12 +89,17 @@ const kReferenceBooks: INewReferenceBook[] = [
         purpose: "a book in Urdu, written right to left, made in Bloom 4.3",
         rightToLeftLanguages: ["ur"],
     },
+    {
+        bloomLibraryId: "V2dKHGONyN",
+        name: "comic",
+        purpose: "a comic with speech bubbles over pictures, made in Bloom 6.0",
+    },
 ];
 
 test("add books from Bloom Library to the reference books", async ({
     bloomApp,
 }) => {
-    test.setTimeout(1800000);
+    test.setTimeout(slowed(1800000));
     const testingInputsDir = process.env.BLOOM_TESTING_INPUTS_DIR;
     expect(
         testingInputsDir,

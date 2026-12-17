@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import { expect, test } from "../fixtures/bloomTest";
 import {
+    abovePageControls,
     addPage,
     editBook,
     editablePageFrame,
@@ -26,7 +27,6 @@ import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     choosePageView,
     clickPageInGrid,
-    clickPageViewSegment,
     getExpectedGridCellCount,
     getPagePlacement,
     getPagesInGrid,
@@ -760,13 +760,8 @@ test.describe("showing the other pages of the book", () => {
         expect(await chosenPageView(page)).toBe("all");
         await expect(gridCells(page)).toHaveCount(inGrid.length);
         expect(await gridPageIds(page)).toEqual(inGrid.map((p) => p.id));
-        // The page frame has one set of controls above the page, the bar across its top.
-        await expect(
-            editablePageFrame(page).locator(".above-page-control-container"),
-        ).toHaveCount(1);
-        await expect(
-            editablePageFrame(page).locator("body > .bloom-controls-bar"),
-        ).toHaveCount(1);
+        // The Edit tab has one set of controls above the page, the bar above the page frame.
+        await expect(abovePageControls(page)).toHaveCount(1);
 
         // THE ACTION UNDER TEST: a real click on the first page in the grid, going back toward
         // the cover.
@@ -905,7 +900,7 @@ test.describe("showing the other pages of the book", () => {
         await expectBubblesBesidePage(page, "After choosing All Pages again");
     });
 
-    test("All Pages brings the book's page layout up to date at once: when chosen, and after a page size change [Test Case ID 835]", async ({
+    test("a page size change brings the book's page layout up to date at once, in One Page and in All Pages [Test Case ID 835]", async ({
         page,
     }) => {
         expect(await chosenPageView(page)).toBe("all");
@@ -919,41 +914,23 @@ test.describe("showing the other pages of the book", () => {
             "Sanity check: a new book starts with its page layout up to date",
         ).toBe("1");
 
-        // With One Page, a page size change leaves the update for later (the AI image editor or a
-        // Publish tool runs it when it needs it).
+        // THE ACTION UNDER TEST: with One Page, a page size change runs the update as soon as the
+        // page is back, so the page list's thumbnails show every page at the new size (BL-17164).
+        // A saved book at the new size and up to date can only come from an update run after the
+        // change, which records the book as needing it.
         await choosePageView(page, "one");
         await setPageSize(page, "A5Landscape");
         await expect
-            .poll(() => savedBook().size, {
-                message: "The new page size never reached the saved book.",
-            })
-            .toBe("A5Landscape");
-        expect(
-            savedBook().layoutUpdateLevel,
-            "With One Page, the update should wait",
-        ).toBe("0");
-
-        // THE ACTION UNDER TEST: choosing All Pages runs it now. The grid cannot be counted here, as
-        // choosePageView would: the update this click starts gives the front and back matter pages
-        // new ids and loads the page again, so the page on screen can be one the book no longer
-        // has. The count is checked below, once the update is done.
-        await clickPageViewSegment(page, "all");
-        await expect
-            .poll(() => savedBook().layoutUpdateLevel, {
+            .poll(() => savedBook(), {
                 message:
-                    "Choosing All Pages never brought the book's page layout up to date.",
+                    "After a page size change in One Page, the book's page layout was never brought up to date.",
                 timeout: kPageLayoutUpdateTimeout,
             })
-            .toBe("1");
+            .toEqual({ size: "A5Landscape", layoutUpdateLevel: "1" });
         await waitForEditablePage(page);
-        await expect(
-            gridCells(page),
-            "After the update, Bloom should come back to the page with all the pages around it",
-        ).toHaveCount(await getExpectedGridCellCount(page));
 
-        // And with All Pages showing, a page size change runs it as soon as the page is back. A
-        // saved book at the new size and up to date can only come from an update run after the
-        // change, which records the book as needing it.
+        // And the same with All Pages showing.
+        await choosePageView(page, "all");
         await setPageSize(page, "A5Portrait");
         await expect
             .poll(() => savedBook(), {

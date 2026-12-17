@@ -2,6 +2,7 @@
 // person does: through the Team Collection page of Collection Settings and the status panel on the
 // Collections tab.
 
+import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
@@ -214,6 +215,42 @@ export function teamCollectionFolderIn(
 export interface IShellOwner {
     page: Page;
     reattachToShell: () => Promise<Page>;
+}
+
+/**
+ * Wait until a sync with the Team Collection that started at `since` or later has run to its end
+ * in the collection in `collectionDir`. Each sync writes to the Team Collection's log in the
+ * collection folder (log.txt: one message per line, tab-separated, starting with the UTC time and
+ * the kind) a "Reloaded" line as it starts and a "LogDisplayed" line when it runs to its end. A
+ * sync that Bloom abandons, such as for a book that is still downloading, writes no
+ * "LogDisplayed", so this times out on it. Bloom shows the collection, and says that it is ready,
+ * before that sync ends.
+ */
+export async function waitForTeamCollectionSyncSince(
+    collectionDir: string,
+    since: Date,
+): Promise<void> {
+    const logPath = Path.join(collectionDir, "log.txt");
+    await expect
+        .poll(
+            () => {
+                if (!fs.existsSync(logPath)) return false;
+                const kinds = fs
+                    .readFileSync(logPath, "utf8")
+                    .split(/\r?\n/)
+                    .map((line) => line.split("\t"))
+                    .filter(([time]) => new Date(time) >= since)
+                    .map(([, kind]) => kind);
+                const start = kinds.lastIndexOf("Reloaded");
+                return start >= 0 && kinds.includes("LogDisplayed", start);
+            },
+            {
+                intervals: [250],
+                timeout: slowed(60000),
+                message: `Bloom's sync with the Team Collection never ended (see ${logPath}).`,
+            },
+        )
+        .toBe(true);
 }
 
 /**

@@ -27,10 +27,6 @@ export function markPageForRemoval(): () => void {
 // direction is centered along it, so at least the middle of the X shows.
 function bringIntoView(pageBox: HTMLElement): void {
     const rect = pageBox.getBoundingClientRect();
-    const controlsBar = document.querySelector("body > .bloom-controls-bar");
-    const visibleTop = controlsBar
-        ? controlsBar.getBoundingClientRect().bottom
-        : 0;
     const visibleBottom = document.documentElement.clientHeight;
     const visibleRight = document.documentElement.clientWidth;
     let dx = 0;
@@ -38,10 +34,8 @@ function bringIntoView(pageBox: HTMLElement): void {
     if (rect.left < 0 || rect.right > visibleRight) {
         dx = rect.left - (visibleRight - rect.width) / 2;
     }
-    if (rect.top < visibleTop || rect.bottom > visibleBottom) {
-        dy =
-            rect.top -
-            (visibleTop + (visibleBottom - visibleTop - rect.height) / 2);
+    if (rect.top < 0 || rect.bottom > visibleBottom) {
+        dy = rect.top - (visibleBottom - rect.height) / 2;
     }
     if (dx || dy) window.scrollBy(dx, dy);
 }

@@ -91,6 +91,8 @@ import "../../lib/long-press/jquery.longpress.js";
 import {
     doWhenWorkspaceBundleLoaded,
     getToolboxBundleExports,
+    getWorkspaceBundleExports,
+    isLiveEditTabPage,
 } from "./workspaceFrames";
 import { handleUndo } from "../undo/pageUndo";
 import { showInvisibles, hideInvisibles } from "./showInvisibles";
@@ -98,7 +100,7 @@ import { showInvisibles, hideInvisibles } from "./showInvisibles";
 //promise may be needed to run tests with phantomjs
 //import promise = require('es6-promise');
 //promise.Promise.polyfill();
-import axios from "axios";
+import { activateLongPressFor } from "./longPressSetup";
 import { post, postBoolean, postJson } from "../../utils/bloomApi";
 import { showRequestStringDialog } from "../../react_components/RequestStringDialog";
 
@@ -129,7 +131,6 @@ import PlaceholderProvider from "./PlaceholderProvider";
 import { initChoiceWidgetsForEditing } from "./simpleComprehensionQuiz";
 import { setupPageLayoutMenu } from "../toolbox/canvas/customXmatterPage";
 import { setupTextContextMenu } from "../textContextMenu/TextContextMenu";
-import { resetAbovePageControls } from "./AbovePageControls";
 import { trackCkeditorChanges } from "../undo/ckeditorChanges";
 import { keepTypingWhenCkEditorLoads } from "./keepTypingWhenCkEditorLoads";
 import { theOneUndoStack } from "../undo/UndoStack";
@@ -138,6 +139,8 @@ import {
     readClipboardText,
     writeClipboardText,
 } from "../../utils/bloomClipboard";
+import { cleanTemplatePageLabel } from "./templatePageLabel";
+import { selectionToolbarTop } from "./ckeditorToolbarPlacement";
 
 // Allows toolbox code to make an element properly in the context of this iframe.
 export function makeElement(
@@ -1182,7 +1185,6 @@ export function SetupElements(
     }
 
     AddXMatterLabelAfterPageLabel(container);
-    ConstrainContentsOfPageLabel(container);
 }
 
 function prepareSourceAndHintBubbles(container: HTMLElement): {
@@ -1280,28 +1282,53 @@ function SetupCustomMissingTitleStylesheet() {
 
 const pageLabelL18nPrefix = "TemplateBooks.PageLabel.";
 
-function ConstrainContentsOfPageLabel(_container) {
-    const pageLabel = <HTMLDivElement>(
-        document.getElementsByClassName("pageLabel")[0]
+// The label of a page of a template book, which Bloom marks contenteditable: the template's author
+// can rename the page.
+function getTemplatePageLabel(): HTMLElement | null {
+    return document.querySelector(
+        ".bloom-page .pageLabel[contenteditable='true']",
     );
+}
+
+/**
+ * A page of a template book has a label that the template's author can rename. The label is edited
+ * in the bar of controls above the page (see AbovePageControls.tsx); this shows the page's label
+ * there, as the page is set up. The bar translates it. After that, the label changes only when the
+ * bar sets it.
+ */
+function offerTemplatePageLabelAbovePage(): void {
+    // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer the
+    // live page, and must not put its label in the bar.
+    if (!isLiveEditTabPage()) return;
+    const pageLabel = getTemplatePageLabel();
     if (!pageLabel) return;
-    $(pageLabel).blur((_event) => {
-        // characters that cause problem in windows file names (linux is less picky, according to mono source)
-        pageLabel.innerText = pageLabel.innerText
-            .split(/[\/\\*:?"<>|]/)
-            .join("");
-        // characters that mess something else up, found through experimentation
-        pageLabel.innerText = pageLabel.innerText.split(/[#%\r\n]/).join("");
-        // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
-        let localizationAttr = pageLabel.getAttribute("data-i18n");
-        if (
-            localizationAttr !== null &&
-            localizationAttr.startsWith(pageLabelL18nPrefix)
-        ) {
-            localizationAttr = pageLabelL18nPrefix + pageLabel.innerText;
-            pageLabel.setAttribute("data-i18n", localizationAttr);
-        }
-    });
+    // The key of a label that has a translation is the prefix followed by the label in English
+    // (setTemplatePageLabel keeps it so). The page's localization may already have put the
+    // translation in the label itself, so the English comes from the key.
+    const l10nKey = pageLabel.getAttribute("data-i18n") ?? undefined;
+    const english = l10nKey?.startsWith(pageLabelL18nPrefix)
+        ? l10nKey.slice(pageLabelL18nPrefix.length)
+        : (pageLabel.textContent ?? "");
+    getWorkspaceBundleExports().showTemplatePageLabel(l10nKey, english);
+}
+
+/**
+ * Set the label of the page being edited, a page of a template book, to the text, less the
+ * characters a label may not have. Called by the bar of controls above the page, through the page
+ * frame's exports.
+ */
+export function setTemplatePageLabel(text: string): void {
+    const pageLabel = getTemplatePageLabel()!;
+    const label = cleanTemplatePageLabel(text);
+    pageLabel.textContent = label;
+    // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
+    const localizationAttr = pageLabel.getAttribute("data-i18n");
+    if (
+        localizationAttr !== null &&
+        localizationAttr.startsWith(pageLabelL18nPrefix)
+    ) {
+        pageLabel.setAttribute("data-i18n", pageLabelL18nPrefix + label);
+    }
 }
 
 function AddXMatterLabelAfterPageLabel(_container) {
@@ -1339,6 +1366,7 @@ function OneTimeSetup() {
     hookupLinkHandler();
     setupDragActivityTabControl();
     setupPageLayoutMenu();
+    offerTemplatePageLabelAbovePage();
     setupTextContextMenu();
 }
 
@@ -1632,10 +1660,13 @@ function cleanCloneOfPageForSave(
     // live page and writes into the clone.
     //
     // Only when canvas-element editing is on: otherwise this would write balloon position and tail
-    // data on pages where editing is suspended (the Image Description and Motion tools, a game page
-    // in Play mode), whose balloon data a save must leave as it found it.
+    // data on pages where editing is suspended (the Image Description tool, a game page in Play
+    // mode), whose balloon data a save must leave as it found it.
     if (theOneCanvasElementManager.isCanvasElementEditingOn) {
-        theOneCanvasElementManager.prepareCloneOfPageForSave(clonedPage);
+        theOneCanvasElementManager.prepareCloneOfPageForSave(
+            livePage,
+            clonedPage,
+        );
     }
 
     // The toolbox is in a separate iframe, hence the call to getToolboxBundleExports(). (Off-screen,
@@ -1803,9 +1834,6 @@ export const pageUnloading = () => {
     getToolboxBundleExports()
         ?.getTheOneToolbox()
         ?.releaseElementsForTools(document.body);
-    // Unmount the React root for the controls above the page and re-enable the toolbox (the
-    // Change Layout toggle disables it).
-    resetAbovePageControls();
 };
 
 export function topBarButtonClick(button: { command: string }) {
@@ -2099,71 +2127,6 @@ async function pasteImpl(imageAvailable: boolean) {
     }
 }
 
-export function activateLongPressFor(jQuerySetOfMatchedElements) {
-    const ensureLongPressPluginLoaded = async (): Promise<boolean> => {
-        if (typeof $.fn.longPress === "function") {
-            return true;
-        }
-
-        try {
-            await import("../../lib/long-press/jquery.longpress.js");
-        } catch (e) {
-            console.error("Failed to import longpress plugin:", e);
-            return false;
-        }
-
-        if (typeof $.fn.longPress !== "function") {
-            console.error(
-                "Longpress plugin import completed, but $.fn.longPress is still undefined.",
-            );
-            return false;
-        }
-
-        return true;
-    };
-
-    // using axios directly because we already have a catch...though not obviously better than the Bloom Api one?
-    axios
-        .get("/bloom/api/keyboarding/useLongpress")
-        .then(async (response) => {
-            if (response.data) {
-                const pluginIsLoaded = await ensureLongPressPluginLoaded();
-                if (!pluginIsLoaded) {
-                    return;
-                }
-
-                theOneLocalizationManager
-                    .asyncGetText(
-                        "BookEditor.CharacterMap.Instructions",
-                        "To select, use your mouse wheel or point at what you want, or press the key shown in purple. Finally, release the key that you pressed to show this list.",
-                        "",
-                    )
-                    .done((translation) => {
-                        jQuerySetOfMatchedElements.longPress({
-                            instructions:
-                                "<div class='instructions'>" +
-                                translation +
-                                "</div>",
-                        });
-                    });
-            } else {
-                console.log("Longpress disabled");
-            }
-        })
-        .catch((e) => console.log("useLongpress query failed:" + e));
-}
-
-/**
- * True when long-press is attached to this text box, so that holding a letter down in it offers
- * the letter's special characters. activateLongPressFor attaches it only after Bloom has answered
- * two requests, and nothing on the page shows when it has. For the e2e suite, which waits on this
- * before it holds a key down.
- */
-export function isLongPressAttachedTo(element: Element): boolean {
-    // The name the plugin keeps its instance under: "plugin_" + pluginName in jquery.longpress.js.
-    return $.data(element, "plugin_longPress") !== undefined;
-}
-
 export function IsPageXMatter($target: JQuery): boolean {
     return (
         typeof $target.closest(".bloom-frontMatter")[0] !== "undefined" ||
@@ -2175,6 +2138,20 @@ function updateCkEditorButtonStatus(editor: CKEDITOR.editor) {
     // At the moment nothing needs to enabled or disabled dynamically.
     // This method is a placeholder for future use.
 }
+
+// The CKEditor commands that rebuild the text nodes of the box, so that the tools' highlights
+// need a markup pass (see updateMarkupAfterEditorAction): undo and redo, and the formatting of
+// Ctrl+B, Ctrl+I, Ctrl+U, Remove Formatting (Ctrl+Space) and the selection toolbar's buttons.
+// (The toolbar's text color button runs no command; see the bloomTextColorApplied event.)
+const kCommandsThatRebuildText = [
+    "undo",
+    "redo",
+    "bold",
+    "italic",
+    "underline",
+    "superscript",
+    "removeFormat",
+];
 
 export function attachToCkEditor(element) {
     // Map from ckeditor id strings to the div the ckeditor is wrapping.
@@ -2229,7 +2206,8 @@ export function attachToCkEditor(element) {
         // Length of selected text is more reliable than comparing
         // endpoints of the first range.  Mozilla can return multiple
         // ranges with the first one being empty.
-        const textSelected = editor.getSelection().getSelectedText();
+        const selection = editor.getSelection();
+        const textSelected = selection.getSelectedText();
         const show =
             !alwaysHideToolbar && textSelected && textSelected.length > 0;
         const bar = $("body").find("." + editor.id);
@@ -2244,16 +2222,24 @@ export function attachToCkEditor(element) {
         // (Note that offsets are not defined if it's not visible.)
         if (show) {
             updateCkEditorButtonStatus(editor);
-            const barTop = bar.offset()?.top ?? 0;
-            const div = mapCkeditDiv[editor.id];
-            const rect = div.getBoundingClientRect();
-            const parent = bar.scrollParent();
-            const scrollTop = parent ? parent.scrollTop() : 0;
-            const boxTop = rect.top + scrollTop;
-            if (boxTop - barTop < 5) {
-                const barLeft = bar.offset()?.left ?? 0;
-                const barHeight = bar.height();
-                bar.offset({ top: boxTop - barHeight, left: barLeft });
+            const barRect = bar[0].getBoundingClientRect();
+            const boxRect = mapCkeditDiv[editor.id].getBoundingClientRect();
+            const top = selectionToolbarTop(
+                barRect.top,
+                barRect.height,
+                boxRect,
+                // The toolbar shows only while some text is selected, so there is a range.
+                () =>
+                    selection.getNative()!.getRangeAt(0).getBoundingClientRect()
+                        .bottom,
+                document.documentElement.clientHeight,
+            );
+            if (top !== undefined) {
+                // offset() is in document pixels.
+                bar.offset({
+                    top: top + window.scrollY,
+                    left: bar.offset()?.left ?? 0,
+                });
             }
             // for some reason when the color-choices panel has been shown once, it keeps coming
             // up immediately each time the toolbar is shown. Any change of selection is good reason
@@ -2288,12 +2274,18 @@ export function attachToCkEditor(element) {
     // runs them as the "undo" and "redo" commands. Undo writes a whole saved snapshot over the
     // editable, so the active tool's markup no longer matches the text and, worse, the tools'
     // ::highlight() Ranges are left pointing at text nodes that no longer exist. Tell the
-    // toolbox, which knows how to put both right. See updateMarkupAfterUndoOrRedo().
+    // toolbox, which knows how to put both right. The formatting commands leave those Ranges
+    // just as dead, by moving the formatted text into new elements. See
+    // updateMarkupAfterEditorAction().
     ckedit.on("afterCommandExec", (evt) => {
-        const commandName = evt.data.name;
-        if (commandName === "undo" || commandName === "redo") {
-            getToolboxBundleExports()?.updateMarkupAfterUndoOrRedo();
+        if (kCommandsThatRebuildText.includes(evt.data.name)) {
+            getToolboxBundleExports()?.updateMarkupAfterEditorAction();
         }
+    });
+    // The selection toolbar's text color button restyles the text without running a command;
+    // our copy of its plugin fires this event instead.
+    ckedit.on("bloomTextColorApplied", () => {
+        getToolboxBundleExports()?.updateMarkupAfterEditorAction();
     });
 
     // A table's operations are entries on the one undo stack, separate from this history, and

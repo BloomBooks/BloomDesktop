@@ -15,6 +15,7 @@ import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type FrameLocator } from "@playwright/test";
 import { slowed } from "../fixtures/slowMode";
+import { copyFolder } from "./folders";
 
 /** The appearance migrations in the source tree, which the build copies for Bloom to read. */
 export const kAppearanceMigrationsFolder = Path.resolve(
@@ -128,7 +129,7 @@ export function copyBookKeepingItsOldCss(
     cssFile: CustomCssFile,
 ): string {
     const copy = Path.join(Path.dirname(bookFolder), newName);
-    fs.cpSync(bookFolder, copy, { recursive: true });
+    copyFolder(bookFolder, copy);
     const oldName = Path.basename(bookFolder);
     fs.renameSync(
         Path.join(copy, `${oldName}.htm`),

@@ -18,6 +18,7 @@ import {
     postJsonAsync,
     trackEvent,
 } from "../../utils/bloomApi";
+import { useLoginState } from "../useLoginState";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
 import BloomMessageBoxSupport from "../../utils/bloomMessageBoxSupport";
@@ -44,9 +45,11 @@ const kLocalDiskProviderId = "local-disk";
 // user last added a picture from.
 const kGallerySourceSetting = "ImageGallerySource";
 
+// The user setting that remembers the language the user last chose in a source's language menu.
+const kMenuLanguageSetting = "ImageSearchLanguage";
+
 const ImageGalleryDialog: React.FunctionComponent<{
     img: HTMLElement;
-    searchLang: string;
 }> = (props) => {
     const [open, setOpen] = useState(true);
     // Keys are loaded from Bloom's per-user service key store before the gallery is
@@ -56,8 +59,11 @@ const ImageGalleryDialog: React.FunctionComponent<{
         IProviderKeysV1 | undefined
     >(undefined);
     const [initialProviderId, setInitialProviderId] = useState<string>();
-    // True once the keys and the remembered source have both been loaded.
+    const [uiLang, setUiLang] = useState<string>();
+    const [initialMenuLang, setInitialMenuLang] = useState<string>();
+    // True once the keys and the user settings have all been loaded.
     const [startupDataLoaded, setStartupDataLoaded] = useState(false);
+    const bloomLibraryLogin = useLoginState();
 
     // ----- Analytics for this visit to the chooser (BL-16716) -----
     // The unit of analysis is the visit, not the query: people usually run several searches
@@ -89,12 +95,19 @@ const ImageGalleryDialog: React.FunctionComponent<{
                 pixabayKeyPresentRef.current = !!keys.pixabay;
             }
         });
-        const sourcePromise = getAsync(
-            `app/userSetting?settingName=${kGallerySourceSetting}`,
-        ).then((r) => setInitialProviderId(r.data.settingValue));
-        Promise.allSettled([keysPromise, sourcePromise]).then(() =>
-            setStartupDataLoaded(true),
-        );
+        const loadUserSetting = (
+            settingName: string,
+            setValue: (value: string) => void,
+        ) =>
+            getAsync(`app/userSetting?settingName=${settingName}`).then((r) =>
+                setValue(r.data.settingValue),
+            );
+        Promise.allSettled([
+            keysPromise,
+            loadUserSetting(kGallerySourceSetting, setInitialProviderId),
+            loadUserSetting("UserInterfaceLanguage", setUiLang),
+            loadUserSetting(kMenuLanguageSetting, setInitialMenuLang),
+        ]).then(() => setStartupDataLoaded(true));
     });
 
     // Searches are counted, not reported one by one: how many a visit took and which sources it
@@ -115,7 +128,7 @@ const ImageGalleryDialog: React.FunctionComponent<{
     };
 
     // What turns a list of searches into a success rate. Note that a result count could never
-    // do this job: Pixabay and Openverse nearly always return *some* pictures, so the failure
+    // do this job: Pixabay nearly always returns *some* pictures, so the failure
     // we care about isn't an empty page, it's a full page of pictures that are all wrong -- and
     // the only reliable sign of that is what the user did next.
     const reportChooserClosed = (
@@ -289,7 +302,8 @@ const ImageGalleryDialog: React.FunctionComponent<{
                         onPickLocalFile={onPickLocalFile}
                         onCancel={handleClose}
                         localCollectionsBaseUrl={localCollectionsBaseUrl}
-                        lang={props.searchLang}
+                        uiLang={uiLang}
+                        initialMenuLang={initialMenuLang}
                         initialProviderKeys={providerKeys}
                         initialProviderId={initialProviderId}
                         primaryColor={kBloomBlue}
@@ -306,11 +320,14 @@ const ImageGalleryDialog: React.FunctionComponent<{
                         }}
                         onLanguageChange={(lang) =>
                             postJsonAsync("app/userSetting", {
-                                settingName: "ImageSearchLanguage",
+                                settingName: kMenuLanguageSetting,
                                 settingValue: lang,
                             })
                         }
                         getLocalizations={getLocalizations}
+                        gatewayBaseUrl={getBloomApiPrefix() + "gateway"}
+                        bloomLogin={bloomLibraryLogin.loginId}
+                        onBloomLibraryLogin={bloomLibraryLogin.signIn}
                     />
                 )}
             </div>
@@ -319,11 +336,6 @@ const ImageGalleryDialog: React.FunctionComponent<{
 };
 
 /** Show the image gallery dialog for the given image element. */
-export function showImageGalleryDialog(
-    img: HTMLElement,
-    searchLang: string,
-): void {
-    ShowEditViewDialog(
-        <ImageGalleryDialog img={img} searchLang={searchLang} />,
-    );
+export function showImageGalleryDialog(img: HTMLElement): void {
+    ShowEditViewDialog(<ImageGalleryDialog img={img} />);
 }

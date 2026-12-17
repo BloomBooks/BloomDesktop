@@ -9,10 +9,6 @@
 // (handlePageEditing in pageEditingMarkup.ts), and that pass is where the caret could jump. So each
 // step types something that changes which words are marked, waits for the marks to change, and
 // only then reads where the caret is.
-//
-// One test, because the setup dialog is saved: a save costs the next test in the same file its
-// shell document ("Saving the reader settings costs the next test in the file its shell document"
-// in AUTOMATION-DEBT.md).
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";

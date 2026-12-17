@@ -888,6 +888,15 @@ export default defineConfig(async ({ command }) => {
                         browser: {
                             enabled: true,
                             headless: true,
+                            // Vitest's default API port, 63315, is inside the TCP ranges that
+                            // Windows reserves once Hyper-V, WSL or WinNAT starts (see
+                            // `netsh int ipv4 show excludedportrange protocol=tcp`). There the
+                            // listen fails with EACCES, no browser test runs, and the summary
+                            // still counts the unit tests as passed. Windows takes those
+                            // reservations from its dynamic range (49152-65535), so use a port
+                            // below it. `--browser.api.port` on the command line does not reach
+                            // this inline project, so the port has to be set here.
+                            api: { port: 41315 },
                             provider: playwright({
                                 launchOptions: { channel: "msedge" },
                             }),

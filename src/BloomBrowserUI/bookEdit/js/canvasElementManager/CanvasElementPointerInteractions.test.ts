@@ -11,7 +11,12 @@ vi.mock("bloom-table", () => ({
         beginResizeAtPoint: () => tableEdge.current !== undefined,
     },
 }));
-vi.mock("../tableFeature", () => ({ tablesMayBeRestructured: () => true }));
+// Whether tables may be restructured; false stands for a book whose tables are frozen (a
+// subscription below Pro, or the Tables experimental setting off).
+const tableGate = vi.hoisted(() => ({ mayBeRestructured: true }));
+vi.mock("../tableFeature", () => ({
+    tablesMayBeRestructured: () => tableGate.mayBeRestructured,
+}));
 // The toolbar is a React component whose hooks ask Bloom's server for things; unit tests must
 // not reach the network, and the toolbar has nothing to do with cursors.
 vi.mock("./CanvasElementContextControls", () => ({
@@ -67,6 +72,7 @@ function moveMouseOver(element: HTMLElement): void {
 
 beforeEach(() => {
     tableEdge.current = undefined;
+    tableGate.mayBeRestructured = true;
 });
 
 afterEach(() => {
@@ -148,6 +154,26 @@ describe("the table resize cursor (BL-16741)", () => {
         );
 
         expect(active).toBe(tableElement);
+    });
+
+    test("a frozen table still shows the resize cursor and still resizes on a press (BL-17193)", () => {
+        const { cell } = setUpCanvas();
+        tableGate.mayBeRestructured = false;
+        // jsdom lays nothing out; the press is over the cell's edge.
+        document.elementsFromPoint = () => [cell];
+
+        tableEdge.current = "row";
+        moveMouseOver(cell);
+        expect(cell.style.cursor).toBe("ns-resize");
+
+        const press = new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+        });
+        cell.dispatchEvent(press);
+        // The press was handed to the table's resize, which claims it.
+        expect(press.defaultPrevented).toBe(true);
     });
 
     test("moving along a boundary from one element to another moves the cursor with it", () => {

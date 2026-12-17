@@ -5,8 +5,8 @@
 // Bloom then copies and re-encodes the file into the book's video folder behind a progress dialog,
 // and puts the result in the box.
 //
-// A test can drive all of that except the picker, which no automation can (AUTOMATION-DEBT.md,
-// "Native OS dialogs hang automation"). So instead of skipping the route, the picker alone is
+// A test can drive all of that except the picker, which would hang the run (see E2eTestingApi's
+// nextFileToChoose). So instead of skipping the route, the picker alone is
 // removed: e2e/nextFileToChoose arms Bloom with the path the picker would have returned, and the
 // next file chooser Bloom opens (here, the Sign Language tool's) answers with it rather than
 // putting up a dialog. Everything after that -- the re-encode, the progress dialog, the copy into
@@ -31,7 +31,6 @@ import {
 } from "./bookMaking";
 import { clickCanvasElementMenuItem } from "./canvasElements";
 import { markEditablePage, waitForEditablePageReload } from "./pageThumbnails";
-import { realClick } from "./realClick";
 import { expectExpandedTool, toolboxFrame } from "./toolbox";
 import { confirmRecycleBox } from "./winformsConfirmRecycle";
 import { slowed } from "../fixtures/slowMode";
@@ -74,7 +73,7 @@ export async function chooseVideoFile(
 
     // Clicking the box is what takes Bloom to the Sign Language tool, and it is also what tells the
     // tool which box to import into, so it cannot be skipped by opening the tool directly.
-    await realClick(videoBox);
+    await openSignLanguageToolOnVideoBox(page, videoBox);
     await openSignLanguageAdvancedSection(page);
     await toolboxFrame(page).locator("#videoImport").click();
     return waitForVideoInBox(videoBox, filePath);
@@ -169,7 +168,7 @@ export async function deleteVideo(
         videoBox,
         "There is no video in the box to delete.",
     ).not.toHaveClass(/bloom-noVideoSelected/);
-    await realClick(videoBox);
+    await openSignLanguageToolOnVideoBox(page, videoBox);
     await openSignLanguageAdvancedSection(page);
     const toolbox = toolboxFrame(page);
     // The tool turns Delete on only once it has read the selected video and is idle.
@@ -200,7 +199,7 @@ export async function showVideoInFolder(
         videoBox,
         "There is no video in the box to show.",
     ).not.toHaveClass(/bloom-noVideoSelected/);
-    await realClick(videoBox);
+    await openSignLanguageToolOnVideoBox(page, videoBox);
     await openSignLanguageAdvancedSection(page);
     const toolbox = toolboxFrame(page);
     // The tool turns Show in Folder on only once it has read the selected video and is idle.
@@ -224,7 +223,7 @@ export async function recordVideo(
     page: Page,
     videoBox: Locator,
 ): Promise<string> {
-    await realClick(videoBox);
+    await openSignLanguageToolOnVideoBox(page, videoBox);
     return recordWithOpenSignLanguageTool(page, videoBox);
 }
 
@@ -280,6 +279,25 @@ export async function recordWithOpenSignLanguageTool(
 }
 
 /**
+ * Click `videoBox`, which opens the Sign Language tool on its video, and wait for the tool's Trim
+ * slider. Returns the slider's start handle, which the arrow keys move a tenth of a second a step.
+ */
+export async function openTrimSliderOnVideoBox(
+    page: Page,
+    videoBox: Locator,
+): Promise<Locator> {
+    await openSignLanguageToolOnVideoBox(page, videoBox);
+    const startHandle = toolboxFrame(page).locator(
+        ".videoTrimSlider .rc-slider-handle-1",
+    );
+    await expect(
+        startHandle,
+        "The Sign Language tool never showed its Trim slider. It shows one only once it has read the selected video's length.",
+    ).toBeVisible({ timeout: slowed(30000) });
+    return startHandle;
+}
+
+/**
  * Trim the start of the video in `videoBox` with the Sign Language tool's Trim slider: click the
  * box, which opens the tool on that video, then move the slider's start handle `tenthsOfASecond`
  * steps to the right with the arrow key (one step is a tenth of a second). Waits until the box's
@@ -291,14 +309,7 @@ export async function trimVideoStart(
     tenthsOfASecond: number,
 ): Promise<IVideoTrim> {
     const startBefore = (await getVideoTrim(videoBox))?.start ?? 0;
-    await realClick(videoBox);
-    const startHandle = toolboxFrame(page).locator(
-        ".videoTrimSlider .rc-slider-handle-1",
-    );
-    await expect(
-        startHandle,
-        "The Sign Language tool never showed its Trim slider. It shows one only once it has read the selected video's length.",
-    ).toBeVisible({ timeout: slowed(30000) });
+    const startHandle = await openTrimSliderOnVideoBox(page, videoBox);
     for (let i = 0; i < tenthsOfASecond; i++)
         await startHandle.press("ArrowRight");
     const expectedStart = startBefore + tenthsOfASecond / 10;
@@ -364,6 +375,128 @@ export function getMp4TrackKinds(mp4: Buffer): string[] {
     return kinds;
 }
 
+/** The `moov` box of an MP4 file; throws when there is none, since that is not an MP4 file. */
+function getMp4Movie(mp4: Buffer): { start: number; end: number } {
+    const moov = findMp4Boxes(mp4, 0, mp4.length, "moov");
+    if (moov.length === 0)
+        throw new Error("The file has no moov box, so it is not an MP4 file.");
+    return moov[0];
+}
+
+/**
+ * How long an MP4 file plays, in seconds: the duration in its movie header (`moov/mvhd`), divided
+ * by the header's timescale (ISO/IEC 14496-12). This is the length that a player shows.
+ */
+export function getMp4DurationSeconds(mp4: Buffer): number {
+    const moov = getMp4Movie(mp4);
+    const mvhd = findMp4Boxes(mp4, moov.start, moov.end, "mvhd")[0];
+    if (!mvhd) throw new Error("The MP4 file has no movie header (mvhd).");
+    // After the version (1 byte) and flags (3): the creation and modification times, then the
+    // timescale and the duration. Version 1 gives the times and the duration 8 bytes each.
+    if (mp4.readUInt8(mvhd.start) === 1)
+        return (
+            Number(mp4.readBigUInt64BE(mvhd.start + 24)) /
+            mp4.readUInt32BE(mvhd.start + 20)
+        );
+    return (
+        mp4.readUInt32BE(mvhd.start + 16) / mp4.readUInt32BE(mvhd.start + 12)
+    );
+}
+
+/**
+ * The width and height in pixels at which an MP4 file's video track is shown: the last two fields
+ * of the track's header (`moov/trak/tkhd`), each a 16.16 fixed-point number. Throws when the file
+ * has no video track.
+ */
+export function getMp4VideoSize(mp4: Buffer): {
+    width: number;
+    height: number;
+} {
+    const trak = getMp4VideoTrack(mp4);
+    const tkhd = findMp4Boxes(mp4, trak.start, trak.end, "tkhd")[0];
+    if (!tkhd)
+        throw new Error("The MP4 file's video track has no header (tkhd).");
+    return {
+        width: mp4.readUInt32BE(tkhd.end - 8) / 65536,
+        height: mp4.readUInt32BE(tkhd.end - 4) / 65536,
+    };
+}
+
+/**
+ * The time in seconds at which each frame of an MP4 file's video track is shown, in the order in
+ * which they are shown. Each frame's decoding time is the sum of the durations before it in the
+ * track's time-to-sample table (`stbl/stts`); a composition offset (`stbl/ctts`), which an encoder
+ * that reorders frames writes, moves it to its showing time (ISO/IEC 14496-12). A player shows each
+ * frame until the next one's time, so a long step between two times is a moment in which the
+ * picture stands still.
+ */
+export function getMp4VideoFrameTimes(mp4: Buffer): number[] {
+    const trak = getMp4VideoTrack(mp4);
+    const mdia = findMp4Boxes(mp4, trak.start, trak.end, "mdia")[0];
+    const mdhd = findMp4Boxes(mp4, mdia.start, mdia.end, "mdhd")[0];
+    if (!mdhd)
+        throw new Error("The MP4 file's video track has no media header.");
+    // After the version (1 byte) and flags (3): the creation and modification times, then the
+    // timescale. Version 1 gives the times 8 bytes each.
+    const timescale = mp4.readUInt32BE(
+        mdhd.start + (mp4.readUInt8(mdhd.start) === 1 ? 20 : 12),
+    );
+    const minf = findMp4Boxes(mp4, mdia.start, mdia.end, "minf")[0];
+    const stbl = findMp4Boxes(mp4, minf.start, minf.end, "stbl")[0];
+    const stts = findMp4Boxes(mp4, stbl.start, stbl.end, "stts")[0];
+    if (!stts) throw new Error("The MP4 file's video track has no stts table.");
+    // Each table: version and flags (4 bytes), the entry count (4), then the entries, each a
+    // sample count and a value (4 bytes each).
+    const readTable = (
+        box: { start: number },
+        signed: boolean,
+    ): { count: number; value: number }[] =>
+        Array.from({ length: mp4.readUInt32BE(box.start + 4) }, (_, i) => ({
+            count: mp4.readUInt32BE(box.start + 8 + i * 8),
+            value: signed
+                ? mp4.readInt32BE(box.start + 12 + i * 8)
+                : mp4.readUInt32BE(box.start + 12 + i * 8),
+        }));
+    const times: number[] = [];
+    let time = 0;
+    for (const { count, value } of readTable(stts, false))
+        for (let i = 0; i < count; i++) {
+            times.push(time);
+            time += value;
+        }
+    const ctts = findMp4Boxes(mp4, stbl.start, stbl.end, "ctts")[0];
+    if (ctts) {
+        // Version 1 offsets are signed; version 0 ones are not.
+        let frame = 0;
+        for (const { count, value } of readTable(
+            ctts,
+            mp4.readUInt8(ctts.start) === 1,
+        ))
+            for (let i = 0; i < count; i++) times[frame++] += value;
+    }
+    return times.sort((a, b) => a - b).map((t) => t / timescale);
+}
+
+/** The `trak` box of an MP4 file's video track; throws when the file has none. */
+function getMp4VideoTrack(mp4: Buffer): { start: number; end: number } {
+    const moov = getMp4Movie(mp4);
+    for (const trak of findMp4Boxes(mp4, moov.start, moov.end, "trak")) {
+        const isVideo = findMp4Boxes(mp4, trak.start, trak.end, "mdia").some(
+            (mdia) =>
+                findMp4Boxes(mp4, mdia.start, mdia.end, "hdlr").some(
+                    (hdlr) =>
+                        mp4.toString(
+                            "latin1",
+                            hdlr.start + 8,
+                            hdlr.start + 12,
+                        ) === "vide",
+                ),
+        );
+        if (isVideo) return trak;
+    }
+    throw new Error("The MP4 file has no video track.");
+}
+
 /**
  * The boxes of type `type` among the boxes that lie one after another from `from` to `to` in an
  * MP4 file, each as the range of its contents (after its header).
@@ -407,12 +540,20 @@ export async function getVideoSource(videoBox: Locator): Promise<string> {
 /**
  * Click `videoBox` the way a person does, which expands the Sign Language tool on it, and wait
  * until the toolbox says the Sign Language tool is the expanded one.
+ *
+ * The click lands just inside the box's top left corner, not at its centre. A box that has a video
+ * shows its Play button (or Pause and Replay) in the middle on hover, and a click on one of those
+ * buttons plays the video and goes no further (handlePlayClick in bloomVideo.ts stops it), so it
+ * would not switch the toolbox to the Sign Language tool.
  */
 export async function openSignLanguageToolOnVideoBox(
     page: Page,
     videoBox: Locator,
 ): Promise<void> {
-    await realClick(videoBox);
+    await videoBox.click({
+        position: { x: 10, y: 10 },
+        timeout: slowed(15000),
+    });
     await expectExpandedTool(
         page,
         "signLanguage",

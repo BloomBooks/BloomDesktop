@@ -18,8 +18,37 @@ import BloomHintBubbles from "../js/BloomHintBubbles";
 import { postJson, postString } from "../../utils/bloomApi";
 import CopyContentButton from "../../react_components/CopyContentButton";
 import { languageNameForBox } from "../js/languageName";
+import { EditableDivUtils } from "../js/editableDivUtils";
 
 declare function GetSettings(): any; // C# (or test code) injects this
+
+// How far down the left edge of a source bubble its tip is put (qTip's tip offset), and how far
+// below the top of the bubble's content qTip then draws the tip: 5px more than the offset.
+const kTipOffset = 20;
+const kTipOffsetInBubble = kTipOffset + 5;
+
+/**
+ * qTip's handler for a source bubble's "move" event, which qTip fires each time it positions the
+ * bubble, just before it applies `position`, in the unscaled units of the bubble's container.
+ *
+ * qTip lines the tip up with the top of the group, and draws the tip kTipOffsetInBubble below the
+ * top of the bubble's content, so the content (the language tabs and the text) starts that far
+ * above the group. That keeps the tip beside a one-line group (BL-17499). Only a group so near the
+ * top of the page that the content would then start above the top of the document, where it could
+ * not be scrolled to, has its bubble moved down, just far enough to show the tabs (BL-17162).
+ */
+function keepSourceBubbleOnPage(
+    _event: JQuery.Event,
+    api: { elements: { target: JQuery } },
+    position: { top: number },
+): void {
+    const target = api.elements.target;
+    const scale = EditableDivUtils.getPageScale(target[0]);
+    position.top += Math.max(
+        0,
+        Math.ceil(kTipOffsetInBubble - target.offset()!.top / scale),
+    );
+}
 
 export default class BloomSourceBubbles {
     //:empty is not quite enough... we don't want to show bubbles if all there is is an empty paragraph
@@ -584,11 +613,17 @@ export default class BloomSourceBubbles {
                     at: "right top",
                     adjust: {
                         x: 0,
+                        // keepSourceBubbleOnPage moves a bubble down only when it must.
                         y: 0,
                     },
                     container: forceShowAlwaysOnBody
                         ? document.body
                         : bloomQtipUtils.qtipZoomContainer(),
+                    // Put the bubble straight in its place rather than sliding it there. The slide
+                    // goes on after setupSizeChangedHandling's reposition has returned, so it is
+                    // a change to the page that asks for another reposition; where rounding puts
+                    // the bubble a fraction of a pixel differently each time, that never ends.
+                    effect: false,
                 },
                 content: divForBubble,
 
@@ -602,13 +637,14 @@ export default class BloomSourceBubbles {
                         width: 10,
                         height: 10,
                         mimic: "left center",
-                        offset: 20,
+                        offset: kTipOffset,
                     },
                     classes:
                         "ui-tooltip-green ui-tooltip-rounded uibloomSourceTextsBubble",
                 },
                 hide: hideEvents ? hideEventsStr : hideEvents,
                 events: {
+                    move: keepSourceBubbleOnPage,
                     show: (event, api) => {
                         // don't need to do this if there is only one editable area
                         const $body: JQuery = $("body");

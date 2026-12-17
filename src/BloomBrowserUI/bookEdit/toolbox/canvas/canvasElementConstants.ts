@@ -29,6 +29,9 @@ export const kBackgroundConversionDelayId = "switchBackgroundToCanvasElement";
 // also declared in split-pane.js, which needs it but doesn't want to be a module.
 export const kBloomCanvasClass = "bloom-canvas";
 export const kBloomCanvasSelector = `.${kBloomCanvasClass}`;
+// The class of what comicaljs draws a bloom-canvas's bubbles on: a canvas while it is editing,
+// and the svg that it leaves in the page when it stops.
+export const kComicalGeneratedClass = "comical-generated";
 
 export const kImageFitModeAttribute = "data-image-fit";
 export const kImageFitModeContainValue = "contain";

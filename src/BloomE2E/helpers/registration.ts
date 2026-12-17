@@ -46,9 +46,11 @@ export async function getRegistration(page: Page): Promise<IRegistration> {
 /**
  * Save `registration` as the Registration dialog's Register button does, without the dialog, and
  * return once Bloom reports it. This is the route for setup; it replaces the registration that
- * the next test in the worker starts from, so call it through withRegistration.
+ * the next test in the worker starts from, so call it through withRegistration, or, in a test that
+ * restarts Bloom meanwhile, put the registration file back yourself while no Bloom runs
+ * (readRegistrationFile and restoreRegistrationFile in fixtures/registrationFile.ts).
  */
-async function setRegistration(
+export async function setRegistration(
     page: Page,
     registration: IRegistration,
 ): Promise<void> {

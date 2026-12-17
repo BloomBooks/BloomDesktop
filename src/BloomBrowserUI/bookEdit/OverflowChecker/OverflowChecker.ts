@@ -34,6 +34,31 @@ interface qtipInterface extends JQuery {
     qtip(options: string): JQuery;
 }
 
+// The part of a CKEditor instance that ckEditorsStillLoading needs. (instanceReady is not on
+// CKEditor's TypeScript type; toolbox.ts declares it the same way.)
+interface ILoadingCkEditor {
+    instanceReady?: boolean;
+    on(event: "instanceReady", listener: () => void): void;
+}
+
+// The CKEditor instances on this page that have not finished loading their boxes. None when the
+// page has no CKEditor, as in the off-screen pages of the page layout update.
+// Enhance: waiting for CKEditor is roughly duplicated in toolbox.ts function
+// doWhenCkEditorReadyCore and StyleEditor.ts function AttachToBox.
+function ckEditorsStillLoading(): ILoadingCkEditor[] {
+    const ckEditor = (
+        window as { CKEDITOR?: { instances: Record<string, ILoadingCkEditor> } }
+    ).CKEDITOR;
+    if (!ckEditor) return [];
+    return Object.values(ckEditor.instances).filter(
+        (editor) => !editor.instanceReady,
+    );
+}
+
+// The loading editors that already have a listener to rebuild the scroll bars once they are ready,
+// so that each rebuild put off while they load does not add another.
+const editorsBeingWaitedFor = new WeakSet<ILoadingCkEditor>();
+
 // logically a function of OverflowChecker, but it doesn't need any member variables, and with the
 // way the old JQuery code here is messing with 'this', it's easier to just call it as an independent function
 function getElementsThatCanOverflowOrNeedToBeResized(
@@ -222,6 +247,16 @@ export default class OverflowChecker {
             // since we're not going to check it, remove any indications from
             // previous checking.
             clearOverflowMarks(container);
+        } else if ($editablePageElements.length === 0) {
+            // No box check will run, and on page setup only a box check would update the page's own
+            // mark, so a page saved while a box (since deleted) overflowed would keep its mark
+            // forever (BL-17375).
+            $(container)
+                .find(".bloom-page")
+                .addBack(".bloom-page")
+                .each((_, page) =>
+                    OverflowChecker.UpdatePageOverflowMark(page),
+                );
         } else {
             for (const editable of $editablePageElements.get()) {
                 OverflowChecker.AdjustSizeOrMarkOverflowSoon(editable);
@@ -815,6 +850,7 @@ export default class OverflowChecker {
             preventOverflowY &&
             OverflowChecker.shouldMeasurePaddingForOverflow(editable)
         ) {
+            const oldPadding = editable.style.paddingBottom;
             editable.style.paddingBottom = "0";
             const measurements =
                 MeasureText.getDescentMeasurementsOfBox(editable);
@@ -823,6 +859,16 @@ export default class OverflowChecker {
             if (excessDescent > 0) {
                 editable.style.paddingBottom =
                     "" + Math.ceil(excessDescent) + "px";
+            }
+            // The box has a new height, so a picture that shares the page's height with it (the front
+            // cover's, below the title) has more or less room than it was fitted to. While canvas
+            // element editing is suspended, the bloom-canvas may not have its usual size; resuming
+            // refits the pictures.
+            if (
+                editable.style.paddingBottom !== oldPadding &&
+                theOneCanvasElementManager.isCanvasElementEditingOn
+            ) {
+                theOneCanvasElementManager.adjustAfterContainerResize();
             }
         }
 
@@ -953,7 +999,19 @@ export default class OverflowChecker {
                 overflowingAncestor.classList.add("childOverflowingThis");
             }
         });
-        OverflowChecker.UpdatePageOverflow(container.closest(".bloom-page"));
+        OverflowChecker.UpdatePageOverflowMark(
+            container.closest(".bloom-page").get(0)!,
+        );
+    }
+
+    // Brings the page's own overflow mark ('pageOverflows', which the page's thumbnail shows) into
+    // line with the marks on its boxes, without measuring anything. A box check calls it once it
+    // has marked the boxes. It is also called when no box check will run: after a box is taken off
+    // the page (a canvas element deleted), or when the page has no box left at all (BL-17375).
+    // Taking a box away cannot make another box overflow, so the marks on the boxes left still
+    // hold.
+    public static UpdatePageOverflowMark(page: HTMLElement) {
+        OverflowChecker.UpdatePageOverflow($(page));
         refreshOverflowIndicatorsSoon();
     }
 
@@ -995,6 +1053,24 @@ export default class OverflowChecker {
         // just happens after the user stops dragging.
         this.fixScrollBarsTimeout = window.setTimeout(() => {
             this.fixScrollBarsTimeout = 0;
+            // When CKEditor finishes loading a box, it writes its copy of the content back into
+            // the box, which replaces the box's paragraphs. addScrollbarsToPage watches a box's
+            // first and last paragraphs to see whether they fit, and gives up on the whole page if
+            // one of them has left the page before it reports. So a rebuild that starts while an
+            // editor is still loading can leave every box without its scroll bar. Rebuild once the
+            // editors are ready instead.
+            const loading = ckEditorsStillLoading();
+            if (loading.length > 0) {
+                loading
+                    .filter((editor) => !editorsBeingWaitedFor.has(editor))
+                    .forEach((editor) => {
+                        editorsBeingWaitedFor.add(editor);
+                        editor.on("instanceReady", () =>
+                            OverflowChecker.fixScrollBarsSoon(page),
+                        );
+                    });
+                return;
+            }
             cleanupNiceScroll();
             addScrollbarsToPage(page);
         }, 200);

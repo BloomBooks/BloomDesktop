@@ -151,8 +151,9 @@ async function rightClickAndChoose(
  * Move a page by dragging its thumbnail onto another page's slot, the way a person reorders
  * pages, and wait until Bloom lists the moved page in that slot.
  *
- * Both pages must be content pages: Bloom refuses to move front or back matter with a WinForms
- * message box, which a test cannot dismiss.
+ * Both pages must be content pages: Bloom refuses to move front or back matter, with a WinForms
+ * message box. A test of that refusal drags with dragPageOntoSlotOf and answers the box with
+ * readAndCloseMessageBox (nativeDialogs.ts).
  */
 export async function movePageToSlotOf(
     page: Page,
@@ -178,6 +179,53 @@ export async function movePageToSlotOf(
             );
     }
 
+    await dragPageOntoSlotOf(page, pageId, targetPageId);
+
+    await expect
+        .poll(async () => (await getPages(page))[targetIndex]?.id, {
+            timeout: slowed(60000),
+            message: `Bloom never listed page ${pageId} in the slot of ${targetPageId}.`,
+        })
+        .toBe(pageId);
+    await waitForEditTabSettled(page);
+}
+
+/**
+ * The ids of the pages that the page list shows, in the order a person sees them: row by row,
+ * left to right. A drag moves thumbnails on screen without moving them in the document, so this,
+ * and not the document's order, tells whether the list put the thumbnails back after a drag that
+ * Bloom refused.
+ */
+export async function getPageListOrderOnScreen(page: Page): Promise<string[]> {
+    return pageListFrame(page)
+        .locator("#pageGridWrapper .gridItem[id]:not(.placeholder)")
+        .evaluateAll((elements) =>
+            elements
+                .map((element) => {
+                    const box = element.getBoundingClientRect();
+                    return {
+                        id: element.id,
+                        top: Math.round(box.top),
+                        left: Math.round(box.left),
+                    };
+                })
+                .sort((a, b) => a.top - b.top || a.left - b.left)
+                .map((item) => item.id),
+        );
+}
+
+/**
+ * Drag a page's thumbnail onto another page's slot, the way a person reorders pages, and return
+ * as soon as the mouse button is released, without waiting for Bloom to move the page. Either
+ * page may be front or back matter, so a test can make the drags that Bloom refuses; Bloom then
+ * shows a WinForms message box, which readAndCloseMessageBox (nativeDialogs.ts) answers.
+ * movePageToSlotOf is the drag that is meant to move a page, and waits until it has.
+ */
+export async function dragPageOntoSlotOf(
+    page: Page,
+    pageId: string,
+    targetPageId: string,
+): Promise<void> {
     const source = thumbnail(page, pageId);
     const target = thumbnail(page, targetPageId);
     await source.waitFor({ state: "visible", timeout: slowed(30000) });
@@ -229,14 +277,6 @@ export async function movePageToSlotOf(
     await page.mouse.move(startX + 5, startY + 5, { steps: 2 });
     await page.mouse.move(endX, endY, { steps: 15 });
     await page.mouse.up();
-
-    await expect
-        .poll(async () => (await getPages(page))[targetIndex]?.id, {
-            timeout: slowed(60000),
-            message: `Bloom never listed page ${pageId} in the slot of ${targetPageId}.`,
-        })
-        .toBe(pageId);
-    await waitForEditTabSettled(page);
 }
 
 /**

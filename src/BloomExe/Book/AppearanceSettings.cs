@@ -109,6 +109,12 @@ public class AppearanceSettings
 
     public bool CssFilesChecked { get; private set; }
 
+    // A field that books from earlier versions of Bloom may have in appearance.json. This version
+    // reads it only so that BookStorage.MigrateToLevel14CoverIsImageToCustomLayout can turn it into
+    // a custom-layout cover and remove it. An earlier migration can write the CSS while the field
+    // is still there, so it has no definition but is not unexpected.
+    public const string kLegacyCoverIsImageKey = "coverIsImage";
+
     // create an array of properties and fill it in
     protected PropertyDef[] propertyDefinitions = new PropertyDef[]
     {
@@ -590,7 +596,7 @@ public class AppearanceSettings
     /// Each book has an "appearance.json" file in its folder that contains the settings for that book.
     /// These are not used at display time; at display time, we rely entirely on the appearance.css file.
     /// </summary>
-    private static string AppearanceJsonPath(string bookFolderPath)
+    public static string AppearanceJsonPath(string bookFolderPath)
     {
         return bookFolderPath.CombineForPath("appearance.json");
     }
@@ -731,6 +737,8 @@ public class AppearanceSettings
             var definition = propertyDefinitions.FirstOrDefault(d => d.Name == property.Key);
             if (definition == null)
             {
+                if (property.Key == kLegacyCoverIsImageKey)
+                    continue;
                 // Note that we intentionally don't *remove* the property, because maybe someone set it using a later version of Bloom.
                 NonFatalProblem.Report(
                     ModalIf.None,
@@ -800,20 +808,27 @@ public class AppearanceSettings
     /// </summary>
     public void WriteToFolder(string folder)
     {
-        var jsonPath = AppearanceJsonPath(folder);
-        var settings = new JsonSerializerSettings
-        {
-            NullValueHandling = NullValueHandling.Ignore,
-            Formatting = Formatting.Indented,
-            /* doesn't work: CreateProperty() is never called
-              ContractResolver = new PropertiesContractResolver()
-            */
-        };
-
-        var s = JsonConvert.SerializeObject(_properties, settings);
-
-        RobustFile.WriteAllText(jsonPath, s);
+        RobustFile.WriteAllText(AppearanceJsonPath(folder), Json);
         _areSettingsConsistentWithFiles = true;
+    }
+
+    /// <summary>
+    /// The settings exactly as WriteToFolder writes them to appearance.json.
+    /// </summary>
+    public string Json
+    {
+        get
+        {
+            var settings = new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore,
+                Formatting = Formatting.Indented,
+                /* doesn't work: CreateProperty() is never called
+                  ContractResolver = new PropertiesContractResolver()
+                */
+            };
+            return JsonConvert.SerializeObject(_properties, settings);
+        }
     }
 
     public void WriteCssToFolder(
@@ -1037,6 +1052,35 @@ public class AppearanceSettings
         get { return ShallowCopy(_properties); }
     }
 
+    /// <summary>
+    /// The settings that decide where things sit on the pages, as JSON: two that are equal mean that
+    /// a change between them moved nothing that the page layout update records. Colors are left out.
+    /// So is which of the shown positions the page number has, along with the margin overrides that
+    /// SetPageNumberProperties derives from it, since those place only the number; whether it is
+    /// shown stays in, because hiding it can change the page's margin (see ToCss).
+    /// </summary>
+    public string PropertiesThatPlaceThingsOnThePage
+    {
+        get
+        {
+            var properties = (IDictionary<string, object>)GetCopyOfProperties;
+            foreach (
+                var color in properties
+                    .Keys.Where(k => k.EndsWith("-color", StringComparison.Ordinal))
+                    .ToList()
+            )
+                properties.Remove(color);
+            properties.Remove(kPageNumberLeftMarginOverrideVar);
+            properties.Remove(kPageNumberRightMarginOverrideVar);
+            if (properties.TryGetValue(kPageNumberPositionVar, out var position))
+                properties[kPageNumberPositionVar] =
+                    (string)position == PageNumberPosition.Hidden
+                        ? PageNumberPosition.Hidden
+                        : "shown";
+            return JsonConvert.SerializeObject(properties);
+        }
+    }
+
     static ExpandoObject ShallowCopy(ExpandoObject original)
     {
         var clone = new ExpandoObject();
@@ -1116,11 +1160,12 @@ public class AppearanceSettings
                 break;
             case PageNumberPosition.Center:
                 SetProperty(new KeyValuePair<string, object>(kPageNumberShowVar, true));
+                // 0 on both sides; pageNumbers.less centers it with margin: 0 auto.
                 SetProperty(
-                    new KeyValuePair<string, object>(kPageNumberLeftMarginOverrideVar, "50%")
+                    new KeyValuePair<string, object>(kPageNumberLeftMarginOverrideVar, "0")
                 );
                 SetProperty(
-                    new KeyValuePair<string, object>(kPageNumberRightMarginOverrideVar, "50%")
+                    new KeyValuePair<string, object>(kPageNumberRightMarginOverrideVar, "0")
                 );
                 break;
             case PageNumberPosition.Right:

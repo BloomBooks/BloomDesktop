@@ -190,6 +190,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/bloomLibraryDownload.ts` — `downloadBookFromBloomLibrary`: copy a public book's files
   from bloomlibrary.org, or from its sandbox dev.bloomlibrary.org, as Bloom's own download does,
   for a test that needs a real book.
+- `helpers/downloadedBooks.ts` — the "Books from BloomLibrary.org" collection, for a test that has a
+  second Bloom download a real book: `makeDownloadProfile` keeps it out of the person's own,
+  `listDownloadedBookIds` reads it, and `watchForDownloads` waits until the open Bloom has noticed
+  a download.
 - `helpers/appearanceMigration.ts` — `findAppearanceMigration` (the migration Bloom applies to a
   pre-6.0 book's custom CSS), `copyBookKeepingItsOldCss` (a copy Bloom leaves on the legacy theme,
   to compare with), and `readPageLayouts`/`waitForBookLaidOut` (where every page's margin box,
@@ -205,10 +209,19 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/addPageDialog.ts` — open, read, scroll and close the real Add Page dialog, and add a
   page through it. Tests that only need a page in their book call `addPage` instead.
 - `helpers/files.ts` — `fingerprintFolder`, `isInsideFolder`, for checks against the disk.
+- `helpers/folders.ts` — `copyFolder` and `removeFolder`, to copy and delete a book, a collection
+  or any folder whose path may not be ASCII, which `fs.cpSync` and `fs.rmSync` mishandle under
+  Node 24 (the file says how). `pnpm typecheck` refuses `fs.cpSync` (`scripts/checkCpSync.mjs`).
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
+- `helpers/updates.ts` — Bloom's update code: `fakeUpdateServer`, the environment for a restart
+  that gives Bloom a fake update server answering as a test chooses; `updateToastStrings`, the
+  words of the update toasts; and `setAutomaticUpdates`, which turns "Automatically Update Bloom"
+  on or off in Collection Settings.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
-  wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
+  wrote to its log, and whether it tried to send each.
+- `helpers/bloomLog.ts` — `readBloomLogLines`: what the test's Blooms wrote to their logs. Each
+  Bloom the suite launches writes a log of its own, which `bloomApp.logPaths()` lists.
 - `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`, the one way a test calls Bloom's API. They
   send each call from Node to `localhost` (Bloom's server rejects a `127.0.0.1` Host header), on
   the port of the page they are given, never from inside a page, whose connections a modal dialog
@@ -225,6 +238,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   request. Never open a CDP session in a test; add the capture here. `saveScreenshotIfAsked` saves a
   picture of some elements for a manual test card when `BLOOM_E2E_SCREENSHOT_DIR` names a folder,
   and does nothing otherwise.
+- `helpers/textInk.ts` — `getTextInk`: where each line of a canvas element's text box is drawn,
+  from the top of its tallest letter to the bottom of its lowest descender, with the words of
+  each line, and the part of the page that the elements around the text let show. It reads a box
+  in the Edit tab and in the BloomPUB preview alike, so a test can compare their line breaks.
 - `helpers/collectionSettings.ts` — rewrite the collection's languages, xmatter pack or
   subscription code and restart Bloom on them; `setBranding`; `getFeatureStatus`, the same
   answer the front end asks for before it shows a tier-gated control;
@@ -322,6 +339,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/winformsJpegWarning.ts` — the WinForms "JPEG Warning" box that Bloom shows for a JPEG
   that looks like line art, over UI Automation: `answerJpegWarning` waits for it, reads it, takes
   "Use the JPEG file" or "Cancel this import" and presses OK, or returns null when no box came.
+- `helpers/winformsLanguageChooser.ts` — L10NSharp's WinForms "Choose a Language" box, which
+  Bloom shows while it starts when it has no translation for the UI language that it wants, over
+  UI Automation: `answerLanguageChooserOfNextBloom`, started before that Bloom starts, waits for
+  the box, reads it, picks a language and presses OK, or returns null when no box came.
 
 Two things a test must never do: trigger a native OS dialog (file pickers, the WinForms Image
 Toolbox, video capture), because Playwright cannot dismiss one and the run hangs; and wait on a
@@ -420,7 +441,8 @@ Windows Settings but not the numbers printed on it. Windows does not document ho
 makes those numbers, and no API reproduces them: on one three-monitor machine Windows Settings said
 1 (primary, centre), 2 (right) and 3 (left), while left to right is 1 (left), 2 (primary, centre)
 and 3 (right). So read the arrangement, not the numbers on it. Bloom also writes the whole mapping
-to `%TEMP%\SIL\Bloom\Log.txt` on every automation start:
+to its log on every automation start (`%TEMP%\SIL\Bloom\Log.txt`, or, for a Bloom that the e2e
+suite launched, the log of its own that `bloomApp.logPaths()` lists):
 
 ```
 BLOOM_AUTOMATION_MONITOR='2': every window goes on the monitor at {X=0,Y=0,Width=2560,Height=1440}.
@@ -572,7 +594,24 @@ than any file under `src/BloomExe`, and its error names the newer file; a run ag
 build would otherwise fail in exactly the way a real regression does. Rebuild, or, to test the
 working tree instead, start a Vite dev server and name its port in `BLOOM_E2E_VITE_PORT`; the
 fixture then passes `--vite-port` to Bloom, which loads every React control from the dev server,
-and the bundle's age no longer matters.
+and the Edit tab's page loads `bookEdit/editablePage.ts` and everything it imports from there
+too, so the fixture skips its check of the bundle's age.
+
+The dev server does not reach two things, and a run that needs either one tests what was last
+built:
+
+- **A script that Bloom's C# adds with a plain `AddJavascriptFile("<name>.js".ToLocalhost())`**,
+  with no dev-server branch beside it. Bloom serves such a script from `output/browser` whatever
+  `--vite-port` says, and with `BLOOM_E2E_VITE_PORT` set nothing checks its age. Today that is
+  `bookPreviewBundle.js`, which `Book.AddPreviewJavascript` puts into the Collection tab's book
+  preview, page thumbnails and printing, so a change to
+  `collectionsTab/collectionsTabBookPane/bookPreview.ts` or what it imports needs a rebuilt bundle.
+- **The C#.** The fixture still refuses a `Bloom.dll` that is older than `src/BloomExe`. Rebuild
+  it with a plain `dotnet build src/BloomExe/BloomExe.csproj` from the repository root.
+  `build/agent-dotnet.sh` will not do, because it builds into its own tree under `output/agent`,
+  and the suite launches the `Bloom.exe` in `output/Debug` or `output/Release`. A plain build
+  fails with MSB3027 while a Bloom is running from that folder, so stop that Bloom first, or ask
+  the developer when it is theirs.
 
 ```bash
 # In one terminal, in src/BloomBrowserUI. Set PORT as well as --port: the port in

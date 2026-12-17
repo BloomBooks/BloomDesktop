@@ -742,7 +742,12 @@ async function chooseSelect2Option(
 
 /**
  * Choose a font on the Characters tab, by name as the list shows it (e.g. "Arial"), and wait for
- * the control to show it. Throws, listing the fonts offered, if there is no such font.
+ * the control to show it and for the list to be gone. Throws, listing the fonts offered, if there
+ * is no such font.
+ *
+ * The list is an MUI popover, which stays in the frame while it fades out, and the Format dialog
+ * ignores a click outside it while any popover is there (StyleEditor.popoverIsUp). So this waits
+ * until no popover is left, or a closeFormatDialog straight after it would click to no effect.
  */
 export async function chooseFont(page: Page, fontName: string): Promise<void> {
     const frame = editablePageFrame(page);
@@ -764,6 +769,10 @@ export async function chooseFont(page: Page, fontName: string): Promise<void> {
         control,
         `The font control did not change to "${fontName}".`,
     ).toContainText(fontName, { timeout: slowed(15000) });
+    await expect(
+        frame.locator(".MuiPopover-root:not(.MuiModal-hidden)"),
+        `The font list was still in the page after "${fontName}" was chosen.`,
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /**
