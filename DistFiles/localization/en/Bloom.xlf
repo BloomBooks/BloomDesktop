@@ -5873,6 +5873,241 @@ is mostly status, which shows on the Collection Tab -->
         <source xml:lang="en">Please check out this book from the Team Collection before publishing it.</source>
         <note>ID: TeamCollection.CheckoutRequiredExplanation</note>
       </trans-unit>
+      <trans-unit id="TeamCollection.History" sil:dynamic="true">
+        <source xml:lang="en">History</source>
+        <note>ID: TeamCollection.History</note>
+        <note>Label of the tab that lists what has been done to a book or to the collection.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.Status" sil:dynamic="true">
+        <source xml:lang="en">Status</source>
+        <note>ID: TeamCollection.Status</note>
+        <note>Label of a tab in the Team Collection dialog.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.checkInAll" sil:dynamic="true">
+        <source xml:lang="en">Check In All Books</source>
+        <note>ID: TeamCollection.checkInAll</note>
+        <note>Button in the Team Collection dialog.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.CheckoutToEdit" sil:dynamic="true">
+        <source xml:lang="en">Check out the book to use this control</source>
+        <note>ID: TeamCollection.CheckoutToEdit</note>
+        <note>Tooltip on a control that is disabled because the Team Collection book is not checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.AboutAvatar" sil:dynamic="true">
+        <source xml:lang="en">About my Avatar...</source>
+        <note>ID: TeamCollection.AboutAvatar</note>
+        <note>Menu item. An avatar is the small picture that stands for a person.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.AvatarAndName" sil:dynamic="true">
+        <source xml:lang="en">Your Team Collection Avatar &amp; Name</source>
+        <note>ID: TeamCollection.AvatarAndName</note>
+        <note>Title of the dialog that shows the user's own avatar and name.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.AvatarName" sil:dynamic="true">
+        <source xml:lang="en">The following avatar and name appear on books that you check out:</source>
+        <note>ID: TeamCollection.AvatarName</note>
+        <note>In the dialog that shows the user's own avatar and name.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.HeadToGravatar" sil:dynamic="true">
+        <source xml:lang="en">If you don't see an image, head on over to [Gravatar.com] and upload one to go with your email address. You can also update your name &amp; email address in your Bloom registration.</source>
+        <note>ID: TeamCollection.HeadToGravatar</note>
+        <note>In the dialog that shows the user's own avatar and name. The text in [square brackets] becomes a link. Gravatar.com is a web site that stores people's avatars.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.CreateTeamCollection.Intro" sil:dynamic="true">
+        <source xml:lang="en">Team Collections work by sharing files between team members using Dropbox or a LAN server. Read [this note] about other file sync services.</source>
+        <note>ID: TeamCollection.CreateTeamCollection.Intro</note>
+        <note>In the dialog that creates a Team Collection. The text in [square brackets] becomes a link. A LAN is a local network.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.StorageFolderLabel" sil:dynamic="true">
+        <source xml:lang="en">LAN or Dropbox Folder:</source>
+        <note>ID: TeamCollection.StorageFolderLabel</note>
+        <note>In the dialog that creates a Team Collection. Labels the box for choosing the shared folder. A LAN is a local network.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ChecklistIntro" sil:dynamic="true">
+        <source xml:lang="en">Please read and check each of these items:</source>
+        <note>ID: TeamCollection.ChecklistIntro</note>
+        <note>In the dialog that creates a Team Collection. A list of checkboxes follows.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.NameWillWork" sil:dynamic="true">
+        <source xml:lang="en">I think the name, "%0", will be a good one for the whole team, and will not be confused with other collections. I understand that I will not be able to change this name once this becomes a Team Collection.</source>
+        <note>ID: TeamCollection.NameWillWork</note>
+        <note>In the dialog that creates a Team Collection. A checkbox that the user must tick. %0 is the name of the collection.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.OnlyOneCreator" sil:dynamic="true">
+        <source xml:lang="en">I am the only person on the team creating this Team Collection. The rest of the team will join it.</source>
+        <note>ID: TeamCollection.OnlyOneCreator</note>
+        <note>In the dialog that creates a Team Collection. A checkbox that the user must tick.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.OnlyCreatorCanChangeSettings" sil:dynamic="true">
+        <source xml:lang="en">I understand that as the creator of the project, I will be the only person who can change Collection Settings.</source>
+        <note>ID: TeamCollection.OnlyCreatorCanChangeSettings</note>
+        <note>In the dialog that creates a Team Collection. A checkbox that the user must tick.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.CreateAndRestart" sil:dynamic="true">
+        <source xml:lang="en">Create &amp; Restart</source>
+        <note>ID: TeamCollection.CreateAndRestart</note>
+        <note>In the dialog that creates a Team Collection. Button that creates the Team Collection and restarts Bloom.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.MatchingLocal" sil:dynamic="true">
+        <source xml:lang="en">Matching local collection:</source>
+        <note>ID: TeamCollection.MatchingLocal</note>
+        <note>In the dialog that joins the user to a Team Collection. The folder of a collection on this computer follows.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.Open" sil:dynamic="true">
+        <source xml:lang="en">Open</source>
+        <note>ID: TeamCollection.Open</note>
+        <note>In the dialog that joins the user to a Team Collection. Button that opens the collection, shown when the user had already joined it.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.AlreadyJoined" sil:dynamic="true">
+        <source xml:lang="en">This computer is already connected to this collection. Bloom will open it for you.</source>
+        <note>ID: TeamCollection.AlreadyJoined</note>
+        <note>In the dialog that joins the user to a Team Collection.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.AlreadyJoinedElsewhere" sil:dynamic="true">
+        <source xml:lang="en">This computer is already connected to this collection, which appears to have moved. Bloom will fix things up and open it for you.</source>
+        <note>ID: TeamCollection.AlreadyJoinedElsewhere</note>
+        <note>In the dialog that joins the user to a Team Collection.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ConflictingCollection" sil:dynamic="true">
+        <source xml:lang="en">Bloom found another collection with this same name that is already connected to a different Team Collection. Click REPORT to get help from the Bloom team.</source>
+        <note>ID: TeamCollection.ConflictingCollection</note>
+        <note>In the dialog that joins the user to a Team Collection. REPORT is the name of a button in the same dialog (Common.Report).</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.NotValidTeamCollection" sil:dynamic="true">
+        <source xml:lang="en">The file you opened is part of a set of files, which should be contained in a folder that ends in “ - TC”. This file is not useful on its own. Bloom needs the whole folder to be on your computer, within a Dropbox folder or a local network folder. You may instead have downloaded this file, or tried to open it from a web browser -- this will not work.</source>
+        <note>ID: TeamCollection.NotValidTeamCollection</note>
+        <note>In the dialog that joins the user to a Team Collection. Do not translate " - TC", which is the end of a folder name.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.CheckingIn" sil:dynamic="true">
+        <source xml:lang="en">Checking in...</source>
+        <note>ID: TeamCollection.CheckingIn</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out. Shown while the book is being checked in.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.WhatChanges" sil:dynamic="true">
+        <source xml:lang="en">What changes did you make?</source>
+        <note>ID: TeamCollection.WhatChanges</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out. Prompt for a note about the changes being checked in.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.NeedsReload" sil:dynamic="true">
+        <source xml:lang="en">The Team Collection folder received a changed version of the book you have selected.</source>
+        <note>ID: TeamCollection.NeedsReload</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ConflictingChangeDetails" sil:dynamic="true">
+        <source xml:lang="en">The Checkin/Checkout system should normally prevent this, but it has happened. Bloom cannot automatically join the work that came in with the work you were doing; you will need Bloom team support for that. Bloom will move your version of the book to the Team Collection Lost &amp; Found when you Reload.</source>
+        <note>ID: TeamCollection.ConflictingChangeDetails</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out. Reload is the name of a button in the same panel. Lost &amp; Found is the folder where Bloom keeps the user's copy.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.YouShouldReload" sil:dynamic="true">
+        <source xml:lang="en">You need to reload the collection to get the latest version before you can check out and edit</source>
+        <note>ID: TeamCollection.YouShouldReload</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.Disconnected" sil:dynamic="true">
+        <source xml:lang="en">Disconnected</source>
+        <note>ID: TeamCollection.Disconnected</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out. Shown when Bloom cannot reach the Team Collection.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.CannotCheckoutDisconnected" sil:dynamic="true">
+        <source xml:lang="en">You cannot check out this book while disconnected.</source>
+        <note>ID: TeamCollection.CannotCheckoutDisconnected</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.DisconnectedCheckedOut" sil:dynamic="true">
+        <source xml:lang="en">You can edit this book, but you will need to reconnect in order to send your changes to your team.</source>
+        <note>ID: TeamCollection.DisconnectedCheckedOut</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.CheckinFailed" sil:dynamic="true">
+        <source xml:lang="en">Checkin failed. You may need to check your network connection and reload the collection.</source>
+        <note>ID: TeamCollection.CheckinFailed</note>
+        <note>In the panel under the preview of a Team Collection book, which shows whether the book is checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ForgetChangesMenuItem" sil:dynamic="true">
+        <source xml:lang="en">Forget Changes &amp; Check in Book...</source>
+        <note>ID: TeamCollection.ForgetChangesMenuItem</note>
+        <note>Menu item in the panel under the preview of a Team Collection book. It throws away the user's changes.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ForgetChangesDialogTitle" sil:dynamic="true">
+        <source xml:lang="en">Forget Changes &amp; Check in Book</source>
+        <note>ID: TeamCollection.ForgetChangesDialogTitle</note>
+        <note>Title of the dialog that throws away a user's changes to a checked-out book.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.WorkWillBeLost" sil:dynamic="true">
+        <source xml:lang="en">Any work you have done on this book since you last checked it out will be lost.</source>
+        <note>ID: TeamCollection.WorkWillBeLost</note>
+        <note>In the dialog that throws away a user's changes to a checked-out book.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.CannotUndo" sil:dynamic="true">
+        <source xml:lang="en">Warning: You cannot undo this command.</source>
+        <note>ID: TeamCollection.CannotUndo</note>
+        <note>In the dialog that throws away a user's changes to a checked-out book.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ForgetChanges" sil:dynamic="true">
+        <source xml:lang="en">Forget My Changes</source>
+        <note>ID: TeamCollection.ForgetChanges</note>
+        <note>In the dialog that throws away a user's changes to a checked-out book. Button that does it.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ForceUnlockMenuItem" sil:dynamic="true">
+        <source xml:lang="en">Force Unlock (Administrator Only)...</source>
+        <note>ID: TeamCollection.ForceUnlockMenuItem</note>
+        <note>Menu item in the panel under the preview of a Team Collection book. It takes back a book that a teammate has checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ForceUnlockTitle" sil:dynamic="true">
+        <source xml:lang="en">Force Unlock (Administrator Only)</source>
+        <note>ID: TeamCollection.ForceUnlockTitle</note>
+        <note>Title of the dialog for an administrator to take back a book that a teammate has checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ForceUnlockDescription" sil:dynamic="true">
+        <source xml:lang="en">This will make the book available for people to check out</source>
+        <note>ID: TeamCollection.ForceUnlockDescription</note>
+        <note>In the dialog for an administrator to take back a book that a teammate has checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ForceUnlockUseWhen" sil:dynamic="true">
+        <source xml:lang="en">Use this when a teammate checks out a book but then loses a computer or for some other reason cannot check in the book.</source>
+        <note>ID: TeamCollection.ForceUnlockUseWhen</note>
+        <note>In the dialog for an administrator to take back a book that a teammate has checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ForceUnlockWarning" sil:dynamic="true">
+        <source xml:lang="en">If the teammate later tries to sync, their version of the book will be moved to the "Lost &amp; Found" folder. It will be inconvenient to retrieve any work they did on that book.</source>
+        <note>ID: TeamCollection.ForceUnlockWarning</note>
+        <note>In the dialog for an administrator to take back a book that a teammate has checked out.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.Unlock" sil:dynamic="true">
+        <source xml:lang="en">Unlock</source>
+        <note>ID: TeamCollection.Unlock</note>
+        <note>In the dialog for an administrator to take back a book that a teammate has checked out. Button that does it.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ThisIsATC" sil:dynamic="true">
+        <source xml:lang="en">This is a Team Collection</source>
+        <note>ID: TeamCollection.ThisIsATC</note>
+        <note>In the Team Collection settings.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.CloudLocation" sil:dynamic="true">
+        <source xml:lang="en">Cloud Storage Folder Location:</source>
+        <note>ID: TeamCollection.CloudLocation</note>
+        <note>In the Team Collection settings. The folder follows.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.AddingHelp" sil:dynamic="true">
+        <source xml:lang="en">Need help adding someone to your Team Collection?</source>
+        <note>ID: TeamCollection.AddingHelp</note>
+        <note>In the Team Collection settings.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.HowToAddSomeone" sil:dynamic="true">
+        <source xml:lang="en">How to add someone to this Team Collection</source>
+        <note>ID: TeamCollection.HowToAddSomeone</note>
+        <note>In the Team Collection settings. Button that opens a help page.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.Reload" sil:dynamic="true">
+        <source xml:lang="en">Reload</source>
+        <note>ID: TeamCollection.Reload</note>
+        <note>Button in the panel under the preview of a Team Collection book. It reopens the collection to get the latest books.</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.ReloadCollection" sil:dynamic="true">
+        <source xml:lang="en">Reload Collection</source>
+        <note>ID: TeamCollection.ReloadCollection</note>
+        <note>Button in the Team Collection dialog. It reopens the collection to get the latest books.</note>
+      </trans-unit>
       <trans-unit id="SignInInvitationDialog.Title">
         <source xml:lang="en">Please sign in to Bloom</source>
         <note>ID: SignInInvitationDialog.Title</note>

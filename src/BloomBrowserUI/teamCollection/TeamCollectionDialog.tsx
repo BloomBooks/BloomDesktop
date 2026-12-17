@@ -185,7 +185,7 @@ const TeamCollectionDialog: React.FunctionComponent<{
                             {props.showReloadButton && (
                                 <BloomButton
                                     id="reload"
-                                    l10nKey="TeamCollection.Reload"
+                                    l10nKey="TeamCollection.ReloadCollection"
                                     temporarilyDisableI18nWarning={true}
                                     //variant="text"
                                     enabled={true}
