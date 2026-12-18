@@ -11,14 +11,15 @@
 // ask (https://support.google.com/youtube/answer/1722171 and
 // https://www.facebook.com/help/1041366099316573/): an MP4 whose video is H.264 with 4:2:0
 // chroma at 8 bits (yuv420p), whose width and height are even, whose aspect ratio lies between
-// 9:16 and 16:9, and which shows 30 frames a second, each frame lasting a whole number of those;
-// and whose sound is AAC LC. Bloom's own ffmpeg also decodes the whole file without an error.
+// 9:16 and 16:9, and which shows 30 frames a second, each frame lasting exactly one of those (no
+// frame dropped while recording); whose moov box comes before its media data (YouTube's "Fast
+// Start"), and whose tracks have no edit lists; and whose sound is AAC LC in stereo, at 48 kHz
+// for YouTube and 44.1 kHz for Facebook. Bloom's own ffmpeg also decodes the whole file without
+// an error.
 //
-// Not checked, because Bloom does not follow them yet (BL-17553): the moov box at the front of
-// the file, no edit lists, stereo sound at 48 kHz and 128 kb/s, and no frame dropped while
-// recording (a constant frame rate). Nor is a floor on the bitrate: the services' recommended
-// bitrates are for camera video, and a book's page, which mostly stands still, needs far less at
-// the same quality.
+// Not checked: a floor on the bitrate. The services' recommended bitrates are for camera video,
+// and a book's page, which mostly stands still, needs far less at the same quality. Nor does AAC
+// reach its target bitrate on narration, which has silence between sentences.
 //
 // Left to a person: how Facebook and YouTube show each video after upload, on desktop and on
 // mobile, and adding what they find to the video results spreadsheet. That needs accounts on
@@ -203,13 +204,14 @@ function getShownDurations(mp4: Buffer): number[] {
 
 /**
  * Check that a video's encoding is what YouTube's and Facebook's upload specifications ask for.
- * `shownFor` is how long the video shows each frame (getShownDurations). `name` says which video
- * it is, in the messages. Every check is soft, so that one run reports every way in which a video
- * falls short.
+ * `shownFor` is how long the video shows each frame (getShownDurations). `format` is the Format
+ * menu's id ("facebook" or "youtube"). `name` says which video it is, in the messages. Every
+ * check is soft, so that one run reports every way in which a video falls short.
  */
 function expectUploadableEncoding(
     encoding: IMp4Encoding,
     shownFor: number[],
+    format: string,
     name: string,
 ): void {
     const { video, audio } = encoding;
@@ -260,15 +262,45 @@ function expectUploadableEncoding(
         )
         .toEqual([]);
     expect
+        .soft(
+            durations.filter((d) => d * FRAME_RATE > 1.001).length,
+            `${name}: no frame should be dropped, so every frame should last 1/${FRAME_RATE} s (YouTube asks for a constant frame rate)`,
+        )
+        .toBe(0);
+    expect
+        .soft(
+            encoding.topLevelBoxes.indexOf("moov") <
+                encoding.topLevelBoxes.indexOf("mdat"),
+            `${name}: the moov box should come before the media data (YouTube's "Fast Start"), but the boxes are ${encoding.topLevelBoxes.join(", ")}`,
+        )
+        .toBe(true);
+    expect
+        .soft(
+            encoding.tracksWithEditLists,
+            `${name}: no track should have an edit list (both services ask for none)`,
+        )
+        .toEqual([]);
+    expect
         .soft(audio, `${name}: the video should have a sound track`)
         .toBeTruthy();
-    if (audio)
+    if (audio) {
         expect
             .soft(
                 { codec: audio.codec, audioObjectType: audio.audioObjectType },
                 `${name}: the sound should be AAC LC`,
             )
             .toEqual({ codec: "mp4a", audioObjectType: 2 });
+        // YouTube recommends 48 kHz, and Facebook 44.1 kHz; both recommend stereo.
+        expect
+            .soft(
+                { channels: audio.channels, sampleRate: audio.sampleRate },
+                `${name}: the sound should be stereo at the sample rate that ${format} recommends`,
+            )
+            .toEqual({
+                channels: 2,
+                sampleRate: format === "youtube" ? 48000 : 44100,
+            });
+    }
 }
 
 test("the videos saved for Facebook and YouTube at A5 and 16x9, portrait and landscape, are encoded as the services ask for uploads [Test Case ID 238]", async ({
@@ -361,7 +393,7 @@ test("the videos saved for Facebook and YouTube at A5 and 16x9, portrait and lan
                         ),
                         contentType: "application/json",
                     });
-                    expectUploadableEncoding(encoding, shownFor, name);
+                    expectUploadableEncoding(encoding, shownFor, format, name);
                     expect
                         .soft(
                             await decodeErrors(filePath),

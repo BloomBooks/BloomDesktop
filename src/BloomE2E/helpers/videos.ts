@@ -504,6 +504,8 @@ function getMp4VideoTrack(mp4: Buffer): { start: number; end: number } {
 export interface IMp4Encoding {
     /** The types of the file's top-level boxes, in the order of the file, e.g. ftyp, moov, mdat. */
     topLevelBoxes: string[];
+    /** The kinds (handler types: vide, soun) of the tracks that have an edit list (edts box). */
+    tracksWithEditLists: string[];
     video: {
         /** The type of the track's sample entry, which names its codec: "avc1" for H.264. */
         codec: string;
@@ -537,8 +539,8 @@ export interface IMp4Encoding {
 const k420EightBitProfiles = [66, 77, 88];
 
 /**
- * Read how an MP4 file is encoded: the order of its top-level boxes, and the codec, picture
- * size, profile, chroma format and bitrate of its video track, and the codec,
+ * Read how an MP4 file is encoded: the order of its top-level boxes, which of its tracks have
+ * an edit list, and the codec, picture size, profile, chroma format and bitrate of its video track, and the codec,
  * channels, sample rate and bitrate of its sound track. Throws when the file has no H.264 video
  * track or its sound track is not MPEG-4 audio.
  */
@@ -550,6 +552,9 @@ export function getMp4Encoding(mp4: Buffer): IMp4Encoding {
         if (size === 0) break;
         offset += size === 1 ? Number(mp4.readBigUInt64BE(offset + 8)) : size;
     }
+    const tracksWithEditLists = getMp4Tracks(mp4)
+        .filter((t) => findMp4Boxes(mp4, t.start, t.end, "edts").length > 0)
+        .map((t) => t.kind);
 
     const videoTrack = readMp4Track(mp4, getMp4VideoTrack(mp4));
     const avc1 = videoTrack.sampleEntry;
@@ -597,7 +602,7 @@ export function getMp4Encoding(mp4: Buffer): IMp4Encoding {
     };
 
     const soundTrak = getMp4Tracks(mp4).find((t) => t.kind === "soun");
-    if (!soundTrak) return { topLevelBoxes, video };
+    if (!soundTrak) return { topLevelBoxes, tracksWithEditLists, video };
     const soundTrack = readMp4Track(mp4, soundTrak);
     const mp4a = soundTrack.sampleEntry;
     if (mp4a.type !== "mp4a")
@@ -613,6 +618,7 @@ export function getMp4Encoding(mp4: Buffer): IMp4Encoding {
     if (!esds) throw new Error("The mp4a sample entry has no esds box.");
     return {
         topLevelBoxes,
+        tracksWithEditLists,
         video,
         audio: {
             codec: mp4a.type,
