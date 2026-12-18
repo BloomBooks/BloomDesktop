@@ -7,6 +7,7 @@ using Bloom.ToPalaso;
 using Bloom.Utils;
 using NUnit.Framework;
 using SIL.Reflection;
+using static BloomTests.Utils.WinFormsUiThreadLoop;
 
 namespace BloomTests.Utils
 {
@@ -17,28 +18,29 @@ namespace BloomTests.Utils
     [TestFixture]
     public class WinFormsUiThreadTests
     {
-        // How long any wait may take before the test gives up and fails. Only a deadline: every wait
-        // ends as soon as its condition holds.
-        private static readonly TimeSpan kDeadline = TimeSpan.FromSeconds(10);
-
-        private UiThreadHarness _harness;
+        private WinFormsUiThreadLoop _loop;
 
         [SetUp]
         public void SetUp()
         {
-            _harness = new UiThreadHarness();
+            _loop = new WinFormsUiThreadLoop();
         }
 
         [TearDown]
         public void TearDown()
         {
-            _harness.Dispose();
+            _loop.Dispose();
+            Assert.That(
+                _loop.DisposeException,
+                Is.Null,
+                "WinFormsUiThread.Dispose threw on the UI thread"
+            );
         }
 
         [Test]
         public void IsOnUiThread_TrueOnlyOnTheLoopsThread()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             Assert.That(ui.IsOnUiThread, Is.False, "the test's thread is not the UI thread");
             Assert.That(ui.Invoke(() => ui.IsOnUiThread), Is.True);
         }
@@ -46,10 +48,10 @@ namespace BloomTests.Utils
         [Test]
         public void Invoke_FromWorkerThread_RunsOnUiThreadAndReturnsResult()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             Assert.That(
                 Environment.CurrentManagedThreadId,
-                Is.Not.EqualTo(_harness.UiThreadId),
+                Is.Not.EqualTo(_loop.UiThreadId),
                 "Sanity check: the test must call from a thread other than the UI thread."
             );
 
@@ -57,14 +59,14 @@ namespace BloomTests.Utils
             ui.Invoke(() => threadThatRan = Environment.CurrentManagedThreadId);
             var result = ui.Invoke(() => Environment.CurrentManagedThreadId * 10 + 7);
 
-            Assert.That(threadThatRan, Is.EqualTo(_harness.UiThreadId));
-            Assert.That(result, Is.EqualTo(_harness.UiThreadId * 10 + 7));
+            Assert.That(threadThatRan, Is.EqualTo(_loop.UiThreadId));
+            Assert.That(result, Is.EqualTo(_loop.UiThreadId * 10 + 7));
         }
 
         [Test]
         public void Invoke_ActionThrows_ExceptionReachesCallerWithItsStackTrace()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var exception = Assert.Throws<InvalidOperationException>(() =>
                 ui.Invoke(ThrowOnPurpose)
             );
@@ -89,7 +91,7 @@ namespace BloomTests.Utils
         [Test]
         public void Invoke_OnUiThread_RunsInlineAheadOfQueuedWork()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var order = new List<string>();
             var queuedRan = new ManualResetEventSlim();
             ui.Invoke(() =>
@@ -106,7 +108,7 @@ namespace BloomTests.Utils
                     order.Add("invoked");
                 });
                 Assert.That(order, Is.EqualTo(new[] { "invoked" }), "Invoke runs at once");
-                Assert.That(threadThatRan, Is.EqualTo(_harness.UiThreadId));
+                Assert.That(threadThatRan, Is.EqualTo(_loop.UiThreadId));
             });
             Assert.That(queuedRan.Wait(kDeadline), Is.True, "the queued action never ran");
             Assert.That(order, Is.EqualTo(new[] { "invoked", "queued" }));
@@ -115,7 +117,7 @@ namespace BloomTests.Utils
         [Test]
         public void BeginInvoke_FromUiThread_RunsOnlyAfterCallerReturns()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var order = new List<string>();
             var queuedRan = new ManualResetEventSlim();
             ui.Invoke(() =>
@@ -134,7 +136,7 @@ namespace BloomTests.Utils
         [Test]
         public void BeginInvoke_FromWorkerThread_RunsOnUiThread()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var threadThatRan = -1;
             var ran = new ManualResetEventSlim();
             ui.BeginInvoke(() =>
@@ -143,13 +145,13 @@ namespace BloomTests.Utils
                 ran.Set();
             });
             Assert.That(ran.Wait(kDeadline), Is.True, "the queued action never ran");
-            Assert.That(threadThatRan, Is.EqualTo(_harness.UiThreadId));
+            Assert.That(threadThatRan, Is.EqualTo(_loop.UiThreadId));
         }
 
         [Test]
         public void Idle_HandlerAddedAndRemovedFromWorkerThread_RunsOnUiThread()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var threadThatRan = -1;
             var count = 0;
             var ran = new ManualResetEventSlim();
@@ -162,13 +164,13 @@ namespace BloomTests.Utils
 
             ui.Idle += handler;
             Assert.That(ran.Wait(kDeadline), Is.True, "the Idle handler never ran");
-            Assert.That(threadThatRan, Is.EqualTo(_harness.UiThreadId));
+            Assert.That(threadThatRan, Is.EqualTo(_loop.UiThreadId));
 
             ui.Idle -= handler;
             // The removal is queued; once this Invoke has run, the removal ahead of it has too.
             ui.Invoke(() => { });
             var countAfterRemoval = Volatile.Read(ref count);
-            WaitForIdleEvents(3);
+            _loop.WaitForIdleEvents(3);
             Assert.That(
                 Volatile.Read(ref count),
                 Is.EqualTo(countAfterRemoval),
@@ -179,7 +181,7 @@ namespace BloomTests.Utils
         [Test]
         public void DoOnceOnIdle_FromWorkerThread_RunsOnceOnUiThread()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var count = 0;
             var threadThatRan = -1;
             var ran = new ManualResetEventSlim();
@@ -191,16 +193,16 @@ namespace BloomTests.Utils
             });
             Assert.That(ran.Wait(kDeadline), Is.True, "the action never ran");
 
-            WaitForIdleEvents(3);
+            _loop.WaitForIdleEvents(3);
 
             Assert.That(Volatile.Read(ref count), Is.EqualTo(1));
-            Assert.That(threadThatRan, Is.EqualTo(_harness.UiThreadId));
+            Assert.That(threadThatRan, Is.EqualTo(_loop.UiThreadId));
         }
 
         [Test]
         public void Timer_StartedFromWorkerThread_TicksOnUiThreadAndStops()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var ticks = 0;
             var tickThreads = new List<int>();
             var stopped = new ManualResetEventSlim();
@@ -228,7 +230,7 @@ namespace BloomTests.Utils
 
             AssertTimerDoesNotTick(timer, () => ticks, ticksSoFar: 2);
             Assert.That(
-                ui.Invoke(() => tickThreads.TrueForAll(id => id == _harness.UiThreadId)),
+                ui.Invoke(() => tickThreads.TrueForAll(id => id == _loop.UiThreadId)),
                 Is.True,
                 "every tick should be on the UI thread"
             );
@@ -237,7 +239,7 @@ namespace BloomTests.Utils
         [Test]
         public void Timer_StartFromWorkerThread_ReturnsWhileUiThreadIsBlocked()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var ticked = new ManualResetEventSlim();
             var tickThread = -1;
             using var timer = ui.CreateTimer();
@@ -271,13 +273,13 @@ namespace BloomTests.Utils
             }
 
             Assert.That(ticked.Wait(kDeadline), Is.True, "the timer never ticked once released");
-            Assert.That(tickThread, Is.EqualTo(_harness.UiThreadId));
+            Assert.That(tickThread, Is.EqualTo(_loop.UiThreadId));
         }
 
         [Test]
         public void Timer_StartThenStopFromWorkerThread_LeavesItStopped()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var ticks = 0;
             using var timer = ui.CreateTimer();
             timer.Interval = 10;
@@ -296,7 +298,7 @@ namespace BloomTests.Utils
         [Test]
         public void Timer_StopOnUiThreadAfterQueuedStartFromWorker_LeavesItStopped()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var ticks = 0;
             using var timer = ui.CreateTimer();
             timer.Interval = 10;
@@ -315,7 +317,7 @@ namespace BloomTests.Utils
         [Test]
         public void Timer_DisposedOnUiThreadAfterQueuedStartFromWorker_NeverTicks()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var ticks = 0;
             var timer = ui.CreateTimer();
             timer.Interval = 10;
@@ -339,7 +341,7 @@ namespace BloomTests.Utils
         [Test]
         public void Timer_StartAfterDispose_EnabledStaysFalseAndItNeverTicks()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var ticks = 0;
             var timer = ui.CreateTimer();
             timer.Interval = 10;
@@ -403,7 +405,7 @@ namespace BloomTests.Utils
         [Test]
         public void Timer_StopThenStartFromWorkerThread_StopsAndRestartsTheUnderlyingTimer()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             using var timer = ui.CreateTimer();
             timer.Interval = 60000;
             timer.Start();
@@ -437,10 +439,10 @@ namespace BloomTests.Utils
         [Test]
         public void InvokeAsync_FromWorkerThread_StartsAndContinuesOnUiThread()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             Assert.That(
                 Environment.CurrentManagedThreadId,
-                Is.Not.EqualTo(_harness.UiThreadId),
+                Is.Not.EqualTo(_loop.UiThreadId),
                 "Sanity check: the test must call from a thread other than the UI thread."
             );
             var function = new ThreadRecordingFunction();
@@ -451,7 +453,7 @@ namespace BloomTests.Utils
             Assert.That(task.Wait(kDeadline), Is.True, "the function never finished");
             Assert.That(
                 function.Threads,
-                Is.EqualTo(new[] { _harness.UiThreadId, _harness.UiThreadId, _harness.UiThreadId }),
+                Is.EqualTo(new[] { _loop.UiThreadId, _loop.UiThreadId, _loop.UiThreadId }),
                 "the function and the code after each await should run on the UI thread"
             );
         }
@@ -506,7 +508,7 @@ namespace BloomTests.Utils
         [Test]
         public void InvokeAsync_AwaitedWhereThereIsNoContext_CallerDoesNotResumeOnUiThread()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var resumedOn = Task.Run(async () =>
             {
                 Assert.That(SynchronizationContext.Current, Is.Null, "SANITY: no context here");
@@ -516,7 +518,7 @@ namespace BloomTests.Utils
             Assert.That(resumedOn.Wait(kDeadline), Is.True, "the caller never resumed");
             Assert.That(
                 resumedOn.Result,
-                Is.Not.EqualTo(_harness.UiThreadId),
+                Is.Not.EqualTo(_loop.UiThreadId),
                 "the awaiting caller's code moved onto the UI thread"
             );
         }
@@ -524,14 +526,14 @@ namespace BloomTests.Utils
         [Test]
         public void InvokeAsync_ResultAndExceptionComeBackThroughTheTask()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var withResult = ui.InvokeAsync(async () =>
             {
                 await Task.Yield();
                 return Environment.CurrentManagedThreadId;
             });
             Assert.That(withResult.Wait(kDeadline), Is.True, "the function never finished");
-            Assert.That(withResult.Result, Is.EqualTo(_harness.UiThreadId));
+            Assert.That(withResult.Result, Is.EqualTo(_loop.UiThreadId));
 
             var afterAwait = ui.InvokeAsync(async () =>
             {
@@ -556,7 +558,7 @@ namespace BloomTests.Utils
         [Test]
         public void InvokeAsync_OnUiThread_StartsInlineAheadOfQueuedWork()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var order = new List<string>();
             var task = ui.Invoke(() =>
             {
@@ -588,8 +590,8 @@ namespace BloomTests.Utils
         [Test]
         public void InvokeAsync_AfterDispose_TaskFailsWithObjectDisposed()
         {
-            var ui = _harness.Ui;
-            _harness.EndLoop();
+            var ui = _loop.Ui;
+            _loop.EndLoop();
             var ran = false;
 
             Task task = null;
@@ -606,6 +608,53 @@ namespace BloomTests.Utils
             var thrown = Assert.Throws<AggregateException>(() => task.Wait(kDeadline));
             Assert.That(thrown.InnerException, Is.TypeOf<ObjectDisposedException>());
             Assert.That(ran, Is.False, "the function cannot run once the UI thread has shut down");
+        }
+
+        /// <summary>
+        /// A function started by InvokeAsync is suspended in an await when the UI thread ends its
+        /// loop and is disposed. With <paramref name="awaitYield"/> its continuation is already queued
+        /// when the loop ends; otherwise the task it awaits is completed by another thread once the
+        /// UI thread has shut down. Either way the task that InvokeAsync returned must complete,
+        /// successfully or with ObjectDisposedException, since nothing more can run on the UI thread.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void InvokeAsync_UiThreadShutsDownWhileFunctionAwaits_TaskStillCompletes(
+            bool awaitYield
+        )
+        {
+            var ui = _loop.Ui;
+            var continued = false;
+            var awaited = new TaskCompletionSource<bool>();
+            var task = ui.InvokeAsync(async () =>
+            {
+                _loop.ExitLoopOnUiThread();
+                if (awaitYield)
+                    await Task.Yield();
+                else
+                    await awaited.Task;
+                continued = true;
+            });
+            Assert.That(_loop.Join(kDeadline), Is.True, "the UI thread did not end");
+            Assert.That(
+                _loop.DisposeReturned,
+                Is.True,
+                "SANITY: the UI thread object was disposed"
+            );
+            Assert.That(
+                continued,
+                Is.False,
+                "SANITY: the function was still suspended at shutdown"
+            );
+            awaited.SetResult(true);
+
+            Assert.That(
+                ((IAsyncResult)task).AsyncWaitHandle.WaitOne(kPendingDeadline),
+                Is.True,
+                $"the task that InvokeAsync returned is still {task.Status} after the UI thread shut down; whoever awaits it waits forever (continued: {continued})"
+            );
+            if (task.IsFaulted)
+                Assert.That(task.Exception.InnerException, Is.TypeOf<ObjectDisposedException>());
         }
 
         /// <summary>
@@ -704,31 +753,15 @@ namespace BloomTests.Utils
         /// </summary>
         private void AssertTimerDoesNotTick(IUiTimer timer, Func<int> ticks, int ticksSoFar = 0)
         {
-            var ui = _harness.Ui;
-            // Everything queued ahead of this has run once it returns.
-            ui.Invoke(() => { });
-            var clockTicks = 0;
-            var clockDone = new ManualResetEventSlim();
-            using var clock = ui.CreateTimer();
-            clock.Interval = timer.Interval * 3;
-            clock.Tick += (sender, args) =>
-            {
-                if (++clockTicks == 3)
-                {
-                    clock.Stop();
-                    clockDone.Set();
-                }
-            };
-            clock.Start();
-            Assert.That(clockDone.Wait(kDeadline), Is.True, "the second timer never ticked");
-            Assert.That(ui.Invoke(ticks), Is.EqualTo(ticksSoFar), "the stopped timer ticked");
+            _loop.WaitForClockTicks(timer.Interval * 3, 3);
+            Assert.That(_loop.Ui.Invoke(ticks), Is.EqualTo(ticksSoFar), "the stopped timer ticked");
         }
 
         [Test]
         public void AfterDispose_InvokeAndBeginInvokeFromWorkerThrowObjectDisposed()
         {
-            var ui = _harness.Ui;
-            _harness.EndLoop();
+            var ui = _loop.Ui;
+            _loop.EndLoop();
 
             Assert.Throws<ObjectDisposedException>(() => ui.Invoke(() => { }));
             Assert.Throws<ObjectDisposedException>(() => ui.BeginInvoke(() => { }));
@@ -865,23 +898,21 @@ namespace BloomTests.Utils
                 Is.True,
                 "the worker never got as far as calling Invoke"
             );
-            var deadline = DateTime.UtcNow + kDeadline;
-            while ((result.Worker.ThreadState & ThreadState.WaitSleepJoin) == 0)
-            {
-                Assert.That(
-                    DateTime.UtcNow,
-                    Is.LessThan(deadline),
-                    "the worker never blocked inside Invoke"
-                );
-                Thread.Yield();
-            }
+            Assert.That(
+                SpinWait.SpinUntil(
+                    () => (result.Worker.ThreadState & ThreadState.WaitSleepJoin) != 0,
+                    kDeadline
+                ),
+                Is.True,
+                "the worker never blocked inside Invoke"
+            );
             return result;
         }
 
         [Test]
         public void SafeInvoke_FromWorkerThread_RunsOnUiThreadWhileControlIsAlive()
         {
-            var ui = _harness.Ui;
+            var ui = _loop.Ui;
             var control = ui.Invoke(() =>
             {
                 var c = new Control();
@@ -905,7 +936,7 @@ namespace BloomTests.Utils
                     () => threadThatRan = Environment.CurrentManagedThreadId
                 );
 
-                Assert.That(threadThatRan, Is.EqualTo(_harness.UiThreadId));
+                Assert.That(threadThatRan, Is.EqualTo(_loop.UiThreadId));
 
                 ui.Invoke(control.Dispose);
                 var ranAfterDispose = false;
@@ -914,31 +945,6 @@ namespace BloomTests.Utils
                 );
                 Assert.That(ranAfterDispose, Is.False);
             }
-        }
-
-        /// <summary>
-        /// Wait until the UI thread has raised Idle at least <paramref name="howMany"/> more times,
-        /// giving it work each time so that its queue fills and empties again.
-        /// </summary>
-        private void WaitForIdleEvents(int howMany)
-        {
-            var ui = _harness.Ui;
-            var seen = 0;
-            var enough = new ManualResetEventSlim();
-            EventHandler counter = (sender, args) =>
-            {
-                if (++seen >= howMany)
-                    enough.Set();
-            };
-            ui.Invoke(() => ui.Idle += counter);
-            var deadline = DateTime.UtcNow + kDeadline;
-            while (!enough.IsSet)
-            {
-                Assert.That(DateTime.UtcNow, Is.LessThan(deadline), "Idle stopped being raised");
-                ui.Invoke(() => { });
-                enough.Wait(TimeSpan.FromMilliseconds(50));
-            }
-            ui.Invoke(() => ui.Idle -= counter);
         }
 
         /// <summary>
@@ -977,67 +983,6 @@ namespace BloomTests.Utils
             public void Dispose()
             {
                 _release.Set();
-            }
-        }
-
-        /// <summary>
-        /// An STA thread running a WinForms message loop, with a WinFormsUiThread made on it.
-        /// </summary>
-        private sealed class UiThreadHarness : IDisposable
-        {
-            private readonly Thread _thread;
-            private ApplicationContext _loop;
-
-            /// <summary>The UI thread object under test.</summary>
-            public WinFormsUiThread Ui { get; private set; }
-
-            /// <summary>The managed id of the thread running the loop.</summary>
-            public int UiThreadId { get; private set; }
-
-            /// <summary>
-            /// Start the loop's thread and wait until the UI thread object exists.
-            /// </summary>
-            public UiThreadHarness()
-            {
-                var ready = new ManualResetEventSlim();
-                _thread = new Thread(() =>
-                {
-                    Ui = new WinFormsUiThread();
-                    UiThreadId = Environment.CurrentManagedThreadId;
-                    _loop = new ApplicationContext();
-                    ready.Set();
-                    Application.Run(_loop);
-                    // As Program does once its main loop has ended.
-                    Ui.Dispose();
-                })
-                {
-                    IsBackground = true,
-                    Name = "WinFormsUiThreadTests UI thread",
-                };
-                _thread.SetApartmentState(ApartmentState.STA);
-                _thread.Start();
-                if (!ready.Wait(kDeadline))
-                    Assert.Fail("The test's UI thread did not start.");
-            }
-
-            /// <summary>
-            /// End the message loop and wait for the thread to dispose the UI thread object.
-            /// </summary>
-            public void EndLoop()
-            {
-                if (!_thread.IsAlive)
-                    return;
-                Ui.BeginInvoke(() => _loop.ExitThread());
-                if (!_thread.Join(kDeadline))
-                    Assert.Fail("The test's UI thread did not end.");
-            }
-
-            /// <summary>
-            /// End the loop if a test has not already done so.
-            /// </summary>
-            public void Dispose()
-            {
-                EndLoop();
             }
         }
     }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using Bloom.ToPalaso;
@@ -21,7 +20,6 @@ namespace BloomTests.Utils
     {
         private HoldingUiThread _uiThread;
         private IDisposable _restoreUiThread;
-        private TraceListener[] _originalListeners;
         private RecordingTraceListener _traceListener;
 
         [SetUp]
@@ -31,8 +29,7 @@ namespace BloomTests.Utils
             _restoreUiThread = UiThread.ReplaceForTests(_uiThread);
             // A failed Debug.Assert must neither stop the test host nor open a dialog; record it
             // instead, so that a test can say whether one happened.
-            _originalListeners = Trace.Listeners.Cast<TraceListener>().ToArray();
-            Trace.Listeners.Clear();
+            Utilities.DisableDebugListeners();
             _traceListener = new RecordingTraceListener();
             Trace.Listeners.Add(_traceListener);
         }
@@ -40,8 +37,8 @@ namespace BloomTests.Utils
         [TearDown]
         public void TearDown()
         {
-            Trace.Listeners.Clear();
-            Trace.Listeners.AddRange(_originalListeners);
+            Trace.Listeners.Remove(_traceListener);
+            Utilities.EnableDebugListeners();
             _restoreUiThread.Dispose();
         }
 

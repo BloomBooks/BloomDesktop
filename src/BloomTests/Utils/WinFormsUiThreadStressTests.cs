@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using Bloom.Utils;
 using NUnit.Framework;
 using SIL.Reflection;
+using static BloomTests.Utils.WinFormsUiThreadLoop;
 
 namespace BloomTests.Utils
 {
@@ -19,14 +20,6 @@ namespace BloomTests.Utils
     [TestFixture]
     public class WinFormsUiThreadStressTests
     {
-        // How long any wait may take before the test gives up and fails. Only a deadline: every wait
-        // ends as soon as its condition holds.
-        private static readonly TimeSpan kDeadline = TimeSpan.FromSeconds(10);
-
-        // How long to wait for a task that should already have completed, once nothing more can run
-        // on the UI thread, before calling it pending for good. Only a deadline.
-        private static readonly TimeSpan kPendingDeadline = TimeSpan.FromSeconds(3);
-
         private const int kWorkers = 8;
 
         /// <summary>
@@ -38,11 +31,10 @@ namespace BloomTests.Utils
         public void Invoke_ManyWorkersWhileUiThreadIsBusy_EveryCallRunsOnceOnUiThreadWithItsOwnValue()
         {
             const int callsPerWorker = 400;
-            using var loop = new StressUiLoop();
+            using var loop = new WinFormsUiThreadLoop();
             var ui = loop.Ui;
             // Written only on the UI thread.
             var runs = new int[kWorkers, callsPerWorker];
-            var offUiThread = 0;
             var wrongValues = new ConcurrentQueue<string>();
             var workerFailures = new ConcurrentQueue<Exception>();
 
@@ -51,8 +43,7 @@ namespace BloomTests.Utils
             timer.Interval = 1;
             timer.Tick += (sender, args) =>
             {
-                if (Environment.CurrentManagedThreadId != loop.UiThreadId)
-                    Interlocked.Increment(ref offUiThread);
+                loop.NoteWhetherOnUiThread();
                 ticked.Set();
             };
             timer.Start();
@@ -70,8 +61,7 @@ namespace BloomTests.Utils
                         beginInvokesQueued++;
                         ui.BeginInvoke(() =>
                         {
-                            if (Environment.CurrentManagedThreadId != loop.UiThreadId)
-                                Interlocked.Increment(ref offUiThread);
+                            loop.NoteWhetherOnUiThread();
                             beginInvokesRun++;
                         });
                         // Keep the queue from growing without bound.
@@ -81,36 +71,26 @@ namespace BloomTests.Utils
                 }
             );
 
-            var go = new ManualResetEventSlim();
-            var workers = Enumerable
-                .Range(0, kWorkers)
-                .Select(w =>
-                    StartThread(
-                        $"worker {w}",
-                        workerFailures,
-                        () =>
+            var workers = StartWorkers(
+                workerFailures,
+                w =>
+                {
+                    for (var i = 0; i < callsPerWorker; i++)
+                    {
+                        var call = i;
+                        var value = ui.Invoke(() =>
                         {
-                            go.Wait();
-                            for (var i = 0; i < callsPerWorker; i++)
-                            {
-                                var call = i;
-                                var value = ui.Invoke(() =>
-                                {
-                                    if (Environment.CurrentManagedThreadId != loop.UiThreadId)
-                                        Interlocked.Increment(ref offUiThread);
-                                    runs[w, call]++;
-                                    return ExpectedValue(w, call);
-                                });
-                                if (value != ExpectedValue(w, call))
-                                    wrongValues.Enqueue(
-                                        $"worker {w} call {call} got {value}, expected {ExpectedValue(w, call)}"
-                                    );
-                            }
-                        }
-                    )
-                )
-                .ToArray();
-            go.Set();
+                            loop.NoteWhetherOnUiThread();
+                            runs[w, call]++;
+                            return ExpectedValue(w, call);
+                        });
+                        if (value != ExpectedValue(w, call))
+                            wrongValues.Enqueue(
+                                $"worker {w} call {call} got {value}, expected {ExpectedValue(w, call)}"
+                            );
+                    }
+                }
+            );
 
             JoinAll(workers, "a worker never finished its Invoke calls");
             stopFeeding.Set();
@@ -126,23 +106,16 @@ namespace BloomTests.Utils
             );
             Assert.That(wrongValues, Is.Empty, "a call returned a value that was not its own");
             var notOnce = new List<string>();
-            var total = 0;
             for (var w = 0; w < kWorkers; w++)
             for (var i = 0; i < callsPerWorker; i++)
             {
-                total += runs[w, i];
                 if (runs[w, i] != 1)
                     notOnce.Add($"worker {w} call {i} ran {runs[w, i]} times");
             }
             Assert.That(notOnce, Is.Empty, "each action should run exactly once");
-            Assert.That(
-                total,
-                Is.EqualTo(kWorkers * callsPerWorker),
-                "total number of actions run"
-            );
             Assert.That(ticked.Wait(kDeadline), Is.True, "the timer never ticked");
             Assert.That(
-                Volatile.Read(ref offUiThread),
+                loop.OffUiThreadCount,
                 Is.EqualTo(0),
                 "every action and tick should run on the UI thread"
             );
@@ -176,7 +149,7 @@ namespace BloomTests.Utils
             for (var iteration = 0; iteration < 200; iteration++)
             {
                 var scenario = $"iteration {iteration}";
-                var loop = new StressUiLoop();
+                var loop = new WinFormsUiThreadLoop();
                 try
                 {
                     var ui = loop.Ui;
@@ -188,36 +161,31 @@ namespace BloomTests.Utils
                             madeOnThreads.Enqueue(Environment.CurrentManagedThreadId)
                     );
                     var failures = new ConcurrentQueue<Exception>();
-                    var go = new ManualResetEventSlim();
-                    var workers = Enumerable
-                        .Range(0, kWorkers)
-                        .Select(w =>
-                            StartThread(
-                                $"worker {w}",
-                                failures,
-                                () =>
+                    var workers = StartWorkers(
+                        failures,
+                        w =>
+                        {
+                            var beforeCall = MakeWaitForLoopEndAfterExit(
+                                loop,
+                                iteration * 31 + w,
+                                40,
+                                scenario
+                            );
+                            try
+                            {
+                                for (var i = 1; ; i++)
                                 {
-                                    var callsAfterExit = new Random(iteration * 31 + w).Next(40);
-                                    go.Wait();
-                                    try
-                                    {
-                                        for (var i = 1; ; i++)
-                                        {
-                                            if (loop.ExitRequested && callsAfterExit-- <= 0)
-                                                WaitForLoopToEnd(loop, scenario);
-                                            ui.BeginInvoke(() => { });
-                                            // Keep the queue from growing without bound.
-                                            if (i % 8 == 0)
-                                                ui.Invoke(() => { });
-                                        }
-                                    }
-                                    catch (ObjectDisposedException) { }
+                                    beforeCall();
+                                    ui.BeginInvoke(() => { });
+                                    // Keep the queue from growing without bound.
+                                    if (i % 8 == 0)
+                                        ui.Invoke(() => { });
                                 }
-                            )
-                        )
-                        .ToArray();
-                    ui.BeginInvoke(loop.ExitLoopOnUiThread);
-                    go.Set();
+                            }
+                            catch (ObjectDisposedException) { }
+                        },
+                        justBeforeRelease: () => ui.BeginInvoke(loop.ExitLoopOnUiThread)
+                    );
                     JoinAll(workers, $"{scenario}: a worker never got ObjectDisposedException");
                     Assert.That(
                         loop.Join(kDeadline),
@@ -244,18 +212,29 @@ namespace BloomTests.Utils
         }
 
         /// <summary>
-        /// Called by a worker once the loop has been asked to end and the worker has made its share of
-        /// further calls. The loop only takes the quit message that ExitThread posts once its queue is
-        /// empty, so workers that never pause would keep it running; each worker therefore stops after
-        /// a different number of further calls, and waits here for the loop to end before its next call,
-        /// which must then fail.
+        /// Make the action that a worker runs before each of its calls while the loop may be ending.
+        /// The loop only takes the quit message that ExitThread posts once its queue is empty, so
+        /// workers that never pause would keep it running. Once the loop has been asked to end, the
+        /// action therefore lets a number of further calls through (fewer than
+        /// <paramref name="maxCallsAfterExit"/>, chosen at random from <paramref name="seed"/>, so
+        /// that each worker stops at a different point), and then waits for the loop to end, after
+        /// which the worker's next call must fail.
         /// </summary>
-        private static void WaitForLoopToEnd(StressUiLoop loop, string scenario)
+        private static Action MakeWaitForLoopEndAfterExit(
+            WinFormsUiThreadLoop loop,
+            int seed,
+            int maxCallsAfterExit,
+            string scenario
+        )
         {
-            if (!loop.Join(kDeadline))
-                throw new TimeoutException(
-                    $"{scenario}: the loop did not end once the workers stopped calling"
-                );
+            var callsAfterExit = new Random(seed).Next(maxCallsAfterExit);
+            return () =>
+            {
+                if (loop.ExitRequested && callsAfterExit-- <= 0 && !loop.Join(kDeadline))
+                    throw new TimeoutException(
+                        $"{scenario}: the loop did not end once the workers stopped calling"
+                    );
+            };
         }
 
         /// <summary>
@@ -266,15 +245,13 @@ namespace BloomTests.Utils
         {
             var stopAfter = 1 + iteration * 37 % 500;
             var scenario = $"iteration {iteration}, loop ends after {stopAfter} actions";
-            var loop = new StressUiLoop();
+            var loop = new WinFormsUiThreadLoop();
             try
             {
                 var ui = loop.Ui;
                 var actionsRun = 0; // only on the UI thread
                 var lateRuns = 0;
-                var offUiThread = 0;
                 var calls = Enumerable.Range(0, kWorkers).Select(_ => new List<Call>()).ToArray();
-                var unexpected = new ConcurrentQueue<string>();
                 var failures = new ConcurrentQueue<Exception>();
 
                 using var timer = ui.CreateTimer();
@@ -282,21 +259,23 @@ namespace BloomTests.Utils
                 timer.Tick += (sender, args) => { };
                 timer.Start();
 
-                var go = new ManualResetEventSlim();
                 var feeder = StartThread(
                     "BeginInvoke feeder",
                     failures,
                     () =>
                     {
-                        var queuedAfterExit = new Random(iteration * 31 + kWorkers).Next(200);
-                        go.Wait();
+                        var beforeCall = MakeWaitForLoopEndAfterExit(
+                            loop,
+                            iteration * 31 + kWorkers,
+                            200,
+                            scenario
+                        );
                         var queued = 0;
                         try
                         {
                             while (true)
                             {
-                                if (loop.ExitRequested && queuedAfterExit-- <= 0)
-                                    WaitForLoopToEnd(loop, scenario);
+                                beforeCall();
                                 ui.BeginInvoke(() =>
                                 {
                                     if (loop.DisposeReturned)
@@ -309,59 +288,45 @@ namespace BloomTests.Utils
                         catch (ObjectDisposedException) { }
                     }
                 );
-                var workers = Enumerable
-                    .Range(0, kWorkers)
-                    .Select(w =>
-                        StartThread(
-                            $"worker {w}",
-                            failures,
-                            () =>
+                // A worker stops on ObjectDisposedException; anything else it throws goes to
+                // failures.
+                var workers = StartWorkers(
+                    failures,
+                    w =>
+                    {
+                        var beforeCall = MakeWaitForLoopEndAfterExit(
+                            loop,
+                            iteration * 31 + w,
+                            40,
+                            scenario
+                        );
+                        for (var i = 0; ; i++)
+                        {
+                            beforeCall();
+                            var call = new Call { Expected = ExpectedValue(w, i) };
+                            calls[w].Add(call);
+                            try
                             {
-                                var callsAfterExit = new Random(iteration * 31 + w).Next(40);
-                                go.Wait();
-                                for (var i = 0; ; i++)
+                                call.Returned = ui.Invoke(() =>
                                 {
-                                    if (loop.ExitRequested && callsAfterExit-- <= 0)
-                                        WaitForLoopToEnd(loop, scenario);
-                                    var call = new Call { Expected = ExpectedValue(w, i) };
-                                    calls[w].Add(call);
-                                    try
-                                    {
-                                        call.Returned = ui.Invoke(() =>
-                                        {
-                                            if (loop.DisposeReturned)
-                                                Interlocked.Increment(ref lateRuns);
-                                            if (
-                                                Environment.CurrentManagedThreadId
-                                                != loop.UiThreadId
-                                            )
-                                                Interlocked.Increment(ref offUiThread);
-                                            call.Runs++;
-                                            if (++actionsRun == stopAfter)
-                                                loop.ExitLoopOnUiThread();
-                                            return call.Expected;
-                                        });
-                                        call.Outcome = CallOutcome.Returned;
-                                    }
-                                    catch (ObjectDisposedException)
-                                    {
-                                        call.Outcome = CallOutcome.Disposed;
-                                        return;
-                                    }
-                                    catch (Exception e)
-                                    {
-                                        call.Outcome = CallOutcome.OtherException;
-                                        unexpected.Enqueue(
-                                            $"worker {w} call {i} threw {e.GetType().Name}: {e.Message}"
-                                        );
-                                        return;
-                                    }
-                                }
+                                    if (loop.DisposeReturned)
+                                        Interlocked.Increment(ref lateRuns);
+                                    loop.NoteWhetherOnUiThread();
+                                    call.Runs++;
+                                    if (++actionsRun == stopAfter)
+                                        loop.ExitLoopOnUiThread();
+                                    return call.Expected;
+                                });
+                                call.Outcome = CallOutcome.Returned;
                             }
-                        )
-                    )
-                    .ToArray();
-                go.Set();
+                            catch (ObjectDisposedException)
+                            {
+                                call.Outcome = CallOutcome.Disposed;
+                                return;
+                            }
+                        }
+                    }
+                );
 
                 JoinAll(
                     workers,
@@ -380,7 +345,6 @@ namespace BloomTests.Utils
                 );
                 Assert.That(loop.DisposeReturned, Is.True, $"SANITY ({scenario}): Dispose ran");
                 Assert.That(failures, Is.Empty, $"{scenario}: a thread threw");
-                Assert.That(unexpected, Is.Empty, $"{scenario}: Invoke threw something unexpected");
 
                 var problems = new List<string>();
                 var returned = 0;
@@ -402,17 +366,10 @@ namespace BloomTests.Utils
                                     $"worker {w} call {i} returned {call.Returned}, not {call.Expected}"
                                 );
                         }
-                        else if (call.Outcome == CallOutcome.Disposed)
-                        {
-                            if (call.Runs != 0)
-                                problems.Add(
-                                    $"worker {w} call {i} threw ObjectDisposedException but its action ran {call.Runs} times"
-                                );
-                            if (i != workerCalls.Count - 1)
-                                problems.Add(
-                                    $"SANITY: worker {w} went on after ObjectDisposedException"
-                                );
-                        }
+                        else if (call.Runs != 0)
+                            problems.Add(
+                                $"worker {w} call {i} threw ObjectDisposedException but its action ran {call.Runs} times"
+                            );
                     }
                     Assert.That(
                         workerCalls.Last().Outcome,
@@ -432,7 +389,7 @@ namespace BloomTests.Utils
                     $"{scenario}: an action ran after Dispose returned"
                 );
                 Assert.That(
-                    offUiThread,
+                    loop.OffUiThreadCount,
                     Is.EqualTo(0),
                     $"{scenario}: an action ran off the UI thread"
                 );
@@ -457,7 +414,7 @@ namespace BloomTests.Utils
         public void InvokeAsync_ManyWorkers_EveryContinuationOnUiThreadAndEveryTaskCompletes()
         {
             const int callsPerWorker = 150;
-            using var loop = new StressUiLoop();
+            using var loop = new WinFormsUiThreadLoop();
             var ui = loop.Ui;
             var failures = new ConcurrentQueue<Exception>();
             using var completer = new Completer();
@@ -466,31 +423,22 @@ namespace BloomTests.Utils
                 .Select(_ => new List<AsyncCall>())
                 .ToArray();
 
-            var go = new ManualResetEventSlim();
-            var workers = Enumerable
-                .Range(0, kWorkers)
-                .Select(w =>
-                    StartThread(
-                        $"worker {w}",
-                        failures,
-                        () =>
+            var workers = StartWorkers(
+                failures,
+                w =>
+                {
+                    for (var i = 0; i < callsPerWorker; i++)
+                    {
+                        var call = new AsyncCall
                         {
-                            go.Wait();
-                            for (var i = 0; i < callsPerWorker; i++)
-                            {
-                                var call = new AsyncCall
-                                {
-                                    Expected = ExpectedValue(w, i),
-                                    UseYield = i % 2 == 0,
-                                };
-                                call.Task = ui.InvokeAsync(() => call.Run(completer, null));
-                                asyncCalls[w].Add(call);
-                            }
-                        }
-                    )
-                )
-                .ToArray();
-            go.Set();
+                            Expected = ExpectedValue(w, i),
+                            UseYield = i % 2 == 0,
+                        };
+                        call.Task = ui.InvokeAsync(() => call.Run(completer, null));
+                        asyncCalls[w].Add(call);
+                    }
+                }
+            );
             JoinAll(workers, "a worker never finished its InvokeAsync calls");
             Assert.That(failures, Is.Empty, "a worker threw");
 
@@ -521,48 +469,157 @@ namespace BloomTests.Utils
         }
 
         /// <summary>
-        /// A function started by InvokeAsync is suspended in an await when the UI thread ends its
-        /// loop and is disposed. With <paramref name="awaitYield"/> its continuation is already queued
-        /// when the loop ends; otherwise the task it awaits is completed by another thread once the
-        /// UI thread has shut down. Either way the task that InvokeAsync returned must complete,
-        /// successfully or with ObjectDisposedException, since nothing more can run on the UI thread.
+        /// A function that InvokeAsync starts finishes without awaiting anything, and as it finishes
+        /// asks the loop to end, so that Dispose runs on the UI thread while the worker that called
+        /// InvokeAsync is still waking up from its wait. Whenever the function finished, the returned
+        /// task must carry the function's own outcome (its result, or the exception that it returns
+        /// in its task or throws before it has one), never ObjectDisposedException. Repeated many
+        /// times, since which comes first varies from run to run.
         /// </summary>
-        [TestCase(true)]
-        [TestCase(false)]
-        public void InvokeAsync_UiThreadShutsDownWhileFunctionAwaits_TaskStillCompletes(
-            bool awaitYield
+        [TestCase(FunctionEnding.ReturnsResult)]
+        [TestCase(FunctionEnding.ReturnsFailedTask)]
+        [TestCase(FunctionEnding.Throws)]
+        public void InvokeAsync_FunctionFinishesJustBeforeShutdown_TaskKeepsTheFunctionsOutcome(
+            FunctionEnding ending
         )
         {
-            using var loop = new StressUiLoop();
-            var ui = loop.Ui;
-            var continued = false;
-            var awaited = new TaskCompletionSource<bool>();
-            var task = ui.InvokeAsync(async () =>
-            {
-                loop.ExitLoopOnUiThread();
-                if (awaitYield)
-                    await Task.Yield();
-                else
-                    await awaited.Task;
-                continued = true;
-            });
-            Assert.That(loop.Join(kDeadline), Is.True, "the UI thread did not end");
-            Assert.That(loop.DisposeReturned, Is.True, "SANITY: the UI thread object was disposed");
+            const int repeats = 200;
+            var problems = new List<string>();
+            var finishedCount = 0;
+            for (var iteration = 0; iteration < repeats; iteration++)
+                RunFunctionFinishesJustBeforeShutdown(
+                    iteration,
+                    ending,
+                    // In every other run the worker and the UI thread share one processor, the UI
+                    // thread at a higher priority, so the UI thread goes on to end its loop and
+                    // Dispose before the worker wakes. In the others the two run freely.
+                    shareOneProcessor: iteration % 2 == 0,
+                    problems,
+                    ref finishedCount
+                );
+            Assert.That(finishedCount, Is.EqualTo(repeats), "SANITY: the function ran every time");
             Assert.That(
-                continued,
-                Is.False,
-                "SANITY: the function was still suspended at shutdown"
+                problems,
+                Is.Empty,
+                $"{problems.Count} of {repeats} finished functions lost their outcome"
             );
-            awaited.SetResult(true);
-
-            Assert.That(
-                ((IAsyncResult)task).AsyncWaitHandle.WaitOne(kPendingDeadline),
-                Is.True,
-                $"the task that InvokeAsync returned is still {task.Status} after the UI thread shut down; whoever awaits it waits forever (continued: {continued})"
-            );
-            if (task.IsFaulted)
-                Assert.That(task.Exception.InnerException, Is.TypeOf<ObjectDisposedException>());
         }
+
+        /// <summary>
+        /// One run of <see cref="InvokeAsync_FunctionFinishesJustBeforeShutdown_TaskKeepsTheFunctionsOutcome"/>:
+        /// add to <paramref name="problems"/> anything wrong with the task, and count the run in
+        /// <paramref name="finishedCount"/> if the function finished.
+        /// </summary>
+        private static void RunFunctionFinishesJustBeforeShutdown(
+            int iteration,
+            FunctionEnding ending,
+            bool shareOneProcessor,
+            List<string> problems,
+            ref int finishedCount
+        )
+        {
+            var loop = new WinFormsUiThreadLoop();
+            try
+            {
+                var finished = false;
+                Task<int> task = null;
+                var worker = new Thread(() =>
+                {
+                    if (shareOneProcessor)
+                        RunOnFirstProcessorOnly();
+                    task = loop.Ui.InvokeAsync(() =>
+                    {
+                        if (shareOneProcessor)
+                        {
+                            RunOnFirstProcessorOnly();
+                            Thread.CurrentThread.Priority = ThreadPriority.Highest;
+                        }
+                        finished = true;
+                        loop.ExitLoopOnUiThread();
+                        switch (ending)
+                        {
+                            case FunctionEnding.ReturnsResult:
+                                return Task.FromResult(42);
+                            case FunctionEnding.ReturnsFailedTask:
+                                return Task.FromException<int>(
+                                    new InvalidOperationException("from the function")
+                                );
+                            default:
+                                throw new InvalidOperationException("from the function");
+                        }
+                    });
+                })
+                {
+                    IsBackground = true,
+                    Priority = shareOneProcessor ? ThreadPriority.Lowest : ThreadPriority.Normal,
+                    Name = "WinFormsUiThreadStressTests low-priority worker",
+                };
+                worker.Start();
+                Assert.That(
+                    worker.Join(kDeadline),
+                    Is.True,
+                    $"iteration {iteration}: the worker never came back from InvokeAsync"
+                );
+                Assert.That(
+                    ((IAsyncResult)task).AsyncWaitHandle.WaitOne(kDeadline),
+                    Is.True,
+                    $"iteration {iteration}: the task never completed"
+                );
+                Assert.That(
+                    loop.Join(kDeadline),
+                    Is.True,
+                    $"iteration {iteration}: the UI thread did not end"
+                );
+                if (!finished)
+                {
+                    problems.Add($"SANITY iteration {iteration}: the function never ran");
+                    return;
+                }
+                finishedCount++;
+                if (ending != FunctionEnding.ReturnsResult)
+                {
+                    var inner = task.Exception?.InnerException;
+                    if (inner?.Message != "from the function")
+                        problems.Add(
+                            $"iteration {iteration}: task ended {task.Status} with {inner?.GetType().Name ?? "no exception"}, not the function's own exception"
+                        );
+                }
+                else if (task.Status != TaskStatus.RanToCompletion)
+                    problems.Add(
+                        $"iteration {iteration}: task ended {task.Status} with {task.Exception?.InnerException?.GetType().Name}, not the function's result"
+                    );
+                else if (task.Result != 42)
+                    problems.Add($"iteration {iteration}: task returned {task.Result}, not 42");
+            }
+            finally
+            {
+                loop.Dispose();
+            }
+        }
+
+        /// <summary>How the function in the test above ends.</summary>
+        public enum FunctionEnding
+        {
+            ReturnsResult,
+            ReturnsFailedTask,
+            Throws,
+        }
+
+        /// <summary>
+        /// Let the calling thread run on the first processor only, for the rest of its life. Only for
+        /// threads that the test made and that end with it.
+        /// </summary>
+        private static void RunOnFirstProcessorOnly()
+        {
+            if (SetThreadAffinityMask(GetCurrentThread(), (UIntPtr)1) == UIntPtr.Zero)
+                throw new System.ComponentModel.Win32Exception();
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern UIntPtr SetThreadAffinityMask(IntPtr thread, UIntPtr mask);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentThread();
 
         /// <summary>
         /// Workers call InvokeAsync in a loop, each function awaiting Task.Yield or a task that
@@ -587,122 +644,102 @@ namespace BloomTests.Utils
         {
             var stopAfter = 1 + iteration * 37 % 300;
             var scenario = $"iteration {iteration}, loop ends after {stopAfter} functions start";
-            var loop = new StressUiLoop();
-            var completer = new Completer();
-            try
+            using var loop = new WinFormsUiThreadLoop();
+            using var completer = new Completer();
+            var ui = loop.Ui;
+            var started = 0; // only on the UI thread
+            var failures = new ConcurrentQueue<Exception>();
+            var asyncCalls = Enumerable
+                .Range(0, kWorkers)
+                .Select(_ => new List<AsyncCall>())
+                .ToArray();
+            Action onStart = () =>
             {
-                var ui = loop.Ui;
-                var started = 0; // only on the UI thread
-                var failures = new ConcurrentQueue<Exception>();
-                var asyncCalls = Enumerable
-                    .Range(0, kWorkers)
-                    .Select(_ => new List<AsyncCall>())
-                    .ToArray();
-                Action onStart = () =>
+                if (++started == stopAfter)
+                    loop.ExitLoopOnUiThread();
+            };
+            var workers = StartWorkers(
+                failures,
+                w =>
                 {
-                    if (++started == stopAfter)
-                        loop.ExitLoopOnUiThread();
-                };
-                var go = new ManualResetEventSlim();
-                var workers = Enumerable
-                    .Range(0, kWorkers)
-                    .Select(w =>
-                        StartThread(
-                            $"worker {w}",
-                            failures,
-                            () =>
-                            {
-                                var callsAfterExit = new Random(iteration * 31 + w).Next(40);
-                                go.Wait();
-                                for (var i = 0; ; i++)
-                                {
-                                    if (loop.ExitRequested && callsAfterExit-- <= 0)
-                                        WaitForLoopToEnd(loop, scenario);
-                                    var call = new AsyncCall
-                                    {
-                                        Expected = ExpectedValue(w, i),
-                                        UseYield = (i + w) % 2 == 0,
-                                    };
-                                    asyncCalls[w].Add(call);
-                                    call.Task = ui.InvokeAsync(() => call.Run(completer, onStart));
-                                    if (
-                                        call.Task.IsFaulted
-                                        && call.Task.Exception.InnerException
-                                            is ObjectDisposedException
-                                    )
-                                        return;
-                                }
-                            }
-                        )
-                    )
-                    .ToArray();
-                go.Set();
-                JoinAll(workers, $"{scenario}: a worker was left waiting in InvokeAsync");
-                Assert.That(
-                    loop.Join(kDeadline),
-                    Is.True,
-                    $"{scenario}: the UI thread did not end"
-                );
-                Assert.That(
-                    loop.DisposeException,
-                    Is.Null,
-                    $"{scenario}: WinFormsUiThread.Dispose threw on the UI thread"
-                );
-                Assert.That(failures, Is.Empty, $"{scenario}: a worker threw");
-                // Complete every task that a function still awaits, now that the UI thread is gone.
-                completer.Dispose();
-
-                var all = asyncCalls.SelectMany(c => c).ToList();
-                Task.WaitAll(
-                    all.Select(c => c.Task.ContinueWith(_ => { })).ToArray(),
-                    kPendingDeadline
-                );
-                var pending = all.Where(c => !c.Task.IsCompleted).ToList();
-                Assert.That(
-                    pending.Count,
-                    Is.EqualTo(0),
-                    $"{scenario}: {pending.Count} of {all.Count} tasks never completed after the UI thread shut down ({pending.Count(c => c.UseYield)} awaiting Task.Yield, {pending.Count(c => !c.UseYield)} awaiting a task completed by another thread; {pending.Count(c => c.Starts == 1)} had started)"
-                );
-                var problems = new List<string>();
-                foreach (var call in all)
-                {
-                    if (call.Task.Status == TaskStatus.RanToCompletion)
+                    var beforeCall = MakeWaitForLoopEndAfterExit(
+                        loop,
+                        iteration * 31 + w,
+                        40,
+                        scenario
+                    );
+                    for (var i = 0; ; i++)
                     {
-                        if (call.Task.Result != call.Expected)
-                            problems.Add($"{call.Expected}: task returned {call.Task.Result}");
-                        if (call.Starts != 1 || call.Continues != 1)
-                            problems.Add(
-                                $"{call.Expected}: completed, but started {call.Starts} times and continued {call.Continues} times"
-                            );
+                        beforeCall();
+                        var call = new AsyncCall
+                        {
+                            Expected = ExpectedValue(w, i),
+                            UseYield = (i + w) % 2 == 0,
+                        };
+                        asyncCalls[w].Add(call);
+                        call.Task = ui.InvokeAsync(() => call.Run(completer, onStart));
                         if (
-                            call.StartThread != loop.UiThreadId
-                            || call.ContinueThread != loop.UiThreadId
+                            call.Task.IsFaulted
+                            && call.Task.Exception.InnerException is ObjectDisposedException
                         )
-                            problems.Add(
-                                $"{call.Expected}: started on thread {call.StartThread}, continued on {call.ContinueThread}, UI thread is {loop.UiThreadId}"
-                            );
+                            return;
                     }
-                    else if (call.Task.IsFaulted)
-                    {
-                        if (!(call.Task.Exception.InnerException is ObjectDisposedException))
-                            problems.Add(
-                                $"{call.Expected}: failed with {call.Task.Exception.InnerException}"
-                            );
-                        if (call.Continues != 0)
-                            problems.Add(
-                                $"{call.Expected}: failed, but its code after the await ran"
-                            );
-                    }
-                    else
-                        problems.Add($"{call.Expected}: task ended {call.Task.Status}");
                 }
-                Assert.That(problems, Is.Empty, scenario);
-            }
-            finally
+            );
+            JoinAll(workers, $"{scenario}: a worker was left waiting in InvokeAsync");
+            Assert.That(loop.Join(kDeadline), Is.True, $"{scenario}: the UI thread did not end");
+            Assert.That(
+                loop.DisposeException,
+                Is.Null,
+                $"{scenario}: WinFormsUiThread.Dispose threw on the UI thread"
+            );
+            Assert.That(failures, Is.Empty, $"{scenario}: a worker threw");
+            // Complete every task that a function still awaits, now that the UI thread is gone.
+            completer.CompleteEverything();
+
+            var all = asyncCalls.SelectMany(c => c).ToList();
+            Task.WaitAll(
+                all.Select(c => c.Task.ContinueWith(_ => { })).ToArray(),
+                kPendingDeadline
+            );
+            var pending = all.Where(c => !c.Task.IsCompleted).ToList();
+            Assert.That(
+                pending.Count,
+                Is.EqualTo(0),
+                $"{scenario}: {pending.Count} of {all.Count} tasks never completed after the UI thread shut down ({pending.Count(c => c.UseYield)} awaiting Task.Yield, {pending.Count(c => !c.UseYield)} awaiting a task completed by another thread; {pending.Count(c => c.Starts == 1)} had started)"
+            );
+            var problems = new List<string>();
+            foreach (var call in all)
             {
-                completer.Dispose();
-                loop.Dispose();
+                if (call.Task.Status == TaskStatus.RanToCompletion)
+                {
+                    if (call.Task.Result != call.Expected)
+                        problems.Add($"{call.Expected}: task returned {call.Task.Result}");
+                    if (call.Starts != 1 || call.Continues != 1)
+                        problems.Add(
+                            $"{call.Expected}: completed, but started {call.Starts} times and continued {call.Continues} times"
+                        );
+                    if (
+                        call.StartThread != loop.UiThreadId
+                        || call.ContinueThread != loop.UiThreadId
+                    )
+                        problems.Add(
+                            $"{call.Expected}: started on thread {call.StartThread}, continued on {call.ContinueThread}, UI thread is {loop.UiThreadId}"
+                        );
+                }
+                else if (call.Task.IsFaulted)
+                {
+                    if (!(call.Task.Exception.InnerException is ObjectDisposedException))
+                        problems.Add(
+                            $"{call.Expected}: failed with {call.Task.Exception.InnerException}"
+                        );
+                    if (call.Continues != 0)
+                        problems.Add($"{call.Expected}: failed, but its code after the await ran");
+                }
+                else
+                    problems.Add($"{call.Expected}: task ended {call.Task.Status}");
             }
+            Assert.That(problems, Is.Empty, scenario);
         }
 
         /// <summary>
@@ -717,10 +754,9 @@ namespace BloomTests.Utils
             const int timerCount = 6;
             const int opsPerWorker = 300;
             const int maxInterval = 15;
-            using var loop = new StressUiLoop();
+            using var loop = new WinFormsUiThreadLoop();
             var ui = loop.Ui;
             var failures = new ConcurrentQueue<Exception>();
-            var offUiThread = 0;
             var timers = Enumerable
                 .Range(0, timerCount)
                 .Select(k =>
@@ -728,8 +764,7 @@ namespace BloomTests.Utils
                     var t = new TimerUnderTest { Timer = ui.CreateTimer() };
                     t.Timer.Tick += (sender, args) =>
                     {
-                        if (Environment.CurrentManagedThreadId != loop.UiThreadId)
-                            Interlocked.Increment(ref offUiThread);
+                        loop.NoteWhetherOnUiThread();
                         t.Ticks++;
                         if (t.DisposeApplied)
                             t.TicksAfterDispose++;
@@ -740,48 +775,39 @@ namespace BloomTests.Utils
                 .ToArray();
 
             // Phase one: Start, Stop and Interval from every worker on every timer.
-            var go = new ManualResetEventSlim();
-            var workers = Enumerable
-                .Range(0, kWorkers)
-                .Select(w =>
-                    StartThread(
-                        $"worker {w}",
-                        failures,
-                        () =>
+            var workers = StartWorkers(
+                failures,
+                w =>
+                {
+                    var random = new Random(w);
+                    for (var i = 0; i < opsPerWorker; i++)
+                    {
+                        var t = timers[random.Next(timerCount)];
+                        var op = random.Next(3);
+                        // The lock makes "the last call made" well defined; the UI thread
+                        // applies the queued calls, and ticks, while other workers go on.
+                        lock (t.Lock)
                         {
-                            var random = new Random(w);
-                            go.Wait();
-                            for (var i = 0; i < opsPerWorker; i++)
+                            switch (op)
                             {
-                                var t = timers[random.Next(timerCount)];
-                                var op = random.Next(3);
-                                // The lock makes "the last call made" well defined; the UI thread
-                                // applies the queued calls, and ticks, while other workers go on.
-                                lock (t.Lock)
-                                {
-                                    switch (op)
-                                    {
-                                        case 0:
-                                            t.Timer.Start();
-                                            t.LastCallWasStart = true;
-                                            break;
-                                        case 1:
-                                            t.Timer.Stop();
-                                            t.LastCallWasStart = false;
-                                            break;
-                                        default:
-                                            var interval = 1 + random.Next(maxInterval);
-                                            t.Timer.Interval = interval;
-                                            t.LastInterval = interval;
-                                            break;
-                                    }
-                                }
+                                case 0:
+                                    t.Timer.Start();
+                                    t.LastCallWasStart = true;
+                                    break;
+                                case 1:
+                                    t.Timer.Stop();
+                                    t.LastCallWasStart = false;
+                                    break;
+                                default:
+                                    var interval = 1 + random.Next(maxInterval);
+                                    t.Timer.Interval = interval;
+                                    t.LastInterval = interval;
+                                    break;
                             }
                         }
-                    )
-                )
-                .ToArray();
-            go.Set();
+                    }
+                }
+            );
             JoinAll(workers, "a worker never finished changing the timers");
             Assert.That(failures, Is.Empty, "a worker threw");
 
@@ -827,7 +853,7 @@ namespace BloomTests.Utils
                         Is.True,
                         $"timer {k}: its last call was Start, but it never ticked"
                     );
-            WaitForClockTicks(ui, maxInterval * 3, 3);
+            loop.WaitForClockTicks(maxInterval * 3, 3);
             var ticksNow = ui.Invoke(() => timers.Select(t => t.Ticks).ToArray());
             for (var k = 0; k < timerCount; k++)
                 if (!timers[k].LastCallWasStart)
@@ -839,42 +865,33 @@ namespace BloomTests.Utils
 
             // Phase two: each timer is disposed by one worker while the others keep starting it.
             var disposer = Enumerable.Range(0, timerCount).Select(k => k % kWorkers).ToArray();
-            var go2 = new ManualResetEventSlim();
-            workers = Enumerable
-                .Range(0, kWorkers)
-                .Select(w =>
-                    StartThread(
-                        $"worker {w}",
-                        failures,
-                        () =>
+            workers = StartWorkers(
+                failures,
+                w =>
+                {
+                    var random = new Random(100 + w);
+                    var disposeAt = Enumerable
+                        .Range(0, timerCount)
+                        .Where(k => disposer[k] == w)
+                        .ToDictionary(k => k, k => random.Next(opsPerWorker));
+                    for (var i = 0; i < opsPerWorker; i++)
+                    {
+                        foreach (var pair in disposeAt.Where(p => p.Value == i).ToList())
                         {
-                            var random = new Random(100 + w);
-                            go2.Wait();
-                            var disposeAt = Enumerable
-                                .Range(0, timerCount)
-                                .Where(k => disposer[k] == w)
-                                .ToDictionary(k => k, k => random.Next(opsPerWorker));
-                            for (var i = 0; i < opsPerWorker; i++)
-                            {
-                                foreach (var pair in disposeAt.Where(p => p.Value == i).ToList())
-                                {
-                                    var toDispose = timers[pair.Key];
-                                    toDispose.Timer.Dispose();
-                                    // The queue is first in, first out, so the Dispose ahead of
-                                    // this has been applied once it runs.
-                                    ui.Invoke(() => toDispose.DisposeApplied = true);
-                                }
-                                var t = timers[random.Next(timerCount)];
-                                if (random.Next(4) == 0)
-                                    t.Timer.Interval = 1 + random.Next(maxInterval);
-                                else
-                                    t.Timer.Start();
-                            }
+                            var toDispose = timers[pair.Key];
+                            toDispose.Timer.Dispose();
+                            // The queue is first in, first out, so the Dispose ahead of
+                            // this has been applied once it runs.
+                            ui.Invoke(() => toDispose.DisposeApplied = true);
                         }
-                    )
-                )
-                .ToArray();
-            go2.Set();
+                        var t = timers[random.Next(timerCount)];
+                        if (random.Next(4) == 0)
+                            t.Timer.Interval = 1 + random.Next(maxInterval);
+                        else
+                            t.Timer.Start();
+                    }
+                }
+            );
             JoinAll(workers, "a worker never finished disposing the timers");
             Assert.That(failures, Is.Empty, "a worker threw while timers were disposed");
             Assert.That(
@@ -887,7 +904,7 @@ namespace BloomTests.Utils
                 Is.All.False,
                 "a disposed timer must report stopped, even after later calls to Start"
             );
-            WaitForClockTicks(ui, maxInterval * 3, 3);
+            loop.WaitForClockTicks(maxInterval * 3, 3);
             var afterDispose = ui.Invoke(() => timers.Select(t => t.TicksAfterDispose).ToArray());
             Assert.That(
                 afterDispose,
@@ -895,7 +912,7 @@ namespace BloomTests.Utils
                 "a timer ticked after its Dispose was applied on the UI thread"
             );
             Assert.That(
-                Volatile.Read(ref offUiThread),
+                loop.OffUiThreadCount,
                 Is.EqualTo(0),
                 "every tick should be on the UI thread"
             );
@@ -910,66 +927,44 @@ namespace BloomTests.Utils
         public void Idle_ManyWorkersAddAndRemoveHandlers_RemovedHandlerIsNeverCalledAgain()
         {
             const int cyclesPerWorker = 40;
-            using var loop = new StressUiLoop();
+            using var loop = new WinFormsUiThreadLoop();
             var ui = loop.Ui;
             var failures = new ConcurrentQueue<Exception>();
-            var offUiThread = 0;
             var handlers = Enumerable
                 .Range(0, kWorkers)
                 .Select(_ => new List<IdleHandlerUnderTest>())
                 .ToArray();
-            var go = new ManualResetEventSlim();
-            var workers = Enumerable
-                .Range(0, kWorkers)
-                .Select(w =>
-                    StartThread(
-                        $"worker {w}",
-                        failures,
-                        () =>
+            var workers = StartWorkers(
+                failures,
+                w =>
+                {
+                    for (var i = 0; i < cyclesPerWorker; i++)
+                    {
+                        var h = new IdleHandlerUnderTest { WaitedForCall = i % 4 == 0 };
+                        handlers[w].Add(h);
+                        EventHandler handler = (sender, args) =>
                         {
-                            go.Wait();
-                            for (var i = 0; i < cyclesPerWorker; i++)
-                            {
-                                var h = new IdleHandlerUnderTest { WaitedForCall = i % 4 == 0 };
-                                handlers[w].Add(h);
-                                EventHandler handler = (sender, args) =>
-                                {
-                                    if (Environment.CurrentManagedThreadId != loop.UiThreadId)
-                                        Interlocked.Increment(ref offUiThread);
-                                    h.Calls++;
-                                    if (h.RemovalApplied)
-                                        h.CallsAfterRemoval++;
-                                    h.Called.Set();
-                                };
-                                ui.Idle += handler;
-                                if (h.WaitedForCall)
-                                {
-                                    var deadline = DateTime.UtcNow + kDeadline;
-                                    // Give the UI thread work, so that its queue empties again and
-                                    // it raises Idle; stop as soon as the handler has been called.
-                                    while (!h.Called.IsSet)
-                                    {
-                                        if (DateTime.UtcNow > deadline)
-                                            throw new TimeoutException(
-                                                $"worker {w} cycle {i}: the added Idle handler was never called"
-                                            );
-                                        ui.Invoke(() => { });
-                                        h.Called.Wait(TimeSpan.FromMilliseconds(20));
-                                    }
-                                }
-                                ui.Idle -= handler;
-                                // The removal is queued; once this has run, so has the removal.
-                                ui.Invoke(() => h.RemovalApplied = true);
-                            }
-                        }
-                    )
-                )
-                .ToArray();
-            go.Set();
+                            loop.NoteWhetherOnUiThread();
+                            h.Calls++;
+                            if (h.RemovalApplied)
+                                h.CallsAfterRemoval++;
+                            h.Called.Set();
+                        };
+                        ui.Idle += handler;
+                        if (h.WaitedForCall && !loop.PumpUntil(h.Called))
+                            throw new TimeoutException(
+                                $"worker {w} cycle {i}: the added Idle handler was never called"
+                            );
+                        ui.Idle -= handler;
+                        // The removal is queued; once this has run, so has the removal.
+                        ui.Invoke(() => h.RemovalApplied = true);
+                    }
+                }
+            );
             JoinAll(workers, "a worker never finished adding and removing Idle handlers");
             Assert.That(failures, Is.Empty, "a worker threw");
 
-            WaitForIdleEvents(ui, 5);
+            loop.WaitForIdleEvents(5);
             var all = handlers.SelectMany(h => h).ToList();
             Assert.That(
                 all.Count,
@@ -987,7 +982,7 @@ namespace BloomTests.Utils
                 "SANITY: every handler waited for was called"
             );
             Assert.That(
-                Volatile.Read(ref offUiThread),
+                loop.OffUiThreadCount,
                 Is.EqualTo(0),
                 "every call should be on the UI thread"
             );
@@ -999,6 +994,38 @@ namespace BloomTests.Utils
         private static int ExpectedValue(int worker, int call)
         {
             return worker * 1_000_000 + call;
+        }
+
+        /// <summary>
+        /// Start <see cref="kWorkers"/> background threads, named "worker 0" and so on, and release
+        /// them together once all have started, after running <paramref name="justBeforeRelease"/>
+        /// if given. Each runs <paramref name="body"/> with its own number, and puts any exception
+        /// it throws in <paramref name="failures"/>.
+        /// </summary>
+        private static Thread[] StartWorkers(
+            ConcurrentQueue<Exception> failures,
+            Action<int> body,
+            Action justBeforeRelease = null
+        )
+        {
+            var go = new ManualResetEventSlim();
+            var workers = Enumerable
+                .Range(0, kWorkers)
+                .Select(w =>
+                    StartThread(
+                        $"worker {w}",
+                        failures,
+                        () =>
+                        {
+                            go.Wait();
+                            body(w);
+                        }
+                    )
+                )
+                .ToArray();
+            justBeforeRelease?.Invoke();
+            go.Set();
+            return workers;
         }
 
         /// <summary>
@@ -1047,61 +1074,11 @@ namespace BloomTests.Utils
             Assert.That(stuck, Is.Empty, message);
         }
 
-        /// <summary>
-        /// Once the UI thread has run everything queued so far, wait for a new timer with the given
-        /// interval to tick <paramref name="howMany"/> times.
-        /// </summary>
-        private static void WaitForClockTicks(IUiThread ui, int interval, int howMany)
-        {
-            // Everything queued ahead of this has run once it returns.
-            ui.Invoke(() => { });
-            var clockTicks = 0;
-            var clockDone = new ManualResetEventSlim();
-            using var clock = ui.CreateTimer();
-            clock.Interval = interval;
-            clock.Tick += (sender, args) =>
-            {
-                if (++clockTicks == howMany)
-                {
-                    clock.Stop();
-                    clockDone.Set();
-                }
-            };
-            clock.Start();
-            Assert.That(clockDone.Wait(kDeadline), Is.True, "the clock timer never ticked enough");
-        }
-
-        /// <summary>
-        /// Wait until the UI thread has raised Idle at least <paramref name="howMany"/> more times,
-        /// giving it work each time so that its queue fills and empties again.
-        /// </summary>
-        private static void WaitForIdleEvents(IUiThread ui, int howMany)
-        {
-            var seen = 0;
-            var enough = new ManualResetEventSlim();
-            EventHandler counter = (sender, args) =>
-            {
-                if (++seen >= howMany)
-                    enough.Set();
-            };
-            ui.Invoke(() => ui.Idle += counter);
-            var deadline = DateTime.UtcNow + kDeadline;
-            while (!enough.IsSet)
-            {
-                Assert.That(DateTime.UtcNow, Is.LessThan(deadline), "Idle stopped being raised");
-                ui.Invoke(() => { });
-                enough.Wait(TimeSpan.FromMilliseconds(50));
-            }
-            ui.Invoke(() => ui.Idle -= counter);
-        }
-
         /// <summary>How an Invoke call ended.</summary>
         private enum CallOutcome
         {
-            NotFinished,
             Returned,
             Disposed,
-            OtherException,
         }
 
         /// <summary>
@@ -1182,14 +1159,25 @@ namespace BloomTests.Utils
             }
 
             /// <summary>
-            /// Complete every task handed out so far and stop the thread.
+            /// Complete every task handed out so far and stop the thread. Does nothing if that has
+            /// already been done.
+            /// </summary>
+            public void CompleteEverything()
+            {
+                if (_pending.IsAddingCompleted)
+                    return;
+                _pending.CompleteAdding();
+                if (!_thread.Join(kDeadline))
+                    Assert.Fail("The completer thread did not finish.");
+            }
+
+            /// <summary>
+            /// Complete every task handed out so far and stop the thread, if a test has not already
+            /// done so.
             /// </summary>
             public void Dispose()
             {
-                if (!_pending.IsAddingCompleted)
-                    _pending.CompleteAdding();
-                if (!_thread.Join(kDeadline))
-                    Assert.Fail("The completer thread did not finish.");
+                CompleteEverything();
             }
         }
 
@@ -1221,109 +1209,6 @@ namespace BloomTests.Utils
             public int CallsAfterRemoval;
             public bool RemovalApplied;
             public readonly ManualResetEventSlim Called = new ManualResetEventSlim();
-        }
-
-        /// <summary>
-        /// An STA thread running a WinForms message loop, with a WinFormsUiThread made on it. Once the
-        /// loop ends the thread disposes the WinFormsUiThread, as Program.EndUiThread does.
-        /// </summary>
-        private sealed class StressUiLoop : IDisposable
-        {
-            private readonly Thread _thread;
-            private ApplicationContext _loop;
-            private volatile bool _disposeReturned;
-
-            /// <summary>The UI thread object under test.</summary>
-            public WinFormsUiThread Ui { get; private set; }
-
-            /// <summary>The managed id of the thread running the loop.</summary>
-            public int UiThreadId { get; private set; }
-
-            /// <summary>True once the UI thread's call to Dispose has returned.</summary>
-            public bool DisposeReturned => _disposeReturned;
-
-            private volatile bool _exitRequested;
-
-            /// <summary>True once <see cref="ExitLoopOnUiThread"/> has been called.</summary>
-            public bool ExitRequested => _exitRequested;
-
-            /// <summary>
-            /// What the UI thread's call to WinFormsUiThread.Dispose threw, if anything. Caught so that
-            /// it fails the test instead of taking the test host down.
-            /// </summary>
-            public volatile Exception DisposeException;
-
-            /// <summary>
-            /// Start the loop's thread and wait until the UI thread object exists.
-            /// </summary>
-            public StressUiLoop()
-            {
-                var ready = new ManualResetEventSlim();
-                _thread = new Thread(() =>
-                {
-                    Ui = new WinFormsUiThread();
-                    UiThreadId = Environment.CurrentManagedThreadId;
-                    _loop = new ApplicationContext();
-                    ready.Set();
-                    Application.Run(_loop);
-                    // As Program.EndUiThread does once the main loop has ended.
-                    try
-                    {
-                        Ui.Dispose();
-                    }
-                    catch (Exception e)
-                    {
-                        DisposeException = e;
-                    }
-                    _disposeReturned = true;
-                })
-                {
-                    IsBackground = true,
-                    Name = "WinFormsUiThreadStressTests UI thread",
-                };
-                _thread.SetApartmentState(ApartmentState.STA);
-                _thread.Start();
-                if (!ready.Wait(kDeadline))
-                    Assert.Fail("The test's UI thread did not start.");
-            }
-
-            /// <summary>
-            /// End the message loop once the current message has been handled. Call it on the UI
-            /// thread.
-            /// </summary>
-            public void ExitLoopOnUiThread()
-            {
-                _exitRequested = true;
-                _loop.ExitThread();
-            }
-
-            /// <summary>
-            /// Wait for the loop's thread to end, which it does once it has disposed the UI thread
-            /// object.
-            /// </summary>
-            public bool Join(TimeSpan timeout)
-            {
-                return _thread.Join(timeout);
-            }
-
-            /// <summary>
-            /// End the loop if it is still running, and wait for the thread to end.
-            /// </summary>
-            public void Dispose()
-            {
-                if (!_thread.IsAlive)
-                    return;
-                try
-                {
-                    Ui.BeginInvoke(() => _loop.ExitThread());
-                }
-                catch (ObjectDisposedException)
-                {
-                    // The loop has already ended.
-                }
-                if (!_thread.Join(kDeadline))
-                    Assert.Fail("The test's UI thread did not end.");
-            }
         }
     }
 }

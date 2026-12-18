@@ -10,6 +10,7 @@ using Bloom.Utils;
 using BloomTests.Utils;
 using Moq;
 using NUnit.Framework;
+using SIL.Reflection;
 
 namespace BloomTests.Edit
 {
@@ -353,16 +354,14 @@ namespace BloomTests.Edit
         /// </summary>
         private static void SetLastDeveloperReloadToNow(EditingModel model)
         {
-            var field = typeof(EditingModel).GetField(
-                "_lastTimeWeReloadedBecauseOfDeveloperChange",
-                BindingFlags.Instance | BindingFlags.NonPublic
-            );
+            const string fieldName = "_lastTimeWeReloadedBecauseOfDeveloperChange";
+            var now = DateTime.Now;
+            ReflectionHelper.SetField(model, fieldName, now);
             Assert.That(
-                field,
-                Is.Not.Null,
+                ReflectionHelper.GetField(model, fieldName),
+                Is.EqualTo(now),
                 "test setup: EditingModel should still record when it last reloaded"
             );
-            field.SetValue(model, DateTime.Now);
         }
 
         /// <summary>

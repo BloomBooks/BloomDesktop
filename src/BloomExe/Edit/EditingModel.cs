@@ -3095,7 +3095,7 @@ namespace Bloom.Edit
                     .EndsWith(".json", StringComparison.Ordinal);
                 if (CurrentBook == null)
                     return;
-                // if we've been called already in the past 5 seconds, don't do it again
+                // if we've reloaded in the past 2 seconds, don't do it again at once
                 if (
                     DateTime.Now.Subtract(_lastTimeWeReloadedBecauseOfDeveloperChange).TotalSeconds
                     >= 2
@@ -3106,7 +3106,8 @@ namespace Bloom.Edit
                     return;
                 }
                 // it's been too soon, let's reload after a bit of quiet. use a timer to call doReload()
-                // after a bit of quiet.
+                // after a bit of quiet. If we're already waiting for a quiet period, just keep
+                // waiting: _weHaveSeenAJsonChange has been updated with this latest change.
                 if (_developerFileWatcherQuietTimer == null)
                 {
                     _developerFileWatcherQuietTimer = UiThread.Current.CreateTimer();
@@ -3118,10 +3119,6 @@ namespace Bloom.Edit
                         doReload();
                     };
                     _developerFileWatcherQuietTimer.Start();
-                }
-                else
-                {
-                    // we're already waiting for a quiet period, so just keep waiting. We've updated _weHaveSeenAJsonChange as needed with this latest change.
                 }
             });
         }

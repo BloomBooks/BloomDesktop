@@ -74,26 +74,36 @@ namespace Bloom.Api
         public readonly Book.Book CurrentBook;
         public NameValueCollection Parameters;
 
+        /// <summary>
+        /// Make a request for <paramref name="requestinfo"/>.
+        /// <paramref name="projectClosingsWhenAccepted"/> is
+        /// <see cref="BloomApiHandler.ProjectClosingCount"/> as it was when the request was
+        /// accepted; when it is null, the count as it is now is used.
+        /// </summary>
         public ApiRequest(
             IRequestInfo requestinfo,
             CollectionSettings currentCollectionSettings,
-            Book.Book currentBook
+            Book.Book currentBook,
+            int? projectClosingsWhenAccepted = null
         )
         {
             _requestInfo = requestinfo;
             CurrentCollectionSettings = currentCollectionSettings;
             CurrentBook = currentBook;
             Parameters = requestinfo.GetQueryParameters();
-            ProjectClosingsWhenAccepted = BloomApiHandler.ProjectClosingCount;
+            ProjectClosingsWhenAccepted =
+                projectClosingsWhenAccepted ?? BloomApiHandler.ProjectClosingCount;
         }
 
         /// <summary>
         /// <see cref="BloomApiHandler.ProjectClosingCount"/> as it was when this request was
-        /// accepted: when the server looked up its endpoint, or, for a request made some other way,
-        /// when the request was made. A handler queued for the UI thread does not run if the count
-        /// has changed by the time it comes up, because the collection it was meant for has closed.
+        /// accepted. In Bloom only <see cref="Handle"/> makes a request, and it passes the count as
+        /// it was when the server looked up the request's endpoint; a test that makes a request
+        /// directly gets the count as it was when the request was made. A handler queued for the
+        /// UI thread does not run if the count has changed by the time it comes up, because the
+        /// collection it was meant for has closed.
         /// </summary>
-        internal int ProjectClosingsWhenAccepted { get; set; }
+        internal int ProjectClosingsWhenAccepted { get; }
 
         /// <summary>
         /// Get the actual local path that the server would retrieve given a Bloom URL
@@ -269,10 +279,7 @@ namespace Bloom.Api
             int projectClosings
         )
         {
-            var request = new ApiRequest(info, collectionSettings, currentBook)
-            {
-                ProjectClosingsWhenAccepted = projectClosings,
-            };
+            var request = new ApiRequest(info, collectionSettings, currentBook, projectClosings);
             try
             {
                 if (Program.RunningUnitTests)
@@ -401,8 +408,9 @@ namespace Bloom.Api
                         // the comparison cannot change before the handler starts. A collection that
                         // closed while the request waited has disposed what the handler would use.
                         if (
-                            request.ProjectClosingsWhenAccepted
-                            != BloomApiHandler.ProjectClosingCount
+                            BloomApiHandler.CollectionClosedSince(
+                                request.ProjectClosingsWhenAccepted
+                            )
                         )
                         {
                             request.Failed(
@@ -424,7 +432,7 @@ namespace Bloom.Api
                 {
                     // The UI thread shut down before the handler could run on it, as happens when
                     // Bloom is closing. Fail silently.
-                    request.Failed("Shell disposed during API request handling");
+                    request.Failed("The UI thread shut down during API request handling");
                     return false;
                 }
             }

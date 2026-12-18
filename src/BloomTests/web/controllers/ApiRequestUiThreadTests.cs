@@ -33,6 +33,10 @@ namespace BloomTests.web.controllers
             _server = null;
         }
 
+        /// <summary>
+        /// RunHandler waits for the UI thread only for an endpoint that wants the UI thread, called
+        /// from some other thread; otherwise the handler runs at once on the calling thread.
+        /// </summary>
         [TestCase(
             true,
             false,
@@ -57,16 +61,14 @@ namespace BloomTests.web.controllers
             int expectedInvokes
         )
         {
-            var uiThread = new RecordingUiThread { IsOnUiThread = callerIsOnUiThread };
+            var uiThread = new HoldingUiThread { IsOnUiThread = callerIsOnUiThread };
             var handlerRuns = 0;
-            var handlerRanInsideInvoke = false;
             var registration = new EndpointRegistration
             {
                 HandleOnUIThread = handleOnUiThread,
                 Handler = request =>
                 {
                     handlerRuns++;
-                    handlerRanInsideInvoke = uiThread.InsideInvokeAsync;
                     request.PostSucceeded();
                 },
             };
@@ -75,7 +77,14 @@ namespace BloomTests.web.controllers
 
             using (UiThread.ReplaceForTests(uiThread))
             {
-                await ApiRequest.RunHandler(registration, apiRequest);
+                var running = ApiRequest.RunHandler(registration, apiRequest);
+                Assert.That(
+                    handlerRuns,
+                    Is.EqualTo(expectedInvokes == 1 ? 0 : 1),
+                    "the handler should wait for the UI thread exactly when it is invoked"
+                );
+                uiThread.RunHeld();
+                await running;
             }
 
             Assert.That(handlerRuns, Is.EqualTo(1), "the handler should have run exactly once");
@@ -83,11 +92,6 @@ namespace BloomTests.web.controllers
                 uiThread.InvokeAsyncCount,
                 Is.EqualTo(expectedInvokes),
                 "wrong number of calls to UiThread.Current.InvokeAsync"
-            );
-            Assert.That(
-                handlerRanInsideInvoke,
-                Is.EqualTo(expectedInvokes == 1),
-                "the handler should run inside the InvokeAsync exactly when it is invoked"
             );
             Assert.That(apiRequest.HasFailed, Is.False, "the request should not have failed");
             Assert.That(info.ReplyContents, Is.EqualTo("OK"));
@@ -98,13 +102,9 @@ namespace BloomTests.web.controllers
         /// ObjectDisposedException. The request then fails without throwing.
         /// </summary>
         [Test]
-        public async Task RunHandler_UiThreadShutDown_FailsTheRequestQuietly()
+        public void RunHandler_UiThreadShutDown_FailsTheRequestQuietly()
         {
-            var uiThread = new RecordingUiThread
-            {
-                IsOnUiThread = false,
-                ThrowObjectDisposed = true,
-            };
+            var uiThread = new HoldingUiThread();
             var handlerRan = false;
             var registration = new EndpointRegistration
             {
@@ -121,7 +121,14 @@ namespace BloomTests.web.controllers
 
             using (UiThread.ReplaceForTests(uiThread))
             {
-                Assert.DoesNotThrowAsync(() => ApiRequest.RunHandler(registration, apiRequest));
+                var running = ApiRequest.RunHandler(registration, apiRequest);
+                Assert.That(
+                    uiThread.HeldCount,
+                    Is.EqualTo(1),
+                    "SANITY: the handler should be queued"
+                );
+                uiThread.ShutDown();
+                Assert.DoesNotThrowAsync(() => running);
             }
 
             Assert.That(
@@ -133,7 +140,7 @@ namespace BloomTests.web.controllers
             Assert.That(apiRequest.HasFailed, Is.True, "the request should have failed");
             Assert.That(
                 info.StatusDescription,
-                Is.EqualTo("Shell disposed during API request handling")
+                Is.EqualTo("The UI thread shut down during API request handling")
             );
         }
 
@@ -144,11 +151,16 @@ namespace BloomTests.web.controllers
         [Test]
         public void RunHandler_InvokedHandlerThrows_ExceptionReachesCallerWithUrl()
         {
-            var uiThread = new RecordingUiThread { IsOnUiThread = false };
+            var uiThread = new HoldingUiThread();
+            var handlerRan = false;
             var registration = new EndpointRegistration
             {
                 HandleOnUIThread = true,
-                Handler = request => throw new InvalidOperationException("handler failed"),
+                Handler = request =>
+                {
+                    handlerRan = true;
+                    throw new InvalidOperationException("handler failed");
+                },
             };
             var info = MakeRequestInfo();
             var apiRequest = new ApiRequest(info, null, null);
@@ -156,9 +168,15 @@ namespace BloomTests.web.controllers
             InvalidOperationException thrown;
             using (UiThread.ReplaceForTests(uiThread))
             {
-                thrown = Assert.ThrowsAsync<InvalidOperationException>(() =>
-                    ApiRequest.RunHandler(registration, apiRequest)
+                var running = ApiRequest.RunHandler(registration, apiRequest);
+                Assert.That(
+                    handlerRan,
+                    Is.False,
+                    "SANITY: the handler should wait for the UI thread"
                 );
+                uiThread.RunHeld();
+                Assert.That(handlerRan, Is.True, "the handler should run on the UI thread");
+                thrown = Assert.ThrowsAsync<InvalidOperationException>(() => running);
             }
 
             Assert.That(
@@ -178,44 +196,13 @@ namespace BloomTests.web.controllers
         [Test]
         public void RunHandler_CollectionClosesWhileWaitingForUiThread_FailsWithoutRunningHandler()
         {
-            var uiThread = new HoldingUiThread();
-            var handlerRan = false;
-            var registration = new EndpointRegistration
-            {
-                HandleOnUIThread = true,
-                Handler = request =>
-                {
-                    handlerRan = true;
-                    request.PostSucceeded();
-                },
-            };
             var info = MakeRequestInfo();
             var apiRequest = new ApiRequest(info, null, null);
 
-            using (UiThread.ReplaceForTests(uiThread))
-            {
-                var running = ApiRequest.RunHandler(registration, apiRequest);
-                Assert.That(
-                    uiThread.HeldCount,
-                    Is.EqualTo(1),
-                    "SANITY: the handler should be queued"
-                );
-                Assert.That(running.IsCompleted, Is.False, "SANITY: the request should be waiting");
-
-                new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
-                uiThread.RunHeld();
-
-                Assert.That(
-                    running.Wait(TimeSpan.FromSeconds(10)),
-                    Is.True,
-                    "the request should finish once the UI thread has got to it"
-                );
-                Assert.That(
-                    running.IsCompletedSuccessfully,
-                    Is.True,
-                    "the request must fail quietly, not throw"
-                );
-            }
+            var handlerRan = RunRequestHeldForUiThread(
+                apiRequest,
+                () => new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers()
+            );
 
             Assert.That(
                 handlerRan,
@@ -237,39 +224,10 @@ namespace BloomTests.web.controllers
         [Test]
         public void RunHandler_NoCollectionClosesWhileWaitingForUiThread_RunsHandler()
         {
-            var uiThread = new HoldingUiThread();
-            var handlerRan = false;
-            var registration = new EndpointRegistration
-            {
-                HandleOnUIThread = true,
-                Handler = request =>
-                {
-                    handlerRan = true;
-                    request.PostSucceeded();
-                },
-            };
             var info = MakeRequestInfo();
             var apiRequest = new ApiRequest(info, null, null);
 
-            using (UiThread.ReplaceForTests(uiThread))
-            {
-                var running = ApiRequest.RunHandler(registration, apiRequest);
-                Assert.That(
-                    uiThread.HeldCount,
-                    Is.EqualTo(1),
-                    "SANITY: the handler should be queued"
-                );
-                Assert.That(
-                    handlerRan,
-                    Is.False,
-                    "SANITY: the handler should wait for the UI thread"
-                );
-
-                uiThread.RunHeld();
-
-                Assert.That(running.Wait(TimeSpan.FromSeconds(10)), Is.True);
-                Assert.That(running.IsCompletedSuccessfully, Is.True, "the request threw");
-            }
+            var handlerRan = RunRequestHeldForUiThread(apiRequest, () => { });
 
             Assert.That(handlerRan, Is.True, "the handler should run when no collection closed");
             Assert.That(apiRequest.HasFailed, Is.False, "the request should not have failed");
@@ -283,6 +241,29 @@ namespace BloomTests.web.controllers
         [Test]
         public void RunHandler_RequestAcceptedAfterCollectionClosed_RunsHandler()
         {
+            new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
+            var info = MakeRequestInfo();
+            var apiRequest = new ApiRequest(info, null, null);
+
+            var handlerRan = RunRequestHeldForUiThread(apiRequest, () => { });
+
+            Assert.That(
+                handlerRan,
+                Is.True,
+                "a collection that closed before the request was accepted must not stop it"
+            );
+            Assert.That(apiRequest.HasFailed, Is.False, "the request should not have failed");
+        }
+
+        /// <summary>
+        /// Run <paramref name="apiRequest"/> through RunHandler, for an endpoint that wants the UI
+        /// thread, with a <see cref="HoldingUiThread"/> that holds the handler; call
+        /// <paramref name="whileWaiting"/> while it is held, then let the UI thread get to it and
+        /// wait for the request to finish, which it must do without throwing. Returns whether the
+        /// endpoint's handler (which replies "OK") ran.
+        /// </summary>
+        private static bool RunRequestHeldForUiThread(ApiRequest apiRequest, Action whileWaiting)
+        {
             var uiThread = new HoldingUiThread();
             var handlerRan = false;
             var registration = new EndpointRegistration
@@ -294,12 +275,6 @@ namespace BloomTests.web.controllers
                     request.PostSucceeded();
                 },
             };
-            var apiHandler = new BloomApiHandler(new BookSelection());
-            apiHandler.RegisterEndpointHandler("app/level", request => { }, true);
-            apiHandler.RecordApplicationLevelHandlers();
-            apiHandler.ClearProjectLevelHandlers();
-            var info = MakeRequestInfo();
-            var apiRequest = new ApiRequest(info, null, null);
 
             using (UiThread.ReplaceForTests(uiThread))
             {
@@ -309,17 +284,28 @@ namespace BloomTests.web.controllers
                     Is.EqualTo(1),
                     "SANITY: the handler should be queued"
                 );
-                uiThread.RunHeld();
-                Assert.That(running.Wait(TimeSpan.FromSeconds(10)), Is.True);
-                Assert.That(running.IsCompletedSuccessfully, Is.True, "the request threw");
-            }
+                Assert.That(running.IsCompleted, Is.False, "SANITY: the request should be waiting");
+                Assert.That(
+                    handlerRan,
+                    Is.False,
+                    "SANITY: the handler should wait for the UI thread"
+                );
 
-            Assert.That(
-                handlerRan,
-                Is.True,
-                "a collection that closed before the request was accepted must not stop it"
-            );
-            Assert.That(apiRequest.HasFailed, Is.False, "the request should not have failed");
+                whileWaiting();
+                uiThread.RunHeld();
+
+                Assert.That(
+                    running.Wait(TimeSpan.FromSeconds(10)),
+                    Is.True,
+                    "the request should finish once the UI thread has got to it"
+                );
+                Assert.That(
+                    running.IsCompletedSuccessfully,
+                    Is.True,
+                    "the request threw; a request fails quietly or not at all"
+                );
+            }
+            return handlerRan;
         }
 
         /// <summary>
@@ -459,69 +445,6 @@ namespace BloomTests.web.controllers
             return new PretendRequestInfo(
                 BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endpoint
             );
-        }
-
-        /// <summary>
-        /// An IUiThread that starts InvokeAsync's function inline (or fails the task, as a shut-down
-        /// UI thread does), says whatever the test sets about which thread the caller is on, and
-        /// counts the calls to InvokeAsync. Only InvokeAsync is expected; anything else fails the test.
-        /// </summary>
-        private class RecordingUiThread : IUiThread
-        {
-            public bool IsOnUiThread { get; set; }
-            public bool ThrowObjectDisposed { get; set; }
-            public int InvokeAsyncCount { get; private set; }
-            public bool InsideInvokeAsync { get; private set; }
-
-            public void Invoke(Action action)
-            {
-                Assert.Fail("ApiRequest should not call Invoke");
-            }
-
-            public T Invoke<T>(Func<T> func)
-            {
-                Assert.Fail("ApiRequest should not call Invoke");
-                return default;
-            }
-
-            public Task InvokeAsync(Func<Task> func)
-            {
-                InvokeAsyncCount++;
-                if (ThrowObjectDisposed)
-                    return Task.FromException(new ObjectDisposedException("the UI thread"));
-                InsideInvokeAsync = true;
-                try
-                {
-                    return func();
-                }
-                finally
-                {
-                    InsideInvokeAsync = false;
-                }
-            }
-
-            public Task<T> InvokeAsync<T>(Func<Task<T>> func)
-            {
-                Assert.Fail("ApiRequest should not call InvokeAsync<T>");
-                return null;
-            }
-
-            public void BeginInvoke(Action action)
-            {
-                Assert.Fail("ApiRequest should not call BeginInvoke");
-            }
-
-            public event EventHandler Idle
-            {
-                add => Assert.Fail("ApiRequest should not use Idle");
-                remove => Assert.Fail("ApiRequest should not use Idle");
-            }
-
-            public IUiTimer CreateTimer()
-            {
-                Assert.Fail("ApiRequest should not make a timer");
-                return null;
-            }
         }
     }
 }

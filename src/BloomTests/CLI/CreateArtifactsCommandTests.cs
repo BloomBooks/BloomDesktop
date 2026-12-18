@@ -1,10 +1,9 @@
 using System.IO;
-using System.Linq;
+using System.Threading.Tasks;
 using Bloom;
 using Bloom.Book;
 using Bloom.CLI;
 using Bloom.Collection;
-using Bloom.Utils;
 using BloomTemp;
 using NUnit.Framework;
 
@@ -118,7 +117,7 @@ namespace BloomTests.CLI
         // Validate that if an xmatter is not allowed to use legacy theme, we can still successfully convert
         // to default theme if that is allowed.
         [Test]
-        public void CreateArtifacts_LegacyBookWithInvalidXmatter_HarvesterAllowedToConvert_ConvertsToDefaultTheme()
+        public async Task CreateArtifacts_LegacyBookWithInvalidXmatter_HarvesterAllowedToConvert_ConvertsToDefaultTheme()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -159,7 +158,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = RunAndCheckNothingIsLeftWaiting(
+                var result = await RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -198,7 +197,7 @@ namespace BloomTests.CLI
         // Of course, it would also be nice to have some tests where artifact creation succeeds, but that's
         // too big a job for today.
         [Test]
-        public void CreateArtifacts_LegacyBookWithInvalidXmatter_ReportsLegacyBookCannotHarvest()
+        public async Task CreateArtifacts_LegacyBookWithInvalidXmatter_ReportsLegacyBookCannotHarvest()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -239,7 +238,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = RunAndCheckNothingIsLeftWaiting(
+                var result = await RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -263,7 +262,7 @@ namespace BloomTests.CLI
         // createArtifacts returned EpubException. A test that requests a single artifact cannot
         // catch that, because nothing runs after the premature disposal.
         [Test]
-        public void CreateArtifacts_BloomDigitalAndEpubRequestedTogether_BothCreated()
+        public async Task CreateArtifacts_BloomDigitalAndEpubRequestedTogether_BothCreated()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -316,7 +315,7 @@ namespace BloomTests.CLI
                     "test setup: epub output should not exist before the run"
                 );
 
-                var result = RunAndCheckNothingIsLeftWaiting(
+                var result = await RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -346,7 +345,7 @@ namespace BloomTests.CLI
         }
 
         [Test]
-        public void CreateArtifacts_WithJsonOutput_CreatesJsonFile()
+        public async Task CreateArtifacts_WithJsonOutput_CreatesJsonFile()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -388,7 +387,7 @@ namespace BloomTests.CLI
                 );
 
                 var jsonOutputPath = Path.Combine(testFolder.FolderPath, "texts.json");
-                var result = RunAndCheckNothingIsLeftWaiting(
+                var result = await RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -409,31 +408,17 @@ namespace BloomTests.CLI
 
         /// <summary>
         /// Run the createArtifacts verb, as the harvester does for every uploaded book, and check
-        /// that it left nothing waiting for the UI thread. A console verb has no UI thread: nothing
-        /// raises Idle or ticks a timer there, so an idle handler or a running timer left behind
-        /// would wait forever, and whatever it was meant to do would never happen.
+        /// that it left nothing waiting for the UI thread (see
+        /// <see cref="ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting"/>).
         /// </summary>
-        private static CreateArtifactsExitCode RunAndCheckNothingIsLeftWaiting(
+        private static Task<CreateArtifactsExitCode> RunAndCheckNothingIsLeftWaiting(
             CreateArtifactsParameters parameters
         )
         {
-            var ui = new NoUiThread();
-            CreateArtifactsExitCode result;
-            using (UiThread.ReplaceForTests(ui))
-            {
-                result = CreateArtifactsCommand.HandleInternal(parameters);
-            }
-            Assert.That(
-                ui.HasIdleHandlers,
-                Is.False,
-                "createArtifacts left a handler waiting for an Idle event that a console verb never raises"
+            return ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting(
+                "createArtifacts",
+                () => Task.FromResult(CreateArtifactsCommand.HandleInternal(parameters))
             );
-            Assert.That(
-                ui.Timers.Where(t => t.Enabled),
-                Is.Empty,
-                "createArtifacts left a timer running that a console verb never ticks"
-            );
-            return result;
         }
     }
 }

@@ -1,5 +1,4 @@
 using System.IO;
-using System.Reflection;
 using Bloom;
 using Bloom.TeamCollection;
 using Bloom.Utils;
@@ -7,6 +6,7 @@ using BloomTemp;
 using BloomTests.DataBuilders;
 using Moq;
 using NUnit.Framework;
+using SIL.Reflection;
 
 namespace BloomTests.TeamCollection
 {
@@ -91,16 +91,13 @@ namespace BloomTests.TeamCollection
         /// </summary>
         private static bool IsMonitoring(Bloom.TeamCollection.TeamCollection tc)
         {
-            var field = typeof(Bloom.TeamCollection.TeamCollection).GetField(
-                "_monitoring",
-                BindingFlags.Instance | BindingFlags.NonPublic
-            );
+            var monitoring = ReflectionHelper.GetField(tc, "_monitoring");
             Assert.That(
-                field,
-                Is.Not.Null,
+                monitoring,
+                Is.InstanceOf<bool>(),
                 "test setup: TeamCollection should still record whether it is monitoring"
             );
-            return (bool)field.GetValue(tc);
+            return (bool)monitoring;
         }
     }
 }

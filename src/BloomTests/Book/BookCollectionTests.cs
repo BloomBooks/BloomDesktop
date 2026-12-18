@@ -73,39 +73,28 @@ namespace BloomTests.Book
 
         /// <summary>
         /// Selecting a book ignores changes to its folder for ten seconds, with a timer that takes
-        /// the folder off the list again. A console verb (upload selects each book it uploads) has
-        /// no UI thread to tick that timer, and nothing there reads the list, so it starts none.
+        /// the folder off the list again (see
+        /// <see cref="TemporariliyIgnoreChangesToFolder_TimerTicks_StopsIgnoringTheFolder"/>). A
+        /// console verb (upload selects each book it uploads) has no UI thread to tick that timer,
+        /// and nothing there reads the list, so it starts none.
         /// </summary>
-        [TestCase(false, 1, TestName = "Running Bloom: starts the timer")]
-        [TestCase(true, 0, TestName = "Console verb: starts no timer")]
-        public void TemporariliyIgnoreChangesToFolder_StartsATimerOnlyOutsideConsoleMode(
-            bool runningInConsoleMode,
-            int expectedTimers
-        )
+        [Test]
+        public void TemporariliyIgnoreChangesToFolder_InConsoleMode_StartsNoTimer()
         {
             var originalConsoleMode = Program.RunningInConsoleMode;
             var ui = new NoUiThread();
             try
             {
-                Program.RunningInConsoleMode = runningInConsoleMode;
+                Program.RunningInConsoleMode = true;
                 using (UiThread.ReplaceForTests(ui))
                 {
                     BookCollection.TemporariliyIgnoreChangesToFolder(
                         Path.Combine(_folder.Path, "some book")
                     );
                     Assert.That(
-                        ui.Timers.Count(t => t.Enabled),
-                        Is.EqualTo(expectedTimers),
-                        runningInConsoleMode
-                            ? "under a console verb no timer should be left running that nothing will tick"
-                            : "the running Bloom should start a timer to stop ignoring the folder"
-                    );
-                    // Let a timer that did start take the folder off the list again.
-                    ui.TickEnabledTimers();
-                    Assert.That(
                         ui.Timers,
                         Is.Empty,
-                        "SANITY: the timer disposes itself on its tick"
+                        "under a console verb no timer should be left that nothing will tick"
                     );
                 }
             }
