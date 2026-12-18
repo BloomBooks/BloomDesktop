@@ -2809,9 +2809,9 @@
         <target xml:lang="pt-PT" state="final">Jogos</target>
         <note>ID: AiImageEditor.Section.Games</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Section.Localize">
+      <trans-unit id="AiImageEditor.Section.Localize" approved="yes">
         <source xml:lang="en">Localize</source>
-        <target xml:lang="pt-PT" state="translated">Adaptação</target>
+        <target xml:lang="pt-PT" state="final">Adaptação</target>
         <note>ID: AiImageEditor.Section.Localize</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Section.More" approved="yes">
