@@ -8,7 +8,7 @@
 // so a change that lands on whichever row comes first would show. Half of that level's maximums
 // start on and half off. For each one that starts on, the test unticks it (its number stays in its
 // box) and then ticks it again; for each one that starts off, it ticks it and types a number, then
-// unticks it. After every step it reads the whole list once, with no waiting, and expects the
+// unticks it and ticks it again. After every step it reads the whole list once, with no waiting, and expects the
 // changed maximum to show its new state, every other maximum of the level to be as it was, and
 // the first level's row not to change. While the dialog is still open, Bloom's saved settings
 // must not have changed, so the list is showing the dialog's own changes, not a save.
@@ -257,6 +257,15 @@ test("ticking and unticking a level's maximums updates the level list at once (T
             expected[maximum] = "";
             untickedInParentheses(maximum);
             await expectListAfter(`unticking "${maximum}"`);
+
+            // Typing updates the list through its own handler, so tick the box once more, with
+            // the number still in it, to show that the check box alone brings the number back.
+            await retickLevelMaximum(page, maximum);
+            expected[maximum] = typed.toString();
+            tickedInParentheses(maximum);
+            await expectListAfter(
+                `ticking "${maximum}" again, with ${typed} still in its box`,
+            );
         }
     }
 
