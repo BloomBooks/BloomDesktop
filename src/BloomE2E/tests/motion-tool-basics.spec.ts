@@ -8,14 +8,11 @@
 // picture showing through the preview's window. It must start on rectangle 1, end on rectangle 2,
 // and go one way between them. Whether it looks smooth (the jitter of BL-12494, which the card says
 // we live with) is not checked.
-//
-// Not ready to merge: until BL-17318 is fixed, the BloomPUB screen turns its preview back upright
-// whenever it re-renders, so the device the test turns sideways sometimes goes back upright, or the
-// motion page shows without its motion (4 of 13 runs). The Motion tool steps pass every time.
 
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 import { apiGet } from "../helpers/api";
 import {
     addPage,
@@ -27,24 +24,25 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { chooseImageFile } from "../helpers/images";
 import {
-    dragMotionRectangle,
+    moveOrResizeMotionRectangle,
     expectMotionFromTo,
     expectSameRegion,
-    getMotionRectangles,
+    getShownMotionRectangles,
     kRegionTolerance,
     startMotionRecording,
     waitForMotionRecording,
     waitForMotionRectangles,
     waitForPlayerToTurnSideways,
-    type IMotionRectangles,
+    type IShownMotionRectangles,
     type IMotionRegion,
     type MotionGesture,
     type MotionRectangle,
-} from "../helpers/motion";
+} from "../helpers/motionTool";
 import {
     selectPublishDestination,
     showBloomPubPreview,
     showPreviewPage,
+    turnBloomPubPreviewToLandscape,
 } from "../helpers/publish";
 import { realClick } from "../helpers/realClick";
 import { expandTool, setToolTurnedOn } from "../helpers/toolbox";
@@ -76,7 +74,7 @@ const PLAYER_WINDOW = ".swiper-slide-active .bloom-ui-animationWrapper";
 
 /** The rectangles must stay inside the picture and keep its shape, as the tool promises. */
 function expectRectangleFitsPicture(
-    rects: IMotionRectangles,
+    rects: IShownMotionRectangles,
     rectangle: MotionRectangle,
     what: string,
 ): void {
@@ -106,7 +104,7 @@ function expectRectangleFitsPicture(
 }
 
 /** What Bloom saved for each rectangle is where the page shows it. */
-function expectSavedAsShown(rects: IMotionRectangles, what: string): void {
+function expectSavedAsShown(rects: IShownMotionRectangles, what: string): void {
     for (const rectangle of ["start", "end"] as const) {
         const saved = rects.saved[rectangle];
         expect(
@@ -133,7 +131,7 @@ async function dragAndCheck(
     gesture: MotionGesture,
     fx: number,
     fy: number,
-): Promise<IMotionRectangles> {
+): Promise<IShownMotionRectangles> {
     const what = `${gesture === "move" ? "Moving" : "Resizing"} rectangle ${rectangle} by ${fx},${fy} of the picture`;
     {
         const canvasBox = await editablePageFrame(page)
@@ -141,7 +139,7 @@ async function dragAndCheck(
             .first()
             .boundingBox();
         expect(canvasBox, "The picture has no box on the screen.").toBeTruthy();
-        const { before, after } = await dragMotionRectangle(
+        const { before, after } = await moveOrResizeMotionRectangle(
             page,
             rectangle,
             gesture,
@@ -188,7 +186,7 @@ async function dragAndCheck(
 /** Click the Motion tool's Preview and check that it pans and zooms from rectangle 1 to 2. */
 async function previewInTool(
     page: Page,
-    rects: IMotionRectangles,
+    rects: IShownMotionRectangles,
     what: string,
 ): Promise<void> {
     {
@@ -210,9 +208,9 @@ async function previewInTool(
         await expect(
             frame.locator(".bloom-animationPreview"),
             "The Motion tool's Preview never went away.",
-        ).toHaveCount(0, { timeout: 30000 });
+        ).toHaveCount(0, { timeout: slowed(30000) });
         await waitForMotionRectangles(page);
-        const afterwards = await getMotionRectangles(page);
+        const afterwards = await getShownMotionRectangles(page);
         for (const rectangle of ["start", "end"] as const)
             expectSameRegion(
                 afterwards.shown[rectangle],
@@ -241,13 +239,13 @@ test("moving and resizing the Motion tool's rectangles, and previewing the motio
     );
     if (!motionPage) throw new Error("The book has no content page.");
 
-    let rects: IMotionRectangles | undefined = await step(
+    let rects: IShownMotionRectangles | undefined = await step(
         "Turn on the Motion tool and open it",
         async () => {
             await setToolTurnedOn(page, "motion", true);
             await expandTool(page, "motion", "#motion-preview");
             await waitForMotionRectangles(page);
-            const shown = await getMotionRectangles(page);
+            const shown = await getShownMotionRectangles(page);
             expectSavedAsShown(shown, "When the Motion tool opened");
             return shown;
         },
@@ -305,12 +303,8 @@ test("moving and resizing the Motion tool's rectangles, and previewing the motio
                 "BloomPUB's Motion Book feature is not on for a book with a motion page.",
             ).toBe("true");
             const player = await showBloomPubPreview(page);
-            // The orientation buttons are offered only for a Motion Book. Turned before Preview,
-            // the device goes back upright when the preview loads, so it is turned afterwards.
-            await realClick(page.locator(".orientation-button.landscape"));
-            await page
-                .locator(".deviceFrame.fullSize.landscape")
-                .waitFor({ state: "visible", timeout: 30000 });
+            // The orientation buttons are offered only for a Motion Book.
+            await turnBloomPubPreviewToLandscape(page);
             await waitForPlayerToTurnSideways(player);
             await startMotionRecording(player, PLAYER_WINDOW);
             await showPreviewPage(player, motionPage.id);
