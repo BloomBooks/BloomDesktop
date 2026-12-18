@@ -1278,6 +1278,94 @@ namespace BloomTests.ImageProcessing
         }
 
         /// <summary>
+        /// A user imports an oversized picture, which Bloom shrinks, then saves a different,
+        /// smaller picture over the same file and imports it again in the same session (BL-17551).
+        /// The second import must copy the new picture, not the shrunken copy of the first.
+        /// </summary>
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_SameFileReplacedBySmallerPicture_ImportsTheNewPicture()
+        {
+            using (var sourceFolder = new TemporaryFolder("ImageUtilsTests_SameFileAgain_Source"))
+            using (var firstBook = new TemporaryFolder("ImageUtilsTests_SameFileAgain_Book1"))
+            using (var secondBook = new TemporaryFolder("ImageUtilsTests_SameFileAgain_Book2"))
+            {
+                var sourcePath = sourceFolder.Combine("picture.jpg");
+                CreateLargeJpeg(sourcePath, kDylanWidth, kDylanHeight);
+                using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                {
+                    var firstName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                        image,
+                        firstBook.Path,
+                        false
+                    );
+                    Assert.That(
+                        GetImageDimensions(firstBook.Combine(firstName)),
+                        Is.EqualTo(new Size(kDylanExpectedWidth, kDylanExpectedHeight)),
+                        "setup: the first import should have shrunk the oversized picture"
+                    );
+                }
+
+                CreateLargeJpeg(sourcePath, 600, 400);
+                using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                {
+                    Assert.That(
+                        image.Image.Size,
+                        Is.EqualTo(new Size(600, 400)),
+                        "setup: the source file should now hold the small picture"
+                    );
+                    var secondName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                        image,
+                        secondBook.Path,
+                        false
+                    );
+                    Assert.That(
+                        GetImageDimensions(secondBook.Combine(secondName)),
+                        Is.EqualTo(new Size(600, 400)),
+                        "the second import should copy the picture now in the file"
+                    );
+                }
+            }
+        }
+
+        /// <summary>
+        /// A user's own picture that happens to be named placeholder.png is a real picture, and must
+        /// be copied into the book under a name that Bloom does not take for its placeholder (BL-17551).
+        /// </summary>
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_UserFileNamedPlaceholder_IsCopiedIntoTheBook()
+        {
+            using (var sourceFolder = new TemporaryFolder("ImageUtilsTests_UserPlaceholder_Source"))
+            using (var bookFolder = new TemporaryFolder("ImageUtilsTests_UserPlaceholder_Book"))
+            {
+                var sourcePath = sourceFolder.Combine("placeholder.png");
+                using (var bitmap = new Bitmap(200, 100))
+                {
+                    using (var graphics = Graphics.FromImage(bitmap))
+                        graphics.Clear(Color.SteelBlue);
+                    bitmap.Save(sourcePath, ImageFormat.Png);
+                }
+                using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                {
+                    var fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                        image,
+                        bookFolder.Path,
+                        false
+                    );
+                    Assert.That(
+                        RobustFile.Exists(bookFolder.Combine(fileName)),
+                        Is.True,
+                        "the picture should have been copied into the book folder"
+                    );
+                    Assert.That(
+                        ImageUtils.IsPlaceholderImageFilename(fileName),
+                        Is.False,
+                        "the copy should not have the name that Bloom keeps for its placeholder"
+                    );
+                }
+            }
+        }
+
+        /// <summary>
         /// Generate a photo-like JPEG of the given size. Generated rather than committed, because a
         /// multi-megapixel file is what makes the test meaningful and we don't want it in the repo.
         /// </summary>
