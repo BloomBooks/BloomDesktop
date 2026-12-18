@@ -437,7 +437,12 @@ namespace Bloom.web.controllers
                 kApiUrlPart + "getCurrentEditableCollectionName",
                 request =>
                 {
-                    request.ReplyWithText(_collectionModel.CurrentEditableCollection.Name);
+                    // Null until this collection's model loads its collections, which happens when
+                    // its Collections tab first asks for them. The tab of the collection that is
+                    // closing can ask before then (BL-17569). Loading them here is not an option:
+                    // Team Collection setup has to run before GetBookCollections (see WorkspaceModel).
+                    // An empty name is what a book button starts with, so it is a safe answer.
+                    request.ReplyWithText(_collectionModel.CurrentEditableCollection?.Name ?? "");
                 },
                 false,
                 false
