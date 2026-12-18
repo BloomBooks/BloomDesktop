@@ -333,6 +333,67 @@ namespace BloomTests.Utils
         }
 
         /// <summary>
+        /// Once Dispose has been called, Start and setting Enabled do nothing: Enabled stays false,
+        /// and the timer never ticks.
+        /// </summary>
+        [Test]
+        public void Timer_StartAfterDispose_EnabledStaysFalseAndItNeverTicks()
+        {
+            var ui = _harness.Ui;
+            var ticks = 0;
+            var timer = ui.CreateTimer();
+            timer.Interval = 10;
+            timer.Tick += (sender, args) => ticks++;
+            timer.Dispose();
+            Assert.That(timer.Enabled, Is.False, "SANITY: a disposed timer is stopped");
+
+            timer.Start();
+            timer.Enabled = true;
+
+            Assert.That(timer.Enabled, Is.False, "Start after Dispose must leave Enabled false");
+            AssertTimerDoesNotTick(timer, () => ticks);
+        }
+
+        /// <summary>
+        /// Once the hidden control's window has gone, as it does while the message loop is torn down,
+        /// a worker thread must not be able to make a new one for it: WinForms reads Control.Handle
+        /// while posting work, and a window made on the worker would take work that never runs.
+        /// </summary>
+        [Test]
+        [Apartment(ApartmentState.STA)]
+        public void HiddenWindowDestroyed_WorkerCannotMakeANewOne()
+        {
+            // The test's own (STA) thread is the UI thread here.
+            using var ui = new WinFormsUiThread();
+            var control = (Control)ReflectionHelper.GetField(ui, "_marshalingControl");
+            Assert.That(control, Is.Not.Null, "SANITY: the hidden control was not found");
+            ReflectionHelper.CallMethodWithThrow(control, "DestroyHandle");
+            Assert.That(
+                control.IsHandleCreated,
+                Is.False,
+                "SANITY: the hidden control's window should be gone"
+            );
+
+            Exception thrown = null;
+            var worker = new Thread(() =>
+            {
+                try
+                {
+                    _ = control.Handle;
+                }
+                catch (Exception e)
+                {
+                    thrown = e;
+                }
+            });
+            worker.Start();
+            Assert.That(worker.Join(kDeadline), Is.True, "the worker did not finish");
+
+            Assert.That(thrown, Is.TypeOf<ObjectDisposedException>(), "reading Handle on a worker");
+            Assert.That(control.IsHandleCreated, Is.False, "a window was made on the worker");
+        }
+
+        /// <summary>
         /// A debounce on a worker thread (EditingModel's developer file watcher, for one) calls Stop
         /// and then Start to restart the wait for the next tick. With both calls queued, the UI
         /// thread must apply both, in order: the WinForms Timer underneath is stopped and then
@@ -436,6 +497,28 @@ namespace BloomTests.Utils
                 ui.Invoke(() => { });
                 _completedElsewhere.SetResult(true);
             }
+        }
+
+        /// <summary>
+        /// A caller with no synchronization context (a server thread, for one) that awaits
+        /// InvokeAsync resumes on the thread pool, not on the UI thread where the function finished.
+        /// </summary>
+        [Test]
+        public void InvokeAsync_AwaitedWhereThereIsNoContext_CallerDoesNotResumeOnUiThread()
+        {
+            var ui = _harness.Ui;
+            var resumedOn = Task.Run(async () =>
+            {
+                Assert.That(SynchronizationContext.Current, Is.Null, "SANITY: no context here");
+                await ui.InvokeAsync(async () => await Task.Yield());
+                return Environment.CurrentManagedThreadId;
+            });
+            Assert.That(resumedOn.Wait(kDeadline), Is.True, "the caller never resumed");
+            Assert.That(
+                resumedOn.Result,
+                Is.Not.EqualTo(_harness.UiThreadId),
+                "the awaiting caller's code moved onto the UI thread"
+            );
         }
 
         [Test]

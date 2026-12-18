@@ -35,10 +35,13 @@ namespace Bloom.Utils
         /// when the caller is already on it) and return a task that completes when the function's
         /// task does. The code after each <c>await</c> inside the function also runs on the UI thread.
         /// The call may wait while the function runs up to its first <c>await</c> that does not
-        /// complete at once. An exception that the function throws, and an
-        /// <see cref="ObjectDisposedException"/> when the UI thread shut down before the function
-        /// could start, come back as the returned task's exception and are never thrown by this
-        /// method itself, so a caller that awaits the task inside a <c>try</c> catches both there.
+        /// complete at once. The returned task always completes: with the function's result or
+        /// exception when the function finishes, or with an <see cref="ObjectDisposedException"/>
+        /// when the UI thread shuts down before the function could start or before it finished
+        /// (code after an <c>await</c> that has not run by then never runs). These exceptions come
+        /// back as the returned task's exception and are never thrown by this method itself, so a
+        /// caller that awaits the task inside a <c>try</c> catches them there. A caller that awaits
+        /// the task resumes where its own context sends it, not on the UI thread on that account.
         /// </summary>
         Task InvokeAsync(Func<Task> func);
 
@@ -93,7 +96,8 @@ namespace Bloom.Utils
 
         /// <summary>
         /// True from Start until Stop or Dispose: the value last set, by Start, Stop or this setter.
-        /// Setting it is the same as calling Start or Stop.
+        /// Setting it is the same as calling Start or Stop. Once Dispose has been called it is false,
+        /// and Start does nothing.
         /// </summary>
         bool Enabled { get; set; }
 

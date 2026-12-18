@@ -240,6 +240,7 @@ namespace Bloom.Edit
         /// </summary>
         public void Dispose()
         {
+            _disposed = true;
             _bookSelection.SelectionChanged -= OnBookSelectionChanged;
 
             if (_developerFileWatcher != null)
@@ -247,7 +248,17 @@ namespace Bloom.Edit
                 _developerFileWatcher.Dispose();
                 _developerFileWatcher = null;
             }
+            // A pending reload for the developer file watcher would otherwise tick on a disposed
+            // model.
+            if (_developerFileWatcherQuietTimer != null)
+            {
+                _developerFileWatcherQuietTimer.Dispose();
+                _developerFileWatcherQuietTimer = null;
+            }
         }
+
+        // Set by Dispose. Work queued for the UI thread before then checks it when it comes up.
+        private bool _disposed;
 
         /// <summary>
         /// Receives a string (which comes from the browser) that combines the body of the document of the page
@@ -3050,43 +3061,7 @@ namespace Bloom.Edit
                     {
                         return;
                     }
-                    _weHaveSeenAJsonChange |= args
-                        .Name.ToLowerInvariant()
-                        .EndsWith(".json", StringComparison.Ordinal);
-                    if (CurrentBook == null)
-                        return;
-                    // if we've been called already in the past 5 seconds, don't do it again
-                    if (
-                        DateTime
-                            .Now.Subtract(_lastTimeWeReloadedBecauseOfDeveloperChange)
-                            .TotalSeconds >= 2
-                    )
-                    {
-                        // so it's been a long time, it's safe to do a reload as fast as possible, even if more  changes come in momentarily
-                        doReload();
-                        return;
-                    }
-                    else
-                    {
-                        // it's been too soon, let's reload after a bit of quiet. use a timer to call doReload()
-                        // after a bit of quiet.
-                        if (_developerFileWatcherQuietTimer == null)
-                        {
-                            _developerFileWatcherQuietTimer = UiThread.Current.CreateTimer();
-                            _developerFileWatcherQuietTimer.Interval = 2000;
-                            _developerFileWatcherQuietTimer.Tick += (sender, timerArgs) =>
-                            {
-                                _developerFileWatcherQuietTimer.Stop();
-                                _developerFileWatcherQuietTimer = null;
-                                doReload();
-                            };
-                            _developerFileWatcherQuietTimer.Start();
-                        }
-                        else
-                        {
-                            // we're already waiting for a quiet period, so just keep waiting. We've updated _weHaveSeenAJsonChange as needed with this latest change.
-                        }
-                    }
+                    HandleDeveloperFileChange(args.Name);
                 };
                 _developerFileWatcher.EnableRaisingEvents = true;
                 // Deliberately fire-and-forget: this is just a one-shot timer that stops us treating
@@ -3098,6 +3073,57 @@ namespace Bloom.Edit
                         waitingForInitialLoad = false;
                     });
             }
+        }
+
+        /// <summary>
+        /// React to a change, seen by the developer file watcher, to the file
+        /// <paramref name="changedFileName"/> (relative to the watched folder): reload now, or, if
+        /// a reload happened in the last two seconds, after two seconds of quiet. The watcher calls
+        /// this on a thread-pool thread, so the work is queued for the UI thread: the state it
+        /// reads and writes, and both ways of reloading, are then only ever touched there, and two
+        /// reloads cannot run at once. A change that comes up after the model is disposed does
+        /// nothing.
+        /// </summary>
+        internal void HandleDeveloperFileChange(string changedFileName)
+        {
+            UiThread.Current.BeginInvoke(() =>
+            {
+                if (_disposed)
+                    return;
+                _weHaveSeenAJsonChange |= changedFileName
+                    .ToLowerInvariant()
+                    .EndsWith(".json", StringComparison.Ordinal);
+                if (CurrentBook == null)
+                    return;
+                // if we've been called already in the past 5 seconds, don't do it again
+                if (
+                    DateTime.Now.Subtract(_lastTimeWeReloadedBecauseOfDeveloperChange).TotalSeconds
+                    >= 2
+                )
+                {
+                    // so it's been a long time, it's safe to do a reload as fast as possible, even if more  changes come in momentarily
+                    doReload();
+                    return;
+                }
+                // it's been too soon, let's reload after a bit of quiet. use a timer to call doReload()
+                // after a bit of quiet.
+                if (_developerFileWatcherQuietTimer == null)
+                {
+                    _developerFileWatcherQuietTimer = UiThread.Current.CreateTimer();
+                    _developerFileWatcherQuietTimer.Interval = 2000;
+                    _developerFileWatcherQuietTimer.Tick += (sender, timerArgs) =>
+                    {
+                        _developerFileWatcherQuietTimer.Dispose();
+                        _developerFileWatcherQuietTimer = null;
+                        doReload();
+                    };
+                    _developerFileWatcherQuietTimer.Start();
+                }
+                else
+                {
+                    // we're already waiting for a quiet period, so just keep waiting. We've updated _weHaveSeenAJsonChange as needed with this latest change.
+                }
+            });
         }
 
         private void doReload()

@@ -1,8 +1,10 @@
 using System.IO;
+using System.Linq;
 using Bloom;
 using Bloom.Book;
 using Bloom.CLI;
 using Bloom.Collection;
+using Bloom.Utils;
 using BloomTemp;
 using NUnit.Framework;
 
@@ -157,7 +159,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -237,7 +239,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -314,7 +316,7 @@ namespace BloomTests.CLI
                     "test setup: epub output should not exist before the run"
                 );
 
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -386,7 +388,7 @@ namespace BloomTests.CLI
                 );
 
                 var jsonOutputPath = Path.Combine(testFolder.FolderPath, "texts.json");
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -403,6 +405,35 @@ namespace BloomTests.CLI
                 // Text content comes from bloom-content1 div
                 Assert.That(jsonContent, Is.EqualTo(@"[{""en"":""Hello"",""es"":""Hola""}]"));
             }
+        }
+
+        /// <summary>
+        /// Run the createArtifacts verb, as the harvester does for every uploaded book, and check
+        /// that it left nothing waiting for the UI thread. A console verb has no UI thread: nothing
+        /// raises Idle or ticks a timer there, so an idle handler or a running timer left behind
+        /// would wait forever, and whatever it was meant to do would never happen.
+        /// </summary>
+        private static CreateArtifactsExitCode RunAndCheckNothingIsLeftWaiting(
+            CreateArtifactsParameters parameters
+        )
+        {
+            var ui = new NoUiThread();
+            CreateArtifactsExitCode result;
+            using (UiThread.ReplaceForTests(ui))
+            {
+                result = CreateArtifactsCommand.HandleInternal(parameters);
+            }
+            Assert.That(
+                ui.HasIdleHandlers,
+                Is.False,
+                "createArtifacts left a handler waiting for an Idle event that a console verb never raises"
+            );
+            Assert.That(
+                ui.Timers.Where(t => t.Enabled),
+                Is.Empty,
+                "createArtifacts left a timer running that a console verb never ticks"
+            );
+            return result;
         }
     }
 }

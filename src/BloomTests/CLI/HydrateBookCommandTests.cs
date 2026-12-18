@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Bloom;
 using Bloom.Book;
 using Bloom.CLI;
+using Bloom.Utils;
 using BloomTemp;
 using NUnit.Framework;
 
@@ -74,6 +76,51 @@ namespace BloomTests.CLI
         public void TearDown()
         {
             _testFolder.Dispose();
+        }
+
+        /// <summary>
+        /// A console verb has no UI thread: nothing raises Idle or ticks a timer there, so an idle
+        /// handler or a running timer that hydrate left behind would wait forever, and whatever it
+        /// was meant to do would never happen.
+        /// </summary>
+        [Test]
+        public async Task Hydrate_LeavesNothingWaitingForTheUiThread()
+        {
+            var originalConsoleMode = Program.RunningInConsoleMode;
+            var ui = new NoUiThread();
+            int code;
+            try
+            {
+                // Program.Main sets this before it runs a verb; calling Handle directly bypasses Main.
+                Program.RunningInConsoleMode = true;
+                using (UiThread.ReplaceForTests(ui))
+                {
+                    code = await HydrateBookCommand.Handle(
+                        new HydrateParameters()
+                        {
+                            Path = _bookFolder.FolderPath,
+                            Preset = "shellbook",
+                            VernacularTag = "en",
+                        }
+                    );
+                }
+            }
+            finally
+            {
+                Program.RunningInConsoleMode = originalConsoleMode;
+            }
+
+            Assert.AreEqual(0, code, "SANITY: hydrate should have succeeded");
+            Assert.That(
+                ui.HasIdleHandlers,
+                Is.False,
+                "hydrate left a handler waiting for an Idle event that a console verb never raises"
+            );
+            Assert.That(
+                ui.Timers.Where(t => t.Enabled),
+                Is.Empty,
+                "hydrate left a timer running that a console verb never ticks"
+            );
         }
 
         [Test]

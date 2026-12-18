@@ -202,6 +202,11 @@ namespace Bloom.Collection
         // version of a book arriving from BL.
         public static void TemporariliyIgnoreChangesToFolder(string fullPath)
         {
+            // Only the folder watcher of the downloaded-books collection reads this list, and its
+            // handler needs an open Shell, which a console verb never has. A console verb also has
+            // no UI thread to tick the timer that takes the folder off the list again.
+            if (Program.RunningInConsoleMode)
+                return;
             _changingFolders.Add(fullPath);
             RemoveFromChangingFoldersLater(fullPath);
         }

@@ -52,7 +52,12 @@ namespace Bloom.TeamCollection
             _currentBookCollectionSelection = currentBookCollectionSelection;
             _settings = settings;
             _tcManager = tcManager;
-            _tcManager.CurrentCollection?.SetupMonitoringBehavior();
+            // A console verb (upload, for one, on a Team Collection) has no UI thread to raise
+            // Idle, so the changes the repo watchers queued would never be handled; and handling a
+            // teammate's change in the middle of an unattended command could copy a book from the
+            // repo over the one being worked on, or put up a dialog that nobody is there to answer.
+            if (!Program.RunningInConsoleMode)
+                _tcManager.CurrentCollection?.SetupMonitoringBehavior();
             _bookSelection = bookSelection;
             _socketServer = socketServer;
             _bookServer = bookServer;

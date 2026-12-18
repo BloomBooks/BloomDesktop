@@ -15,8 +15,12 @@ namespace Bloom.ToPalaso
         /// The work reaches the UI thread through <see cref="UiThread.Current"/>; the control is only
         /// checked, never invoked on. It is checked on the calling thread and again on the UI thread
         /// just before the action runs, because it may be disposed in between. A control that is
-        /// disposed, or has no window handle yet (the situation of BL-2918), counts as something going
-        /// wrong.
+        /// disposed, or has no window handle yet (the situation of BL-2918), when this is called
+        /// counts as something going wrong. Work that was queued (from another thread, without
+        /// <paramref name="forceSynchronous"/>) for a control that is gone by the time the UI thread
+        /// gets to it is dropped, with a line in the log, as work queued on a control's own window
+        /// is when the window is destroyed. Callers queue refreshes of controls that the user can
+        /// close at any moment, so that is a normal event and not an error.
         /// </remarks>
         /// <param name="nameForErrorReporting">Names the work in error messages and the log.</param>
         /// <param name="control">The control the action concerns. Null throws ArgumentNullException,
@@ -50,24 +54,33 @@ namespace Bloom.ToPalaso
                 var uiThread = UiThread.Current;
                 if (!uiThread.IsOnUiThread)
                 {
-                    var delgate = (Action)
-                        delegate
-                        {
-                            Invoke(
-                                nameForErrorReporting,
-                                control,
-                                forceSynchronous,
-                                throwIfAnythingGoesWrong,
-                                action
-                            );
-                        };
                     if (forceSynchronous)
                     {
-                        uiThread.Invoke(delgate);
+                        uiThread.Invoke(
+                            delegate
+                            {
+                                Invoke(
+                                    nameForErrorReporting,
+                                    control,
+                                    forceSynchronous,
+                                    throwIfAnythingGoesWrong,
+                                    action
+                                );
+                            }
+                        );
                     }
                     else
                     {
-                        uiThread.BeginInvoke(delgate);
+                        if (!control.IsHandleCreated)
+                            throw MakeCalledBeforeControlCreatedException(nameForErrorReporting);
+                        uiThread.BeginInvoke(() =>
+                            RunQueuedWork(
+                                nameForErrorReporting,
+                                control,
+                                throwIfAnythingGoesWrong,
+                                action
+                            )
+                        );
                     }
                 }
                 else
@@ -75,11 +88,7 @@ namespace Bloom.ToPalaso
                     if (!control.IsHandleCreated)
                     {
                         //This situation happened in BL-2918, prompting the introduction of this safeinvoke
-                        throw new ApplicationException(
-                            "SafeInvoke.Invoke apparently called before control created ("
-                                + nameForErrorReporting
-                                + ")"
-                        );
+                        throw MakeCalledBeforeControlCreatedException(nameForErrorReporting);
 
                         //note, resist the temptation to work around this by just making the handle be created with something like
                         //var unused = control.Handle
@@ -94,13 +103,68 @@ namespace Bloom.ToPalaso
                 if (throwIfAnythingGoesWrong)
                     throw;
                 else
-                {
-                    Debug.Fail(
-                        "This error would be swallowed in release version: " + error.Message
-                    );
-                    SIL.Reporting.Logger.WriteEvent("**** " + error.Message);
-                }
+                    ReportSwallowedError(error);
             }
+        }
+
+        /// <summary>
+        /// Run work that <see cref="Invoke"/> queued for the UI thread, now that the UI thread has
+        /// got to it. If the control has been disposed or lost its window handle since the work was
+        /// queued, the work is dropped and the log says so; nothing is thrown or reported, because
+        /// the control the work was for no longer exists, which is not an error of the caller's.
+        /// An exception from the action itself is thrown or swallowed according to
+        /// <paramref name="throwIfAnythingGoesWrong"/>.
+        /// </summary>
+        private static void RunQueuedWork(
+            string nameForErrorReporting,
+            Control control,
+            bool throwIfAnythingGoesWrong,
+            Action action
+        )
+        {
+            if (control.IsDisposed || !control.IsHandleCreated)
+            {
+                SIL.Reporting.Logger.WriteEvent(
+                    "SafeInvoke dropped queued work for "
+                        + nameForErrorReporting
+                        + " because its control was gone by the time the UI thread got to it"
+                );
+                return;
+            }
+            try
+            {
+                action();
+            }
+            catch (Exception error)
+            {
+                if (throwIfAnythingGoesWrong)
+                    throw;
+                ReportSwallowedError(error);
+            }
+        }
+
+        /// <summary>
+        /// The error for work that concerns a control whose window handle does not exist yet.
+        /// </summary>
+        private static ApplicationException MakeCalledBeforeControlCreatedException(
+            string nameForErrorReporting
+        )
+        {
+            return new ApplicationException(
+                "SafeInvoke.Invoke apparently called before control created ("
+                    + nameForErrorReporting
+                    + ")"
+            );
+        }
+
+        /// <summary>
+        /// Log an error that the caller asked not to have thrown, and fail a debug build's assertion
+        /// so that a developer sees it.
+        /// </summary>
+        private static void ReportSwallowedError(Exception error)
+        {
+            Debug.Fail("This error would be swallowed in release version: " + error.Message);
+            SIL.Reporting.Logger.WriteEvent("**** " + error.Message);
         }
 
         /// <summary>

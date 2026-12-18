@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -24,12 +25,20 @@ namespace Bloom.Utils
     public sealed class WinFormsUiThread : IUiThread, IDisposable
     {
         private readonly int _uiThreadId;
-        private readonly Control _marshalingControl;
+        private readonly MarshalingControl _marshalingControl;
 
         // Set once the UI thread has stopped running queued work, so that a thread waiting in Invoke
         // gives up rather than waiting forever for a message loop that has ended.
         private readonly ManualResetEvent _shutDown = new ManualResetEvent(false);
         private volatile bool _disposed;
+
+        // For each task that InvokeAsync returned and that has not completed yet, the action that
+        // fails it with ObjectDisposedException. Dispose runs them all, so that no caller awaits a
+        // function whose remaining code can no longer run. Guarded by _pendingLock, as is
+        // _pendingClosed, which Dispose sets so that a call registering afterwards fails at once.
+        private readonly object _pendingLock = new object();
+        private readonly HashSet<Action> _pendingFailures = new HashSet<Action>();
+        private bool _pendingClosed;
 
         /// <summary>
         /// Make the UI thread object for the calling thread, which must be the one that runs (or will
@@ -42,7 +51,7 @@ namespace Bloom.Utils
             WindowsFormsSynchronizationContext.AutoInstall = false;
             try
             {
-                _marshalingControl = new Control { Visible = false };
+                _marshalingControl = new MarshalingControl(_uiThreadId) { Visible = false };
                 // Reading Handle creates the window, on this thread, which is what makes BeginInvoke
                 // deliver to this thread.
                 _ = _marshalingControl.Handle;
@@ -90,33 +99,89 @@ namespace Bloom.Utils
         /// continuations, which arrive the same way. A function started inline on the UI thread
         /// before any of that has happened would have none, so
         /// <see cref="StartWithUiContext{TTask}"/> supplies one while the function starts.
+        ///
+        /// A continuation that the function has queued on the UI thread is dropped, unrun, when the
+        /// message loop is torn down, so the function's own task would then never complete. The task
+        /// returned here is therefore a separate one, which takes the function's outcome when the
+        /// function finishes and fails with ObjectDisposedException when Dispose comes first.
         /// </remarks>
         public Task InvokeAsync(Func<Task> func)
         {
-            try
-            {
-                return Invoke(() => StartWithUiContext(func));
-            }
-            catch (Exception e)
-            {
-                return Task.FromException(e);
-            }
+            return InvokeAsyncCore<Task, object>(func, _ => null);
         }
 
         /// <inheritdoc />
         /// <remarks>
-        /// See <see cref="InvokeAsync(Func{Task})"/> for what keeps continuations on the UI thread.
+        /// See <see cref="InvokeAsync(Func{Task})"/> for what keeps continuations on the UI thread,
+        /// and why the returned task is not the function's own.
         /// </remarks>
         public Task<T> InvokeAsync<T>(Func<Task<T>> func)
         {
+            return InvokeAsyncCore<Task<T>, T>(func, task => task.Result);
+        }
+
+        /// <summary>
+        /// Start <paramref name="func"/> on the UI thread and return a task that completes with its
+        /// outcome (read from its finished task by <paramref name="getResult"/>), or fails with
+        /// ObjectDisposedException if this object is disposed first. The returned task runs its
+        /// continuations asynchronously, so completing it never runs the awaiting caller's code on
+        /// the thread that completes it (which may be the UI thread, or this object's Dispose).
+        /// </summary>
+        private Task<TResult> InvokeAsyncCore<TTask, TResult>(
+            Func<TTask> func,
+            Func<TTask, TResult> getResult
+        )
+            where TTask : Task
+        {
+            var completion = new TaskCompletionSource<TResult>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            Action failOnShutDown = () => completion.TrySetException(MakeShutDownException());
+            lock (_pendingLock)
+            {
+                if (_pendingClosed)
+                {
+                    failOnShutDown();
+                    return completion.Task;
+                }
+                _pendingFailures.Add(failOnShutDown);
+            }
             try
             {
-                return Invoke(() => StartWithUiContext(func));
+                var started = Invoke(() => StartWithUiContext(func));
+                // Runs on the thread that completes the function's task, or at once when it is
+                // already complete; it needs nothing from the UI thread.
+                started.ContinueWith(
+                    finished =>
+                    {
+                        Unregister(failOnShutDown);
+                        if (finished.IsFaulted)
+                            completion.TrySetException(finished.Exception.InnerExceptions);
+                        else if (finished.IsCanceled)
+                            completion.TrySetCanceled();
+                        else
+                            completion.TrySetResult(getResult((TTask)finished));
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default
+                );
             }
             catch (Exception e)
             {
-                return Task.FromException<T>(e);
+                Unregister(failOnShutDown);
+                completion.TrySetException(e);
             }
+            return completion.Task;
+        }
+
+        /// <summary>
+        /// Forget a task that InvokeAsync returned, because it has completed.
+        /// </summary>
+        private void Unregister(Action failOnShutDown)
+        {
+            lock (_pendingLock)
+                _pendingFailures.Remove(failOnShutDown);
         }
 
         /// <summary>
@@ -183,7 +248,8 @@ namespace Bloom.Utils
         /// <summary>
         /// Stop delivering work to the UI thread. Call it on the UI thread, once its message loop has
         /// ended. A thread waiting in Invoke then gets an ObjectDisposedException, as do later calls to
-        /// Invoke and BeginInvoke from other threads.
+        /// Invoke and BeginInvoke from other threads, and every task from InvokeAsync that has not
+        /// completed fails with one.
         /// </summary>
         public void Dispose()
         {
@@ -192,6 +258,15 @@ namespace Bloom.Utils
             _disposed = true;
             // Not disposed: a thread still in WaitAny may be holding it.
             _shutDown.Set();
+            List<Action> stillPending;
+            lock (_pendingLock)
+            {
+                _pendingClosed = true;
+                stillPending = new List<Action>(_pendingFailures);
+                _pendingFailures.Clear();
+            }
+            foreach (var fail in stillPending)
+                fail();
             _marshalingControl.Dispose();
         }
 
@@ -259,6 +334,43 @@ namespace Bloom.Utils
         }
 
         /// <summary>
+        /// The hidden control that work is queued through. Its window may only be made on the UI
+        /// thread.
+        /// </summary>
+        /// <remarks>
+        /// WinForms destroys the window as the message loop is torn down. A BeginInvoke from another
+        /// thread that is part way through at that moment checks that the window exists and then reads
+        /// Control.Handle to post its message, and reading Handle makes a new window, on the calling
+        /// thread, when there is none. Such a window would receive work that no one ever runs, and the
+        /// UI thread's Dispose of the control throws while it is being made. Refusing here makes that
+        /// BeginInvoke throw ObjectDisposedException instead; the entry WinForms had already queued
+        /// for it is never run, since no window is left to deliver it.
+        /// </remarks>
+        private sealed class MarshalingControl : Control
+        {
+            private readonly int _uiThreadId;
+
+            /// <summary>
+            /// Make the control for the UI thread with managed id <paramref name="uiThreadId"/>.
+            /// </summary>
+            public MarshalingControl(int uiThreadId)
+            {
+                _uiThreadId = uiThreadId;
+            }
+
+            /// <summary>
+            /// Make the window, on the UI thread only.
+            /// </summary>
+            /// <exception cref="ObjectDisposedException">Called on any other thread.</exception>
+            protected override void CreateHandle()
+            {
+                if (Environment.CurrentManagedThreadId != _uiThreadId)
+                    throw MakeShutDownException();
+                base.CreateHandle();
+            }
+        }
+
+        /// <summary>
         /// A WinForms Timer that is always started, stopped and disposed on the UI thread, so that it
         /// ticks there.
         /// </summary>
@@ -279,6 +391,9 @@ namespace Bloom.Utils
             private readonly object _lock = new object();
             private int _interval;
             private bool _enabled;
+
+            // True once Dispose has been called, on any thread; from then on Enabled stays false.
+            private bool _disposeCalled;
 
             // Every change of Interval or Enabled gets the next number, and the UI thread records the
             // number of the last change of each property that it applied. A queued change does nothing
@@ -381,6 +496,9 @@ namespace Bloom.Utils
                 long change;
                 lock (_lock)
                 {
+                    // A disposed timer stays stopped, and says so.
+                    if (_disposeCalled)
+                        return;
                     _enabled = value;
                     change = ++_lastChange;
                 }
@@ -410,7 +528,10 @@ namespace Bloom.Utils
             public void Dispose()
             {
                 lock (_lock)
+                {
                     _enabled = false;
+                    _disposeCalled = true;
+                }
                 if (_owner._disposed || _owner.IsOnUiThread)
                 {
                     DisposeTimer();
