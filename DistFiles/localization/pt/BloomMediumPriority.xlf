@@ -2471,7 +2471,7 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.ArtStyle.print-black-and-white.Name">
         <source xml:lang="en">Black &amp; White for Printing</source>
-        <target xml:lang="pt-PT" state="needs-translation">Black &amp; White for Printing</target>
+        <target xml:lang="pt-PT" state="translated">Preto &amp; branco para impressão</target>
         <note>ID: AiImageEditor.ArtStyle.print-black-and-white.Name</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.ArtStyle.realistic-illustration.Name" approved="yes">
@@ -2606,7 +2606,7 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-3.Description">
         <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It can make a background truly transparent.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Good for changing an image. It leaves alone the parts you did not ask it to change. It can make a background truly transparent.</target>
+        <target xml:lang="pt-PT" state="translated">Bom para alterar uma imagem. Mantém intactas as partes que não pediu para alterar. Pode deixar o fundo totalmente transparente.</target>
         <note>ID: AiImageEditor.Model.google-gemini-nano-banana-3.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description" approved="yes">
@@ -2621,7 +2621,7 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description">
         <source xml:lang="en">Makes animated GIFs itself. Good with small details.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Makes animated GIFs itself. Good with small details.</target>
+        <target xml:lang="pt-PT" state="translated">Cria GIFs animados diretamente. Bom com pequenos detalhes.</target>
         <note>ID: AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.AccountLink" approved="yes">
@@ -3076,27 +3076,27 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount">
         <source xml:lang="en">How Much to Do</source>
-        <target xml:lang="pt-PT" state="needs-translation">How Much to Do</target>
+        <target xml:lang="pt-PT" state="translated">Quanto alterar</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen">
         <source xml:lang="en">Just sharpen</source>
-        <target xml:lang="pt-PT" state="needs-translation">Just sharpen</target>
+        <target xml:lang="pt-PT" state="translated">Apenas melhorar a nitidez</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description">
         <source xml:lang="en">Makes the picture larger and sharper, and changes nothing else. Stains, specks and paper color stay as they are.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Makes the picture larger and sharper, and changes nothing else. Stains, specks and paper color stay as they are.</target>
+        <target xml:lang="pt-PT" state="translated">Aumenta e melhora a nitidez da imagem, sem alterar mais nada. Manchas, pontinhos e a cor do papel permanecem como estão.</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up">
         <source xml:lang="en">Sharpen and clean up</source>
-        <target xml:lang="pt-PT" state="needs-translation">Sharpen and clean up</target>
+        <target xml:lang="pt-PT" state="translated">Melhorar a nitidez e limpar</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description">
         <source xml:lang="en">Sharpens the picture and removes what printing or scanning added, such as specks, stains, yellowed paper and blur. Keeps everything in the picture as it is.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Sharpens the picture and removes what printing or scanning added, such as specks, stains, yellowed paper and blur. Keeps everything in the picture as it is.</target>
+        <target xml:lang="pt-PT" state="translated">Melhora a nitidez da imagem e remove marcas da impressão ou digitalização, como pontinhos, manchas, papel amarelado e desfoque. Mantém tudo na imagem como está.</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate">
