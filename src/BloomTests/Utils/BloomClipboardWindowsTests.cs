@@ -103,16 +103,17 @@ namespace BloomTests.Utils
         }
 
         /// <summary>
-        /// Pasting from the text of a copied path to an image file gets the image, and does not
-        /// leave the file locked: the user may well want to move or delete it afterwards.
+        /// Pasting from the text of a copied path to an image file gets the image with its
+        /// credits and license, and does not leave the file locked: the user may well want to
+        /// move or delete it afterwards.
         /// </summary>
         [Test]
-        public void GetImageFromClipboard_TextPathToImage_GetsImageAndDoesNotLockFile()
+        public void GetImageFromClipboard_TextPathToImage_GetsImageAndMetadataAndDoesNotLockFile()
         {
             // TempFile's Dispose ignores a file that is still locked, so a failure below is not
             // hidden behind a cleanup error.
             using var file = TempFile.WithExtension(".png");
-            RobustFile.Copy(GetPathToImage("LineSpacing.png"), file.Path, true);
+            RobustFile.Copy(GetPathToImage("AOR_EAG00864.png"), file.Path, true);
             BloomClipboard.SetText(file.Path);
             Assert.That(
                 BloomClipboard.GetText(),
@@ -123,6 +124,11 @@ namespace BloomTests.Utils
             {
                 Assert.That(resultingImage, Is.Not.Null);
                 Assert.That(resultingImage.Image.Width, Is.GreaterThan(0));
+                Assert.That(
+                    resultingImage.Metadata.IsMinimallyComplete,
+                    Is.True,
+                    "the file's credits and license should come with the picture"
+                );
             }
 
             Assert.DoesNotThrow(
