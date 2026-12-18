@@ -4,6 +4,7 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
+using Bloom.Utils;
 using Bloom.web;
 using Bloom.WebLibraryIntegration;
 using Bloom.Workspace;
@@ -519,10 +520,7 @@ namespace Bloom.web.controllers
                 throw new InvalidOperationException(
                     "external/process-book: cannot refresh the UI because Bloom's main window is gone."
                 );
-            if (shell.InvokeRequired)
-                shell.Invoke(action);
-            else
-                action();
+            UiThread.Current.Invoke(action);
         }
 
         /// <summary>

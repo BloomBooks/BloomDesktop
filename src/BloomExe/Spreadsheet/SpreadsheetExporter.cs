@@ -16,6 +16,7 @@ using Bloom.ImageProcessing;
 using Bloom.MiscUI;
 using Bloom.Publish;
 using Bloom.SafeXml;
+using Bloom.Utils;
 using Bloom.web;
 using L10NSharp;
 using SIL.IO;
@@ -982,19 +983,15 @@ namespace Bloom.Spreadsheet
                             .OpenForms.Cast<Form>()
                             .FirstOrDefault(f => f is Shell);
                         string result = null;
-                        formToInvokeOn.Invoke(
-                            (Action)(
-                                () =>
-                                {
-                                    result = BloomMessageBox.Show(
-                                        formToInvokeOn,
-                                        msg,
-                                        messageBoxButtons,
-                                        MessageBoxIcon.Warning
-                                    );
-                                }
-                            )
-                        );
+                        UiThread.Current.Invoke(() =>
+                        {
+                            result = BloomMessageBox.Show(
+                                formToInvokeOn,
+                                msg,
+                                messageBoxButtons,
+                                MessageBoxIcon.Warning
+                            );
+                        });
                         if (result != "overwrite")
                         {
                             outputPath = null;

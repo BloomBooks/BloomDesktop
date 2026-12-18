@@ -818,19 +818,15 @@ namespace Bloom.CollectionTab
                     var formToInvokeOn = Application
                         .OpenForms.Cast<Form>()
                         .FirstOrDefault(f => f is Shell);
-                    formToInvokeOn.Invoke(
-                        (Action)(
-                            () =>
-                            {
-                                BloomMessageBox.Show(
-                                    formToInvokeOn,
-                                    msg,
-                                    messageBoxButtons,
-                                    MessageBoxIcon.Warning
-                                );
-                            }
-                        )
-                    );
+                    UiThread.Current.Invoke(() =>
+                    {
+                        BloomMessageBox.Show(
+                            formToInvokeOn,
+                            msg,
+                            messageBoxButtons,
+                            MessageBoxIcon.Warning
+                        );
+                    });
                     return;
                 }
                 if (Directory.EnumerateFileSystemEntries(outputFolder).Any())
@@ -854,19 +850,15 @@ namespace Bloom.CollectionTab
                     var formToInvokeOn = Application
                         .OpenForms.Cast<Form>()
                         .FirstOrDefault(f => f is Shell);
-                    formToInvokeOn.Invoke(
-                        (Action)(
-                            () =>
-                            {
-                                result = BloomMessageBox.Show(
-                                    formToInvokeOn,
-                                    msg,
-                                    messageBoxButtons,
-                                    MessageBoxIcon.Warning
-                                );
-                            }
-                        )
-                    );
+                    UiThread.Current.Invoke(() =>
+                    {
+                        result = BloomMessageBox.Show(
+                            formToInvokeOn,
+                            msg,
+                            messageBoxButtons,
+                            MessageBoxIcon.Warning
+                        );
+                    });
                     if (result != "overwrite")
                         return;
                 }

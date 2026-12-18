@@ -8,7 +8,6 @@ using System.Net;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using System.Web;
-using System.Windows.Forms;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Utils;
@@ -281,29 +280,7 @@ namespace Bloom.Api
                             : null
                     )
                     {
-                        // Note: If the user is still interacting with the application, openForms could change and become empty.
-                        // We'd prefer the Bloom shell, if it's open, so we concat that list onto the list of any others and take
-                        // the last.
-                        var forms = Application.OpenForms.Cast<Form>().ToList();
-                        var shells = forms.Where(x => x is Bloom.Shell);
-                        var formForSynchronizing = forms.Concat(shells).LastOrDefault();
-                        if (
-                            endpointRegistration.HandleOnUIThread
-                            && formForSynchronizing != null
-                            && !formForSynchronizing.IsDisposed
-                            && formForSynchronizing.InvokeRequired
-                        )
-                        {
-                            await InvokeWithErrorHandling(
-                                endpointRegistration,
-                                formForSynchronizing,
-                                request
-                            );
-                        }
-                        else
-                        {
-                            await endpointRegistration.Handle(request);
-                        }
+                        await RunHandler(endpointRegistration, request);
                     }
                 }
                 if (!info.HaveFullyProcessedRequest)
@@ -354,13 +331,32 @@ namespace Bloom.Api
             return true;
         }
 
+        /// <summary>
+        /// Run the endpoint's handler: on the UI thread, through <see cref="UiThread.Current"/>, when
+        /// the endpoint asks for the UI thread and the caller is on some other thread; otherwise on
+        /// the calling thread.
+        /// </summary>
+        internal static async Task RunHandler(
+            BaseEndpointRegistration endpointRegistration,
+            ApiRequest request
+        )
+        {
+            if (endpointRegistration.HandleOnUIThread && !UiThread.Current.IsOnUiThread)
+            {
+                await InvokeWithErrorHandling(endpointRegistration, request);
+            }
+            else
+            {
+                await endpointRegistration.Handle(request);
+            }
+        }
+
         // If you just Invoke(), the stack trace of any generated exception gets lost.
         // The stacktrace instead just ends with the invoke(), which isn't useful. So here we wrap
         // the call to the handler in a delegate that catches the exception and saves it
         // in our local scope, where we can then use it for error reporting.
         private static async Task<bool> InvokeWithErrorHandling(
             BaseEndpointRegistration endpointRegistration,
-            Form formForSynchronizing,
             ApiRequest request
         )
         {
@@ -377,29 +373,25 @@ namespace Bloom.Api
             {
                 try
                 {
-                    // This will block until the UI thread is done invoking this.
-                    await (Task)
-                        formForSynchronizing.Invoke(
-                            new Func<ApiRequest, Task>(
-                                async (req) =>
-                                {
-                                    try
-                                    {
-                                        await endpointRegistration.Handle(req);
-                                    }
-                                    catch (Exception error)
-                                    {
-                                        handlerException = error;
-                                    }
-                                }
-                            ),
-                            request
-                        );
+                    // The handler starts on the UI thread, and this thread waits for it there only up
+                    // to its first await that does not complete at once; the await here then waits
+                    // for the rest of it, which also runs on the UI thread.
+                    await UiThread.Current.InvokeAsync(async () =>
+                    {
+                        try
+                        {
+                            await endpointRegistration.Handle(request);
+                        }
+                        catch (Exception error)
+                        {
+                            handlerException = error;
+                        }
+                    });
                 }
                 catch (ObjectDisposedException)
                 {
-                    // The form was disposed between the IsDisposed check and the actual Invoke call.
-                    // This can happen when Bloom reloads after a UI language change. Fail silently.
+                    // The UI thread shut down before the handler could run on it, as happens when
+                    // Bloom is closing. Fail silently.
                     request.Failed("Shell disposed during API request handling");
                     return false;
                 }

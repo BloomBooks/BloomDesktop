@@ -105,8 +105,6 @@ namespace Bloom.Publish
             // so ensure tab switching is enabled in case the re-enable callback was missed.
             WorkspaceView?.SetTabsEnabled(true);
             PublishHelper.InPublishTab = true;
-            var hostForm = GetHostControlForInvoke() as Form;
-            PublishEpubApi.ControlForInvoke = hostForm;
             LibraryPublishApi.Model = new BloomLibraryPublishModel(
                 _bookTransferrer,
                 _model.BookSelection.CurrentSelection,

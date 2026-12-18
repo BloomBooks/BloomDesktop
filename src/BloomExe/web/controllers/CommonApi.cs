@@ -19,7 +19,6 @@ using Newtonsoft.Json;
 using SIL.PlatformUtilities;
 using SIL.Reporting;
 using SIL.Windows.Forms.Miscellaneous;
-using Timer = System.Windows.Forms.Timer;
 
 namespace Bloom.web.controllers
 {
@@ -524,13 +523,12 @@ namespace Bloom.web.controllers
             // Waiting for Idle processing allows the underlying dialog to actually close before its parent
             // tries to close.  Without this slight delay on Linux, the user has to manually close the main
             // window before the program reopens and reloads the collection.
-            Application.Idle += ReloadOnIdle;
+            UiThread.Current.DoOnceOnIdle(ReloadOnIdle);
             request.PostSucceeded();
         }
 
-        private void ReloadOnIdle(object sender, EventArgs e)
+        private void ReloadOnIdle()
         {
-            Application.Idle -= ReloadOnIdle;
             ReloadProjectAction?.Invoke();
         }
 
@@ -729,7 +727,7 @@ namespace Bloom.web.controllers
 
         object lockJsError = new object();
         private string preliminaryJavascriptError;
-        private Timer jsErrorTimer;
+        private IUiTimer jsErrorTimer;
 
         // This api receives javascript errors with stack dumps that have not been converted to source.
         // Javascript code will then attempt to convert them and report using HandleJavascriptError.
@@ -764,37 +762,34 @@ namespace Bloom.web.controllers
                     return;
                 }
 
-                form.BeginInvoke(
-                    (Action)(
-                        () =>
+                UiThread.Current.BeginInvoke(() =>
+                {
+                    // Arrange to report the error if we don't get a better report of it in 200ms.
+                    jsErrorTimer?.Stop(); // probably redundant
+                    jsErrorTimer?.Dispose(); // left over from previous report that had follow-up?
+                    jsErrorTimer = UiThread.Current.CreateTimer();
+                    jsErrorTimer.Interval = 200;
+                    jsErrorTimer.Tick += (sender, args) =>
+                    {
+                        jsErrorTimer.Stop(); // probably redundant?
+                        // not well documented but found some evidence this is OK inside event handler.
+                        jsErrorTimer.Dispose();
+                        jsErrorTimer = null;
+
+                        dynamic temp;
+                        lock (lockJsError)
                         {
-                            // Arrange to report the error if we don't get a better report of it in 200ms.
-                            jsErrorTimer?.Stop(); // probably redundant
-                            jsErrorTimer?.Dispose(); // left over from previous report that had follow-up?
-                            jsErrorTimer = new Timer { Interval = 200 };
-                            jsErrorTimer.Tick += (sender, args) =>
-                            {
-                                jsErrorTimer.Stop(); // probably redundant?
-                                // not well documented but found some evidence this is OK inside event handler.
-                                jsErrorTimer.Dispose();
-                                jsErrorTimer = null;
-
-                                dynamic temp;
-                                lock (lockJsError)
-                                {
-                                    temp = preliminaryJavascriptError;
-                                    preliminaryJavascriptError = null;
-                                }
-
-                                if (temp != null)
-                                {
-                                    ReportJavascriptError(temp);
-                                }
-                            };
-                            jsErrorTimer.Start();
+                            temp = preliminaryJavascriptError;
+                            preliminaryJavascriptError = null;
                         }
-                    )
-                );
+
+                        if (temp != null)
+                        {
+                            ReportJavascriptError(temp);
+                        }
+                    };
+                    jsErrorTimer.Start();
+                });
                 request.PostSucceeded();
             }
         }

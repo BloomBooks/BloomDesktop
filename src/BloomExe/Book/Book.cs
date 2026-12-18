@@ -3954,7 +3954,7 @@ namespace Bloom.Book
                 Directory.CreateDirectory(templateFolderPath); // harmless if it exists already
             }
 
-            MiscUtils.DoOnceOnIdle(() =>
+            UiThread.Current.DoOnceOnIdle(() =>
             {
                 // This UI updating code generates a lot of API calls, especially when we pass
                 // true to pageListChangedEvent. And it is typically called within an API call

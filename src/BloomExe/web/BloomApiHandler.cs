@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.Utils;
 
 namespace Bloom.Api
 {
@@ -68,18 +69,12 @@ namespace Bloom.Api
         /// they load (image sizing, language tips, etc.), and those calls would block behind the
         /// handler. Deferring with BeginInvoke lets the handler return and release the lock first.
         /// The same goes for an action that starts from another thread, such as a progress dialog
-        /// reporting itself closed, and has to touch the UI. When there is no shell form (e.g.
+        /// reporting itself closed, and has to touch the UI. When there is no UI thread (e.g.
         /// under test) the action runs inline.
         /// </remarks>
         public static void RunOffTheApiLock(Action action)
         {
-            var form = Shell.GetShellOrOtherOpenForm();
-            if (form == null || !form.IsHandleCreated)
-            {
-                action();
-                return;
-            }
-            form.BeginInvoke(action);
+            UiThread.Current.BeginInvoke(action);
         }
 
         /// <summary>

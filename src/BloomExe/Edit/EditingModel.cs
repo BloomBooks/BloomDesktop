@@ -426,7 +426,7 @@ namespace Bloom.Edit
                 // Moreover, it seems (BL-2329) that if the user types Alt-F4 while whatever-it-is is active,
                 // things get into a very bad state indeed. So arrange to re-activate ourselves as soon as the dust settles.
                 _oldActiveForm = Form.ActiveForm;
-                Application.Idle += ReactivateFormOnIdle;
+                UiThread.Current.DoOnceOnIdle(ReactivateFormOnIdle);
                 details.CompleteTheChange?.Invoke();
             }
             else
@@ -436,9 +436,8 @@ namespace Bloom.Edit
             }
         }
 
-        private void ReactivateFormOnIdle(object sender, EventArgs eventArgs)
+        private void ReactivateFormOnIdle()
         {
-            Application.Idle -= ReactivateFormOnIdle;
             if (_oldActiveForm != null)
                 _oldActiveForm.Activate();
         }
@@ -548,7 +547,7 @@ namespace Bloom.Edit
         internal void DeletePage(IPage page)
         {
             // This can only be called on the UI thread in response to a user button click.
-            Debug.Assert(!_view.InvokeRequired);
+            Debug.Assert(UiThread.Current.IsOnUiThread);
             // We merge the open page before deleting, even though it is always the page being
             // deleted (a right-click command makes its page current first). If the deletion fails
             // we stay on this page, which navigating rebuilds from the book, so without the merge
@@ -2150,7 +2149,7 @@ namespace Bloom.Edit
         // page and when it is loaded. This prevents trying to save when things are in an unstable state
         // (e.g., BL-2634, BL-6296). It may also prevent some wasted Saves and thus improve performance.
         public bool NavigatingSoSuspendSaving => _stateMachine.Navigating;
-        private System.Windows.Forms.Timer _developerFileWatcherQuietTimer;
+        private IUiTimer _developerFileWatcherQuietTimer;
         private bool _weHaveSeenAJsonChange;
 
         private bool _nextSaveMustBeFull; // review: store in state machine?
@@ -3041,7 +3040,7 @@ namespace Bloom.Edit
 
                 var waitingForInitialLoad = true;
                 // Not async: nothing in this handler awaits anything (it delegates timing to a
-                // WinForms Timer), so marking it async would just create an async-void event handler
+                // UI-thread timer), so marking it async would just create an async-void event handler
                 // whose exceptions we couldn't observe.
                 _developerFileWatcher.Changed += (sender, args) =>
                 {
@@ -3073,7 +3072,7 @@ namespace Bloom.Edit
                         // after a bit of quiet.
                         if (_developerFileWatcherQuietTimer == null)
                         {
-                            _developerFileWatcherQuietTimer = new Timer();
+                            _developerFileWatcherQuietTimer = UiThread.Current.CreateTimer();
                             _developerFileWatcherQuietTimer.Interval = 2000;
                             _developerFileWatcherQuietTimer.Tick += (sender, timerArgs) =>
                             {
@@ -3115,33 +3114,26 @@ namespace Bloom.Edit
             {
                 var pageIndex = _pageSelection.CurrentSelection.GetIndex();
                 CurrentBook.BringBookUpToDate(new NullProgress());
-                _view.Invoke(
-                    (MethodInvoker)(
-                        () =>
-                        {
-                            // Because BringBookUpToDate will have changed page id's, we need to rebuild the page
-                            // list else the next time you click on one, that page won't be found.
-                            _view.UpdatePageList(true);
-                            _view.Refresh();
+                UiThread.Current.Invoke(() =>
+                {
+                    // Because BringBookUpToDate will have changed page id's, we need to rebuild the page
+                    // list else the next time you click on one, that page won't be found.
+                    _view.UpdatePageList(true);
+                    _view.Refresh();
 
-                            _pageSelection.SelectPage(
-                                _currentlyDisplayedBook.GetPageByIndex(pageIndex)
-                            );
-                        }
-                    )
-                );
+                    _pageSelection.SelectPage(_currentlyDisplayedBook.GetPageByIndex(pageIndex));
+                });
             }
             else // css, png, svg, js, etc.
             {
                 CurrentBook.UpdateSupportFiles();
                 if (!_view.IsDisposed && _view.IsHandleCreated)
                 {
-                    _view.Invoke(
-                        (MethodInvoker)
-                            delegate
-                            {
-                                SavePageAndReloadIt();
-                            }
+                    UiThread.Current.Invoke(
+                        delegate
+                        {
+                            SavePageAndReloadIt();
+                        }
                     );
                 }
             }

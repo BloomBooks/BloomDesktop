@@ -1,10 +1,12 @@
 ﻿using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Edit;
+using Bloom.Utils;
 using BloomTests.DataBuilders;
 using NUnit.Framework;
 using SIL.IO;
@@ -271,6 +273,57 @@ namespace BloomTests.Book
             collection.InsertBookInfo(infoNew);
             Assert.That(state[2], Is.EqualTo(infoNew), "book info should replace existing book");
             Assert.That(state, Has.Count.EqualTo(4));
+        }
+
+        /// <summary>
+        /// A folder whose changes are being ignored is ignored only until the timer that
+        /// TemporariliyIgnoreChangesToFolder starts ticks; the tick stops ignoring it and disposes
+        /// the timer.
+        /// </summary>
+        [Test]
+        public void TemporariliyIgnoreChangesToFolder_TimerTicks_StopsIgnoringTheFolder()
+        {
+            var uiThread = new NoUiThread();
+            var folder = Path.Combine(_folder.Path, "a downloaded book");
+            var ignoredFolders =
+                (HashSet<string>)
+                    typeof(BookCollection)
+                        .GetField("_changingFolders", BindingFlags.NonPublic | BindingFlags.Static)
+                        .GetValue(null);
+            Assert.That(
+                ignoredFolders,
+                Does.Not.Contain(folder),
+                "SANITY: the folder should not be ignored before the test ignores it"
+            );
+
+            using (UiThread.ReplaceForTests(uiThread))
+            {
+                BookCollection.TemporariliyIgnoreChangesToFolder(folder);
+
+                Assert.That(
+                    ignoredFolders,
+                    Does.Contain(folder),
+                    "the folder should be ignored until the timer ticks"
+                );
+                Assert.That(
+                    uiThread.Timers.Count(t => t.Enabled),
+                    Is.EqualTo(1),
+                    "a running timer should be waiting to stop ignoring the folder"
+                );
+
+                uiThread.TickEnabledTimers();
+
+                Assert.That(
+                    ignoredFolders,
+                    Does.Not.Contain(folder),
+                    "the timer's tick should have stopped ignoring the folder"
+                );
+                Assert.That(
+                    uiThread.Timers,
+                    Is.Empty,
+                    "the timer should have disposed itself after its tick"
+                );
+            }
         }
 
         // Can't find a way to test this now that debounce (using timers) is in this class.

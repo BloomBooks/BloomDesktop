@@ -143,7 +143,6 @@ namespace Bloom.Spreadsheet
                     Path.GetDirectoryName(inputFilepath),
                     _teamCollectionManager
                 );
-                importer.ControlForInvoke = Shell.GetShellOrOtherOpenForm();
                 // Fire-and-forget: as with the export case, the returned Task completes once the
                 // background progress worker has started, not when the import completes. The
                 // post-import work (reloading the book and refreshing the selection) runs in the

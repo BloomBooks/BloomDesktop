@@ -1106,7 +1106,7 @@ namespace Bloom.TeamCollection
 
                 UpdateUiForBook();
 
-                Application.Idle += OnIdleConnectionCheck;
+                UiThread.Current.DoOnceOnIdle(OnIdleConnectionCheck);
             }
             catch (Exception e)
             {
@@ -1141,10 +1141,8 @@ namespace Bloom.TeamCollection
             }
         }
 
-        private void OnIdleConnectionCheck(object sender, EventArgs e)
+        private void OnIdleConnectionCheck()
         {
-            Application.Idle -= OnIdleConnectionCheck;
-
             // BL-10704: In case the Internet went away while we were trying to CheckIn a book...
             // This will at least signal to the user in the Dropbox case, that while his checkin
             // may have succeeded, his colleagues won't know about it until the Internet is up again.
@@ -1317,29 +1315,20 @@ namespace Bloom.TeamCollection
         {
             // Todo: This is not how we want to do this. Probably the UI should listen for changes to the status of books,
             // whether selected or not, talking to the repo directly.
-            if (Form.ActiveForm == null)
+            // On Linux (at least for Bionic), Form.ActiveForm can sometimes be null when
+            // this executes. When it is and a Shell is open, announcing the selection change
+            // (without reloading the book) seems to be as simple a fix as possible.
+            if (Form.ActiveForm == null && Application.OpenForms.OfType<Shell>().Any())
             {
-                // On Linux (at least for Bionic), Form.ActiveForm can sometimes be null when
-                // this executes.  The following loop seems to be as simple a fix as possible.
-                foreach (var form in Application.OpenForms)
-                {
-                    if (form is Shell shell)
-                    {
-                        shell.Invoke((Action)(() => _bookSelection.InvokeSelectionChanged(false)));
-                        return;
-                    }
-                }
+                UiThread.Current.Invoke(() => _bookSelection.InvokeSelectionChanged(false));
+                return;
             }
-            Form.ActiveForm.Invoke(
-                (Action)(
-                    () =>
-                    {
-                        if (reloadFromDisk)
-                            _bookSelection.CurrentSelection.ReloadFromDisk(renamedTo);
-                        _bookSelection.InvokeSelectionChanged(false);
-                    }
-                )
-            );
+            UiThread.Current.Invoke(() =>
+            {
+                if (reloadFromDisk)
+                    _bookSelection.CurrentSelection.ReloadFromDisk(renamedTo);
+                _bookSelection.InvokeSelectionChanged(false);
+            });
         }
     }
 }

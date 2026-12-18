@@ -102,17 +102,13 @@ namespace Bloom.MiscUI
                     else
                     {
                         // Just close the dialog
-                        dlg.Invoke(
-                            (Action)(
-                                () =>
-                                {
-                                    if (doWhenMainActionFalse != null)
-                                        doWhenMainActionFalse(dlg);
-                                    else
-                                        dlg.Close();
-                                }
-                            )
-                        );
+                        UiThread.Current.Invoke(() =>
+                        {
+                            if (doWhenMainActionFalse != null)
+                                doWhenMainActionFalse(dlg);
+                            else
+                                dlg.Close();
+                        });
                     }
                 };
 
