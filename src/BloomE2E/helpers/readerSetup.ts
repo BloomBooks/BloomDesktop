@@ -907,6 +907,23 @@ export async function setLevelMaximum(
 }
 
 /**
+ * Tick one unticked maximum of the selected level again without typing anything, in the Reader
+ * Levels tab of the legacy Leveled Reader setup dialog: the number left in its box when it was
+ * unticked becomes the level's maximum again.
+ */
+export async function retickLevelMaximum(
+    page: Page,
+    maximum: LevelMaximum,
+): Promise<void> {
+    const frame = page.frameLocator(LEGACY_SETUP_DIALOG);
+    await frame.locator(`#use-${maximum}`).check();
+    await expect(
+        frame.locator(`#max-${maximum}`),
+        `Ticking "${maximum}" again did not enable its box.`,
+    ).toBeEnabled();
+}
+
+/**
  * Delete the number in one ticked maximum's text box with the keyboard, leaving the box ticked, in
  * the Reader Levels tab of the legacy Leveled Reader setup dialog.
  */
@@ -974,6 +991,53 @@ export async function getLevelListMaximums(
         shown[maximum] = text === "-" ? "" : text;
     }
     return shown;
+}
+
+/**
+ * The text of each maximum's cell in one level's row (the first is 0) of the level list down the
+ * left of the Reader Levels tab, keyed by the maximum the cell leads with, read all at once, with
+ * runs of white space made one space. A cell shows its main maximum ("-" for none) and, when set,
+ * the one beside it in parentheses: "7 (5)", "7", "- (5)" or "-".
+ */
+export async function getLevelListCellTexts(
+    page: Page,
+    levelIndex: number,
+): Promise<Partial<Record<LevelMaximum, string>>> {
+    const row = page
+        .frameLocator(LEGACY_SETUP_DIALOG)
+        .locator("#levels-table tbody tr")
+        .nth(levelIndex);
+    return row.evaluate((tr: HTMLTableRowElement) => {
+        const cells: Record<string, string> = {};
+        for (const td of Array.from(tr.cells)) {
+            const main = td.querySelector("span");
+            if (main) {
+                cells[main.className] = (td.textContent ?? "")
+                    .replace(/\s+/g, " ")
+                    .trim();
+            }
+        }
+        return cells;
+    });
+}
+
+/**
+ * Click one level (the first is 0) in the level list down the left of the Reader Levels tab, and
+ * wait until it is the selected one, whose maximums the check boxes and text boxes show.
+ */
+export async function selectLevelInList(
+    page: Page,
+    levelIndex: number,
+): Promise<void> {
+    const row = page
+        .frameLocator(LEGACY_SETUP_DIALOG)
+        .locator("#levels-table tbody tr")
+        .nth(levelIndex);
+    await row.locator("td").first().click();
+    await expect(
+        row,
+        `Clicking level ${levelIndex + 1} in the level list did not select it.`,
+    ).toHaveClass(/\bselected\b/, { timeout: 30000 });
 }
 
 /**
