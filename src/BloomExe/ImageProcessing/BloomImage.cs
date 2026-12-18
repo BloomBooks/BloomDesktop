@@ -255,7 +255,7 @@ namespace Bloom.ImageProcessing
                 // very often means really that the image file is corrupt.
                 // We'll try to diagnose that by attempting to get metadata. If that throws (probably TagLib.CorruptFileException),
                 // assume it's a better indication of the problem.
-                var metadata = RobustFileIO.MetadataFromFile(path);
+                var metadata = RobustFileIO.MetadataFromFileAsNamed(path);
                 if (metadata.IsOutOfMemoryPlausible(e))
 #pragma warning disable CA2200
                     // ReSharper disable once PossibleIntendedRethrow
@@ -275,7 +275,7 @@ namespace Bloom.ImageProcessing
             {
                 Image = LoadImageWithoutLocking(path, out tempPath),
                 OriginalFilePath = path,
-                Metadata = RobustFileIO.MetadataFromFile(tempPath),
+                Metadata = RobustFileIO.MetadataFromFileAsNamed(tempPath),
                 _tempFilePath = tempPath,
             };
             NormalizeImageOrientation(i);
