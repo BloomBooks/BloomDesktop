@@ -18,7 +18,7 @@ import { getBookAppearance, setBookAppearance } from "../helpers/bookSettings";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { addTableInChangeLayout } from "../helpers/origami";
 import { getPageSize, setPageSize } from "../helpers/pageSize";
-import { cell, clickCell } from "../helpers/tables";
+import { clickCell } from "../helpers/tables";
 
 test.use({
     collectionSpec: {
@@ -34,10 +34,8 @@ test.use({
  * top of the page frame's window, in pixels. A negative number is how much of it is cut off.
  */
 async function getColumnButtonTop(page: Page): Promise<number> {
+    // clickCell leaves the pointer in the middle of the cell, which shows the column's button.
     await clickCell(page, 0, 0);
-    const box = await (await cell(page, 0, 0)).boundingBox();
-    if (!box) throw new Error("The table's first cell is not drawn.");
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     const button = editablePageFrame(page).locator(
         'button[data-btable-menu-pill="column"]',
     );
@@ -74,7 +72,6 @@ test("the Column menu's button of a table at the top of the page shows in full a
             await setBookAppearance(page, { cssThemeName: theme });
         if ((await getPageSize(page)) !== size) await setPageSize(page, size);
         const top = await getColumnButtonTop(page);
-        console.log(`column button top in ${theme} at ${size}: ${top}`);
         expect
             .soft(
                 top,
