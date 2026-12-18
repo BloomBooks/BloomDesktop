@@ -264,3 +264,36 @@ function longestHoldWithin(
             .map((i, k) => video.times[i] - video.times[changes[k]]),
     );
 }
+
+/**
+ * Where a page stops in the middle of its slide: each time that `video` holds one picture for
+ * longer than `longestHold` seconds right after a frame that changed the picture by more than
+ * `minStep`, as only a sliding page does (findPageTurns). A slide eases to its end over several
+ * frames, so a page that has finished sliding is not held right after such a step. Found over the
+ * whole video, so a stall that findPageTurns splits into two turns is found too. Each is
+ * described as "<ms> ms at <s> s".
+ */
+export function findStallsMidSlide(
+    video: IVideoFrames,
+    minStep = 20,
+    longestHold = 0.2,
+): string[] {
+    const stalls: string[] = [];
+    for (let i = 1; i < video.frames.length - 1; i++) {
+        if (frameChange(video.frames[i - 1], video.frames[i]) <= minStep)
+            continue;
+        let next = i + 1;
+        while (
+            next < video.frames.length &&
+            frameChange(video.frames[i], video.frames[next]) < kSamePicture
+        )
+            next++;
+        if (next === video.frames.length) continue;
+        const held = video.times[next] - video.times[i];
+        if (held > longestHold)
+            stalls.push(
+                `${(held * 1000).toFixed(0)} ms at ${video.times[i].toFixed(2)} s`,
+            );
+    }
+    return stalls;
+}

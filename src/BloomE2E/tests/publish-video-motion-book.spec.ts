@@ -56,6 +56,7 @@ import {
 import { getMp4VideoSize } from "../helpers/videos";
 import {
     findPageTurns,
+    findStallsMidSlide,
     IPageTurn,
     readVideoFrames,
     withoutFramesBetween,
@@ -298,6 +299,34 @@ for (const orientation of [
                         `${where}, the slide should never stand still`,
                     ).toBeLessThan(LONGEST_HOLD);
                 }
+                // A slide that stops for long enough can show as two turns, with the stop
+                // between them, so stops are also looked for over the whole video.
+                // That search must catch a stop: the same video, with the frame that changes most in
+                // its first turn shown for 0.3 s more.
+                const peak = video.times.findIndex(
+                    (time) => time >= turns[0].at,
+                );
+                const stalledFrames = [
+                    ...video.frames.slice(0, peak + 1),
+                    ...Array(9).fill(video.frames[peak]),
+                    ...video.frames.slice(peak + 1),
+                ];
+                expect(
+                    findStallsMidSlide(
+                        {
+                            ...video,
+                            frames: stalledFrames,
+                            times: stalledFrames.map((_, i) => i / 30),
+                        },
+                        undefined,
+                        LONGEST_HOLD,
+                    ),
+                    `test setup: a stop of 0.3 s in the slide at ${turns[0].at.toFixed(2)} s should be found`,
+                ).not.toEqual([]);
+                expect(
+                    findStallsMidSlide(video, undefined, LONGEST_HOLD),
+                    "No page should stop in the middle of its slide",
+                ).toEqual([]);
             },
         );
     });
