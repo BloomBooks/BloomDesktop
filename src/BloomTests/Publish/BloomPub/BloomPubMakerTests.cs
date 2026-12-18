@@ -18,11 +18,11 @@ using Bloom.web;
 using BloomTests.Book;
 using ICSharpCode.SharpZipLib.Zip;
 using NUnit.Framework;
+using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.PlatformUtilities;
 using SIL.Progress;
 using SIL.TestUtilities;
-using SIL.Windows.Forms.ClearShare;
 using Directory = System.IO.Directory;
 using File = System.IO.File;
 
@@ -1741,9 +1741,9 @@ namespace BloomTests.Publish.BloomPub
             Assert.That(reducedBytes.Length, Is.GreaterThan(originalBytes.Length * 9 / 10));
             using (var tempFile = TempFile.WithExtension(Path.GetExtension(path)))
             {
-                var oldMetadata = Metadata.FromFile(path);
+                var oldMetadata = MetadataCore.CreateMetadataCoreFromFile(path);
                 RobustFile.WriteAllBytes(tempFile.Path, reducedBytes);
-                var newMetadata = Metadata.FromFile(tempFile.Path);
+                var newMetadata = MetadataCore.CreateMetadataCoreFromFile(tempFile.Path);
                 if (oldMetadata.IsEmpty)
                 {
                     Assert.IsTrue(newMetadata.IsEmpty);
@@ -1792,9 +1792,9 @@ namespace BloomTests.Publish.BloomPub
             );
             using (var tempFile = TempFile.WithExtension(Path.GetExtension(path)))
             {
-                var oldMetadata = Metadata.FromFile(path);
+                var oldMetadata = MetadataCore.CreateMetadataCoreFromFile(path);
                 RobustFile.WriteAllBytes(tempFile.Path, reducedBytes);
-                var newMetadata = Metadata.FromFile(tempFile.Path);
+                var newMetadata = MetadataCore.CreateMetadataCoreFromFile(tempFile.Path);
                 if (oldMetadata.IsEmpty)
                 {
                     Assert.IsTrue(newMetadata.IsEmpty);
@@ -1843,9 +1843,9 @@ namespace BloomTests.Publish.BloomPub
             );
             using (var tempFile = TempFile.WithExtension(Path.GetExtension(path)))
             {
-                var oldMetadata = Metadata.FromFile(path);
+                var oldMetadata = MetadataCore.CreateMetadataCoreFromFile(path);
                 RobustFile.WriteAllBytes(tempFile.Path, reducedBytes);
-                var newMetadata = Metadata.FromFile(tempFile.Path);
+                var newMetadata = MetadataCore.CreateMetadataCoreFromFile(tempFile.Path);
                 if (oldMetadata.IsEmpty)
                 {
                     Assert.IsTrue(newMetadata.IsEmpty);
@@ -1912,9 +1912,9 @@ namespace BloomTests.Publish.BloomPub
             );
             using (var tempFile = TempFile.WithExtension(Path.GetExtension(path)))
             {
-                var oldMetadata = Metadata.FromFile(path);
+                var oldMetadata = MetadataCore.CreateMetadataCoreFromFile(path);
                 RobustFile.WriteAllBytes(tempFile.Path, reducedBytes);
-                var newMetadata = Metadata.FromFile(tempFile.Path);
+                var newMetadata = MetadataCore.CreateMetadataCoreFromFile(tempFile.Path);
                 if (oldMetadata.IsEmpty)
                 {
                     Assert.IsTrue(newMetadata.IsEmpty);

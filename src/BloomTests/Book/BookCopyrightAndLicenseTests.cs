@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
@@ -11,7 +12,6 @@ using SIL.Core.Desktop.i18n;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.TestUtilities;
-using SIL.Windows.Forms.ClearShare;
 
 namespace BloomTests.Book
 {
@@ -106,7 +106,7 @@ namespace BloomTests.Book
             //nb: the real testing is done on the palaso class that does the reading, this is just a quick sanity check
             string dataDivContent =
                 @"<div lang='en' data-book='licenseUrl'>http://creativecommons.org/licenses/by-nc-sa/3.0/</div>";
-            var creativeCommonsLicense = (CreativeCommonsLicense)(
+            var creativeCommonsLicense = (CreativeCommonsLicenseInfo)(
                 GetMetadata(dataDivContent).License
             );
             Assert.IsTrue(creativeCommonsLicense.AttributionRequired);
@@ -123,7 +123,7 @@ namespace BloomTests.Book
             //nb: the real testing is done on the palaso class that does the reading, this is just a quick sanity check
             string dataDivContent =
                 @"<div lang='en' data-book='licenseUrl'>http://creativecommons.org/licenses/by/3.0/igo</div>";
-            var creativeCommonsLicense = (CreativeCommonsLicense)(
+            var creativeCommonsLicense = (CreativeCommonsLicenseInfo)(
                 GetMetadata(dataDivContent).License
             );
             Assert.IsTrue(creativeCommonsLicense.AttributionRequired);
@@ -225,7 +225,7 @@ namespace BloomTests.Book
 <div lang='yyy' data-book='copyright'>My yyy copyright</div>
 <div lang='*' data-book='copyright'>My * copyright</div>";
 
-            Metadata metadata = GetMetadata(dataDivContent, collectionSettings);
+            MetadataCore metadata = GetMetadata(dataDivContent, collectionSettings);
             Assert.AreEqual("My yyy license notes", metadata.License.RightsStatement);
             Assert.AreEqual("My yyy copyright", metadata.CopyrightNotice);
         }
@@ -238,12 +238,12 @@ namespace BloomTests.Book
             var dom = MakeDom(dataDivContent);
             var collectionSettings = new CollectionSettings();
             var bookData = new BookData(dom, collectionSettings, null);
-            var creativeCommonsLicense = (CreativeCommonsLicense)(
+            var creativeCommonsLicense = (CreativeCommonsLicenseInfo)(
                 BookCopyrightAndLicense.GetMetadata(dom, bookData).License
             );
             Assert.IsTrue(creativeCommonsLicense.AttributionRequired); // yes, we got a CC license from the 'en' licenseUrl
-            var newLicense = new CustomLicense();
-            var newMetaData = new Metadata();
+            var newLicense = new CustomLicenseInfo();
+            var newMetaData = new MetadataCore();
             newMetaData.License = newLicense;
             BookCopyrightAndLicense.SetMetadata(newMetaData, dom, null, bookData, false);
             AssertThatXmlIn.Dom(dom.RawDom).HasNoMatchForXpath("//div[@data-book='licenseUrl']");
@@ -256,10 +256,10 @@ namespace BloomTests.Book
             _collectionSettings.Language2Tag = "en";
 
             TestSetLicenseMetdataEffectOnDataDiv(
-                new Metadata()
+                new MetadataCore()
                 {
                     CopyrightNotice = "foo",
-                    License = new CreativeCommonsLicense(
+                    License = new CreativeCommonsLicenseInfo(
                         true,
                         true,
                         CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
@@ -275,10 +275,10 @@ namespace BloomTests.Book
         public void SetLicenseMetadata_CCLicense_LicenseImageAddedToDataDiv()
         {
             TestSetLicenseMetdataEffectOnDataDiv(
-                new Metadata()
+                new MetadataCore()
                 {
                     CopyrightNotice = "foo",
-                    License = new CreativeCommonsLicense(
+                    License = new CreativeCommonsLicenseInfo(
                         true,
                         true,
                         CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
@@ -291,10 +291,59 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void SetLicenseMetadata_CCLicenseThenCustom_WritesBadgeAsLicensePngThenDeletesIt()
+        {
+            using (var bookFolder = new TemporaryFolder("SetLicenseMetadataBadge"))
+            {
+                var licensePng = Path.Combine(bookFolder.Path, "license.png");
+                var ccLicense = new CreativeCommonsLicenseInfo(
+                    true,
+                    false,
+                    CreativeCommonsLicenseInfo.DerivativeRules.DerivativesWithShareAndShareAlike
+                );
+                var dom = new HtmlDom(
+                    "<html><head><div id='bloomDataDiv'></div></head><body></body></html>"
+                );
+                var bookData = new BookData(dom, _collectionSettings, null);
+                Assert.That(File.Exists(licensePng), Is.False, "Setup check");
+
+                BookCopyrightAndLicense.SetMetadata(
+                    new MetadataCore { CopyrightNotice = "foo", License = ccLicense },
+                    dom,
+                    bookFolder.Path,
+                    bookData,
+                    false
+                );
+                Assert.That(
+                    File.ReadAllBytes(licensePng),
+                    Is.EqualTo(LicenseBadges.GetBadge("cc-by-nc-sa")),
+                    "license.png should be the badge for CC BY-NC-SA"
+                );
+
+                BookCopyrightAndLicense.SetMetadata(
+                    new MetadataCore
+                    {
+                        CopyrightNotice = "foo",
+                        License = new CustomLicenseInfo { RightsStatement = "mine" },
+                    },
+                    dom,
+                    bookFolder.Path,
+                    bookData,
+                    false
+                );
+                Assert.That(
+                    File.Exists(licensePng),
+                    Is.False,
+                    "a custom license has no badge, so license.png should go"
+                );
+            }
+        }
+
+        [Test]
         public void SetLicenseMetadata_CustomLicense_LicenseImageRemovedFromDataDiv()
         {
             TestSetLicenseMetdataEffectOnDataDiv(
-                new Metadata() { CopyrightNotice = "foo", License = new CustomLicense() },
+                new MetadataCore() { CopyrightNotice = "foo", License = new CustomLicenseInfo() },
                 startingDataDivContent: "<div data-book='licenseImage' lang='*'>license.png</div>",
                 xpath: "//*[@data-book='licenseImage']",
                 expectedCount: 0
@@ -305,7 +354,7 @@ namespace BloomTests.Book
         public void SetLicenseMetadata_NullLicense_LicenseImageRemovedFromDataDiv()
         {
             TestSetLicenseMetdataEffectOnDataDiv(
-                new Metadata() { CopyrightNotice = "foo", License = new NullLicense() },
+                new MetadataCore() { CopyrightNotice = "foo", License = new NullLicense() },
                 startingDataDivContent: "<div data-book='licenseImage' lang='*'>license.png</div>",
                 xpath: "//*[@data-book='licenseImage']",
                 expectedCount: 0
@@ -319,10 +368,10 @@ namespace BloomTests.Book
             // This will probably improve in the future, but for now, the custom rights statement does not have a language.
             // This test makes sure that we don't leave obsolete descriptions around in a preferred language.
             var dom = TestSetLicenseMetdataEffectOnDataDiv(
-                new Metadata()
+                new MetadataCore()
                 {
                     CopyrightNotice = "foo",
-                    License = new CustomLicense() { RightsStatement = "custom rights" },
+                    License = new CustomLicenseInfo() { RightsStatement = "custom rights" },
                 },
                 startingDataDivContent: "<div data-book='licenseDescription' lang='fr'>Some old French</div>",
                 xpath: "//*[@data-book='licenseDescription']",
@@ -341,7 +390,7 @@ namespace BloomTests.Book
         public void SetMetadata_CustomLicense_LicenseImageSrcAndAltAreEmpty()
         {
             TestSetLicenseMetdataEffectOnDataDiv(
-                new Metadata() { CopyrightNotice = "foo", License = new CustomLicense() },
+                new MetadataCore() { CopyrightNotice = "foo", License = new CustomLicenseInfo() },
                 startingPageContent: "<img data-derived='licenseImage' lang='*' alt='This image, license.png, is missing or was loading too slowly.'>license.png</img>",
                 xpath: "//img[@data-derived='licenseImage' and (not(@alt) or @alt='') and @src='']",
                 expectedCount: 1
@@ -349,7 +398,7 @@ namespace BloomTests.Book
         }
 
         private HtmlDom TestSetLicenseMetdataEffectOnDataDiv(
-            Metadata metadata = null,
+            MetadataCore metadata = null,
             string startingDataDivContent = "",
             string startingPageContent = "",
             string xpath = "",
@@ -371,7 +420,7 @@ namespace BloomTests.Book
             return dom;
         }
 
-        private Metadata GetMetadata(
+        private MetadataCore GetMetadata(
             string dataDivContent,
             CollectionSettings collectionSettings = null
         )

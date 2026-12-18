@@ -6,7 +6,6 @@ using Bloom.ImageProcessing;
 using SIL.Code;
 using SIL.Core.ClearShare;
 using SIL.IO;
-using SIL.Windows.Forms.ClearShare;
 
 namespace Bloom
 {
@@ -119,7 +118,7 @@ namespace Bloom
         /// <summary>
         /// Get the image metadata from the file as reliably as possible.
         /// </summary>
-        public static Metadata MetadataFromFile(string path)
+        public static MetadataCore MetadataFromFile(string path)
         {
             // Books sometimes use image files that are mislabeled.  JPEG files sometimes have been given
             // .png extensions, and it's likely that PNG files have been given .jpg extensions.  TagLib crashes
@@ -149,9 +148,9 @@ namespace Bloom
         /// MetadataFromFile, this trusts the file's extension, so it throws on a JPEG named .png
         /// or a PNG named .jpg.
         /// </summary>
-        public static Metadata MetadataFromFileAsNamed(string path)
+        public static MetadataCore MetadataFromFileAsNamed(string path)
         {
-            return RetryUtility.Retry(() => Metadata.FromFile(path));
+            return RetryUtility.Retry(() => MetadataCore.CreateMetadataCoreFromFile(path));
         }
 
         /// <summary>

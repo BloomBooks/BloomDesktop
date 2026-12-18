@@ -7,10 +7,10 @@ using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using Bloom.Utils;
 using L10NSharp;
+using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.Progress;
 using SIL.Reporting;
-using SIL.Windows.Forms.ClearShare;
 
 namespace Bloom.Book
 {
@@ -19,7 +19,7 @@ namespace Bloom.Book
         public static void CopyImageMetadataToWholeBook(
             string folderPath,
             HtmlDom dom,
-            Metadata metadata,
+            MetadataCore metadata,
             IProgress progress
         )
         {
@@ -195,7 +195,7 @@ namespace Bloom.Book
         /// </summary>
         /// <param name="metadata"></param>
         /// <returns></returns>
-        internal static bool ImageIsFromOfficialCollection(Metadata metadata)
+        internal static bool ImageIsFromOfficialCollection(MetadataCore metadata)
         {
             return !String.IsNullOrEmpty(metadata.CollectionUri);
         }
@@ -218,7 +218,7 @@ namespace Bloom.Book
             string folderPath,
             SafeXmlElement imgElement,
             IProgress progress,
-            Metadata metadata
+            MetadataCore metadata
         )
         {
             //see also PageEditingModel.UpdateMetadataAttributesOnImage(), which does the same thing but on the browser dom

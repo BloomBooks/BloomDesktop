@@ -12,9 +12,9 @@ using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using NUnit.Framework;
+using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.TestUtilities;
-using Metadata = SIL.Windows.Forms.ClearShare.Metadata;
 
 namespace BloomTests.ImageProcessing
 {
@@ -1564,7 +1564,7 @@ namespace BloomTests.ImageProcessing
             AssertSaveWaitsForFileHeldOpenBriefly(
                 (imagePath, copyright) =>
                     ImageUtils.SaveImageMetadataIfNeeded(
-                        new Metadata { CopyrightNotice = copyright },
+                        new MetadataCore { CopyrightNotice = copyright },
                         Path.GetDirectoryName(imagePath),
                         Path.GetFileName(imagePath)
                     )
@@ -1606,7 +1606,7 @@ namespace BloomTests.ImageProcessing
                     // starting point.
                     var sourcePath = Path.Combine(Path.GetDirectoryName(imagePath), "source.jpg");
                     RobustFile.Copy(imagePath, sourcePath);
-                    new Metadata { CopyrightNotice = copyright }.Write(sourcePath);
+                    new MetadataCore { CopyrightNotice = copyright }.Write(sourcePath);
                     ImageUtils.CopyCoreMetadata(sourcePath, imagePath);
                 }
             );
@@ -1625,7 +1625,7 @@ namespace BloomTests.ImageProcessing
                 var imagePath = CopyTestImageTo(folder, kPastedImageName);
                 const string copyright = "Copyright © 2026 BL-17093 Test";
                 Assert.That(
-                    Metadata.FromFile(imagePath).CopyrightNotice,
+                    MetadataCore.CreateMetadataCoreFromFile(imagePath).CopyrightNotice,
                     Is.Not.EqualTo(copyright),
                     "The test image should not start out with the copyright this test saves"
                 );
@@ -1650,7 +1650,10 @@ namespace BloomTests.ImageProcessing
                     releaseReader.Wait();
                 }
 
-                Assert.That(Metadata.FromFile(imagePath).CopyrightNotice, Is.EqualTo(copyright));
+                Assert.That(
+                    MetadataCore.CreateMetadataCoreFromFile(imagePath).CopyrightNotice,
+                    Is.EqualTo(copyright)
+                );
             }
         }
 
@@ -1665,7 +1668,10 @@ namespace BloomTests.ImageProcessing
             using (var folder = new TemporaryFolder("SaveImageMetadataWhileFileHeldOpenThroughout"))
             {
                 var imagePath = CopyTestImageTo(folder, kPastedImageName);
-                var metadata = new Metadata { CopyrightNotice = "Copyright © 2026 BL-17093 Test" };
+                var metadata = new MetadataCore
+                {
+                    CopyrightNotice = "Copyright © 2026 BL-17093 Test",
+                };
 
                 Exception error;
                 using (new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read))

@@ -12,10 +12,10 @@ using Bloom.Book;
 using Bloom.SafeXml;
 using L10NSharp;
 using SIL.Code;
+using SIL.Core.ClearShare;
 using SIL.Extensions;
 using SIL.IO;
 using SIL.Reporting;
-using SIL.Windows.Forms.ClearShare;
 using SIL.Xml;
 
 namespace Bloom.web.controllers

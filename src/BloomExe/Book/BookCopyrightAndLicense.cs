@@ -12,7 +12,6 @@ using SIL.Extensions;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.Text;
-using SIL.Windows.Forms.ClearShare;
 
 namespace Bloom.Book
 {
@@ -26,9 +25,9 @@ namespace Bloom.Book
     public class BookCopyrightAndLicense
     {
         /// <summary>
-        /// Create a Clearshare.Metadata object by reading values out of the dom's bloomDataDiv
+        /// Create a MetadataCore object by reading values out of the dom's bloomDataDiv
         /// </summary>
-        public static Metadata GetMetadata(HtmlDom dom, BookData bookData)
+        public static MetadataCore GetMetadata(HtmlDom dom, BookData bookData)
         {
             if (ShouldSetToDefaultCopyrightAndLicense(dom))
             {
@@ -42,7 +41,7 @@ namespace Bloom.Book
             );
         }
 
-        public static Metadata GetOriginalMetadata(HtmlDom dom, BookData bookData)
+        public static MetadataCore GetOriginalMetadata(HtmlDom dom, BookData bookData)
         {
             return CreateMetadata(
                 dom.GetBookSetting("originalCopyright"),
@@ -52,14 +51,14 @@ namespace Bloom.Book
             );
         }
 
-        public static Metadata CreateMetadata(
+        public static MetadataCore CreateMetadata(
             MultiTextBase copyright,
             string licenseUrl,
             MultiTextBase licenseNotes,
             BookData bookData
         )
         {
-            var metadata = new Metadata();
+            var metadata = new MetadataCore();
             if (!copyright.Empty)
             {
                 metadata.CopyrightNotice = GetBestMultiTextBaseValue(copyright, bookData);
@@ -71,7 +70,7 @@ namespace Bloom.Book
                 //custom licenses live in this field, so if we have notes (and no URL) it is a custom one.
                 if (!licenseNotes.Empty)
                 {
-                    metadata.License = new CustomLicense
+                    metadata.License = new CustomLicenseInfo
                     {
                         RightsStatement = GetBestMultiTextBaseValue(licenseNotes, bookData),
                     };
@@ -86,7 +85,10 @@ namespace Bloom.Book
             {
                 try
                 {
-                    metadata.License = CreativeCommonsLicense.FromLicenseUrl(licenseUrl);
+                    metadata.License =
+                        CreativeCommonsLicenseInfo.CreateCreativeCommonsLicenseInfoFromUrl(
+                            licenseUrl
+                        );
                 }
                 catch (IndexOutOfRangeException)
                 {
@@ -95,7 +97,10 @@ namespace Bloom.Book
                     if (!licenseUrl.EndsWith("/", StringComparison.Ordinal))
                         licenseUrl += "/";
                     licenseUrl += CreativeCommonsLicenseInfo.kDefaultVersion;
-                    metadata.License = CreativeCommonsLicense.FromLicenseUrl(licenseUrl);
+                    metadata.License =
+                        CreativeCommonsLicenseInfo.CreateCreativeCommonsLicenseInfoFromUrl(
+                            licenseUrl
+                        );
                 }
                 catch (Exception e)
                 {
@@ -149,13 +154,13 @@ namespace Bloom.Book
             return dom.GetBookSetting("licenseUrl").GetBestAlternativeString(new[] { "*", "en" });
         }
 
-        private static Metadata GetMetadataWithDefaultCopyrightAndLicense()
+        private static MetadataCore GetMetadataWithDefaultCopyrightAndLicense()
         {
-            var metadata = new Metadata();
+            var metadata = new MetadataCore();
             Logger.WriteEvent(
                 "For BL-3166 Investigation: GetMetadata() setting to default license"
             );
-            metadata.License = new CreativeCommonsLicense(
+            metadata.License = new CreativeCommonsLicenseInfo(
                 true,
                 true,
                 CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
@@ -170,7 +175,7 @@ namespace Bloom.Book
         /// 3) updates the license image on disk
         /// </summary>
         public static void SetMetadata(
-            Metadata metadata,
+            MetadataCore metadata,
             HtmlDom dom,
             string bookFolderPath,
             BookData bookData,
@@ -204,7 +209,7 @@ namespace Bloom.Book
             // We have removed this check because we now throw in L10nSharp itself if it is used
             // before being initialized. I'm leaving the code in case we need to return to it. See BL-13266.
             //
-            // CustomLicense returns "und" for the description language unless the description is empty.
+            // CustomLicenseInfo returns "und" for the description language unless the description is empty.
             // For an empty description, it returns the localized form of the boilerplate text
             // "For permission to reuse, contact the copyright holder." with the appropriate language tag.
             //if (!(languageUsedForDescription == "und" && metadata.License is CustomLicenseInfo))
@@ -634,9 +639,8 @@ namespace Bloom.Book
         /// <summary>
         /// Get the license from the metadata and save it.
         /// </summary>
-        private static void UpdateBookLicenseIcon(Metadata metadata, string bookFolderPath)
+        private static void UpdateBookLicenseIcon(MetadataCore metadata, string bookFolderPath)
         {
-            var licenseImage = (metadata.License as ILicenseWithImage)?.GetImage();
             var imagePath = bookFolderPath.CombineForPath("license.png");
             // Don't try to overwrite the license image for a template book.  (See BL-3284.)
             if (
@@ -644,7 +648,10 @@ namespace Bloom.Book
                 && BloomFileLocator.IsInstalledFileOrDirectory(imagePath)
             )
                 return;
-            ImageUtils.SaveOrDeletePngImageToPath(licenseImage, imagePath);
+            ImageUtils.SaveOrDeletePngBytesToPath(
+                LicenseBadges.GetBadge(metadata.License),
+                imagePath
+            );
         }
 
         public static void RemoveLicense(BookStorage storage)
@@ -675,7 +682,7 @@ namespace Bloom.Book
             Logger.WriteEvent("");
         }
 
-        public static bool IsDerivative(Metadata originalMetadata)
+        public static bool IsDerivative(MetadataCore originalMetadata)
         {
             // Checking for a license which is not a NullLicense is not sufficient because that indicates the user has selected
             // "Contact the copyright holder..." for the license. But in order to do so, he must have entered a copyright.
@@ -786,7 +793,7 @@ namespace Bloom.Book
         }
 
         // This will USUALLY return something like "Licensed under {some license}.", but corner cases include empty string and
-        // whatever the user puts in as CustomLicense text.
+        // whatever the user puts in as CustomLicenseInfo text.
         // The out var is for use in the full format string only (FullOriginalCopyrightLicenseSentence).
         public static string GetOriginalLicenseSentence(
             IEnumerable<string> languagePriorityIds,

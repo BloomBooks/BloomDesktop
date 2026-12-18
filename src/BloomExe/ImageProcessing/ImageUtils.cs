@@ -20,10 +20,10 @@ using BloomTemp;
 using L10NSharp;
 using SIL.Code;
 using SIL.CommandLineProcessing;
+using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.PlatformUtilities;
 using SIL.Progress;
-using SIL.Windows.Forms.ClearShare;
 using TagLib;
 using TagLib.Png;
 using TagLib.Xmp;
@@ -3139,6 +3139,32 @@ namespace Bloom.ImageProcessing
         /// </summary>
         public static void SaveOrDeletePngImageToPath(System.Drawing.Image image, string imagePath)
         {
+            WriteOrDeletePngFile(
+                image == null
+                    ? null
+                    : stream => SIL.IO.RobustImageIO.SaveImage(image, stream, ImageFormat.Png),
+                imagePath
+            );
+        }
+
+        /// <summary>
+        /// Save the bytes of a PNG file to imagePath, or delete the file if png is null.
+        /// </summary>
+        public static void SaveOrDeletePngBytesToPath(byte[] png, string imagePath)
+        {
+            WriteOrDeletePngFile(
+                png == null ? null : stream => stream.Write(png, 0, png.Length),
+                imagePath
+            );
+        }
+
+        /// <summary>
+        /// Replace the PNG file at imagePath with what writeImage writes, or delete the file if
+        /// writeImage is null. A read-only file is made writable first, and a failure is logged
+        /// and reported passively (BL-3227) rather than thrown.
+        /// </summary>
+        private static void WriteOrDeletePngFile(Action<Stream> writeImage, string imagePath)
+        {
             var originalReadOnly = FileAttributes.Normal;
             try
             {
@@ -3154,11 +3180,11 @@ namespace Bloom.ImageProcessing
                     if (originalReadOnly == FileAttributes.ReadOnly)
                         RobustFile.SetAttributes(imagePath, FileAttributes.Normal);
                 }
-                if (image != null)
+                if (writeImage != null)
                 {
                     using (Stream fs = RobustIO.GetFileStream(imagePath, FileMode.Create))
                     {
-                        SIL.IO.RobustImageIO.SaveImage(image, fs, ImageFormat.Png);
+                        writeImage(fs);
                     }
                     if (originalReadOnly == FileAttributes.ReadOnly)
                     {
@@ -3202,7 +3228,7 @@ namespace Bloom.ImageProcessing
         }
 
         public static void SaveImageMetadataIfNeeded(
-            Metadata metadata,
+            MetadataCore metadata,
             string folderPath,
             string filename
         )
@@ -3215,7 +3241,7 @@ namespace Bloom.ImageProcessing
             )
             {
                 imageBeingModified.Metadata = metadata;
-                imageBeingModified.Metadata.StoreAsExemplar(Metadata.FileCategory.Image);
+                imageBeingModified.Metadata.StoreAsExemplar(MetadataCore.FileCategory.Image);
                 RobustFileIO.RetryOnceIfFileInUse(
                     Path.Combine(folderPath, filename),
                     () =>
@@ -3584,7 +3610,10 @@ namespace Bloom.ImageProcessing
         /// stray tags can trip up TagLib when we write (BL-16058). The file has usually just been
         /// written, so this waits for it if something else still has it open (BL-17093).
         /// </summary>
-        public static void ReplaceMetadataWithIntellectualPropertyOnly(Metadata meta, string path)
+        public static void ReplaceMetadataWithIntellectualPropertyOnly(
+            MetadataCore meta,
+            string path
+        )
         {
             RobustFileIO.RetryOnceIfFileInUse(
                 path,
@@ -3622,7 +3651,7 @@ namespace Bloom.ImageProcessing
                 {
                     try
                     {
-                        var newMeta = new Metadata
+                        var newMeta = new MetadataCore
                         {
                             Creator = metadata.Creator,
                             License = metadata.License,

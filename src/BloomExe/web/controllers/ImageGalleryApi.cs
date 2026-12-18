@@ -19,7 +19,6 @@ using BloomTemp;
 using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.Reporting;
-using SIL.Windows.Forms.ClearShare;
 
 namespace Bloom.web.controllers
 {
@@ -341,7 +340,7 @@ namespace Bloom.web.controllers
 
                     if (hasGalleryMeta)
                     {
-                        var galleryMetadata = new Metadata();
+                        var galleryMetadata = new MetadataCore();
                         if (!string.IsNullOrEmpty(effectiveCreator))
                             galleryMetadata.Creator = effectiveCreator;
                         if (!string.IsNullOrEmpty(effectiveCopyright))
@@ -417,9 +416,9 @@ namespace Bloom.web.controllers
 
         /// <summary>
         /// Builds a libpalaso ILicenseInfo from the gallery-provided license string and/or URL.
-        /// CC license URLs (creativecommons.org) are parsed into a proper CreativeCommonsLicense;
+        /// CC license URLs (creativecommons.org) are parsed into a proper CreativeCommonsLicenseInfo;
         /// well-known CC license strings (e.g. "CC-BY-SA") are similarly mapped even without a URL;
-        /// everything else becomes a CustomLicense so the text is preserved.
+        /// everything else becomes a CustomLicenseInfo so the text is preserved.
         /// Returns null when no info is given.
         /// </summary>
         private static LicenseInfo BuildLicenseInfoFromGallery(string license, string licenseUrl)
@@ -431,7 +430,9 @@ namespace Bloom.web.controllers
             {
                 try
                 {
-                    return CreativeCommonsLicense.FromLicenseUrl(licenseUrl);
+                    return CreativeCommonsLicenseInfo.CreateCreativeCommonsLicenseInfoFromUrl(
+                        licenseUrl
+                    );
                 }
                 catch
                 {
@@ -441,19 +442,21 @@ namespace Bloom.web.controllers
             if (!string.IsNullOrEmpty(license))
             {
                 // Try to interpret the string as a standard CC license code so we get a
-                // proper CreativeCommonsLicense (with type/version) rather than CustomLicense.
+                // proper CreativeCommonsLicenseInfo (with type/version) rather than CustomLicenseInfo.
                 var ccUrl = TryGetCcUrlFromString(license);
                 if (ccUrl != null)
                 {
                     try
                     {
-                        return CreativeCommonsLicense.FromLicenseUrl(ccUrl);
+                        return CreativeCommonsLicenseInfo.CreateCreativeCommonsLicenseInfoFromUrl(
+                            ccUrl
+                        );
                     }
                     catch
-                    { /* fall through to CustomLicense */
+                    { /* fall through to CustomLicenseInfo */
                     }
                 }
-                return new CustomLicense { RightsStatement = license };
+                return new CustomLicenseInfo { RightsStatement = license };
             }
             return null;
         }

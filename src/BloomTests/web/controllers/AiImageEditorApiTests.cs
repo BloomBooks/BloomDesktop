@@ -20,7 +20,6 @@ using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.Progress;
 using SIL.TestUtilities;
-using SIL.Windows.Forms.ClearShare;
 
 namespace BloomTests.web.controllers
 {
@@ -360,16 +359,16 @@ namespace BloomTests.web.controllers
             {
                 img.Metadata.Creator = "Jane Doe";
                 img.Metadata.CopyrightNotice = "Copyright 2020 Jane Doe";
-                img.Metadata.License = new CreativeCommonsLicense(
+                img.Metadata.License = new CreativeCommonsLicenseInfo(
                     true,
                     true,
-                    CreativeCommonsLicense.DerivativeRules.Derivatives
+                    CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
                 );
                 RetryUtility.Retry(() => img.SaveUpdatedMetadataIfItMakesSense());
             }
             // Sanity: the credits really are in the source, so a match below isn't two blanks
             // agreeing with each other.
-            var before = Metadata.FromFile(source);
+            var before = MetadataCore.CreateMetadataCoreFromFile(source);
             Assert.That(before.Creator, Is.EqualTo("Jane Doe"), "setup");
             Assert.That(before.CopyrightNotice, Is.EqualTo("Copyright 2020 Jane Doe"), "setup");
 
@@ -385,7 +384,7 @@ namespace BloomTests.web.controllers
                     "setup: this image should have been downscaled on the way in"
                 );
             }
-            var kept = Metadata.FromFile(newPath);
+            var kept = MetadataCore.CreateMetadataCoreFromFile(newPath);
             Assert.That(
                 kept.Creator,
                 Is.EqualTo("Jane Doe"),
@@ -439,7 +438,7 @@ namespace BloomTests.web.controllers
 
             // Sanity: the credits really are in the source file, so a match below is not
             // just two empty values agreeing.
-            var before = Metadata.FromFile(source);
+            var before = MetadataCore.CreateMetadataCoreFromFile(source);
             Assert.That(before.Creator, Is.EqualTo("Jane Doe"), "setup");
 
             var newName = AiImageEditorApi.ImportImageIntoBookFolder(
@@ -448,7 +447,9 @@ namespace BloomTests.web.controllers
                 resizeIfNeeded: false
             );
 
-            var after = Metadata.FromFile(Path.Combine(_bookFolder.Path, newName));
+            var after = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, newName)
+            );
             Assert.That(after.Creator, Is.EqualTo("Jane Doe"));
             Assert.That(after.CopyrightNotice, Is.EqualTo("Copyright 2020 Jane Doe"));
         }
@@ -758,15 +759,15 @@ namespace BloomTests.web.controllers
             {
                 img.Metadata.Creator = "Jane Doe";
                 img.Metadata.CopyrightNotice = "Copyright 2020 Jane Doe";
-                img.Metadata.License = new CreativeCommonsLicense(
+                img.Metadata.License = new CreativeCommonsLicenseInfo(
                     true,
                     true,
-                    CreativeCommonsLicense.DerivativeRules.Derivatives
+                    CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
                 );
                 RetryUtility.Retry(() => img.SaveUpdatedMetadataIfItMakesSense());
             }
             // Sanity: the credits really are in the PNG, so a match below isn't two blanks agreeing.
-            var before = Metadata.FromFile(newPath);
+            var before = MetadataCore.CreateMetadataCoreFromFile(newPath);
             Assert.That(before.Creator, Is.EqualTo("Jane Doe"), "setup");
             Assert.That(before.CopyrightNotice, Is.EqualTo("Copyright 2020 Jane Doe"), "setup");
 
@@ -782,7 +783,9 @@ namespace BloomTests.web.controllers
                 Is.EqualTo(".jpg"),
                 "setup: this case must convert for the test to mean anything"
             );
-            var after = Metadata.FromFile(Path.Combine(_bookFolder.Path, result));
+            var after = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, result)
+            );
             Assert.That(
                 after.Creator,
                 Is.EqualTo("Jane Doe"),
@@ -1699,10 +1702,10 @@ namespace BloomTests.web.controllers
             {
                 img.Metadata.Creator = creator;
                 img.Metadata.CopyrightNotice = copyright;
-                img.Metadata.License = new CreativeCommonsLicense(
+                img.Metadata.License = new CreativeCommonsLicenseInfo(
                     true,
                     true,
-                    CreativeCommonsLicense.DerivativeRules.Derivatives
+                    CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
                 );
                 if (licenseNotes != null)
                     img.Metadata.License.RightsStatement = licenseNotes;
@@ -1730,7 +1733,9 @@ namespace BloomTests.web.controllers
 
             // Sanity: the new file starts with no credits, so a non-empty result below is
             // due to the call and not something already in the file.
-            var before = Metadata.FromFile(Path.Combine(_bookFolder.Path, newName));
+            var before = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, newName)
+            );
             Assert.That(
                 before.Creator,
                 Is.Null.Or.Empty,
@@ -1746,13 +1751,15 @@ namespace BloomTests.web.controllers
 
             AiImageEditorApi.EmbedCreditsInNewImageFile(_bookFolder.Path, newName, credits);
 
-            var after = Metadata.FromFile(Path.Combine(_bookFolder.Path, newName));
+            var after = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, newName)
+            );
             Assert.That(after.Creator, Is.EqualTo("Jane Doe"));
             Assert.That(after.CopyrightNotice, Is.EqualTo("Copyright 2020 Jane Doe"));
             Assert.That(
                 after.License,
-                Is.InstanceOf<CreativeCommonsLicense>(),
-                "a creativecommons.org URL should reconstruct a CreativeCommonsLicense"
+                Is.InstanceOf<CreativeCommonsLicenseInfo>(),
+                "a creativecommons.org URL should reconstruct a CreativeCommonsLicenseInfo"
             );
             Assert.That(after.License.Url, Does.Contain("creativecommons.org/licenses/by"));
         }
@@ -1760,7 +1767,7 @@ namespace BloomTests.web.controllers
         [Test]
         public void EmbedCreditsInNewImageFile_CustomLicense_PreservesRightsStatement()
         {
-            // A rights statement with no CC URL must survive as a CustomLicense — losing it
+            // A rights statement with no CC URL must survive as a CustomLicenseInfo — losing it
             // would be exactly the kind of silent credit loss this whole change guards against.
             var newName = MakePlainPng("ai-image1.png");
             var credits = new AiImageEditorApi.ImageCredits
@@ -1771,12 +1778,14 @@ namespace BloomTests.web.controllers
 
             AiImageEditorApi.EmbedCreditsInNewImageFile(_bookFolder.Path, newName, credits);
 
-            var after = Metadata.FromFile(Path.Combine(_bookFolder.Path, newName));
+            var after = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, newName)
+            );
             Assert.That(after.Creator, Is.EqualTo("Someone"));
             Assert.That(
                 after.License,
-                Is.InstanceOf<CustomLicense>(),
-                "a rights statement with no CC URL should become a CustomLicense"
+                Is.InstanceOf<CustomLicenseInfo>(),
+                "a rights statement with no CC URL should become a CustomLicenseInfo"
             );
             Assert.That(
                 after.License.RightsStatement,
@@ -1790,7 +1799,7 @@ namespace BloomTests.web.controllers
             // Why the wire carries no license *type* token, only the URL and the rights
             // statement: an image file stores just those two things (cc:license and dc:rights),
             // and ClearShare derives the type from them when reading (LicenseUtils.FromXmp) — a
-            // rights statement with no CC URL always comes back as a CustomLicense no matter
+            // rights statement with no CC URL always comes back as a CustomLicenseInfo no matter
             // which type was originally set. So BuildLicense deliberately mirrors FromXmp, which
             // makes the round trip faithful to the file: the copy's license reads back exactly
             // as the source's does. Set the source up the hard way here — a "contact the
@@ -1808,7 +1817,7 @@ namespace BloomTests.web.controllers
 
             // What the SOURCE file itself reads back as — the most any trip through a file
             // could preserve, and so the bar our round trip has to meet.
-            var sourceAsRead = Metadata.FromFile(sourcePath);
+            var sourceAsRead = MetadataCore.CreateMetadataCoreFromFile(sourcePath);
             Assert.That(
                 sourceAsRead.License.RightsStatement,
                 Is.EqualTo("Email us first."),
@@ -1819,7 +1828,9 @@ namespace BloomTests.web.controllers
             var credits = AiImageEditorApi.GetCreditsForImageFile(_bookFolder.Path, sourceName);
             AiImageEditorApi.EmbedCreditsInNewImageFile(_bookFolder.Path, newName, credits);
 
-            var after = Metadata.FromFile(Path.Combine(_bookFolder.Path, newName));
+            var after = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, newName)
+            );
             Assert.That(
                 after.License.GetType(),
                 Is.EqualTo(sourceAsRead.License.GetType()),
@@ -1847,7 +1858,9 @@ namespace BloomTests.web.controllers
             var newName = MakePlainPng("ai-image1.png");
 
             // Sanity: the replaced image really does have credits that could leak.
-            var oldMeta = Metadata.FromFile(Path.Combine(_bookFolder.Path, oldName));
+            var oldMeta = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, oldName)
+            );
             Assert.That(oldMeta.Creator, Is.EqualTo("Jane Doe"), "setup");
 
             AiImageEditorApi.EmbedCreditsInNewImageFile(
@@ -1856,7 +1869,9 @@ namespace BloomTests.web.controllers
                 emptyRatherThanNull ? new AiImageEditorApi.ImageCredits() : null
             );
 
-            var after = Metadata.FromFile(Path.Combine(_bookFolder.Path, newName));
+            var after = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, newName)
+            );
             Assert.That(
                 after.Creator,
                 Is.Null.Or.Empty,
@@ -1931,7 +1946,9 @@ namespace BloomTests.web.controllers
 
             // Sanity: the generated result starts with no license of its own, so anything we
             // find on it afterwards came from the round trip.
-            var before = Metadata.FromFile(Path.Combine(_bookFolder.Path, newName));
+            var before = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, newName)
+            );
             Assert.That(
                 before.License?.RightsStatement,
                 Is.Null.Or.Empty,
@@ -1941,11 +1958,13 @@ namespace BloomTests.web.controllers
             var credits = AiImageEditorApi.GetCreditsForImageFile(_bookFolder.Path, sourceName);
             AiImageEditorApi.EmbedCreditsInNewImageFile(_bookFolder.Path, newName, credits);
 
-            var after = Metadata.FromFile(Path.Combine(_bookFolder.Path, newName));
+            var after = MetadataCore.CreateMetadataCoreFromFile(
+                Path.Combine(_bookFolder.Path, newName)
+            );
             Assert.That(after.Creator, Is.EqualTo("Ada Lovelace"));
             Assert.That(
                 after.License,
-                Is.InstanceOf<CreativeCommonsLicense>(),
+                Is.InstanceOf<CreativeCommonsLicenseInfo>(),
                 "the CC license itself should survive the round trip"
             );
             Assert.That(after.License.Url, Does.Contain("creativecommons.org"));
