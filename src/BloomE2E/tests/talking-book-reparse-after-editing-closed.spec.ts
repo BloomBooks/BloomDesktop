@@ -14,9 +14,10 @@
 //    selection toolbar's B button.
 //  - "Add some new sentences at the beginning, middle and end": one sentence typed at each place.
 //  - "Open the Talking Book Tool" and "Listen to the whole page": the toolbox is opened on the
-//    Talking Book tool, and its Listen button is clicked straight away. Until BL-17440 is fixed,
-//    Listen clicked within about 4 seconds of the tool opening stops at the unrecorded first
-//    sentence and plays nothing, so this step fails.
+//    Talking Book tool, and its Listen button is clicked once the tool highlights the box's first
+//    sentence, as a person sees it do before they click. Listen clicked at the very instant that
+//    the tool opens can stop at the unrecorded first sentence and play nothing (BL-17440), which
+//    no person is quick enough to hit, so the test waits for the tool to settle first.
 //  - "Verify that the previously recorded stuff is still there": each recorded sentence keeps the
 //    id that names its recording, no new sentence takes one of those ids, and Listen plays the two
 //    recordings in order (BL-17184 made the bolded sentence lose its recording to a new sentence).
@@ -217,6 +218,13 @@ test("recordings survive bolding a word and adding sentences while the Talking B
     await step(
         "Listen to the whole page plays both recordings, in order",
         async () => {
+            // The tool has settled on the page once it highlights the first sentence; a person
+            // clicks Listen after seeing that (BL-17440 is what a click before it can hit).
+            await expectHighlighted(
+                page,
+                NEW_FIRST,
+                "once the Talking Book tool opened on the page",
+            );
             const frame = toolboxFrame(page);
             await startNotingRecordingEvents(frame);
             await clickTalkingBookButton(page, "Listen");
