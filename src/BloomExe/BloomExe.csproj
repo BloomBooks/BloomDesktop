@@ -321,6 +321,10 @@
 		</None>
 	</ItemGroup>
 	<ItemGroup>
+		<!-- License badges, read by LicenseBadges as manifest resources named LicenseBadges.<token>.png. -->
+		<EmbeddedResource Include="Resources\LicenseBadges\*.png" LogicalName="LicenseBadges.%(Filename)%(Extension)" />
+	</ItemGroup>
+	<ItemGroup>
 		<None Include="Resources\current-service-urls.json" />
 		<None Include="Resources\open.png" />
 		<None Include="Resources\edit.png" />

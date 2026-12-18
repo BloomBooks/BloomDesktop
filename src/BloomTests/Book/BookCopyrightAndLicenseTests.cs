@@ -316,7 +316,7 @@ namespace BloomTests.Book
                 );
                 Assert.That(
                     File.ReadAllBytes(licensePng),
-                    Is.EqualTo(File.ReadAllBytes(LicenseBadges.GetBadgePath("cc-by-nc-sa"))),
+                    Is.EqualTo(LicenseBadges.GetBadge("cc-by-nc-sa")),
                     "license.png should be the badge for CC BY-NC-SA"
                 );
 

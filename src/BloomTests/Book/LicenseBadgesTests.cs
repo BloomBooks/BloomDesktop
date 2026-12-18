@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO;
 using Bloom.Book;
 using Bloom.ImageProcessing;
 using NUnit.Framework;
@@ -54,14 +53,14 @@ namespace BloomTests.Book
 
         /// <summary>
         /// Every book's license.png must stay byte for byte what Bloom wrote when it took the badge
-        /// from libpalaso's WinForms CreativeCommonsLicense, so this compares our badge file with
+        /// from libpalaso's WinForms CreativeCommonsLicense, so this compares our badge with
         /// that badge saved the way Bloom saved it.
         /// </summary>
         [TestCaseSource(nameof(AllCreativeCommonsLicenses))]
-        public void GetBadgePath_CreativeCommonsLicense_IsWhatLibpalasoBadgeSavedAs(string url)
+        public void GetBadge_CreativeCommonsLicense_IsWhatLibpalasoBadgeSavedAs(string url)
         {
             AssertBadgeIsWhatLibpalasoSaved(
-                LicenseBadges.GetBadgePath(
+                LicenseBadges.GetBadge(
                     CreativeCommonsLicenseInfo.CreateCreativeCommonsLicenseInfoFromUrl(url)
                 ),
                 WinFormsCreativeCommonsLicense.FromLicenseUrl(url),
@@ -70,18 +69,18 @@ namespace BloomTests.Book
         }
 
         [Test]
-        public void GetBadgePath_CustomLicense_IsNull()
+        public void GetBadge_CustomLicense_IsNull()
         {
             Assert.That(
-                LicenseBadges.GetBadgePath(new CustomLicenseInfo { RightsStatement = "mine" }),
+                LicenseBadges.GetBadge(new CustomLicenseInfo { RightsStatement = "mine" }),
                 Is.Null
             );
         }
 
         [Test]
-        public void GetBadgePath_NullLicense_IsNull()
+        public void GetBadge_NullLicense_IsNull()
         {
-            Assert.That(LicenseBadges.GetBadgePath(new NullLicense()), Is.Null);
+            Assert.That(LicenseBadges.GetBadge(new NullLicense()), Is.Null);
         }
 
         /// <summary>
@@ -99,31 +98,30 @@ namespace BloomTests.Book
         [TestCase("cc-nc-sa")]
         [TestCase("cc-nd")]
         [TestCase("cc-sa")]
-        public void GetBadgePath_Token_IsWhatLibpalasoBadgeForThatTokenSavedAs(string token)
+        public void GetBadge_Token_IsWhatLibpalasoBadgeForThatTokenSavedAs(string token)
         {
             AssertBadgeIsWhatLibpalasoSaved(
-                LicenseBadges.GetBadgePath(token),
+                LicenseBadges.GetBadge(token),
                 (WinFormsCreativeCommonsLicense)WinFormsCreativeCommonsLicense.FromToken(token),
                 token
             );
         }
 
         private static void AssertBadgeIsWhatLibpalasoSaved(
-            string badgePath,
+            byte[] badge,
             WinFormsCreativeCommonsLicense libpalasoLicense,
             string what
         )
         {
-            Assert.That(badgePath, Is.Not.Null);
-            Assert.That(RobustFile.Exists(badgePath), Is.True, badgePath);
+            Assert.That(badge, Is.Not.Null);
             using (var saved = TempFile.WithExtension(".png"))
             {
                 using (var libpalasoBadge = libpalasoLicense.GetImage())
                     ImageUtils.SaveOrDeletePngImageToPath(libpalasoBadge, saved.Path);
                 Assert.That(
-                    RobustFile.ReadAllBytes(badgePath),
+                    badge,
                     Is.EqualTo(RobustFile.ReadAllBytes(saved.Path)),
-                    $"{Path.GetFileName(badgePath)} should be what Bloom saved for {what}"
+                    $"the badge should be what Bloom saved for {what}"
                 );
             }
         }

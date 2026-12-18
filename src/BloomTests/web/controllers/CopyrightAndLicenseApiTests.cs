@@ -1,13 +1,11 @@
 using System;
 using System.Net.Http;
 using System.Threading;
-using Bloom;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.web.controllers;
 using BloomTests.web;
 using NUnit.Framework;
-using SIL.IO;
 
 namespace BloomTests.web.controllers
 {
@@ -33,9 +31,9 @@ namespace BloomTests.web.controllers
             Monitor.Exit(EndpointHandlerTests._portMonitor);
         }
 
-        [TestCase("cc-by-nd", "cc-by-nd.png")]
-        [TestCase("cc0", "cc0.png")]
-        public void GetCCImage_Token_RepliesWithThatLicensesBadge(string token, string badgeFile)
+        [TestCase("cc-by-nd")]
+        [TestCase("cc0")]
+        public void GetCCImage_Token_RepliesWithThatLicensesBadge(string token)
         {
             _server.EnsureListening();
             using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) })
@@ -56,11 +54,7 @@ namespace BloomTests.web.controllers
                 );
                 Assert.That(
                     response.Content.ReadAsByteArrayAsync().Result,
-                    Is.EqualTo(
-                        RobustFile.ReadAllBytes(
-                            BloomFileLocator.GetFileFromDistFiles("licenseBadges", badgeFile)
-                        )
-                    )
+                    Is.EqualTo(LicenseBadges.GetBadge(token))
                 );
             }
         }

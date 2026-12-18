@@ -641,7 +641,6 @@ namespace Bloom.Book
         /// </summary>
         private static void UpdateBookLicenseIcon(MetadataCore metadata, string bookFolderPath)
         {
-            var badgePath = LicenseBadges.GetBadgePath(metadata.License);
             var imagePath = bookFolderPath.CombineForPath("license.png");
             // Don't try to overwrite the license image for a template book.  (See BL-3284.)
             if (
@@ -649,7 +648,10 @@ namespace Bloom.Book
                 && BloomFileLocator.IsInstalledFileOrDirectory(imagePath)
             )
                 return;
-            ImageUtils.CopyOrDeletePngFile(badgePath, imagePath);
+            ImageUtils.SaveOrDeletePngBytesToPath(
+                LicenseBadges.GetBadge(metadata.License),
+                imagePath
+            );
         }
 
         public static void RemoveLicense(BookStorage storage)

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Net;
 using Bloom.Api;
 using Bloom.Book;
@@ -113,19 +114,23 @@ namespace Bloom.web.controllers
                 try
                 {
                     var token = request.Parameters.GetValues("token");
-                    var badgePath =
+                    var badge =
                         token != null
-                            ? LicenseBadges.GetBadgePath(token[0])
-                            : LicenseBadges.GetBadgePath(
+                            ? LicenseBadges.GetBadge(token[0])
+                            : LicenseBadges.GetBadge(
                                 request.CurrentBook.GetLicenseMetadata().License
                             );
-                    if (badgePath == null)
+                    if (badge == null)
                     {
                         Logger.WriteEvent("The book's license has no badge to show");
                         request.Failed();
                         return;
                     }
-                    request.ReplyWithImage(badgePath);
+                    request.ReplyWithStreamContent(
+                        new MemoryStream(badge),
+                        "image/png",
+                        badge.Length
+                    );
                 }
                 catch (Exception e)
                 {

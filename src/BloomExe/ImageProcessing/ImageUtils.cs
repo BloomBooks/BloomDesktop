@@ -3148,15 +3148,12 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Copy the PNG file at sourcePath to imagePath, or delete imagePath if sourcePath is null.
+        /// Save the bytes of a PNG file to imagePath, or delete the file if png is null.
         /// </summary>
-        public static void CopyOrDeletePngFile(string sourcePath, string imagePath)
+        public static void SaveOrDeletePngBytesToPath(byte[] png, string imagePath)
         {
-            // Read the source before WriteOrDeletePngFile empties imagePath, so that a missing
-            // source throws here and leaves imagePath as it was.
-            var bytes = sourcePath == null ? null : RobustFile.ReadAllBytes(sourcePath);
             WriteOrDeletePngFile(
-                bytes == null ? null : stream => stream.Write(bytes, 0, bytes.Length),
+                png == null ? null : stream => stream.Write(png, 0, png.Length),
                 imagePath
             );
         }
