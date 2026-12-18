@@ -479,12 +479,14 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     // True for a text box that is marked up by sentence, whatever its saved mode, when the
-    // subscription does not allow recording by whole text box.
+    // subscription does not allow recording by whole text box. The sentences in the cells of a
+    // table in the box's text belong to the cells' own text boxes, so they do not count.
     private mustTreatAsSentenceMode(textBox: Element): boolean {
         return (
             this.isWholeTextBoxRecordingDisabled() &&
             !textBox.classList.contains(kAudioSentence) &&
-            !!textBox.querySelector("span." + kAudioSentence)
+            EditableDivUtils.ownMatches(textBox, "span." + kAudioSentence)
+                .length > 0
         );
     }
 

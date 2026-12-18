@@ -2867,6 +2867,35 @@ describe("audio recording tests", () => {
                 "First one.",
             );
         });
+
+        // The cells of a table in a box's text hold text boxes of their own, marked up and
+        // recorded as boxes of their own, so their sentences say nothing about the box around
+        // the table.
+        it("leaves a box in TextBox mode when only the cells of a table in its text are marked up by sentence", () => {
+            const cell =
+                "<div class='bloom-cell'><div class='bloom-translationGroup'><div class='bloom-editable' lang='en'><p><span id='cellSentence' class='audio-sentence'>Cell one.</span></p></div></div></div>";
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox(
+                    "box1",
+                    `<p>First one.</p><div class='bloom-table bloom-tableInText' contenteditable='false'>${cell}</div><p>Second one.</p>`,
+                    "",
+                ),
+            );
+            const box = getFrameElementById("page", "box1")!;
+            // Sanity check: the only sentence span is the cell's.
+            expect(getSentenceIds(box)).toEqual(["cellSentence"]);
+
+            const mode = (
+                recording as unknown as {
+                    getRecordingModeOfTextBox(box: Element): RecordingMode;
+                }
+            ).getRecordingModeOfTextBox(box);
+
+            expect(
+                mode,
+                "The cell's sentence was taken for the box's own markup.",
+            ).toBe(RecordingMode.TextBox);
+        });
     });
 
     it("isRecordableDiv works", () => {
