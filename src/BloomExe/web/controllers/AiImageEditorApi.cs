@@ -675,7 +675,7 @@ namespace Bloom.web.controllers
                     break;
 
                 case HttpMethods.Delete:
-                    // Under the file's lock like the write, so a delete can't land in the
+                    // Under the file's lock like a write's swap, so a delete can't land in the
                     // middle of one (see WriteRequestBodyToFile).
                     lock (GetFileLock(fullPath))
                     {
@@ -707,12 +707,9 @@ namespace Bloom.web.controllers
         /// The lock object that serializes CHANGES to one file of the AI image editor's folder
         /// (see <see cref="WriteRequestBodyToFile"/> for why they have to be serialized). A GET
         /// deliberately doesn't take it: a read can't corrupt anything, and making a response
-        /// stream wait behind a multi-MB upload would cost more than it saves. What a read can
-        /// hit is the moment of the swap — RobustFile.Move(overWrite) is a delete followed by a
-        /// move, not an atomic replace, so a GET landing in that window can 404 — but that
-        /// window is as old as this endpoint, and nothing reads a file while writing it: the AI
-        /// image editor GETs history files when it starts, and writes them when it generates or
-        /// commits.
+        /// stream wait behind a multi-MB upload would cost more than it saves. Where the file
+        /// system allows, the swap replaces the file in one step, so a read finds either the old
+        /// file or the new one.
         /// </summary>
         private static object GetFileLock(string fullPath)
         {
@@ -739,19 +736,18 @@ namespace Bloom.web.controllers
         /// empty file, not a no-op: the AI image editor must never be told "saved" while stale
         /// content survives on disk.
         ///
-        /// Writes to a given file are SERIALIZED within this process (which is all Bloom needs:
-        /// one Bloom has a given collection open), because two of them for the same file are
-        /// ordinary traffic from the AI image editor, not a pathological case (BL-16702): one
-        /// generated image assigned to two book-image slots makes its commit call putFile once
-        /// per slot, concurrently (Promise.all), and both calls name the same
-        /// history/&lt;resultId&gt;.png. Unserialized, the two collided on the shared temp path
-        /// — RobustFile.Create opens with FileShare.None and, unlike most of RobustFile, does
-        /// not retry — so the loser threw IOException, which the API layer turns into a 503
-        /// "Cannot access ..." plus a yellow box. The AI image editor reports that as "Failed
-        /// to write host file", and since it writes all the files before posting the commit,
-        /// ONE such failure abandoned the whole commit: the user's Replace did nothing at all.
+        /// Two writes of the same file at once are ordinary traffic from the AI image editor, not
+        /// a pathological case (BL-16702): one generated image assigned to two book-image slots
+        /// makes its commit call putFile once per slot, concurrently (Promise.all), and both
+        /// calls name the same history/&lt;resultId&gt;.png. Any IOException from them becomes, in
+        /// the API layer, a 503 "Cannot access ..." plus a yellow box. The AI image editor
+        /// reports that as "Failed to write host file", and since it writes all the files before
+        /// posting the commit, ONE such failure abandons the whole commit: the user's Replace
+        /// does nothing at all. So each write has a temp file of its own, and the swaps into one
+        /// file (and its deletes) are SERIALIZED within this process, which is all Bloom needs:
+        /// one Bloom has a given collection open.
         ///
-        /// Note that serializing those duplicate writes is all we do about them: the AI image
+        /// Note that this is all we do about the duplicate writes: the AI image
         /// editor still sends the same bytes once per slot, so one image in four slots posts the
         /// same few MB four times. We are deliberately not asking it to send each result only
         /// once (JohnThomson's call, BL-16702): using one picture in several places is expected
@@ -766,65 +762,35 @@ namespace Bloom.web.controllers
             var directory = Path.GetDirectoryName(fullPath);
             if (!Directory.Exists(directory))
                 Directory.CreateDirectory(directory);
-            lock (GetFileLock(fullPath))
-            {
-                var tempPath = fullPath + ".tmp";
-                var reachedTheSwap = false;
-                try
-                {
-                    using (body)
-                    using (var output = RobustFile.Create(tempPath))
-                    {
-                        // The body stream is null for an empty body (no entity body); that
-                        // still means "save an empty file" here, so just leave the freshly
-                        // created temp file empty rather than copying.
-                        body?.CopyTo(output);
-                    }
-                    reachedTheSwap = true;
-                    RobustFile.Move(tempPath, fullPath, true); // true: overwrite
-                }
-                finally
-                {
-                    // An upload that died partway (the client went away, the disk filled up)
-                    // must not leave its half-written temp behind. Nothing would ever serve or
-                    // enumerate it — the name is neither allow-listed nor an image extension —
-                    // but it can be multi-MB, and it would sit in the book's folder for the
-                    // life of the book. The file it was going to replace is untouched, so the
-                    // temp is all there is to clean up.
-                    //
-                    // A failure in the SWAP is the one case we leave alone, because there the
-                    // temp may be the only copy of the bytes left: where Move(overWrite) cannot
-                    // rename over the destination in one step, it deletes the destination and
-                    // then moves, so a failure between those two steps has already taken the
-                    // old file with it. A stray temp is much the lesser evil
-                    // — and the next write of this file overwrites it anyway. (Devin spotted
-                    // that tidying up unconditionally could throw away both copies.)
-                    if (!reachedTheSwap)
-                        DeleteTempFileIgnoringErrors(tempPath);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Removes the temp file left by a failed write. Deliberately swallows anything that
-        /// goes wrong: we are already on our way out with the real exception — the one the
-        /// caller needs and the one that becomes the request's error — and failing to tidy up
-        /// must not replace it with a less informative one.
-        /// </summary>
-        private static void DeleteTempFileIgnoringErrors(string tempPath)
-        {
+            var tempPath = AtomicFileReplacement.GetTempPath(fullPath, "tmp");
             try
             {
-                if (RobustFile.Exists(tempPath))
-                    RobustFile.Delete(tempPath);
+                using (body)
+                // The temp file's name is unique to this call, so nothing else can have it open
+                // and there is nothing for RobustFile's retries to wait out.
+                // robustfile-hook: allow FileStream
+                using (var output = new FileStream(tempPath, FileMode.CreateNew))
+                {
+                    // The body stream is null for an empty body (no entity body); that still
+                    // means "save an empty file" here, so just leave the freshly created temp
+                    // file empty rather than copying.
+                    body?.CopyTo(output);
+                    output.Flush(true);
+                }
             }
-            catch (Exception e)
+            catch
             {
-                Logger.WriteError(
-                    $"AiImageEditorApi: could not remove the temp file {tempPath} left behind by a failed write",
-                    e
-                );
+                // An upload that died partway (the client went away, the disk filled up) must
+                // not leave its half-written temp behind: it can be multi-MB, and it would sit in
+                // the book's folder for the life of the book. The file it was going to replace is
+                // untouched.
+                AtomicFileReplacement.DeleteIfPresent(tempPath);
+                throw;
             }
+            // A failure in the swap leaves the temp behind, because it holds the only copy of the
+            // new bytes. Nothing removes it later.
+            lock (GetFileLock(fullPath))
+                AtomicFileReplacement.SwapIntoPlace(tempPath, fullPath);
         }
 
         // ------------------------------------------------------------------

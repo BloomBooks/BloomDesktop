@@ -492,28 +492,31 @@ namespace Bloom.TeamCollection
             // nothing to tell which file it was, and the half that has the name will come separately.
             if (e.Name == null)
                 return;
-            // If it's in a book folder (any subfolder except the two we save as settings) ignore it.
-            if (e.Name.Contains(Path.DirectorySeparatorChar))
-            {
-                if (
-                    !e.Name.StartsWith("Allowed Words", StringComparison.Ordinal)
-                    && !e.Name.StartsWith("Sample Texts", StringComparison.Ordinal)
-                )
-                    return;
-            }
+            if (IsCollectionFile(e.Name))
+                QueueSyncOfCollectionFiles(e.Name);
+        }
 
-            if (e.Name == kLastcollectionfilesynctimeTxt)
-                return; // side effect of doing a sync!
-            // A temporary file that RobustFile will rename to the real one, which is when we care. This
-            // includes the one for the file above, so without this each sync would cause another.
-            if (Path.GetExtension(e.Name) == ".tmp")
-                return;
-            if (FileAccessStartupCheck.IsProbeFolder(e.Name))
-                return; // a short-lived folder of FileAccessStartupCheck's, not a collection file
-
-            if (Directory.Exists(e.FullPath))
-                return; // we seem to get frequent notifications that seem to be spurious for book folders.
-            QueueSyncOfCollectionFiles(e.Name);
+        /// <summary>
+        /// Whether a path relative to the local collection folder names a collection file: a
+        /// root-level file of the kinds RootLevelCollectionFilesIn lists, or a file directly inside
+        /// one of CollectionFileFolders. Everything else the watcher sees (book folders, our record
+        /// of the last sync, the temporary files that RobustFile renames into place) is not. It
+        /// checks the name only, because the watcher asks about every change in the collection,
+        /// book folders included.
+        /// </summary>
+        internal static bool IsCollectionFile(string relativePath)
+        {
+            var folder = Path.GetDirectoryName(relativePath);
+            var name = Path.GetFileName(relativePath);
+            if (folder == "")
+                return name.EndsWith(".bloomCollection", StringComparison.OrdinalIgnoreCase)
+                    || RootLevelCollectionFileNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+                    || (
+                        name.StartsWith("ReaderTools", StringComparison.OrdinalIgnoreCase)
+                        && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                    );
+            return CollectionFileFolders.Contains(folder, StringComparer.OrdinalIgnoreCase)
+                && !name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -948,8 +951,8 @@ namespace Bloom.TeamCollection
         internal List<string> FilesToMonitorForCollection()
         {
             var files = RootLevelCollectionFilesIn(_localCollectionFolder);
-            AddFiles(files, "Allowed Words");
-            AddFiles(files, "Sample Texts");
+            foreach (var folder in CollectionFileFolders)
+                AddFiles(files, folder);
             return files.Select(f => Path.Combine(_localCollectionFolder, f)).ToList();
         }
 
@@ -1160,11 +1163,30 @@ namespace Bloom.TeamCollection
             return collectionPath; // sometimes we use this method to get the expected path where there is no .bloomCollection
         }
 
+        /// <summary>
+        /// Root-level collection files that have fixed names (besides the .bloomCollection file and
+        /// ReaderTools*.json).
+        /// </summary>
+        private static readonly string[] RootLevelCollectionFileNames =
+        {
+            "customCollectionStyles.css",
+            "configuration.txt",
+        };
+
+        /// <summary>
+        /// Folders of the collection whose top-level files are collection files, synced with the repo.
+        /// </summary>
+        internal static readonly string[] CollectionFileFolders =
+        {
+            "Allowed Words",
+            "Sample Texts",
+        };
+
         public static List<string> RootLevelCollectionFilesIn(string folder)
         {
             var files = new List<string>();
             files.Add(Path.GetFileName(CollectionPath(folder)));
-            foreach (var file in new[] { "customCollectionStyles.css", "configuration.txt" })
+            foreach (var file in RootLevelCollectionFileNames)
             {
                 if (RobustFile.Exists(Path.Combine(folder, file)))
                     files.Add(file);
@@ -1206,8 +1228,8 @@ namespace Bloom.TeamCollection
                 // Review: there would be some benefit to atomicity in saving all of this to a single zip file.
                 // But it feels cleaner to have a distinct repo store for each folder we need.
                 PutCollectionFiles(files.ToArray());
-                CopyLocalFolderToRepo("Allowed Words");
-                CopyLocalFolderToRepo("Sample Texts");
+                foreach (var folder in CollectionFileFolders)
+                    CopyLocalFolderToRepo(folder);
                 RecordCollectionFilesSyncData();
             }
             finally

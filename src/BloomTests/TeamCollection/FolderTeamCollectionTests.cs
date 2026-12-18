@@ -480,6 +480,58 @@ namespace BloomTests.TeamCollection
             Assert.That(queuedBy, Is.EqualTo(new[] { "configuration.txt" }));
         }
 
+        [TestCase("My Collection.bloomCollection", true)]
+        [TestCase("customCollectionStyles.css", true)]
+        [TestCase("configuration.txt", true)]
+        [TestCase("ReaderToolsWords-en.json", true)]
+        [TestCase("Allowed Words/words.txt", true)]
+        [TestCase("Sample Texts/story.txt", true)]
+        [TestCase("Sample Texts/story.txt.1234.abcd.tmp", false)]
+        [TestCase("configuration.txt.1234.abcd.tmp", false)]
+        [TestCase("lastCollectionFileSyncData.txt", false)]
+        [TestCase("notes.txt", false)]
+        [TestCase("My Book/My Book.htm", false)]
+        [TestCase("My Book", false)]
+        public void IsCollectionFile_AcceptsOnlyFilesTheSyncCopies(
+            string relativePath,
+            bool expected
+        )
+        {
+            var path = relativePath.Replace('/', Path.DirectorySeparatorChar);
+            Assert.That(
+                Bloom.TeamCollection.TeamCollection.IsCollectionFile(path),
+                Is.EqualTo(expected)
+            );
+        }
+
+        [Test]
+        public void LocalFolderChanges_QueueSyncOnlyForCollectionFiles()
+        {
+            var folder = _collectionFolder.FolderPath;
+            var unrelatedPath = Path.Combine(folder, "notes.txt");
+            var allowedWordsFolder = Path.Combine(folder, "Allowed Words");
+            Directory.CreateDirectory(allowedWordsFolder);
+            var wordListPath = Path.Combine(allowedWordsFolder, "words.txt");
+            var configurationPath = Path.Combine(folder, "configuration.txt");
+            var wordListName = Path.Combine("Allowed Words", "words.txt");
+
+            var queuedBy = GetFilesThatQueueSync(
+                () =>
+                {
+                    RobustFile.WriteAllText(unrelatedPath, "not a collection file");
+                    RobustFile.WriteAllText(wordListPath, "cat dog");
+                    // The events come in order, so once this one has come, any for the files above have.
+                    RobustFile.WriteAllText(configurationPath, "something");
+                },
+                "configuration.txt"
+            );
+
+            RobustFile.Delete(unrelatedPath);
+            Directory.Delete(allowedWordsFolder, true);
+            RobustFile.Delete(configurationPath);
+            Assert.That(queuedBy, Is.EqualTo(new[] { wordListName, "configuration.txt" }));
+        }
+
         [Test]
         public void PutBook_InLostAndFound_DoesSo()
         {
