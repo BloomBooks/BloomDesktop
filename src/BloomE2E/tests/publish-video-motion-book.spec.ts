@@ -100,9 +100,10 @@ const LARGEST_SHARE_OF_TURN = 0.75;
 /**
  * How much darker (in mean brightness, of 255) than the darker of the two pages a frame of a turn
  * may be. The page whose picture moves is mostly black, so a dark frame is not wrong in itself;
- * one darker than both pages is a flash of black between them.
+ * one much darker than both pages is a flash of black between them. The page whose picture moves
+ * also gets darker and lighter as the picture moves: in the CI runs, by up to 16 within a turn.
  */
-const DARKER_MARGIN = 15;
+const DARKER_MARGIN = 30;
 /**
  * The longest time between two frames of a turn. Bloom records 30 frames a second, but in the CI
  * runs a frame or two was often missed (gaps of up to 81 ms); a longer gap is a dropped stretch.
