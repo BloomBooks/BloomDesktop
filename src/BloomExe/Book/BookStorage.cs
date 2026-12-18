@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.Dynamic;
 using System.Globalization;
 using System.IO;
@@ -22,6 +23,7 @@ using Bloom.web;
 using Bloom.web.controllers;
 using L10NSharp;
 using Newtonsoft.Json;
+using QRCoder;
 using SIL.Code;
 using SIL.Extensions;
 using SIL.IO;
@@ -3320,12 +3322,93 @@ namespace Bloom.Book
 
         private static void GenerateQrCodeImage(string bookFolderPath, string langCode)
         {
-            // Reports a failure to write the file as a NonFatalProblem rather than
-            // throwing, so the book can still be selected (BL-16915).
-            ImageUtils.SavePngBytesToPath(
-                LanguageQrCode.MakePng(langCode),
-                Path.Combine(bookFolderPath, kQrFileName)
-            );
+            using (var qrBitmap = MakeLanguageQrCodeBitmap(langCode))
+            {
+                // Reports a failure to write the file as a NonFatalProblem rather than
+                // throwing, so the book can still be selected (BL-16915).
+                ImageUtils.SaveOrDeletePngImageToPath(
+                    qrBitmap,
+                    Path.Combine(bookFolderPath, kQrFileName)
+                );
+            }
+        }
+
+        /// <summary>
+        /// The QR code of a badge whose link goes to the given language's page on
+        /// BloomLibrary.org, as UpdateQrCode puts it in a book. The Collection Settings dialog
+        /// shows it in its preview of the badge. The caller disposes of the bitmap.
+        /// </summary>
+        public static Bitmap MakeLanguageQrCodeBitmap(string langCode)
+        {
+            var url = BloomLibraryUrls.LanguagePageUrl(langCode) + "?utm_source=qr";
+            using (var qrGenerator = new QRCodeGenerator())
+            {
+                using (var qrData = qrGenerator.CreateQrCode(url, QRCodeGenerator.ECCLevel.Q))
+                {
+                    using (var qrCode = new ArtQRCode(qrData))
+                    {
+                        var qrBitmap = qrCode.GetGraphic(
+                            20,
+                            Color.FromArgb(255, 91, 91, 91), // medium dark gray
+                            Color.White,
+                            Color.White,
+                            null,
+                            1,
+                            false
+                        );
+                        // Modify image to make corner detection pattern centers red
+                        // (TODO) Round off corners of detection squares
+                        // (These first two might be possible to do with the QR code library.  GetGraphic has
+                        // a "finderPatternImage" parameter that might work for these.)
+                        // Also make center square white to overlay Bloom logo and overlay the Bloom logo
+                        TweakQrCodeBitmap(qrBitmap);
+                        return qrBitmap;
+                    }
+                }
+            }
+        }
+
+        public static void TweakQrCodeBitmap(Bitmap qrBitmap)
+        {
+            var height = qrBitmap.Height;
+            var width = qrBitmap.Width;
+            if (height != width || height < 660)
+                throw new Exception(
+                    $"Unexpected QrCode bitmap size: height={height}, width={width}"
+                );
+            using (Graphics g = Graphics.FromImage(qrBitmap))
+            {
+                var bloomRed = Color.FromArgb(255, 206, 85, 70);
+                using (var brush = new SolidBrush(bloomRed))
+                {
+                    // Fill the specified rectangle area with the brush color
+                    g.FillRectangle(brush, new Rectangle(40, 40, 60, 60));
+                    g.FillRectangle(brush, new Rectangle(40, height - 100, 60, 60));
+                    g.FillRectangle(brush, new Rectangle(width - 100, 40, 60, 60));
+                }
+                var logoWidth = (width / 4) + (width / 32);
+                var logoHeight = (height / 4) + (height / 32);
+                var x = (width - logoWidth) / 2;
+                var y = (height - logoHeight) / 2;
+                // Make background of the logo in the center white.
+                using (var brush = new SolidBrush(Color.White))
+                {
+                    g.FillRectangle(brush, new Rectangle(x, y, logoWidth, logoHeight));
+                }
+                // Fill in the logo at the proper size inside one pixel of white border.
+                var logoPath = Path.Combine(
+                    BloomFileLocator.GetBrandingFolder("shared"),
+                    "bloom-icon.png"
+                );
+                using (var logoBitmap = (Bitmap)Image.FromFile(logoPath))
+                {
+                    var newSize = new Size(logoWidth - 2, logoHeight - 2);
+                    using (var resizedLogo = new Bitmap(logoBitmap, newSize))
+                    {
+                        g.DrawImage(resizedLogo, x + 1, y + 1);
+                    }
+                }
+            }
         }
 
         public ExpandoObject XmatterAppearanceSettings =>

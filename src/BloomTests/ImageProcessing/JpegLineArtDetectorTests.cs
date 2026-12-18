@@ -1,9 +1,11 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using Bloom.ImageProcessing;
 using NUnit.Framework;
-using SkiaSharp;
 
 namespace BloomTests.ImageProcessing
 {
@@ -22,18 +24,27 @@ namespace BloomTests.ImageProcessing
         /// caller draw on it, and returns it as it is after being saved as a JPEG and loaded
         /// again, with the fuzz that JPEG compression adds. The caller disposes of it.
         /// </summary>
-        private static Bitmap MakeJpeg(SKColor background, Action<SKCanvas> draw)
+        private static Bitmap MakeJpeg(Color background, Action<Graphics> draw)
         {
-            using (var drawing = new SKBitmap(kWidth, kHeight, isOpaque: true))
-            using (var canvas = new SKCanvas(drawing))
+            using (var drawing = new Bitmap(kWidth, kHeight, PixelFormat.Format24bppRgb))
             {
-                canvas.Clear(background);
-                draw(canvas);
-                using (var data = drawing.Encode(SKEncodedImageFormat.Jpeg, 90))
+                using (var graphics = Graphics.FromImage(drawing))
                 {
+                    graphics.Clear(background);
+                    draw(graphics);
+                }
+                var jpegEncoder = ImageCodecInfo
+                    .GetImageEncoders()
+                    .First(codec => codec.FormatID == ImageFormat.Jpeg.Guid);
+                using (var parameters = new EncoderParameters(1))
+                {
+                    parameters.Param[0] = new EncoderParameter(Encoder.Quality, 90L);
                     // GDI+ reads from the stream for as long as the picture is in use, so the
                     // stream is left open. A MemoryStream holds nothing that needs disposing.
-                    return (Bitmap)Image.FromStream(new MemoryStream(data.ToArray()));
+                    var jpeg = new MemoryStream();
+                    drawing.Save(jpeg, jpegEncoder, parameters);
+                    jpeg.Position = 0;
+                    return (Bitmap)Image.FromStream(jpeg);
                 }
             }
         }
@@ -41,20 +52,14 @@ namespace BloomTests.ImageProcessing
         /// <summary>
         /// Draws black lines that cross every row of the picture, as an ink drawing would.
         /// </summary>
-        private static void DrawInkLines(SKCanvas canvas)
+        private static void DrawInkLines(Graphics graphics)
         {
-            using (
-                var ink = new SKPaint
-                {
-                    Color = SKColors.Black,
-                    StrokeWidth = 3,
-                    IsAntialias = true,
-                }
-            )
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var ink = new Pen(Color.Black, 3))
             {
-                canvas.DrawLine(30, 0, 120, kHeight, ink);
-                canvas.DrawLine(350, 0, 200, kHeight, ink);
-                canvas.DrawLine(0, 40, kWidth, 370, ink);
+                graphics.DrawLine(ink, 30, 0, 120, kHeight);
+                graphics.DrawLine(ink, 350, 0, 200, kHeight);
+                graphics.DrawLine(ink, 0, 40, kWidth, 370);
             }
         }
 
@@ -65,7 +70,7 @@ namespace BloomTests.ImageProcessing
         [Test]
         public void LooksLikeLineArt_BlackLinesOnWhite_True()
         {
-            using (var jpeg = MakeJpeg(SKColors.White, DrawInkLines))
+            using (var jpeg = MakeJpeg(Color.White, DrawInkLines))
                 Assert.That(JpegLineArtDetector.LooksLikeLineArt(jpeg), Is.True);
         }
 
@@ -76,7 +81,7 @@ namespace BloomTests.ImageProcessing
         [Test]
         public void LooksLikeLineArt_BlackLinesOnDarkBackground_False()
         {
-            using (var jpeg = MakeJpeg(new SKColor(60, 60, 60), DrawInkLines))
+            using (var jpeg = MakeJpeg(Color.FromArgb(60, 60, 60), DrawInkLines))
                 Assert.That(JpegLineArtDetector.LooksLikeLineArt(jpeg), Is.False);
         }
 
@@ -90,31 +95,32 @@ namespace BloomTests.ImageProcessing
             const int gradientLeft = kWidth * 6 / 10;
             using (
                 var jpeg = MakeJpeg(
-                    SKColors.White,
-                    canvas =>
+                    Color.White,
+                    graphics =>
                     {
-                        using (var paint = new SKPaint())
+                        var area = new Rectangle(gradientLeft, 0, kWidth - gradientLeft, kHeight);
                         using (
-                            var shader = SKShader.CreateLinearGradient(
-                                new SKPoint(gradientLeft, 0),
-                                new SKPoint(kWidth, kHeight),
-                                new[]
-                                {
-                                    SKColors.Red,
-                                    SKColors.Yellow,
-                                    SKColors.Green,
-                                    SKColors.Blue,
-                                    SKColors.Purple,
-                                },
-                                SKShaderTileMode.Clamp
+                            var brush = new LinearGradientBrush(
+                                new Point(gradientLeft, 0),
+                                new Point(kWidth, kHeight),
+                                Color.Red,
+                                Color.Purple
                             )
                         )
                         {
-                            paint.Shader = shader;
-                            canvas.DrawRect(
-                                SKRect.Create(gradientLeft, 0, kWidth - gradientLeft, kHeight),
-                                paint
-                            );
+                            brush.InterpolationColors = new ColorBlend
+                            {
+                                Colors = new[]
+                                {
+                                    Color.Red,
+                                    Color.Yellow,
+                                    Color.Green,
+                                    Color.Blue,
+                                    Color.Purple,
+                                },
+                                Positions = new[] { 0f, 0.25f, 0.5f, 0.75f, 1f },
+                            };
+                            graphics.FillRectangle(brush, area);
                         }
                     }
                 )
@@ -157,12 +163,12 @@ namespace BloomTests.ImageProcessing
             var bandHeight = kHeight * 8 / 100;
             using (
                 var jpeg = MakeJpeg(
-                    SKColors.Black,
-                    canvas =>
-                    {
-                        using (var white = new SKPaint { Color = SKColors.White })
-                            canvas.DrawRect(SKRect.Create(0, bandTop, kWidth, bandHeight), white);
-                    }
+                    Color.Black,
+                    graphics =>
+                        graphics.FillRectangle(
+                            Brushes.White,
+                            new Rectangle(0, bandTop, kWidth, bandHeight)
+                        )
                 )
             )
             {

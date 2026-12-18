@@ -172,6 +172,19 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// The PNG of the QR code that books in the given language get on their badge.
+        /// </summary>
+        internal static byte[] LanguageQrCodePng(string langCode)
+        {
+            using (var bitmap = BookStorage.MakeLanguageQrCodeBitmap(langCode))
+            using (var png = new MemoryStream())
+            {
+                bitmap.Save(png, ImageFormat.Png);
+                return png.ToArray();
+            }
+        }
+
         // Gives the badge in dom the QR code of English, in the test's book folder.
         private void UpdateEnglishQrCode(HtmlDom dom)
         {
@@ -240,7 +253,7 @@ namespace BloomTests.Book
 
             Assert.That(
                 RobustFile.ReadAllBytes(qrPath),
-                Is.EqualTo(LanguageQrCode.MakePng("en")),
+                Is.EqualTo(LanguageQrCodePng("en")),
                 "the file should hold the QR code of the language's page"
             );
         }

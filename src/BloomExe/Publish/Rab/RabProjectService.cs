@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -18,7 +21,6 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.FreezeDoctor;
-using Bloom.ImageProcessing;
 using Bloom.Publish.BloomPub;
 using Bloom.ToPalaso;
 using Bloom.web;
@@ -27,7 +29,6 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Reporting;
-using SkiaSharp;
 
 namespace Bloom.Publish.Rab
 {
@@ -2536,34 +2537,50 @@ namespace Bloom.Publish.Rab
         }
 
         /// <summary>
-        /// Loads the chosen launcher-icon image. When the file is not a picture that Bloom can
-        /// decode (a corrupt file, or a format such as TIFF), throws an error that names the
-        /// file and gives its size, so that the user and our logs show which file stopped the
-        /// RAB build (BL-16467). A failure to read the file at all (a genuine I/O failure)
-        /// propagates unchanged. The caller disposes of the bitmap.
+        /// Loads the chosen launcher-icon image, converting GDI+'s misleading failure for an image
+        /// it cannot decode into a clear error that names the offending file (BL-16467).
+        /// System.Drawing's Image.FromFile reports an undecodable image — a corrupt file, or one in
+        /// an unsupported encoding such as a CMYK JPEG — by throwing OutOfMemoryException, which
+        /// previously aborted the RAB build with a baffling "Out of memory" message that gave no
+        /// hint of which file was at fault.
         /// </summary>
-        private static SKBitmap LoadIconImage(string iconSourcePath)
+        private static Image LoadIconImage(string iconSourcePath)
         {
-            var iconImage = SkiaUtils.TryDecodeFile(iconSourcePath);
-            if (iconImage == null)
+            try
             {
-                var sizeInBytes = new FileInfo(iconSourcePath).Length;
+                // RobustImageIO rides out transient file-sharing hiccups while reading the file.
+                return RobustImageIO.GetImageFromFile(iconSourcePath);
+            }
+            catch (Exception e) when (e is OutOfMemoryException || e is ArgumentException)
+            {
+                // GDI+ uses these two exception types to signal "I can't decode this image",
+                // regardless of the actual reason. Re-throw with the path and size so the user and
+                // our logs can see exactly which file failed. Any other exception (e.g. a genuine
+                // I/O failure) is left to propagate unchanged.
+                var sizeInBytes = RobustFile.Exists(iconSourcePath)
+                    ? new FileInfo(iconSourcePath).Length
+                    : 0L;
                 throw new ApplicationException(
                     $"Bloom could not read the app icon image \"{iconSourcePath}\" ({sizeInBytes:N0} bytes). "
-                        + "The file appears to be corrupt or in an image format Bloom cannot read."
+                        + "The file appears to be corrupt or in an image format Bloom cannot read.",
+                    e
                 );
             }
-            return iconImage;
         }
 
-        /// <summary>
-        /// Writes the picture to outputPath as a square PNG that is size pixels on each side,
-        /// keeping any transparency.
-        /// </summary>
-        private void SaveResizedPng(SKBitmap sourceImage, string outputPath, int size)
+        private void SaveResizedPng(Image sourceImage, string outputPath, int size)
         {
-            using (var resized = SkiaUtils.Resize(sourceImage, size, size))
-                RobustFile.WriteAllBytes(outputPath, SkiaUtils.EncodePng(resized));
+            using (var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb))
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.Clear(Color.Transparent);
+                graphics.CompositingMode = CompositingMode.SourceOver;
+                graphics.CompositingQuality = CompositingQuality.HighQuality;
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.SmoothingMode = SmoothingMode.HighQuality;
+                graphics.DrawImage(sourceImage, 0, 0, size, size);
+                bitmap.Save(outputPath, ImageFormat.Png);
+            }
         }
 
         internal virtual void EnsureKeystore(string keystorePath, string password)

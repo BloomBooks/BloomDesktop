@@ -457,14 +457,10 @@
       <Arm64ReleaseFiles
         Include="..\output\release\arm64\**\*.*"
         Exclude="**\*.xml;Bloom.vshost.exe;**\*.pdb;**\runtimes\**"  />
-      <!-- A native library's package can bring its .pdb with it (SkiaSharp's is 100 MB), and the
-      installer leaves symbol files out. -->
       <X64Files
-        Include="..\output\release\x64\runtimes\win-x64\**"
-        Exclude="**\*.pdb" />
+        Include="..\output\release\x64\runtimes\win-x64\**"/>
       <Arm64Files
-        Include="..\output\release\arm64\runtimes\win-arm64\**"
-        Exclude="**\*.pdb" />
+        Include="..\output\release\arm64\runtimes\win-arm64\**"/>
       <X64PdbFiles
         Include="..\output\release\x64\Bloom*.pdb"
         Exclude="**\*Tests.*" />

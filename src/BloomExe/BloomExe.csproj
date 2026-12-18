@@ -280,7 +280,6 @@
 		<PackageReference Include="SIL.Windows.Forms" Version="18.0.0" />
 		<PackageReference Include="SIL.WritingSystems" Version="18.0.0" />
 		<PackageReference Include="sillsdev.dotImpose" Version="2.6.8" />
-		<PackageReference Include="SkiaSharp" Version="4.159.0" />
 		<PackageReference Include="sqlite-net-pcl" Version="1.9.172" />
 		<PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
 		<PackageReference Include="SQLitePCLRaw.core" Version="2.1.14" />

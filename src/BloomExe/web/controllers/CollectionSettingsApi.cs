@@ -392,10 +392,8 @@ namespace Bloom.web.controllers
         /// </summary>
         private void HandleGetQrCode(ApiRequest request)
         {
-            request.ReplyWithBytes(
-                LanguageQrCode.MakePng(request.RequiredParam("tag")),
-                "image/png"
-            );
+            using (var bitmap = BookStorage.MakeLanguageQrCodeBitmap(request.RequiredParam("tag")))
+                request.ReplyWithPng(bitmap);
         }
 
         /// <summary>

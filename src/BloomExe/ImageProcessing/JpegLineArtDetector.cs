@@ -30,20 +30,22 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// The pixels of one row of the bitmap, from left to right.
+        /// The ARGB values of one row of the bitmap's pixels, from left to right. (An int is
+        /// a sixth of the size of a Color, which keeps the row of a wide photo off the large
+        /// object heap.)
         /// </summary>
-        private static Color[] ReadRow(Bitmap bitmap, int rowNumber)
+        private static int[] ReadRow(Bitmap bitmap, int rowNumber)
         {
             return Enumerable
                 .Range(0, bitmap.Width)
-                .Select(x => bitmap.GetPixel(x, rowNumber))
+                .Select(x => bitmap.GetPixel(x, rowNumber).ToArgb())
                 .ToArray();
         }
 
         /// <summary>
         /// True if the row of pixels has more distinct colors than line art would have.
         /// </summary>
-        private static bool HasLotsOfColor(Color[] row)
+        private static bool HasLotsOfColor(int[] row)
         {
             //what's a good threshold?
             //Higher than one would think, as we want to detect pictures that don't have color just because they were
@@ -51,19 +53,20 @@ namespace Bloom.ImageProcessing
             //A  drawing with just 4 colors had 62 once ran through jpeg.
             // Just turning the bloom placeholder flower into jpeg gives us 10 "colors" (different shades of grey)
             const int threshold = 100;
-            return row.Select(pixel => pixel.ToArgb()).Distinct().Count() > threshold;
+            return row.Distinct().Count() > threshold;
         }
 
         /// <summary>
         /// True if more than half of the row's pixels are white or nearly white.
         /// </summary>
-        private static bool HasLotsOfWhiteSpace(Color[] row)
+        private static bool HasLotsOfWhiteSpace(int[] row)
         {
-            const double threshold = .5; // we'll warn if any of the samples we take of the image show > 50% white
+            const double threshold = .5; // more than half of the row is white
             const int maxCombinedRgbValueToBeConsideredWhite = 3 * 253; // true white is 255. We'll count off-white as well
             //we'll add up the R, G, and B
-            var whiteCount = row.Count(pixel =>
-                pixel.R + pixel.G + pixel.B > maxCombinedRgbValueToBeConsideredWhite
+            var whiteCount = row.Count(argb =>
+                ((argb >> 16) & 0xFF) + ((argb >> 8) & 0xFF) + (argb & 0xFF)
+                > maxCombinedRgbValueToBeConsideredWhite
             );
             return (double)whiteCount / row.Length > threshold;
         }

@@ -4,6 +4,7 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.ImageProcessing;
 using Bloom.web.controllers;
+using BloomTests.Book;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -117,7 +118,7 @@ namespace BloomTests.web.controllers
         [Test]
         public void QrCodeEndpoint_LanguageTag_RepliesWithTheQrCodePngThatBooksGet()
         {
-            var expectedPng = LanguageQrCode.MakePng("xyz");
+            var expectedPng = BookStorageTests.LanguageQrCodePng("xyz");
             Assert.That(
                 ImageUtils.GetImageFileFormat(expectedPng),
                 Is.EqualTo(ImageFileFormat.Png),
@@ -125,7 +126,7 @@ namespace BloomTests.web.controllers
             );
             Assert.That(
                 expectedPng,
-                Is.Not.EqualTo(LanguageQrCode.MakePng("en")),
+                Is.Not.EqualTo(BookStorageTests.LanguageQrCodePng("en")),
                 "Sanity check: each language should get its own QR code"
             );
             var bookSelection = new BookSelection();

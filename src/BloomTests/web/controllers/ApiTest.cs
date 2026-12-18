@@ -1,6 +1,4 @@
-﻿using System;
-using System.Net.Http;
-using Bloom.Api;
+﻿using Bloom.Api;
 
 namespace BloomTests
 {
@@ -54,18 +52,9 @@ namespace BloomTests
         public static byte[] GetBytes(BloomServer server, string endPoint, string query)
         {
             server.EnsureListening();
-            using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) })
-            {
-                return client
-                    .GetByteArrayAsync(
-                        BloomServer.ServerUrlWithBloomPrefixEndingInSlash
-                            + "api/"
-                            + endPoint
-                            + "?"
-                            + query
-                    )
-                    .Result;
-            }
+            return new WebClientWithTimeout(3000).DownloadData(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endPoint + "?" + query
+            );
         }
 
         public static string PostString(

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing.Imaging;
 using System.Dynamic;
 using System.IO;
 using System.Linq;
@@ -779,7 +778,7 @@ namespace Bloom.web.controllers
                 {
                     if (cropped != null)
                     {
-                        ReplyWithPng(request, cropped);
+                        request.ReplyWithPng(cropped);
                         return;
                     }
                 }
@@ -810,7 +809,7 @@ namespace Bloom.web.controllers
             // Let's gracefully fail in this scenario
             if (bookInfo == null)
             {
-                ReplyWithPng(request, Resources.Error70x70);
+                request.ReplyWithPng(Resources.Error70x70);
                 return;
             }
             string svgPath = Path.Combine(bookInfo.FolderPath, "thumbnail.svg");
@@ -835,7 +834,7 @@ namespace Bloom.web.controllers
                 var errorImg = Resources.placeHolderBookThumbnail;
                 if (_collectionModel.GetBookFromBookInfo(bookInfo).HasFatalError)
                     errorImg = Resources.Error70x70;
-                ReplyWithPng(request, errorImg);
+                request.ReplyWithPng(errorImg);
                 //request.Failed("Thumbnail doesn't exist, and making a new thumbnail is not yet implemented.");
             }
         }
@@ -938,18 +937,6 @@ namespace Bloom.web.controllers
             if (status != null)
                 ProcessExtra.SafeStartInFront(status.GetBloomLibraryBookUrl());
             apiRequest.PostSucceeded();
-        }
-
-        /// <summary>
-        /// Replies to the request with the image, encoded as a PNG.
-        /// </summary>
-        private static void ReplyWithPng(ApiRequest request, System.Drawing.Bitmap image)
-        {
-            using (var stream = new MemoryStream())
-            {
-                image.Save(stream, ImageFormat.Png);
-                request.ReplyWithBytes(stream.ToArray(), "image/png");
-            }
         }
 
         private BookInfo GetBookInfoFromRequestParam(ApiRequest request)

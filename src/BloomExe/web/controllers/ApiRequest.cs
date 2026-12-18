@@ -186,6 +186,18 @@ namespace Bloom.Api
         }
 
         /// <summary>
+        /// Replies with the image, encoded as a PNG.
+        /// </summary>
+        public void ReplyWithPng(System.Drawing.Image image)
+        {
+            using (var stream = new MemoryStream())
+            {
+                image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                ReplyWithBytes(stream.ToArray(), "image/png");
+            }
+        }
+
+        /// <summary>
         /// Use this one in cases where the error has already been output to a progress box,
         /// and repeating the error is just noise.
         /// </summary>
