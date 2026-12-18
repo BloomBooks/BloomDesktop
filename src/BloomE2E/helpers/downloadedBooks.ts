@@ -25,16 +25,21 @@ export interface IDownloadProfile {
 
 /** Make an empty user profile in `profileFolder`, which need not be there yet. */
 export function makeDownloadProfile(profileFolder: string): IDownloadProfile {
+    // os.tmpdir() can give an 8.3 short path (C:\Users\RUNNER~1\... on GitHub's runners), unlike
+    // a real USERPROFILE. Bloom lists a collection's books by their long path, so under a short
+    // USERPROFILE it cannot find the book that it just downloaded.
+    fs.mkdirSync(profileFolder, { recursive: true });
+    const profile = fs.realpathSync.native(profileFolder);
     // Windows names the app data folders of a profile only when they are there: .NET's
     // Environment.GetFolderPath gives "" for one that is not, and Bloom would then keep its
     // per-user data in a relative folder.
-    const localAppData = Path.join(profileFolder, "AppData", "Local");
+    const localAppData = Path.join(profile, "AppData", "Local");
     fs.mkdirSync(localAppData, { recursive: true });
-    fs.mkdirSync(Path.join(profileFolder, "AppData", "Roaming"), {
+    fs.mkdirSync(Path.join(profile, "AppData", "Roaming"), {
         recursive: true,
     });
     return {
-        environment: { USERPROFILE: profileFolder },
+        environment: { USERPROFILE: profile },
         downloadFolder: Path.join(
             localAppData,
             "SIL",
