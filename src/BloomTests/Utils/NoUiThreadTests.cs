@@ -182,6 +182,42 @@ namespace BloomTests.Utils
         }
 
         [Test]
+        public void Timer_StartAfterDispose_StaysStoppedAndNeverTicks()
+        {
+            var ui = new NoUiThread();
+            var ticks = 0;
+            var timer = ui.CreateTimer();
+            timer.Tick += (sender, args) => ticks++;
+            timer.Start();
+            Assert.That(timer.Enabled, Is.True, "SANITY: the timer runs before Dispose");
+
+            timer.Dispose();
+            timer.Start();
+            Assert.That(timer.Enabled, Is.False, "Start must do nothing after Dispose");
+            Assert.That(ui.Timers, Is.Empty);
+            ui.TickEnabledTimers();
+            ((NoUiTimer)timer).RaiseTick();
+            Assert.That(ticks, Is.EqualTo(0), "a disposed timer must not tick");
+        }
+
+        [Test]
+        public void Timer_EnabledSetTrueAfterDispose_StaysStoppedAndNeverTicks()
+        {
+            var ui = new NoUiThread();
+            var ticks = 0;
+            var timer = ui.CreateTimer();
+            timer.Tick += (sender, args) => ticks++;
+            Assert.That(ui.Timers, Has.Count.EqualTo(1), "SANITY: the owner knows the timer");
+
+            timer.Dispose();
+            timer.Enabled = true;
+            Assert.That(timer.Enabled, Is.False, "Enabled must stay false after Dispose");
+            Assert.That(ui.Timers, Is.Empty);
+            ui.TickEnabledTimers();
+            Assert.That(ticks, Is.EqualTo(0), "a disposed timer must not tick");
+        }
+
+        [Test]
         public void TimerInterval_ZeroOrLess_Throws()
         {
             var timer = new NoUiThread().CreateTimer();

@@ -171,6 +171,8 @@ namespace Bloom.Utils
     {
         private readonly NoUiThread _owner;
         private int _interval = 100;
+        private bool _enabled;
+        private bool _disposeCalled;
 
         /// <summary>
         /// Make a stopped timer belonging to <paramref name="owner"/>.
@@ -199,9 +201,14 @@ namespace Bloom.Utils
         }
 
         /// <summary>
-        /// True between Start and Stop.
+        /// True between Start and Stop. Once Dispose has been called it is false, and setting it
+        /// to true does nothing.
         /// </summary>
-        public bool Enabled { get; set; }
+        public bool Enabled
+        {
+            get => _enabled;
+            set => _enabled = value && !_disposeCalled;
+        }
 
         /// <summary>
         /// Raised by <see cref="RaiseTick"/>.
@@ -225,18 +232,22 @@ namespace Bloom.Utils
         }
 
         /// <summary>
-        /// Raise Tick once on the calling thread, whether or not the timer is running.
+        /// Raise Tick once on the calling thread, whether or not the timer is running, unless it has
+        /// been disposed: a disposed timer never ticks.
         /// </summary>
         public void RaiseTick()
         {
+            if (_disposeCalled)
+                return;
             Tick?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>
-        /// Stop the timer and remove it from its owner's list.
+        /// Stop the timer for good and remove it from its owner's list.
         /// </summary>
         public void Dispose()
         {
+            _disposeCalled = true;
             Enabled = false;
             _owner.RemoveTimer(this);
         }
