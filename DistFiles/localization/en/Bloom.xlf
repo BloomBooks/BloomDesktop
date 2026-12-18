@@ -5220,9 +5220,9 @@ Do you want to go ahead?</note>
         <note>ID: RegisterDialog.Email</note>
       </trans-unit>
       <trans-unit id="RegisterDialog.CheckInToChangeEmail">
-        <source xml:lang="en">Check in to change email</source>
+        <source xml:lang="en">Check in your books first</source>
         <note>ID: RegisterDialog.CheckInToChangeEmail</note>
-        <note>Shown when the user must register elsewhere before changing the email field.</note>
+        <note>Shown in place of the "Email Address" label when the user cannot change their email because they still have Team Collection books checked out. "Check in" is meant as with a library book: the user returns the book so that others can work on it. It does not mean "register" or "sign in". Keep it short: only about 25 characters fit.</note>
       </trans-unit>
       <trans-unit id="RegisterDialog.FirstName">
         <source xml:lang="en">First Name</source>
