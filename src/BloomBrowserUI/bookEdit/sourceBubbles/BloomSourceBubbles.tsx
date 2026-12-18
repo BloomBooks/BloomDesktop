@@ -681,6 +681,10 @@ export default class BloomSourceBubbles {
                     render: (event, api) => {
                         if (!api.elements.tooltip || !api.elements.tooltip[0])
                             return;
+                        // A hint bubble brought to the front must not go on covering this one.
+                        api.elements.tooltip.on("mouseenter", () =>
+                            bloomQtipUtils.takeBubbleFromFront(),
+                        );
                         const paras =
                             api.elements.tooltip[0].getElementsByTagName("p");
                         for (let i = 0; i < paras.length; i++) {

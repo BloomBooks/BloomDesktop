@@ -5,13 +5,15 @@
 // The number is the group's place in the order the page's recordings play in. Bloom saves it as the
 // group's tabindex; a page whose groups have none plays them in document order.
 
-import { expect, type Locator, type Page } from "@playwright/test";
+import * as Path from "node:path";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import {
     openAdvancedSection,
     talkingBookSwitch,
     type TalkingBookSwitch,
 } from "./talkingBook";
+import { toolboxFrame } from "./toolbox";
 import { slowed } from "../fixtures/slowMode";
 
 /** Whether one of the Talking Book tool's switches is on. Opens the Advanced section first. */
@@ -184,4 +186,118 @@ export async function getGroupsInDocumentOrder(
             )
             .map((item) => item.selector);
     }, groupSelectors);
+}
+
+/**
+ * Have `frame` note the file of every audio or video that plays to its end, so that a test can
+ * read back which narration was heard, in what order (see getPlayedSentences). A file that fails to
+ * load never ends, so it is not noted. Notes nothing that finished before this was called.
+ */
+async function recordFinishedPlays(frame: Frame): Promise<void> {
+    await frame.evaluate(() => {
+        const w = window as unknown as {
+            e2eFinishedFiles?: string[];
+            e2eListeningForEnded?: boolean;
+        };
+        w.e2eFinishedFiles = [];
+        if (w.e2eListeningForEnded) return;
+        w.e2eListeningForEnded = true;
+        // "ended" does not bubble, so listen while it is on its way down to the media element.
+        document.addEventListener(
+            "ended",
+            (event) => {
+                const media = event.target as HTMLMediaElement;
+                w.e2eFinishedFiles?.push(media.currentSrc || media.src);
+            },
+            true,
+        );
+    });
+}
+
+/**
+ * The base names of the files that media in `frame` played to the end since recordFinishedPlays,
+ * in the order they finished.
+ */
+async function getFinishedFiles(frame: Frame): Promise<string[]> {
+    const urls = await frame.evaluate(
+        () =>
+            (window as unknown as { e2eFinishedFiles?: string[] })
+                .e2eFinishedFiles ?? [],
+    );
+    return urls.map((url) => {
+        // The Edit tab plays a narration through Bloom's audio/wavFile API, which names the file
+        // in its `id` parameter.
+        const parsed = new URL(url);
+        const path = decodeURIComponent(
+            parsed.searchParams.get("id") ?? parsed.pathname,
+        );
+        return Path.basename(path, Path.extname(path));
+    });
+}
+
+/** The text of the sentences narrated by these files, which are named by sentence id. */
+export function textsOf(
+    fileNames: string[],
+    textById: Map<string, string>,
+): string[] {
+    return fileNames.map(
+        (name) => textById.get(name) ?? `(no sentence ${name})`,
+    );
+}
+
+/**
+ * Wait until media in the frames have played `count` narration files to their end, and return
+ * the sentences they narrate, in the order they were heard. The frames must have been passed to
+ * recordFinishedPlays before the playing started.
+ */
+export async function getPlayedSentences(
+    frames: Frame[],
+    textById: Map<string, string>,
+    count: number,
+    where: string,
+): Promise<string[]> {
+    let played: string[] = [];
+    try {
+        await expect
+            .poll(
+                async () => {
+                    played = [];
+                    for (const frame of frames)
+                        played.push(...(await getFinishedFiles(frame)));
+                    return played.length;
+                },
+                { timeout: slowed(120000) },
+            )
+            .toBeGreaterThanOrEqual(count);
+    } catch {
+        throw new Error(
+            `${where} did not play all ${count} narrations; it played ` +
+                `${JSON.stringify(textsOf(played, textById))}.`,
+        );
+    }
+    return textsOf(played, textById);
+}
+
+/**
+ * Click the Talking Book tool's "Listen to the whole page", the way a person does, and return the
+ * sentences that it plays, in the order heard, once it has played `count` narrations. `textById`
+ * maps each narrated sentence's id, which names its recording, to its text. The tool must be the
+ * expanded one, and the playback order buttons hidden.
+ */
+export async function listenToWholePage(
+    page: Page,
+    textById: Map<string, string>,
+    count: number,
+): Promise<string[]> {
+    const frames = [editablePageFrame(page), toolboxFrame(page)];
+    for (const frame of frames) await recordFinishedPlays(frame);
+    await toolboxFrame(page)
+        .locator('[data-testid="talking-book-listen"] img')
+        .click();
+    return getPlayedSentences(
+        frames,
+        textById,
+        count,
+        "Listen to the whole page",
+    );
 }
