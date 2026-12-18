@@ -1481,9 +1481,9 @@
         <target xml:lang="pt-PT" state="final">Baixando o livro</target>
         <note>ID: Download.DownloadingDialogTitle</note>
       </trans-unit>
-      <trans-unit id="Download.FromBloomLibrary" approved="yes">
+      <trans-unit id="Download.FromBloomLibrary">
         <source xml:lang="en">From Bloom Library</source>
-        <target xml:lang="pt-PT" state="final">Link da biblioteca Bloom</target>
+        <target xml:lang="pt-PT" state="translated">Link da biblioteca Bloom</target>
         <note>ID: Download.FromBloomLibrary</note>
       </trans-unit>
       <trans-unit id="Download.GenericNetworkProblemNotice" approved="yes">
