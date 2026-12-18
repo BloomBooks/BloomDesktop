@@ -2497,7 +2497,7 @@ namespace Bloom.Publish.Rab
             if (!string.IsNullOrWhiteSpace(settings?.AppName))
                 lines.Add(settings.AppName);
 
-            var url = LanguageQrCode.GetLanguagePageUrl(_collectionSettings?.Language1Tag);
+            var url = BloomLibraryUrls.LanguagePageUrl(_collectionSettings?.Language1Tag);
 
             lines.Add(
                 $"Created with Bloom. Get more books in this language at [BloomLibrary.org]({url})"

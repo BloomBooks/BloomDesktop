@@ -65,6 +65,16 @@ namespace Bloom.web
                 + bookId;
         }
 
+        /// <summary>
+        /// The address of the given language's page on BloomLibrary.org. It is always the
+        /// production site's, because books print it in their QR codes and carry it in their
+        /// links, which must keep working whatever site Bloom uploads to.
+        /// </summary>
+        public static string LanguagePageUrl(string langCode)
+        {
+            return "https://bloomlibrary.org/language:" + langCode;
+        }
+
         public static string BloomLibraryBooksWithMatchingIdListingUrl(
             string bookInstanceId,
             bool forceUseProductionData = false

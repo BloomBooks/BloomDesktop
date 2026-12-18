@@ -3143,7 +3143,7 @@ namespace Bloom.Book
 
             anchor.SetAttribute(
                 "href",
-                LanguageQrCode.GetLanguagePageUrl(langCode) + "?utm_source=badgeclick"
+                BloomLibraryUrls.LanguagePageUrl(langCode) + "?utm_source=badgeclick"
             );
 
             AdjustHtmlForHavingQrCode(

@@ -1,4 +1,5 @@
 using Bloom.ImageProcessing;
+using Bloom.web;
 using QRCoder;
 using SkiaSharp;
 using Path = System.IO.Path;
@@ -19,21 +20,13 @@ namespace Bloom.Book
         private const int kFinderPatternModules = 7;
 
         /// <summary>
-        /// The address of the given language's page on BloomLibrary.org.
-        /// </summary>
-        public static string GetLanguagePageUrl(string langCode)
-        {
-            return "https://bloomlibrary.org/language:" + langCode;
-        }
-
-        /// <summary>
         /// The QR code whose link goes to the given language's page on BloomLibrary.org, as the
         /// content of a PNG file. BookStorage.UpdateQrCode puts it in a book, and the Collection
         /// Settings dialog shows it in its preview of the badge.
         /// </summary>
         public static byte[] MakePng(string langCode)
         {
-            var url = GetLanguagePageUrl(langCode) + "?utm_source=qr";
+            var url = BloomLibraryUrls.LanguagePageUrl(langCode) + "?utm_source=qr";
             using (var qrGenerator = new QRCodeGenerator())
             using (var qrData = qrGenerator.CreateQrCode(url, QRCodeGenerator.ECCLevel.Q))
             using (var qrBitmap = Draw(qrData))
