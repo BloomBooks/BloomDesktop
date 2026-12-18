@@ -475,16 +475,23 @@ namespace Bloom.TeamCollection
             // temporary file over it, which does not count as a write to the file itself.
             _localFolderWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
 
-            _localFolderWatcher.Changed += OnChanged;
-            _localFolderWatcher.Created += OnChanged;
-            _localFolderWatcher.Renamed += OnChanged;
+            _localFolderWatcher.Changed += OnLocalFolderChanged;
+            _localFolderWatcher.Created += OnLocalFolderChanged;
+            _localFolderWatcher.Renamed += OnLocalFolderChanged;
 
             // Begin watching.
             _localFolderWatcher.EnableRaisingEvents = true;
         }
 
-        private void OnChanged(object sender, FileSystemEventArgs e)
+        /// <summary>
+        /// Handle a change the local folder watcher saw, queuing a sync when it is to a collection file.
+        /// </summary>
+        internal void OnLocalFolderChanged(object sender, FileSystemEventArgs e)
         {
+            // A rename whose new name fell outside the watcher's buffer comes with no name; there is
+            // nothing to tell which file it was, and the half that has the name will come separately.
+            if (e.Name == null)
+                return;
             // If it's in a book folder (any subfolder except the two we save as settings) ignore it.
             if (e.Name.Contains(Path.DirectorySeparatorChar))
             {

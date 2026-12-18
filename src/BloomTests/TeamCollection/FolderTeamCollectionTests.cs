@@ -430,6 +430,33 @@ namespace BloomTests.TeamCollection
         }
 
         [Test]
+        public void LocalFolderRename_WithNoNewName_IsIgnored()
+        {
+            var queued = new List<string>();
+            _collection.OnSyncOfCollectionFilesQueued = queued.Add;
+            try
+            {
+                // What the watcher delivers when a rename's new name fell outside its buffer.
+                var renameWithNoNewName = new RenamedEventArgs(
+                    WatcherChangeTypes.Renamed,
+                    _collectionFolder.FolderPath,
+                    null,
+                    "customCollectionStyles.css.tmp"
+                );
+                Assert.That(renameWithNoNewName.Name, Is.Null, "test setup");
+
+                Assert.DoesNotThrow(() =>
+                    _collection.OnLocalFolderChanged(null, renameWithNoNewName)
+                );
+            }
+            finally
+            {
+                _collection.OnSyncOfCollectionFilesQueued = null;
+            }
+            Assert.That(queued, Is.Empty);
+        }
+
+        [Test]
         public void RecordOfLastSync_Written_DoesNotQueueAnotherSync()
         {
             var syncRecordPath = Path.Combine(
