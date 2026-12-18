@@ -2469,9 +2469,9 @@
         <target xml:lang="fr" state="final">Jouet en pixels</target>
         <note>ID: AiImageEditor.ArtStyle.pixel-toy.Name</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.ArtStyle.print-black-and-white.Name">
+      <trans-unit id="AiImageEditor.ArtStyle.print-black-and-white.Name" approved="yes">
         <source xml:lang="en">Black &amp; White for Printing</source>
-        <target xml:lang="fr" state="needs-translation">Black &amp; White for Printing</target>
+        <target xml:lang="fr" state="final">Noir &amp; Blanc pour l'impression</target>
         <note>ID: AiImageEditor.ArtStyle.print-black-and-white.Name</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.ArtStyle.realistic-illustration.Name" approved="yes">
@@ -2604,9 +2604,9 @@
         <target xml:lang="fr" state="final">Plus rapide que GPT Image 2.5 Sunburst, mais coûte plus cher.</target>
         <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-3.Description">
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-3.Description" approved="yes">
         <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It can make a background truly transparent.</source>
-        <target xml:lang="fr" state="needs-translation">Good for changing an image. It leaves alone the parts you did not ask it to change. It can make a background truly transparent.</target>
+        <target xml:lang="fr" state="final">Idéal pour la modification d'une image. Ignore les parties qu'on n'a pas demandé de modifier. Peut rendre un arrière-plan vraiment transparent.</target>
         <note>ID: AiImageEditor.Model.google-gemini-nano-banana-3.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description" approved="yes">
@@ -2619,9 +2619,9 @@
         <target xml:lang="fr" state="final">Bien pour les petits détails. Plus lent que les modèles Gemini.</target>
         <note>ID: AiImageEditor.Model.openai-gpt-image-2-5-sunburst.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description">
+      <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description" approved="yes">
         <source xml:lang="en">Makes animated GIFs itself. Good with small details.</source>
-        <target xml:lang="fr" state="needs-translation">Makes animated GIFs itself. Good with small details.</target>
+        <target xml:lang="fr" state="final">Crée des GIFs animés tout seul. Bon pour les petits détails.</target>
         <note>ID: AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.AccountLink" approved="yes">
@@ -3074,39 +3074,39 @@
         <target xml:lang="fr" state="final">Rendre l'image nette, propre et assez grande pour cette page.</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount">
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount" approved="yes">
         <source xml:lang="en">How Much to Do</source>
-        <target xml:lang="fr" state="needs-translation">How Much to Do</target>
+        <target xml:lang="fr" state="final">Combien modifier</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen">
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen" approved="yes">
         <source xml:lang="en">Just sharpen</source>
-        <target xml:lang="fr" state="needs-translation">Just sharpen</target>
+        <target xml:lang="fr" state="final">Améliorer seulement la netteté</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description">
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description" approved="yes">
         <source xml:lang="en">Makes the picture larger and sharper, and changes nothing else. Stains, specks and paper color stay as they are.</source>
-        <target xml:lang="fr" state="needs-translation">Makes the picture larger and sharper, and changes nothing else. Stains, specks and paper color stay as they are.</target>
+        <target xml:lang="fr" state="final">Rend l'image plus grande et plus nette, et ne change rien d'autre. Les taches, les traces et la couleur du papier restent telles qu'elles sont.</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up">
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up" approved="yes">
         <source xml:lang="en">Sharpen and clean up</source>
-        <target xml:lang="fr" state="needs-translation">Sharpen and clean up</target>
+        <target xml:lang="fr" state="final">Améliorer la netteté et nettoyer</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description">
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description" approved="yes">
         <source xml:lang="en">Sharpens the picture and removes what printing or scanning added, such as specks, stains, yellowed paper and blur. Keeps everything in the picture as it is.</source>
-        <target xml:lang="fr" state="needs-translation">Sharpens the picture and removes what printing or scanning added, such as specks, stains, yellowed paper and blur. Keeps everything in the picture as it is.</target>
+        <target xml:lang="fr" state="final">Rend l'image plus nette et enlève ce qui a été ajouté par l'impression ou la numérisation, comme traces, taches, papier jauni et du flou par exemple. Maintient tout le reste du tableau tel qu'il est.</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate">
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate" approved="yes">
         <source xml:lang="en">Recreate</source>
-        <target xml:lang="fr" state="needs-translation">Recreate</target>
+        <target xml:lang="fr" state="final">Recréer</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description">
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description" approved="yes">
         <source xml:lang="en">Makes the picture again, clean and crisp, in the same style. Best for very rough or tiny pictures. Check faces and small details afterward.</source>
-        <target xml:lang="fr" state="needs-translation">Makes the picture again, clean and crisp, in the same style. Best for very rough or tiny pictures. Check faces and small details afterward.</target>
+        <target xml:lang="fr" state="final">Rend l'image à nouveau, propre et nette, du même style. Mieux pour les photos très brutes ou minuscules. Vérifiez les visages et les petits détails par la suite.</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.imageKind" approved="yes">
