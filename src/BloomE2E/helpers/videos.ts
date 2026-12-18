@@ -479,9 +479,20 @@ export function getMp4VideoFrameTimes(mp4: Buffer): number[] {
 
 /** The `trak` box of an MP4 file's video track; throws when the file has none. */
 function getMp4VideoTrack(mp4: Buffer): { start: number; end: number } {
+    return getMp4Track(mp4, "vide");
+}
+
+/**
+ * The `trak` box of an MP4 file's first track of a kind, by its handler type (`moov/trak/mdia/hdlr`):
+ * "vide" for a video track, "soun" for a sound track. Throws when the file has none.
+ */
+function getMp4Track(
+    mp4: Buffer,
+    kind: string,
+): { start: number; end: number } {
     const moov = getMp4Movie(mp4);
     for (const trak of findMp4Boxes(mp4, moov.start, moov.end, "trak")) {
-        const isVideo = findMp4Boxes(mp4, trak.start, trak.end, "mdia").some(
+        const isOfKind = findMp4Boxes(mp4, trak.start, trak.end, "mdia").some(
             (mdia) =>
                 findMp4Boxes(mp4, mdia.start, mdia.end, "hdlr").some(
                     (hdlr) =>
@@ -489,12 +500,76 @@ function getMp4VideoTrack(mp4: Buffer): { start: number; end: number } {
                             "latin1",
                             hdlr.start + 8,
                             hdlr.start + 12,
-                        ) === "vide",
+                        ) === kind,
                 ),
         );
-        if (isVideo) return trak;
+        if (isOfKind) return trak;
     }
-    throw new Error("The MP4 file has no video track.");
+    throw new Error(`The MP4 file has no "${kind}" track.`);
+}
+
+/**
+ * The first sample entry of an MP4 file's first track of a kind ("vide" or "soun"), from the
+ * track's sample description (`mdia/minf/stbl/stsd`): its type, which names the codec, such as
+ * "s263" for H.263 or "mp4a" for AAC, and the range of its contents (after its 8-byte header).
+ */
+function getMp4SampleEntry(
+    mp4: Buffer,
+    kind: string,
+): { type: string; start: number; end: number } {
+    const trak = getMp4Track(mp4, kind);
+    const mdia = findMp4Boxes(mp4, trak.start, trak.end, "mdia")[0];
+    const minf = findMp4Boxes(mp4, mdia.start, mdia.end, "minf")[0];
+    const stbl = minf && findMp4Boxes(mp4, minf.start, minf.end, "stbl")[0];
+    const stsd = stbl && findMp4Boxes(mp4, stbl.start, stbl.end, "stsd")[0];
+    if (!stsd)
+        throw new Error(
+            `The MP4 file's "${kind}" track has no sample description (stsd).`,
+        );
+    // After the version and flags (4 bytes) and the entry count (4) comes the first entry, a box.
+    const entry = stsd.start + 8;
+    return {
+        type: mp4.toString("latin1", entry + 4, entry + 8),
+        start: entry + 8,
+        end: entry + mp4.readUInt32BE(entry),
+    };
+}
+
+/**
+ * The codec of an MP4 file's video track, as its sample entry names it ("s263" for H.263), and the
+ * width and height in pixels of the pictures that it encodes. Those can differ from the size at
+ * which the track is shown (getMp4VideoSize) when its pixels are not square. A visual sample entry
+ * (ISO/IEC 14496-12, VisualSampleEntry) has 6 reserved bytes, the data reference index (2), 16
+ * bytes of reserved and predefined fields, and then the width and the height, 2 bytes each.
+ */
+export function getMp4VideoEncoding(mp4: Buffer): {
+    codec: string;
+    width: number;
+    height: number;
+} {
+    const entry = getMp4SampleEntry(mp4, "vide");
+    return {
+        codec: entry.type,
+        width: mp4.readUInt16BE(entry.start + 24),
+        height: mp4.readUInt16BE(entry.start + 26),
+    };
+}
+
+/**
+ * The codec of an MP4 file's sound track, as its sample entry names it ("mp4a" for AAC), and how
+ * many samples a second it plays. An audio sample entry (ISO/IEC 14496-12, AudioSampleEntry) has
+ * 6 reserved bytes, the data reference index (2), 8 reserved bytes, the channel count (2), the
+ * sample size (2), 4 more reserved bytes, and then the sample rate, a 16.16 fixed-point number.
+ */
+export function getMp4Audio(mp4: Buffer): {
+    codec: string;
+    sampleRate: number;
+} {
+    const entry = getMp4SampleEntry(mp4, "soun");
+    return {
+        codec: entry.type,
+        sampleRate: mp4.readUInt32BE(entry.start + 24) / 65536,
+    };
 }
 
 /**
