@@ -5871,7 +5871,7 @@ Por ejemplo, darle crédito al traductor de esta versión.</target>
         <note>ID: RegisterDialog.Email</note>
       </trans-unit>
       <trans-unit id="RegisterDialog.CheckInToChangeEmail">
-        <source xml:lang="en">Check in to change email</source>
+        <source xml:lang="en">Check in your books first</source>
         <target xml:lang="es-ES" state="translated">Devuelva primero los libros</target>
         <note>ID: RegisterDialog.CheckInToChangeEmail</note>
       </trans-unit>
