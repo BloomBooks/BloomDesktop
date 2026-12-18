@@ -35,8 +35,11 @@ import {
 import {
     copyrightAndLicenseBlock,
     expectOriginalCopyrightSentence,
+    getPadlockDrawnInFront,
     goToCreditsPage,
     hoverOriginalCopyrightSentence,
+    hoverVersionAcknowledgments,
+    moveToVersionAcknowledgments,
     openCopyrightDialogFromCreditsPage,
     originalCopyrightHintBubble,
     originalCopyrightSentence,
@@ -45,6 +48,7 @@ import {
     unlockOriginalCopyrightSentence,
 } from "../helpers/creditsPage";
 import { saveScreenshotIfAsked } from "../helpers/screenshot";
+import { resizeWindow, restoreWindowSize } from "../helpers/windowSize";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
@@ -299,5 +303,41 @@ test.describe("the sentence about the original book on a derivative's credits pa
             ],
             "10-emptied-back-to-blooms-sentence",
         );
+    });
+
+    // In a narrow window the hint bubbles wrap and overlap, and the one of the box with the focus
+    // goes in front (BL-11745). It covered the padlock, which then could not be clicked (BL-17547).
+    test("in a narrow window, pointing at the sentence brings its padlock in front of the bubble of the box with the focus", async ({
+        page,
+    }) => {
+        test.setTimeout(slowed(300000));
+        await resizeWindow(page, { width: 807, height: 620 });
+        try {
+            // Bloom lays the bubbles out when it shows the page.
+            await goToPage(page, (await getPages(page))[0].id);
+            await goToCreditsPage(page);
+            await moveToVersionAcknowledgments(page);
+            expect(
+                await getPadlockDrawnInFront(page),
+                "test setup: the bubble of the box with the focus should cover the padlock",
+            ).toMatchObject({ overlap: true, itemInFront: false });
+
+            await hoverOriginalCopyrightSentence(page);
+            expect(
+                await getPadlockDrawnInFront(page),
+                "Pointing at the sentence did not bring its padlock to the front.",
+            ).toMatchObject({ overlap: true, itemInFront: true });
+
+            await hoverVersionAcknowledgments(page);
+            expect(
+                await getPadlockDrawnInFront(page),
+                "Pointing at the box with the focus did not bring its bubble back to the front.",
+            ).toMatchObject({ overlap: true, itemInFront: false });
+
+            // THE ACTION UNDER TEST: a real click on the padlock that was covered.
+            await unlockOriginalCopyrightSentence(page);
+        } finally {
+            await restoreWindowSize(page);
+        }
     });
 });

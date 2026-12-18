@@ -663,7 +663,7 @@ export async function expectCanvasElementToolbarShownBesideElement(
             },
             {
                 timeout: slowed(10000),
-                message: `${when}, the selected picture's toolbar was not shown beside it.`,
+                message: `${when}, the selected element's toolbar was not shown beside it.`,
             },
         )
         .toBe(true)

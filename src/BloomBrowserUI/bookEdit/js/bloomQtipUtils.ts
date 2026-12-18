@@ -54,6 +54,24 @@ export default class bloomQtipUtils {
         );
     }
 
+    // Put this bubble in front of every other one, even that of the box with the focus, because the
+    // user is pointing at it or at the element it belongs to, probably on the way to clicking
+    // something in it. It stays in front, so that the pointer can cross from the element to the
+    // bubble, until takeBubbleFromFront() is called. See .pointed-at-tooltip in qtipOverrides.less.
+    public static bringBubbleToFront(tooltip: JQuery): void {
+        bloomQtipUtils.takeBubbleFromFront();
+        tooltip.addClass("pointed-at-tooltip");
+    }
+
+    // Undo bringBubbleToFront(), whichever bubble it was called for, because the user has pointed at
+    // something else or moved to another box. A bubble that the pointer is over stays in front: when
+    // the user comes back to Bloom by clicking in it, the box that had the focus gets it again first.
+    public static takeBubbleFromFront(): void {
+        $(".qtip.pointed-at-tooltip")
+            .filter((_i, bubble) => !bubble.matches(":hover"))
+            .removeClass("pointed-at-tooltip");
+    }
+
     public static setQtipZindex(): void {
         if ($.fn.qtip) $.fn.qtip.zindex = 15000;
         //gives an error $.fn.qtip.plugins.modal.zindex = 1000000 - 20;

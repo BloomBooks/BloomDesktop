@@ -54,7 +54,6 @@ export const TeamCollectionSettings: React.FunctionComponent<{
                 l10nParam0="https://docs.bloomlibrary.org/team-collections-intro"
                 // Todo: once we have an actual video this should link to it! For now just another link to the document.
                 //l10nParam1="https://docs.bloomlibrary.org/team-collections"
-                temporarilyDisableI18nWarning={true}
             >
                 Bloom's Team Collection system helps your team collaborate as
                 you create, translate, and edit books. See how it works
@@ -68,13 +67,11 @@ export const TeamCollectionSettings: React.FunctionComponent<{
             <P
                 l10nKey="TeamCollection.ThisIsATC"
                 className="teamCollection-heading no-space-below"
-                temporarilyDisableI18nWarning={true}
             >
                 This is a Team Collection
             </P>
             <P
                 l10nKey="TeamCollection.CloudLocation"
-                temporarilyDisableI18nWarning={true}
                 className="no-space-below"
             >
                 Cloud Storage Folder Location:
@@ -116,16 +113,12 @@ export const TeamCollectionSettings: React.FunctionComponent<{
                 `}
             ></TextField>
 
-            <P
-                l10nKey="TeamCollection.AddingHelp"
-                temporarilyDisableI18nWarning={true}
-            >
+            <P l10nKey="TeamCollection.AddingHelp">
                 Need help adding someone to your Team Collection?
             </P>
             <div className="align-right">
                 <DialogHelpButton
                     l10nKey="TeamCollection.HowToAddSomeone"
-                    temporarilyDisableI18nWarning={true}
                     variant="text"
                     helpId="Tasks/Basic_tasks/Team_Collections/Add_someone_to_a_Team_Collection.htm"
                     buttonText="How to add someone to this Team Collection"
@@ -145,7 +138,6 @@ export const TeamCollectionSettings: React.FunctionComponent<{
                     hasText={true}
                     variant="outlined"
                     onClick={props.onCreateTeamCollection}
-                    temporarilyDisableI18nWarning={true}
                 >
                     Create a Team Collection
                 </BloomButton>
@@ -153,7 +145,6 @@ export const TeamCollectionSettings: React.FunctionComponent<{
             <P
                 l10nKey="TeamCollection.JoiningHelp"
                 className="extra-space-above"
-                temporarilyDisableI18nWarning={true}
             >
                 Has someone in your team already created a Team Collection for
                 your Team?
@@ -161,7 +152,6 @@ export const TeamCollectionSettings: React.FunctionComponent<{
             <div className="align-right">
                 <DialogHelpButton
                     l10nKey="TeamCollection.Joining"
-                    temporarilyDisableI18nWarning={true}
                     variant="text"
                     helpId="Tasks/Basic_tasks/Team_Collections/Join_a_Team_Collection.htm"
                     buttonText="How to join an existing Team Collection"
