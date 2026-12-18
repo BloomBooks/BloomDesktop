@@ -15,11 +15,11 @@ using Bloom.Utils;
 using L10NSharp;
 using Newtonsoft.Json;
 using SIL.Code;
+using SIL.Core.ClearShare;
 using SIL.Extensions;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.Text;
-using SIL.Windows.Forms.ClearShare;
 
 namespace Bloom.Book
 {
@@ -292,7 +292,7 @@ namespace Bloom.Book
             set { MetaData.BookLineage = value; }
         }
 
-        // This indicates the kind of license in use. For Creative Commons licenses, it is the Abbreviation of the CreativeCommonsLicense
+        // This indicates the kind of license in use. For Creative Commons licenses, it is the Abbreviation of the CreativeCommonsLicenseInfo
         // object, the second-last (before version number) element of the licenseUrl. Other known values are 'ask' (no license granted,
         // ask the copyright holder for permission to use) 'custom' (rights presumably specified in licenseNotes)
         // Review: would it help with filtering if this field contained some indication of whether licenseNotes contains anything
@@ -655,7 +655,7 @@ namespace Bloom.Book
             }
         }
 
-        public void SetLicenseAndCopyrightMetadata(Metadata metadata)
+        public void SetLicenseAndCopyrightMetadata(MetadataCore metadata)
         {
             License = metadata.License.Token;
             Copyright = metadata.CopyrightNotice;
@@ -1377,7 +1377,7 @@ namespace Bloom.Book
         [JsonProperty("bookLineage")]
         public string BookLineage { get; set; }
 
-        // This indicates the kind of license in use. For Creative Commons licenses, it is the Abbreviation of the CreativeCommonsLicense
+        // This indicates the kind of license in use. For Creative Commons licenses, it is the Abbreviation of the CreativeCommonsLicenseInfo
         // object, the second-last (before version number) element of the licenseUrl. Other known values are 'ask' (no license granted,
         // ask the copyright holder for permission to use) 'custom' (rights presumably specified in licenseNotes)
         // Review: would it help with filtering if this field contained some indication of whether licenseNotes contains anything

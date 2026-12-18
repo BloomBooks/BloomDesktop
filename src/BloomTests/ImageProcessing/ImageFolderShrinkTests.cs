@@ -8,7 +8,6 @@ using NUnit.Framework;
 using SIL.Core.ClearShare;
 using SIL.Progress;
 using SIL.TestUtilities;
-using SIL.Windows.Forms.ClearShare;
 
 namespace BloomTests.ImageProcessing
 {
@@ -479,11 +478,11 @@ namespace BloomTests.ImageProcessing
 
         private static void WriteIntellectualPropertyMetadata(string path, string creator)
         {
-            var metadata = new Metadata
+            var metadata = new MetadataCore
             {
                 Creator = creator,
                 CopyrightNotice = "Copyright © 2026 " + creator,
-                License = new CreativeCommonsLicense(
+                License = new CreativeCommonsLicenseInfo(
                     true,
                     true,
                     CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
@@ -499,7 +498,7 @@ namespace BloomTests.ImageProcessing
         )
         {
             var label = $"{Path.GetFileName(path)} ({when})";
-            var metadata = Metadata.FromFile(path);
+            var metadata = MetadataCore.CreateMetadataCoreFromFile(path);
             Assert.That(metadata.Creator, Is.EqualTo(expectedCreator), $"{label}: creator");
             Assert.That(
                 metadata.CopyrightNotice,
@@ -510,7 +509,7 @@ namespace BloomTests.ImageProcessing
             Assert.That(
                 metadata.License.Url,
                 Is.EqualTo(
-                    new CreativeCommonsLicense(
+                    new CreativeCommonsLicenseInfo(
                         true,
                         true,
                         CreativeCommonsLicenseInfo.DerivativeRules.Derivatives

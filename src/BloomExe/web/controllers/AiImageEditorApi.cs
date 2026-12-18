@@ -20,7 +20,6 @@ using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.Progress;
 using SIL.Reporting;
-using SIL.Windows.Forms.ClearShare;
 
 namespace Bloom.web.controllers
 {
@@ -2496,7 +2495,7 @@ namespace Bloom.web.controllers
             if (!RobustFile.Exists(path))
                 return null;
 
-            Metadata meta;
+            MetadataCore meta;
             try
             {
                 meta = RobustFileIO.MetadataFromFile(path);
@@ -2549,7 +2548,7 @@ namespace Bloom.web.controllers
             var path = Path.Combine(bookFolderPath, fileName);
             if (!RobustFile.Exists(path))
                 return none;
-            Metadata meta;
+            MetadataCore meta;
             try
             {
                 meta = RobustFileIO.MetadataFromFile(path);
@@ -2618,12 +2617,12 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Builds an IP-only <see cref="Metadata"/> from the credits the AI image editor sent,
+        /// Builds an IP-only <see cref="MetadataCore"/> from the credits the AI image editor sent,
         /// reconstructing the license from its URL and/or rights statement.
         /// </summary>
-        private static Metadata MetadataFromCredits(ImageCredits credits)
+        private static MetadataCore MetadataFromCredits(ImageCredits credits)
         {
-            return new Metadata
+            return new MetadataCore
             {
                 Creator = credits.creator,
                 CopyrightNotice = credits.copyrightNotice,
@@ -2638,8 +2637,8 @@ namespace Bloom.web.controllers
         /// Reconstructs a ClearShare license from the wire representation (a CC license URL
         /// and/or a free-text rights statement). This deliberately mirrors ClearShare's own
         /// LicenseUtils.FromXmp, which is how the license comes back OUT of an image file: a
-        /// creativecommons.org URL becomes a CreativeCommonsLicense; failing that, a rights
-        /// statement becomes a CustomLicense; nothing at all becomes a NullLicense. Matching
+        /// creativecommons.org URL becomes a CreativeCommonsLicenseInfo; failing that, a rights
+        /// statement becomes a CustomLicenseInfo; nothing at all becomes a NullLicense. Matching
         /// FromXmp is what makes the round trip faithful — anything we can express here that it
         /// can't express is a license the file could not store and Bloom would not read back.
         ///
@@ -2657,7 +2656,10 @@ namespace Bloom.web.controllers
             {
                 try
                 {
-                    var ccLicense = CreativeCommonsLicense.FromLicenseUrl(licenseUrl);
+                    var ccLicense =
+                        CreativeCommonsLicenseInfo.CreateCreativeCommonsLicenseInfoFromUrl(
+                            licenseUrl
+                        );
                     ccLicense.RightsStatement = rightsStatement;
                     return ccLicense;
                 }
@@ -2667,7 +2669,7 @@ namespace Bloom.web.controllers
                 }
             }
             if (!string.IsNullOrEmpty(rightsStatement))
-                return new CustomLicense { RightsStatement = rightsStatement };
+                return new CustomLicenseInfo { RightsStatement = rightsStatement };
             return new NullLicense();
         }
 

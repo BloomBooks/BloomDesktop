@@ -143,11 +143,8 @@ comes first, because then the System.Drawing work can change it freely.
 - Add the seven badge images to Bloom, with a function that picks one for a license.
 - Every book holds its badge as `license.png`. Make our seven files by saving the badges with today's
   code, not from libpalaso's resource PNGs, so that existing books' files do not change.
-- `CreativeCommonsLicense.FromToken` has no public equivalent in SIL.Core, so we need our own.
 - `CopyrightAndLicenseApi.cs` tests `is CreativeCommonsLicense` and `is CustomLicense`. Those tests
   must change in the same PR, or they silently become false.
-- `EditingView.TryGetOriginalImageDimensions` reads the private field `_originalTaglibMetadata` by
-  reflection. The field is on `MetadataCore`, so it should still be found, but a test should show that.
 
 **Step 3: replace System.Drawing.**
 

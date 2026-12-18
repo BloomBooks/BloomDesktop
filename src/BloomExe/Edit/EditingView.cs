@@ -7,7 +7,6 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -25,9 +24,9 @@ using Bloom.web.controllers;
 using Bloom.Workspace;
 using BloomTests.web.controllers;
 using L10NSharp;
+using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.Reporting;
-using SIL.Windows.Forms.ClearShare;
 using SIL.Windows.Forms.Miscellaneous;
 using SIL.Windows.Forms.Widgets;
 using TempFile = SIL.IO.TempFile;
@@ -585,7 +584,7 @@ namespace Bloom.Edit
 
         public string FileNameOfImageBeingModified => _fileNameOfImageBeingModified;
 
-        public Metadata PrepareToEditImageMetadata(string fileName)
+        public MetadataCore PrepareToEditImageMetadata(string fileName)
         {
             if (string.IsNullOrEmpty(fileName))
                 return null;
@@ -648,7 +647,7 @@ namespace Bloom.Edit
         }
 
         /// <returns>false if saving failed; true otherwise</returns>
-        public bool SaveImageMetadata(Metadata metadata)
+        public bool SaveImageMetadata(MetadataCore metadata)
         {
             try
             {
@@ -674,7 +673,7 @@ namespace Bloom.Edit
             _model.UpdateMetaData(_fileNameOfImageBeingModified);
         }
 
-        private void LaunchCopyrightAndLicenseDialogForImage(Metadata imageMetadata)
+        private void LaunchCopyrightAndLicenseDialogForImage(MetadataCore imageMetadata)
         {
             var dialogTitle = LocalizationManager.GetString(
                 "CopyrightAndLicense",
@@ -695,7 +694,7 @@ namespace Bloom.Edit
             }
         }
 
-        public void CopyImageMetadataToAllImages(Metadata metadata)
+        public void CopyImageMetadataToAllImages(MetadataCore metadata)
         {
             {
                 Cursor = Cursors.WaitCursor;
@@ -1134,82 +1133,6 @@ namespace Bloom.Edit
                 undoable = "true",
             };
             _model.UpdateImageInBrowser(args, "clipboard");
-        }
-
-        /// <summary>
-        /// Get the original dimensions of the image if we can from the stored metadata.
-        /// </summary>
-        private bool TryGetOriginalImageDimensions(
-            BloomImage bloomImage,
-            out int height,
-            out int width
-        )
-        {
-            height = -1;
-            width = -1;
-            try
-            {
-                // Yes, this is cheating, but why Taglib hides the original height and width is
-                // beyond me, and we know the internals of libpalaso's Metadata, which holds it.
-                BindingFlags bindFlags =
-                    BindingFlags.Instance
-                    | BindingFlags.Static
-                    | BindingFlags.Public
-                    | BindingFlags.NonPublic;
-                var metaInfo = bloomImage
-                    .Metadata.GetType()
-                    .GetField("_originalTaglibMetadata", bindFlags);
-                var taglibMetadata = metaInfo.GetValue(bloomImage.Metadata) as TagLib.Image.File;
-                if (taglibMetadata == null)
-                {
-                    // TagLib doesn't understand IPTC profiles very well, which can cause
-                    // exceptions leading to a null _originalTaglibMetadata value.  We can
-                    // remove the IPTC profile using graphicsmagick, but that starts getting
-                    // involved:
-                    // 1) check bloomImage.Metadata.ExceptionCaughtWhileLoading.StackTrace for
-                    //    "ReadAPP13Segment" to verify that it has a problem with the IPTC profile.
-                    // 2) if so, we can run GraphicsMagick from here to remove the IPTC profile,
-                    //    creating a temporary file, and then try reading that image's metadata
-                    //    again to get the original dimensions.  (This doesn't need to preserve
-                    //    quality but does need to preserve the size.)  The command would be
-                    //
-                    //    gm convert {bloomImage.OriginalFilePath} +profile iptc {tempFile.Path}
-                    //
-                    // 3) if that works, we need to flag somehow that the image needs to remove
-                    //    the IPTC profile when it gets saved and optionally resized.  Removing
-                    //    the profile has to be done even if the image does not need to be resized.
-                    //
-                    // This seems like a lot of work for a rare problem, so we'll just return false
-                    // here and wait for a rainy day with nothing else to do to think about whether
-                    // to implement all of this.
-                    // Meanwhile, a pull request has been posted to TagLib# to fix the problem, but
-                    // I don't know if it will ever be merged.
-                    return false;
-                }
-                var widthInfo = taglibMetadata.GetType().GetField("width", bindFlags);
-                var heightInfo = taglibMetadata.GetType().GetField("height", bindFlags);
-                var widthObj = widthInfo.GetValue(taglibMetadata);
-                if (widthObj is short || widthObj is ushort || widthObj is int || widthObj is uint)
-                    width = Convert.ToInt32(widthObj);
-                else
-                    return false;
-                var heightObj = heightInfo.GetValue(taglibMetadata);
-                if (
-                    heightObj is short
-                    || heightObj is ushort
-                    || heightObj is int
-                    || heightObj is uint
-                )
-                    height = Convert.ToInt32(heightObj);
-                else
-                    return false;
-                return true;
-            }
-            catch
-            {
-                // We tried and failed... (could be BMP or TIFF file)
-                return false;
-            }
         }
 
         void ReportFailureToLoadImage(string path, Exception ex)

@@ -6,9 +6,9 @@ using Bloom.Edit;
 using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using NUnit.Framework;
+using SIL.Core.ClearShare;
 using SIL.Reporting;
 using SIL.TestUtilities;
-using SIL.Windows.Forms.ClearShare;
 
 namespace BloomTests
 {
@@ -37,7 +37,7 @@ namespace BloomTests
                     var pathToNewImage = dest.Combine("new.png");
                     Assert.IsTrue(File.Exists(pathToNewImage));
                     Assert.That(result.src, Is.EqualTo("new.png"));
-                    var metadataFromImage = Metadata.FromFile(pathToNewImage);
+                    var metadataFromImage = MetadataCore.CreateMetadataCoreFromFile(pathToNewImage);
                     Assert.That(metadataFromImage.Creator, Is.EqualTo(original.Metadata.Creator));
                 }
             }

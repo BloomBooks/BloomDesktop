@@ -12,13 +12,12 @@ using System.Text;
 using SIL.Code;
 using SIL.Core.ClearShare;
 using SIL.IO;
-using SIL.Windows.Forms.ClearShare;
 
 namespace Bloom.ImageProcessing
 {
     public sealed class BloomImage : IDisposable
     {
-        private Metadata _metadata;
+        private MetadataCore _metadata;
 
         private string _tempFilePath;
 
@@ -26,7 +25,7 @@ namespace Bloom.ImageProcessing
         /// The picture's credits, license and other metadata. Setting it marks the metadata as
         /// changed, so SaveUpdatedMetadataIfItMakesSense will write it.
         /// </summary>
-        public Metadata Metadata
+        public MetadataCore Metadata
         {
             get { return _metadata; }
             set
@@ -40,7 +39,7 @@ namespace Bloom.ImageProcessing
 
         private BloomImage()
         {
-            Metadata = new Metadata();
+            Metadata = new MetadataCore();
         }
 
         /// <summary>

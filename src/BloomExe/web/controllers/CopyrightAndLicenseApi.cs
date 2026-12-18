@@ -1,5 +1,4 @@
 using System;
-using System.Drawing;
 using System.Net;
 using Bloom.Api;
 using Bloom.Book;
@@ -8,7 +7,6 @@ using SIL.Core.ClearShare;
 using SIL.Extensions;
 using SIL.IO;
 using SIL.Reporting;
-using SIL.Windows.Forms.ClearShare;
 
 namespace Bloom.web.controllers
 {
@@ -114,23 +112,20 @@ namespace Bloom.web.controllers
             {
                 try
                 {
-                    Image licenseImage;
                     var token = request.Parameters.GetValues("token");
-                    if (token != null)
-                        licenseImage = (
-                            CreativeCommonsLicense.FromToken(token[0]) as ILicenseWithImage
-                        )?.GetImage();
-                    else
-                        licenseImage = (
-                            request.CurrentBook.GetLicenseMetadata().License as ILicenseWithImage
-                        )?.GetImage();
-                    // ReplyWithImage uses the extension to determine the content type
-                    using (TempFile tempFile = TempFile.WithExtension(".png"))
+                    var badgePath =
+                        token != null
+                            ? LicenseBadges.GetBadgePath(token[0])
+                            : LicenseBadges.GetBadgePath(
+                                request.CurrentBook.GetLicenseMetadata().License
+                            );
+                    if (badgePath == null)
                     {
-                        licenseImage.Save(tempFile.Path);
-                        request.ReplyWithImage(tempFile.Path);
+                        Logger.WriteEvent("The book's license has no badge to show");
+                        request.Failed();
+                        return;
                     }
-                    licenseImage.Dispose();
+                    request.ReplyWithImage(badgePath);
                 }
                 catch (Exception e)
                 {
@@ -175,7 +170,7 @@ namespace Bloom.web.controllers
 
         private void HandleImageCopyrightAndLicense(ApiRequest request)
         {
-            Metadata metadata;
+            MetadataCore metadata;
             switch (request.HttpMethod)
             {
                 case HttpMethods.Get:
@@ -258,7 +253,7 @@ namespace Bloom.web.controllers
             }
         }
 
-        public object GetJsonFromMetadata(Metadata metadata, bool forBook)
+        public object GetJsonFromMetadata(MetadataCore metadata, bool forBook)
         {
             dynamic derivativeInfo = null;
             if (forBook)
@@ -299,10 +294,10 @@ namespace Bloom.web.controllers
             return intellectualPropertyData;
         }
 
-        private dynamic GetLicense(Metadata metadata)
+        private dynamic GetLicense(MetadataCore metadata)
         {
             dynamic creativeCommonsInfoJson = GetDefaultCreativeCommonsInfo();
-            if (IsCreativeCommonsLicense(metadata.License))
+            if (metadata.License is CreativeCommonsLicenseInfo)
                 creativeCommonsInfoJson = GetCreativeCommonsInfo(metadata.License);
             return new
             {
@@ -325,7 +320,7 @@ namespace Bloom.web.controllers
             };
         }
 
-        private dynamic GetCreativeCommonsInfo(SIL.Core.ClearShare.LicenseInfo ccLicense)
+        private dynamic GetCreativeCommonsInfo(LicenseInfo ccLicense)
         {
             dynamic dynamicCcLicense = ccLicense;
 
@@ -353,47 +348,37 @@ namespace Bloom.web.controllers
             }
         }
 
-        private CreativeCommonsLicense.DerivativeRules GetCcDerivativeRule(string jsonValue)
+        private CreativeCommonsLicenseInfo.DerivativeRules GetCcDerivativeRule(string jsonValue)
         {
             switch (jsonValue)
             {
                 case "sharealike":
-                    return CreativeCommonsLicense.DerivativeRules.DerivativesWithShareAndShareAlike;
+                    return CreativeCommonsLicenseInfo
+                        .DerivativeRules
+                        .DerivativesWithShareAndShareAlike;
                 case "yes":
-                    return CreativeCommonsLicense.DerivativeRules.Derivatives;
+                    return CreativeCommonsLicenseInfo.DerivativeRules.Derivatives;
                 case "no":
-                    return CreativeCommonsLicense.DerivativeRules.NoDerivatives;
+                    return CreativeCommonsLicenseInfo.DerivativeRules.NoDerivatives;
                 default:
                     throw new ArgumentOutOfRangeException();
             }
         }
 
-        private string GetLicenseType(SIL.Core.ClearShare.LicenseInfo licenseInfo)
+        private string GetLicenseType(LicenseInfo licenseInfo)
         {
-            if (IsCreativeCommonsLicense(licenseInfo))
+            if (licenseInfo is CreativeCommonsLicenseInfo)
             {
-                if (licenseInfo.Url == CreativeCommonsLicense.CC0Url)
+                if (licenseInfo.Url == CreativeCommonsLicenseInfo.CC0Url)
                     return "publicDomain";
                 return "creativeCommons";
             }
-            if (IsCustomLicense(licenseInfo))
+            if (licenseInfo is CustomLicenseInfo)
                 return "custom";
             return "contact";
         }
 
-        private static bool IsCreativeCommonsLicense(SIL.Core.ClearShare.LicenseInfo licenseInfo)
-        {
-            return licenseInfo is CreativeCommonsLicense
-                || licenseInfo?.GetType().Name == "CreativeCommonsLicenseInfo";
-        }
-
-        private static bool IsCustomLicense(SIL.Core.ClearShare.LicenseInfo licenseInfo)
-        {
-            return licenseInfo is CustomLicense
-                || licenseInfo?.GetType().Name == "CustomLicenseInfo";
-        }
-
-        private Metadata GetMetadataFromJson(ApiRequest request, bool forBook)
+        private MetadataCore GetMetadataFromJson(ApiRequest request, bool forBook)
         {
             var json = request.RequiredPostJson();
             var settings = DynamicJson.Parse(json);
@@ -411,7 +396,7 @@ namespace Bloom.web.controllers
                     );
             }
 
-            var metadata = new Metadata { Creator = settings.copyrightInfo.imageCreator };
+            var metadata = new MetadataCore { Creator = settings.copyrightInfo.imageCreator };
             metadata.SetCopyrightNotice(
                 settings.copyrightInfo.copyrightYear,
                 settings.copyrightInfo.copyrightHolder
@@ -419,7 +404,7 @@ namespace Bloom.web.controllers
 
             if (settings.licenseInfo.licenseType == "creativeCommons")
             {
-                metadata.License = new CreativeCommonsLicense(
+                metadata.License = new CreativeCommonsLicenseInfo(
                     true,
                     settings.licenseInfo.creativeCommonsInfo.allowCommercial == "yes",
                     GetCcDerivativeRule(settings.licenseInfo.creativeCommonsInfo.allowDerivatives)
@@ -433,7 +418,10 @@ namespace Bloom.web.controllers
             }
             else if (settings.licenseInfo.licenseType == "publicDomain")
             {
-                metadata.License = CreativeCommonsLicense.FromToken("cc0");
+                metadata.License =
+                    CreativeCommonsLicenseInfo.CreateCreativeCommonsLicenseInfoFromUrl(
+                        CreativeCommonsLicenseInfo.CC0Url
+                    );
             }
             else if (settings.licenseInfo.licenseType == "contact")
             {
@@ -441,7 +429,7 @@ namespace Bloom.web.controllers
             }
             else
             {
-                metadata.License = new CustomLicense();
+                metadata.License = new CustomLicenseInfo();
             }
 
             metadata.License.RightsStatement = settings.licenseInfo.rightsStatement;

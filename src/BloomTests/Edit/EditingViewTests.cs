@@ -10,8 +10,8 @@ using Bloom.web;
 using Bloom.web.controllers;
 using BloomTests.web.controllers;
 using NUnit.Framework;
+using SIL.Core.ClearShare;
 using SIL.TestUtilities;
-using SIL.Windows.Forms.ClearShare;
 
 namespace BloomTests.Edit
 {
@@ -156,7 +156,9 @@ namespace BloomTests.Edit
                         Assert.That(result.src, Is.EqualTo("photo.png"));
                         Assert.That(result.creator, Is.EqualTo(creator));
                         Assert.That(
-                            Metadata.FromFile(dest.Combine("photo.png")).Creator,
+                            MetadataCore
+                                .CreateMetadataCoreFromFile(dest.Combine("photo.png"))
+                                .Creator,
                             Is.EqualTo(creator),
                             "the PNG in the book should carry the creator too"
                         );

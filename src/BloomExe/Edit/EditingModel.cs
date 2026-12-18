@@ -24,10 +24,10 @@ using Bloom.web.controllers;
 using L10NSharp;
 using Newtonsoft.Json;
 using SIL.Code;
+using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.Progress;
 using SIL.Reporting;
-using SIL.Windows.Forms.ClearShare;
 using SIL.Windows.Forms.Miscellaneous;
 
 namespace Bloom.Edit
@@ -2774,7 +2774,7 @@ namespace Bloom.Edit
             );
         }
 
-        public void CopyImageMetadataToWholeBook(Metadata metadata)
+        public void CopyImageMetadataToWholeBook(MetadataCore metadata)
         {
             using (var dlg = new ProgressDialogForeground()) //REVIEW: this foreground dialog has known problems in other contexts... it was used here because of its ability to handle exceptions well. TODO: make the background one handle exceptions well
             {
@@ -2821,7 +2821,7 @@ namespace Bloom.Edit
             _view.ShowAddPageDialog();
         }
 
-        public void ChangeBookLicenseMetaData(Metadata metadata)
+        public void ChangeBookLicenseMetaData(MetadataCore metadata)
         {
             // This is awkward.
             // Originally, one could only open the CopyrightAndLicenseDialog from the Edit tab. Now, one can open it from the Publish tab.

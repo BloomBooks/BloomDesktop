@@ -22,7 +22,6 @@ using SIL.Core.ClearShare;
 using SIL.Extensions;
 using SIL.IO;
 using SIL.Progress;
-using SIL.Windows.Forms.ClearShare;
 
 namespace BloomTests.Book
 {
@@ -5596,10 +5595,11 @@ namespace BloomTests.Book
             var book = CreateBook();
 
             // Creative Commons License
-            var licenseData = new Metadata();
-            licenseData.License = CreativeCommonsLicense.FromLicenseUrl(
-                "http://creativecommons.org/licenses/by-sa/3.0/"
-            );
+            var licenseData = new MetadataCore();
+            licenseData.License =
+                CreativeCommonsLicenseInfo.CreateCreativeCommonsLicenseInfoFromUrl(
+                    "http://creativecommons.org/licenses/by-sa/3.0/"
+                );
             licenseData.License.RightsStatement =
                 "Please acknowledge nicely to joe.blow@example.com";
 
@@ -5614,7 +5614,7 @@ namespace BloomTests.Book
             );
 
             // Custom License
-            licenseData.License = new CustomLicense { RightsStatement = "Use it if you dare" };
+            licenseData.License = new CustomLicenseInfo { RightsStatement = "Use it if you dare" };
 
             book.SetMetadata(licenseData);
 

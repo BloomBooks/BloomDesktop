@@ -6,7 +6,6 @@ using Bloom.SafeXml;
 using BloomTests.ToPalaso;
 using NUnit.Framework;
 using SIL.Core.ClearShare;
-using SIL.Windows.Forms.ClearShare;
 
 namespace BloomTests.Book
 {
@@ -84,14 +83,14 @@ namespace BloomTests.Book
         public void CopyImageMetadataToWholeBook_StillReportsEachImage()
         {
             var book = MakeBookWithOneImage();
-            var metadata = new Metadata
+            var metadata = new MetadataCore
             {
                 CopyrightNotice = "Copyright 2026 Someone",
                 Creator = "someone",
-                License = new CreativeCommonsLicense(
+                License = new CreativeCommonsLicenseInfo(
                     true,
                     true,
-                    CreativeCommonsLicense.DerivativeRules.Derivatives
+                    CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
                 ),
             };
             var progress = new RecordingProgress();
