@@ -824,11 +824,14 @@ export function expectMotionFromTo(
         `${what}, its last frame`,
         0.03,
     );
-    // Every frame in between lies between the two, edge for edge: it goes one way, not back and
-    // forth.
+    // Every frame in between lies between the two, edge for edge, and each edge goes one way, not
+    // back and forth: it never falls back from the furthest it has got towards rectangle 2 by
+    // more than kRegionTolerance, which leaves room for the jitter of BL-12494.
     const edges: (keyof IMotionRegion)[] = ["left", "top", "width", "height"];
-    for (const [index, region] of regions.entries())
-        for (const edge of edges) {
+    for (const edge of edges) {
+        const direction = Math.sign(to[edge] - from[edge]);
+        let furthest = regions[0][edge];
+        for (const [index, region] of regions.entries()) {
             const low = Math.min(from[edge], to[edge]) - 0.03;
             const high = Math.max(from[edge], to[edge]) + 0.03;
             expect(
@@ -836,5 +839,14 @@ export function expectMotionFromTo(
                 `${what}, frame ${index}: its ${edge} ${region[edge].toFixed(3)} is not between ` +
                     `rectangle 1's and rectangle 2's (${from[edge].toFixed(3)}, ${to[edge].toFixed(3)}).`,
             ).toBe(true);
+            if (direction === 0) continue;
+            if ((region[edge] - furthest) * direction > 0)
+                furthest = region[edge];
+            expect(
+                (furthest - region[edge]) * direction,
+                `${what}, frame ${index}: its ${edge} ${region[edge].toFixed(3)} went back from ` +
+                    `${furthest.toFixed(3)}, away from rectangle 2's (${to[edge].toFixed(3)}).`,
+            ).toBeLessThanOrEqual(kRegionTolerance);
         }
+    }
 }
