@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-12-18 — `pnpm typecheck` in `src/BloomE2E` fails on `master`
+
+- **Cut:** `pnpm --dir src/BloomE2E typecheck` exits 1 on `master` (`e612295d6b`): `scripts/checkTimeouts.mjs` lists 19 deadlines written as bare numbers, in 2 helpers and 9 specs. So a branch cannot use that command to check its own e2e changes, and has to read the list to see that none of the 19 is its own.
+- **Idea:** Run `node scripts/checkTimeouts.mjs --fix` once on `master`, and run `pnpm typecheck` for `src/BloomE2E` in the PR workflow so that a new bare deadline cannot merge.
+- **Context:** BL-6681, checking the rebase of BL-17003. Claude Fable 5.2 following a prompt from John Thomson.
+
 ## 2026-11-30 — Nightly BloomE2E shards are split by file count, not by time
 
 - **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
