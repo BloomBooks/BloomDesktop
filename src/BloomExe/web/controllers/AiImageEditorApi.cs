@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Edit;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using Bloom.Utils;
@@ -1957,30 +1958,12 @@ namespace Bloom.web.controllers
                 return false;
             }
 
-            // Bring the bytes into the book folder, import-processed and under a fresh
-            // "ai-image*" name.
-            var newFileName = ImportImageIntoBookFolder(
+            var newFileName = BringReplacementIntoBookFolder(
                 sourceBytesPath,
                 book.FolderPath,
-                // Only a freshly generated/uploaded result needs resizing: a reused book image was
-                // already import-processed on its own way in, so shrinking it again would gain
-                // nothing and would cost it a generation of quality.
-                // This used to cite credits as the reason too — resizing rewrites the file through
-                // GraphicsMagick, which drops the XMP packet the licence lives in. That no longer
-                // applies: ImportImageIntoBookFolder now re-attaches the metadata after processing,
-                // whichever path it took. So scope is the whole justification for this argument.
-                resizeIfNeeded: !string.IsNullOrEmpty(replacement.resultId)
+                oldSrc,
+                isGeneratedResult: !string.IsNullOrEmpty(replacement.resultId)
             );
-            // A generated result can arrive as a PNG for a slot the book held as a JPEG,
-            // which can be several times the size; re-encode it as a JPEG when that wins
-            // enough to be worth it (BL-16645).  A reused image is already in the book
-            // folder in the appropriate format, so we don't need to process it again.
-            if (!string.IsNullOrEmpty(replacement.resultId))
-                newFileName = ConvertPngToJpegIfItBloatsTheJpegItReplaces(
-                    book.FolderPath,
-                    oldSrc,
-                    newFileName
-                );
             newSrc = newFileName;
 
             // A generated result arrives with no intellectual-property metadata of its own, so
@@ -2065,6 +2048,49 @@ namespace Bloom.web.controllers
                 pageForDataDivSync = page;
 
             return true;
+        }
+
+        /// <summary>
+        /// Brings a replacement's bytes into the book folder, import-processed and under a fresh
+        /// "ai-image*" name, and returns that name. The Freeze Doctor's record of the picture covers
+        /// every step that reads it, and names the file that ends up in the book.
+        /// </summary>
+        /// <param name="isGeneratedResult">True for a freshly generated or uploaded result, false for
+        /// an image reused from the book.</param>
+        internal static string BringReplacementIntoBookFolder(
+            string sourceBytesPath,
+            string bookFolderPath,
+            string oldSrc,
+            bool isGeneratedResult
+        )
+        {
+            using var pictureWork = FreezeDoctorSupport.WorkingOnPicture(sourceBytesPath);
+            var newFileName = ImportImageIntoBookFolder(
+                sourceBytesPath,
+                bookFolderPath,
+                // Only a freshly generated/uploaded result needs resizing: a reused book image was
+                // already import-processed on its own way in, so shrinking it again would gain
+                // nothing and would cost it a generation of quality.
+                // This used to cite credits as the reason too — resizing rewrites the file through
+                // GraphicsMagick, which drops the XMP packet the licence lives in. That no longer
+                // applies: ImportImageIntoBookFolder now re-attaches the metadata after processing,
+                // whichever path it took. So scope is the whole justification for this argument.
+                resizeIfNeeded: isGeneratedResult
+            );
+            // A generated result can arrive as a PNG for a slot the book held as a JPEG,
+            // which can be several times the size; re-encode it as a JPEG when that wins
+            // enough to be worth it (BL-16645).  A reused image is already in the book
+            // folder in the appropriate format, so we don't need to process it again.
+            if (isGeneratedResult)
+            {
+                newFileName = ConvertPngToJpegIfItBloatsTheJpegItReplaces(
+                    bookFolderPath,
+                    oldSrc,
+                    newFileName
+                );
+            }
+            FreezeDoctorSupport.NotePictureSavedAs(Path.Combine(bookFolderPath, newFileName));
+            return newFileName;
         }
 
         /// <summary>

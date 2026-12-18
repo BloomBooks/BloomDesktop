@@ -7,8 +7,8 @@ Status: proposal, 2026-11-03. Nothing here is built yet.
 Every morning the Bloom bot on the team's Mac (`poll-nightly.mjs` in the
 private BloomBooks/bloom-bot repo) triages the scheduled nightly with the `nightly-triage` skill: it names each
 failure, says whether it is new, takes a first look, records it on the failure's YouTrack card
-(tagged **Nightly Failure**: a comment on the card that already covers the test, reopened to
-Incoming if it was closed, or a new card in Incoming), and posts a summary to
+(tagged **Nightly Failure**: a comment on the card that already covers the test, moved back
+to Ready For Work if it was closed or its fix did not hold, or a new card in Incoming), and posts a summary to
 `#bloom-team-developers`.
 
 This plan adds the next step: the bot fixes the open failures, offers each fix as a draft PR, and

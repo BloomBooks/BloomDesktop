@@ -51,6 +51,7 @@ import {
     openToolboxWithTalkingBook,
 } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // The collection starts with one language so that French is added later. The French block is not
 // in the page's markup until Bloom builds it from the prototype.
@@ -102,7 +103,7 @@ test.describe("inline images in a book with two languages [Test Case ID 815]", (
     test("with one language in the collection, the picture goes in that block and in the prototype", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
         await addPage(page, "Just Text");
@@ -149,7 +150,7 @@ test.describe("inline images in a book with two languages [Test Case ID 815]", (
     test("languages added to the collection later inherit the picture from the prototype", async ({
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // The restart kills Bloom, and Bloom saves a page only when the person leaves it, so the
         // test leaves the page first. Otherwise the picture would never be saved.
         const [firstXmatter] = (await getPages(bloomApp.page)).filter(

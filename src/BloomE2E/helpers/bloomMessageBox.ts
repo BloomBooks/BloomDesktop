@@ -4,6 +4,7 @@
 import { expect, type Page } from "@playwright/test";
 import { closeReactDialog } from "./api";
 import { bloomPages } from "./problemDialogs";
+import { slowed } from "../fixtures/slowMode";
 
 /** The text of every Bloom message box showing in any page of Bloom's browser. */
 async function readBloomMessageBoxes(page: Page): Promise<string[]> {
@@ -43,7 +44,7 @@ async function readBloomMessageBoxes(page: Page): Promise<string[]> {
  */
 export async function readAndCloseBloomMessageBox(
     page: Page,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<string> {
     let shown: string[] = [];
     await expect
@@ -61,7 +62,7 @@ export async function readAndCloseBloomMessageBox(
     await closeReactDialog(page);
     await expect
         .poll(async () => (await readBloomMessageBoxes(page)).length, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `the message box that said "${shown[0]}" never closed`,
         })
         .toBe(0);

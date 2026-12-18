@@ -57,6 +57,8 @@ export default abstract class ToolboxToolReactAdaptor implements ITool {
     // ITool.removeToolMarkup.
     public removeToolMarkup(_pageOrClone: HTMLElement): void {}
     public configureElements(_boxes: JQuery) {}
+    // Most tools play nothing. See ITool.stopPlayback.
+    public stopPlayback() {}
     /* eslint-enable @typescript-eslint/no-empty-function */
 
     private removedToolMarkupWhileDetaching = false;

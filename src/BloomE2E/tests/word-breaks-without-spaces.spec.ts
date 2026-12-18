@@ -48,6 +48,7 @@ import {
 import { getNarrationSentences } from "../helpers/talkingBook";
 import { expandToolByHeader } from "../helpers/toolbox";
 import { clickUndoButton } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -220,7 +221,7 @@ async function expectBoxWords(
 ): Promise<void> {
     await expect
         .poll(() => readWordsOfParagraphs(textBox(page)), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${when}, each paragraph of the text box should still have its words separated by word breaks (U+200B).`,
         })
         .toEqual(expected);
@@ -231,7 +232,7 @@ test("word breaks (U+200B) in Lao, Thai, Khmer and Myanmar text survive editing,
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     let page: Page = firstPage;
 
     let bookFolder = "";
@@ -260,7 +261,7 @@ test("word breaks (U+200B) in Lao, Thai, Khmer and Myanmar text survive editing,
         await expect(
             leveledReaderStat(page, "words-this-page"),
             `The Leveled Reader should count ${wordCount} words on the page: the word breaks separate them.`,
-        ).toHaveText(String(wordCount), { timeout: 15000 });
+        ).toHaveText(String(wordCount), { timeout: slowed(15000) });
     });
 
     await step("Lines wrap only at word breaks", async () => {
@@ -305,7 +306,7 @@ test("word breaks (U+200B) in Lao, Thai, Khmer and Myanmar text survive editing,
             await pressKey(page, "Control+b");
             await expect
                 .poll(boldTexts, {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Ctrl+B should make the Thai paragraph bold, keeping its word breaks.",
                 })
@@ -319,7 +320,7 @@ test("word breaks (U+200B) in Lao, Thai, Khmer and Myanmar text survive editing,
             await clickUndoButton(page);
             await expect
                 .poll(boldTexts, {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: "Undo should take the bold away again.",
                 })
                 .toEqual([]);
@@ -329,7 +330,7 @@ test("word breaks (U+200B) in Lao, Thai, Khmer and Myanmar text survive editing,
             await pressKey(page, "Control+b");
             await expect
                 .poll(boldTexts, {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Ctrl+B should make the Thai paragraph bold again.",
                 })
@@ -389,7 +390,7 @@ test("word breaks (U+200B) in Lao, Thai, Khmer and Myanmar text survive editing,
                             (sentence) => sentence.languageTag === LANG,
                         ).length,
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The Talking Book tool should mark the text box's sentences for recording.",
                     },

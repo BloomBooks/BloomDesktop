@@ -5,21 +5,18 @@ import {
     applyToolboxStateToUpdatedPage,
     removeToolboxMarkup,
     removeToolMarkupFromPageClone,
+    stopToolPlayback,
 } from "./toolbox";
 import {
     scheduleMarkupUpdateAfterPaste,
-    updateMarkupAfterUndoOrRedo,
+    updateMarkupAfterEditorAction,
 } from "./pageEditingMarkup";
 import { simulateBlurOnPageFrameMouseDown } from "../../utils/menuCloseOnBlur";
 import { getTheOneReaderToolsModel } from "./readers/readerToolsModel";
 import { ToolBox } from "./toolbox";
 import TalkingBookTool from "./talkingBook/talkingBookTool";
 import "errorHandler";
-import {
-    isGamePageInPlay,
-    redrawGameTabs,
-    setActiveDragActivityTab,
-} from "./games/GameTool";
+import { isGamePageInPlay, setActiveDragActivityTab } from "./games/GameTool";
 import { registerAllToolboxTools } from "./registerAllToolboxTools";
 // Explicit imports needed so that these symbols are in local scope for the window.toolboxBundle object
 import {
@@ -34,7 +31,7 @@ import {
     removeSampleTextFilesChangedListener,
     removeWordListChangedListener,
 } from "./readers/readerTools";
-import { activateLongPressFor } from "../js/bloomEditing";
+import { activateLongPressFor } from "../js/longPressSetup";
 import { IAudioRecorder } from "./talkingBook/IAudioRecorder";
 import { theOneAudioRecorder } from "./talkingBook/audioRecording";
 import { renderToolboxRoot } from "./ToolboxRoot";
@@ -80,7 +77,7 @@ export interface IToolboxFrameExports {
     getTheOneToolbox(): ToolBox;
 
     scheduleMarkupUpdateAfterPaste(): void;
-    updateMarkupAfterUndoOrRedo(): void;
+    updateMarkupAfterEditorAction(): void;
 
     canUndo(): boolean;
     undo(): void;
@@ -93,7 +90,7 @@ export interface IToolboxFrameExports {
     removeToolMarkupFromPageClone(pageClone: HTMLElement): void;
     setActiveDragActivityTab(tab: number): void;
     isGamePageInPlay(): boolean;
-    redrawGameTabs(): void;
+    stopToolPlayback(): void;
     getTheOneAudioRecorderForExportOnly(): IAudioRecorder;
     simulateBlurOnPageFrameMouseDown(): void;
 }
@@ -104,7 +101,7 @@ export {
     removeToolMarkupFromPageClone,
     setActiveDragActivityTab,
     isGamePageInPlay,
-    redrawGameTabs,
+    stopToolPlayback,
 };
 export {
     showSetupDialog,
@@ -123,11 +120,11 @@ export {
     removeSampleTextFilesChangedListener,
     removeWordListChangedListener,
 } from "./readers/readerTools";
-export { activateLongPressFor } from "../js/bloomEditing";
+export { activateLongPressFor } from "../js/longPressSetup";
 export { TalkingBookTool }; // one function is called by CSharp.
 
 export { getTheOneToolbox };
-export { scheduleMarkupUpdateAfterPaste, updateMarkupAfterUndoOrRedo };
+export { scheduleMarkupUpdateAfterPaste, updateMarkupAfterEditorAction };
 
 // Import the functions we're re-exporting so we can use them in the bundle
 import {
@@ -200,7 +197,7 @@ registerAllToolboxTools();
 const toolboxBundle: ToolboxBundleApi = {
     getTheOneToolbox,
     scheduleMarkupUpdateAfterPaste,
-    updateMarkupAfterUndoOrRedo,
+    updateMarkupAfterEditorAction,
     applyToolboxStateToPage,
     removeToolboxMarkup,
     removeToolMarkupFromPageClone,
@@ -225,7 +222,7 @@ const toolboxBundle: ToolboxBundleApi = {
     restartReaderToolsHistoryIn,
     setActiveDragActivityTab,
     isGamePageInPlay,
-    redrawGameTabs,
+    stopToolPlayback,
     getTheOneAudioRecorderForExportOnly,
     copyLeveledReaderStatsToClipboard,
     simulateBlurOnPageFrameMouseDown,

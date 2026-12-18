@@ -45,6 +45,7 @@ import {
     waitForReaderToolToRestore,
 } from "../helpers/readerTools";
 import { enableToolForBook, toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -95,7 +96,7 @@ test("the Leveled Reader leaves other languages and instruction and quiz pages o
     await goToPage(page, textPage.id);
     await expandReaderTool(page, "leveledReader");
     await waitForReaderToolToRestore(page, "leveledReader", bookFolder);
-    // Typing while Bloom reloads the page for the level would be lost.
+    // Let Bloom finish saving the level on the book's body before typing.
     await waitForLevelToBeRecordedInTheBook(page, bookFolder);
 
     await typeInGroup(page, TEXT_BOX_GROUP, L1, L1_TEXT);
@@ -156,7 +157,7 @@ test("the Leveled Reader leaves other languages and instruction and quiz pages o
             toolbox.getByTestId("leveled-reader-words-in-book"),
             `Seen from the ${pageName}, the book should have only the 3 English words of the ` +
                 `"Just Text" page: not the French, the instructions to translators or the quiz.`,
-        ).toHaveText("3", { timeout: 15000 });
+        ).toHaveText("3", { timeout: slowed(15000) });
         await expect(
             toolbox.getByTestId("leveled-reader-sentences-in-book"),
             `Seen from the ${pageName}, the book should have only the 1 English sentence of the ` +
@@ -171,7 +172,7 @@ test("the Leveled Reader leaves other languages and instruction and quiz pages o
     await expect(
         wordsThisPage,
         "The Leveled Reader should count only the 3 English words of the page, not the 8 French ones.",
-    ).toHaveText("3", { timeout: 15000 });
+    ).toHaveText("3", { timeout: slowed(15000) });
     await expect(
         sentencesThisPage,
         "The Leveled Reader should count only the 1 English sentence of the page, not the 2 French ones.",
@@ -186,6 +187,6 @@ test("the Leveled Reader leaves other languages and instruction and quiz pages o
     await expect(
         wordsThisPage,
         'On the "Just an Image" page, the Leveled Reader should count no words.',
-    ).toHaveText("0", { timeout: 15000 });
+    ).toHaveText("0", { timeout: slowed(15000) });
     await expectBookFigures('"Just an Image" page');
 });

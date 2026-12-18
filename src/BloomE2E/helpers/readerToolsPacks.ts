@@ -21,6 +21,8 @@ import { editablePageFrame, editBook } from "./bookMaking";
 import { toolboxFrame } from "./toolbox";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { expect } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
+import { copyFolder } from "./folders";
 
 /** The packs, by the folder that each one's collection unpacks to. */
 export type ReaderToolsPack =
@@ -56,9 +58,7 @@ export function addReaderToolsPackToCollection(
             fs.mkdirSync(sampleTexts, { recursive: true });
             fs.copyFileSync(from, Path.join(sampleTexts, name));
         } else if (name === "Allowed Words")
-            fs.cpSync(from, Path.join(collectionDir, name), {
-                recursive: true,
-            });
+            copyFolder(from, Path.join(collectionDir, name));
     }
     return books.map((book) => {
         const from = Path.join(packFolder, book);
@@ -69,7 +69,7 @@ export function addReaderToolsPackToCollection(
                     .join(", ")}.`,
             );
         const to = Path.join(collectionDir, book);
-        fs.cpSync(from, to, { recursive: true });
+        copyFolder(from, to);
         return to;
     });
 }
@@ -101,8 +101,7 @@ export async function getWordsInReaderHighlight(
 /**
  * Wait until one of the reader tools' highlights covers exactly these pieces of text, in any
  * order, with runs of white space read as one space. The page may still be reloading when this
- * starts (a reader tool's change of stage or level can reload it), so a read that meets a page
- * being replaced just counts as not there yet.
+ * starts, so a read that meets a page being replaced just counts as not there yet.
  */
 export async function expectReaderHighlight(
     page: Page,
@@ -123,7 +122,7 @@ export async function expectReaderHighlight(
                     throw error;
                 }
             },
-            { timeout: 15000, message },
+            { timeout: slowed(15000), message },
         )
         .toEqual([...expected].sort());
 }
@@ -136,7 +135,7 @@ export async function expectMarkedNotDecodable(
 ): Promise<void> {
     await expect
         .poll(async () => getWordsMarkedNotDecodable(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message,
         })
         .toEqual([...words].sort());
@@ -227,7 +226,7 @@ export async function expectLeveledReaderStats(
     const which = Object.keys(expected) as (keyof ILeveledReaderStats)[];
     await expect
         .poll(async () => readLeveledReaderStats(page, which), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message,
         })
         .toEqual(expected);

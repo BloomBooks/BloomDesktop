@@ -37,6 +37,54 @@ namespace BloomTests.Book
             Assert.AreEqual("one1", dom.Title);
         }
 
+        // The names of the head's elements, in order: the name attribute of a style, else the tag.
+        private static string[] HeadOrder(SafeXmlDocument dom)
+        {
+            return dom
+                .Head.ChildNodes.OfType<SafeXmlElement>()
+                .Select(e => e.GetAttribute("name") is string n && n != "" ? n : e.Name)
+                .ToArray();
+        }
+
+        [Test]
+        public void AddOrReplaceStyleElement_ExistingElement_KeepsItsPlaceAndTakesNewContent()
+        {
+            var dom = SafeXmlDocument.Create();
+            dom.LoadXml(
+                "<html><head><style name='first'>a{}</style><style name='mine'>old{}</style><style name='last'>b{}</style></head><body></body></html>"
+            );
+            var last = dom.SelectSingleNode("//style[@name='last']");
+            Assert.That(HeadOrder(dom), Is.EqualTo(new[] { "first", "mine", "last" })); // sanity
+
+            // Asked to put it after 'last', which would move it if it were new.
+            HtmlDom.AddOrReplaceStyleElement(dom, "mine", "new{}", last);
+
+            Assert.That(HeadOrder(dom), Is.EqualTo(new[] { "first", "mine", "last" }));
+            Assert.That(
+                dom.SelectSingleNode("//style[@name='mine']").InnerXml,
+                Is.EqualTo("new{}")
+            );
+        }
+
+        [Test]
+        public void AddOrReplaceStyleElement_NewElement_GoesAfterTheGivenNode()
+        {
+            var dom = SafeXmlDocument.Create();
+            dom.LoadXml(
+                "<html><head><style name='first'>a{}</style><style name='last'>b{}</style></head><body></body></html>"
+            );
+
+            HtmlDom.AddOrReplaceStyleElement(
+                dom,
+                "mine",
+                "new{}",
+                dom.SelectSingleNode("//style[@name='first']")
+            );
+            HtmlDom.AddOrReplaceStyleElement(dom, "start", "s{}", null);
+
+            Assert.That(HeadOrder(dom), Is.EqualTo(new[] { "start", "first", "mine", "last" }));
+        }
+
         [Test]
         public void RemovePageBackgroundColorStyles_RemovesOnlyPageBackgroundColor()
         {
@@ -113,6 +161,30 @@ namespace BloomTests.Book
             var node = dom.RawDom.SelectSingleNode("//div[@id='seg2']");
 
             Assert.That(HtmlDom.DoesNodeGetCopiedToDataDiv(node), Is.False);
+        }
+
+        // HTML has no self-closing button: a browser reads <button ... /> as an open button and puts
+        // whatever follows inside it. A widget page saved with its Choose Widget button then lost its
+        // widget in the Edit tab (BL-17301).
+        [Test]
+        public void GetHtmlStringDisplayOnly_EmptyButton_GetsAnEndTag()
+        {
+            // Read the way a book's .htm is read, so the button is an empty element as Bloom holds it.
+            var dom = new HtmlDom(
+                XmlHtmlConverter.GetXmlDomFromHtml(
+                    @"<html><head></head><body><div class='bloom-widgetContainer'><button class='chooseWidgetButton' title='Choose Widget'></button><iframe src='activities/counter/index.html'>x</iframe></div></body></html>"
+                )
+            );
+
+            var html = dom.getHtmlStringDisplayOnly();
+
+            Assert.That(
+                html,
+                Does.Match(
+                    "<button class=\"chooseWidgetButton\" title=\"Choose Widget\"\\s*></button>\\s*<iframe"
+                )
+            );
+            Assert.That(html, Does.Not.Match("<button[^>]*/>"));
         }
 
         [Test]

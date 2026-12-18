@@ -7,10 +7,12 @@ import { createRoot, Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // toolbox.ts drags in every tool in the toolbox (and jQuery, CKEditor typings, the page
-// iframe...). All this hook needs from it is the saved settings and the closing-tool tasks.
+// iframe...). All this hook needs from it is the closing-tool tasks.
 vi.mock("./toolbox", () => ({
-    getSavedToolboxSettings: () => ({ fakeSetting: "x" }),
     runTasksForClosingTool: () => calls.push("runClosingTasks"),
+}));
+vi.mock("./toolboxSettings", () => ({
+    getSavedToolboxSettings: () => ({ fakeSetting: "x" }),
 }));
 vi.mock("../../utils/bloomApi", () => ({
     postString: (api: string, data: string) =>

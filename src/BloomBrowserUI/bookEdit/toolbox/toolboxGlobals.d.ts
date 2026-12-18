@@ -7,7 +7,7 @@ declare global {
     interface ToolboxBundleApi {
         getTheOneToolbox: unknown;
         scheduleMarkupUpdateAfterPaste: unknown;
-        updateMarkupAfterUndoOrRedo: unknown;
+        updateMarkupAfterEditorAction: unknown;
         applyToolboxStateToPage: unknown;
         removeToolboxMarkup: unknown;
         removeToolMarkupFromPageClone: unknown;
@@ -30,7 +30,7 @@ declare global {
         undo: unknown;
         setActiveDragActivityTab: unknown;
         isGamePageInPlay: unknown;
-        redrawGameTabs: unknown;
+        stopToolPlayback: unknown;
         getTheOneAudioRecorderForExportOnly: unknown;
         copyLeveledReaderStatsToClipboard: unknown;
         simulateBlurOnPageFrameMouseDown: unknown;

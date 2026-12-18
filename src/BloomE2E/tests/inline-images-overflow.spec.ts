@@ -41,6 +41,7 @@ import {
 } from "../helpers/inlineImages";
 import { expectInside, IRect } from "../helpers/geometry";
 import { setPageSize } from "../helpers/pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-overflow", languages: ["en"] },
@@ -77,7 +78,7 @@ const fixtureImage = (name: string) =>
 test("a picture in a block whose text overflows can still be moved [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Inline Images Overflow");
     await addPage(page, "Just Text");
@@ -217,7 +218,7 @@ const expectPictureMiddleShowing = (
 test("the block scrolls to follow the picture when it is dragged past an edge", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // This continues in the block the test above made too small for its text. A block whose
     // text fits has nothing to scroll, so this test needs that one.
     expect(
@@ -240,7 +241,7 @@ test("the block scrolls to follow the picture when it is dragged past an edge", 
     });
     await expect
         .poll(async () => getBlockScrollTopPx(page, BLOCK, LANG), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Holding the picture at the bottom edge of the block never scrolled the block, " +
                 "so the picture is being dragged into text the person cannot see.",
@@ -287,7 +288,7 @@ test("the block scrolls to follow the picture when it is dragged past an edge", 
     });
     await expect
         .poll(async () => getBlockScrollTopPx(page, BLOCK, LANG), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Holding the picture at the top edge of the block never scrolled the block back " +
                 "up, so a picture dragged off the top cannot be seen.",

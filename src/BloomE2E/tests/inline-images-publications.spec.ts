@@ -76,6 +76,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // The ePUB screen needs a Pro subscription or better.
 test.use({
@@ -201,7 +202,7 @@ test.describe("inline images in what a reader gets [Test Case ID 825]", () => {
     test("a source bubble shows the other language's text, never the picture", async ({
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // The Publish tab's helpers (PDF & Print, BloomPUB, ePUB) find its tabs and buttons by
         // their English labels, and a fresh Bloom takes the operating system's UI language.
         if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -262,7 +263,7 @@ test.describe("inline images in what a reader gets [Test Case ID 825]", () => {
     test("the BloomPUB preview shows the picture once, beside the English, with the French below", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await openPublishDestination(page, "BloomPUB");
         const player = await showBloomPubPreview(page);
         await goToPreviewPage(page, player, pageId);
@@ -276,7 +277,7 @@ test.describe("inline images in what a reader gets [Test Case ID 825]", () => {
     test("the Simple PDF lays the page out as the Edit tab does", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await choosePdfMode(page, "Simple");
         const pages = await getPages(page);
         expect(
@@ -370,7 +371,7 @@ test.describe("inline images in what a reader gets [Test Case ID 825]", () => {
     test("the ePUB preview shows the picture once, beside the English text", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await openEpubPublishScreen(page);
         await showEpubPreview(page);
         const { frame } = await showEpubPreviewPage(page, pageId);
@@ -384,7 +385,7 @@ test.describe("inline images in what a reader gets [Test Case ID 825]", () => {
     test("Copy image and Paste image put a copy of the picture in a second inline image", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await switchTab(page, "edit");
         await goToPage(page, pageId);
         await setContentLanguages(page, [ENGLISH]);

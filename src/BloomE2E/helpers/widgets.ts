@@ -7,7 +7,13 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import * as zlib from "node:zlib";
-import { expect, type FrameLocator, type Page } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import {
+    expect,
+    type FrameLocator,
+    type Locator,
+    type Page,
+} from "@playwright/test";
 import { findBookHtmlPath } from "./bookHtml";
 import {
     editablePageFrame,
@@ -15,8 +21,22 @@ import {
     waitForEditTabSettled,
 } from "./bookMaking";
 import { armFileChooser } from "./talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 const kWidgetTextId = "widget-text";
+
+/**
+ * The suite's counter widget (fixtures/widgets/counter.wdgt): the file to choose, the text it
+ * shows, and the src of its frame once Bloom has put it in a book.
+ */
+export const kCounterWidget = {
+    path: Path.resolve(
+        Path.dirname(fileURLToPath(import.meta.url)),
+        "../fixtures/widgets/counter.wdgt",
+    ),
+    text: "Counter widget from a wdgt file",
+    src: "activities/counter/index.html",
+};
 
 /**
  * Go to the page with this id in the Edit tab, which has one empty widget box, and put on it a
@@ -42,7 +62,9 @@ export async function putWidgetOnPage(
  * widget of the suite's fixtures (fixtures/widgets) shows its text in the same element.
  */
 export async function getWidgetText(widget: FrameLocator): Promise<string> {
-    return widget.locator(`#${kWidgetTextId}`).innerText({ timeout: 30000 });
+    return widget
+        .locator(`#${kWidgetTextId}`)
+        .innerText({ timeout: slowed(30000) });
 }
 
 /**
@@ -70,7 +92,7 @@ export async function movePointerOffWidgetBox(page: Page): Promise<void> {
             () =>
                 editablePageFrame(page).locator(".chooseWidgetButton").count(),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "The widget box kept its Choose Widget button after the pointer left it.",
             },
@@ -93,10 +115,10 @@ export async function waitForEditTabWidget(
             () =>
                 editTabWidgetFrame(page)
                     .locator(`#${kWidgetTextId}`)
-                    .innerText({ timeout: 2000 })
+                    .innerText({ timeout: slowed(2000) })
                     .catch((e: Error) => `(no widget text yet: ${e.message})`),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The widget on the page should show "${text}".`,
             },
         )
@@ -241,7 +263,7 @@ export async function chooseWidgetOnPage(
     await expect(
         box,
         "The widget box never took the chosen widget.",
-    ).not.toHaveClass(/bloom-noWidgetSelected/, { timeout: 30000 });
+    ).not.toHaveClass(/bloom-noWidgetSelected/, { timeout: slowed(30000) });
     await expect(
         box.locator("iframe"),
         "The widget box should show the widget in a frame.",
@@ -256,7 +278,7 @@ export async function chooseWidgetOnPage(
 export async function getWidgetSrcOnPage(page: Page): Promise<string> {
     const src = await editablePageFrame(page)
         .locator(".bloom-widgetContainer iframe")
-        .getAttribute("src", { timeout: 30000 });
+        .getAttribute("src", { timeout: slowed(30000) });
     if (src === null) throw new Error("The widget frame has no src.");
     return src;
 }
@@ -282,7 +304,7 @@ export async function replaceWidgetOnPage(
     await clickChooseWidgetAndPick(page, widgetPath);
     await expect
         .poll(() => getWidgetSrcOnPage(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The widget box never took the new widget; its frame still shows ${before}.`,
         })
         .not.toBe(before);
@@ -291,13 +313,12 @@ export async function replaceWidgetOnPage(
 }
 
 /**
- * Hover the one widget box of the page the Edit tab is showing until its Choose Widget button
- * shows, and click it, with Bloom's file picker answered with `widgetPath`.
+ * Put the pointer in the one widget box of the page the Edit tab is showing, and leave it there,
+ * until the box shows its Choose Widget button; return the button.
  */
-async function clickChooseWidgetAndPick(
+export async function hoverWidgetBoxUntilChooseButtonShows(
     page: Page,
-    widgetPath: string,
-): Promise<void> {
+): Promise<Locator> {
     const box = editablePageFrame(page).locator(".bloom-widgetContainer");
     // The button is made when the pointer enters the box (a mouseenter listener), and removed when
     // it leaves. Bloom adds that listener only once its answer about the widget feature arrives
@@ -313,12 +334,24 @@ async function clickChooseWidgetAndPick(
                 return chooseButton.isVisible();
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Hovering the widget box never showed its Choose Widget button.",
             },
         )
         .toBe(true);
+    return chooseButton;
+}
+
+/**
+ * Hover the one widget box of the page the Edit tab is showing until its Choose Widget button
+ * shows, and click it, with Bloom's file picker answered with `widgetPath`.
+ */
+async function clickChooseWidgetAndPick(
+    page: Page,
+    widgetPath: string,
+): Promise<void> {
+    const chooseButton = await hoverWidgetBoxUntilChooseButtonShows(page);
     // Armed immediately before the click that opens the picker, because it answers one picker
     // only, and a path left armed would answer some later test's picker.
     await armFileChooser(page, widgetPath);

@@ -79,6 +79,7 @@ public sealed class EvidenceGatherer
                 new WaitChainCollector(),
                 new WebViewCollector(),
                 new BloomLogCollector(),
+                new RecentPictureCollector(),
                 new SystemEvidenceCollector(),
             },
             identifyLate
@@ -190,6 +191,10 @@ public sealed class EvidenceGatherer
     /// whose runtime is itself wedged, the call simply never returns. Awaiting it directly would hang the
     /// whole gather forever, and with it the Doctor: the work-in-flight count never falls, so it can
     /// never decide it has nothing left to do and exit. The runaway task is left to finish into nothing.
+    ///
+    /// The collector is started on a task of its own for the same reason. `WaitAsync` can only bound a
+    /// task it has been given, and a collector that reaches such a call before its first await - the live
+    /// wait-chain read never awaits at all - would otherwise run it here, where no budget applies.
     /// </summary>
     private static async Task<ReportSection> RunOneAsync(
         IEvidenceCollector collector,
@@ -202,8 +207,7 @@ public sealed class EvidenceGatherer
         var timer = Stopwatch.StartNew();
         try
         {
-            return await collector
-                .CollectAsync(context, scope.Token)
+            return await Task.Run(() => collector.CollectAsync(context, scope.Token), scope.Token)
                 .WaitAsync(scope.Token)
                 .ConfigureAwait(false);
         }
@@ -401,25 +405,48 @@ public sealed class EvidenceGatherer
             text.AppendLine("| Bloom said it was | deliberately busy on a long operation |");
         text.AppendLine();
 
-        // The comparison that identifies the freeze class, spelled out so nobody has to work it out.
-        if (
-            state.UiHeartbeatAge > TimeSpan.FromSeconds(5)
-            && state.WatchdogHeartbeatAge <= TimeSpan.FromSeconds(5)
-        )
-            text.AppendLine(
-                "> **The UI thread stopped while the rest of the process kept running.** That is the "
-                    + "signature of a blocked UI thread rather than a wedged process — and if the window was "
-                    + "still answering messages, of a managed wait on the STA thread, which nothing outside "
-                    + "Bloom can detect."
-            );
-        else if (state.UiHeartbeatAge > TimeSpan.FromSeconds(5))
-            text.AppendLine(
-                "> **Both heartbeats stopped**, so the whole process is wedged rather than just its UI "
-                    + "thread — a garbage collection that will not finish, or a suspended process."
-            );
+        var heartbeats = DescribeHeartbeats(state.UiHeartbeatAge, state.WatchdogHeartbeatAge);
+        if (heartbeats != null)
+            text.AppendLine(heartbeats);
         text.AppendLine();
 
         AppendRequestsInFlight(text, context);
+    }
+
+    /// <summary>
+    /// The comparison of Bloom's two heartbeats that identifies the kind of freeze, spelled out so nobody
+    /// has to work it out. Null when the UI heartbeat is current, which says nothing either way.
+    ///
+    /// Stopped heartbeats are told apart by WHEN each stopped, not only by whether it has. When the UI
+    /// thread stopped well before the background thread, the freeze was on the UI thread, and the rest of
+    /// the process stopped later for a reason of its own. The usual reason is Windows: when a person
+    /// chooses "Close the program" for a hung window, Windows suspends the whole process while it writes a
+    /// hang report, and then ends it. Calling that a wedged process sends the reader after a garbage
+    /// collection or memory pressure that never happened.
+    /// </summary>
+    internal static string? DescribeHeartbeats(TimeSpan uiAge, TimeSpan backgroundAge)
+    {
+        // The detector's own test for a stale heartbeat, so the report cannot contradict the verdict.
+        var stopped = WindowsTargetProbe.StaleHeartbeatThreshold;
+        if (uiAge <= stopped)
+            return null;
+        if (backgroundAge <= stopped)
+            return "> **The UI thread stopped while the rest of the process kept running.** That is the "
+                + "signature of a blocked UI thread rather than a wedged process — and if the window was "
+                + "still answering messages, of a managed wait on the STA thread, which nothing outside "
+                + "Bloom can detect.";
+        // Enough to be sure the two stopped at different moments: the background thread beats once a
+        // second and the UI thread twice, so a whole-process stop shows the two within a second or two.
+        var aClearGap = TimeSpan.FromSeconds(10);
+        if (uiAge - backgroundAge >= aClearGap)
+            return $"> **The UI thread stopped first**, {Describe(uiAge - backgroundAge)} before the rest of "
+                + "the process. So the freeze was on the UI thread. The background thread stopped later, "
+                + "which is what happens when Windows suspends a program it has judged hung so as to "
+                + "write a hang report (as it does when a person chooses \"Close the program\"), or when "
+                + "the process is being ended.";
+        return "> **Both heartbeats stopped at about the same time**, so the whole process is wedged "
+            + "rather than just its UI thread — a garbage collection that will not finish, or a suspended "
+            + "process.";
     }
 
     /// <summary>
