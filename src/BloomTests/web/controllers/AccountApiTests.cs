@@ -3,6 +3,7 @@ using Bloom.TeamCollection;
 using Bloom.web.controllers;
 using Bloom.WebLibraryIntegration;
 using Moq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace BloomTests.web.controllers
@@ -17,28 +18,25 @@ namespace BloomTests.web.controllers
     public class AccountApiTests
     {
         /// <summary>
-        /// A client that reports being signed in without touching the real login settings (which
-        /// live in the developer's persisted configuration). The session token is all
-        /// BloomLibraryBookApiClient.LoggedIn looks at.
-        /// </summary>
-        private class SignedInClient : BloomLibraryBookApiClient
-        {
-            public SignedInClient()
-            {
-                _authenticationToken = "someSessionToken";
-            }
-        }
-
-        /// <summary>
         /// Makes an AccountApi whose collection is (or is not) a Team Collection and whose user is
         /// (or is not) signed in.
         /// </summary>
-        private AccountApi MakeApi(bool isTeamCollection, bool loggedIn)
+        private AccountApi MakeApi(bool isTeamCollection, bool loggedIn) =>
+            MakeApi(isTeamCollection, loggedIn ? "someSessionToken" : null);
+
+        /// <summary>
+        /// Makes an AccountApi whose collection is (or is not) a Team Collection and whose user is
+        /// signed in with this session token, or not signed in when it is null.
+        /// </summary>
+        private AccountApi MakeApi(bool isTeamCollection, string sessionToken)
         {
-            var client = loggedIn ? new SignedInClient() : new BloomLibraryBookApiClient();
+            var client =
+                sessionToken == null
+                    ? new BloomLibraryBookApiClient()
+                    : new SignedInClient(sessionToken);
             Assert.That(
                 client.LoggedIn,
-                Is.EqualTo(loggedIn),
+                Is.EqualTo(sessionToken != null),
                 "test setup failed to set the login state"
             );
 
@@ -96,6 +94,40 @@ namespace BloomTests.web.controllers
             var api = MakeApi(isTeamCollection: true, loggedIn: true);
 
             Assert.That(api.SignInInvitationNeeded, Is.False);
+        }
+
+        // The loginId that account/status reports for a user logged in with this session token,
+        // or not logged in at all when the token is null.
+        private string LoginIdFor(string sessionToken)
+        {
+            var api = MakeApi(isTeamCollection: false, sessionToken);
+            var info = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/account/status"
+            );
+            api.HandleStatus(new ApiRequest(info, null, null));
+            Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
+            return (string)JObject.Parse(info.ReplyContents)["loginId"];
+        }
+
+        [Test]
+        public void Status_LoginId_NamesEachLoginWithoutGivingAwayItsToken()
+        {
+            var first = LoginIdFor("r:firstLogin");
+
+            Assert.That(first, Is.Not.Empty);
+            Assert.That(first, Does.Not.Contain("firstLogin"));
+            Assert.That(LoginIdFor("r:firstLogin"), Is.EqualTo(first), "same login, same id");
+            Assert.That(
+                LoginIdFor("r:secondLogin"),
+                Is.Not.EqualTo(first),
+                "logging in again, even as the same person, gives a new session token and so a new id"
+            );
+        }
+
+        [Test]
+        public void Status_NotLoggedIn_HasNoLoginId()
+        {
+            Assert.That(LoginIdFor(null), Is.Empty);
         }
     }
 }

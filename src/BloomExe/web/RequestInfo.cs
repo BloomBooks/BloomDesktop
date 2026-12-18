@@ -759,6 +759,8 @@ namespace Bloom.Api
             get { return _actualContext.Request.Referer; }
         }
 
+        public string GetHeader(string name) => _actualContext.Request.GetHeader(name);
+
         HttpMethods IRequestInfo.HttpMethod
         {
             get

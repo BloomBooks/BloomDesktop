@@ -10,7 +10,7 @@ import {
 import { Span } from "../../../../react_components/l10nComponents";
 import BloomButton from "../../../../react_components/bloomButton";
 import { css } from "@emotion/react";
-import { isReaderToolEnabledOnCurrentPage } from "../readerToolPageState";
+import { useIsBookAReader } from "../bookReaderKinds";
 import { DataWord } from "../libSynphony/bloomSynphonyExtensions";
 import { useL10n } from "../../../../react_components/l10nHooks";
 import {
@@ -22,6 +22,9 @@ import { ReaderSetupButton } from "../ReaderSetupButton";
 import { getWorkspaceBundleExports } from "../../../js/workspaceFrames";
 import {
     kReaderAccent,
+    kReaderPanelPaddingPx,
+    readerScrollRegionCss,
+    readerScrollRegionHostCss,
     readerSectionHeaderCss,
     readerTextButtonCss,
 } from "../readerToolStyles";
@@ -107,10 +110,7 @@ const DecodableGrid: FunctionComponent<{
                     min-height: 0;
                     flex: 1 1 auto;
                     overflow: auto;
-                    // Reserve space for the vertical scrollbar so its appearance
-                    // (when the word list grows tall) doesn't shrink/reflow the
-                    // grid, matching the Leveled Reader stabilization. (BL-16585)
-                    scrollbar-gutter: stable;
+                    ${readerScrollRegionCss};
                     margin-top: 4px;
                     padding-bottom: 0.6em;
                     font-family: ${getTheOneReaderToolsModel().fontName};
@@ -148,6 +148,7 @@ const StageGraphemes: FunctionComponent = () => {
                 flex: 0 1 auto;
                 min-height: 100px;
                 overflow: hidden;
+                ${readerScrollRegionHostCss};
             `}
         >
             <Span
@@ -272,6 +273,7 @@ const SortedStageWords: FunctionComponent<{
                 flex: 1 1 200px;
                 min-height: 200px;
                 overflow: hidden;
+                ${readerScrollRegionHostCss};
             `}
         >
             {/* The section header (styled like the Leveled Reader's "Word Counts")
@@ -337,11 +339,7 @@ const SortedStageWords: FunctionComponent<{
 
 export const DecodableReaderToolControls: FunctionComponent = () => {
     const model = getTheOneReaderToolsModel();
-    // Read on every render rather than kept in state: the toolbox can mount this panel before
-    // the page has loaded (BL-17436). Once the page is ready, the panel re-renders: ToolboxRoot
-    // re-renders every tool's panel when the page generation changes, and newPageReady()
-    // refreshes the running tool's panel through the model.
-    const showTool = isReaderToolEnabledOnCurrentPage(false);
+    const showTool = useIsBookAReader(false);
 
     const [, forceUpdate] = useReducer((x) => x + 1, 0);
 
@@ -433,7 +431,7 @@ export const DecodableReaderToolControls: FunctionComponent = () => {
                     // gives every row one shared left edge (matching
                     // the Leveled Reader), instead of the stage being
                     // hard against the left edge. (BL-16585)
-                    padding: 8px 12px 0 12px;
+                    padding: 8px ${kReaderPanelPaddingPx}px 0;
                 `}
             >
                 {showTool && (
@@ -506,10 +504,7 @@ export const DecodableReaderToolControls: FunctionComponent = () => {
                                 Generate Report
                             </BloomButton>
                         )}
-                    <ReaderToolSwitch
-                        isForLeveled={false}
-                        changeDisplayFunc={forceUpdate}
-                    />
+                    <ReaderToolSwitch isForLeveled={false} />
                     {showTool && (
                         <ReaderSetupButton
                             isForLeveled={false}

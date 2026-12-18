@@ -25,7 +25,7 @@ import {
     kEstimatedToolbarHeight,
     kToolbarBoxWidth,
     kToolbarGap,
-    toolbarFitsOnlyAbove,
+    toolbarGoesAbove,
 } from "../toolbarPlacement";
 
 // The rotate icon in the rotate knob: a circling arrow. We build the SVG here rather than
@@ -451,11 +451,7 @@ export function alignControlFrameWithActiveElement(
     }
     controlFrame.style.top = activeElement.style.top;
     adjustMoveCropHandleVisibility(activeElement);
-    adjustContextControlPosition(
-        controlFrame,
-        tailPointsBelow(activeElement),
-        activeElement,
-    );
+    adjustContextControlPosition(controlFrame, activeElement);
 }
 
 // Whether the element is a bubble whose tail points below it. Its toolbar then goes above it, so
@@ -469,9 +465,9 @@ function tailPointsBelow(activeElement: HTMLElement): boolean {
 }
 
 /**
- * Places the toolbar of the active canvas element again, and nothing else. For when the page has
- * moved within the document or the window has scrolled: the control frame is inside the page, so
- * it is still where it belongs, but the toolbar is not (see selectionToolbars.ts).
+ * Places the toolbar of the active canvas element again, and nothing else. For when the control
+ * frame is still where it belongs, but the toolbar is not: the page has moved within the document
+ * or the window has scrolled (see selectionToolbars.ts), or the bubble's tail has changed.
  */
 export function repositionContextControl(
     activeElement: HTMLElement | undefined,
@@ -480,11 +476,7 @@ export function repositionContextControl(
         "canvas-element-control-frame",
     );
     if (!controlFrame || !activeElement) return;
-    adjustContextControlPosition(
-        controlFrame,
-        tailPointsBelow(activeElement),
-        activeElement,
-    );
+    adjustContextControlPosition(controlFrame, activeElement);
 }
 
 export function adjustMoveCropHandleVisibility(
@@ -598,15 +590,34 @@ function getToolbarTopBelowFrame(
 }
 
 /**
- * Places the toolbar of the active canvas element below its control frame, or above it when
- * controlsAbove is true or below does not fit in the window (see toolbarFitsOnlyAbove).
+ * Where the top of the toolbar goes, in viewport pixels, when it is below both the frame and
+ * the tip of the bubble's lowest tail.
+ */
+function getToolbarTopBelowTails(
+    topBelowFrame: number,
+    activeElement: HTMLElement,
+): number {
+    // The tips are in unscaled pixels from the top of the canvas.
+    const canvasTop = activeElement
+        .closest(kBloomCanvasSelector)!
+        .getBoundingClientRect().top;
+    const scale = Point.getScalingFactor();
+    const topsBelowTips = Bubble.getBubbleSpec(activeElement).tails.map(
+        (tail) => canvasTop + tail.tipY * scale + kToolbarGap,
+    );
+    return Math.max(topBelowFrame, ...topsBelowTips);
+}
+
+/**
+ * Places the toolbar of the active canvas element below its control frame, or above it when it is
+ * a bubble whose tail points below it, unless the toolbar fits in the window only on the other
+ * side (see toolbarGoesAbove). Below such a bubble, the toolbar goes below the tail too.
  */
 export function adjustContextControlPosition(
     controlFrame: HTMLElement | null,
-    controlsAbove: boolean,
     activeElement: HTMLElement | undefined,
 ): void {
-    placeContextControl(controlFrame, controlsAbove, activeElement, true);
+    placeContextControl(controlFrame, activeElement, true);
 }
 
 // See adjustContextControlPosition. Placing the toolbar above needs its height; when it has not
@@ -615,7 +626,6 @@ export function adjustContextControlPosition(
 // it rather than trying again, so a toolbar that never measures cannot keep a timer running.
 function placeContextControl(
     controlFrame: HTMLElement | null,
-    controlsAbove: boolean,
     activeElement: HTMLElement | undefined,
     mayRetryToMeasure: boolean,
 ): void {
@@ -656,6 +666,10 @@ function placeContextControl(
         controlFrameRect,
         activeElement,
     );
+    const prefersAbove = !!activeElement && tailPointsBelow(activeElement);
+    const topIfBelow = prefersAbove
+        ? getToolbarTopBelowTails(topBelowFrame, activeElement)
+        : topBelowFrame;
     const toolbarIsMeasured = contextControlRect.height > 0;
     const toolbarHeight = toolbarIsMeasured
         ? contextControlRect.height
@@ -663,37 +677,33 @@ function placeContextControl(
     const topAboveFrame = topOfFrameAndHandles - kToolbarGap - toolbarHeight;
     // A table's toolbar stays below, the one place known to clear the table's own controls (see
     // getTableChromeBandHeight). During a move the toolbar is hidden, so stopMoving decides.
-    if (
-        !controlsAbove &&
-        !contextControl.classList.contains("moving") &&
-        !(activeElement && holdsATable(activeElement))
-    ) {
-        controlsAbove = toolbarFitsOnlyAbove(
-            topBelowFrame,
+    const mustStayBelow =
+        !prefersAbove &&
+        (contextControl.classList.contains("moving") ||
+            (!!activeElement && holdsATable(activeElement)));
+    const goesAbove =
+        !mustStayBelow &&
+        toolbarGoesAbove(
+            prefersAbove,
+            topIfBelow,
             topAboveFrame,
             toolbarHeight,
             document.documentElement.clientHeight,
         );
-    }
     let top: number;
     contextControl.style.visibility = "visible";
-    if (controlsAbove) {
+    if (goesAbove) {
         top = topAboveFrame + window.scrollY;
         if (!toolbarIsMeasured && mayRetryToMeasure) {
             // We get a zero height when it is initially hidden. Place it in about the right
             // place so we can measure it and try again once it is (invisibly) rendered.
             contextControl.style.visibility = "hidden";
             setTimeout(() => {
-                placeContextControl(
-                    controlFrame,
-                    controlsAbove,
-                    activeElement,
-                    false,
-                );
+                placeContextControl(controlFrame, activeElement, false);
             }, 0);
         }
     } else {
-        top = topBelowFrame + window.scrollY;
+        top = topIfBelow + window.scrollY;
     }
     if (
         controlFrameRect.top === 0 &&

@@ -25,6 +25,18 @@ function shownToolbar(frame: Frame): Locator {
     return frame.locator("div.cke:not(.cke_panel):visible");
 }
 
+/** One of the formatting buttons of the toolbar that is showing. */
+function toolbarButton(frame: Frame, button: SelectionToolbarButton): Locator {
+    return shownToolbar(frame).locator(`.cke_button__${button}`);
+}
+
+/** The text that is selected in the page being edited, or "" when nothing is. */
+export async function getSelectedText(page: Page): Promise<string> {
+    return editablePageFrame(page).evaluate(
+        () => document.getSelection()?.toString() ?? "",
+    );
+}
+
 /**
  * Select the last word of a text box with the keys a person can use for it: Ctrl+End, then
  * Ctrl+Shift+Left. Waits until Bloom shows the selection toolbar, and returns the word selected.
@@ -37,9 +49,7 @@ export async function selectLastWordIn(
     await box.press("Control+End");
     await box.press("Control+Shift+ArrowLeft");
     const frame = editablePageFrame(page);
-    const selected = await frame.evaluate(
-        () => document.getSelection()?.toString() ?? "",
-    );
+    const selected = await getSelectedText(page);
     if (!selected)
         throw new Error(
             `Ctrl+End and Ctrl+Shift+Left selected nothing in a box whose text is "${await box.innerText()}".`,
@@ -52,17 +62,17 @@ export async function selectLastWordIn(
 }
 
 /**
- * Select the first occurrence of `text` in a text box of one paragraph with the keys a person can
- * use for it: Ctrl+Home, Right Arrow up to where the text starts, then Shift+Right Arrow across
- * it. Waits until Bloom shows the selection toolbar. Throws if the box does not hold `text`, or if
- * the keys selected something else.
+ * Select the first occurrence of `text` in a text box with the keys a person can use for it:
+ * Ctrl+Home, Right Arrow up to where the text starts, then Shift+Right Arrow across it. `text`
+ * lies within one paragraph. Waits until Bloom shows the selection toolbar. Throws if the box
+ * does not hold `text`, or if the keys selected something else.
  */
 export async function selectTextIn(
     page: Page,
     box: Locator,
     text: string,
 ): Promise<void> {
-    const boxText = await box.innerText();
+    const boxText = await caretTextOf(box);
     const start = boxText.indexOf(text);
     if (start < 0)
         throw new Error(
@@ -73,9 +83,7 @@ export async function selectTextIn(
     for (let i = 0; i < start; i++) await box.press("ArrowRight");
     for (let i = 0; i < text.length; i++) await box.press("Shift+ArrowRight");
     const frame = editablePageFrame(page);
-    const selected = await frame.evaluate(
-        () => document.getSelection()?.toString() ?? "",
-    );
+    const selected = await getSelectedText(page);
     if (selected !== text)
         throw new Error(
             `The arrow keys selected "${selected}" rather than "${text}" in a box whose text is "${boxText}".`,
@@ -85,6 +93,21 @@ export async function selectTextIn(
         shownToolbar(frame),
         `Bloom did not show the selection toolbar although "${selected}" is selected.`,
     ).toBeVisible({ timeout: slowed(15000) });
+}
+
+/**
+ * The text of a box as the Right Arrow key walks it. In a box of two or more paragraphs, that is
+ * each paragraph's text, with one step from the end of a paragraph to the start of the next,
+ * written here as "\n"; innerText puts two line breaks there, which would put every position after
+ * the first paragraph one step too far. A box of one paragraph gives its innerText.
+ */
+async function caretTextOf(box: Locator): Promise<string> {
+    const paragraphs = await box.evaluate((boxElement) =>
+        Array.from(boxElement.children)
+            .filter((child) => child.tagName === "P")
+            .map((p) => p.textContent ?? ""),
+    );
+    return paragraphs.length > 1 ? paragraphs.join("\n") : box.innerText();
 }
 
 /**
@@ -156,23 +179,20 @@ async function isSelectionToolbarButtonOn(
     frame: Frame,
     button: SelectionToolbarButton,
 ): Promise<boolean> {
-    return shownToolbar(frame)
-        .locator(`.cke_button__${button}`)
-        .evaluate((b) => b.classList.contains("cke_button_on"));
+    return toolbarButton(frame, button).evaluate((b) =>
+        b.classList.contains("cke_button_on"),
+    );
 }
 
 /**
- * Click one of the selection toolbar's formatting buttons (B, I, U or superscript) and return
- * without waiting for anything. Something must be selected, so that the toolbar is showing. For a
- * caller that checks what the click did to the text rather than the button's own state: in a
- * canvas element the click deselects the element and the toolbar goes away (BL-17205).
+ * Click the selection toolbar's Remove Formatting button, which takes the direct formatting (bold,
+ * italic, underline, superscript, text color) off the selected text. Something must be selected,
+ * so that the toolbar is showing. Returns as soon as the click is made; wait for the formatting you
+ * expect afterwards.
  */
-export async function clickSelectionToolbarButton(
-    page: Page,
-    button: SelectionToolbarButton,
-): Promise<void> {
+export async function clickRemoveFormattingButton(page: Page): Promise<void> {
     await shownToolbar(editablePageFrame(page))
-        .locator(`.cke_button__${button}`)
+        .locator(".cke_button__removeformat")
         .click();
 }
 
@@ -187,7 +207,7 @@ export async function toggleSelectionFormatting(
 ): Promise<boolean> {
     const frame = editablePageFrame(page);
     const wasOn = await isSelectionToolbarButtonOn(frame, button);
-    await clickSelectionToolbarButton(page, button);
+    await toolbarButton(frame, button).click();
     await expect
         .poll(() => isSelectionToolbarButtonOn(frame, button), {
             timeout: slowed(15000),
@@ -324,4 +344,54 @@ export async function getTextRunFormatting(
         underline: raw.underline,
         color: cssColorToHex(raw.color),
     };
+}
+
+/**
+ * Whether `text` is drawn as superscript in a text box, measured from the page (computed styles).
+ * As for getTextRunFormatting, `text` must lie within one run of the box; throws if no run holds it.
+ */
+export async function isTextRunSuperscript(
+    box: Locator,
+    text: string,
+): Promise<boolean> {
+    const superscript = await box.evaluate((boxElement, wanted) => {
+        const walker = document.createTreeWalker(
+            boxElement,
+            NodeFilter.SHOW_TEXT,
+        );
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (!node.textContent?.includes(wanted)) continue;
+            // vertical-align is not inherited either: look at each element out to the box.
+            for (
+                let e: Element | null = node.parentElement;
+                e && boxElement.contains(e);
+                e = e.parentElement
+            )
+                if (getComputedStyle(e).verticalAlign === "super") return true;
+            return false;
+        }
+        return null;
+    }, text);
+    if (superscript === null)
+        throw new Error(
+            `No single run of the box holds "${text}". The box holds: ${await box.innerHTML()}`,
+        );
+    return superscript;
+}
+
+/**
+ * Make all the text in a text box bold with Control+A and Control+B, as a person does, and wait
+ * until the box shows bold text. Bold comes from the box's CKEditor, so this fails for a box that
+ * has none. `what` names the box in the failure message.
+ */
+export async function makeAllTextBold(
+    box: Locator,
+    what: string,
+): Promise<void> {
+    await box.press("Control+a");
+    await box.press("Control+b");
+    await expect(
+        box.locator("strong, b").first(),
+        `Control+B should have made the text of ${what} bold.`,
+    ).toBeVisible({ timeout: slowed(15000) });
 }

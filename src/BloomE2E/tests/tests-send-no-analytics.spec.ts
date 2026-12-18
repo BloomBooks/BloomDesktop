@@ -13,8 +13,6 @@ import { makeBookFromTemplate } from "../helpers/bookMaking";
 
 test.use({
     collectionSpec: { name: "tests-send-no-analytics", languages: ["en"] },
-    // Bloom's log is in its temp folder, so this Bloom gets one that no other Bloom writes to.
-    tempFolderName: "analytics-temp",
 });
 
 // The event that Bloom raises when a person makes a book from a template.

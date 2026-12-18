@@ -23,6 +23,13 @@ under `output/agent/<key>/` so your build/test never touches the locked shared o
 means you do **not** need to stop the developer's Bloom to build or run unit tests, and
 multiple terminals can build/test at once. See `Directory.Build.props` for how it works.
 
+- One terminal can run two commands at once too, such as a test run in the background and a
+  build. A command that finds the terminal's tree in use builds in `output/agent/<key>-2` (or
+  `-3`, ...) instead, and says so; its first build there compiles everything. A `testhost.exe`
+  left running by a test command that was stopped is stopped by the next command. The script
+  that chooses the tree is `build/agent-dotnet-tree.ps1`, and
+  `node --test build/agent-dotnet-tree.test.mjs` tests it.
+
 - For `test`, the wrapper **judges the run and prints a verdict as its last line**, so
   `[agent-dotnet] test run completed. Passed! ...` is the only thing you need to read (and it
   survives `| tail`). Do not judge a run by the `Passed!`/`Failed!` summary above it: a run whose

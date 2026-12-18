@@ -113,14 +113,33 @@ namespace Bloom
 
                 Logger.WriteError("NonFatalProblem: " + fullDetailedMessage, exception);
 
+                //just convert from PassiveIf to ModalIf so that we don't have to duplicate code
+                var passive = (ModalIf)ModalIf.Parse(typeof(ModalIf), passiveThreshold.ToString());
+                var formForSynchronizing = Shell.GetShellOrOtherOpenForm();
+                // This comes before the e2e branch below, so that what that branch marks as a
+                // would-be dialog is what a person would really have seen as one.
+                if (formForSynchronizing is ProgressDialog)
+                {
+                    // Targetting ProgressDialog doesn't work so well for toasts, since the dialog tends
+                    // to disappear immediately and the user never sees the toast.
+                    modalThreshold = passive;
+                }
+
                 if (Program.RunningE2eTests)
                 {
                     // During an e2e/visual-regression run there is no human to dismiss a dialog, so a
                     // modal (or even a toast) here would hang the whole test run. The problem is
-                    // already logged above, and the API call that triggered it has failed, which is
-                    // what fails the test. Echo it to stderr so it shows in the test output, then
-                    // return without showing any UI.
-                    Console.Error.WriteLine($"Nonfatal problem (e2e): {fullDetailedMessage}");
+                    // already logged above. Write it to stderr instead, where the e2e fixture
+                    // (launchBloom.ts) reads it, then return without showing any UI. The marker
+                    // says whether a person on this channel would have seen a dialog, and the
+                    // fixture fails a test that leaves such a problem untaken.
+                    Console.Error.WriteLine(
+                        E2eProblemLine(
+                            WouldShowDialog(modalThreshold, channel),
+                            fullDetailedMessage,
+                            originalException
+                        )
+                    );
                     return;
                 }
 
@@ -131,17 +150,7 @@ namespace Bloom
                     return;
                 }
 
-                //just convert from PassiveIf to ModalIf so that we don't have to duplicate code
-                var passive = (ModalIf)ModalIf.Parse(typeof(ModalIf), passiveThreshold.ToString());
-                var formForSynchronizing = Shell.GetShellOrOtherOpenForm();
-                if (formForSynchronizing is ProgressDialog)
-                {
-                    // Targetting ProgressDialog doesn't work so well for toasts, since the dialog tends
-                    // to disappear immediately and the user never sees the toast.
-                    modalThreshold = passive;
-                }
-
-                if (Matches(modalThreshold).Any(s => channel.Contains(s)))
+                if (WouldShowDialog(modalThreshold, channel))
                 {
                     try
                     {
@@ -440,6 +449,48 @@ namespace Bloom
                 durationSeconds: 15,
                 action: action
             );
+        }
+
+        /// <summary>
+        /// What Report writes to stderr under --e2e, before the message, for a problem that a person
+        /// would not have seen as a dialog. The e2e fixture (launchBloom.ts) looks for it.
+        /// </summary>
+        internal const string kE2eMarker = "Nonfatal problem (e2e): ";
+
+        /// <summary>
+        /// What Report writes to stderr under --e2e, before the message, for a problem that a person
+        /// on this channel would have seen as a dialog. The e2e fixture fails a test that does not
+        /// take such a problem itself.
+        /// </summary>
+        internal const string kE2eDialogMarker = "Nonfatal problem (e2e, would show a dialog): ";
+
+        /// <summary>
+        /// The one line that Report writes to stderr under --e2e: the marker, then the message and
+        /// its details, then the exception that Report was given (its type, message and stack
+        /// trace, with any inner exceptions), each of their lines joined to the next by " | ".
+        /// The fixture reads only the marker's line, so everything that says what went wrong must
+        /// be on it: otherwise a failure in a nightly run cannot say what threw.
+        /// </summary>
+        internal static string E2eProblemLine(
+            bool wouldShowDialog,
+            string fullDetailedMessage,
+            Exception exception
+        )
+        {
+            var text =
+                exception == null ? fullDetailedMessage : fullDetailedMessage + "\n" + exception;
+            var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            return (wouldShowDialog ? kE2eDialogMarker : kE2eMarker) + string.Join(" | ", lines);
+        }
+
+        /// <summary>
+        /// Whether a problem reported with this modal threshold shows a dialog on the named channel
+        /// (compared lowercase, as Report does).
+        /// </summary>
+        internal static bool WouldShowDialog(ModalIf modalThreshold, string channel)
+        {
+            var lowerChannel = channel.ToLowerInvariant();
+            return Matches(modalThreshold).Any(s => lowerChannel.Contains(s));
         }
 
         private static IEnumerable<string> Matches(ModalIf threshold)

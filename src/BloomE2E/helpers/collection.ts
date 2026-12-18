@@ -114,6 +114,11 @@ export async function listEditableBooks(page: Page): Promise<IBookInfo[]> {
     );
 }
 
+/** The ids of the books in the collection Bloom has open, sorted. */
+export async function listEditableBookIds(page: Page): Promise<string[]> {
+    return (await listEditableBooks(page)).map((b) => b.id).sort();
+}
+
 /** The two ways a person opens the selected book's menu on the Collections tab. */
 export type BookMenuOpener = "right-click" | "triangle";
 
@@ -126,8 +131,12 @@ const kShowingBookMenuEntries = '[role="menuitem"]:visible';
 /** The tile of every book on the Collections tab, in any of its collections. */
 const kBookTiles = ".book-button[data-book-id]";
 
-/** What the Collections tab draws in place of a book's tile until the tile scrolls into view. */
-const kBookTilePlaceholders = ".book-wrapper .placeholder";
+/**
+ * What the Collections tab draws in place of a book's tile until the tile scrolls into view, and in
+ * place of a whole source collection until that does.
+ */
+const kBookTilePlaceholders =
+    ".book-wrapper .placeholder, .lazyload-placeholder";
 
 /**
  * Scroll the Collections tab, which must be showing, until it has drawn book `bookId`'s tile, and
@@ -163,6 +172,11 @@ export async function scrollToBookTile(
         )
         .toBe(true);
     return page.locator(tileSelector);
+}
+
+/** The words under the tile of the book with id `bookId` on the Collections tab. */
+export function bookTileLabel(page: Page, bookId: string): Locator {
+    return page.locator(`.book-button[data-book-id="${bookId}"] .bookButton`);
 }
 
 /**
@@ -754,7 +768,7 @@ export async function browseToOtherCollection(
 }
 
 /** The .bloomCollection file of the collection in `collectionDir`. */
-function findCollectionFile(collectionDir: string): string {
+export function findCollectionFile(collectionDir: string): string {
     const collectionFile = fs
         .readdirSync(collectionDir)
         .find((f) => f.endsWith(".bloomCollection"));

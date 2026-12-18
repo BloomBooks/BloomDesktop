@@ -76,7 +76,14 @@ node .claude/skills/run-bloom/launcherControl.mjs --shutdown --json             
   and prints the fresh ports.
 - `--ensure-running` starts the stack decoupled from your session: in an Orca terminal tab titled
   "go.sh" when Orca is reachable, else detached with `output/bloom-launcher.log` (reported as
-  `logPath`). `output/bloom-launcher.starting.lock` stops two agents double-launching. It always
+  `logPath`). Orca types the go.mjs command into the tab's interactive shell, so a shell profile
+  that stops at a prompt (an `ssh-add` passphrase, a password) takes the command as its answer and
+  go.mjs never starts; `--ensure-running` reads the tab while it waits and fails within seconds
+  with the prompt's text and the go.mjs command (launchTabPrompt.mjs). The developer answers the
+  prompt in that tab and runs that command there; a second `--ensure-running` would open a new tab,
+  where a profile that asks in every new shell asks again. Once go.mjs runs, `--ensure-running`
+  finds it. When the wait times out for any other reason, the error quotes
+  the tab's last lines. `output/bloom-launcher.starting.lock` stops two agents double-launching. It always
   passes `--dont-disturb` to go.mjs, which passes it on to Bloom: under it no Bloom window
   activates itself or comes to the front (Shell, splash, Choose Collection, every `ReactDialog`,
   and Bloom's other WinForms dialogs), so an agent's Bloom never takes the
@@ -268,7 +275,11 @@ opposite directions:
 1. **CDP wants IPv4.** On Windows, Node resolves `localhost` to `::1` first, but the WebView2 CDP
    port answers on `127.0.0.1`. `http://localhost:<cdpPort>/json` from Node can return an empty
    or wrong target list (often a lone `about:blank`). Use `http://127.0.0.1:<cdpPort>/json` and
-   rewrite the returned `webSocketDebuggerUrl` from `localhost` to `127.0.0.1`.
+   rewrite the returned `webSocketDebuggerUrl` from `localhost` to `127.0.0.1`. However, a web
+   view that Bloom makes when it reopens its workspace in the same process (after a UI language
+   change, for one) may listen only on `[::1]`: when `127.0.0.1` refuses the connection, try
+   `http://[::1]:<cdpPort>`. `cdpOrigins()` in `bloomProcessCommon.mjs` lists both, and
+   `connectToBloom` tries each.
 2. **Bloom's server rejects `Host: 127.0.0.1`** with a 400, because it accepts only `localhost`,
    and `fetch` cannot override the `Host` header.
 

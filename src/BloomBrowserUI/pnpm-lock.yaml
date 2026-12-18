@@ -89,17 +89,17 @@ importers:
         specifier: 0.21.1
         version: 0.21.1
       bloom-ai-image-tools:
-        specifier: github:BloomBooks/bloom-ai-image-tools#dist-v0.2.18
-        version: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca
+        specifier: github:BloomBooks/bloom-ai-image-tools#dist-v0.2.20
+        version: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/6b3681b50420b8fdace7032ba844a15db8072fca
       bloom-image-gallery:
         specifier: github:BloomBooks/bloom-image-gallery
-        version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/eab8d0dd32e8d6c00559d61165acb6cded6eacb9(@types/react@18.3.31)(supports-color@5.5.0)
+        version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f(@types/react@18.3.31)(supports-color@5.5.0)
       bloom-player:
         specifier: alpha
-        version: 2.23.0-alpha.7
+        version: 2.23.0-alpha.9
       bloom-table:
-        specifier: github:BloomBooks/bloom-table#dist-v0.1.13
-        version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/8d20265f4eb040c1563db94709f0702d763561d2(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: github:BloomBooks/bloom-table#dist-v0.1.17
+        version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       calculate-aspect-ratio:
         specifier: 0.1.3
         version: 0.1.3
@@ -349,7 +349,7 @@ importers:
         version: 5.0.4(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))
       '@vitest/browser-playwright':
         specifier: 4.1.10
-        version: 4.1.10(playwright@1.56.1)(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))(vitest@4.1.10)
+        version: 4.1.10(playwright@1.60.0)(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))(vitest@4.1.10)
       '@vitest/ui':
         specifier: 4.1.10
         version: 4.1.10(vitest@4.1.10)
@@ -414,8 +414,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
       node:
-        specifier: runtime:24.13.0
-        version: runtime:24.13.0
+        specifier: runtime:24.16.0
+        version: runtime:24.16.0
       npm-run-all:
         specifier: 4.1.5
         version: 4.1.5
@@ -426,8 +426,8 @@ importers:
         specifier: 0.12.7
         version: 0.12.7
       playwright:
-        specifier: 1.56.1
-        version: 1.56.1
+        specifier: 1.60.0
+        version: 1.60.0
       prettier:
         specifier: 3.6.2
         version: 3.6.2
@@ -486,6 +486,10 @@ packages:
     hasBin: true
     peerDependencies:
       '@babel/core': ^7.0.0-0
+
+  '@babel/code-frame@7.29.17':
+    resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
+    engines: {node: '>=6.9.0'}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -580,6 +584,10 @@ packages:
 
   '@babel/helper-string-parser@7.29.7':
     resolution: {integrity: sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw==}
+    engines: {node: '>=6.9.0'}
+
+  '@babel/helper-validator-identifier@7.29.17':
+    resolution: {integrity: sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q==}
     engines: {node: '>=6.9.0'}
 
   '@babel/helper-validator-identifier@7.29.7':
@@ -1060,8 +1068,8 @@ packages:
     resolution: {integrity: sha512-ppj9ouYku+RX0ljtgZd+KMO5mkM2bCqg8H2PYAFWnLsHEIKIdRojqbJ2i3eVHrisuxy7nOFCmngTDdWtUCdXUQ==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/runtime@7.29.14':
-    resolution: {integrity: sha512-Y5tqevQaUAZhhj82BpYMNC1ssvLQTVAfwKdm8iy8qwmhvC2/CpcAu8OC+QEtjM7pMk7knx83u1Qj8gzkicyelw==}
+  '@babel/runtime@7.29.17':
+    resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
     engines: {node: '>=6.9.0'}
 
   '@babel/runtime@7.29.7':
@@ -2868,20 +2876,20 @@ packages:
   bindings@1.5.0:
     resolution: {integrity: sha512-p2q/t/mhvuOj/UeLlV6566GD/guowlr0hHxClI0W9m7MWYkL1F0hLo+0Aexs9HSPCtR1SXQ0TD3MMKrXZajbiQ==}
 
-  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca:
-    resolution: {gitHosted: true, integrity: sha512-rOaN9kirqTBhYvzux5CDoeY/rZGoykSmKKxncXTUb4WyVGJeHzfttThg9O8u1PH8BbuxUk70v3j1oNqrzQanaA==, tarball: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca}
-    version: 0.2.18
+  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/6b3681b50420b8fdace7032ba844a15db8072fca:
+    resolution: {gitHosted: true, integrity: sha512-FXDysTgmmdH4uJfPobDyrl6infh0C0FUiebyAeHhyZR9HDjYgufTvKT//pU2QG2uSnp6FIV6FUE81OKMW0EETw==, tarball: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/6b3681b50420b8fdace7032ba844a15db8072fca}
+    version: 0.2.20
 
-  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/eab8d0dd32e8d6c00559d61165acb6cded6eacb9:
-    resolution: {gitHosted: true, integrity: sha512-9eNceZtRHjm8myCoshqlNVSUU3m2Gh5zDVa1/tmpMFrnFQtgkChK2xhfpOpSJGqhYfW7oPC9WOd6LWNLGfWnow==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/eab8d0dd32e8d6c00559d61165acb6cded6eacb9}
+  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f:
+    resolution: {gitHosted: true, integrity: sha512-TQ75RJeQ4+cCYMNSkgAZbmpwaOh88IhRUc4GjvxdGGByM/cGmjyI1cImL5ysZq1Y+k79RL4qNISb+Y1rnmNAfw==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f}
     version: 0.0.6
 
-  bloom-player@2.23.0-alpha.7:
-    resolution: {integrity: sha512-mPmrCZTDWNs1Rk+o0H6GOKefRW0MCM2mxiDznaQ3JwYYaUErJHJD5IWiHUuSvSBry4qCrOS0ekdFRYQ3zKMeEA==}
+  bloom-player@2.23.0-alpha.9:
+    resolution: {integrity: sha512-LJLjQLbYCH/cLTWVDA97tKxKZlbvGgGiYUe1ihr0APJOR3yaqkpbXU9aq+2H3c32yCbYzmzBmOrc5zp2DvOL6g==}
 
-  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/8d20265f4eb040c1563db94709f0702d763561d2:
-    resolution: {gitHosted: true, integrity: sha512-DO3r9Epg3gBPjEWUzwIFfQwFVLIZn14gZ2RxeiSOMvh98J5YFvNjNJIiiXKUn2r9LxZUnZYuQsZTKm5nWCHCSg==, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/8d20265f4eb040c1563db94709f0702d763561d2}
-    version: 0.1.13
+  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8:
+    resolution: {gitHosted: true, integrity: sha512-hYo5OAeijPs7taV86k2W1Oiu+qcRBtLS0hnPzb5n0MBbSYfcIgdwfSEVsxW/zBk5RzJug1riThX6hbNmfUefww==, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8}
+    version: 0.1.17
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@emotion/react': ^11.0.0
@@ -4999,7 +5007,7 @@ packages:
     resolution: {integrity: sha512-1uz8041X6LoI6ZSdZacM9lVY28vuzDlSKitnpbSNK0RfKoIJkX29NBPVEFXhnuSuEOA9Ww0xnPJ+ILWbGAv8DA==}
     engines: {node: '>=18'}
 
-  node@runtime:24.13.0:
+  node@runtime:24.16.0:
     resolution:
       type: variations
       variants:
@@ -5007,9 +5015,9 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-rCHprwik1UsFfYAMA7yVMilGlSuNqoEcramL+2aozo8=
+            integrity: sha256-MN/Y5EMiwnEoE/JeFjwlPK1TvkPgmJB7i1NIvxdKSWg=
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-aix-ppc64.tar.gz
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-aix-ppc64.tar.gz
           targets:
             - cpu: ppc64
               os: aix
@@ -5017,9 +5025,9 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-1ZWWHlY/yuBX1KD7mS8XWlTZf8xKFNwtR02S3e6jufg=
+            integrity: sha256-ORidq07rFXBsQkrwrAijBEyeSPfbEqfXf2t6r8fdXfY=
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-darwin-arm64.tar.gz
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-darwin-arm64.tar.gz
           targets:
             - cpu: arm64
               os: darwin
@@ -5027,9 +5035,9 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-bwPBtI3b4bEppvgDi+COCJnwXxcYW00+Q1AYCrZpp/M=
+            integrity: sha256-KYtMezy4B2XIcD5CuQMkpOzjtmNJR7iedpw8mAq1UYU=
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-darwin-x64.tar.gz
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-darwin-x64.tar.gz
           targets:
             - cpu: x64
               os: darwin
@@ -5037,9 +5045,9 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-D21AuUxqLra0wkD/yLn9Otp6sETBd91BPAbh75pj8IE=
+            integrity: sha256-WJ9bbdT8/uTf2nMBOQPJZquqir2T28nUNlRORytPDnQ=
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-linux-arm64.tar.gz
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-linux-arm64.tar.gz
           targets:
             - cpu: arm64
               os: linux
@@ -5047,9 +5055,9 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-GAEZMLGCocW0nSMmGR/bpYJwvfe0W4x9+FXvMZMbFIo=
+            integrity: sha256-JStYIFNNwDBKKFQcmkRDfPpyAufyAiXSjUk5MsWOl6o=
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-linux-ppc64le.tar.gz
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-linux-ppc64le.tar.gz
           targets:
             - cpu: ppc64le
               os: linux
@@ -5057,9 +5065,9 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-V0RhC2JPLoKuHKJ52OznuMpGZDcjlTPS0DNWUwO8HTk=
+            integrity: sha256-Vnrwl1s0BVFrmx3cZEKaI+yMWi+mzwE5EmGkzHdOPt0=
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-linux-s390x.tar.gz
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-linux-s390x.tar.gz
           targets:
             - cpu: s390x
               os: linux
@@ -5067,9 +5075,9 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-YiOq0agfnR57aCxZ0S4t4jP3tMN0dc1A0cicQrc3/6g=
+            integrity: sha256-L69qOH6bYriI4hxU8BJJ+ydTf/7PGELyn0yRnQpZoP8=
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-linux-x64.tar.gz
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-linux-x64.tar.gz
           targets:
             - cpu: x64
               os: linux
@@ -5077,10 +5085,10 @@ packages:
             archive: zip
             bin:
               node: node.exe
-            integrity: sha256-krn5sMDBI+EeSvxTXw7BnNmHRl7qUGQnVTpJlxNkFYo=
-            prefix: node-v24.13.0-win-arm64
+            integrity: sha256-FINGEdTGs8BgVOcAdzK5BHTBbgsy85XgW1Wlce9xxtI=
+            prefix: node-v24.16.0-win-arm64
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-win-arm64.zip
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-win-arm64.zip
           targets:
             - cpu: arm64
               os: win32
@@ -5088,10 +5096,10 @@ packages:
             archive: zip
             bin:
               node: node.exe
-            integrity: sha256-yidCaVvo3kQCfXGz9TpL2zYAm5VXX+Gub38LXOCRy4g=
-            prefix: node-v24.13.0-win-x64
+            integrity: sha256-7aypvVjsjpIDfaxOh31S9rj0MLgcGLV+JktOL7ERzVY=
+            prefix: node-v24.16.0-win-x64
             type: binary
-            url: https://nodejs.org/download/release/v24.13.0/node-v24.13.0-win-x64.zip
+            url: https://nodejs.org/download/release/v24.16.0/node-v24.16.0-win-x64.zip
           targets:
             - cpu: x64
               os: win32
@@ -5099,9 +5107,9 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-+DEgEuB/8QahxIrQj8Io+UNAd+f3Riov/Gg5yOPwKTU=
+            integrity: sha256-hd3ieqc1A7A9rfoEEKgABntOP3Avt/yqO+ryhN/Maek=
             type: binary
-            url: https://unofficial-builds.nodejs.org/download/release/v24.13.0/node-v24.13.0-linux-arm64-musl.tar.gz
+            url: https://unofficial-builds.nodejs.org/download/release/v24.16.0/node-v24.16.0-linux-arm64-musl.tar.gz
           targets:
             - cpu: arm64
               os: linux
@@ -5110,14 +5118,14 @@ packages:
             archive: tarball
             bin:
               node: bin/node
-            integrity: sha256-4nUNngAAjS6tzswA4XwwYJgO0miI3pClX5hz69zedKw=
+            integrity: sha256-UN9djUdIktT3uQYWffNvd/W5OQj2PcUy3FaCGcq2WEE=
             type: binary
-            url: https://unofficial-builds.nodejs.org/download/release/v24.13.0/node-v24.13.0-linux-x64-musl.tar.gz
+            url: https://unofficial-builds.nodejs.org/download/release/v24.16.0/node-v24.16.0-linux-x64-musl.tar.gz
           targets:
             - cpu: x64
               os: linux
               libc: musl
-    version: 24.13.0
+    version: 24.16.0
     hasBin: true
 
   normalize-package-data@2.5.0:
@@ -5386,13 +5394,13 @@ packages:
     resolution: {integrity: sha512-uB80kBFb/tfd68bVleG9T5GGsGPjJrLAUpR5PZIrhBnIaRTQRjqdJSsIKkOP6OAIFbj7GOrcudc5pNjZ+geV2g==}
     engines: {node: '>=6'}
 
-  playwright-core@1.56.1:
-    resolution: {integrity: sha512-hutraynyn31F+Bifme+Ps9Vq59hKuUCz7H1kDOcBs+2oGguKkWTU50bBWrtz34OUWmIwpBTWDxaRPXrIXkgvmQ==}
+  playwright-core@1.60.0:
+    resolution: {integrity: sha512-9bW6zvX/m0lEbgTKJ6YppOKx8H3VOPBMOCFh2irXFOT4BbHgrx5hPjwJYLT40Lu+4qtD36qKc/Hn56StUW57IA==}
     engines: {node: '>=18'}
     hasBin: true
 
-  playwright@1.56.1:
-    resolution: {integrity: sha512-aFi5B0WovBHTEvpM3DzXTUaeN6eN0qWnTkKx4NQaH4Wvcmc153PdaY2UBdSYKaGYw+UyWXSVyxDUg5DoPEttjw==}
+  playwright@1.60.0:
+    resolution: {integrity: sha512-hheHdokM8cdqCb0lcE3s+zT4t4W+vvjpGxsZlDnikarzx8tSzMebh3UiFtgqwFwnTnjYQcsyMF8ei2mCO/tpeA==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -6961,6 +6969,12 @@ snapshots:
       '@nicolo-ribaudo/chokidar-2': 2.1.8-no-fsevents.3
       chokidar: 3.6.0
 
+  '@babel/code-frame@7.29.17':
+    dependencies:
+      '@babel/helper-validator-identifier': 7.29.17
+      js-tokens: 4.0.0
+      picocolors: 1.1.1
+
   '@babel/code-frame@7.29.7':
     dependencies:
       '@babel/helper-validator-identifier': 7.29.7
@@ -7131,6 +7145,8 @@ snapshots:
       - supports-color
 
   '@babel/helper-string-parser@7.29.7': {}
+
+  '@babel/helper-validator-identifier@7.29.17': {}
 
   '@babel/helper-validator-identifier@7.29.7': {}
 
@@ -7716,7 +7732,7 @@ snapshots:
     dependencies:
       core-js-pure: 3.49.0
 
-  '@babel/runtime@7.29.14': {}
+  '@babel/runtime@7.29.17': {}
 
   '@babel/runtime@7.29.7': {}
 
@@ -8718,8 +8734,8 @@ snapshots:
 
   '@testing-library/dom@10.4.1':
     dependencies:
-      '@babel/code-frame': 7.29.7
-      '@babel/runtime': 7.29.14
+      '@babel/code-frame': 7.29.17
+      '@babel/runtime': 7.29.17
       '@types/aria-query': 5.0.4
       aria-query: 5.3.0
       dom-accessibility-api: 0.5.16
@@ -9079,11 +9095,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@vitest/browser-playwright@4.1.10(playwright@1.56.1)(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))(vitest@4.1.10)':
+  '@vitest/browser-playwright@4.1.10(playwright@1.60.0)(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))(vitest@4.1.10)':
     dependencies:
       '@vitest/browser': 4.1.10(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))(vitest@4.1.10)
       '@vitest/mocker': 4.1.10(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))
-      playwright: 1.56.1
+      playwright: 1.60.0
       tinyrainbow: 3.1.0
       vitest: 4.1.10(@types/node@24.13.0)(@vitest/browser-playwright@4.1.10)(@vitest/ui@4.1.10)(jsdom@26.1.0(supports-color@5.5.0))(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))
     transitivePeerDependencies:
@@ -9544,9 +9560,9 @@ snapshots:
       file-uri-to-path: 1.0.0
     optional: true
 
-  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca: {}
+  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/6b3681b50420b8fdace7032ba844a15db8072fca: {}
 
-  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/eab8d0dd32e8d6c00559d61165acb6cded6eacb9(@types/react@18.3.31)(supports-color@5.5.0):
+  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f(@types/react@18.3.31)(supports-color@5.5.0):
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.3.31)(react@18.3.1)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1)
@@ -9565,9 +9581,9 @@ snapshots:
       - debug
       - supports-color
 
-  bloom-player@2.23.0-alpha.7: {}
+  bloom-player@2.23.0-alpha.9: {}
 
-  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/8d20265f4eb040c1563db94709f0702d763561d2(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.3.31)(react@18.3.1)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1)
@@ -12007,7 +12023,7 @@ snapshots:
 
   node-releases@2.0.48: {}
 
-  node@runtime:24.13.0: {}
+  node@runtime:24.16.0: {}
 
   normalize-package-data@2.5.0:
     dependencies:
@@ -12266,11 +12282,11 @@ snapshots:
 
   pify@4.0.1: {}
 
-  playwright-core@1.56.1: {}
+  playwright-core@1.60.0: {}
 
-  playwright@1.56.1:
+  playwright@1.60.0:
     dependencies:
-      playwright-core: 1.56.1
+      playwright-core: 1.60.0
     optionalDependencies:
       fsevents: 2.3.2
 
@@ -13888,7 +13904,7 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.13.0
-      '@vitest/browser-playwright': 4.1.10(playwright@1.56.1)(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))(vitest@4.1.10)
+      '@vitest/browser-playwright': 4.1.10(playwright@1.60.0)(vite@7.3.8(@types/node@24.13.0)(less@3.13.1)(yaml@2.9.0))(vitest@4.1.10)
       '@vitest/ui': 4.1.10(vitest@4.1.10)
       jsdom: 26.1.0(supports-color@5.5.0)
     transitivePeerDependencies:

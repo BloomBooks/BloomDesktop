@@ -56,7 +56,15 @@ import {
     right,
     sameEdge,
 } from "./geometry";
+import {
+    chooseAlignment,
+    closeFormatDialog,
+    openFormatDialog,
+    showFormatDialogTab,
+} from "./formatDialog";
 import { realClick } from "./realClick";
+import type { VerticalAlignment } from "./textBoxScrollBars";
+import { makeAllTextBold } from "./selectionToolbar";
 import { undo } from "./undo";
 import { slowed } from "../fixtures/slowMode";
 
@@ -231,6 +239,25 @@ export async function waitForNestedTableAttached(
             },
         )
         .toBe(true);
+}
+
+/**
+ * Turn a cell of the page's one table into a table of its own, and wait until the library has
+ * wired the new table. The new table comes second in the document, so it is table 1.
+ */
+export async function makeTableInCell(
+    page: Page,
+    row: number,
+    column: number,
+): Promise<void> {
+    await setCellContentType(page, row, column, "table");
+    await expect
+        .poll(async () => getTableCount(page), {
+            message:
+                "Choosing the table content type should have made a table inside the cell.",
+        })
+        .toBe(2);
+    await waitForNestedTableAttached(page, 1);
 }
 
 /** The table's shape, read from the attributes the table itself carries. */
@@ -991,6 +1018,30 @@ export async function typeInCellKeyByKey(
     await expect(box).toHaveText(text, { timeout: slowed(15000) });
 }
 
+/**
+ * Make all the text in one language's box of a cell bold with Control+A and Control+B, as a person
+ * does (makeAllTextBold), after putting the caret in the box with one click.
+ */
+export async function makeCellTextBold(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+    tableIndex = 0,
+): Promise<void> {
+    const box = await focusCellTextBox(
+        page,
+        row,
+        column,
+        languageTag,
+        tableIndex,
+    );
+    await makeAllTextBold(
+        box,
+        `the "${languageTag}" box in the cell at row ${row}, column ${column}`,
+    );
+}
+
 /** What one language's box in a cell holds. */
 export async function getCellText(
     page: Page,
@@ -1118,9 +1169,43 @@ export async function openTableMenu(
     const pill = frame.locator(`button[data-btable-menu-pill="${which}"]`);
     await pill.waitFor({ state: "visible", timeout: kTableWaitMs });
     await clickChrome(pill, `the ${which} pill`);
-    await frame
-        .locator(`[data-btable-menu="${which}"]`)
-        .waitFor({ state: "visible", timeout: kTableWaitMs });
+    const menu = frame.locator(`[data-btable-menu="${which}"]`);
+    await menu.waitFor({ state: "visible", timeout: kTableWaitMs });
+    await movePointerOffMenu(page, menu);
+}
+
+/**
+ * Where the window has too little room below a pill for its menu, the table library moves the
+ * menu up (positionMenuAtPoint), so that the menu can cover the pill that was just clicked. The
+ * pointer then rests on one of the menu's items, and the Languages item opens its submenu when the
+ * pointer is on it. So when the pointer is on the menu, move it just beside the menu, as a person
+ * would who had not chosen anything yet, and wait for a submenu that the pointer opened to close.
+ * Then a caller reads the menu as the click alone showed it.
+ */
+async function movePointerOffMenu(page: Page, menu: Locator): Promise<void> {
+    // A point beside the menu and beside its submenu, which is inside the menu's element but can
+    // stand to either side of it, in the page frame's own coordinates; the left side when there
+    // is room for it inside the frame, so that the page sees the pointer leave the menu. Null when
+    // the pointer is not on the menu.
+    const beside = await menu.evaluate((element) => {
+        if (!element.matches(":hover")) return null;
+        const boxes = [element, ...element.querySelectorAll("[role='menu']")]
+            .map((e) => e.getBoundingClientRect())
+            .filter((box) => box.width > 0);
+        const left = Math.min(...boxes.map((box) => box.left));
+        const rightEdge = Math.max(...boxes.map((box) => box.right));
+        const menuBox = element.getBoundingClientRect();
+        return {
+            x: left - 10 > 0 ? left - 10 : rightEdge + 10,
+            y: menuBox.top + Math.min(menuBox.height, 40) / 2,
+        };
+    });
+    if (!beside) return;
+    const frame = await pageFrameOffset(page);
+    await page.mouse.move(frame.x + beside.x, frame.y + beside.y);
+    await menu
+        .locator("[data-table-cell-languages-submenu]")
+        .waitFor({ state: "hidden", timeout: kTableWaitMs });
 }
 
 /**
@@ -1353,6 +1438,46 @@ export async function setCellContentType(
         `Choosing the "${type}" content type did not change what the cell at row ${row}, ` +
             `column ${column} holds.`,
     ).toHaveAttribute("data-content-type", type, { timeout: kTableWaitMs });
+    await closeAnyMenu(page);
+}
+
+/**
+ * Choose Top, Middle or Bottom for a cell in its Cell menu, and wait until the cell records it.
+ *
+ * The buttons carry `data-valign`, so this names no English label.
+ */
+export async function setCellVerticalAlignment(
+    page: Page,
+    row: number,
+    column: number,
+    alignment: VerticalAlignment,
+    tableIndex = 0,
+): Promise<void> {
+    const menus = await rightClickCell(page, row, column, tableIndex);
+    expect(
+        menus.cell,
+        `Right-clicking the cell at row ${row}, column ${column} did not open its Cell menu.`,
+    ).toBe(true);
+    const menu = editablePageFrame(page).locator('[data-btable-menu="cell"]');
+    const choice = menu.locator(`[data-valign="${alignment}"]`);
+    if ((await choice.count()) === 0) {
+        const offered = await menu
+            .locator("[data-valign]")
+            .evaluateAll((buttons) =>
+                buttons.map((b) => b.getAttribute("data-valign") ?? ""),
+            );
+        throw new Error(
+            `The Cell menu offers no "${alignment}" vertical alignment. It offers: ` +
+                `${offered.join(", ") || "(nothing)"}.`,
+        );
+    }
+    await choice.click();
+    const target = await cell(page, row, column, tableIndex);
+    await expect(
+        target,
+        `Choosing "${alignment}" did not set the vertical alignment of the cell at row ${row}, ` +
+            `column ${column}.`,
+    ).toHaveAttribute("data-valign", alignment, { timeout: kTableWaitMs });
     await closeAnyMenu(page);
 }
 
@@ -2786,6 +2911,75 @@ export async function getCellTextDirection(
 }
 
 /**
+ * Which side of one language's box in a cell its text sits against, as a person sees it: "left",
+ * "right", or "centered" when the space on each side is about the same. Measured from where the
+ * browser draws the first paragraph's text, so it does not matter whether a style or the box's
+ * direction put it there. The text must be shorter than a line, or it fills the line and touches
+ * both sides.
+ */
+async function getCellTextSide(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+    tableIndex = 0,
+): Promise<"left" | "right" | "centered"> {
+    const box = await cellTextBox(page, row, column, languageTag, tableIndex);
+    return box.evaluate((element) => {
+        const paragraph = element.querySelector("p") ?? element;
+        const range = document.createRange();
+        range.selectNodeContents(paragraph);
+        const text = range.getBoundingClientRect();
+        if (text.width === 0)
+            throw new Error(
+                "The box has no text drawn, so there is no side for it to sit against.",
+            );
+        const line = paragraph.getBoundingClientRect();
+        const style = getComputedStyle(paragraph);
+        const left = text.left - (line.left + parseFloat(style.paddingLeft));
+        const right = line.right - parseFloat(style.paddingRight) - text.right;
+        if (Math.abs(left - right) < 3) return "centered";
+        return left < right ? "left" : "right";
+    });
+}
+
+/**
+ * Choose Align Left and then Align Right in the Format dialog for one language's box in a cell, the
+ * way a person does, and fail unless each moves the box's text to that side. Checks first that the
+ * text is not already against the left side, which would let Align Left pass without doing
+ * anything.
+ */
+export async function expectFormatDialogToAlignCellText(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+): Promise<void> {
+    // A cell centers its text until it is told otherwise, so Align Left has to move it.
+    expect(
+        await getCellTextSide(page, row, column, languageTag),
+        `The "${languageTag}" text should not already be against the left side, or Align ` +
+            "Left proves nothing.",
+    ).not.toBe("left");
+    for (const side of ["left", "right"] as const) {
+        await clickCellText(page, row, column, languageTag);
+        await openFormatDialog(page);
+        try {
+            await showFormatDialogTab(page, "paragraph");
+            await chooseAlignment(page, side);
+        } finally {
+            await closeFormatDialog(page);
+        }
+        await expect
+            .poll(async () => getCellTextSide(page, row, column, languageTag), {
+                message: `Align ${side} should have moved the "${languageTag}" text to the ${side}.`,
+                timeout: slowed(15000),
+            })
+            .toBe(side);
+    }
+}
+
+/**
  * The languages whose text a reader sees in one cell of the first table of a page in `frame`, in
  * the order they are drawn. Written for the BloomPUB preview, whose frame is bloom-player showing
  * the book: a language counts only when its box is really drawn there, with a size, so one that
@@ -2844,6 +3038,12 @@ export interface ITableUiText {
     text: string;
     /** Where it was read: the element, and whether it is its text, tooltip or accessible name. */
     where: string;
+    /**
+     * True for wording that bloom-table shows in English in every UI language on purpose, because
+     * it belongs to an experiment for the team to try. The library marks such an element with
+     * data-untranslated="experiment".
+     */
+    deliberatelyUntranslated: boolean;
 }
 
 /**
@@ -2859,7 +3059,7 @@ export interface ITableUiText {
  */
 export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
     return editablePageFrame(page).evaluate(() => {
-        const found: { text: string; where: string }[] = [];
+        const found: ITableUiText[] = [];
         const describe = (element: Element) => {
             const hints = [
                 "role",
@@ -2890,6 +3090,9 @@ export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
                     continue;
                 // A drawing has no wording of its own.
                 if (element.closest("svg")) continue;
+                const deliberatelyUntranslated = !!element.closest(
+                    '[data-untranslated="experiment"]',
+                );
                 const names: string[] = [];
                 for (const attribute of [
                     "aria-label",
@@ -2902,6 +3105,7 @@ export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
                         found.push({
                             text: value,
                             where: `${attribute} of ${describe(element)}`,
+                            deliberatelyUntranslated,
                         });
                     }
                 }
@@ -2914,6 +3118,7 @@ export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
                         found.push({
                             text,
                             where: `text of ${describe(element)}`,
+                            deliberatelyUntranslated,
                         });
                 }
                 const isControl = element.matches(
@@ -2924,7 +3129,11 @@ export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
                     names.length === 0 &&
                     !(element.textContent ?? "").trim()
                 )
-                    found.push({ text: "", where: describe(element) });
+                    found.push({
+                        text: "",
+                        where: describe(element),
+                        deliberatelyUntranslated,
+                    });
             }
         }
         return found;

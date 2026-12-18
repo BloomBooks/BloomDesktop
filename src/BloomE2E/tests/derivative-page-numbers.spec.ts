@@ -10,6 +10,17 @@
 // number on a right-hand and a left-hand content page: drawn, on the page, not drawn over, showing
 // the page's own number, and on the side the choice asks for; or, with Hidden, not drawn at all.
 //
+// The same tests automate the manual test "Default Theme Page Numbers" [Test Case ID 406]. That case
+// makes a derivative of the other sample shell, "The Moon and the Cap", in the Default theme, and
+// checks each Page Numbers choice at ten sizes: A5, A4 and Half-Letter, each portrait and
+// landscape, where Automatic alternates sides, and Device 16x9 portrait and landscape, Ebook 2x3
+// portrait and Ebook 7x5 landscape, where Automatic centers the number. Both shells are made from
+// Basic Book and are in the Default theme, so their content pages get the same page-number rules.
+// Each test checks that the derivative is in the Default theme before it starts, and that the
+// case's sizes of its group are among those it goes through. What stays manual of that case is a person's look at the
+// margins and padding around the numbers; default-theme-common-sizes.spec.ts measures the room that
+// the margins leave for the number and that the number stays below the text.
+//
 // Sizes and Page Numbers are set by the routes their menus post on (pageSize.ts, bookSettings.ts),
 // since what they do to the pages is the subject here, not the menus.
 
@@ -24,10 +35,15 @@ import {
     type IBookPage,
 } from "../helpers/bookMaking";
 import {
+    getBookAppearance,
     setBookAppearance,
     type PageNumberPosition,
 } from "../helpers/bookSettings";
-import { getPageNumberShown } from "../helpers/pageNumbers";
+import {
+    expectOwnPageNumberOnPage,
+    expectPageNumberCentered,
+    getPageNumberShown,
+} from "../helpers/pageNumbers";
 import {
     getPageSize,
     getPageSizeChoices,
@@ -39,6 +55,20 @@ test.use({
 });
 
 const kShell = "A Family Learns about Immunisations";
+
+/** The sizes that "Default Theme Page Numbers" [Test Case ID 406] names, by their layout ids. */
+const kCase406Sizes = [
+    "A5Portrait",
+    "A5Landscape",
+    "A4Portrait",
+    "A4Landscape",
+    "HalfLetterPortrait",
+    "HalfLetterLandscape",
+    "Device16x9Portrait",
+    "Device16x9Landscape",
+    "Ebook2x3Portrait",
+    "Ebook7x5Landscape",
+];
 
 const kPositions: PageNumberPosition[] = [
     "automatic",
@@ -106,11 +136,8 @@ async function expectPageNumber(
         ).toBe(false);
         return;
     }
-    expect(shown.drawn, `no page number is drawn. ${described}`).toBe(true);
-    expect(
-        shown.text,
-        `the page number is not the page's own. ${described}`,
-    ).toBe(shown.pageNumber);
+    // Drawn, the page's own number, and wholly on the page, where it is printed and shown.
+    expectOwnPageNumberOnPage(shown, described);
     expect(
         shown.fontSizePx,
         `the page number has no size. ${described}`,
@@ -119,23 +146,6 @@ async function expectPageNumber(
         shown.colorAlpha,
         `the page number is transparent. ${described}`,
     ).toBeGreaterThan(0);
-    // Wholly on the page, where it is printed and shown.
-    expect(
-        shown.box.left,
-        `the page number runs off the page. ${described}`,
-    ).toBeGreaterThanOrEqual(0);
-    expect(
-        shown.box.top,
-        `the page number runs off the page. ${described}`,
-    ).toBeGreaterThanOrEqual(0);
-    expect(
-        shown.box.right,
-        `the page number runs off the page. ${described}`,
-    ).toBeLessThanOrEqual(shown.pageWidth);
-    expect(
-        shown.box.bottom,
-        `the page number runs off the page. ${described}`,
-    ).toBeLessThanOrEqual(shown.pageHeight);
     expect(
         shown.onTop,
         `something is drawn over the page number. ${described}`,
@@ -156,16 +166,7 @@ async function expectPageNumber(
             ).toBeGreaterThan(middle);
             break;
         case "center":
-            // Only that the number covers the middle of the page: on paper sizes Center puts the
-            // number's left edge there, not its middle (BL-17167).
-            expect(
-                shown.box.left,
-                `the page number is not in the middle. ${described}`,
-            ).toBeLessThanOrEqual(middle + 1);
-            expect(
-                shown.box.right,
-                `the page number is not in the middle. ${described}`,
-            ).toBeGreaterThanOrEqual(middle - 1);
+            expectPageNumberCentered(shown, described);
             break;
     }
 }
@@ -184,6 +185,10 @@ async function expectPageNumbersAtSizes(
     inGroup: (layoutId: string) => boolean,
 ): Promise<void> {
     await makeBookFromSourceBook(page, "Sample Shells", kShell);
+    expect(
+        (await getBookAppearance(page)).cssThemeName,
+        "the derivative's theme",
+    ).toBe("default");
 
     // A right-hand and a left-hand page: Automatic puts their numbers on opposite sides.
     const contentPages = await getContentPages(page);
@@ -212,6 +217,10 @@ async function expectPageNumbersAtSizes(
         sizes.length,
         `this test's sizes among those the derivative offers: ${offered.join(", ")}`,
     ).toBeGreaterThan(0);
+    expect(
+        sizes,
+        "this test's sizes should include those of its group that Test Case ID 406 names",
+    ).toEqual(expect.arrayContaining(kCase406Sizes.filter(inGroup)));
     test.setTimeout(test.info().timeout + slowed(sizes.length * kTimePerSize));
 
     await goToPage(page, pagesToRead[0].id);
@@ -262,7 +271,7 @@ const kSizeGroups = [
 ];
 
 for (const group of kSizeGroups) {
-    test(`a derivative of a shell shows its page numbers at its ${group.name} unless they are hidden [Test Case ID 94]`, async ({
+    test(`a derivative of a shell shows its page numbers at its ${group.name} unless they are hidden [Test Case ID 94] [Test Case ID 406]`, async ({
         page,
     }) => {
         await expectPageNumbersAtSizes(page, group.has);

@@ -1,11 +1,11 @@
 // Put an image on the page being edited, and crop it.
 //
-// Choosing an image is setup for the tests that use it, and its production route ends in a native
-// file picker or a network image search, neither of which a test can drive (see AUTOMATION-DEBT.md,
-// "Native OS dialogs hang automation"). So chooseImageFile takes the route the image chooser takes
-// once a picture is chosen: it hands the file to Bloom's imageGallery/imageGalleryResult endpoint,
-// which copies it into the book, and then applies the result to the page exactly as the chooser
-// does, through the page bundle's changeImageByElement.
+// Choosing an image is setup for the tests that use it, and its production route goes through the
+// Image Chooser to a native file picker or a network image search, which a test need not drive for
+// setup. So chooseImageFile takes the route the image chooser takes once a picture is chosen: it
+// hands the file to Bloom's imageGallery/imageGalleryResult endpoint, which copies it into the
+// book, and then applies the result to the page exactly as the chooser does, through the page
+// bundle's changeImageByElement.
 //
 // Cropping IS driven through the real UI: a mouse drag on a side handle of the selected image.
 //
@@ -22,11 +22,12 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { apiPost } from "./api";
-import { editablePageFrame } from "./bookMaking";
+import { editablePageFrame, waitForEditablePage } from "./bookMaking";
 import {
     clickCanvasElementMenuItem,
     selectCanvasElementAt,
 } from "./canvasElements";
+import { setCopyrightHolder } from "./copyrightAndLicense";
 import { chooseFileInImageChooser } from "./imageChooser";
 import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
@@ -41,6 +42,12 @@ export function fixtureImagePath(name: string): string {
         name,
     );
 }
+
+/**
+ * The localization id of "Set Image Information...", the command on a picture's "..." menu that
+ * opens the Copyright and License dialog for the picture.
+ */
+const kSetImageInformationCommand = "EditTab.Image.EditMetadataOverlay";
 
 /** The first image on the page: the background picture of the page's first image slot. */
 export const FIRST_IMAGE =
@@ -228,6 +235,39 @@ export async function selectImage(page: Page, within?: Locator): Promise<void> {
 }
 
 /**
+ * Give the first picture on the page being edited (or the one in `within`) a copyright holder, the
+ * way a person does: select the picture, choose "Set Image Information..." on its "..." menu, type
+ * the holder in the Copyright and License dialog and click OK. Bloom saves the credits into the
+ * image file, copies them onto the page's <img> as data-copyright, and reloads the page; this
+ * returns once the reloaded page shows the picture with the holder in its credits.
+ *
+ * The credits belong to the image file, so every page that shows the same file has them too.
+ */
+export async function setImageCopyrightHolder(
+    page: Page,
+    holder: string,
+    within?: Locator,
+): Promise<void> {
+    await selectImage(page, within);
+    await clickCanvasElementMenuItem(page, kSetImageInformationCommand);
+    await setCopyrightHolder(page, holder);
+    await expect
+        .poll(
+            async () =>
+                imageIn(page, within)
+                    .getAttribute("data-copyright", { timeout: slowed(1000) })
+                    .then((value) => value ?? "")
+                    .catch(() => ""),
+            {
+                timeout: slowed(30000),
+                message: `After Set Image Information, the picture's credits never named "${holder}".`,
+            },
+        )
+        .toContain(holder);
+    await waitForEditablePage(page);
+}
+
+/**
  * How a picture is rotated and mirrored on screen: the 2x2 part of a CSS transform, with the part
  * that moves things left out. Upright and unmirrored is { a: 1, b: 0, c: 0, d: 1 }. A picture
  * rotated 90 degrees clockwise is { a: 0, b: 1, c: -1, d: 0 }; one mirrored left to right is
@@ -344,9 +384,14 @@ export async function getPictureInlineLayout(
  * Paste the picture on Bloom's clipboard into the empty first image slot of the page being
  * edited, such as a new book's cover picture, the way a person does: select the picture's box,
  * then choose Paste image from its menu. Returns the file name the slot shows once the picture
- * has loaded. Put the picture on the clipboard first, with copyToClipboard.
+ * has loaded. Put the picture on the clipboard first, with copyToClipboard. `timeoutMs` is how long
+ * to wait for the picture to show, which for a very large picture includes Bloom shrinking it;
+ * pass it already stretched with slowed().
  */
-export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
+export async function pasteImageIntoEmptySlot(
+    page: Page,
+    timeoutMs = slowed(120000),
+): Promise<string> {
     const before = await getImagePlacement(page);
     expect(
         before.fileName,
@@ -361,7 +406,7 @@ export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: slowed(120000),
+                timeout: timeoutMs,
                 message: "The page never showed the pasted picture.",
             },
         )
@@ -691,6 +736,20 @@ export async function makeJpegFile(
         throw new Error(
             `The JPEG made for the test is ${made.width}x${made.height}, not ${width}x${height}.`,
         );
+}
+
+/**
+ * The format of the picture file at `filePath`, read from its first bytes, whatever its name says:
+ * "png", "jpeg", or "other".
+ */
+export function readImageFileFormat(
+    filePath: string,
+): "png" | "jpeg" | "other" {
+    const bytes = fs.readFileSync(filePath).subarray(0, 8);
+    if (bytes.toString("hex") === "89504e470d0a1a0a") return "png";
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+        return "jpeg";
+    return "other";
 }
 
 /**

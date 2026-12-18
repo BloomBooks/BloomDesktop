@@ -75,44 +75,6 @@ The wizard makes and checks collections in the real Documents\Bloom, so a test o
 collection there and deletes it. Fix direction: let `--e2e` give it a parent folder.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
 
-## Native OS dialogs hang automation
-
-File pickers and video capture open native windows that Playwright cannot see or dismiss; a
-test that triggers one unprepared hangs the run. (The WinForms Image Toolbox this entry used
-to name is gone: choosing an image is a web dialog now, and only its "Open File..." button
-under "This Computer", and changing a GIF, reach a native file picker.) Since 2026-09-16 the
-picker itself is no longer undrivable: `.claude/skills/run-bloom/winformsUia.ps1`
-fills its "File name:" box and presses Open over UI Automation, proven against Bloom's own
-image picker. A test should still prefer `e2e/nextFileToChoose` (below), which never shows
-the dialog; UIA is the fallback for whatever that hook does not cover, and for reading a
-message box a test did not expect. Tests must avoid them (the
-`add-e2e-test` skill forbids it). Fix direction: `--e2e`-mode alternatives via
-`E2eTestingApi` for the common cases (choose image file, choose video), so journeys
-that need them become automatable.
-
-The save dialog and recording from a microphone have entries of their own: "Save commands ask
-for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer" and "Recording
-audio needs a real microphone".
-
-seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
-picture, a recording, and a video on a page. The picture has a route: the image chooser is a
-web dialog now, and once a file is chosen it posts `imageGallery/imageGalleryResult` and then
-applies the answer with the page bundle's `changeImageByElement`, so `helpers/images.ts` does
-those two steps for a file the test supplies and never opens the picker. The video has one too,
-since 2026-09-04: `e2e/nextFileToChoose` arms the answer the Sign Language tool's file picker
-would have given, and `helpers/videos.ts` drives the rest of the import through the real UI.
-
-fixed for file and folder CHOOSERS 2026-09-04 (Test Case ID 170, `import-recording.spec.ts`,
-and `helpers/videos.ts`): a test can now pre-answer the next native "choose a file" or "choose a
-folder" dialog, so a UI path that opens one is drivable instead of hanging. POST
-`e2e/nextFileToChoose` with the path as the body arms a single answer; `BloomOpenFileDialog` and
-`BloomFolderChooser`, which every chooser in Bloom goes through, answer with it in place of
-showing the dialog, and Bloom goes back to showing the real one afterwards.
-`helpers/talkingBook.ts` (`armFileChooser`) is the wrapper. `FileIOApi.SelectFileUsingDialog`
-deliberately does NOT remember the chosen folder in `FilePathMemory` under `--e2e`, which is
-machine-wide settings shared with the developer's own Bloom. (See "The file chooser does not
-remember its folder under `--e2e`" for whether that reason holds.)
-
 ## Recording audio needs a real microphone
 
 The Talking Book tool records through `AudioRecording` in C#, from a real microphone, so a test
@@ -589,25 +551,6 @@ same thing by hand would lose their copy the same way. If it is meant to, this i
 rather than automation debt.
 (Found 2026-09-04 automating the table specs.)
 
-## A second e2e Bloom on the machine pushes a cold start past two minutes
-
-Two suites running at once, in two worktrees, make each other slow to start: a Bloom that
-normally serves its collection in twenty seconds took a little over two minutes twice in five
-runs of `tables-gating.spec.ts` while another worktree's suite was launching its own. The
-failure names nothing of the kind. It says `Bloom did not open the collection within 120s`,
-lists the instances it can see, and the wanted collection is right there among them on port
-8089, because the diagnostic look happens a second after the last poll gave up. So it reads as
-a discovery bug in the fixture, and the fixture is fine.
-
-`startBloomOn` now allows four minutes rather than two. Nothing waits that long in a healthy
-run, since the poll stops the moment Bloom answers; the number only decides how patient a slow
-start is allowed to make us.
-
-Fix direction: the suite has no idea another one is running. A machine-wide lock, or a check
-that refuses to start while a foreign e2e Bloom is up, would turn a slow flake into a clear
-message. Worth doing if agents keep running two worktrees at once.
-(Found 2026-09-05, gating the table specs.)
-
 ## A launched Bloom sometimes exposes no debugging target at all
 
 Once in a nine-file run on 2026-09-07, `inline-images-zoom.spec.ts` failed before any test code
@@ -632,45 +575,6 @@ learned about. Add what that says to this entry, and judge the fix from it.
 
 How to react, until it is understood: **re-run the file**, and treat a failure that follows one
 file across runs as a real problem in that file rather than this entry.
-
-## A component test lost its connection to the dev server, and we cannot say why
-
-On 2026-09-21 the nightly failed on one component test — `registration-validation.uitest.ts:279`
-("Handles mixed tabs and spaces in multiline field") — with
-`page.goto: net::ERR_CONNECTION_FAILED at http://127.0.0.1:5183/`, raised from
-`setTestComponent.ts:56` on the very first navigation of the test.
-
-**The dev server did not go down.** Five more tests navigated to the same URL in the twenty
-seconds after the failure and all passed, and Vite logged no restart, reload or dependency
-re-optimisation anywhere in the run. A single TCP connect to localhost failed and nothing else
-did. 144 of 145 tests passed. It is the first occurrence in ten nightlies.
-
-The cost is a whole red nightly for one test, and — until now — nothing to look at afterwards.
-The config asked for `trace: "on-first-retry"` while setting no `retries`, so Playwright's
-default of 0 applied and no trace was ever written; the nightly also uploaded only that suite's
-JUnit XML. PR #8383 changed the trace to `retain-on-failure` and added an "Upload
-component-tester traces" step, so the next occurrence leaves a trace to download.
-
-Fix direction: unknown, and deliberately not "add a retry" — `playwright.config.ts` in
-`src/BloomE2E` keeps `retries: 0` on purpose, because a retry hides exactly the flakiness worth
-seeing. Start from the trace the next occurrence leaves. Worth checking there whether the
-failure is a refused connect or a reset, and what else the runner was doing at that instant.
-
-How to react meanwhile: **do not re-run and move on without first looking for the trace
-artifact** (`component-tester-traces` on the nightly run). A second occurrence with no trace
-collected is a wasted one.
-
-The second occurrence (2026-10-27, `bookgridsetup-extended.uitest.ts:365`) left a trace. It
-failed about 15 ms into the navigation, which is too fast to be a refused connect on Windows.
-Chromium uses ERR_CONNECTION_FAILED for a socket error it has no specific name for, and the trace
-doesn't record which. Ten local runs of the suite (1,460 tests) did not reproduce it. So
-`setTestComponent` now catches a failed `net::ERR_` navigation and adds to its message what
-`describeConnectionFailure.ts` finds: a raw TCP connect and an HTTP GET to the dev server from
-Node, and netstat's count of TCP connections by state. If Node gets through, look inside Chromium
-next: run it with `--log-net-log` (about 425 MB for a full suite, before compression). If Node
-fails too, or TIME_WAIT is huge, look at the runner: trace Windows' TCPIP provider into a ring
-buffer.
-(Found 2026-09-21.)
 
 ## The suites test Bloom run from the source tree, not the app a user installs
 
@@ -770,21 +674,6 @@ proposes; and let `e2e/nextFileToChoose` (or a twin) answer
 `MiscUtils.GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no
 native window. (Found 2026-11-26 while automating Test Case ID 660.)
 
-## The fake notices' Report and extra buttons are not pressed
-
-`fake-error-reports.spec.ts` (Test Case ID 52) checks every fake problem's dialog and closes each
-the way its Close button does. It does not press a notice's Report button or its extra buttons
-(Retry, the legacy interface's own Report label), so nothing checks that Report brings up the
-problem report dialog, that Retry runs its action, or that the legacy interface learns its button
-was pressed. Early attempts hung: a click on a notice's button, or a `common/closeReactDialog` sent
-from a page, sometimes never reached Bloom, most likely because every page of Bloom's browser
-shares one small pool of connections to Bloom's server and requests waiting on the UI thread,
-which the modal dialog holds, fill it. Sending the close from Node (`helpers/problemDialogs.ts`)
-ended that for Close. Pressing the other buttons the same way (with `closedByReportButton` or
-`closedByAlternateButton` as the body) is untried, and needs one more change: after those buttons
-Bloom keeps the notice's page until what follows has ended, so "the notice has gone" has to be
-read from its window rather than its page. (Found 2026-11-27 while automating Test Case ID 52.)
-
 ## The Apps screen installs Reading App Builder before it checks anything
 
 Publish > Apps runs Prepare, and Prepare's first steps make sure Reading App Builder is installed at
@@ -804,19 +693,21 @@ that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 61
 ## A collection that fails to load quits an `--e2e` Bloom before its notice
 
 When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` normally shows a
-WinForms notice, "Bloom had a problem loading the ... collection", with a Report button that
-sends a problem report. Under `--e2e` it writes the cause to stderr and calls
-`Environment.Exit(1)` instead, because no one is there to dismiss the notice. So a test can check
-that a corrupt collection fails to load, but not what the user is told, and not what the Report
-button sends. Cost: Test Case IDs 48 ("Handle Corrupt Collection File") and 757 ("Failed
-Collection Load Report") stay manual. Fix direction: under `--e2e`, show the notice and let a test
-close it the way `fake-error-reports.spec.ts` closes the fake problems' notices (see "The fake
-notices' Report and extra buttons are not pressed"), and keep the stderr line for runs that do
-not ask for the notice. A report that Report sends would also need somewhere other than the real
-issue tracker to go (see the host override in "Bloom Library's book status always comes from the
-real api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a
-dialog that `--e2e` hides shown again; one startup option that names the hidden dialogs to show
-would serve both, and every later gap of that kind.
+WinForms notice, "Bloom had a problem loading the ... collection", with a Report button that sends a
+problem report. Under `--e2e` it writes the cause to stderr and calls `Environment.Exit(1)` instead,
+because no one is there to dismiss the notice. So a test can check that a corrupt collection fails
+to load, but not what the user is told, and not what the Report button sends.
+`launchBloomIntoChooser`'s `startOnUnloadableCollection` starts a Bloom without `--e2e` to read the
+notice (`collection-corrupt-file.spec.ts`, Test Case ID 48), but its windows take the foreground, so
+that test runs only on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Cost: Test Case ID 757 ("Failed
+Collection Load Report") stays manual. Fix direction: under `--e2e`, show the notice and let a test
+close it, or press its Report button, the way `fake-error-reports.spec.ts` does with the fake
+problems' notices (`helpers/problemDialogs.ts`), and keep the stderr line for runs that do not ask
+for the notice. A report that Report sends would also need somewhere other than the real issue
+tracker to go (see the host override in "Bloom Library's book status always comes from the real
+api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a dialog
+that `--e2e` hides shown again; one startup option that names the hidden dialogs to show would serve
+both, and every later gap of that kind.
 (Found 2026-12-09 while evaluating Test Case IDs 48 and 757.)
 
 ## Bloom Library's book status always comes from the real api.bloomlibrary.org
@@ -902,8 +793,8 @@ Save As dialog), the many Show in Explorer commands, and the page that the Sign 
 
 `FileIOApi.SelectFileUsingDialog` remembers the folder that a file was chosen from
 (`FilePathMemory.RememberFolderPath`), so that the next chooser of that kind opens there. Under
-`--e2e` it skips that, because (says the comment there, and "Native OS dialogs hang automation")
-`FilePathMemory` is machine-wide settings shared with the developer's own Bloom. However,
+`--e2e` it skips that because, says the comment there, `FilePathMemory` is machine-wide settings
+shared with the developer's own Bloom. However,
 `FilePathMemory` keeps its folders only in static fields, in the running Bloom's memory, so that
 reason does not seem to hold. Besides, a test that arms `e2e/nextFileToChoose` never sees the
 folder that the chooser would have opened in. So no test can check that a chooser opens where the

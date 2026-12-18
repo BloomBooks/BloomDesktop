@@ -3000,6 +3000,45 @@ These are similar but already have game-theme classes
             Assert.That(storage.Dom.GetMetaValue("maintenanceLevel", "0"), Is.EqualTo("14"));
         }
 
+        // The level-12 migration writes the book's appearance CSS while coverIsImage is still among
+        // the appearance properties, because the level-14 migration that removes it comes later.
+        // (BL-17500)
+        [Test]
+        public void MigrateToLevel12PageNumberPosition_WhenAppearanceHasLegacyCoverIsImage_ReportsNoProblem()
+        {
+            var storage = GetInitialStorageWithCustomHtml(
+                @"<html><head>
+<meta name='maintenanceLevel' content='10'></meta>
+</head><body>
+<div class='bloom-page cover outsideFrontCover'></div>
+</body></html>"
+            );
+            RobustFile.WriteAllText(
+                AppearanceSettings.AppearanceJsonPath(_folder.Path),
+                "{\"cssThemeName\":\"default\",\"coverIsImage\":true,\"pageNumber-show\":false}"
+            );
+            var cssPath = AppearanceSettings.AppearanceCssPath(_folder.Path);
+            RobustFile.Delete(cssPath);
+            NonFatalProblem.LastNonFatalProblemReported = null;
+
+            storage.MigrateToLevel12PageNumberPosition();
+
+            Assert.That(
+                RobustFile.Exists(cssPath),
+                Is.True,
+                "Sanity check: the migration should have written the appearance CSS"
+            );
+            var appearanceProperties =
+                (IDictionary<string, object>)
+                    storage.BookInfo.AppearanceSettings.TestOnlyPropertiesAccess;
+            Assert.That(
+                appearanceProperties.ContainsKey("coverIsImage"),
+                Is.True,
+                "Sanity check: coverIsImage should still be there for the level-14 migration"
+            );
+            Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
+        }
+
         [Test]
         public void RestoreStuffBeforeMigration_WhenLegacyCoverCaptured_RestoresOutsideFrontCoverMarginBoxContent()
         {

@@ -60,7 +60,7 @@ import {
     kEstimatedToolbarHeight,
     kToolbarBoxWidth,
     kToolbarGap,
-    toolbarFitsOnlyAbove,
+    toolbarGoesAbove,
 } from "./toolbarPlacement";
 import { renderRoot } from "../../utils/reactRender";
 import {
@@ -1482,7 +1482,8 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
             : kEstimatedToolbarHeight * viewportPxPerLayoutPx;
     const topIfBelow = image.top + image.height + kToolbarGap;
     const topIfAbove = image.top - kToolbarGap - toolbarHeight;
-    const top = toolbarFitsOnlyAbove(
+    const top = toolbarGoesAbove(
+        false,
         topIfBelow,
         topIfAbove,
         toolbarHeight,

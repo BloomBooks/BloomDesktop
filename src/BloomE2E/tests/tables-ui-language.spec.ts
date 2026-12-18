@@ -120,7 +120,8 @@ function describeTexts(texts: ITableUiText[]): string[] {
 
 /**
  * Read the table UI that is showing and assert that every word of it went through Bloom's
- * localization, and that no control is nameless. `what` says which part of the UI is showing.
+ * localization, and that no control is nameless. Wording that bloom-table marks as deliberately
+ * untranslated (see ITableUiText) may be in English. `what` says which part of the UI is showing.
  * Returns what it read, for the assertions particular to one test.
  */
 async function expectTableUiIsPseudoEnglish(
@@ -140,7 +141,11 @@ async function expectTableUiIsPseudoEnglish(
         `${what} has controls with no name at all.`,
     ).toEqual([]);
     expect(
-        describeTexts(texts.filter((t) => !isPseudoEnglish(t.text))),
+        describeTexts(
+            texts.filter(
+                (t) => !t.deliberatelyUntranslated && !isPseudoEnglish(t.text),
+            ),
+        ),
         `${what} shows wording that did not come from Bloom's localization: in Pseudo-English ` +
             `every localized string is in square brackets, and these are not.`,
     ).toEqual([]);

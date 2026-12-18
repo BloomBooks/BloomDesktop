@@ -28,10 +28,10 @@ import {
     type ICollectionSpec,
     type IRelaunchChanges,
     takeUnwrittenBookChangeReports,
+    takeWouldBeDialogProblems,
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as Path from "node:path";
 import {
     describeProblems,
@@ -63,6 +63,20 @@ interface IBloomAppBase {
     cdpPort: number;
     /** The process id of the Bloom this test drives. */
     bloomPid: number;
+    /**
+     * The messages of the problems that Bloom reported with NonFatalProblem since the last call,
+     * and that a person would have seen as a dialog, which it then forgets. Under --e2e Bloom
+     * shows such a problem to nobody and writes it to stderr instead, and failOnBloomProblem fails
+     * a test that leaves any (one reported while Bloom starts fails the worker's setup), so a test
+     * that expects one takes it here. Covers every Bloom this
+     * worker started, across restarts.
+     */
+    takeWouldBeDialogProblems: () => string[];
+    /**
+     * The log files of this test's Blooms so far, oldest first, and of no other Bloom
+     * (ILaunchedBloom.logPaths): one for each Bloom, so a restart adds one.
+     */
+    logPaths: () => string[];
 }
 
 /**
@@ -200,6 +214,12 @@ interface IBloomWorkerFixtures {
      */
     tempFolderName: string | undefined;
     /**
+     * Set with test.use() to give this Bloom environment variables besides the test runner's own
+     * from its first launch. See ILaunchBloomOptions.environment. Honoured only for a Bloom
+     * launched on a collection.
+     */
+    bloomEnvironment: Record<string, string> | undefined;
+    /**
      * Set with test.use() to launch Bloom with NO collection, at the Choose Collection dialog;
      * the test then uses the chooserApp fixture instead of bloomApp. collectionSpec still names
      * the collection the test can open FROM the dialog (chooserApp.collectionToOpen).
@@ -254,14 +274,35 @@ interface IBloomTestFixtures {
 }
 
 /**
- * Where the Bloom under test writes its log. Bloom logs to %TEMP%\SIL\Bloom\Log.txt whatever
- * folder its settings are in, so this is the developer's or the runner's temp folder, and a run's
- * successive Blooms overwrite one another there: what is there when a test fails is the log of the
- * Bloom that was running. A Bloom given a temp folder of its own (tempFolderName) logs there.
+ * The failure message for `problems` that Bloom reported and that a person would have seen as
+ * dialogs. `when` says when Bloom reported them ("While Bloom started"); `advice` says what to do.
  */
-function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
-    const tempDir = (app.mode === "collection" && app.tempDir) || os.tmpdir();
-    return Path.join(tempDir, "SIL", "Bloom", "Log.txt");
+function describeWouldBeDialogProblems(
+    when: string,
+    problems: string[],
+    advice: string,
+): string {
+    return (
+        `${when}, Bloom reported ${problems.length} problem(s) that a person would have seen as a dialog. Under --e2e Bloom shows them to nobody (NonFatalProblem). ${advice} Bloom's log has the details. The problems:\n` +
+        problems.join("\n")
+    );
+}
+
+/**
+ * Throws if Bloom reported a problem that a person would have seen as a dialog while it started.
+ * Called once the worker's Bloom shows its first page, so the failure goes to the worker's setup
+ * and fails each of its tests, rather than being charged to whichever test happens to run first.
+ */
+function failOnStartupWouldBeDialogProblems(): void {
+    const problems = takeWouldBeDialogProblems();
+    if (problems.length > 0)
+        throw new Error(
+            describeWouldBeDialogProblems(
+                "While Bloom started",
+                problems,
+                "Fix the cause in Bloom.",
+            ),
+        );
 }
 
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
@@ -476,6 +517,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     fakeCamera: [false, { scope: "worker", option: true }],
     displayScaling: [undefined, { scope: "worker", option: true }],
     tempFolderName: [undefined, { scope: "worker", option: true }],
+    bloomEnvironment: [undefined, { scope: "worker", option: true }],
     startAtChooser: [false, { scope: "worker", option: true }],
 
     _launchedApp: [
@@ -487,6 +529,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 fakeCamera,
                 displayScaling,
                 tempFolderName,
+                bloomEnvironment,
                 startAtChooser,
             },
             use,
@@ -528,6 +571,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         httpPort: launched.httpPort,
                         cdpPort: launched.cdpPort,
                         bloomPid: launched.bloomPid,
+                        takeWouldBeDialogProblems,
+                        logPaths: launched.logPaths,
                         collectionToOpen: launched.collectionToOpen,
                         userSettingsDir: launched.userSettingsDir,
                         reattachToChooser: async () => {
@@ -545,6 +590,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                             return app.page;
                         },
                     };
+                    failOnStartupWouldBeDialogProblems();
                     await use(app);
                 } finally {
                     // Close the CDP connection first: it keeps a socket into the process we are
@@ -564,6 +610,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     fakeCamera,
                     displayScaling,
                     tempFolderName,
+                    environment: bloomEnvironment,
                 });
                 const app: IBloomApp = {
                     mode: "collection",
@@ -573,11 +620,13 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     httpPort: launched.httpPort,
                     cdpPort: launched.cdpPort,
                     bloomPid: launched.bloomPid,
+                    logPaths: launched.logPaths,
                     collectionDir: launched.collectionDir,
                     userSettingsDir: launched.userSettingsDir,
                     tempDir: launched.tempDir,
                     takeNonFatalProblems: () =>
                         launched!.takeNonFatalProblems(),
+                    takeWouldBeDialogProblems,
                     restart: async (betweenStopAndStart, changes) => {
                         // Close the old CDP connection first: it holds a socket into the process
                         // that is about to be killed.
@@ -633,6 +682,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         return app.page;
                     },
                 };
+                failOnStartupWouldBeDialogProblems();
                 await use(app);
             } finally {
                 // Close the CDP connection first: it keeps a socket into the process we are about
@@ -762,15 +812,29 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // a second error on top of the real one. Each step is contained on its own, and the
             // copy filter really opens each file, because on Windows accessSync checks attributes,
             // not whether another process has the file locked.
-            try {
-                const logPath = bloomLogPath(_launchedApp);
-                if (fs.existsSync(logPath))
-                    await testInfo.attach("bloom-log", {
-                        body: fs.readFileSync(logPath),
+            //
+            // One log per Bloom the test ran, oldest first: "bloom-log" when there was one,
+            // "bloom-log-1", "bloom-log-2" and so on when a restart made more. Each is copied to
+            // test-results/<test>/<name>.txt and attached by path, because an attachment's body is
+            // reachable only inside the HTML report's embedded data.
+            const logPaths = _launchedApp.logPaths();
+            for (const [index, logPath] of logPaths.entries()) {
+                const name =
+                    logPaths.length === 1
+                        ? "bloom-log"
+                        : `bloom-log-${index + 1}`;
+                try {
+                    const keptLogPath = testInfo.outputPath(`${name}.txt`);
+                    fs.copyFileSync(logPath, keptLogPath);
+                    await testInfo.attach(name, {
+                        path: keptLogPath,
                         contentType: "text/plain",
                     });
-            } catch (error) {
-                console.warn(`Could not keep Bloom's log: ${error}`);
+                } catch (error) {
+                    console.warn(
+                        `Could not keep Bloom's log ${logPath}: ${error}`,
+                    );
+                }
             }
             try {
                 const collectionDir =
@@ -836,7 +900,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
         async ({ problemDialogWatcher, keepEvidenceOnFailure }, use) => {
             void keepEvidenceOnFailure;
             // Discard anything raised before this test started, so one test's problem is not
-            // reported against the next.
+            // reported against the next. Would-be dialogs are not discarded: the worker's setup
+            // and each test's end take them, so any still waiting arrived after those checks.
             problemDialogWatcher.takeProblems();
             takeUnwrittenBookChangeReports();
             await use();
@@ -844,15 +909,28 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // this test rather than lost or blamed on the next one.
             await problemDialogWatcher.scanNow();
             const problems = problemDialogWatcher.takeProblems();
-            if (problems.length > 0)
-                throw new Error(describeProblems(problems));
             // Under --e2e Bloom shows this report to nobody (NonFatalProblem), so no dialog
             // carries it; a person would have seen it as a dialog.
             const unwritten = takeUnwrittenBookChangeReports();
+            // Taken before either throw below, so that this test's would-be dialogs are never
+            // left for the next test (a test marked test.fail() keeps its worker).
+            const wouldBeDialogs = takeWouldBeDialogProblems();
+            if (problems.length > 0)
+                throw new Error(describeProblems(problems));
             if (unwritten.length > 0)
                 throw new Error(
                     `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom checks only as it leaves the Edit tab, so the change may come from an earlier test on this Bloom that ended in the Edit tab. What differed:\n` +
                         unwritten.join("\n"),
+                );
+            // Reported after the unwritten changes, whose report is also a would-be dialog but
+            // says more about what went wrong.
+            if (wouldBeDialogs.length > 0)
+                throw new Error(
+                    describeWouldBeDialogProblems(
+                        "During this test",
+                        wouldBeDialogs,
+                        "Fix the cause in Bloom, or, if the test means to cause the problem, take it with bloomApp.takeWouldBeDialogProblems().",
+                    ),
                 );
         },
         { auto: true },

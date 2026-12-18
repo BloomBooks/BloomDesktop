@@ -320,6 +320,32 @@ export function folderNameOfUploadedBook(baseUrl: string): string {
 }
 
 /**
+ * The bloom:// book order that Bloom Library's download buttons open for the upload whose files are
+ * at `baseUrl` (BloomLinkArgs): the bucket and the S3 folder that holds the book folder, and the
+ * title. With `forEdit`, it is the order of "Download for Editing", which adds forEdit=true and the
+ * id of the book's record; without it, the order of "Download into Bloom", which puts the book in
+ * "Books from BloomLibrary.org".
+ */
+export function bookOrderForUpload(
+    baseUrl: string,
+    title: string,
+    forEdit?: { recordId: string },
+): string {
+    const match = /^https:\/\/s3\.amazonaws\.com\/([^/]+)\/(.+)$/.exec(baseUrl);
+    if (!match)
+        throw new Error(`The upload's baseUrl is not on S3: ${baseUrl}`);
+    const [, bucket, encodedFolder] = match;
+    const parts = decodeBaseUrl(encodedFolder).split("/").filter(Boolean);
+    // The folder above the book folder: <record id>/<upload time>/.
+    const parent = parts.slice(0, -1).join("/") + "/";
+    return (
+        `bloom://localhost/order?orderFile=${bucket}/${encodeURIComponent(parent)}` +
+        `&title=${encodeURIComponent(title)}` +
+        (forEdit ? `&forEdit=true&database-id=${forEdit.recordId}` : "")
+    );
+}
+
+/**
  * One file of a book as it was uploaded, read from the sandbox's S3 bucket. `baseUrl` is the folder
  * the upload wrote, in the form Bloom writes it (BloomS3Client.GetBaseUrl): take it from the
  * bulk-upload results file (IBulkUploadBookResult.baseUrl), not from the book's record, which can point

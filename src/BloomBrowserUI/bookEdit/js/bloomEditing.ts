@@ -140,6 +140,7 @@ import {
     writeClipboardText,
 } from "../../utils/bloomClipboard";
 import { cleanTemplatePageLabel } from "./templatePageLabel";
+import { selectionToolbarTop } from "./ckeditorToolbarPlacement";
 
 // Allows toolbox code to make an element properly in the context of this iframe.
 export function makeElement(
@@ -2138,6 +2139,20 @@ function updateCkEditorButtonStatus(editor: CKEDITOR.editor) {
     // This method is a placeholder for future use.
 }
 
+// The CKEditor commands that rebuild the text nodes of the box, so that the tools' highlights
+// need a markup pass (see updateMarkupAfterEditorAction): undo and redo, and the formatting of
+// Ctrl+B, Ctrl+I, Ctrl+U, Remove Formatting (Ctrl+Space) and the selection toolbar's buttons.
+// (The toolbar's text color button runs no command; see the bloomTextColorApplied event.)
+const kCommandsThatRebuildText = [
+    "undo",
+    "redo",
+    "bold",
+    "italic",
+    "underline",
+    "superscript",
+    "removeFormat",
+];
+
 export function attachToCkEditor(element) {
     // Map from ckeditor id strings to the div the ckeditor is wrapping.
     const mapCkeditDiv = new Object();
@@ -2191,7 +2206,8 @@ export function attachToCkEditor(element) {
         // Length of selected text is more reliable than comparing
         // endpoints of the first range.  Mozilla can return multiple
         // ranges with the first one being empty.
-        const textSelected = editor.getSelection().getSelectedText();
+        const selection = editor.getSelection();
+        const textSelected = selection.getSelectedText();
         const show =
             !alwaysHideToolbar && textSelected && textSelected.length > 0;
         const bar = $("body").find("." + editor.id);
@@ -2206,16 +2222,24 @@ export function attachToCkEditor(element) {
         // (Note that offsets are not defined if it's not visible.)
         if (show) {
             updateCkEditorButtonStatus(editor);
-            const barTop = bar.offset()?.top ?? 0;
-            const div = mapCkeditDiv[editor.id];
-            const rect = div.getBoundingClientRect();
-            const parent = bar.scrollParent();
-            const scrollTop = parent ? parent.scrollTop() : 0;
-            const boxTop = rect.top + scrollTop;
-            if (boxTop - barTop < 5) {
-                const barLeft = bar.offset()?.left ?? 0;
-                const barHeight = bar.height();
-                bar.offset({ top: boxTop - barHeight, left: barLeft });
+            const barRect = bar[0].getBoundingClientRect();
+            const boxRect = mapCkeditDiv[editor.id].getBoundingClientRect();
+            const top = selectionToolbarTop(
+                barRect.top,
+                barRect.height,
+                boxRect,
+                // The toolbar shows only while some text is selected, so there is a range.
+                () =>
+                    selection.getNative()!.getRangeAt(0).getBoundingClientRect()
+                        .bottom,
+                document.documentElement.clientHeight,
+            );
+            if (top !== undefined) {
+                // offset() is in document pixels.
+                bar.offset({
+                    top: top + window.scrollY,
+                    left: bar.offset()?.left ?? 0,
+                });
             }
             // for some reason when the color-choices panel has been shown once, it keeps coming
             // up immediately each time the toolbar is shown. Any change of selection is good reason
@@ -2250,12 +2274,18 @@ export function attachToCkEditor(element) {
     // runs them as the "undo" and "redo" commands. Undo writes a whole saved snapshot over the
     // editable, so the active tool's markup no longer matches the text and, worse, the tools'
     // ::highlight() Ranges are left pointing at text nodes that no longer exist. Tell the
-    // toolbox, which knows how to put both right. See updateMarkupAfterUndoOrRedo().
+    // toolbox, which knows how to put both right. The formatting commands leave those Ranges
+    // just as dead, by moving the formatted text into new elements. See
+    // updateMarkupAfterEditorAction().
     ckedit.on("afterCommandExec", (evt) => {
-        const commandName = evt.data.name;
-        if (commandName === "undo" || commandName === "redo") {
-            getToolboxBundleExports()?.updateMarkupAfterUndoOrRedo();
+        if (kCommandsThatRebuildText.includes(evt.data.name)) {
+            getToolboxBundleExports()?.updateMarkupAfterEditorAction();
         }
+    });
+    // The selection toolbar's text color button restyles the text without running a command;
+    // our copy of its plugin fires this event instead.
+    ckedit.on("bloomTextColorApplied", () => {
+        getToolboxBundleExports()?.updateMarkupAfterEditorAction();
     });
 
     // A table's operations are entries on the one undo stack, separate from this history, and

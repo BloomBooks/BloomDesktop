@@ -333,9 +333,16 @@ export function useWatchApiObject<T>(
     eventId: string,
 ): T {
     const [val, setVal] = useState<T>(defaultValue);
+    // Each request and each websocket message takes the next number. An answer is used only if
+    // nothing has taken a number since its request went out: an answer and a websocket message
+    // can reach the page in either order, so an answer that left Bloom before the event must not
+    // replace the value that the event brought.
+    const latestSource = React.useRef(0);
 
     const refreshFromApi = React.useCallback(() => {
+        const thisRequest = ++latestSource.current;
         get(urlSuffix, (result) => {
+            if (thisRequest !== latestSource.current) return;
             if (typeof result.data === "string") {
                 setVal(JSON.parse(result.data) as T);
             } else {
@@ -351,6 +358,7 @@ export function useWatchApiObject<T>(
     }, [refreshFromApi, JSON.stringify(defaultValue)]);
 
     useSubscribeToWebSocketForObject<T>(clientContext, eventId, (message) => {
+        latestSource.current++;
         setVal(message);
     });
 
@@ -540,15 +548,22 @@ function useApiStringStateInternal<T>(
     ) => T,
 ): [string, T] {
     const [value, setValue] = useState(defaultValue);
+    // The answer to the first query can come after the caller has set a value (a user who
+    // clicks while Bloom is busy). That answer is older than the caller's value, so it must
+    // not replace it.
+    const callerHasSetValue = React.useRef(false);
     useEffect(() => {
         if (!conditional || conditional()) {
             getString(urlSuffix, (c) => {
-                setValue(c);
+                if (!callerHasSetValue.current) setValue(c);
             });
         }
     }, []);
 
-    const setterWrapperFunction = generateSetStateWrapper(setValue);
+    const setterWrapperFunction = generateSetStateWrapper((newValue) => {
+        callerHasSetValue.current = true;
+        setValue(newValue);
+    });
     return [value, setterWrapperFunction];
 }
 
@@ -611,10 +626,13 @@ export function postString(
     );
 }
 
-export function postBoolean(urlSuffix: string, value: boolean) {
+export function postBoolean(
+    urlSuffix: string,
+    value: boolean,
+): Promise<void | AxiosResponse> {
     const data = adjustFalsyData(value);
     const url = getBloomApiPrefix() + urlSuffix;
-    wrapAxios(
+    return wrapAxios(
         axios.post(url, data, {
             headers: {
                 "Content-Type": "application/json",

@@ -190,6 +190,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/bloomLibraryDownload.ts` — `downloadBookFromBloomLibrary`: copy a public book's files
   from bloomlibrary.org, or from its sandbox dev.bloomlibrary.org, as Bloom's own download does,
   for a test that needs a real book.
+- `helpers/downloadedBooks.ts` — the "Books from BloomLibrary.org" collection, for a test that has a
+  second Bloom download a real book: `makeDownloadProfile` keeps it out of the person's own,
+  `listDownloadedBookIds` reads it, and `watchForDownloads` waits until the open Bloom has noticed
+  a download.
 - `helpers/appearanceMigration.ts` — `findAppearanceMigration` (the migration Bloom applies to a
   pre-6.0 book's custom CSS), `copyBookKeepingItsOldCss` (a copy Bloom leaves on the legacy theme,
   to compare with), and `readPageLayouts`/`waitForBookLaidOut` (where every page's margin box,
@@ -210,12 +214,16 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   Node 24 (the file says how). `pnpm typecheck` refuses `fs.cpSync` (`scripts/checkCpSync.mjs`).
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
+- `helpers/installedBloom.ts` — an installed Bloom that updates itself from the real feed
+  (see "Testing an installed Bloom").
 - `helpers/updates.ts` — Bloom's update code: `fakeUpdateServer`, the environment for a restart
   that gives Bloom a fake update server answering as a test chooses; `updateToastStrings`, the
   words of the update toasts; and `setAutomaticUpdates`, which turns "Automatically Update Bloom"
   on or off in Collection Settings.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
-  wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
+  wrote to its log, and whether it tried to send each.
+- `helpers/bloomLog.ts` — `readBloomLogLines`: what the test's Blooms wrote to their logs. Each
+  Bloom the suite launches writes a log of its own, which `bloomApp.logPaths()` lists.
 - `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`, the one way a test calls Bloom's API. They
   send each call from Node to `localhost` (Bloom's server rejects a `127.0.0.1` Host header), on
   the port of the page they are given, never from inside a page, whose connections a modal dialog
@@ -407,6 +415,27 @@ the component tester uses for its manual harnesses):
 PLAYWRIGHT_INCLUDE_MANUAL=1 pnpm exec playwright test tests/undo-physical-keys.manual.ts
 ```
 
+### Testing an installed Bloom: `BLOOM_E2E_INSTALLED_EXE` and `*.installed.ts`
+
+A test of what only an installed Bloom does, such as updating itself, is named `*.installed.ts`.
+Set `BLOOM_E2E_INSTALLED_EXE` to the full path of an installed Bloom's exe, and the run launches that
+Bloom and collects these tests and no others; nothing has to be built. A run that names no
+installed Bloom, such as a BloomE2E shard of the nightly, does not collect them.
+`.github/workflows/installed-bloom.yml` runs these tests on a GitHub runner, and the nightly runs that
+workflow as a job of its own, so a failure of one of them fails the night. Each file first installs
+the published alpha that it needs, with `installPublishedAlpha` in a `beforeAll`. So they test
+published alphas, not the commit that the workflow runs on. `helpers/installedBloom.ts` has that
+and the rest of what they need: the update feed, the installed Bloom's packages, and the restart
+that installs an update.
+
+They refuse to run anywhere but on CI, because they replace the Bloom alpha on the machine, and the
+Bloom that an update starts uses the person's own settings. To try a branch, dispatch the workflow
+on it, which runs these tests alone:
+
+```bash
+gh workflow run installed-bloom.yml --ref <branch>
+```
+
 ### Where the Bloom window goes: `BLOOM_AUTOMATION_MONITOR`
 
 One environment variable decides where every window an e2e run opens goes, the main window and
@@ -435,7 +464,8 @@ Windows Settings but not the numbers printed on it. Windows does not document ho
 makes those numbers, and no API reproduces them: on one three-monitor machine Windows Settings said
 1 (primary, centre), 2 (right) and 3 (left), while left to right is 1 (left), 2 (primary, centre)
 and 3 (right). So read the arrangement, not the numbers on it. Bloom also writes the whole mapping
-to `%TEMP%\SIL\Bloom\Log.txt` on every automation start:
+to its log on every automation start (`%TEMP%\SIL\Bloom\Log.txt`, or, for a Bloom that the e2e
+suite launched, the log of its own that `bloomApp.logPaths()` lists):
 
 ```
 BLOOM_AUTOMATION_MONITOR='2': every window goes on the monitor at {X=0,Y=0,Width=2560,Height=1440}.

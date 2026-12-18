@@ -398,6 +398,65 @@ function renderLayoutChoiceSection(
     );
 }
 
+// Render the "Other" group's sizes as a single column, or nothing when there are none.
+function renderOtherSection(
+    items: Array<ITopBarMenuItem & { shortLabel: string }>,
+    onMenuItemClick: (item: ITopBarMenuItem) => void,
+    buttonId: string,
+) {
+    if (items.length === 0) {
+        return undefined;
+    }
+
+    return (
+        <div
+            key="other"
+            css={css`
+                display: grid;
+                grid-template-columns: 1fr;
+                padding-left: 5px;
+            `}
+        >
+            {items.map((item) =>
+                renderLayoutChoiceItem(item, onMenuItemClick, buttonId),
+            )}
+        </div>
+    );
+}
+
+// The group heading style (used for the "Ebooks" and "Other" groups; the Metric
+// and Imperial headings are intentionally omitted from the design).
+const systemHeadingCss = css`
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #5f5f5f;
+`;
+
+// Render a group of sizes under its heading, set off from the group above it.
+// A group whose sections are all empty renders nothing: a heading with no sizes
+// under it would suggest sizes that the template does not offer.
+function renderHeadedGroup(
+    heading: string,
+    sections: Array<React.ReactElement | undefined>,
+) {
+    const shownSections = sections.filter((section) => section !== undefined);
+    if (shownSections.length === 0) {
+        return undefined;
+    }
+
+    return (
+        <div
+            css={css`
+                margin-top: 22px;
+            `}
+        >
+            <div css={systemHeadingCss}>{heading}</div>
+            {shownSections}
+        </div>
+    );
+}
+
 export const LayoutChoicesDropdown: React.FunctionComponent<{
     localizedText: string;
 }> = (props) => {
@@ -576,15 +635,6 @@ export const LayoutChoicesDropdown: React.FunctionComponent<{
         );
         const otherDisplayItems = getOtherDisplayItems(menuItems);
 
-        // The group heading style (used for the "Ebooks" and "Other" groups; the
-        // Metric and Imperial headings are intentionally omitted from the design).
-        const systemHeadingCss = css`
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: 0.02em;
-            color: #5f5f5f;
-        `;
-
         return (
             <div
                 css={css`
@@ -633,14 +683,8 @@ export const LayoutChoicesDropdown: React.FunctionComponent<{
                             false,
                         )}
                     </div>
-                    {/* Ebooks group, set off from the metric group above it */}
-                    <div
-                        css={css`
-                            margin-top: 22px;
-                        `}
-                    >
-                        <div css={systemHeadingCss}>{ebooksHeading}</div>
-                        {renderLayoutChoiceSection(
+                    {renderHeadedGroup(ebooksHeading, [
+                        renderLayoutChoiceSection(
                             portraitHeading,
                             ebookPortraitDisplayItems,
                             onClick,
@@ -648,8 +692,8 @@ export const LayoutChoicesDropdown: React.FunctionComponent<{
                             "portrait",
                             "metric",
                             false,
-                        )}
-                        {renderLayoutChoiceSection(
+                        ),
+                        renderLayoutChoiceSection(
                             landscapeHeading,
                             ebookLandscapeDisplayItems,
                             onClick,
@@ -657,8 +701,8 @@ export const LayoutChoicesDropdown: React.FunctionComponent<{
                             "landscape",
                             "metric",
                             false,
-                        )}
-                    </div>
+                        ),
+                    ])}
                 </div>
                 {/* Imperial group (heading intentionally omitted) */}
                 <div
@@ -687,30 +731,13 @@ export const LayoutChoicesDropdown: React.FunctionComponent<{
                     )}
                     {/* Catch-all for sizes the curated groups don't place, so an
                         unanticipated template/book size is still selectable. */}
-                    {otherDisplayItems.length > 0 && (
-                        <div
-                            css={css`
-                                margin-top: 22px;
-                            `}
-                        >
-                            <div css={systemHeadingCss}>{otherHeading}</div>
-                            <div
-                                css={css`
-                                    display: grid;
-                                    grid-template-columns: 1fr;
-                                    padding-left: 5px;
-                                `}
-                            >
-                                {otherDisplayItems.map((item) =>
-                                    renderLayoutChoiceItem(
-                                        item,
-                                        onClick,
-                                        buttonId,
-                                    ),
-                                )}
-                            </div>
-                        </div>
-                    )}
+                    {renderHeadedGroup(otherHeading, [
+                        renderOtherSection(
+                            otherDisplayItems,
+                            onClick,
+                            buttonId,
+                        ),
+                    ])}
                 </div>
             </div>
         );

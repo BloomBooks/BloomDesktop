@@ -27,10 +27,14 @@ import {
     classSetter,
     getTarget,
     playInitialElements,
-    setDefaultSoundUrls,
     shuffle,
 } from "bloom-player";
-import { preparePageForPlay, takePageOutOfPlayMode } from "./gamePlayMode";
+import {
+    defaultCorrectSoundUrl,
+    defaultWrongSoundUrl,
+    preparePageForPlay,
+    takePageOutOfPlayMode,
+} from "./gamePlayMode";
 import { areImageDescriptionsShowing } from "../imageDescription/imageDescriptionUtils";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
 import {
@@ -48,7 +52,6 @@ import { MenuItem, Select } from "@mui/material";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { BloomTooltip } from "../../../react_components/BloomToolTip";
 import { BubbleSpec } from "comicaljs";
-import { setPlayerUrlPrefixFromWindowLocationHref } from "bloom-player";
 import { renderGamePromptDialog } from "./GamePromptDialog";
 import { kBackgroundImageClass } from "../canvas/canvasElementConstants";
 import { pxToNumber } from "../canvas/canvasElementCssUtils";
@@ -1675,10 +1678,6 @@ img {
 }
 }`;
 
-const defaultGameSoundsBaseUrl = "/bloom/bookEdit/toolbox/games/";
-let defaultCorrectSoundUrl = defaultGameSoundsBaseUrl + "right_answer.mp3";
-let defaultWrongSoundUrl = defaultGameSoundsBaseUrl + "wrong_answer.mp3";
-
 export function getActiveGameTab(): number {
     const toolbox = getToolboxBundleExports()?.getTheOneToolbox();
     if (!toolbox) {
@@ -1805,9 +1804,6 @@ export class GameTool extends ToolboxToolReactAdaptor {
     private lastPageId = "";
 
     public newPageReady() {
-        // This really only needs to be done once, but I haven't found a good place to do that,
-        // and it's not expensive.
-        setDefaultSoundUrls(defaultCorrectSoundUrl, defaultWrongSoundUrl);
         const page = getBloomPageElement();
 
         const pageFrameExports = getEditablePageBundleExports();
@@ -1819,10 +1815,6 @@ export class GameTool extends ToolboxToolReactAdaptor {
         }
         randomlyAssignTargetsIfNeeded(page);
         adjustDraggablesForLanguage(page);
-
-        setPlayerUrlPrefixFromWindowLocationHref(
-            page.ownerDocument.defaultView!.location.href,
-        );
 
         const pageId = page.getAttribute("id") ?? "";
         if (pageId === this.lastPageId) {

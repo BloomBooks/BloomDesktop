@@ -36,8 +36,8 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { getLanguagesInBook, getPreviewLanguages } from "../helpers/publish";
 import {
     addNarration,
-    getNarrationSentences,
     openToolboxWithTalkingBook,
+    waitForSentencesMarked,
 } from "../helpers/talkingBook";
 import {
     getCurrentUiLanguageTag,
@@ -77,13 +77,16 @@ test("the language chosen in the Audio or Video preview is the one whose narrati
     await typeInGroup(page, ".bloom-translationGroup", "fr", "Bonjour.");
 
     // Opening the toolbox puts the Talking Book tool to work, which marks each sentence with the
-    // id its narration file is named after.
+    // id its narration file is named after. openToolboxWithTalkingBook returns once the tool has
+    // marked any sentence, and the tool may mark one box a moment before the other, so wait for
+    // the sentence of each language.
     await openToolboxWithTalkingBook(page);
-    const sentences = await getNarrationSentences(page);
-    expect(
-        sentences.map((s) => s.languageTag).sort(),
-        "The Talking Book tool did not mark one sentence in each language.",
-    ).toEqual(["en", "fr"]);
+    await waitForSentencesMarked(page, ".bloom-translationGroup", "en", [
+        "Hello.",
+    ]);
+    await waitForSentencesMarked(page, ".bloom-translationGroup", "fr", [
+        "Bonjour.",
+    ]);
     const bookFolder = await findBookFolder(page, BOOK_TITLE);
     const narrationFile = {
         en: `${(await addNarration(page, bookFolder, "en"))[0]}.mp3`,
