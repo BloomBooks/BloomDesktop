@@ -516,8 +516,6 @@ export interface IMp4Encoding {
         chromaFormat: number;
         /** The bits of each luma and chroma sample. */
         bitDepth: number;
-        /** How long the track shows each frame, in seconds, in the order of the frames. */
-        frameDurations: number[];
         /** The track's average bitrate, in bits a second. */
         bitsPerSecond: number;
     };
@@ -540,7 +538,7 @@ const k420EightBitProfiles = [66, 77, 88];
 
 /**
  * Read how an MP4 file is encoded: the order of its top-level boxes, and the codec, picture
- * size, profile, chroma format, frame timing and bitrate of its video track, and the codec,
+ * size, profile, chroma format and bitrate of its video track, and the codec,
  * channels, sample rate and bitrate of its sound track. Throws when the file has no H.264 video
  * track or its sound track is not MPEG-4 audio.
  */
@@ -595,9 +593,6 @@ export function getMp4Encoding(mp4: Buffer): IMp4Encoding {
         profile,
         chromaFormat,
         bitDepth,
-        frameDurations: videoTrack.sampleDurations.map(
-            (d) => d / videoTrack.timescale,
-        ),
         bitsPerSecond: videoTrack.bitsPerSecond,
     };
 
@@ -683,17 +678,14 @@ function getMp4Tracks(
 }
 
 /**
- * Read a track's first sample entry (its type and the range of its contents), its timescale, the
- * duration of each of its samples in that timescale, and its average bitrate: the sizes of its
- * samples (`stbl/stsz`) over its duration (`mdia/mdhd`).
+ * Read a track's first sample entry (its type and the range of its contents) and its average
+ * bitrate: the sizes of its samples (`stbl/stsz`) over its duration (`mdia/mdhd`).
  */
 function readMp4Track(
     mp4: Buffer,
     trak: { start: number; end: number },
 ): {
     sampleEntry: { type: string; start: number; end: number };
-    timescale: number;
-    sampleDurations: number[];
     bitsPerSecond: number;
 } {
     const mdia = findMp4Boxes(mp4, trak.start, trak.end, "mdia")[0];
@@ -715,14 +707,6 @@ function readMp4Track(
         start: entryStart + 8,
         end: entryStart + mp4.readUInt32BE(entryStart),
     };
-    const stts = findMp4Boxes(mp4, stbl.start, stbl.end, "stts")[0];
-    const sampleDurations: number[] = [];
-    // The version and flags, the entry count, then each entry's sample count and duration.
-    for (let i = 0; i < mp4.readUInt32BE(stts.start + 4); i++) {
-        const count = mp4.readUInt32BE(stts.start + 8 + i * 8);
-        const delta = mp4.readUInt32BE(stts.start + 12 + i * 8);
-        for (let j = 0; j < count; j++) sampleDurations.push(delta);
-    }
     const stsz = findMp4Boxes(mp4, stbl.start, stbl.end, "stsz")[0];
     // The version and flags, a size that every sample has (0 when they differ), the sample
     // count, and then, when they differ, each sample's size.
@@ -734,8 +718,6 @@ function readMp4Track(
             bytes += mp4.readUInt32BE(stsz.start + 12 + i * 4);
     return {
         sampleEntry,
-        timescale,
-        sampleDurations,
         bitsPerSecond: (bytes * 8) / (duration / timescale),
     };
 }

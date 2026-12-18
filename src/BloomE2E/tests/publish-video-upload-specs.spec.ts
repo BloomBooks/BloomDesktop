@@ -65,6 +65,7 @@ import {
 import {
     getMp4DurationSeconds,
     getMp4Encoding,
+    getMp4VideoFrameTimes,
     type IMp4Encoding,
 } from "../helpers/videos";
 import { switchTab } from "../helpers/workspace";
@@ -191,11 +192,26 @@ function decodeErrors(filePath: string): Promise<string> {
 }
 
 /**
- * Check that a video's encoding is what YouTube's and Facebook's upload specifications ask for.
- * `name` says which video it is, in the messages. Every check is soft, so that one run reports
- * every way in which a video falls short.
+ * How long a video shows each of its frames, in seconds: the steps between the times at which
+ * its frames are shown (getMp4VideoFrameTimes, which applies the reordering that H.264 does), not
+ * between the times at which they are decoded.
  */
-function expectUploadableEncoding(encoding: IMp4Encoding, name: string): void {
+function getShownDurations(mp4: Buffer): number[] {
+    const times = getMp4VideoFrameTimes(mp4);
+    return times.slice(1).map((time, i) => time - times[i]);
+}
+
+/**
+ * Check that a video's encoding is what YouTube's and Facebook's upload specifications ask for.
+ * `shownFor` is how long the video shows each frame (getShownDurations). `name` says which video
+ * it is, in the messages. Every check is soft, so that one run reports every way in which a video
+ * falls short.
+ */
+function expectUploadableEncoding(
+    encoding: IMp4Encoding,
+    shownFor: number[],
+    name: string,
+): void {
     const { video, audio } = encoding;
     expect
         .soft(encoding.topLevelBoxes[0], `${name}: the file should be an MP4`)
@@ -226,7 +242,7 @@ function expectUploadableEncoding(encoding: IMp4Encoding, name: string): void {
             `${name}: the video's aspect ratio (${video.width} x ${video.height}) should be no wider than 16:9`,
         )
         .toBeLessThanOrEqual(16 / 9 + 0.01);
-    const durations = [...video.frameDurations].sort((a, b) => a - b);
+    const durations = [...shownFor].sort((a, b) => a - b);
     expect
         .soft(
             durations[Math.floor(durations.length / 2)],
@@ -330,26 +346,22 @@ test("the videos saved for Facebook and YouTube at A5 and 16x9, portrait and lan
                         filePath,
                     );
                     const encoding = getMp4Encoding(video);
-                    // What the video measured, for a failure's report: how many frames lasted
-                    // each length in place of every frame's length.
-                    const frames: Record<string, number> = {};
-                    for (const d of encoding.video.frameDurations)
-                        frames[d.toFixed(4)] = (frames[d.toFixed(4)] ?? 0) + 1;
+                    const shownFor = getShownDurations(video);
+                    // What the video measured, for a failure's report, with how many frames
+                    // were shown for each length of time.
+                    const framesShownFor: Record<string, number> = {};
+                    for (const d of shownFor)
+                        framesShownFor[d.toFixed(4)] =
+                            (framesShownFor[d.toFixed(4)] ?? 0) + 1;
                     await testInfo.attach(`${name} encoding`, {
                         body: JSON.stringify(
-                            {
-                                ...encoding,
-                                video: {
-                                    ...encoding.video,
-                                    frameDurations: frames,
-                                },
-                            },
+                            { ...encoding, framesShownFor },
                             null,
                             2,
                         ),
                         contentType: "application/json",
                     });
-                    expectUploadableEncoding(encoding, name);
+                    expectUploadableEncoding(encoding, shownFor, name);
                     expect
                         .soft(
                             await decodeErrors(filePath),
