@@ -431,19 +431,36 @@ more than text: a picture in the text (BL-16822) and, when BL-17178 lands, a tab
 whose cells are text boxes with editors, handlers and observers of their own. Restoring those from
 a string would give dead copies. So the snapshot treats every `contenteditable="false"` element
 directly inside the box's text as an **island**: the string holds a placeholder in its place, and
-the entry keeps the live element itself. A restore parses the string and puts the same element
-back at its placeholder, so whatever is attached to it survives, and an island that the typing
+the entry keeps the live element itself. A restore parses the string and puts a live element back
+at each placeholder, so whatever is attached to it survives, and an island that the typing
 deleted comes back as the object it was. This is the place where an entry holds references and
 not data (§4.1's second rule), and the code that builds the entry says so.
+
+**Which element goes back at a placeholder: the one in the box now, and the kept one only when the
+box has none.** An island's own undo may replace its element. The pictures' does: on `master`,
+`restoreInlineImageGroupState` (`js/inlineImages.ts`) removes every wrapper and builds new ones
+from the recorded markup. So after "type beside a picture, resize the picture, undo the resize",
+the element that the typing entry kept is detached and still has the resized size, and putting it
+back would undo the picture's undo. The placeholder therefore records the island's id as well (a
+picture in the text has one, `getInlineImageId`; a table in the text gets one under the same
+rule), and a restore looks in the box first: an island with that id that is in the box now is the
+one that moves to the placeholder, in whatever state its own history left it. The kept element is
+used only for an id that the box no longer holds, which is the island that this entry's own edit
+deleted. Undo runs newest first, so by the time this entry is undone every later change to that
+island has been undone, and the kept element is in the state the entry left it in. An island kind
+whose element has no id may not go inside a text box. `boxSnapshot`'s tests include this sequence
+in both directions (undo the resize then undo the typing; redo the typing then redo the resize),
+and the typing that deletes a picture which an earlier entry resized.
 
 **These entries do not compare the box with what they left before undoing** (§4.1's first rule).
 Replacing the whole content of one box is valid whatever the box holds now, and several things
 change a box after a transaction closes without being recorded: Talking Book's sentence markup,
 which arrives asynchronously, the non-breaking-space cleanup, Show Invisibles. A strict comparison
 would throw the whole history away after nearly every sentence typed with the Talking Book tool
-open. The entry checks only what a restore depends on: the box is still in the page, and none of
-its islands has been put somewhere else. If either fails it throws, and the stack discards itself
-(§4.13).
+open. The entry checks only what a restore depends on: the box is still in the page, and every
+island that its placeholders name is either in this box or is the kept element of an island that
+the entry's edit deleted, and is in no other box. If either fails it throws, and the stack
+discards itself (§4.13).
 
 **After a restore**, the entry does what the keystroke pipeline does after typing: it asks the
 toolbox to repaint the reader tools' and Talking Book's highlights
@@ -1267,7 +1284,9 @@ order is by risk: the things most likely to change the design come first.
 
 **The measure of progress is one number: how many e2e specs fail with the flag on.** Slice 3.0
 makes that number available; every later slice must lower it and must not raise the number that
-fail with the flag off, which stays at zero. Stage 3 is finished when both are zero.
+fail with the flag off, which stays at zero. Stage 3 is finished when both are zero. The number
+with the flag on leaves out the tests whose subject is CKEditor itself, which run only with the
+flag off (slice 3.0 says which, and why).
 
 | Slice | What it delivers | New files | Edits to existing files |
 | --- | --- | --- | --- |
@@ -1297,6 +1316,18 @@ see. The five e2e helpers that read CKEditor's objects (`selectionToolbar.ts`, `
 to ask Bloom instead, through one page-side function that says whether the focused box is ready
 for typing and has a selection, so that a spec does not fail for the helper's sake. The one spec
 that reads `bloomCkEditor` itself, `reader-tool-keeps-caret`, goes through a helper too.
+
+**Tests whose subject is CKEditor itself run only with the flag off.** No change to a helper can
+make them pass without CKEditor, because what they check does not exist there:
+`typing-before-ckeditor-is-ready.spec.ts` holds back the request for `lib/ckeditor/config.js` to
+type while CKEditor is still loading, and the tests of `undo-routing.spec.ts` that assert which
+CKEditor history a key reached. This slice marks each of them to be skipped when
+`BLOOM_E2E_EXPERIMENTAL_FEATURES` holds `new-text-editor`, with the reason in the skip, and
+`FLAG-ON-BASELINE.md` lists them apart from the failures, so that they are never counted as
+something a slice must fix. They keep running with the flag off, and so keep covering the old
+path, until Stage 5 deletes them with the code they test. The behaviour that a user sees in the
+same places (typing as soon as a page shows, each undo key reaching the newest change) gets a
+spec that does not name an editor, in slice 3.2, and that spec runs both ways.
 
 Exit: flag off, everything green as before. Flag on, the Edit tab loads, takes typing and saves in
 a Basic Book, a Decodable Reader, a Talking Book and a comic page; the baseline is committed.
@@ -1414,7 +1445,8 @@ Whatever `FLAG-ON-BASELINE.md` still lists, consumer by consumer from §2.1's ta
 `copyCkEditorDataToClone`, the BL-16916 focus workaround, and the `role` and `aria-label` that
 `pasteImageCredits` tests for (§4.14 item 25).
 
-Exit, and the exit of Stage 3: **the whole e2e suite passes with the flag on and with it off**;
+Exit, and the exit of Stage 3: **the whole e2e suite passes with the flag on and with it off**
+(with the flag on, apart from the tests of CKEditor itself that slice 3.0 set aside);
 `pnpm test`, `pnpm lint`, `pnpm typecheck`, `build/agent-vite.sh` and the C# suite are green; the
 behaviour inventory has no open row.
 
@@ -1506,9 +1538,11 @@ CKEditor's doing. Measure before touching it.
   (`helpers/selectionToolbar.ts`, `undo.ts`, `canvasElements.ts`, `ckeditorStartup.ts`, and
   `blockCkeditorCanUndo` in `inlineImages.ts`), and so does one spec, `reader-tool-keeps-caret`,
   which reads `bloomCkEditor._.savedSelection`. Those are the places that change, and the spec's
-  read moves into a helper. A spec whose subject is CKEditor itself
-  (`typing-before-ckeditor-is-ready`, and the CKEditor route of `undo-routing`) is deleted or
-  rewritten in Stage 5.
+  read moves into a helper. A test whose subject is CKEditor itself
+  (`typing-before-ckeditor-is-ready`, and the CKEditor route of `undo-routing`) cannot pass
+  without CKEditor whatever the helpers do. From slice 3.0 it is skipped when the flag is on and
+  keeps running with the flag off, slice 3.2 adds a spec of the same behaviour that names no
+  editor, and Stage 5 deletes it with the code it tests (§6, slice 3.0).
 - **Vitest, plain specs** for what is a function of strings or of a static DOM: `pasteSanitizer`,
   `autolink`, the anchor arithmetic, `UndoStack`.
 - **Vitest, `*.browser.spec.ts`** for what needs a real browser: `inlineFormat` over real Ranges,
@@ -1690,9 +1724,10 @@ goes on meanwhile.
    `BLOOM_NEW_TEXT_EDITOR` environment variable and the e2e suite the command line.
 4. **Should the whole e2e suite be run once with the flag on, and where?** §12.1 ran the 49
    text-editing spec files. The full list, over all 570 files, comes either from the nightly's
-   shards (push `BL-6681-spike-no-ckeditor` and dispatch `nightly.yml` on it with the variable
-   set: about two hours, one night's worth of runner time, a never-to-merge branch on GitHub for a
-   day) or from John's machine overnight (eight to ten hours with the e2e lock held). §12.4 has
+   shards (push `BL-6681-spike-no-ckeditor`, with the variable set in that branch's own copy of
+   `nightly.yml`, and dispatch the workflow's e2e job on it: under an hour over 12 runners, one
+   night's worth of e2e runner time, a never-to-merge branch on GitHub for a day) or from John's
+   machine overnight (eight to ten hours with the e2e lock held). §12.4 has
    both. *Recommendation:* on CI, once.
 5. **BL-17003, undo of a canvas element deletion: back to review now, or stay parked?** It is
    rebased, and its unit tests and its e2e spec pass; the rebased commit has to be force-pushed
@@ -1989,10 +2024,21 @@ baseline needs the whole list before the slices are sized.
 
 **How.** Two ways, and question 4 of §10 asks which:
 
-- *On CI.* Push the spike branch and dispatch `nightly.yml` on it with
-  `BLOOM_E2E_EXPERIMENTAL_FEATURES=new-text-editor`. The nightly's shards finish in about two
-  hours. It costs one night's worth of runner minutes, and puts a branch that must never merge on
-  GitHub.
+- *On CI.* `nightly.yml` has no input for experimental features and does not pass
+  `BLOOM_E2E_EXPERIMENTAL_FEATURES` to its runners, so setting the variable where the dispatch is
+  typed would run the suite with CKEditor loaded. A dispatch runs the workflow file of the branch
+  it names, so the spike branch gets one more commit first: `BLOOM_E2E_EXPERIMENTAL_FEATURES:
+  new-text-editor` in the `env` of the step that runs `pnpm test --shard` in its own copy of
+  `nightly.yml`. Then push the branch and dispatch the e2e job alone:
+  `gh workflow run nightly.yml --ref BL-6681-spike-no-ckeditor -f run_frontend_tests=false
+  -f run_csharp_tests=false -f run_component_tests=false -f run_visual_regression=false
+  -f run_installed_bloom_tests=false` (`post_report` is off by default, so nothing goes to Slack).
+  Before reading any result, check that the runners really had the flag on:
+  `typing-before-ckeditor-is-ready` fails when CKEditor is not loaded (§12.1) and passes when it
+  is. The workflow's own estimate for the e2e job is 25 to 50 minutes over
+  12 runners; it waits for a nightly that is already running, because the workflow allows one run
+  at a time. It costs one night's worth of e2e runner minutes, and puts a branch that must never
+  merge on GitHub.
 - *On John's machine, overnight.* The same suite through the e2e lock, headless: about eight to
   ten hours, during which no other worktree on the machine can run an e2e test.
 
