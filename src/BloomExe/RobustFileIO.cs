@@ -178,7 +178,8 @@ namespace Bloom
         /// <summary>
         /// Give the file at <paramref name="path"/> the creation and last write times of the file
         /// at <paramref name="sourcePath"/>, retrying if either file is temporarily locked.
-        /// RobustFile has no equivalent.
+        /// RobustFile has no equivalent, and RobustFile.Copy copies through streams, so the copy
+        /// it makes keeps neither time.
         /// </summary>
         public static void CopyFileTimes(string sourcePath, string path)
         {

@@ -4215,7 +4215,7 @@ namespace Bloom.Book
                     // The copy must not look like a video that was edited in another program while
                     // Bloom's window was inactive: SignLanguageApi.CheckForChangedVideoOnActivate
                     // takes any video created or written since the window was deactivated for such
-                    // an edit, and drops its trim. Copying gives the new file a new creation time.
+                    // an edit, and drops its trim. The copy has new times of its own.
                     RobustFileIO.CopyFileTimes(oldVideoPath, newVideoPath);
 
                     source.SetAttribute(
