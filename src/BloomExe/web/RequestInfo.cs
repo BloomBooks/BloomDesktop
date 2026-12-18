@@ -413,19 +413,12 @@ namespace Bloom.Api
         }
 
         /// <summary>
-        /// Replies with the first length bytes of the stream's content, or with all of it when
-        /// the stream holds fewer.
+        /// Replies with exactly the given bytes, as content of the given type.
         /// </summary>
-        public void ReplyWithStreamContent(Stream input, string responseType, int length)
+        public void ReplyWithBytes(byte[] content, string responseType)
         {
             ResponseContentType = responseType;
-            var buffer = new byte[length];
-            // One Read may return fewer bytes than the stream still holds.
-            var actualLength = input.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-            // Close sends the whole array that it is given.
-            Array.Resize(ref buffer, actualLength);
-
-            _actualContext.Response.ContentLength64 = actualLength;
+            _actualContext.Response.ContentLength64 = content.Length;
             AppendCorsHeaders(_actualContext.Response);
 
             // A HEAD request (rather than a GET or POST request) is a request for just headers, and nothing can be written
@@ -445,7 +438,7 @@ namespace Bloom.Api
             }
             else
             {
-                _actualContext.Response.Close(buffer, false);
+                _actualContext.Response.Close(content, false);
             }
 
             HaveFullyProcessedRequest = true;

@@ -779,12 +779,7 @@ namespace Bloom.web.controllers
                 {
                     if (cropped != null)
                     {
-                        using (var stream = new MemoryStream())
-                        {
-                            cropped.Save(stream, ImageFormat.Png);
-                            stream.Seek(0, SeekOrigin.Begin);
-                            request.ReplyWithStreamContent(stream, "image/png", (int)stream.Length);
-                        }
+                        ReplyWithPng(request, cropped);
                         return;
                     }
                 }
@@ -815,10 +810,7 @@ namespace Bloom.web.controllers
             // Let's gracefully fail in this scenario
             if (bookInfo == null)
             {
-                using (var stream = ConvertImageToStream(Resources.Error70x70))
-                {
-                    request.ReplyWithStreamContent(stream, "image/png", (int)stream.Length);
-                }
+                ReplyWithPng(request, Resources.Error70x70);
                 return;
             }
             string svgPath = Path.Combine(bookInfo.FolderPath, "thumbnail.svg");
@@ -843,11 +835,8 @@ namespace Bloom.web.controllers
                 var errorImg = Resources.placeHolderBookThumbnail;
                 if (_collectionModel.GetBookFromBookInfo(bookInfo).HasFatalError)
                     errorImg = Resources.Error70x70;
-                using (var stream = ConvertImageToStream(errorImg))
-                {
-                    request.ReplyWithStreamContent(stream, "image/png", (int)stream.Length);
-                    //request.Failed("Thumbnail doesn't exist, and making a new thumbnail is not yet implemented.");
-                }
+                ReplyWithPng(request, errorImg);
+                //request.Failed("Thumbnail doesn't exist, and making a new thumbnail is not yet implemented.");
             }
         }
 
@@ -952,15 +941,15 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Convert an image bitmap into a MemoryStream
+        /// Replies to the request with the image, encoded as a PNG.
         /// </summary>
-        /// <remarks>The caller is responsible for ensuring the stream gets closed somehow</remarks>
-        private MemoryStream ConvertImageToStream(System.Drawing.Bitmap image)
+        private static void ReplyWithPng(ApiRequest request, System.Drawing.Bitmap image)
         {
-            var stream = new MemoryStream();
-            image.Save(stream, ImageFormat.Png);
-            stream.Seek(0L, SeekOrigin.Begin);
-            return stream;
+            using (var stream = new MemoryStream())
+            {
+                image.Save(stream, ImageFormat.Png);
+                request.ReplyWithBytes(stream.ToArray(), "image/png");
+            }
         }
 
         private BookInfo GetBookInfoFromRequestParam(ApiRequest request)

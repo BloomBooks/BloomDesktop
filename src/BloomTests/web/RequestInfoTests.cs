@@ -225,62 +225,18 @@ namespace BloomTests.web
         }
 
         /// <summary>
-        /// A reply made from a stream holds the stream's content alone when the length it is given
-        /// is greater than that content, with no bytes added to make up the length.
+        /// A reply made from bytes holds exactly those bytes, with nothing added or left out.
         /// </summary>
         [Test]
-        public void ReplyWithStreamContent_LengthGreaterThanContent_RepliesWithTheContentAlone()
+        public void ReplyWithBytes_RepliesWithExactlyTheBytesGiven()
         {
             var content = MakeTestBytes(1000);
 
             var body = GetReplyBody(request =>
-                request.ReplyWithStreamContent(
-                    new MemoryStream(content),
-                    "application/octet-stream",
-                    content.Length * 5
-                )
+                request.ReplyWithBytes(content, "application/octet-stream")
             );
 
             Assert.That(body, Is.EqualTo(content));
-        }
-
-        /// <summary>
-        /// A stream may hand over its content a few bytes at a time, as a network or compressed
-        /// stream does. The reply still holds all of the content.
-        /// </summary>
-        [Test]
-        public void ReplyWithStreamContent_StreamGivesContentInPieces_RepliesWithAllOfIt()
-        {
-            var content = MakeTestBytes(1000);
-            var stream = new StreamThatReadsInPieces(content, 7);
-            var firstRead = stream.Read(new byte[content.Length], 0, content.Length);
-            Assert.That(firstRead, Is.EqualTo(7), "one Read must give only a piece of the content");
-            stream.Position = 0;
-
-            var body = GetReplyBody(request =>
-                request.ReplyWithStreamContent(stream, "application/octet-stream", content.Length)
-            );
-
-            Assert.That(body, Is.EqualTo(content));
-        }
-
-        /// <summary>
-        /// A stream over the given bytes whose Read never returns more than pieceLength bytes.
-        /// A read into a Span comes through the same override, because MemoryStream leaves a
-        /// subclass's Span read to Stream, which calls Read with an array.
-        /// </summary>
-        private class StreamThatReadsInPieces : MemoryStream
-        {
-            private readonly int _pieceLength;
-
-            public StreamThatReadsInPieces(byte[] content, int pieceLength)
-                : base(content)
-            {
-                _pieceLength = pieceLength;
-            }
-
-            public override int Read(byte[] buffer, int offset, int count) =>
-                base.Read(buffer, offset, Math.Min(count, _pieceLength));
         }
 
         /// <summary>

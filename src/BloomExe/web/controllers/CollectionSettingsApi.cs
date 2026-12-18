@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Dynamic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Text;
 using Bloom.Api;
@@ -393,11 +392,10 @@ namespace Bloom.web.controllers
         /// </summary>
         private void HandleGetQrCode(ApiRequest request)
         {
-            var pngBytes = LanguageQrCode.MakePng(request.RequiredParam("tag"));
-            using (var png = new MemoryStream(pngBytes))
-            {
-                request.ReplyWithStreamContent(png, "image/png", pngBytes.Length);
-            }
+            request.ReplyWithBytes(
+                LanguageQrCode.MakePng(request.RequiredParam("tag")),
+                "image/png"
+            );
         }
 
         /// <summary>

@@ -177,9 +177,12 @@ namespace Bloom.Api
             _requestInfo.ReplyWithFileContent(path);
         }
 
-        public void ReplyWithStreamContent(Stream input, string responseType, int length)
+        /// <summary>
+        /// Replies with exactly the given bytes, as content of the given type.
+        /// </summary>
+        public void ReplyWithBytes(byte[] content, string responseType)
         {
-            _requestInfo.ReplyWithStreamContent(input, responseType, length);
+            _requestInfo.ReplyWithBytes(content, responseType);
         }
 
         /// <summary>
