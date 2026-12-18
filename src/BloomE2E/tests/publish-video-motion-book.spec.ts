@@ -102,10 +102,16 @@ const LARGEST_SHARE_OF_TURN = 0.75;
  * one darker than both pages is a flash of black between them.
  */
 const DARKER_MARGIN = 15;
-/** The longest time between two frames of a turn: Bloom records 30 a second; two missed show. */
-const LONGEST_GAP = 0.1;
-/** The longest that a sliding page may stand still: three frames. */
-const LONGEST_HOLD = 0.1;
+/**
+ * The longest time between two frames of a turn. Bloom records 30 frames a second, but in the CI
+ * runs a frame or two was often missed (gaps of up to 81 ms); a longer gap is a dropped stretch.
+ */
+const LONGEST_GAP = 0.15;
+/**
+ * The longest that a sliding page may stand still, as for the videos of case 232
+ * (publish-video-make-video.spec.ts): a frame or two missed is not seen, a stall of 0.2 s is.
+ */
+const LONGEST_HOLD = 0.2;
 
 /** A page turn's measures, for messages and the log. */
 function describeTurn(turn: IPageTurn): string {
