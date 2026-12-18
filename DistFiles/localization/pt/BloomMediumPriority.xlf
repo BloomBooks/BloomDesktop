@@ -3101,12 +3101,12 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate">
         <source xml:lang="en">Recreate</source>
-        <target xml:lang="pt-PT" state="needs-translation">Recreate</target>
+        <target xml:lang="pt-PT" state="translated">Recriar</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description">
         <source xml:lang="en">Makes the picture again, clean and crisp, in the same style. Best for very rough or tiny pictures. Check faces and small details afterward.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Makes the picture again, clean and crisp, in the same style. Best for very rough or tiny pictures. Check faces and small details afterward.</target>
+        <target xml:lang="pt-PT" state="translated">Recria a imagem, limpa e nítida, no mesmo estilo. Ideal para imagens muito esboçadas ou pequenas. Verifique rostos e pequenos detalhes depois.</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.imageKind" approved="yes">
