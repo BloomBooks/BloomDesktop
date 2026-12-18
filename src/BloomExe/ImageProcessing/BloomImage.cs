@@ -22,6 +22,10 @@ namespace Bloom.ImageProcessing
 
         private string _tempFilePath;
 
+        /// <summary>
+        /// The picture's credits, license and other metadata. Setting it marks the metadata as
+        /// changed, so SaveUpdatedMetadataIfItMakesSense will write it.
+        /// </summary>
         public Metadata Metadata
         {
             get { return _metadata; }
@@ -51,6 +55,9 @@ namespace Bloom.ImageProcessing
 
         private Image _image;
 
+        /// <summary>
+        /// The decoded picture. Setting it disposes the picture it replaces.
+        /// </summary>
         public Image Image
         {
             get
@@ -268,6 +275,11 @@ namespace Bloom.ImageProcessing
             }
         }
 
+        /// <summary>
+        /// Load a picture and its metadata from a file, without locking the file: the picture is
+        /// read from a temporary copy, which Dispose deletes. A picture whose EXIF data says it is
+        /// rotated or mirrored is turned the right way up.
+        /// </summary>
         public static BloomImage FromFile(string path)
         {
             string tempPath;
@@ -438,6 +450,9 @@ namespace Bloom.ImageProcessing
         /// </summary>
         public string OriginalFilePath { get; private set; }
 
+        /// <summary>
+        /// Release the picture and delete the temporary copy that FromFile made.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
