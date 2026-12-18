@@ -40,11 +40,13 @@ function setUpTwoTopicCanvasElements(): HTMLElement[] {
         <div id="page-scaling-container">
             <div class="bloom-page">
                 <div class="bloom-canvas">
-                    <div class="bloom-canvas-element" id="ce1">
+                    <div class="bloom-canvas-element" id="ce1"
+                         data-bubble="{\`version\`:\`1.0\`,\`style\`:\`none\`,\`tails\`:[],\`level\`:1}">
                         <div class="coverBottomBookTopic" data-derived="topic"
                              data-hint="Choose topic">Fiction</div>
                     </div>
-                    <div class="bloom-canvas-element" id="ce2">
+                    <div class="bloom-canvas-element" id="ce2"
+                         data-bubble="{\`version\`:\`1.0\`,\`style\`:\`none\`,\`tails\`:[],\`level\`:2}">
                         <div class="coverBottomBookTopic" data-derived="topic"
                              data-hint="Choose topic">Fiction</div>
                     </div>
@@ -126,7 +128,8 @@ describe("CanvasElementManager.deleteCanvasElement", () => {
         "after the overflowing canvas element goes, with $leftOnPage left, the page is marked: $expectMark",
         (testCase) => {
             const boxLeft = (overflowClass: string) => `
-                <div class="bloom-canvas-element">
+                <div class="bloom-canvas-element"
+                     data-bubble="{\`version\`:\`1.0\`,\`style\`:\`none\`,\`tails\`:[],\`level\`:2}">
                     <div class="bloom-translationGroup">
                         <div class="bloom-editable bloom-visibility-code-on ${overflowClass}">Text</div>
                     </div>
@@ -141,7 +144,8 @@ describe("CanvasElementManager.deleteCanvasElement", () => {
                 <div class="bloom-page pageOverflows">
                     <div class="marginBox">
                         <div class="bloom-canvas">
-                            <div class="bloom-canvas-element" id="ce1">
+                            <div class="bloom-canvas-element" id="ce1"
+                                 data-bubble="{\`version\`:\`1.0\`,\`style\`:\`none\`,\`tails\`:[],\`level\`:1}">
                                 <div class="bloom-translationGroup">
                                     <div class="bloom-editable bloom-visibility-code-on overflow">Too much text</div>
                                 </div>
