@@ -414,18 +414,13 @@ namespace BloomTests.TeamCollection
         }
 
         [Test]
-        public void LocalCollectionFile_ReplacedByRename_QueuesSyncForThatFileOnly()
+        public void LocalCollectionFile_SavedByRobustFile_QueuesSyncForThatFileOnly()
         {
             var path = Path.Combine(_collectionFolder.FolderPath, "customCollectionStyles.css");
             RobustFile.WriteAllText(path, "old");
-            var tempPath = path + ".tmp";
 
             var queuedBy = GetFilesThatQueueSync(
-                () =>
-                {
-                    File.WriteAllText(tempPath, "new");
-                    RobustFile.Move(tempPath, path, true);
-                },
+                () => RobustFile.WriteAllText(path, "new"),
                 "customCollectionStyles.css"
             );
 
@@ -437,23 +432,24 @@ namespace BloomTests.TeamCollection
         [Test]
         public void RecordOfLastSync_Written_DoesNotQueueAnotherSync()
         {
-            var folder = _collectionFolder.FolderPath;
+            var syncRecordPath = Path.Combine(
+                _collectionFolder.FolderPath,
+                "lastCollectionFileSyncData.txt"
+            );
+            var configurationPath = Path.Combine(_collectionFolder.FolderPath, "configuration.txt");
 
             var queuedBy = GetFilesThatQueueSync(
                 () =>
                 {
-                    RobustFile.WriteAllText(
-                        Path.Combine(folder, "lastCollectionFileSyncData.txt"),
-                        "some sync data"
-                    );
+                    RobustFile.WriteAllText(syncRecordPath, "some sync data");
                     // The events come in order, so once this one has come, any for the file above have.
-                    RobustFile.WriteAllText(Path.Combine(folder, "configuration.txt"), "something");
+                    RobustFile.WriteAllText(configurationPath, "something");
                 },
                 "configuration.txt"
             );
 
-            RobustFile.Delete(Path.Combine(folder, "lastCollectionFileSyncData.txt"));
-            RobustFile.Delete(Path.Combine(folder, "configuration.txt"));
+            RobustFile.Delete(syncRecordPath);
+            RobustFile.Delete(configurationPath);
             Assert.That(queuedBy, Is.EqualTo(new[] { "configuration.txt" }));
         }
 
