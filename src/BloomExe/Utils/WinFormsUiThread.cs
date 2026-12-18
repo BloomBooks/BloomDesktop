@@ -289,6 +289,11 @@ namespace Bloom.Utils
             private long _lastIntervalChangeApplied;
             private long _lastEnabledChangeApplied;
 
+            // True once the WinForms timer has been disposed. A change that a worker queued before
+            // the UI thread disposed the timer arrives afterwards and must not touch it. Only read
+            // and written where the timer itself is: on the UI thread, or after it has shut down.
+            private bool _timerDisposed;
+
             /// <summary>
             /// Make a stopped timer whose ticks are delivered on <paramref name="owner"/>'s thread.
             /// </summary>
@@ -324,13 +329,15 @@ namespace Bloom.Utils
                     }
                     if (onUiThread)
                     {
+                        if (_timerDisposed)
+                            return;
                         _lastIntervalChangeApplied = change;
                         _timer.Interval = value;
                         return;
                     }
                     _owner.BeginInvoke(() =>
                     {
-                        if (change < _lastIntervalChangeApplied)
+                        if (_timerDisposed || change < _lastIntervalChangeApplied)
                             return;
                         _lastIntervalChangeApplied = change;
                         _timer.Interval = value;
@@ -379,13 +386,15 @@ namespace Bloom.Utils
                 }
                 if (onUiThread)
                 {
+                    if (_timerDisposed)
+                        return;
                     _lastEnabledChangeApplied = change;
                     _timer.Enabled = value;
                     return;
                 }
                 _owner.BeginInvoke(() =>
                 {
-                    if (change < _lastEnabledChangeApplied)
+                    if (_timerDisposed || change < _lastEnabledChangeApplied)
                         return;
                     _lastEnabledChangeApplied = change;
                     _timer.Enabled = value;
@@ -396,6 +405,7 @@ namespace Bloom.Utils
             /// Stop the timer and release its window: at once on the UI thread, and through the UI
             /// thread's queue from any other thread, after any changes already queued. After the UI
             /// thread has shut down this runs on the calling thread, since nothing can tick any more.
+            /// A change that is still in the queue when the timer is disposed does nothing.
             /// </summary>
             public void Dispose()
             {
@@ -403,18 +413,27 @@ namespace Bloom.Utils
                     _enabled = false;
                 if (_owner._disposed || _owner.IsOnUiThread)
                 {
-                    _timer.Dispose();
+                    DisposeTimer();
                     return;
                 }
                 try
                 {
-                    _owner.BeginInvoke(_timer.Dispose);
+                    _owner.BeginInvoke(DisposeTimer);
                 }
                 // The UI thread shut down after the check above.
                 catch (ObjectDisposedException)
                 {
-                    _timer.Dispose();
+                    DisposeTimer();
                 }
+            }
+
+            /// <summary>
+            /// Dispose the WinForms timer and mark it so that later changes leave it alone.
+            /// </summary>
+            private void DisposeTimer()
+            {
+                _timerDisposed = true;
+                _timer.Dispose();
             }
         }
     }

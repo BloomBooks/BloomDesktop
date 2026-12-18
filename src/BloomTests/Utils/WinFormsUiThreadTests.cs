@@ -312,6 +312,26 @@ namespace BloomTests.Utils
             Assert.That(timer.Enabled, Is.False, "the Stop on the UI thread came last");
         }
 
+        [Test]
+        public void Timer_DisposedOnUiThreadAfterQueuedStartFromWorker_NeverTicks()
+        {
+            var ui = _harness.Ui;
+            var ticks = 0;
+            var timer = ui.CreateTimer();
+            timer.Interval = 10;
+            timer.Tick += (sender, args) => ticks++;
+            // The UI thread disposes the timer at once, ahead of the Start that is waiting in its
+            // queue. That Start must not bring the disposed timer back to life.
+            using (new UiThreadBlocker(ui, whenReleased: () => timer.Dispose()))
+            {
+                timer.Start();
+                Assert.That(timer.Enabled, Is.True, "Sanity check: Start was requested.");
+            }
+
+            AssertTimerDoesNotTick(timer, () => ticks);
+            Assert.That(timer.Enabled, Is.False, "a disposed timer is not running");
+        }
+
         /// <summary>
         /// A debounce on a worker thread (EditingModel's developer file watcher, for one) calls Stop
         /// and then Start to restart the wait for the next tick. With both calls queued, the UI
