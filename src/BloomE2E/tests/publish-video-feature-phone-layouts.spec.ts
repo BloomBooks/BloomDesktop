@@ -80,6 +80,7 @@ const LAYOUTS = [
     "A5Landscape",
     "Device16x9Portrait",
     "Device16x9Landscape",
+    "A5Portrait",
 ];
 
 /**
@@ -213,19 +214,19 @@ test("a narrated book records as a Feature Phone video of 352x288 H.263 with 8 k
                 );
                 const video = fs.readFileSync(newest);
 
-                expect(
+                expect.soft(
                     getMp4VideoEncoding(video),
                     `At ${layout}, the Feature Phone video should be H.263 (s263) pictures of 352x288, the size that H.263 allows`,
                 ).toEqual({ codec: "s263", width: 352, height: 288 });
-                expect(
+                expect.soft(
                     getMp4VideoSize(video),
                     `At ${layout}, the Feature Phone video should be shown at 352x288, with square pixels, so that the book is not stretched`,
                 ).toEqual({ width: 352, height: 288 });
-                expect(
+                expect.soft(
                     getMp4Audio(video),
                     `At ${layout}, the Feature Phone video should carry the narration as AAC at 8000 samples a second`,
                 ).toEqual({ codec: "mp4a", sampleRate: 8000 });
-                expect(
+                expect.soft(
                     getMp4DurationSeconds(video),
                     `At ${layout}, the Feature Phone video should last at least as long as the narration's ${narrationSeconds} s`,
                 ).toBeGreaterThan(narrationSeconds - 1);
