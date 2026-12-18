@@ -421,13 +421,10 @@ namespace Bloom.Utils
             if (Clipboard.ContainsText())
             {
                 var clipboardText = Clipboard.GetText();
-                // robustfile-hook: allow FileStream
-                // This is libpalaso's code as Bloom has always run it. The stream is never closed,
-                // so the pasted file stays locked while the image lives.
+                // Loaded like a copied file (above), so the file is not left locked and its
+                // metadata comes with it.
                 if (RobustFile.Exists(clipboardText))
-                    return BloomImage.FromImage(
-                        Image.FromStream(new FileStream(clipboardText, FileMode.Open))
-                    );
+                    return BloomImage.FromFileRobustly(clipboardText);
             }
 
             if (ex != null)

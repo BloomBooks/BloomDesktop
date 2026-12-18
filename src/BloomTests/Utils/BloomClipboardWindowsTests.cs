@@ -2,6 +2,7 @@
 // (https://github.com/sillsdev/libpalaso), with its test images.
 // Copyright (c) 2007-2026 SIL Global
 // This software is licensed under the MIT License (http://opensource.org/licenses/MIT)
+using System.IO;
 using Bloom;
 using Bloom.ImageProcessing;
 using Bloom.Utils;
@@ -99,6 +100,53 @@ namespace BloomTests.Utils
                     Assert.AreEqual(image.Image.Flags, resultingImage.Image.Flags);
                 }
             }
+        }
+
+        /// <summary>
+        /// Pasting from the text of a copied path to an image file gets the image, and does not
+        /// leave the file locked: the user may well want to move or delete it afterwards.
+        /// </summary>
+        [Test]
+        public void GetImageFromClipboard_TextPathToImage_GetsImageAndDoesNotLockFile()
+        {
+            // TempFile's Dispose ignores a file that is still locked, so a failure below is not
+            // hidden behind a cleanup error.
+            using var file = TempFile.WithExtension(".png");
+            RobustFile.Copy(GetPathToImage("LineSpacing.png"), file.Path, true);
+            BloomClipboard.SetText(file.Path);
+            Assert.That(
+                BloomClipboard.GetText(),
+                Is.EqualTo(file.Path),
+                "setup: the path should be on the clipboard"
+            );
+            using (var resultingImage = BloomClipboard.GetImageFromClipboard())
+            {
+                Assert.That(resultingImage, Is.Not.Null);
+                Assert.That(resultingImage.Image.Width, Is.GreaterThan(0));
+            }
+
+            Assert.DoesNotThrow(
+                () => File.Delete(file.Path),
+                "the pasted file should not still be locked"
+            );
+            Assert.That(File.Exists(file.Path), Is.False);
+        }
+
+        /// <summary>
+        /// Text that is the path of a file that is not a picture gives no picture.
+        /// </summary>
+        [Test]
+        public void GetImageFromClipboard_TextPathToNonPicture_GivesNoPicture()
+        {
+            using var file = TempFile.WithExtension(".txt");
+            RobustFile.WriteAllText(file.Path, "not a picture");
+            BloomClipboard.SetText(file.Path);
+            Assert.That(
+                BloomClipboard.GetText(),
+                Is.EqualTo(file.Path),
+                "setup: the path should be on the clipboard"
+            );
+            Assert.That(BloomClipboard.GetImageFromClipboard(), Is.Null);
         }
     }
 }
