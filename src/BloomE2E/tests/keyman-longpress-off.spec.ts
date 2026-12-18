@@ -69,10 +69,9 @@ async function waitForPageToHaveLongPressAnswer(page: Page): Promise<void> {
             },
         )
         .toBe(true);
-    // The page acts on the answer in a promise callback; let that run before the test looks.
-    await frame.evaluate(
-        () => new Promise((resolve) => setTimeout(resolve, 0)),
-    );
+    // The page acts on the answer a moment later, in a promise callback. Nothing waits for that:
+    // with the answer false the callback attaches nothing whenever it runs, and with true
+    // holdKeyUntilLongPressPanelShows waits until long-press is attached.
 }
 
 /** Whether long-press is attached to the text box. */
