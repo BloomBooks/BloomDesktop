@@ -5871,7 +5871,7 @@
         <note>ID: RegisterDialog.Email</note>
       </trans-unit>
       <trans-unit id="RegisterDialog.CheckInToChangeEmail">
-        <source xml:lang="en">Check in to change email</source>
+        <source xml:lang="en">Check in your books first</source>
         <target xml:lang="id" state="translated">Kembalikan buku dahulu</target>
         <note>ID: RegisterDialog.CheckInToChangeEmail</note>
       </trans-unit>
