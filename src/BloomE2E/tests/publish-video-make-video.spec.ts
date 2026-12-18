@@ -114,6 +114,10 @@ import {
     shareOfColor,
 } from "../helpers/videoFrames";
 import { getMp4DurationSeconds, getMp4VideoSize } from "../helpers/videos";
+import {
+    restoreWindowAnimations,
+    turnOnWindowAnimations,
+} from "../helpers/windowAnimations";
 import { slowed } from "../fixtures/slowMode";
 
 test.use({
@@ -680,6 +684,17 @@ test("a book records as a video, of only the pages chosen, in landscape with mot
     );
 });
 
+/** Whether the test that is running turned Windows' window animations on, to turn them off again. */
+let windowAnimationsTurnedOn = false;
+test.afterEach(async ({ bloomApp }) => {
+    if (!windowAnimationsTurnedOn) return;
+    windowAnimationsTurnedOn = false;
+    await restoreWindowAnimations();
+    // The worker's later tests get a Bloom whose browsers started with the machine's own setting,
+    // as they would have without this test.
+    await bloomApp.restart();
+});
+
 /** The long text of the preview's first page: too much for its box, so that it must scroll. */
 const LONG_SENTENCES = Array.from(
     { length: 18 },
@@ -891,6 +906,11 @@ test("the preview highlights each sentence as its recording plays, scrolls a lon
     step,
 }, testInfo) => {
     test.setTimeout(slowed(900000));
+    // Bloom Player scrolls the long text smoothly only where Windows animates controls inside
+    // windows, which the nightly's runner seems not to do (helpers/windowAnimations.ts). Its
+    // browsers read that when they start, so Bloom starts again after it is turned on.
+    windowAnimationsTurnedOn = await turnOnWindowAnimations();
+    if (windowAnimationsTurnedOn) await bloomApp.restart();
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
         await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
