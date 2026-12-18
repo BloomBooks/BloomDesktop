@@ -498,7 +498,7 @@ namespace Bloom.TeamCollection
 
         /// <summary>
         /// Whether a path relative to the local collection folder names a collection file: a
-        /// root-level file of the kinds RootLevelCollectionFilesIn lists, or a file directly inside
+        /// root-level file of the kinds RootLevelCollectionFilesIn lists, the color palettes, or a file directly inside
         /// one of CollectionFileFolders. Everything else the watcher sees (book folders, our record
         /// of the last sync, the temporary files that RobustFile renames into place) is not. It
         /// checks the name only, because the watcher asks about every change in the collection,
@@ -511,6 +511,8 @@ namespace Bloom.TeamCollection
             if (folder == "")
                 return name.EndsWith(".bloomCollection", StringComparison.OrdinalIgnoreCase)
                     || RootLevelCollectionFileNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+                    // synced on its own, by SyncColorPaletteFileWithRepo
+                    || name.Equals("colorPalettes.json", StringComparison.OrdinalIgnoreCase)
                     || (
                         name.StartsWith("ReaderTools", StringComparison.OrdinalIgnoreCase)
                         && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)

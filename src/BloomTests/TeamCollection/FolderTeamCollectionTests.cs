@@ -484,6 +484,7 @@ namespace BloomTests.TeamCollection
         [TestCase("customCollectionStyles.css", true)]
         [TestCase("configuration.txt", true)]
         [TestCase("ReaderToolsWords-en.json", true)]
+        [TestCase("colorPalettes.json", true)]
         [TestCase("Allowed Words/words.txt", true)]
         [TestCase("Sample Texts/story.txt", true)]
         [TestCase("Sample Texts/story.txt.1234.abcd.tmp", false)]
