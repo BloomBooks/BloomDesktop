@@ -44,6 +44,7 @@ import {
 } from "../helpers/publish";
 import { chooseVideoFileFromCanvasMenu } from "../helpers/videos";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -121,7 +122,7 @@ async function dragAndExpectOnlyItsVideoPlayed(
                                       e.event === "playing",
                               ),
                           {
-                              timeout: 10000,
+                              timeout: slowed(10000),
                               message: `In ${where}, pressing on item ${video.id} to start dragging it did not play its video.`,
                           },
                       )
@@ -151,7 +152,7 @@ async function dragAndExpectOnlyItsVideoPlayed(
     ];
     await expect
         .poll(() => videoEventsSoFar(gamePage), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 `In ${where}, dragging item ${video.id} should have played its own ` +
                 `${video.seconds}-second clip to the end, and no other`,
@@ -221,7 +222,7 @@ test("draggable videos can be dragged to right and wrong targets, and play only 
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const book = await makeBookWithGamePage(page, "Custom Game");
 

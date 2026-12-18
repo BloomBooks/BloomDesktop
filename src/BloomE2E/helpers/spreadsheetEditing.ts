@@ -126,9 +126,8 @@ function columnOf(cellRef: string): string {
  * `pageNumber` (its "(exported page)" column), as a person does by selecting
  * those rows in their spreadsheet program and choosing Delete: the rows below move up to close the
  * gap. The result is saved as `savePath`, which should be in the same folder so that the
- * spreadsheet's pictures are still beside it: the export's own file stays open in the spreadsheet
- * program Bloom opened it in, which keeps it locked. Returns how many rows went; throws when there
- * were none, so a test cannot go on with a spreadsheet it did not change.
+ * spreadsheet's pictures are still beside it, and may be `xlsxPath` itself. Returns how many rows
+ * went; throws when there were none, so a test cannot go on with a spreadsheet it did not change.
  */
 export function deleteSpreadsheetPageRows(
     xlsxPath: string,

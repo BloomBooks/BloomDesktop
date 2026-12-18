@@ -10,6 +10,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { apiGetJson } from "./api";
+import { slowed } from "../fixtures/slowMode";
 
 /** Ask Bloom which folder it is keeping its user settings in. */
 export async function getUserSettingsFolder(page: Page): Promise<string> {
@@ -40,7 +41,7 @@ export async function readSavedUserSetting(
     const file = Path.join(folder, "user.config");
     if (!fs.existsSync(file)) return undefined;
     let xml = "";
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + slowed(5000);
     for (;;) {
         try {
             xml = fs.readFileSync(file, "utf8");
@@ -56,6 +57,93 @@ export async function readSavedUserSetting(
         `<setting name="${name}"[^>]*>\\s*<value>([^<]*)</value>`,
     ).exec(xml);
     return match ? decodeXmlText(match[1]) : undefined;
+}
+
+/**
+ * Change one user setting that the user.config in `folder` already holds, as a person would by
+ * editing the file in a text editor while Bloom is closed: `value` is the text that goes in its
+ * `<value>` element. Throws when the file or the setting is missing, since then the test's setup,
+ * not Bloom, went wrong. Call it only while Bloom is stopped (inside a restart's callback), or
+ * Bloom's next save writes over it.
+ */
+export function writeSavedUserSetting(
+    folder: string,
+    name: string,
+    value: string,
+): void {
+    const file = Path.join(folder, "user.config");
+    if (!fs.existsSync(file))
+        throw new Error(`test setup: there is no ${file} to change`);
+    const xml = fs.readFileSync(file, "utf8");
+    const setting = new RegExp(
+        `(<setting name="${name}"[^>]*>\\s*<value>)[^<]*(</value>)`,
+    );
+    if (!setting.test(xml))
+        throw new Error(`test setup: ${file} holds no setting ${name}`);
+    const escaped = value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    fs.writeFileSync(
+        file,
+        xml.replace(setting, (_match, start, end) => start + escaped + end),
+        "utf8",
+    );
+}
+
+/**
+ * Give one user setting the value `value` in the user.config in `folder`, as writeSavedUserSetting
+ * does, adding the setting to the file when Bloom has not saved it there yet (Bloom saves a setting
+ * that still has its default value only once something has changed it). Throws when there is no
+ * user.config yet. Call it only while Bloom is stopped (inside a restart's callback).
+ */
+export function putSavedUserSetting(
+    folder: string,
+    name: string,
+    value: string,
+): void {
+    const file = Path.join(folder, "user.config");
+    if (!fs.existsSync(file))
+        throw new Error(`test setup: there is no ${file} to change`);
+    const xml = fs.readFileSync(file, "utf8");
+    if (new RegExp(`<setting name="${name}"`).test(xml)) {
+        writeSavedUserSetting(folder, name, value);
+        return;
+    }
+    const sectionEnd = "</Bloom.Properties.Settings>";
+    if (!xml.includes(sectionEnd))
+        throw new Error(`test setup: ${file} has no ${sectionEnd}`);
+    const escaped = value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    fs.writeFileSync(
+        file,
+        // A function, so that a "$" in the value is not read as a replacement pattern.
+        xml.replace(
+            sectionEnd,
+            () =>
+                `    <setting name="${name}" serializeAs="String">\n                <value>${escaped}</value>\n            </setting>\n        ${sectionEnd}`,
+        ),
+        "utf8",
+    );
+}
+
+/**
+ * Take one user setting out of the user.config in `folder`, so that the next Bloom to start there
+ * has the setting's default, as a newly installed Bloom does. Does nothing when there is no
+ * user.config yet or it does not hold the setting. Call it only while Bloom is stopped (inside a
+ * restart's callback), or Bloom's next save writes the setting back.
+ */
+export function removeSavedUserSetting(folder: string, name: string): void {
+    const file = Path.join(folder, "user.config");
+    if (!fs.existsSync(file)) return;
+    const xml = fs.readFileSync(file, "utf8");
+    const setting = new RegExp(
+        `[ \\t]*<setting name="${name}"[^>]*>[\\s\\S]*?</setting>\\r?\\n?`,
+    );
+    if (!setting.test(xml)) return;
+    fs.writeFileSync(file, xml.replace(setting, ""), "utf8");
 }
 
 /**

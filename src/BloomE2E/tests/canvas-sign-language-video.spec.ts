@@ -1,7 +1,9 @@
 // A sign language video on a canvas page: the Canvas tool's video item makes a video element, and
 // the toolbar right below that element offers "Choose Video from your Computer..." and "Record
 // yourself...", the second of which opens the Sign Language tool on that element (BL-9976). Notion
-// test case "Sign Language Video on Canvas" (Test Case ID 336).
+// test case "Sign Language Video on Canvas" (Test Case ID 336). The last describe reuses that video
+// element to check that selecting it does not play its video, Notion test case "When editing a
+// canvas, selecting a video should not play it" (Test Case ID 735, BL-14015).
 //
 // Choosing a file goes through Bloom's own file chooser with only the native picker answered by
 // e2e/nextFileToChoose (see videos.ts); recording uses the fake camera.
@@ -25,21 +27,26 @@ import {
     dragCanvasElementBy,
     dragCanvasElementCorner,
     dragPaletteItemOntoCanvas,
+    expectCanvasElementSelected,
     getCanvasElementCount,
     getCanvasElementPlacement,
+    getRect,
     selectCanvasElement,
     waitForCanvasElementToolbar,
 } from "../helpers/canvasElements";
 import { editablePageFrame } from "../helpers/bookMaking";
-import { realClick } from "../helpers/realClick";
+import { bottom, right } from "../helpers/geometry";
+import { realClick, realClickAt } from "../helpers/realClick";
 import { saveScreenshotIfAsked } from "../helpers/screenshot";
 import { expectExpandedTool } from "../helpers/toolbox";
 import {
+    chooseVideoFileFromCanvasMenu,
     getVideoFileName,
     getVideoSource,
     recordWithOpenSignLanguageTool,
     SHORT_VIDEO,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "canvas-sign-language-video", languages: ["en"] },
@@ -54,6 +61,8 @@ let bookFolder: string;
 let canvasPage: IBookPage;
 let otherPage: IBookPage;
 let video: number;
+// Set by the first test of Test Case ID 735.
+let bubble: number;
 
 /** The video box inside the video canvas element. */
 const videoBox = (page: import("@playwright/test").Page) =>
@@ -72,7 +81,7 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     test("builds a book with a canvas page and a page to leave it for", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text");
         await addPage(page, "Canvas");
@@ -119,7 +128,7 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     test("Choose Video from your Computer on the toolbar puts the chosen video in the element", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectCanvasElement(page, video);
         await apiPost(
             page,
@@ -133,14 +142,14 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
 
         await expect
             .poll(async () => getVideoSource(videoBox(page)), {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message:
                     "Choosing a video from the toolbar never put a video in the element. Bloom " +
                     "re-encodes the file with ffmpeg, so this is slow, but not this slow.",
             })
             .not.toBe("");
         await expect(videoBox(page)).not.toHaveClass(/bloom-noVideoSelected/, {
-            timeout: 30000,
+            timeout: slowed(30000),
         });
         const fileName = await getVideoFileName(videoBox(page));
         expect(
@@ -152,7 +161,7 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     test("Record yourself on the toolbar opens the Sign Language tool on the element, and a recording replaces its video", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectCanvasElement(page, video);
         const chosen = await getVideoFileName(videoBox(page));
         expect(chosen, "test setup: the element should hold a video").not.toBe(
@@ -184,7 +193,7 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     test("moving and resizing the video element keeps its video, and both stay after leaving the page", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectCanvasElement(page, video);
         const source = await getVideoSource(videoBox(page));
         const fileName = await getVideoFileName(videoBox(page));
@@ -243,5 +252,170 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
             await getCanvasElementPlacement(canvasElement(page, video)),
             "The element's place or size changed when the page was saved and opened again.",
         ).toEqual(placement);
+    });
+});
+
+/** What startCountingVideoPlays keeps on the editable page's window. */
+interface IPlayCounts {
+    tc735Plays: number;
+    tc735PlaysStarted: number;
+    // Why the last play() that failed did not start playback, or "".
+    tc735PlayError: string;
+}
+
+/**
+ * Start counting the calls to play() on any video or audio element of the page being edited, and
+ * how many of them actually started playback. A call is counted inside the call itself, so the
+ * count is current as soon as the click that made the call has been handled; the `play` event, by
+ * contrast, is queued and could still be waiting.
+ */
+async function startCountingVideoPlays(
+    page: import("@playwright/test").Page,
+): Promise<void> {
+    await editablePageFrame(page).evaluate(() => {
+        const w = window as unknown as IPlayCounts;
+        w.tc735Plays = 0;
+        w.tc735PlaysStarted = 0;
+        w.tc735PlayError = "";
+        const proto = HTMLMediaElement.prototype;
+        const play = proto.play;
+        proto.play = function (this: HTMLMediaElement) {
+            w.tc735Plays++;
+            const result = play.call(this);
+            result.then(
+                () => {
+                    w.tc735PlaysStarted++;
+                },
+                (error: unknown) => {
+                    w.tc735PlayError = String(error);
+                },
+            );
+            return result;
+        };
+    });
+}
+
+/**
+ * How many times play() has been called since startCountingVideoPlays, and whether the video
+ * element's video is paused now.
+ */
+async function getVideoPlayState(
+    page: import("@playwright/test").Page,
+): Promise<{ plays: number; paused: boolean }> {
+    return {
+        plays: await editablePageFrame(page).evaluate(
+            () => (window as unknown as IPlayCounts).tc735Plays,
+        ),
+        paused: await videoBox(page)
+            .locator("video")
+            .evaluate((v) => (v as HTMLVideoElement).paused),
+    };
+}
+
+test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]", () => {
+    test("choosing a video from the computer and adding a speech bubble leaves the video element and the bubble side by side", async ({
+        page,
+    }) => {
+        test.setTimeout(slowed(300000));
+        await selectCanvasElement(page, video);
+        const before = await getVideoFileName(videoBox(page));
+        expect(
+            before,
+            "test setup: the element should hold the video the tests above left in it",
+        ).not.toBe("");
+
+        // Step 2 of the case: set the element's video with "Choose Video from your Computer...".
+        // The helper waits out the save and rebuild of the page that follows, so what the element
+        // shows now is what Bloom saved.
+        await chooseVideoFileFromCanvasMenu(page, videoBox(page), SHORT_VIDEO);
+        expect(
+            await getVideoFileName(videoBox(page)),
+            "Choosing a video from the computer did not replace the element's video.",
+        ).not.toBe(before);
+
+        // Step 3: drag a speech bubble onto the canvas, well away from the video element.
+        bubble = await dragPaletteItemOntoCanvas(page, "speech", {
+            xFraction: 0.8,
+            yFraction: 0.85,
+        });
+        const videoRect = await getRect(
+            canvasElement(page, video),
+            "the video element",
+        );
+        const bubbleRect = await getRect(
+            canvasElement(page, bubble),
+            "the speech bubble",
+        );
+        expect(
+            bubbleRect.x >= right(videoRect) ||
+                bubbleRect.y >= bottom(videoRect),
+            `test setup: the speech bubble ${JSON.stringify(bubbleRect)} overlaps the video element ${JSON.stringify(videoRect)}, so a click on one could land on the other.`,
+        ).toBe(true);
+    });
+
+    test("selecting the video element, after the speech bubble, does not play its video; its Play button does", async ({
+        page,
+    }) => {
+        test.setTimeout(slowed(120000));
+        await startCountingVideoPlays(page);
+        expect(
+            await getVideoPlayState(page),
+            "test setup: the video should not be playing yet",
+        ).toEqual({ plays: 0, paused: true });
+
+        // Step 4: select the video element. BL-14015 played the video when it was selected after
+        // another element, so alternate between the two, twice. A person selects the element by
+        // clicking on the video, away from the Play button that shows in its middle on hover: a
+        // click on that button is meant to play it, as the end of this test checks.
+        for (let round = 1; round <= 2; round++) {
+            await selectCanvasElement(page, bubble);
+            const box = await getRect(
+                canvasElement(page, video),
+                "the video element",
+            );
+            // THE ACTION UNDER TEST
+            await realClickAt(
+                page,
+                box.x + box.width / 4,
+                box.y + box.height / 4,
+            );
+            await expectCanvasElementSelected(
+                canvasElement(page, video),
+                `Clicking the video element (round ${round}) did not select it.`,
+            );
+            await waitForCanvasElementToolbar(page);
+            // Verify that it does not start playing.
+            expect(
+                await getVideoPlayState(page),
+                `Selecting the video element (round ${round}) played its video.`,
+            ).toEqual({ plays: 0, paused: true });
+        }
+
+        // The check above would pass just as well if a play went uncounted, so show that a play is
+        // counted: the Play button in the middle of the video, which shows while the mouse is over
+        // it, plays the video.
+        const playButton = videoBox(page).locator(".bloom-videoPlayIcon");
+        const box = await getRect(videoBox(page), "the video box");
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await realClick(playButton);
+        await expect
+            .poll(
+                () =>
+                    editablePageFrame(page).evaluate(() => {
+                        const w = window as unknown as IPlayCounts;
+                        return {
+                            plays: w.tc735Plays,
+                            started: w.tc735PlaysStarted,
+                            error: w.tc735PlayError,
+                        };
+                    }),
+                {
+                    timeout: slowed(15000),
+                    message:
+                        "Clicking the video's Play button never played it, so this test cannot " +
+                        "tell whether selecting the element plays it.",
+                },
+            )
+            .toEqual({ plays: 1, started: 1, error: "" });
     });
 });

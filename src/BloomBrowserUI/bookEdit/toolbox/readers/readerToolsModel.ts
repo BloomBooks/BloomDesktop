@@ -20,6 +20,7 @@ import {
 } from "./libSynphony/synphony_lib";
 import ReadersSynphonyWrapper from "./ReadersSynphonyWrapper";
 import {
+    clearWordCache,
     DataGPC,
     DataWord,
     TextFragment,
@@ -41,8 +42,9 @@ import {
     allPromiseSettled,
     setTimeoutPromise,
 } from "../../../utils/asyncUtils";
-import { updateReaderNumbersOnCurrentPage } from "./readerToolPageState";
+import { applyBookReaderStateToPage } from "./bookReaderKinds";
 import { isToolboxUiMounted } from "../toolboxState";
+import { saveToolState } from "../toolboxSettings";
 
 const SortType = {
     alphabetic: "alphabetic",
@@ -59,7 +61,6 @@ export const MarkupType = {
 export class DRTState {
     public stage: number = 1;
     public level: number = 1;
-    public markupType: number = MarkupType.Decodable;
 }
 
 /**
@@ -137,6 +138,8 @@ export class ReaderToolsModel {
     public texts: string[] = [];
     public setupType: string = "";
     public fontName: string = "";
+    // The language's "Font size when displayed in tools", in points; 0 for Auto.
+    public toolFontSizeInPoints: number = 0;
     public directoryWatcher: DirectoryWatcher | undefined;
     public maxAllowedWords: number = 10000;
     public refreshFuncLeveled?: () => void;
@@ -196,6 +199,7 @@ export class ReaderToolsModel {
         this.texts = [];
         this.setupType = "";
         this.fontName = "";
+        this.toolFontSizeInPoints = 0;
         this.directoryWatcher = undefined;
         this.maxAllowedWords = 10000;
         this.pageIDToText = [];
@@ -276,7 +280,7 @@ export class ReaderToolsModel {
         this.stageNumber = stage;
         this.hasBeenGivenAPhase = true;
         this.updateStageNumberIfNeeded(); // May change the stage number
-        updateReaderNumbersOnCurrentPage(this.levelNumber, this.stageNumber);
+        applyBookReaderStateToPage(this.levelNumber, this.stageNumber);
 
         return setTimeoutPromise(async () => {
             if (this.stageNumber === stage) {
@@ -286,7 +290,7 @@ export class ReaderToolsModel {
             const defaultStagePostedPromise = new Promise<void>(
                 (resolve, reject) => {
                     if (!skipSave) {
-                        this.saveState();
+                        this.saveDecodableState();
                         // When we're actually changing the stage number is the only time we want
                         // to update the default.
                         post(
@@ -326,6 +330,15 @@ export class ReaderToolsModel {
         if (this.stageNumber > stages.length) {
             // You can reach this case if you had the last stage selected, then delete the last stage.
             this.stageNumber = stages.length;
+            // Record the corrected stage in the book, as updateLevelNumberIfNeeded() does for a
+            // level. Not during a restore, when the stage here may not be this book's yet, and
+            // only while the Decodable Reader is running, since only its restore puts this
+            // book's stage in the model.
+            if (
+                this.currentMarkupType === MarkupType.Decodable &&
+                !this.isRestoringPhase()
+            )
+                this.saveDecodableState();
         }
     }
 
@@ -351,9 +364,9 @@ export class ReaderToolsModel {
         this.hasBeenGivenAPhase = true;
         this.updateLevelNumberIfNeeded(); // May change the level number
         // A branding stylesheet draws its grade from these attributes on the page body.
-        updateReaderNumbersOnCurrentPage(this.levelNumber, this.stageNumber);
+        applyBookReaderStateToPage(this.levelNumber, this.stageNumber);
         if (!skipSave) {
-            this.saveState();
+            this.saveLeveledState();
             // When we're actually changing the level is the only time we want
             // to update the default.
             post("readers/io/defaultLevel?level=" + this.levelNumber);
@@ -407,7 +420,7 @@ export class ReaderToolsModel {
     public setSort(sortType: string, skipSave?: boolean): void {
         this.sort = sortType;
         if (!skipSave) {
-            this.saveState();
+            this.saveDecodableState();
         }
     }
 
@@ -638,7 +651,11 @@ export class ReaderToolsModel {
             didMarkup = true;
         }
 
-        this.saveState();
+        // Only the tool now marking up the page has had its state restored for this book.
+        if (this.currentMarkupType === MarkupType.Decodable)
+            this.saveDecodableState();
+        else if (this.currentMarkupType === MarkupType.Leveled)
+            this.saveLeveledState();
         return didMarkup;
     }
 
@@ -1568,6 +1585,10 @@ export class ReaderToolsModel {
         // add words to the word list
         ReadersSynphonyWrapper.addWords(this.allWords);
         theOneLibSynphony.processVocabularyGroups();
+        // The word cache answers by the graphemes asked about, not by the word list. A question
+        // asked while the list was being reloaded, and so empty, would otherwise keep getting
+        // its empty answer until someone asked about other graphemes. (BL-17314)
+        clearWordCache();
     }
 
     /**
@@ -1698,41 +1719,39 @@ export class ReaderToolsModel {
         return dataWords;
     }
 
-    /**
-     * Persists the decodable-reader stage/sort and the leveled-reader level in the book.
-     *
-     * Does nothing while there is no toolbox on screen. We are called from wherever the
-     * user changes a stage, level or sort, and those paths also run before the toolbox has
-     * been built, when the values are still defaults rather than anything the user chose;
-     * saving then would overwrite the book's real settings with those defaults.
-     */
-    public saveState(): void {
-        if (!isToolboxUiMounted()) return;
+    // saveDecodableState() persists the decodable-reader stage and sort in the book, and
+    // saveLeveledState() the leveled-reader level. Each saves only its own tool's state: the
+    // two reader tools share this model, but only the running tool's restore fills in its own
+    // value, so the other tool's value here can be a default. Saving it would overwrite that
+    // tool's state in the book, and in the settings that it restores from when it starts on
+    // this page.
+    //
+    // Both do nothing while there is no toolbox on screen. We are called from wherever the
+    // user changes a stage, level or sort, and those paths also run before the toolbox has
+    // been built, when the values are still defaults rather than anything the user chose;
+    // saving then would overwrite the book's real settings with those defaults.
 
-        postString(
-            "editView/saveToolboxSetting",
-            "state\tdecodableReader\t" +
-                "stage:" +
-                this.stageNumber +
-                ";sort:" +
-                this.sort,
-        );
-        postString(
-            "editView/saveToolboxSetting",
-            "state\tleveledReader\t" + this.levelNumber,
+    private saveDecodableState(): void {
+        if (!isToolboxUiMounted()) return;
+        saveToolState(
+            "decodableReader",
+            "stage:" + this.stageNumber + ";sort:" + this.sort,
         );
     }
 
+    private saveLeveledState(): void {
+        if (!isToolboxUiMounted()) return;
+        saveToolState("leveledReader", this.levelNumber.toString());
+    }
+
     /**
-     * Restores the stage/level the book was last using. Like saveState(), does nothing
+     * Restores the stage/level the book was last using. Like the saves above, does nothing
      * while there is no toolbox on screen.
      */
     public restoreState(): void {
         if (!isToolboxUiMounted()) return;
 
         const state = new DRTState();
-
-        if (!this.currentMarkupType) this.currentMarkupType = state.markupType;
 
         if (this.hasBeenGivenAPhase) {
             // Something has already said which stage and level to show -- the user working

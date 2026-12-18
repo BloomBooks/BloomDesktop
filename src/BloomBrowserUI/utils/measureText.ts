@@ -16,15 +16,13 @@ export interface DescentMeasurementInputs {
 }
 
 export class MeasureText {
-    // Returns an object with three measurements:
+    // Returns an object with two measurements:
     // actualDescent: distance in pixels between the baseline and
     // the bottom of the lowest descender in the last line of text
     // (This is slightly approximate since we really only want to consider the
     // part of the text that is on the last line when text is wrapped in a paragraph
     // of the specified width. We approximate this by measuring the part of the
     // text at the end that fits in the specified width.) (FontSize is in pixels.)
-    // fontDescent: the descent of the font used by the browser to compute scrollHeight; we
-    // think this is the descent actually recorded in the font.
     // layoutDescent: the distance from the baseline of the text to the bottom
     // of an auto-sized box containing it at the specified line height.
     // (this may actually be LESS than the height needed to really draw the descenders!)
@@ -45,8 +43,8 @@ export class MeasureText {
         // and in the absence of other constraints makes the div high enough
         // to contain the text including the kind of descent we want to measure.
         // Thus, the distance from the bottom of the block to the bottom of
-        // the whole div provides the 'wrong' descent that we want to compare
-        // with the real one.
+        // the whole div provides the font's own descent, which is as deep as
+        // the canvas below needs to be.
         // (We call this a LOT when checking overflow of a complex page. Optimizing to
         // only create the div once reduces the time spent in the first half of this
         // routine from about 2ms to 0.1ms.)
@@ -164,7 +162,6 @@ export class MeasureText {
         }, 2000);
 
         return {
-            fontDescent: fontDescent,
             actualDescent: descent,
             layoutDescent: layoutDescent,
         };

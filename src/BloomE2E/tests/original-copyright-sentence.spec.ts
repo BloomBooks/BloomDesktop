@@ -35,8 +35,11 @@ import {
 import {
     copyrightAndLicenseBlock,
     expectOriginalCopyrightSentence,
+    getPadlockDrawnInFront,
     goToCreditsPage,
     hoverOriginalCopyrightSentence,
+    hoverVersionAcknowledgments,
+    moveToVersionAcknowledgments,
     openCopyrightDialogFromCreditsPage,
     originalCopyrightHintBubble,
     originalCopyrightSentence,
@@ -45,7 +48,9 @@ import {
     unlockOriginalCopyrightSentence,
 } from "../helpers/creditsPage";
 import { saveScreenshotIfAsked } from "../helpers/screenshot";
+import { resizeWindow, restoreWindowSize } from "../helpers/windowSize";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "original-copyright-sentence", languages: ["en"] },
@@ -76,7 +81,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
     test("a book that is not a derivative has no sentence about an original [Test Case ID 828]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await goToCreditsPage(page);
         await expectOriginalCopyrightSentence(
@@ -93,7 +98,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
     test("a derivative's sentence names the original and is locked, with a closed padlock in its bubble [Test Case ID 828]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // A person does this from the Collection tab; asked from the Edit tab, Bloom makes the
         // book but the Edit tab never loads a page of it.
         await switchTab(page, "collection");
@@ -211,7 +216,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
     test('"Not a translation or new version" hides the sentence, and unticking it brings back the user\'s words [Test Case ID 828]', async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await openCopyrightDialogFromCreditsPage(page);
         await saveScreenshotIfAsked(
             [copyrightAndLicenseDialog(page)],
@@ -245,7 +250,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // Leave the credits page so Bloom writes it before it is stopped.
         await goToPage(page, (await getPages(page))[0].id);
         const afterRestart = await bloomApp.restart();
@@ -276,7 +281,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
     test("deleting all the words gives the sentence back to Bloom, locked [Test Case ID 828]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await goToCreditsPage(page);
         await unlockOriginalCopyrightSentence(page);
         // THE ACTION UNDER TEST: emptying the field, then leaving the page and coming back.
@@ -298,5 +303,41 @@ test.describe("the sentence about the original book on a derivative's credits pa
             ],
             "10-emptied-back-to-blooms-sentence",
         );
+    });
+
+    // In a narrow window the hint bubbles wrap and overlap, and the one of the box with the focus
+    // goes in front (BL-11745). It covered the padlock, which then could not be clicked (BL-17547).
+    test("in a narrow window, pointing at the sentence brings its padlock in front of the bubble of the box with the focus", async ({
+        page,
+    }) => {
+        test.setTimeout(slowed(300000));
+        await resizeWindow(page, { width: 807, height: 620 });
+        try {
+            // Bloom lays the bubbles out when it shows the page.
+            await goToPage(page, (await getPages(page))[0].id);
+            await goToCreditsPage(page);
+            await moveToVersionAcknowledgments(page);
+            expect(
+                await getPadlockDrawnInFront(page),
+                "test setup: the bubble of the box with the focus should cover the padlock",
+            ).toMatchObject({ overlap: true, itemInFront: false });
+
+            await hoverOriginalCopyrightSentence(page);
+            expect(
+                await getPadlockDrawnInFront(page),
+                "Pointing at the sentence did not bring its padlock to the front.",
+            ).toMatchObject({ overlap: true, itemInFront: true });
+
+            await hoverVersionAcknowledgments(page);
+            expect(
+                await getPadlockDrawnInFront(page),
+                "Pointing at the box with the focus did not bring its bubble back to the front.",
+            ).toMatchObject({ overlap: true, itemInFront: false });
+
+            // THE ACTION UNDER TEST: a real click on the padlock that was covered.
+            await unlockOriginalCopyrightSentence(page);
+        } finally {
+            await restoreWindowSize(page);
+        }
     });
 });

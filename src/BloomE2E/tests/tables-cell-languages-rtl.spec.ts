@@ -10,6 +10,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     cellTextBox,
     clickCell,
+    expectFormatDialogToAlignCellText,
     clickTableMenuCommand,
     getCellLanguages,
     getTableShape,
@@ -19,6 +20,7 @@ import {
     toggleCellLanguageInCellMenu,
     typeInCell,
 } from "../helpers/tables";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -35,7 +37,7 @@ test("a right-to-left language ticked for a cell runs right to left before the p
     step,
 }) => {
     // This test also pays for launching Bloom and making the book.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a book with a table on a Canvas page", async () => {
         await makeBookWithTableOnCanvasPage(page, ["en"]);
         expect(await getCellLanguages(page, 0, 0)).toEqual(["en"]);
@@ -63,6 +65,15 @@ test("a right-to-left language ticked for a cell runs right to left before the p
         // A box a person can type in, not only one that is drawn.
         await typeInCell(page, 0, 0, "ar", "تفاحة");
     });
+
+    // The Format dialog works out the box's style from the box's language and direction, so a box
+    // that page load did not set up has to give it the same answers as one that it did.
+    await step(
+        "Align the new Arabic box left and then right in the Format dialog, before the page is loaded again",
+        async () => {
+            await expectFormatDialogToAlignCellText(page, 0, 0, "ar");
+        },
+    );
 
     await step("Add a row below with the row's menu", async () => {
         // A row added below copies the settings of the row it was added beside. bloom-table gives

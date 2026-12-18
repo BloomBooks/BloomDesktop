@@ -2,10 +2,8 @@
 // edited, as opposed to editing what a stage contains.
 //
 // Both go through the dialog's clone-change-publish helper, and neither had any test. Neither
-// test saves, deliberately: what is being checked is that the list the user is looking at comes
-// out right, and keeping both in one file needs the file to save at most once (see
-// AUTOMATION-DEBT.md, "Saving the reader settings costs the next test in the file its shell
-// document"). What reaches disk is covered by the other specs. (BL-16607)
+// test saves: what is being checked is that the list the user is looking at comes out right.
+// What reaches disk is covered by the other specs. (BL-16607)
 
 import { expect, test } from "../fixtures/bloomTest";
 import {

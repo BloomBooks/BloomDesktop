@@ -1,11 +1,11 @@
 // Put an image on the page being edited, and crop it.
 //
-// Choosing an image is setup for the tests that use it, and its production route ends in a native
-// file picker or a network image search, neither of which a test can drive (see AUTOMATION-DEBT.md,
-// "Native OS dialogs hang automation"). So chooseImageFile takes the route the image chooser takes
-// once a picture is chosen: it hands the file to Bloom's imageGallery/imageGalleryResult endpoint,
-// which copies it into the book, and then applies the result to the page exactly as the chooser
-// does, through the page bundle's changeImageByElement.
+// Choosing an image is setup for the tests that use it, and its production route goes through the
+// Image Chooser to a native file picker or a network image search, which a test need not drive for
+// setup. So chooseImageFile takes the route the image chooser takes once a picture is chosen: it
+// hands the file to Bloom's imageGallery/imageGalleryResult endpoint, which copies it into the
+// book, and then applies the result to the page exactly as the chooser does, through the page
+// bundle's changeImageByElement.
 //
 // Cropping IS driven through the real UI: a mouse drag on a side handle of the selected image.
 //
@@ -20,14 +20,34 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { fileURLToPath } from "node:url";
 import { apiPost } from "./api";
-import { editablePageFrame } from "./bookMaking";
+import { editablePageFrame, waitForEditablePage } from "./bookMaking";
 import {
     clickCanvasElementMenuItem,
     selectCanvasElementAt,
 } from "./canvasElements";
+import { setCopyrightHolder } from "./copyrightAndLicense";
 import { chooseFileInImageChooser } from "./imageChooser";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
+
+/** The full path of one of the pictures in `fixtures/images`, such as "bird.png". */
+export function fixtureImagePath(name: string): string {
+    return Path.resolve(
+        Path.dirname(fileURLToPath(import.meta.url)),
+        "..",
+        "fixtures",
+        "images",
+        name,
+    );
+}
+
+/**
+ * The localization id of "Set Image Information...", the command on a picture's "..." menu that
+ * opens the Copyright and License dialog for the picture.
+ */
+const kSetImageInformationCommand = "EditTab.Image.EditMetadataOverlay";
 
 /** The first image on the page: the background picture of the page's first image slot. */
 export const FIRST_IMAGE =
@@ -88,7 +108,7 @@ export async function chooseImageFile(
         license: string;
     };
     const target = imageIn(page, within);
-    await target.waitFor({ state: "attached", timeout: 30000 });
+    await target.waitFor({ state: "attached", timeout: slowed(30000) });
     // The image element itself is the handle: changeImageByElement takes the <img> the chooser was
     // opened on, so passing the one we found scopes the change to that slot.
     await target.evaluate(
@@ -110,7 +130,7 @@ export async function chooseImageFile(
     const fileName = Path.basename(decodeURIComponent(info.src));
     await expect
         .poll(async () => (await getImagePlacement(page, within)).fileName, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The page never showed ${fileName} in the image slot.`,
         })
         .toBe(fileName);
@@ -124,7 +144,7 @@ export async function chooseImageFile(
                     return image.naturalWidth > 0 && image.clientWidth > 0;
                 }),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `${fileName} never finished loading on the page.`,
             },
         )
@@ -137,7 +157,7 @@ export async function getImagePlacement(
     within?: Locator,
 ): Promise<IImagePlacement> {
     const img = imageIn(page, within);
-    await img.waitFor({ state: "attached", timeout: 30000 });
+    await img.waitFor({ state: "attached", timeout: slowed(30000) });
     return img.evaluate((element) => {
         const image = element as HTMLImageElement;
         const slot = image.closest(".bloom-canvas-element") as HTMLElement;
@@ -172,7 +192,7 @@ export async function cropImage(
 ): Promise<void> {
     await selectImage(page, within);
     const handle = editablePageFrame(page).locator(SIDE_HANDLE[side]);
-    await handle.waitFor({ state: "visible", timeout: 30000 });
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
     const box = (await handle.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
@@ -191,7 +211,7 @@ export async function cropImage(
     await page.keyboard.up("Control");
     await expect
         .poll(async () => (await getImagePlacement(page, within)).cropped, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Dragging the ${side} handle by ${pixels}px did not crop the image.`,
         })
         .toBe(true);
@@ -204,14 +224,47 @@ export async function cropImage(
  */
 export async function selectImage(page: Page, within?: Locator): Promise<void> {
     const img = imageIn(page, within);
-    await img.waitFor({ state: "visible", timeout: 30000 });
+    await img.waitFor({ state: "visible", timeout: slowed(30000) });
     // A real press at the picture's centre. The drawing canvas Bloom lays over the page takes the
     // click and selects the picture under it, so Playwright's own click, which refuses to press
     // on an element something else covers, would wait forever here.
     await realClick(img);
     await editablePageFrame(page)
         .locator(SIDE_HANDLE.e)
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
+}
+
+/**
+ * Give the first picture on the page being edited (or the one in `within`) a copyright holder, the
+ * way a person does: select the picture, choose "Set Image Information..." on its "..." menu, type
+ * the holder in the Copyright and License dialog and click OK. Bloom saves the credits into the
+ * image file, copies them onto the page's <img> as data-copyright, and reloads the page; this
+ * returns once the reloaded page shows the picture with the holder in its credits.
+ *
+ * The credits belong to the image file, so every page that shows the same file has them too.
+ */
+export async function setImageCopyrightHolder(
+    page: Page,
+    holder: string,
+    within?: Locator,
+): Promise<void> {
+    await selectImage(page, within);
+    await clickCanvasElementMenuItem(page, kSetImageInformationCommand);
+    await setCopyrightHolder(page, holder);
+    await expect
+        .poll(
+            async () =>
+                imageIn(page, within)
+                    .getAttribute("data-copyright", { timeout: slowed(1000) })
+                    .then((value) => value ?? "")
+                    .catch(() => ""),
+            {
+                timeout: slowed(30000),
+                message: `After Set Image Information, the picture's credits never named "${holder}".`,
+            },
+        )
+        .toContain(holder);
+    await waitForEditablePage(page);
 }
 
 /**
@@ -269,7 +322,7 @@ export async function getPictureRotation(
     within?: Locator,
 ): Promise<IPictureRotation> {
     const img = imageIn(page, within);
-    await img.waitFor({ state: "attached", timeout: 30000 });
+    await img.waitFor({ state: "attached", timeout: slowed(30000) });
     return img.evaluate((element) => {
         const view = element.ownerDocument.defaultView!;
         const matrixOf = (el: Element) => {
@@ -309,7 +362,7 @@ export async function getPictureInlineLayout(
     within?: Locator,
 ): Promise<{ picture: IInlineLayout; box: IInlineLayout }> {
     const img = imageIn(page, within);
-    await img.waitFor({ state: "attached", timeout: 30000 });
+    await img.waitFor({ state: "attached", timeout: slowed(30000) });
     return img.evaluate((element) => {
         const layoutOf = (el: HTMLElement) => ({
             left: el.style.left,
@@ -331,9 +384,14 @@ export async function getPictureInlineLayout(
  * Paste the picture on Bloom's clipboard into the empty first image slot of the page being
  * edited, such as a new book's cover picture, the way a person does: select the picture's box,
  * then choose Paste image from its menu. Returns the file name the slot shows once the picture
- * has loaded. Put the picture on the clipboard first, with copyToClipboard.
+ * has loaded. Put the picture on the clipboard first, with copyToClipboard. `timeoutMs` is how long
+ * to wait for the picture to show, which for a very large picture includes Bloom shrinking it;
+ * pass it already stretched with slowed().
  */
-export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
+export async function pasteImageIntoEmptySlot(
+    page: Page,
+    timeoutMs = slowed(120000),
+): Promise<string> {
     const before = await getImagePlacement(page);
     expect(
         before.fileName,
@@ -348,7 +406,7 @@ export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 120000,
+                timeout: timeoutMs,
                 message: "The page never showed the pasted picture.",
             },
         )
@@ -364,11 +422,12 @@ export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
  * book.
  *
  * This is for a test whose subject is choosing the file. One that only needs a picture in place
- * calls chooseImageFile, which is quicker.
+ * calls chooseImageFile, which is quicker. `beforeUse` is passed on to chooseFileInImageChooser.
  */
 export async function chooseImageFileInChooser(
     page: Page,
     filePath: string,
+    beforeUse?: (chooser: Locator) => Promise<void>,
 ): Promise<string> {
     const before = await getImagePlacement(page);
     expect(
@@ -377,7 +436,7 @@ export async function chooseImageFileInChooser(
     ).toBe(PLACEHOLDER);
     await selectFirstPictureBox(page);
     await clickCanvasElementMenuItem(page, CHOOSE_IMAGE_COMMAND);
-    await chooseFileInImageChooser(page, filePath);
+    await chooseFileInImageChooser(page, filePath, beforeUse);
     await expect
         .poll(
             async () => {
@@ -385,7 +444,7 @@ export async function chooseImageFileInChooser(
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The page never showed the picture chosen from ${filePath}.`,
             },
         )
@@ -520,7 +579,7 @@ export interface IPictureLoad {
  * gave up on is drawn as the browser's broken-image icon with the alternative text beside it.
  */
 export async function getPictureLoad(image: Locator): Promise<IPictureLoad> {
-    await image.waitFor({ state: "attached", timeout: 30000 });
+    await image.waitFor({ state: "attached", timeout: slowed(30000) });
     return image.evaluate(
         (img) =>
             new Promise<IPictureLoad>((resolve) => {
@@ -677,6 +736,20 @@ export async function makeJpegFile(
         throw new Error(
             `The JPEG made for the test is ${made.width}x${made.height}, not ${width}x${height}.`,
         );
+}
+
+/**
+ * The format of the picture file at `filePath`, read from its first bytes, whatever its name says:
+ * "png", "jpeg", or "other".
+ */
+export function readImageFileFormat(
+    filePath: string,
+): "png" | "jpeg" | "other" {
+    const bytes = fs.readFileSync(filePath).subarray(0, 8);
+    if (bytes.toString("hex") === "89504e470d0a1a0a") return "png";
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+        return "jpeg";
+    return "other";
 }
 
 /**

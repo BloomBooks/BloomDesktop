@@ -17,7 +17,10 @@ import { constants as zlibConstants, inflateSync } from "node:zlib";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { apiGet } from "./api";
 import type { IPixelSize } from "./images";
+import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
+import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** The PDF & Print screen's booklet modes, by the label each one shows. */
 export type PdfMode = "Simple" | "Booklet Cover" | "Booklet Insides";
@@ -32,24 +35,95 @@ const kPrintInstructionsBundle = "printInstructionsBundle";
  * Open Publish > PDF & Print and choose one of its booklet modes, the way a person does: a click on
  * the mode's button. Returns when Bloom has made the PDF and the Print button can be used.
  *
- * It must be the first mode chosen since the screen opened: the Print button is enabled once any
- * PDF is showing, so after a second choice it would not say whether the new PDF is ready.
+ * It must be the first mode chosen since the screen opened: the Print button stays enabled for the
+ * PDF that is showing until Bloom has made the next one, so after a second choice it would not say
+ * whether the new PDF is ready.
  */
 export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
     await selectPublishDestination(page, "PDF & Print");
     const printButton = page.getByRole("button", { name: "Print..." });
-    await printButton.waitFor({ state: "visible", timeout: 30000 });
+    await printButton.waitFor({ state: "visible", timeout: slowed(30000) });
     expect(
         await printButton.isEnabled(),
         "The Print button was already enabled before any mode was chosen, so it cannot tell when the PDF is ready.",
     ).toBe(false);
     await page.getByText(mode, { exact: true }).click();
-    await expect(
-        printButton,
-        `Bloom never finished the ${mode} PDF.`,
-    ).toBeEnabled({
-        timeout: 120000,
+    try {
+        await expect(
+            printButton,
+            `Print was never enabled for the ${mode} PDF.`,
+        ).toBeEnabled({
+            timeout: slowed(120000),
+        });
+    } catch (error) {
+        throw new Error(
+            `${(error as Error).message}\n\nThe PDF preview: ${await describePdfPreview(page)}`,
+            { cause: error },
+        );
+    }
+}
+
+/**
+ * Say what the PDF & Print screen's preview shows, for the message of a test that found Print still
+ * disabled: whether there is a preview and of what, which document it holds and whether that has
+ * the PDF viewer's <embed>, and what the viewer answers about loading the PDF. Until the iframe has
+ * something to show for its src, it holds a blank document, "about:blank". A viewer that says
+ * nothing does not by itself keep Print disabled: Bloom stops waiting for it 10 seconds after the
+ * iframe's load event (pdfViewerLoaded.ts). This never throws, so it cannot hide the failure it
+ * describes.
+ */
+async function describePdfPreview(page: Page): Promise<string> {
+    let timer: NodeJS.Timeout | undefined;
+    const noAnswer = new Promise<string>((resolve) => {
+        timer = setTimeout(
+            () => resolve("the page did not answer when asked about it."),
+            slowed(15000),
+        );
     });
+    const description = page
+        .evaluate(async (viewerDeadline) => {
+            const iframe = document.querySelector<HTMLIFrameElement>(
+                'iframe[src*="pdf" i]',
+            );
+            if (!iframe)
+                return "there is no preview iframe, so the screen was not given a PDF to show.";
+            const src = `iframe src "${iframe.getAttribute("src")}"`;
+            const previewDocument = iframe.contentDocument;
+            if (!previewDocument)
+                return `${src}; its document cannot be read, as when the browser shows an error page.`;
+            const state = `${src}; its document is "${previewDocument.URL}", readyState "${previewDocument.readyState}"`;
+            const embed = previewDocument.querySelector("embed");
+            if (!embed) return `${state}, with no <embed>.`;
+            // The viewer answers a post to its <embed> once it has loaded the PDF or failed to, and
+            // drops what is posted before it listens, so post until it answers (as
+            // pdfViewerLoaded.ts does).
+            const viewer = embed as unknown as {
+                postMessage(message: unknown): void;
+            };
+            let answer: string | undefined;
+            const onMessage = (event: MessageEvent) => {
+                if (event.data?.type === "documentLoaded")
+                    answer = JSON.stringify(event.data);
+            };
+            window.addEventListener("message", onMessage);
+            const deadline = performance.now() + viewerDeadline;
+            while (!answer && performance.now() < deadline) {
+                viewer.postMessage({ type: "initialize" });
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            window.removeEventListener("message", onMessage);
+            return `${state}, with an <embed>; the PDF viewer ${
+                answer
+                    ? `answered ${answer}`
+                    : `did not say within ${viewerDeadline} ms whether it had loaded the PDF`
+            }.`;
+        }, slowed(5000))
+        .catch((error) => `asking the page about it failed: ${String(error)}`);
+    try {
+        return await Promise.race([description, noAnswer]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /**
@@ -70,12 +144,12 @@ export async function setExcludePrintBleed(
     const checkbox = page.getByRole("checkbox", {
         name: "Exclude print bleed around page edges",
     });
-    await checkbox.waitFor({ state: "visible", timeout: 30000 });
+    await checkbox.waitFor({ state: "visible", timeout: slowed(30000) });
     // The box is disabled until the screen has heard from Bloom that the book uses full bleed.
     await expect(
         checkbox,
         'Bloom does not offer "Exclude print bleed around page edges", which it does only for a book that uses full bleed.',
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     // The box shows as unticked until the screen has heard from Bloom what the book has, so wait
     // for it to show that before deciding whether it needs a click.
     const excludedNow =
@@ -83,7 +157,7 @@ export async function setExcludePrintBleed(
     await expect(
         checkbox,
         'The "Exclude print bleed around page edges" box never showed what Bloom has for the book.',
-    ).toBeChecked({ checked: excludedNow, timeout: 30000 });
+    ).toBeChecked({ checked: excludedNow, timeout: slowed(30000) });
     if (excludedNow !== exclude) await checkbox.click();
     await expect(checkbox).toBeChecked({ checked: exclude });
     await expect
@@ -101,27 +175,27 @@ export async function setExcludePrintBleed(
  * The PDF that the PDF & Print screen is previewing, as text with one character for each byte of
  * the file. Bloom writes the objects that describe a PDF's pages uncompressed, so they can be read
  * from this text.
+ *
+ * The file is read by the test's own process, not by the page: the PDF of a long book full of
+ * pictures runs to hundreds of megabytes, and copying that into a string inside Bloom's browser
+ * closed the browser.
  */
 async function readPreviewedPdf(page: Page): Promise<string> {
     const preview = page.locator('iframe[src*="pdf" i]');
     await expect(
         preview,
         "The PDF & Print screen is not previewing a PDF.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     const src = await preview.getAttribute("src");
-    const result = await page.evaluate(async (url) => {
-        const response = await fetch(url!);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        let text = "";
-        for (let i = 0; i < bytes.length; i += 0x8000)
-            text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return { status: response.status, text };
-    }, src);
-    if (result.status !== 200)
+    if (!src) throw new Error("The PDF preview has no address.");
+    const response = await page.request.get(new URL(src, page.url()).href, {
+        timeout: slowed(120000),
+    });
+    if (response.status() !== 200)
         throw new Error(
-            `Reading the previewed PDF (${src}) gave status ${result.status}.`,
+            `Reading the previewed PDF (${src}) gave status ${response.status()}.`,
         );
-    return result.text;
+    return (await response.body()).toString("latin1");
 }
 
 /**
@@ -301,6 +375,23 @@ function getPicturesDrawnBy(
     contentStreams: string[],
     inForms: boolean,
 ): IPixelSize[] {
+    return listPicturesDrawnBy(pdf, drawer, contentStreams, inForms).map(
+        ({ width, height }) => ({ width, height }),
+    );
+}
+
+/** A picture a PDF page or form draws: its size, and the number of the image object holding it. */
+interface IPdfImageObject extends IPixelSize {
+    number: string;
+}
+
+/** getPicturesDrawnBy, keeping the number of each picture's image object. */
+function listPicturesDrawnBy(
+    pdf: string,
+    drawer: string,
+    contentStreams: string[],
+    inForms: boolean,
+): IPdfImageObject[] {
     // What a page or form draws with is in its resources, which it holds or refers to.
     const elsewhere = /\/Resources\s+(\d+)\s+\d+\s+R/.exec(drawer);
     const resources = elsewhere ? readPdfObject(pdf, elsewhere[1]) : drawer;
@@ -315,7 +406,7 @@ function getPicturesDrawnBy(
             /\/([^\s/<>[\]()]+)\s+Do(?![a-zA-Z])/g,
         ))
             painted.add(match[1]);
-    const sizes: IPixelSize[] = [];
+    const sizes: IPdfImageObject[] = [];
     for (const [, name, number] of list.matchAll(
         /\/([^\s/<>[\]()]+)\s+(\d+)\s+\d+\s+R/g,
     )) {
@@ -327,7 +418,7 @@ function getPicturesDrawnBy(
             // A form's drawing instructions are its own stream.
             if (inForms)
                 sizes.push(
-                    ...getPicturesDrawnBy(pdf, dictionary, [number], false),
+                    ...listPicturesDrawnBy(pdf, dictionary, [number], false),
                 );
             continue;
         }
@@ -338,9 +429,153 @@ function getPicturesDrawnBy(
             throw new Error(
                 `A picture in the previewed PDF does not give its size: ${dictionary}`,
             );
-        sizes.push({ width: Number(width[1]), height: Number(height[1]) });
+        sizes.push({
+            width: Number(width[1]),
+            height: Number(height[1]),
+            number,
+        });
     }
     return sizes;
+}
+
+/**
+ * Each picture that page `pageIndex` (from 0) of the PDF the PDF & Print screen is previewing
+ * draws, with its size and its colours at each of `points` (fractions of its width and height),
+ * read from the image in the PDF file itself. Call it after choosePdfMode().
+ *
+ * Unlike getPdfPreviewPicturesByPage this tells apart two pictures of one size, so a test can see
+ * that a page draws its own picture: compare the colours with readImageFileColors of the book's
+ * file. A picture's transparency is kept in a second image (its SMask), which this does not read,
+ * so every colour comes back opaque. Throws for an image stored in a way this cannot read, rather
+ * than report colours it did not read.
+ */
+export async function getPdfPreviewPictureColors(
+    page: Page,
+    pageIndex: number,
+    points: IPicturePoint[],
+): Promise<(IPixelSize & { colors: IRgba[] })[]> {
+    const pdf = await readPreviewedPdf(page);
+    const pageObject = getPdfPageObjectsInPageOrder(pdf)[pageIndex];
+    if (!pageObject)
+        throw new Error(`The previewed PDF has no page ${pageIndex + 1}.`);
+    const contents = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(pageObject);
+    if (!contents)
+        throw new Error(
+            `A page of the previewed PDF has no content: ${pageObject}`,
+        );
+    return listPicturesDrawnBy(
+        pdf,
+        pageObject,
+        readPdfReferences(contents[1]),
+        false,
+    ).map(({ width, height, number }) => ({
+        width,
+        height,
+        colors: readPdfImageColors(pdf, number, width, height, points),
+    }));
+}
+
+/**
+ * The colours at `points` of the image object numbered `number`, which is `width` by `height`
+ * pixels: 8 bits a channel, grey or RGB (directly, or through an ICC profile), compressed with
+ * FlateDecode, its rows perhaps PNG-filtered (a Predictor of 10 or more).
+ */
+function readPdfImageColors(
+    pdf: string,
+    number: string,
+    width: number,
+    height: number,
+    points: IPicturePoint[],
+): IRgba[] {
+    const dictionary = readPdfObject(pdf, number);
+    if (!/\/BitsPerComponent\s+8(?!\d)/.test(dictionary))
+        throw new Error(
+            `A picture in the previewed PDF does not have 8 bits a channel: ${dictionary}`,
+        );
+    const iccProfile =
+        /\/ColorSpace\s*\[\s*\/ICCBased\s+(\d+)\s+\d+\s+R\s*\]/.exec(
+            dictionary,
+        );
+    let channels = NaN;
+    if (/\/ColorSpace\s*\/DeviceRGB(?![a-zA-Z])/.test(dictionary)) channels = 3;
+    else if (/\/ColorSpace\s*\/DeviceGray(?![a-zA-Z])/.test(dictionary))
+        channels = 1;
+    else if (iccProfile)
+        channels = Number(
+            /\/N\s+(\d+)/.exec(readPdfObject(pdf, iccProfile[1]))?.[1],
+        );
+    if (channels !== 1 && channels !== 3)
+        throw new Error(
+            `A picture in the previewed PDF has colours this cannot read: ${dictionary}`,
+        );
+    const data = Buffer.from(readPdfStream(pdf, number), "latin1");
+    const rowBytes = width * channels;
+    const predictor = Number(/\/Predictor\s+(\d+)/.exec(dictionary)?.[1] ?? 1);
+    let pixels: Buffer;
+    if (predictor >= 10)
+        pixels = unfilterPngRows(data, rowBytes, height, channels);
+    else if (predictor === 1) pixels = data;
+    else
+        throw new Error(
+            `A picture in the previewed PDF uses a predictor this cannot read: ${dictionary}`,
+        );
+    if (pixels.length < rowBytes * height)
+        throw new Error(
+            `A picture in the previewed PDF holds ${pixels.length} bytes, too few for ${width} by ${height}.`,
+        );
+    return points.map(({ x, y }) => {
+        const column = Math.min(width - 1, Math.floor(x * width));
+        const row = Math.min(height - 1, Math.floor(y * height));
+        const at = row * rowBytes + column * channels;
+        return channels === 1
+            ? { r: pixels[at], g: pixels[at], b: pixels[at], a: 255 }
+            : { r: pixels[at], g: pixels[at + 1], b: pixels[at + 2], a: 255 };
+    });
+}
+
+/**
+ * Undo PNG row filtering: each row of `data` starts with a byte saying how it was filtered against
+ * the pixel on its left and the row above (PNG's filter types 0 to 4).
+ */
+function unfilterPngRows(
+    data: Buffer,
+    rowBytes: number,
+    height: number,
+    channels: number,
+): Buffer {
+    const pixels = Buffer.alloc(rowBytes * height);
+    for (let row = 0; row < height; row++) {
+        const filter = data[row * (rowBytes + 1)];
+        const from = row * (rowBytes + 1) + 1;
+        const here = row * rowBytes;
+        const above = here - rowBytes;
+        for (let i = 0; i < rowBytes; i++) {
+            const left = i >= channels ? pixels[here + i - channels] : 0;
+            const up = row > 0 ? pixels[above + i] : 0;
+            const upLeft =
+                row > 0 && i >= channels ? pixels[above + i - channels] : 0;
+            let guess: number;
+            if (filter === 0) guess = 0;
+            else if (filter === 1) guess = left;
+            else if (filter === 2) guess = up;
+            else if (filter === 3) guess = (left + up) >> 1;
+            else if (filter === 4) {
+                const p = left + up - upLeft;
+                const pa = Math.abs(p - left);
+                const pb = Math.abs(p - up);
+                const pc = Math.abs(p - upLeft);
+                // PNG's Paeth rule: the neighbour nearest p, left first, then up, on a tie.
+                if (pa <= pb && pa <= pc) guess = left;
+                else if (pb <= pc) guess = up;
+                else guess = upLeft;
+            } else
+                throw new Error(
+                    `A picture in the previewed PDF has a row filtered in a way this cannot read (${filter}).`,
+                );
+            pixels[here + i] = (data[from + i] + guess) & 0xff;
+        }
+    }
+    return pixels;
 }
 
 /** A rectangle on a PDF page, in millimetres from the left and bottom edges of the paper. */
@@ -448,7 +683,7 @@ export async function clickPrint(page: Page, bloomPid: number): Promise<void> {
     await expect
         .poll(() => isPrintDialogOpen(bloomPid), {
             // The browser makes a preview of every page before the dialog shows its buttons.
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "The print dialog never opened after Print was clicked.",
         })
         .toBe(true);
@@ -499,9 +734,11 @@ public static class Fg {
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
 $A = [System.Windows.Automation.AutomationElement]
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${bloomPid})
 $byClass = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, 'cancel')
-foreach ($window in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $byPid)) {
+${kUiaWindowsByHandle}
+# Bloom's windows are found by handle; the print dialog is part of a WebView2's page, which has no
+# window of its own, so the button is searched for in UI Automation's tree inside each window.
+foreach ($window in @(TopLevelWindowsOf ${bloomPid})) {
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byClass)
   if ($button) {
     if ('${action}' -eq 'cancel') {
@@ -559,7 +796,7 @@ export async function getPrintInstructions(page: Page): Promise<string[]> {
         )
         .toBe(true);
     const content = instructions!.locator(".print-instructions");
-    await content.waitFor({ state: "visible", timeout: 30000 });
+    await content.waitFor({ state: "visible", timeout: slowed(30000) });
     return (await content.innerText())
         .split("\n")
         .map((line) => line.trim())
@@ -616,6 +853,12 @@ export interface IPdfPicture extends IPixelSize {
     shownBox?: IPdfBox;
     /** True when the page draws it inside a form (a Form XObject) rather than directly. */
     inForm: boolean;
+    /**
+     * True when the picture stands the right way up on the paper: its top toward the top of the
+     * paper, and neither turned nor mirrored. False when it is drawn upside down, on its side or
+     * mirrored.
+     */
+    upright: boolean;
 }
 
 /** A shape a PDF page fills with colour, such as a page background or a bar. */
@@ -627,6 +870,38 @@ export interface IPdfFill {
      * painted after a picture lies on top of it wherever the two overlap.
      */
     picturesPaintedBefore: number;
+    /**
+     * The colour it is filled with, as the page last set its fill colour before painting it: one
+     * component for grey, three for RGB, four for CMYK, each from 0 to 1. Undefined when the page
+     * set none, or filled with a pattern.
+     */
+    color?: number[];
+}
+
+/** A straight line a PDF page draws, from one point to another, in millimetres from the paper's bottom left. */
+export interface IPdfLineSegment {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+}
+
+/** A shape a PDF page outlines with a line of colour, such as the border of a box. */
+export interface IPdfStroke {
+    /**
+     * Its bounding box, cut to the clipping region (the line's own width is not counted, so a
+     * line straight across the page has a box with no height, and one straight up it no width).
+     */
+    box: IPdfBox;
+    /**
+     * The colour of the line, as the page last set its stroke colour before drawing it, in the
+     * same form as IPdfFill's `color`. Undefined when the page set none, or used a pattern.
+     */
+    color?: number[];
+    /**
+     * The straight lines of the outline, not cut to the clipping region: each side of a
+     * rectangle, each line segment, and the line that closes a subpath. Curves are left out, so
+     * a rounded corner leaves a gap between the lines on either side of it.
+     */
+    lines: IPdfLineSegment[];
 }
 
 /** One piece of text a PDF page draws, usually a line: its words, and where its baseline starts. */
@@ -643,13 +918,16 @@ export interface IPdfTextRun {
 /**
  * What one page of the PDF that the PDF & Print screen is previewing draws, read from the PDF file
  * itself: each picture with where it lands, each piece of text with where it starts and its words,
- * and each shape it fills with colour, with where it lands and which pictures it was painted over.
+ * each shape it fills with colour, with where it lands and which pictures it was painted over, and
+ * each shape it outlines, with where it lands and the colour of its line.
  * `pageIndex` counts the PDF's pages from 0, in their order. Call it after choosePdfMode().
  *
  * This follows the page's drawing instructions the way a PDF reader does, as far as Bloom's PDF
  * maker (Chromium's) uses them: the q/Q/cm operators that place things, the path and W/W*
  * operators that clip (each clipping path is taken as its bounding box, and a form's BBox clips
- * too), the operators that fill a path (each filled path is taken as its bounding box), the Do
+ * too), the operators that fill a path (each filled path is taken as its bounding box, with the colour that
+ * the g/rg/k/sc/scn operators last set) or outline it (likewise, with the colour that
+ * G/RG/K/SC/SCN last set), the Do
  * operator that paints a picture, and the BT/Tf/Tm/Td/Tj/TJ operators that draw text. The words come from each
  * font's ToUnicode map, which is how a PDF reader copies text. A form the page paints is followed
  * into, so what it draws is listed too, marked as drawn in a form. Instructions that draw in a way
@@ -662,6 +940,7 @@ export async function getPdfPreviewPageDrawing(
     pictures: IPdfPicture[];
     texts: IPdfTextRun[];
     fills: IPdfFill[];
+    strokes: IPdfStroke[];
 }> {
     const pdf = await readPreviewedPdf(page);
     const pageObject = getPdfPageObjectsInPageOrder(pdf)[pageIndex];
@@ -675,6 +954,7 @@ export async function getPdfPreviewPageDrawing(
     const pictures: IPdfPicture[] = [];
     const texts: IPdfTextRun[] = [];
     const fills: IPdfFill[] = [];
+    const strokes: IPdfStroke[] = [];
     followPdfInstructions(
         pdf,
         readPdfReferences(contents[1])
@@ -687,8 +967,9 @@ export async function getPdfPreviewPageDrawing(
         pictures,
         texts,
         fills,
+        strokes,
     );
-    return { pictures, texts, fills };
+    return { pictures, texts, fills, strokes };
 }
 
 type PdfMatrix = [number, number, number, number, number, number];
@@ -723,6 +1004,7 @@ function followPdfInstructions(
     pictures: IPdfPicture[],
     texts: IPdfTextRun[],
     fills: IPdfFill[],
+    strokes: IPdfStroke[],
 ): void {
     const elsewhere = /\/Resources\s+(\d+)\s+\d+\s+R/.exec(drawer);
     const resources = elsewhere ? readPdfObject(pdf, elsewhere[1]) : drawer;
@@ -741,24 +1023,34 @@ function followPdfInstructions(
     };
     const xObjects = namedIn("XObject");
     const fonts = namedIn("Font");
-    const toUnicode = new Map<string, Map<string, string>>();
-    const fontMap = (name: string) => {
-        if (!toUnicode.has(name)) {
+    // Each font's ToUnicode map, and how many bytes of a literal string make one of its character
+    // codes: two for a composite (Type0) font, and one for a simple font, as the PDF of a full
+    // bleed book has once Bloom has added its crop marks.
+    const fontsRead = new Map<
+        string,
+        { map: Map<string, string>; bytesPerCode: number }
+    >();
+    const readFont = (name: string) => {
+        if (!fontsRead.has(name)) {
             const number = fonts.get(name);
             if (!number)
                 throw new Error(
                     `The PDF page uses a font it does not name: /${name}.`,
                 );
-            const cmap = /\/ToUnicode\s+(\d+)\s+\d+\s+R/.exec(
-                readPdfObject(pdf, number),
-            );
+            const dictionary = readPdfObject(pdf, number);
+            const cmap = /\/ToUnicode\s+(\d+)\s+\d+\s+R/.exec(dictionary);
             if (!cmap)
                 throw new Error(
                     `Font /${name} of the PDF page has no ToUnicode map, so its words cannot be read.`,
                 );
-            toUnicode.set(name, readToUnicodeMap(readPdfStream(pdf, cmap[1])));
+            fontsRead.set(name, {
+                map: readToUnicodeMap(readPdfStream(pdf, cmap[1])),
+                bytesPerCode: /\/Subtype\s*\/Type0(?![a-zA-Z])/.test(dictionary)
+                    ? 2
+                    : 1,
+            });
         }
-        return toUnicode.get(name)!;
+        return fontsRead.get(name)!;
     };
     const toMillimetres = (m: PdfMatrix, x: number, y: number) => ({
         x: (m[0] * x + m[2] * y + m[4]) * kMillimetresPerPoint,
@@ -786,15 +1078,26 @@ function followPdfInstructions(
 
     let ctm = startMatrix;
     let clip = startClip;
-    const saved: { ctm: PdfMatrix; clip: IPdfBox | undefined }[] = [];
+    let fillColor: number[] | undefined;
+    let strokeColor: number[] | undefined;
+    const saved: {
+        ctm: PdfMatrix;
+        clip: IPdfBox | undefined;
+        fillColor: number[] | undefined;
+        strokeColor: number[] | undefined;
+    }[] = [];
     // The points of the path being built, and whether W or W* asked for it to become the clip.
     let path: { x: number; y: number }[] = [];
     let clipToPath = false;
+    // The straight lines of the path being built, its current point, and where its subpath began.
+    let pathLines: IPdfLineSegment[] = [];
+    let current: { x: number; y: number } | undefined;
+    let subpathStart: { x: number; y: number } | undefined;
     let textLine: PdfMatrix = [1, 0, 0, 1, 0, 0];
     let font = "";
     const operands: string[] = [];
     for (const [token] of instructions.matchAll(
-        /<[0-9A-Fa-f\s]*>|\[[^\]]*\]|\([^)]*\)|\/[^\s/<>[\]()]+|[^\s/<>[\]()]+/g,
+        /<[0-9A-Fa-f\s]*>|\[(?:\((?:\\[\s\S]|[^\\)])*\)|[^\]])*\]|\((?:\\[\s\S]|[^\\)])*\)|\/[^\s/<>[\]()]+|[^\s/<>[\]()]+/g,
     )) {
         if (
             !/^[A-Za-z'"*]+$/.test(token) ||
@@ -808,33 +1111,79 @@ function followPdfInstructions(
         const last = operands[operands.length - 1];
         switch (token) {
             case "q":
-                saved.push({ ctm, clip });
+                saved.push({ ctm, clip, fillColor, strokeColor });
                 break;
             case "Q": {
                 const state = saved.pop();
                 ctm = state?.ctm ?? startMatrix;
                 clip = state ? state.clip : startClip;
+                fillColor = state?.fillColor;
+                strokeColor = state?.strokeColor;
                 break;
             }
+            // The operators that set the fill colour: grey, RGB, CMYK, and a colour in the
+            // colour space that cs chose (a pattern's name instead of numbers leaves it unknown).
+            case "g":
+            case "rg":
+            case "k":
+                fillColor = numbers;
+                break;
+            case "sc":
+            case "scn":
+                fillColor = last?.startsWith("/") ? undefined : numbers;
+                break;
+            case "cs":
+                fillColor = undefined;
+                break;
+            // The same for the stroke colour.
+            case "G":
+            case "RG":
+            case "K":
+                strokeColor = numbers;
+                break;
+            case "SC":
+            case "SCN":
+                strokeColor = last?.startsWith("/") ? undefined : numbers;
+                break;
+            case "CS":
+                strokeColor = undefined;
+                break;
             case "re": {
                 const [x, y, w, h] = numbers.slice(-4);
-                path.push(
+                const corners = [
                     toMillimetres(ctm, x, y),
                     toMillimetres(ctm, x + w, y),
-                    toMillimetres(ctm, x, y + h),
                     toMillimetres(ctm, x + w, y + h),
+                    toMillimetres(ctm, x, y + h),
+                ];
+                path.push(...corners);
+                corners.forEach((corner, i) =>
+                    pathLines.push({
+                        from: corner,
+                        to: corners[(i + 1) % corners.length],
+                    }),
                 );
+                current = subpathStart = corners[0];
                 break;
             }
             case "m":
             case "l":
             case "c":
             case "v":
-            case "y":
+            case "y": {
                 for (let i = 0; i + 1 < numbers.length; i += 2)
                     path.push(toMillimetres(ctm, numbers[i], numbers[i + 1]));
+                const end = path[path.length - 1];
+                if (token === "m") subpathStart = end;
+                else if (token === "l" && current)
+                    pathLines.push({ from: current, to: end });
+                current = end;
                 break;
+            }
             case "h":
+                if (current && subpathStart)
+                    pathLines.push({ from: current, to: subpathStart });
+                current = subpathStart;
                 break;
             case "W":
             case "W*":
@@ -858,6 +1207,25 @@ function followPdfInstructions(
                         fills.push({
                             box: filled,
                             picturesPaintedBefore: pictures.length,
+                            color: fillColor,
+                        });
+                }
+                // S, s, B, B*, b and b* outline it.
+                if (!["n", "f", "F", "f*"].includes(token) && path.length > 0) {
+                    // An outline shows when the clip leaves some of its box. A line straight
+                    // across or straight up the page shows too, though its box has no height or no
+                    // width, unless the clip leaves nothing of it.
+                    const outlined = intersect(clip, boundingBox(path));
+                    if (
+                        !isEmpty(outlined) ||
+                        (pathLines.length > 0 &&
+                            outlined.right >= outlined.left &&
+                            outlined.top >= outlined.bottom)
+                    )
+                        strokes.push({
+                            box: outlined,
+                            color: strokeColor,
+                            lines: pathLines,
                         });
                 }
                 // A path ends with the operator that paints it (n paints nothing), and it is
@@ -865,6 +1233,8 @@ function followPdfInstructions(
                 if (clipToPath && path.length > 0)
                     clip = intersect(clip, boundingBox(path));
                 path = [];
+                pathLines = [];
+                current = subpathStart = undefined;
                 clipToPath = false;
                 break;
             case "cm":
@@ -895,18 +1265,30 @@ function followPdfInstructions(
                 break;
             case "Tj":
             case "TJ": {
-                if (/\(/.test(last))
-                    throw new Error(
-                        "The PDF page draws text as a literal string, which this cannot read.",
-                    );
-                const map = fontMap(font);
+                const { map, bytesPerCode } = readFont(font);
                 let text = "";
-                for (const [, hex] of last.matchAll(/<([0-9A-Fa-f\s]*)>/g)) {
-                    const digits = hex.replace(/\s/g, "");
-                    for (let i = 0; i + 4 <= digits.length; i += 4)
+                for (const [, hex, literal] of last.matchAll(
+                    /<([0-9A-Fa-f\s]*)>|\(((?:\\[\s\S]|[^\\)])*)\)/g,
+                )) {
+                    // A hexadecimal string is read two bytes to a code, as Chromium's composite
+                    // fonts have them.
+                    const width = hex !== undefined ? 2 : bytesPerCode;
+                    const bytes =
+                        hex !== undefined
+                            ? hexStringBytes(hex)
+                            : literalStringBytes(literal);
+                    for (let i = 0; i + width <= bytes.length; i += width) {
+                        let code = 0;
+                        for (let j = 0; j < width; j++)
+                            code = code * 256 + bytes[i + j];
                         text +=
-                            map.get(digits.slice(i, i + 4).toUpperCase()) ??
-                            "\uFFFD";
+                            map.get(
+                                code
+                                    .toString(16)
+                                    .toUpperCase()
+                                    .padStart(4, "0"),
+                            ) ?? "\uFFFD";
+                    }
                 }
                 texts.push({
                     text,
@@ -966,6 +1348,7 @@ function followPdfInstructions(
                         pictures,
                         texts,
                         fills,
+                        strokes,
                     );
                     break;
                 }
@@ -986,6 +1369,14 @@ function followPdfInstructions(
                     box,
                     shownBox: isEmpty(shown) ? undefined : shown,
                     inForm,
+                    // A picture fills the unit square, its first row of pixels along the top
+                    // (y = 1). It stands upright when the matrix that places it only scales it
+                    // (both scales positive) and moves it, without turning or skewing it.
+                    upright:
+                        ctm[0] > 0 &&
+                        ctm[3] > 0 &&
+                        Math.abs(ctm[1]) < 1e-6 * ctm[0] &&
+                        Math.abs(ctm[2]) < 1e-6 * ctm[3],
                 });
                 break;
             }
@@ -998,6 +1389,50 @@ function followPdfInstructions(
  * The characters each two-byte code of a font stands for, from the font's ToUnicode map (its
  * bfchar and bfrange entries), keyed by the code in upper-case hex.
  */
+/** The bytes of a PDF hexadecimal string, given the digits between its < and >. */
+function hexStringBytes(hex: string): number[] {
+    const digits = hex.replace(/\s/g, "");
+    const bytes: number[] = [];
+    for (let i = 0; i < digits.length; i += 2)
+        // A last digit on its own stands for that digit followed by 0, as the PDF format says.
+        bytes.push(parseInt(digits.slice(i, i + 2).padEnd(2, "0"), 16));
+    return bytes;
+}
+
+/**
+ * The bytes of a PDF literal string, given what lies between its ( and ), with its backslash
+ * escapes undone as the PDF format says.
+ */
+function literalStringBytes(literal: string): number[] {
+    const named: Record<string, number> = {
+        n: 10,
+        r: 13,
+        t: 9,
+        b: 8,
+        f: 12,
+    };
+    const bytes: number[] = [];
+    for (let i = 0; i < literal.length; i++) {
+        const c = literal[i];
+        if (c !== "\\") {
+            bytes.push(c.charCodeAt(0) & 0xff);
+            continue;
+        }
+        const next = literal[++i];
+        if (next === undefined) break;
+        if (next in named) bytes.push(named[next]);
+        else if (/[0-7]/.test(next)) {
+            const octal = /^[0-7]{1,3}/.exec(literal.slice(i))![0];
+            bytes.push(parseInt(octal, 8) & 0xff);
+            i += octal.length - 1;
+        } else if (next === "\r") {
+            // A backslash at the end of a line continues the string on the next.
+            if (literal[i + 1] === "\n") i++;
+        } else if (next !== "\n") bytes.push(next.charCodeAt(0) & 0xff);
+    }
+    return bytes;
+}
+
 function readToUnicodeMap(cmap: string): Map<string, string> {
     const map = new Map<string, string>();
     const fromHex = (hex: string) => {

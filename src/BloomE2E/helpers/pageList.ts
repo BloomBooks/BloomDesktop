@@ -18,7 +18,13 @@ import {
     waitForEditTabSettled,
     type IBookPage,
 } from "./bookMaking";
-import { runPageMenuCommand, selectPage } from "./pageThumbnails";
+import {
+    pageMenuItem,
+    runPageMenuCommand,
+    selectPage,
+    type PageMenuCommand,
+} from "./pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 /** The Edit tab's frame holding the page thumbnails. Throws if the Edit tab is not showing. */
 export function pageListFrame(page: Page): Frame {
@@ -59,7 +65,7 @@ async function waitForOneNewPage(
                 return after.length;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `Bloom never added a page after ${action}.`,
             },
         )
@@ -78,11 +84,11 @@ export async function duplicatePageWithButton(page: Page): Promise<IBookPage> {
     await waitForEditTabSettled(page);
     const before = await getPages(page);
     const button = pageListFrame(page).getByTestId("duplicate-page-button");
-    await button.waitFor({ state: "visible", timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         button,
         "The Duplicate button is disabled, so this page cannot be duplicated.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.click();
     return waitForOneNewPage(page, before, "clicking the Duplicate button");
 }
@@ -99,20 +105,7 @@ export async function duplicatePageWithContextMenu(
     // still loading one. See waitForEditTabSettled.
     await waitForEditTabSettled(page);
     const before = await getPages(page);
-    const target = thumbnail(page, pageId);
-    await target.waitFor({ state: "visible", timeout: 30000 });
-    await target.click({ button: "right" });
-    // The menu is portaled into the shell document, not the page list's own frame.
-    const item = page.getByRole("menuitem", {
-        name: "Duplicate Page",
-        exact: true,
-    });
-    await item.waitFor({ state: "visible", timeout: 30000 });
-    await expect(
-        item,
-        "Duplicate Page is disabled in the page's right-click menu.",
-    ).toBeEnabled();
-    await item.click();
+    await rightClickAndChoose(page, pageId, "Duplicate Page");
     return waitForOneNewPage(
         page,
         before,
@@ -128,15 +121,25 @@ export async function duplicatePageWithContextMenu(
 export async function clickPageMenuItem(
     page: Page,
     pageId: string,
-    itemName: string,
+    itemName: PageMenuCommand,
 ): Promise<void> {
     await waitForEditTabSettled(page);
+    await rightClickAndChoose(page, pageId, itemName);
+}
+
+// Right-click a page's thumbnail and click an item of its menu. The caller has already waited for
+// the Edit tab to settle.
+async function rightClickAndChoose(
+    page: Page,
+    pageId: string,
+    itemName: PageMenuCommand,
+): Promise<void> {
     const target = thumbnail(page, pageId);
-    await target.waitFor({ state: "visible", timeout: 30000 });
+    await target.waitFor({ state: "visible", timeout: slowed(30000) });
     await target.click({ button: "right" });
     // The menu is portaled into the shell document, not the page list's own frame.
-    const item = page.getByRole("menuitem", { name: itemName, exact: true });
-    await item.waitFor({ state: "visible", timeout: 30000 });
+    const item = pageMenuItem(page, itemName);
+    await item.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         item,
         `${itemName} is disabled in the page's right-click menu.`,
@@ -148,8 +151,9 @@ export async function clickPageMenuItem(
  * Move a page by dragging its thumbnail onto another page's slot, the way a person reorders
  * pages, and wait until Bloom lists the moved page in that slot.
  *
- * Both pages must be content pages: Bloom refuses to move front or back matter with a WinForms
- * message box, which a test cannot dismiss.
+ * Both pages must be content pages: Bloom refuses to move front or back matter, with a WinForms
+ * message box. A test of that refusal drags with dragPageOntoSlotOf and answers the box with
+ * readAndCloseMessageBox (nativeDialogs.ts).
  */
 export async function movePageToSlotOf(
     page: Page,
@@ -175,10 +179,57 @@ export async function movePageToSlotOf(
             );
     }
 
+    await dragPageOntoSlotOf(page, pageId, targetPageId);
+
+    await expect
+        .poll(async () => (await getPages(page))[targetIndex]?.id, {
+            timeout: slowed(60000),
+            message: `Bloom never listed page ${pageId} in the slot of ${targetPageId}.`,
+        })
+        .toBe(pageId);
+    await waitForEditTabSettled(page);
+}
+
+/**
+ * The ids of the pages that the page list shows, in the order a person sees them: row by row,
+ * left to right. A drag moves thumbnails on screen without moving them in the document, so this,
+ * and not the document's order, tells whether the list put the thumbnails back after a drag that
+ * Bloom refused.
+ */
+export async function getPageListOrderOnScreen(page: Page): Promise<string[]> {
+    return pageListFrame(page)
+        .locator("#pageGridWrapper .gridItem[id]:not(.placeholder)")
+        .evaluateAll((elements) =>
+            elements
+                .map((element) => {
+                    const box = element.getBoundingClientRect();
+                    return {
+                        id: element.id,
+                        top: Math.round(box.top),
+                        left: Math.round(box.left),
+                    };
+                })
+                .sort((a, b) => a.top - b.top || a.left - b.left)
+                .map((item) => item.id),
+        );
+}
+
+/**
+ * Drag a page's thumbnail onto another page's slot, the way a person reorders pages, and return
+ * as soon as the mouse button is released, without waiting for Bloom to move the page. Either
+ * page may be front or back matter, so a test can make the drags that Bloom refuses; Bloom then
+ * shows a WinForms message box, which readAndCloseMessageBox (nativeDialogs.ts) answers.
+ * movePageToSlotOf is the drag that is meant to move a page, and waits until it has.
+ */
+export async function dragPageOntoSlotOf(
+    page: Page,
+    pageId: string,
+    targetPageId: string,
+): Promise<void> {
     const source = thumbnail(page, pageId);
     const target = thumbnail(page, targetPageId);
-    await source.waitFor({ state: "visible", timeout: 30000 });
-    await target.waitFor({ state: "visible", timeout: 30000 });
+    await source.waitFor({ state: "visible", timeout: slowed(30000) });
+    await target.waitFor({ state: "visible", timeout: slowed(30000) });
     // In a small window the page list scrolls, and a thumbnail Playwright calls visible may be
     // only partly on screen. A person scrolls until both pages show, so we do too: the target
     // first, then the source, which scrolls no further than it must. The drag presses and
@@ -226,14 +277,6 @@ export async function movePageToSlotOf(
     await page.mouse.move(startX + 5, startY + 5, { steps: 2 });
     await page.mouse.move(endX, endY, { steps: 15 });
     await page.mouse.up();
-
-    await expect
-        .poll(async () => (await getPages(page))[targetIndex]?.id, {
-            timeout: 60000,
-            message: `Bloom never listed page ${pageId} in the slot of ${targetPageId}.`,
-        })
-        .toBe(pageId);
-    await waitForEditTabSettled(page);
 }
 
 /**
@@ -265,7 +308,7 @@ export async function duplicateCurrentPage(
     );
     await expect
         .poll(async () => (await getPages(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "Bloom never added the duplicated page(s).",
         })
         .toBe(before + times);
@@ -284,7 +327,7 @@ export async function openDuplicatePageManyTimes(
     await selectPage(page, pageId);
     await runPageMenuCommand(page, pageId, "Duplicate Page Many Times...");
     const dialog = page.getByRole("dialog");
-    await dialog.waitFor({ state: "visible", timeout: 30000 });
+    await dialog.waitFor({ state: "visible", timeout: slowed(30000) });
     return dialog;
 }
 
@@ -301,10 +344,10 @@ export async function finishDuplicatePageManyTimes(
     // The number box is the dialog's one text input (SmallNumberPicker).
     await dialog.locator("input").fill(String(times));
     await dialog.getByTestId("dialog-ok").click();
-    await expect(dialog).toBeHidden({ timeout: 30000 });
+    await expect(dialog).toBeHidden({ timeout: slowed(30000) });
     await expect
         .poll(async () => (await getPages(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never had ${times} more pages after Duplicate Page Many Times.`,
         })
         .toBe(before + times);
@@ -316,7 +359,7 @@ export async function cancelDuplicatePageManyTimes(
     dialog: Locator,
 ): Promise<void> {
     await dialog.getByTestId("dialog-cancel").click();
-    await expect(dialog).toBeHidden({ timeout: 30000 });
+    await expect(dialog).toBeHidden({ timeout: slowed(30000) });
 }
 
 /** The dialog Bloom shows to confirm removing a page, in the shell document. */
@@ -331,16 +374,16 @@ function removePageDialog(page: Page) {
  */
 export async function openRemovePageDialog(page: Page): Promise<void> {
     const button = pageListFrame(page).getByTestId("remove-page-button");
-    await button.waitFor({ state: "visible", timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         button,
         "The Remove button is disabled, so this page cannot be removed.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.click();
     await expect(
         removePageDialog(page),
         "Clicking the Remove button never brought up the dialog asking to confirm.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /** Click Cancel in the dialog that confirms removing a page, and wait for the dialog to close. */
@@ -350,7 +393,7 @@ export async function cancelRemovePageDialog(page: Page): Promise<void> {
     await expect(
         dialog,
         "The dialog asking to confirm removing a page did not close after Cancel.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -364,10 +407,10 @@ export async function confirmRemovePageDialog(page: Page): Promise<void> {
     await expect(
         dialog,
         "The dialog asking to confirm removing a page did not close after Remove.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     await expect
         .poll(async () => (await getPages(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "Bloom never removed the page.",
         })
         .toBe(before - 1);
@@ -381,7 +424,7 @@ export async function escapeRemovePageDialog(page: Page): Promise<void> {
     await expect(
         dialog,
         "The dialog asking to confirm removing a page did not close after Escape.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -396,6 +439,59 @@ export async function clickPageThumbnail(
     const target = thumbnail(page, pageId);
     await target.scrollIntoViewIfNeeded();
     await target.click();
+}
+
+/**
+ * Deliver a click on a page's thumbnail the way Bloom gets it when the user clicks the thumbnail
+ * and then, at once, another workspace tab, and Bloom handles the tab change first (BL-17089). Both
+ * requests wait for the same lock in Bloom, which does not take them in order, so a person can
+ * produce this order but cannot choose it; a test can only get it by sending the page list's own
+ * request, pageList/pageClicked, after it has left the Edit tab. Call it with the Edit tab hidden.
+ *
+ * Returns whether Bloom started opening the page, which is what the page list itself is told.
+ */
+export async function deliverLatePageThumbnailClick(
+    page: Page,
+    pageId: string,
+): Promise<boolean> {
+    return sendPageThumbnailClick(page, pageId, "late click");
+}
+
+/**
+ * Send Bloom the request that a click on a page's thumbnail sends, pageList/pageClicked, without
+ * going through the page list. Use it only for a timing the page list cannot be made to produce,
+ * such as two clicks reaching Bloom before the first page has loaded (BL-17258): a real click goes
+ * through the browser's own event handling and cannot be timed against a page load in Bloom.
+ *
+ * order numbers the click as the page list does (a session and the click's place in it; see
+ * numberPageClick), so that a test can deliver clicks out of the order they were made in; without
+ * it, Bloom takes the click as current.
+ *
+ * Returns whether Bloom is on its way to the page, which is what the page list itself is told.
+ */
+export async function sendPageThumbnailClick(
+    page: Page,
+    pageId: string,
+    detail: string,
+    order?: { session: string; number: number },
+): Promise<boolean> {
+    const response = await apiPost(
+        page,
+        "pageList/pageClicked",
+        JSON.stringify({
+            pageId,
+            detail,
+            clickSession: order?.session,
+            clickNumber: order?.number,
+        }),
+        "application/json",
+    );
+    const reply = JSON.parse(response.body) as unknown;
+    if (typeof reply !== "boolean")
+        throw new Error(
+            `pageList/pageClicked should answer true or false, but answered: ${response.body}`,
+        );
+    return reply;
 }
 
 /** The red X Bloom draws across a page while it asks to confirm removing it. */
@@ -445,4 +541,173 @@ export async function getRemovalMark(
             `The page frame shows ${marks.length} red X's; Bloom should draw one at most.`,
         );
     return marks[0];
+}
+
+/** Where the page list is scrolled to, and which thumbnails it shows. */
+export interface IPageListScroll {
+    /** How far down the list is scrolled, in CSS pixels. */
+    scrollTop: number;
+    /** The furthest down it can scroll; 0 when every thumbnail fits and there is no scroll bar. */
+    maxScrollTop: number;
+    /** The pages whose thumbnails show from top to bottom in the list's visible area, in order. */
+    pageIdsFullyShown: string[];
+}
+
+/**
+ * Where the page list is scrolled to, and which pages' thumbnails show whole in it.
+ *
+ * The thumbnails scroll inside `#pageGridWrapper` (pageThumbnailList.less), not the frame's own
+ * document.
+ */
+export async function getPageListScroll(page: Page): Promise<IPageListScroll> {
+    return pageListFrame(page).evaluate(() => {
+        const wrapper = document.getElementById("pageGridWrapper");
+        if (!wrapper) throw new Error("The page list has no #pageGridWrapper.");
+        const area = wrapper.getBoundingClientRect();
+        const top = area.top + wrapper.clientTop;
+        const bottom = top + wrapper.clientHeight;
+        const pageIdsFullyShown = Array.from(
+            wrapper.querySelectorAll(".gridItem:not(.placeholder)"),
+        )
+            .filter((item) => {
+                const box = item.getBoundingClientRect();
+                return box.height > 0 && box.top >= top && box.bottom <= bottom;
+            })
+            .map((item) => item.id);
+        return {
+            scrollTop: wrapper.scrollTop,
+            maxScrollTop: wrapper.scrollHeight - wrapper.clientHeight,
+            pageIdsFullyShown,
+        };
+    });
+}
+
+/** Wait until the page list has stopped scrolling, and say where it came to rest. */
+async function waitForPageListToStopScrolling(
+    page: Page,
+): Promise<IPageListScroll> {
+    let previous = -1;
+    let latest: IPageListScroll | undefined;
+    await expect
+        .poll(
+            async () => {
+                latest = await getPageListScroll(page);
+                const still = latest.scrollTop === previous;
+                previous = latest.scrollTop;
+                return still;
+            },
+            {
+                timeout: slowed(10000),
+                intervals: [100],
+                message: "The page list never stopped scrolling.",
+            },
+        )
+        .toBe(true);
+    return latest!;
+}
+
+/**
+ * Drag the page list's scroll bar with the mouse, the way a person moves through a long book's
+ * thumbnails: press on the bar's thumb, move it until its top is `fraction` of the way down the
+ * track (0 the top, 1 the bottom), and let go. Returns where the list came to rest.
+ *
+ * The thumb's place is worked out from the list's scroll position, as the browser draws it: the
+ * track runs between the bar's two arrow buttons, each as tall as the bar is wide, and the thumb's
+ * length is the visible share of the list. Fails when the list has no scroll bar, or when the drag
+ * did not move the list although it had room to go.
+ */
+export async function dragPageListScrollBar(
+    page: Page,
+    fraction: number,
+): Promise<IPageListScroll> {
+    await waitForPageListToStopScrolling(page);
+    const wrapper = pageListFrame(page).locator("#pageGridWrapper");
+    const box = await wrapper.boundingBox();
+    if (!box) throw new Error("The page list is not on screen.");
+    const bar = await wrapper.evaluate((element: HTMLElement) => ({
+        width:
+            element.offsetWidth - element.clientWidth - element.clientLeft * 2,
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+        scrollTop: element.scrollTop,
+        borderTop: element.clientTop,
+    }));
+    const maxScrollTop = bar.scrollHeight - bar.clientHeight;
+    if (bar.width <= 0 || maxScrollTop <= 0)
+        throw new Error(
+            `The page list has no scroll bar to drag: it is ${bar.clientHeight} high and its thumbnails need ${bar.scrollHeight}.`,
+        );
+    const trackTop = box.y + bar.borderTop + bar.width;
+    const trackLength = bar.clientHeight - 2 * bar.width;
+    const thumbLength = Math.max(
+        bar.width,
+        (trackLength * bar.clientHeight) / bar.scrollHeight,
+    );
+    const travel = trackLength - thumbLength;
+    const x = box.x + box.width - bar.width / 2;
+    const startY =
+        trackTop + (travel * bar.scrollTop) / maxScrollTop + thumbLength / 2;
+    const endY =
+        trackTop +
+        travel * Math.min(1, Math.max(0, fraction)) +
+        thumbLength / 2;
+    await page.mouse.move(x, startY);
+    await page.mouse.down();
+    await page.mouse.move(x, endY, { steps: 10 });
+    await page.mouse.up();
+    const after = await waitForPageListToStopScrolling(page);
+    const wanted = Math.round(maxScrollTop * fraction);
+    if (
+        after.scrollTop === bar.scrollTop &&
+        Math.abs(wanted - bar.scrollTop) > 1
+    )
+        throw new Error(
+            `Dragging the page list's scroll bar from ${Math.round(startY)} to ${Math.round(endY)} ` +
+                `did not scroll the list; it stayed at ${after.scrollTop} of ${maxScrollTop}.`,
+        );
+    return after;
+}
+
+/**
+ * Start recording every position the page list scrolls to. The returned function stops recording
+ * and returns the positions in the order the list reached them, an empty list when it never
+ * moved. For a test that something does not scroll the list, even for a moment.
+ */
+export async function recordPageListScrolling(
+    page: Page,
+): Promise<() => Promise<number[]>> {
+    const frame = pageListFrame(page);
+    await frame.evaluate(() => {
+        const wrapper = document.getElementById("pageGridWrapper")!;
+        const record = window as unknown as {
+            e2eScrollPositions?: number[];
+            e2eScrollListener?: () => void;
+        };
+        record.e2eScrollPositions = [];
+        record.e2eScrollListener = () =>
+            record.e2eScrollPositions!.push(wrapper.scrollTop);
+        wrapper.addEventListener("scroll", record.e2eScrollListener);
+    });
+    return async () => {
+        if (frame.isDetached())
+            throw new Error(
+                "Bloom reloaded the page list while its scrolling was being recorded.",
+            );
+        return frame.evaluate(() => {
+            const record = window as unknown as {
+                e2eScrollPositions?: number[];
+                e2eScrollListener?: () => void;
+            };
+            const wrapper = document.getElementById("pageGridWrapper");
+            if (!record.e2eScrollListener || !wrapper)
+                throw new Error(
+                    "Bloom reloaded the page list while its scrolling was being recorded.",
+                );
+            wrapper.removeEventListener("scroll", record.e2eScrollListener);
+            const positions = record.e2eScrollPositions ?? [];
+            delete record.e2eScrollPositions;
+            delete record.e2eScrollListener;
+            return positions;
+        });
+    };
 }

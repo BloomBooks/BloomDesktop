@@ -39,6 +39,7 @@ import {
 } from "../helpers/collectionSettings";
 import { getPageSizeChoices, setPageSize } from "../helpers/pageSize";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "branding-slots", languages: ["en"] },
@@ -113,12 +114,13 @@ const SAMPLE_SLOTS: IExpectedSlot[] = [
 ];
 
 // The page sizes to look at the Sample branding in: the default, and the small ones the manual test
-// is most worried about. A6Landscape and QuarterLetterLandscape are left out while BL-17216 is open:
-// at those sizes the outside back cover's bottom branding is drawn below the page.
+// is most worried about.
 const SAMPLE_PAGE_SIZES = [
     "A5Portrait",
     "A6Portrait",
+    "A6Landscape",
     "QuarterLetterPortrait",
+    "QuarterLetterLandscape",
     "Cm13Landscape",
     "USComicPortrait",
 ];
@@ -207,7 +209,7 @@ async function expectLocalCommunitySlots(
 
 test.describe("what a branding puts on the front and back matter", () => {
     test("builds a book to brand [Test Case ID 119]", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
         // Leave the title box, so the title reaches the file before the book is selected again.
@@ -219,7 +221,7 @@ test.describe("what a branding puts on the front and back matter", () => {
     test("the Default branding puts the Made with Bloom badge, with its QR code, on the outside back cover [Test Case ID 119]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await editUnderBranding(page, "Default");
 
         await goToXmatterPage(page, "outsideBackCover");
@@ -244,7 +246,7 @@ test.describe("what a branding puts on the front and back matter", () => {
     test("the Local Community branding shows its logo, the badge with its QR code, and the community's name [Test Case ID 119]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await editUnderBranding(page, "Local-Community");
 
         await expectLocalCommunitySlots(page, expectBadgeWithQrCode);
@@ -254,7 +256,7 @@ test.describe("what a branding puts on the front and back matter", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await switchTab(page, "collection");
         await openCollectionSettings(page);
         await showCollectionSettingsPage(page, "Front & Back Matter");
@@ -269,7 +271,7 @@ test.describe("what a branding puts on the front and back matter", () => {
     test("the Sample branding fills all seven slots at every page size [Test Case ID 119]", async ({
         bloomApp,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const page = bloomApp.page;
         await editUnderBranding(page, "Sample");
 

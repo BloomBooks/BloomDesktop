@@ -1,0 +1,103 @@
+/*These tell Bloom what choices to give the user as far as Page, Orientation, & Layout options:
+STARTLAYOUTS
+{"layouts":     ["A5Landscape"]  }
+ENDLAYOUTS
+*/
+/*Top with Picture and a little text*/
+.calendarMonthTop .bloom-canvas {
+    height: 365px;
+}
+.bloom-translationGroup.calendarBelowBigPictureText {
+    /*+placement:anchor-bottom-left 0 0;*/
+    position: absolute;
+    left: 0;
+    text-align: center;
+    width: 100%;
+    padding-top: 20px;
+}
+/*Bottom with day grid*/
+.month table {
+    padding: 1cm;
+}
+.month thead td {
+    font-weight: bold;
+    font-size: 14pt;
+}
+.month thead th {
+    width: 3em;
+    text-align: center;
+}
+.month td {
+    text-align: center;
+}
+.calendarMonthBottom table {
+    border-collapse: collapse;
+}
+.calendarMonthBottom th {
+    text-align: center;
+    font-weight: bold;
+    display: table-cell;
+    width: 107px;
+}
+.calendarMonthBottom td {
+    border: 1px solid black;
+    padding-left: 3px;
+    padding-right: 3px;
+    position: relative;
+    font-size: inherit;
+    line-height: inherit;
+    display: table-cell;
+    width: 101px;
+    vertical-align: top;
+    height: 69px;
+}
+.calendarMonthBottom td textarea {
+    overflow: hidden;
+    font-size: 9pt;
+    line-height: 1.3em;
+    text-indent: 2.3em;
+    margin-top: 4px;
+    height: calc(100% - 8px);
+}
+.calendarMonthBottom td p {
+    font-style: italic;
+    z-index: 5;
+    font-size: 14pt;
+    position: absolute;
+    margin-top: -4px;
+}
+.calendarBottomPageHeader {
+    text-align: center;
+    font-size: 30pt;
+    width: 100%;
+    height: 32px;
+    margin-bottom: 5mm;
+}
+/*Since this will be calendarFold (when Publishing), we want to defeat the left page vs. right page margin shifting.
+	We also need a smaller margin for these particular pages.
+*/
+.A5Landscape.calendarMonthBottom,
+.A5Landscape.calendarMonthTop {
+    --page-margin-top: 5mm;
+    --page-margin-bottom: 5mm;
+    --page-margin-left: 5mm;
+    --page-margin-right: 5mm;
+}
+.A5Landscape.calendarMonthBottom .marginBox,
+.A5Landscape.calendarMonthTop .marginBox {
+    margin-left: 0;
+}
+.A5Landscape.calendarMonthBottom .bloom-canvas img,
+.A5Landscape.calendarMonthTop .bloom-canvas img {
+    max-width: 100% !important;
+}
+/* bilingual */
+.calendarMonthTop.bloom-bilingual .bloom-canvas {
+    height: 320px;
+}
+/* trilingual */
+.calendarMonthTop.bloom-trilingual .bloom-canvas {
+    height: 280px;
+}
+/*# sourceMappingURL=wallCalendar.css.map */
+/*# sourceMappingURL=wallCalendar.css.map */

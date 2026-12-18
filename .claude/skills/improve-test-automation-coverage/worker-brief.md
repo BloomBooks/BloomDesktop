@@ -73,8 +73,9 @@ have no `to_do` items; treat those bullets as the steps. Read `automationNotes` 
 ### 2. Decide feasibility
 
 Decide whether the whole test, or a meaningful part, can be automated under the add-e2e-test
-rules: no native OS dialogs, no WinForms surfaces without an `E2eTestingApi` hook, real UI for
-the behavior under test, state-based waits. Look for the UI in the React source and confirm
+rules: no native OS dialog left unprepared (a file or folder chooser is answered by arming
+`e2e/nextFileToChoose`), no WinForms surfaces without an `E2eTestingApi` hook, real UI for the
+behavior under test, state-based waits. Look for the UI in the React source and confirm
 selectors or the `data-testid` you will add. If a small Bloom change (a `data-testid`, an
 `E2eTestingApi` hook) makes it feasible, that change is part of your PR.
 

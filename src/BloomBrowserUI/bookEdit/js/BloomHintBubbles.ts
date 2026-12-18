@@ -525,7 +525,7 @@ export default class BloomHintBubbles {
         // True when the bubble contains something to click. A bubble sits to the right of its
         // target, so with the default hide rules the pointer leaving the target to reach the
         // link closes the bubble before the click lands.
-        bubbleContainsALink?: boolean,
+        bubbleContainsALink = false,
     ) {
         const pos = {
             at: "right center",
@@ -555,7 +555,35 @@ export default class BloomHintBubbles {
             style: {
                 classes: theClasses,
             },
+            events: {
+                render: (_event, api) =>
+                    BloomHintBubbles.keepPointedAtBubbleInFront(
+                        target,
+                        api.elements.tooltip,
+                        bubbleContainsALink,
+                    ),
+            },
         });
+    }
+
+    // Where bubbles overlap (they wrap to more lines in a narrow window), bring a bubble that has
+    // something to click to the front when the user points at it or at its target. Waiting for the
+    // pointer to enter the bubble would be too late when another one covers the part to click.
+    private static keepPointedAtBubbleInFront(
+        target: JQuery,
+        tooltip: JQuery,
+        bubbleContainsALink: boolean,
+    ) {
+        const onPointedAt = () => {
+            if (bubbleContainsALink) bloomQtipUtils.bringBubbleToFront(tooltip);
+            else bloomQtipUtils.takeBubbleFromFront();
+        };
+        // off() because a target can be given a new bubble in place of the one it had.
+        const event = "mouseenter.pointedAtBubble";
+        target.off(event).on(event, onPointedAt);
+        tooltip.on(event, onPointedAt);
+        // The pointer may have come to rest on the target before the bubble was made.
+        if (target.get(0).matches(":hover")) onPointedAt();
     }
 
     private static canChangeBookLicense(): boolean {

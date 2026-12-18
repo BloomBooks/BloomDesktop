@@ -12,15 +12,16 @@ export interface IAudioRecorder {
     setShowPlaybackOrder(isOn: boolean): Promise<void>;
     setShowingImageDescriptions: (boolean) => void;
     setRecordingMode(recordingMode: RecordingMode): Promise<void>;
-    handleImportRecordingClick(): void;
+    handleImportRecordingClick(): Promise<void>;
     removeRecordingSetup: () => void;
-    getUpdateMarkupAction: () => Promise<() => void>;
+    getUpdateMarkupAction: (editedBox: HTMLElement) => Promise<() => void>;
     setupForRecordingAsync: () => Promise<void>;
     handleToolHiding: () => void;
     handleNewPageReady: (
         deshroudPhraseDelimiters?:
             | ((page: HTMLElement | null) => void)
             | undefined,
+        showImageDescriptions?: boolean,
     ) => Promise<void>;
     bumpUp: (number) => void;
     bumpDown: (number) => void;
@@ -34,6 +35,8 @@ export interface IAudioRecorder {
     startRecordCurrentAsync(): Promise<void>;
     endRecordCurrentAsync(): Promise<void>;
     togglePlayCurrentAsync(): Promise<void>;
+    isPlaying(): boolean;
+    stopPlaybackAsync(): Promise<void>;
     playESpeakPreview(): void;
     showAdjustTimingsDialog(): Promise<void>;
     moveToNextAudioElement(): Promise<void>;

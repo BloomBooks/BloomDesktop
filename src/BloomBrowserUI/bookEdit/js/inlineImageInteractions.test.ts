@@ -59,8 +59,6 @@ import {
     getInlineImage,
     getInlineImageInEditable,
     getInlineImages,
-    inlineImageCanUndo,
-    inlineImageUndo,
     insertInlineImage,
     kInlineImageBottomClass,
     kInlineImageLeftClass,
@@ -101,6 +99,9 @@ import {
     getInlineImageActionTarget,
     getInlineImageDock,
     getInlineImageHandleHorizontalSign,
+    inlineImageResizeKeepsBottom,
+    computeInlineImageOffsetNoLowerThanAsked,
+    computeInlineImageKeptBottomOrderTopRange,
     getInlineImageMenuItemsForClick,
     inlineImagePictureChanged,
     kInlineImageContextControlsId,
@@ -123,6 +124,16 @@ import { resetChangeOrderForTests } from "../undo/changeOrder";
 import BloomField from "../bloomField/BloomField";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import { theOneUndoStack } from "../undo/UndoStack";
+import { installUndoKeys } from "../undo/undoKeys";
+
+/** Undo the stack's next entry, after checking that it is an entry of the stack's own. */
+function undoNextEntry(): void {
+    expect(
+        theOneUndoStack.getEntryForNextUndo(),
+        "The next Undo should be an entry on the stack, not a legacy mechanism's.",
+    ).toBeDefined();
+    void theOneUndoStack.undo();
+}
 
 // jsdom reports every element's box as empty, so these tests cannot check where a drag put the
 // image. The calculations that decide that are in exported functions with no side effects,
@@ -359,21 +370,30 @@ describe("inlineImageInteractions", () => {
         // 532.159 screen pixels showing 484 layout pixels: the page is drawn at 110%.
         viewportPxPerLayoutPx: 532.159 / 484,
         scrollHeightLayoutPx: 841,
+        clientHeightLayoutPx: 484,
         // The image had an offset of 661 layout pixels on the A4 page, which puts it below
         // everything the smaller page can show at once.
         imageCenterYViewportPxWhenScrolledToTop: 888,
     };
 
     describe("computeBlockContentBox", () => {
-        it("gives a block that fits its text its own rectangle", () => {
-            const box = { left: 71, top: 87, width: 353, height: 200 };
-            expect(computeBlockContentBox(box, 200, 0, 1)).toEqual(box);
-        });
+        // A block 300.5px tall has a whole-pixel scrollHeight of 301, which would reach past it.
+        it.each([200, 300.5])(
+            "gives a block %spx tall that fits its text its own rectangle",
+            (heightPx) => {
+                const box = { left: 71, top: 87, width: 353, height: heightPx };
+                const wholePx = Math.round(heightPx);
+                expect(
+                    computeBlockContentBox(box, wholePx, wholePx, 0, 1),
+                ).toEqual(box);
+            },
+        );
 
         it("reaches past the bottom of a block whose text overflows", () => {
             const content = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -387,6 +407,7 @@ describe("inlineImageInteractions", () => {
             const scrolled = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 324.667,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -396,7 +417,7 @@ describe("inlineImageInteractions", () => {
 
         it("returns the rectangle unchanged when nothing is laid out (jsdom)", () => {
             const box = { left: 0, top: 0, width: 0, height: 0 };
-            expect(computeBlockContentBox(box, 0, 0, 1)).toEqual(box);
+            expect(computeBlockContentBox(box, 0, 0, 0, 1)).toEqual(box);
         });
     });
 
@@ -510,6 +531,7 @@ describe("inlineImageInteractions", () => {
             const contentBox = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -546,6 +568,7 @@ describe("inlineImageInteractions", () => {
             const contentBox = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -569,7 +592,7 @@ describe("inlineImageInteractions", () => {
             (top: number, height = 100): IInlineImageFloatPlacement => ({
                 dock,
                 wantedTopViewportPx: top,
-                heightWithMarginViewportPx: height,
+                heightViewportPx: height,
             });
         const right = float(kInlineImageRightClass);
         const left = float(kInlineImageLeftClass);
@@ -717,6 +740,138 @@ describe("inlineImageInteractions", () => {
             expect(getInlineImageHandleHorizontalSign("se")).toBe(1);
             expect(getInlineImageHandleHorizontalSign("nw")).toBe(-1);
             expect(getInlineImageHandleHorizontalSign("sw")).toBe(-1);
+        });
+
+        it("keeps the bottom of the picture for a top corner and its top for a bottom corner", () => {
+            expect(inlineImageResizeKeepsBottom("nw", false)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("ne", false)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("sw", false)).toBe(false);
+            expect(inlineImageResizeKeepsBottom("se", false)).toBe(false);
+        });
+
+        it("keeps the bottom of a picture resting on the bottom of its block, whichever corner", () => {
+            expect(inlineImageResizeKeepsBottom("sw", true)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("se", true)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("nw", true)).toBe(true);
+        });
+    });
+
+    describe("computeInlineImageOffsetNoLowerThanAsked", () => {
+        it("moves the picture up by taking the distance off its offset, at the page's zoom", () => {
+            // 30 screen pixels up at 1.5x zoom is 20 layout pixels.
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -30, 1.5),
+            ).toBe(80);
+        });
+
+        it("rounds so the picture ends no lower than asked, whichever way it moves", () => {
+            // Up 10.4: 89.6 would be exact, and 90 would leave the picture 0.4px too low, so
+            // that a bottom resting on the block would hang below it.
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -10.4, 1),
+            ).toBe(89);
+            // Down 10.4: 110 leaves it 0.4px higher than asked, never lower.
+            expect(computeInlineImageOffsetNoLowerThanAsked(100, 10.4, 1)).toBe(
+                110,
+            );
+        });
+
+        it("leaves the offset alone for no movement, or floating point noise", () => {
+            expect(computeInlineImageOffsetNoLowerThanAsked(100, 0, 1)).toBe(
+                100,
+            );
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -0.001, 1),
+            ).toBe(100);
+        });
+
+        it("never puts the picture above the top of its block, so it grows down from there", () => {
+            expect(computeInlineImageOffsetNoLowerThanAsked(15, -40, 1)).toBe(
+                0,
+            );
+        });
+    });
+
+    describe("computeInlineImageKeptBottomOrderTopRange", () => {
+        // Two right pictures stacked at the top, the second starting at 200.
+        const rightPictures: {
+            dock: InlineImageDock;
+            topViewportPx: number;
+        }[] = [
+            { dock: kInlineImageRightClass, topViewportPx: 0 },
+            { dock: kInlineImageRightClass, topViewportPx: 200 },
+        ];
+
+        it("leaves a picture free to go before or after pictures on the other side", () => {
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageLeftClass,
+                    rightPictures,
+                ),
+            ).toEqual({
+                min: Number.NEGATIVE_INFINITY,
+                max: Number.POSITIVE_INFINITY,
+            });
+        });
+
+        it("keeps a picture between the nearest pictures above and below it that it stacks with", () => {
+            const others: { dock: InlineImageDock; topViewportPx: number }[] = [
+                ...rightPictures,
+                { dock: kInlineImageLeftClass, topViewportPx: 100 },
+                { dock: kInlineImageLeftClass, topViewportPx: 180 },
+                { dock: kInlineImageLeftClass, topViewportPx: 500 },
+                { dock: kInlineImageLeftClass, topViewportPx: 400 },
+            ];
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageLeftClass,
+                    others,
+                ),
+            ).toEqual({ min: 180, max: 400 });
+        });
+
+        it("counts pictures on both sides as stacked with a middle picture", () => {
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageMiddleClass,
+                    rightPictures,
+                ),
+            ).toEqual({ min: 200, max: Number.POSITIVE_INFINITY });
+        });
+
+        it("lets a growing picture go before the lower of two pictures stacked on the other side, and keeps the stacked pair in order", () => {
+            // A float starts no higher than any float before it in the DOM, so a left picture
+            // that began at 310 and has grown up to 150 can be there only if it comes before
+            // the lower right picture, which starts at 200.
+            const range = computeInlineImageKeptBottomOrderTopRange(
+                310,
+                kInlineImageLeftClass,
+                rightPictures,
+            );
+            const order = computeInlineImageFloatOrder([
+                {
+                    dock: kInlineImageRightClass,
+                    wantedTopViewportPx: 0,
+                    heightViewportPx: 200,
+                },
+                {
+                    dock: kInlineImageRightClass,
+                    wantedTopViewportPx: 200,
+                    heightViewportPx: 60,
+                },
+                {
+                    dock: kInlineImageLeftClass,
+                    wantedTopViewportPx: Math.min(
+                        range.max,
+                        Math.max(range.min, 150),
+                    ),
+                    heightViewportPx: 250,
+                },
+            ]);
+            expect(order).toEqual([0, 2, 1]);
         });
     });
 
@@ -984,11 +1139,11 @@ describe("inlineImageInteractions", () => {
                 ).toBe(true),
             );
 
-            expect(inlineImageCanUndo()).toBe(true);
+            expect(theOneUndoStack.getEntryForNextUndo()).toBeDefined();
 
             // This throws if the entry was recorded before the change was copied to the other
             // language, because the entry checks that every copy is as it left it.
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             // The undo has to take back the transparency, and leave the insert that put the
             // picture there. The commands come from the canvas element registry, which knows
@@ -1066,7 +1221,7 @@ describe("inlineImageInteractions", () => {
                 ),
             );
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             const restored = getInlineImage(group);
             expect(
@@ -1163,7 +1318,7 @@ describe("inlineImageInteractions", () => {
         });
 
         // Undo does not need a selected picture or the caret in the block: the delete is the
-        // newest entry on the one undo stack, and that is all inlineImageCanUndo asks.
+        // newest entry on the one undo stack, and that is all Ctrl+Z asks.
         it("Delete can be undone with nothing selected", () => {
             const group = makeSimpleGroup();
             const wrapper = insertInlineImage(group);
@@ -1180,9 +1335,9 @@ describe("inlineImageInteractions", () => {
             expect(
                 document.querySelector("." + kInlineImageSelectedClass),
             ).toBeNull();
-            expect(inlineImageCanUndo()).toBe(true);
+            expect(theOneUndoStack.getEntryForNextUndo()).toBeDefined();
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             expect(
                 document.querySelectorAll(`[${kInlineImageIdAttr}="${id}"]`)
@@ -1318,7 +1473,7 @@ describe("inlineImageInteractions", () => {
             syncInlineImagesFromEditable(editableFor(group, "en"));
             commitPendingInlineImageUndo(group);
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             // Undo rebuilds the wrapper from saved markup, so this is a new element.
             const restored = getInlineImageInEditable(editableFor(group, "en"));
@@ -1345,7 +1500,7 @@ describe("inlineImageInteractions", () => {
             setInlineImageDock(wrapper, kInlineImageBottomClass);
             syncInlineImagesFromEditable(editableFor(group, "en"));
             commitPendingInlineImageUndo(group);
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
             const afterUndo = getInlineImageInEditable(
                 editableFor(group, "en"),
             );
@@ -1385,7 +1540,7 @@ describe("inlineImageInteractions", () => {
             // Sanity check: selecting the picture showed the toolbar.
             expect(barBuiltForTheOldWrapper).not.toBeNull();
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             const bar = document.getElementById(kInlineImageContextControlsId);
             expect(bar, "expected the toolbar to still be up").not.toBeNull();
@@ -1403,7 +1558,7 @@ describe("inlineImageInteractions", () => {
                 document.getElementById(kInlineImageContextControlsId),
             ).not.toBeNull();
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             expect(getInlineImages(group).length).toBe(0);
             expect(
@@ -1551,7 +1706,7 @@ describe("inlineImageInteractions", () => {
             insertInlineImage(group);
             BloomField.ManageField(english);
             runMenuCommand(getInlineImageInEditable(english)!, "Common.Delete");
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
             // Sanity check: the undo brought the picture back.
             expect(getInlineImageInEditable(english)).not.toBeNull();
 
@@ -1567,6 +1722,10 @@ describe("inlineImageInteractions", () => {
     // CKEditor claims Ctrl+Z and Ctrl+Y inside a text block, and does nothing with them when it
     // has nothing of its own to undo or redo, so the page takes them first for picture changes.
     describe("Ctrl+Z and Ctrl+Y", () => {
+        // The page installs these keys as it sets up undo (pageUndo.ts); installing again on the
+        // same document does nothing.
+        beforeEach(() => installUndoKeys(document));
+
         const pressKey = (
             target: HTMLElement,
             key: string,
@@ -1650,17 +1809,6 @@ describe("inlineImageInteractions", () => {
 
             expect(event.defaultPrevented).toBe(false);
             expect(widthIn(group, "fr")).toBe("60%");
-        });
-
-        it("leaves Ctrl+Z alone when the next undo is not a picture change", () => {
-            setupInlineImageInteractions(getTestRoot());
-            const group = makeSimpleGroup();
-            // Sanity check: nothing on the stack.
-            expect(inlineImageCanUndo()).toBe(false);
-
-            const event = pressKey(editableFor(group, "en"), "z");
-
-            expect(event.defaultPrevented).toBe(false);
         });
 
         it("Ctrl+Y and Ctrl+Shift+Z redo the picture change Ctrl+Z took back", () => {
@@ -1759,7 +1907,7 @@ describe("inlineImageInteractions", () => {
             resizeTo(group, "60%");
             const english = editableFor(group, "en");
             // Sanity check: without the reader tools, Ctrl+Z would be taken.
-            expect(inlineImageCanUndo()).toBe(true);
+            expect(theOneUndoStack.getEntryForNextUndo()).toBeDefined();
             toolboxStub.readerToolsHandleUndoKeys = true;
             try {
                 const undoEvent = pressKey(english, "z");
@@ -1942,7 +2090,7 @@ describe("inlineImageInteractions", () => {
             insertInlineImage(group);
             const undoManagers = attachFakeEditors(group);
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             // Sanity check: the undo took the picture out.
             expect(getInlineImages(group).length).toBe(0);
@@ -2001,7 +2149,7 @@ describe("inlineImageInteractions", () => {
             insertInlineImage(group);
             const undoManagers = attachFakeEditors(group);
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             undoManagers.forEach((undoManager) =>
                 expect(
@@ -2016,7 +2164,7 @@ describe("inlineImageInteractions", () => {
             insertInlineImage(group);
             const undoManagers = attachFakeEditors(group, false);
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             undoManagers.forEach((undoManager) =>
                 expect(undoManager.reset).not.toHaveBeenCalled(),
@@ -2303,6 +2451,35 @@ describe("inlineImageInteractions", () => {
             expect(capturedPointers.has(wrapper)).toBe(false);
         });
 
+        // A resize can change the order of the floats, which takes the wrapper out of the
+        // document and puts it back, and that releases its pointer capture in a browser. Without
+        // the capture, a release outside Bloom's window would never end the resize.
+        it("captures the pointer again during a resize when it was released", () => {
+            setupInlineImageInteractions(getTestRoot());
+            const group = makeSimpleGroup();
+            const wrapper = insertInlineImage(group);
+            // A resize needs a block with a width to take a percentage of.
+            Object.defineProperty(editableFor(group, "en"), "clientWidth", {
+                value: 300,
+                configurable: true,
+            });
+            selectInlineImage(wrapper);
+            const handle = wrapper.querySelector(
+                "." + kInlineImageHandleClass,
+            ) as HTMLElement;
+            handle.dispatchEvent(pointerEvent("pointerdown", 200, 100));
+            // Sanity check: the resize took the capture.
+            expect(capturedPointers.get(wrapper)).toBe(kTestPointerId);
+
+            // What reinserting the wrapper in the DOM does in a browser.
+            capturedPointers.delete(wrapper);
+            document.dispatchEvent(pointerEvent("pointermove", 230, 100));
+
+            expect(capturedPointers.get(wrapper)).toBe(kTestPointerId);
+            document.dispatchEvent(pointerEvent("pointerup", 230, 100));
+            expect(capturedPointers.has(wrapper)).toBe(false);
+        });
+
         it("changes nothing for a press that never became a drag", () => {
             setupInlineImageInteractions(getTestRoot());
             const group = makeSimpleGroup();
@@ -2550,7 +2727,7 @@ describe("inlineImageInteractions", () => {
                 ),
             ).toEqual(crop(10, 5, 30, 20));
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             expect(getInlineImageCrop(getInlineImage(group)!)).toEqual(
                 crop(10, 20, 30, 5),
@@ -2678,7 +2855,7 @@ describe("inlineImageInteractions", () => {
             const french = getInlineImageInEditable(editableFor(group, "fr"))!;
             expect(getInlineImageCrop(french)).toEqual(crop(0, 25, 0, 0));
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             const restored = getInlineImage(group)!;
             expect(getInlineImageCrop(restored)).toEqual(kNoInlineImageCrop);
@@ -2702,8 +2879,8 @@ describe("inlineImageInteractions", () => {
 
             expect(getInlineImageCrop(wrapper)).toEqual(kNoInlineImageCrop);
             // Nor does the press start a drag of the image.
-            expect(inlineImageCanUndo()).toBe(true); // the insert
-            expect(inlineImageUndo()).toBe(true);
+            expect(theOneUndoStack.getEntryForNextUndo()).toBeDefined(); // the insert
+            undoNextEntry();
             expect(getInlineImage(group)).toBeNull();
         });
     });

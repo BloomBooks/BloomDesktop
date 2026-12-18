@@ -110,6 +110,35 @@ const resolvePageIdentifier = (
     return pageId;
 };
 
+/**
+ * Holds back the static thumbnail stylesheets (pageThumbnailList.css, basePage.css and
+ * previewMode.css) until the test calls release(), then answers them with basePageCss for
+ * basePage.css and nothing for the others. Call it before setupLinkTargetChooser.
+ * heldCount() says how many of their requests have been held so far.
+ */
+export async function holdThumbnailStylesheets(page: Page, basePageCss = "") {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    let held = 0;
+    await page.route(
+        /\/(pageThumbnailList|basePage|previewMode)\.css$/,
+        async (route) => {
+            held++;
+            await gate;
+            await route.fulfill({
+                status: 200,
+                contentType: "text/css",
+                body: route.request().url().endsWith("basePage.css")
+                    ? basePageCss
+                    : "",
+            });
+        },
+    );
+    return { release, heldCount: () => held };
+}
+
 export async function setupLinkTargetChooser(
     page: Page,
     props: LinkTargetChooserSetupOptions = {},

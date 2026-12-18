@@ -8,6 +8,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { bookHtmlPath } from "./bookHtml";
 import { editablePageFrame, goToPage } from "./bookMaking";
 import { expandTool, toolboxFrame } from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 // A page's own pictures: its top-level canvases, not the picture canvas elements placed inside one,
 // which get no description.
@@ -30,7 +31,7 @@ export async function openImageDescriptionTool(page: Page): Promise<void> {
     await editablePageFrame(page)
         .locator(`${kImageDescriptionGroup} .bloom-editable:visible`)
         .first()
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
 }
 
 /**
@@ -150,7 +151,7 @@ export async function expectOnePictureNotDescribed(
             }),
             {
                 message: `${where}: the picture's mark and the "should not be described" box`,
-                timeout: 30000,
+                timeout: slowed(30000),
             },
         )
         .toEqual({ pictures: [notDescribed], box: notDescribed });

@@ -141,4 +141,38 @@ describe("removeEditorChromeFromClone", () => {
         expect(body.querySelector("#cke_bm_71S")).not.toBeNull();
         expect(body.querySelector("p")!.textContent).toBe("ab");
     });
+
+    // The Edit tab shows a picture's information as the title of its bloom-canvas and empties it
+    // when the picture stops being active; an older Bloom also saved it there (BL-17398).
+    it("drops the image tooltip from each bloom-canvas, whether shown or emptied, and keeps data-title", () => {
+        const body = document.createElement("div");
+        body.innerHTML = `
+            <div class="bloom-page">
+                <div class="bloom-canvas" data-title="Name: cat.png" title="Name: cat.png">
+                    <div class="bloom-imageContainer" title="Name: cat.png"><img src="cat.png"></div>
+                </div>
+                <div class="bloom-canvas" data-title="Name: dog.png" title=""><img src="dog.png"></div>
+                <div class="bloom-translationGroup" title="not a picture"></div>
+            </div>`;
+        const canvases = Array.from(body.querySelectorAll(".bloom-canvas"));
+
+        removeEditorChromeFromClone(body);
+
+        expect(canvases.map((c) => c.hasAttribute("title"))).toEqual([
+            false,
+            false,
+        ]);
+        expect(canvases.map((c) => c.getAttribute("data-title"))).toEqual([
+            "Name: cat.png",
+            "Name: dog.png",
+        ]);
+        expect(
+            body.querySelector(".bloom-imageContainer")!.getAttribute("title"),
+        ).toBe("Name: cat.png");
+        expect(
+            body
+                .querySelector(".bloom-translationGroup")!
+                .getAttribute("title"),
+        ).toBe("not a picture");
+    });
 });

@@ -58,6 +58,12 @@ namespace Bloom.WebLibraryIntegration
         const string kVersion = "v1";
         const string kBookApiUrlPrefix = $"{kHost}/{kVersion}/books/";
 
+        /// <summary>
+        /// Bloom's API gateway, which holds Bloom-owned keys for outside services such as Pixabay
+        /// (see GatewayApi).
+        /// </summary>
+        internal const string kGatewayBaseUrl = $"{kHost}/{kVersion}/gateway";
+
         protected RestClient _azureRestClient;
         protected string _authenticationToken = String.Empty;
         protected string _userId;
@@ -463,6 +469,12 @@ namespace Bloom.WebLibraryIntegration
             return request;
         }
 
+        /// <summary>
+        /// Whether this client talks to the sandbox Bloom Library (dev.bloomlibrary.org), so that
+        /// its login is good only on the dev Parse server.
+        /// </summary>
+        internal virtual bool UsesSandbox => BookUpload.UseSandbox;
+
         private void SetCommonHeadersAndParameters(
             RestRequest request,
             bool forceUseProductionData = false
@@ -473,7 +485,7 @@ namespace Bloom.WebLibraryIntegration
 
             if (Program.RunningUnitTests)
                 request.AddQueryParameter("env", "unit-test");
-            else if (BookUpload.UseSandbox && !forceUseProductionData)
+            else if (UsesSandbox && !forceUseProductionData)
                 request.AddQueryParameter("env", "dev");
         }
 
@@ -604,6 +616,11 @@ namespace Bloom.WebLibraryIntegration
         public string Account { get; protected set; }
 
         public bool LoggedIn => !string.IsNullOrEmpty(_authenticationToken);
+
+        /// <summary>
+        /// The Parse session token of the current Bloom Library login, or empty when not logged in.
+        /// </summary>
+        public string SessionToken => _authenticationToken;
 
         /// <summary>
         /// Get the number of books on bloomlibrary.org that are in the given language.

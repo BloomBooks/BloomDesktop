@@ -13,7 +13,6 @@
 
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Frame } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     addPage,
@@ -40,8 +39,13 @@ import {
     showEpubPreviewPage,
 } from "../helpers/epubPublish";
 import { chooseImageFile } from "../helpers/images";
-import { expectSameLayout, getPageLayout } from "../helpers/pageLayout";
+import {
+    expectSameLayout,
+    getCanvasPictureFiles,
+    getPageLayout,
+} from "../helpers/pageLayout";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -69,7 +73,7 @@ test("a book with canvas overlays publishes only as a fixed-mode ePUB that shows
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     await step(
         "Make a book with no overlays and set its ePUB mode to Flowable",
@@ -210,36 +214,3 @@ test("a book with canvas overlays publishes only as a fixed-mode ePUB that shows
         },
     );
 });
-
-/**
- * The file name of each picture drawn in a canvas of the page, in the order getPageLayout lists
- * the pictures: the picture behind the canvas, then each picture over it.
- */
-async function getCanvasPictureFiles(
-    frame: Frame,
-    pageId: string,
-): Promise<string[]> {
-    return frame.evaluate((id) => {
-        const bookPage = document.getElementById(id);
-        if (!bookPage) return [];
-        return [...bookPage.querySelectorAll(".bloom-canvas")].flatMap(
-            (canvas) =>
-                [
-                    ...canvas.querySelectorAll<HTMLImageElement>(
-                        ":scope > img, .bloom-imageContainer > img",
-                    ),
-                ]
-                    .filter((picture) =>
-                        picture.checkVisibility({ visibilityProperty: true }),
-                    )
-                    .map((picture) =>
-                        decodeURIComponent(
-                            (picture.getAttribute("src") ?? "")
-                                .split("?")[0]
-                                .split("/")
-                                .pop() ?? "",
-                        ),
-                    ),
-        );
-    }, pageId);
-}

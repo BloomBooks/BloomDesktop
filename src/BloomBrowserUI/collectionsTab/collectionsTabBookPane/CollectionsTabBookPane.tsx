@@ -269,6 +269,7 @@ export const CollectionsTabBookPane: React.FunctionComponent<{
             )}
             {aboutBookInfoUrl && selectedBookId && (
                 <iframe
+                    data-testid="collections-tab-book-readme"
                     src={aboutBookInfoUrl}
                     height="100%"
                     width="100%"
@@ -356,10 +357,7 @@ export const CollectionsTabBookPane: React.FunctionComponent<{
                                 </LocalizedString>
                             </Tab>
                             <Tab id="historyLabel">
-                                <LocalizedString
-                                    l10nKey="TeamCollection.History"
-                                    temporarilyDisableI18nWarning={true}
-                                >
+                                <LocalizedString l10nKey="TeamCollection.History">
                                     History
                                 </LocalizedString>
                             </Tab>

@@ -6,6 +6,7 @@ import { get, post } from "../../utils/bloomApi";
 import BloomMessageBoxSupport from "../../utils/bloomMessageBoxSupport";
 import { tryProcessHyperlink } from "./hyperlinks";
 import { EditableDivUtils } from "../js/editableDivUtils";
+import bloomQtipUtils from "../js/bloomQtipUtils";
 import $ from "jquery";
 import { getWorkspaceBundleExports } from "../js/workspaceFrames";
 import { getLocalization } from "../../react_components/l10n";
@@ -395,6 +396,7 @@ export default class BloomField {
         // * BloomSourceBubbles.SetupTooltips() has focus and blur handlers for Source Bubbles
         //   which remove or add the passive-bubble class.
         ckeditor.on("focus", (event) => {
+            bloomQtipUtils.takeBubbleFromFront();
             const qtipId =
                 event.editor?.element?.getAttribute("aria-describedby");
             if (qtipId) {
@@ -936,7 +938,7 @@ export default class BloomField {
                 if (["Control", "Meta", "Shift"].includes(event.key)) return;
             }
             // The page takes Ctrl+Z and Ctrl+Y for a picture change before they reach the field
-            // (onUndoOrRedoKeyDown in inlineImageInteractions.ts), so their keydown never comes
+            // (undo/undoKeys.ts), so their keydown never comes
             // here, only their keyup. A keyup that is itself an undo or redo is left alone too.
             if (BloomField.isUndoOrRedoKey(event)) {
                 BloomField.UpdateProtectedElementCount(field);

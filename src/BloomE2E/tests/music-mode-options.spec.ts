@@ -19,21 +19,12 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     goToPreviewPage,
     waitForPreviewTurnToFinish,
 } from "../helpers/bloomPlayer";
-import {
-    addPage,
-    findBookFolder,
-    getContentPages,
-    getPages,
-    goToPage,
-    makeBookFromTemplate,
-    typeInGroup,
-} from "../helpers/bookMaking";
+import { getPages, goToPage, typeInGroup } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     chooseMusicFile,
@@ -42,17 +33,19 @@ import {
     getMusicToolState,
     getPreviewMusic,
     type IPreviewMusic,
+    makeMusicBook,
     readSavedPageMusic,
+    writeLongSongs,
 } from "../helpers/music";
 import {
     selectPublishDestination,
     showBloomPubPreview,
 } from "../helpers/publish";
-import { enableToolForBook } from "../helpers/toolbox";
 import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -64,13 +57,6 @@ test.use({
 });
 
 const BOOK_TITLE = "Music Mode Options";
-const SAMPLE_MP3 = Path.join(
-    Path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "fixtures",
-    "audio",
-    "sample.mp3",
-);
 const FIRST_SONG = "tc562-first-song.mp3";
 const SECOND_SONG = "tc562-second-song.mp3";
 const DROPPED_SONG = "tc562-dropped-song.mp3";
@@ -79,7 +65,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations are found by their English names, and a fresh Bloom takes
     // the operating system's UI language. Switching it replaces the page, so read bloomApp.page
     // only afterwards.
@@ -87,34 +73,17 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
         await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
 
-    // Songs with names of their own, so what plays says which page started it. The sample
-    // lasts about a second, and Bloom Player starts music over when it ends, so each song is the
-    // sample 40 times over (MP3 frames stand alone, so the copies play as one long song): long
-    // enough to tell music that goes on from music that starts over.
-    const songsFolder = testInfo.outputPath("songs");
-    fs.mkdirSync(songsFolder, { recursive: true });
-    const firstSong = Path.join(songsFolder, FIRST_SONG);
-    const secondSong = Path.join(songsFolder, SECOND_SONG);
-    // Page 4 starts this song and then goes back to Continue. A file of its own, because choosing
-    // a name the book already has makes a " - Copy" of it.
-    const droppedSong = Path.join(songsFolder, DROPPED_SONG);
-    const longSong = Buffer.concat(Array(40).fill(fs.readFileSync(SAMPLE_MP3)));
-    fs.writeFileSync(firstSong, longSong);
-    fs.writeFileSync(secondSong, longSong);
-    fs.writeFileSync(droppedSong, longSong);
+    // Songs with names of their own, so what plays says which page started it. Page 4 starts
+    // DROPPED_SONG and then goes back to Continue: a file of its own, because choosing a name the
+    // book already has makes a " - Copy" of it.
+    const [firstSong, secondSong, droppedSong] = writeLongSongs(
+        testInfo.outputPath("songs"),
+        [FIRST_SONG, SECOND_SONG, DROPPED_SONG],
+    );
 
     const book = await step(
         "Make a book with five text pages and the Music tool",
-        async () => {
-            await makeBookFromTemplate(page, "Basic Book");
-            await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
-            await addPage(page, "Just Text", 5);
-            const folder = await findBookFolder(page, BOOK_TITLE);
-            await enableToolForBook(page, folder, "music");
-            const content = await getContentPages(page);
-            expect(content.length).toBe(5);
-            return { bookFolder: folder, pages: content.map((p) => p.id) };
-        },
+        () => makeMusicBook(page, BOOK_TITLE, 5),
     );
     if (!book) throw new Error("The book was never made.");
     const { bookFolder, pages } = book;
@@ -125,7 +94,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
         const expectPageMusic = (expected: string, pageNumber: number) =>
             expect
                 .poll(() => getEditedPageMusic(page), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `Page ${pageNumber} should have taken its first music choice before going back to Continue.`,
                 })
                 .toBe(expected);
@@ -172,7 +141,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
             await goToPage(page, pages[i]);
             await expect
                 .poll(() => getMusicToolState(page), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `On page ${i + 1}, coming back to it, the Music tool should show the choice made there.`,
                 })
                 .toEqual(expected[i]);
@@ -217,7 +186,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
                         : { playing: music.playing };
                 },
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: file
                         ? `On page ${pageNumber}, Bloom Player should be playing ${file}.`
                         : `On page ${pageNumber}, Bloom Player should be playing no music.`,
@@ -237,7 +206,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
                     (reachedOnPage1 = (await getPreviewMusic(player))
                         .currentTime),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "On page 1 the first song never got two seconds in.",
                 },

@@ -25,10 +25,6 @@ export const ForceUnlockDialog: React.FunctionComponent<{
     const title = useL10n(
         "Force Unlock (Administrator Only)",
         "TeamCollection.ForceUnlockTitle",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
     return (
         <BloomDialog
@@ -46,7 +42,6 @@ export const ForceUnlockDialog: React.FunctionComponent<{
                         margin-bottom: 20px;
                     `}
                     l10nKey="TeamCollection.ForceUnlockDescription"
-                    temporarilyDisableI18nWarning={true}
                 >
                     This will make the book available for people to check out
                 </Div>
@@ -55,7 +50,6 @@ export const ForceUnlockDialog: React.FunctionComponent<{
                         margin-bottom: 20px;
                     `}
                     l10nKey="TeamCollection.ForceUnlockUseWhen"
-                    temporarilyDisableI18nWarning={true}
                 >
                     Use this when a teammate checks out a book but then loses a
                     computer or for some other reason cannot check in the book.
@@ -68,14 +62,10 @@ export const ForceUnlockDialog: React.FunctionComponent<{
                                 font-weight: bold;
                             `}
                             l10nKey="Warning"
-                            temporarilyDisableI18nWarning={true}
                         >
                             Warning
                         </Div>
-                        <Div
-                            l10nKey="TeamCollection.ForceUnlockWarning"
-                            temporarilyDisableI18nWarning={true}
-                        >
+                        <Div l10nKey="TeamCollection.ForceUnlockWarning">
                             If the teammate later tries to sync, their version
                             of the book will be moved to the "Lost &amp; Found"
                             folder. It will be inconvenient to retrieve any work
@@ -95,7 +85,6 @@ export const ForceUnlockDialog: React.FunctionComponent<{
                         variant="outlined"
                         enabled={true}
                         l10nKey="TeamCollection.Unlock"
-                        temporarilyDisableI18nWarning={true}
                         onClick={() => {
                             props.close();
                             // Do nothing here on either success or failure. (C# code will have already reported failure).
