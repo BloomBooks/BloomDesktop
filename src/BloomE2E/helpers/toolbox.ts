@@ -20,6 +20,17 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiPost, getUiString } from "./api";
 import { editBook } from "./bookMaking";
 import { realClick, waitForClickToSettle } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
+import { createRequire } from "node:module";
+
+// toolIds.ts is product code in src/BloomBrowserUI, a CommonJS package, and this suite runs as ES
+// modules (BloomE2E's package.json), so a static import cannot see its named exports. It is the one
+// place that knows how a tool's id is spelled in the book's saved settings.
+const { toCanonicalToolId, toPersistedToolName } = createRequire(
+    import.meta.url,
+)(
+    "../../BloomBrowserUI/bookEdit/toolbox/toolIds",
+) as typeof import("../../BloomBrowserUI/bookEdit/toolbox/toolIds");
 
 /** The tool ids Bloom's toolbox uses, as the accordion headers carry them in data-toolid. */
 export type ToolId =
@@ -53,7 +64,11 @@ export async function isToolboxShowing(page: Page): Promise<boolean> {
 /**
  * Open the toolbox drawer, by clicking the same label a person clicks, and wait until it is open.
  * Does nothing when it is expanded already, so a test can call it without knowing what the book
- * remembered. Throws when Bloom is not showing the Edit tab, where there is no toolbox at all.
+ * remembered. Waits for the toolbox's frame too. Throws when Bloom is not showing the Edit tab, where
+ * there is no toolbox at all.
+ *
+ * After switching to the Edit tab, call waitForEditablePage first: the tab comes up with the drawer
+ * open, and shuts it a moment later when that is what the book remembers.
  */
 export async function showToolbox(page: Page): Promise<Frame> {
     const label = page.locator(TOOLBOX_LABEL);
@@ -68,13 +83,13 @@ export async function showToolbox(page: Page): Promise<Frame> {
         await label.click();
         await expect
             .poll(async () => isToolboxShowing(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Clicking the toolbox toggle did not open the toolbox.",
             })
             .toBe(true);
     }
-    return toolboxFrame(page);
+    return waitForToolboxFrame(page);
 }
 
 /** Shut the toolbox drawer, and wait until it is shut. Does nothing when it is shut already. */
@@ -83,7 +98,7 @@ export async function hideToolbox(page: Page): Promise<void> {
     await page.locator(TOOLBOX_LABEL).click();
     await expect
         .poll(async () => isToolboxShowing(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "Clicking the toolbox toggle did not shut the toolbox.",
         })
         .toBe(false);
@@ -102,6 +117,8 @@ export async function pressToolboxToggle(page: Page): Promise<void> {
 /**
  * The iframe the toolbox's tools are drawn in. The frame exists whether or not the drawer is expanded,
  * so a caller that wants a control in it should showToolbox first.
+ *
+ * This looks once and throws when the frame is not there (yet); see waitForToolboxFrame.
  */
 export function toolboxFrame(page: Page): Frame {
     const frame = page.frame({ name: "toolbox" });
@@ -114,6 +131,26 @@ export function toolboxFrame(page: Page): Frame {
                     .join(", ")}.`,
         );
     return frame;
+}
+
+/**
+ * Wait until the toolbox's frame can be found by name, and return it.
+ *
+ * Playwright learns an iframe's name only when the iframe's document starts to load, which on a busy
+ * machine can be seconds after the Edit tab becomes the active tab, and after the page's own frame
+ * can be found.
+ */
+export async function waitForToolboxFrame(
+    page: Page,
+    timeoutMs = slowed(30000),
+): Promise<Frame> {
+    await expect
+        .poll(() => page.frame({ name: "toolbox" }) !== null, {
+            timeout: timeoutMs,
+            message: "The Edit tab never loaded the toolbox into its frame.",
+        })
+        .toBe(true);
+    return toolboxFrame(page);
 }
 
 /**
@@ -130,7 +167,7 @@ async function waitForToolHeader(
 ): Promise<Locator> {
     const header = frame.locator(toolHeader(tool)).first();
     try {
-        await header.waitFor({ state: "attached", timeout: 30000 });
+        await header.waitFor({ state: "attached", timeout: slowed(30000) });
     } catch {
         throw new Error(
             `The toolbox is not offering the "${tool}" tool. It shows: ` +
@@ -163,7 +200,7 @@ export async function expandTool(
     await frame
         .locator(controlsSelector)
         .first()
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
     return frame;
 }
 
@@ -372,7 +409,7 @@ export async function setToolTurnedOn(
     if ((await box.isChecked()) !== on) await box.click();
     await expect
         .poll(async () => (await getShownTools(page)).includes(tool), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Turning the "${tool}" tool ${on ? "on" : "off"} under "More..." did not ${
                 on ? "add" : "remove"
             } it.`,
@@ -409,10 +446,47 @@ export async function enableToolForBook(
     await editBook(page, bookFolder);
     await expect
         .poll(async () => (await getShownTools(page)).includes(tool), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The toolbox never offered the "${tool}" tool after it was enabled and the Edit tab was re-entered.`,
         })
         .toBe(true);
+}
+
+/**
+ * Have the book being edited remember `tool` as its expanded tool, the setting that the toolbox
+ * saves when a person expands a tool, without expanding it: the toolbox goes on showing whatever
+ * it shows. The toolbox expands the remembered tool when a page loads, unless something else asked
+ * for a tool in the meantime.
+ */
+export async function rememberToolForBook(
+    page: Page,
+    tool: ToolId,
+): Promise<void> {
+    await apiPost(
+        page,
+        "editView/saveToolboxSetting",
+        `current\t${toPersistedToolName(tool)}`,
+        "text/plain",
+    );
+}
+
+/**
+ * Start listening for the next time the toolbox has the book remember its expanded tool, and
+ * return a promise of that tool, once Bloom has saved it. The toolbox does this when another tool
+ * becomes the expanded one, and as the last step of restoring the book's settings when a page
+ * becomes ready (restoreToolboxSettingsWhenPageReady in toolbox.ts), so a test waits on it to know
+ * that the restore has finished. Call it before the action that leads to the save.
+ */
+export async function nextToolRememberedForBook(page: Page): Promise<ToolId> {
+    const response = await page.waitForResponse(
+        (r) =>
+            r.url().includes("/bloom/api/editView/saveToolboxSetting") &&
+            r.request().method() === "POST" &&
+            (r.request().postData() ?? "").startsWith("current\t"),
+        { timeout: slowed(60000) },
+    );
+    const savedName = (response.request().postData() ?? "").split("\t")[1];
+    return toCanonicalToolId(savedName) as ToolId;
 }
 
 /**
@@ -429,7 +503,7 @@ export async function waitForExpandedTool(page: Page): Promise<ToolId> {
                 return expanded;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The toolbox never expanded a tool. It shows: ${(
                     await getShownTools(page)
                 ).join(", ")}.`,
@@ -446,6 +520,9 @@ export async function expectExpandedTool(
     message: string,
 ): Promise<void> {
     await expect
-        .poll(async () => getExpandedTool(page), { timeout: 30000, message })
+        .poll(async () => getExpandedTool(page), {
+            timeout: slowed(30000),
+            message,
+        })
         .toBe(tool);
 }

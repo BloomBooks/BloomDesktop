@@ -65,9 +65,7 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
     // But we can't do the previous way of setting this.state and THEN using our state to setState().
     public getStateFromHtmlOfPage(): IMusicState {
         const musicState: any = {};
-        let audioFileName = ToolboxToolReactAdaptor.getBloomPageAttrDecoded(
-            MusicToolControls.musicAttrName,
-        );
+        let audioFileName = MusicToolControls.getPageMusicFileName();
         if (!audioFileName) {
             audioFileName = ""; // undefined won't handle split
         }
@@ -252,34 +250,37 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
             );
             this.addedListenerToPlayer = true;
         }
-        MusicToolControls.previewBackgroundMusic(
-            player,
-            () => this.state.playing,
-            (playing) => this.setState({ playing: playing }),
+        if (!MusicToolControls.getPageMusicFileName()) {
+            return;
+        }
+        if (this.state.playing) {
+            this.stopPreview();
+            return;
+        }
+        MusicToolControls.playPageMusic(player);
+        // The Music tool's Play reads the page's recordings along with the music.
+        MusicToolControls.narrationPlayer = new AudioRecording();
+        MusicToolControls.narrationPlayer.setupForListen();
+        MusicToolControls.narrationPlayer.listenAsync();
+        this.setState({ playing: true });
+    }
+
+    // The name of the music file that the current page starts, if it starts one of its own.
+    private static getPageMusicFileName(): string | undefined {
+        return ToolboxToolReactAdaptor.getBloomPageAttrDecoded(
+            this.musicAttrName,
         );
     }
 
-    public static previewBackgroundMusic(
-        player: HTMLMediaElement,
-        currentlyPlaying: () => boolean, // caller function for testing whether already playing
-        setPlayState: (boolean) => void,
-    ) {
-        // call-back function for changing playing state
-        // automatic indentation is weird here. This is the start of the body of previewBackgroundMusic,
-        // not of setPlayState, which is just a function parameter.
-        const audioFileName = ToolboxToolReactAdaptor.getBloomPageAttrDecoded(
-            this.musicAttrName,
-        );
+    /**
+     * Plays the music that the current page starts, from its start, on player; does nothing if
+     * the page starts no music of its own. It plays only the music: the Motion tool's preview
+     * plays the page's recordings itself, and a second narration player on the toolbox's one
+     * #player would restart the first recording and delay the narration.
+     */
+    public static playPageMusic(player: HTMLMediaElement) {
+        const audioFileName = this.getPageMusicFileName();
         if (!audioFileName) {
-            return;
-        }
-        if (currentlyPlaying()) {
-            player.pause();
-            if (this.narrationPlayer) {
-                this.narrationPlayer.stopListen();
-                this.narrationPlayer = undefined;
-            }
-            setPlayState(false);
             return;
         }
         const bookSrc = getPageIFrame().src;
@@ -295,16 +296,31 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
         );
         player.volume = this.getPlayerVolumeFromAttributeOnPage(audioFileName);
         player.play();
-        // Play the audio during animation
-        this.narrationPlayer = new AudioRecording();
-        this.narrationPlayer.setupForListen();
-        this.narrationPlayer.listenAsync();
-        setPlayState(true);
     }
 
     public pausePlaying() {
         this.pausePlayer();
         this.setState({ playing: false });
+    }
+
+    /**
+     * Stop the preview of the background music, and the narration it plays with the music. Does
+     * nothing if no preview is playing.
+     */
+    public stopPreview() {
+        if (!this.state.playing && !MusicToolControls.narrationPlayer) {
+            return;
+        }
+        this.pausePlaying();
+        MusicToolControls.stopPreviewNarration();
+    }
+
+    // Stop the narration a preview plays along with the music, if any.
+    private static stopPreviewNarration() {
+        if (MusicToolControls.narrationPlayer) {
+            MusicToolControls.narrationPlayer.stopListen();
+            MusicToolControls.narrationPlayer = undefined;
+        }
     }
 
     private setRadio(val: string) {
@@ -469,9 +485,11 @@ export class MusicToolAdaptor extends ToolboxToolReactAdaptor {
         }
     }
     public hideTool() {
-        if (this.controlsElement) {
-            this.controlsElement.pausePlaying();
-        }
+        this.stopPlayback();
+    }
+    // See ITool.stopPlayback.
+    public stopPlayback() {
+        this.controlsElement?.stopPreview();
     }
     public newPageReady() {
         if (this.controlsElement) {

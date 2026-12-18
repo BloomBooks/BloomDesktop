@@ -48,6 +48,7 @@ import {
 } from "../helpers/collection";
 import { setBranding } from "../helpers/collectionSettings";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "appearance-migration", languages: ["en"] },
@@ -172,7 +173,7 @@ for (const book of kBooks.filter((b) => b.migration)) {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
 
         let oldCssCopy = "";
         let migration: IAppearanceMigration | undefined;
@@ -355,7 +356,7 @@ for (const book of kBooks.filter((b) => !b.migration)) {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
 
         const folder = await step("Download the book from Bloom Library", () =>
             downloadIntoCollection(bloomApp, book, (downloaded) =>

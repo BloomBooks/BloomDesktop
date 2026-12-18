@@ -22,6 +22,42 @@ namespace BloomTests
             Program.ParseStartupPortArguments(System.Array.Empty<string>(), out _);
         }
 
+        /// <summary>
+        /// L10NSharp reports an in-use localization file in two ways that hide the in-use error:
+        /// a read failure wrapped in an InvalidOperationException, and a save failure replaced by a
+        /// new IOException. SetUpLocalization waits for the file on both (BL-17383).
+        /// </summary>
+        [Test]
+        public void IsLocalizationFileInUseError_RecognizesL10NSharpsReportsOfAFileInUse()
+        {
+            var inUse = RobustFileIOTests.InUseErrorFromHeldFile();
+            Assert.That(
+                Program.IsLocalizationFileInUseError(
+                    new System.InvalidOperationException(
+                        "DefaultXliffDocument could not be loaded",
+                        inUse
+                    )
+                ),
+                Is.True,
+                "A read failure that L10NSharp wraps"
+            );
+            Assert.That(
+                Program.IsLocalizationFileInUseError(
+                    new System.IO.IOException(
+                        "Failed to save localization changes in the following files:\r\n\r\nFile: Bloom.xlf\r\nMessage: "
+                            + inUse.Message
+                    )
+                ),
+                Is.True,
+                "A save failure that L10NSharp replaces"
+            );
+            Assert.That(
+                Program.IsLocalizationFileInUseError(new System.IO.IOException("disk full")),
+                Is.False,
+                "Another IO error"
+            );
+        }
+
         [Test]
         public void ParseStartupPortArguments_RemovesPortsAndStoresExplicitValues()
         {
@@ -128,6 +164,8 @@ namespace BloomTests
                     settingsFolder,
                     "--experimental-features",
                     "team-collections",
+                    "--log-name",
+                    "bloom-e2e-Ab12_3",
                 },
                 out var firstError
             );
@@ -154,6 +192,7 @@ namespace BloomTests
             Assert.That(Program.StartupLabel, Is.EqualTo(label));
             Assert.That(Program.StartupUserSettingsFolder, Is.EqualTo(settingsFolder));
             Assert.That(Program.StartupExperimentalFeatures, Is.EqualTo("team-collections"));
+            Assert.That(Program.StartupLogName, Is.EqualTo("bloom-e2e-Ab12_3"));
         }
 
         /// <summary>
@@ -179,6 +218,8 @@ namespace BloomTests
                     "dev",
                     "--user-settings-folder",
                     settingsFolder,
+                    "--log-name",
+                    "agent",
                 },
                 out var firstError
             );
@@ -195,12 +236,14 @@ namespace BloomTests
             Assert.That(Program.StartupDontDisturb, Is.True);
             Assert.That(Program.StartupLabel, Is.EqualTo("dev"));
             Assert.That(Program.StartupUserSettingsFolder, Is.EqualTo(settingsFolder));
+            Assert.That(Program.StartupLogName, Is.EqualTo("agent"));
             Assert.That(Program.StartupVitePort, Is.Null);
             Assert.That(Program.RunningE2eTests, Is.False);
         }
 
         /// <summary>
-        /// An ordinary Bloom (no --automation, no --e2e) restarts exactly as it always has.
+        /// An ordinary Bloom (no --automation, no --e2e, no --user-settings-folder) restarts exactly
+        /// as it always has.
         /// </summary>
         [Test]
         public void StartupArgumentsToForward_IsEmptyForAnOrdinaryBloom()
@@ -214,6 +257,53 @@ namespace BloomTests
             Assert.That(Program.RunningE2eTests, Is.False);
 
             Assert.That(Program.StartupArgumentsToForward(), Is.EqualTo(""));
+        }
+
+        /// <summary>
+        /// A Bloom given --user-settings-folder without --automation or --e2e keeps that folder
+        /// when it restarts itself, so the copy reads the same user settings and registration
+        /// rather than the user's own (BL-17201).
+        /// </summary>
+        [Test]
+        public void StartupArgumentsToForward_KeepsTheUserSettingsFolderOfAnOtherwiseOrdinaryBloom()
+        {
+            var settingsFolder = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "Own settings"
+            );
+            Program.ParseStartupPortArguments(
+                new[] { "--user-settings-folder", settingsFolder },
+                out var firstError
+            );
+            Assert.That(firstError, Is.Null, "Sanity check: the original options parse");
+
+            Assert.That(
+                Program.StartupArgumentsToForward(),
+                Is.EqualTo("--user-settings-folder " + Program.QuoteArgument(settingsFolder))
+            );
+        }
+
+        /// <summary>
+        /// A Bloom given only --log-name keeps it when it restarts, so the copy that finishes a
+        /// collection rename also writes a log of its own, and nothing else is forwarded.
+        /// </summary>
+        [Test]
+        public void StartupArgumentsToForward_KeepsALogNameWithoutAutomation()
+        {
+            Program.ParseStartupPortArguments(
+                new[] { "--log-name", "rename-diagnostics" },
+                out var errorMessage
+            );
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupAutomation, Is.False);
+            Assert.That(Program.RunningE2eTests, Is.False);
+
+            var forwarded = SplitCommandLineAsWindowsDoes(Program.StartupArgumentsToForward());
+            Assert.That(forwarded, Is.EqualTo(new[] { "--log-name", "rename-diagnostics" }));
+
+            Program.ParseStartupPortArguments(forwarded, out errorMessage);
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupLogName, Is.EqualTo("rename-diagnostics"));
         }
 
         [Test]
@@ -322,6 +412,55 @@ namespace BloomTests
                 Is.EqualTo("team-collections,experimental-source-books")
             );
             Assert.That(remainingArgs, Is.EqualTo(new[] { @"C:\Temp\Example.bloomcollection" }));
+        }
+
+        [Test]
+        public void ParseStartupPortArguments_StoresLogName()
+        {
+            var remainingArgs = Program.ParseStartupPortArguments(
+                new[] { "--log-name", "bloom-e2e-xY9_z", @"C:\Temp\Example.bloomcollection" },
+                out var errorMessage
+            );
+
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupLogName, Is.EqualTo("bloom-e2e-xY9_z"));
+            Assert.That(remainingArgs, Is.EqualTo(new[] { @"C:\Temp\Example.bloomcollection" }));
+        }
+
+        [Test]
+        public void ParseStartupPortArguments_LeavesLogNameNullWhenNotGiven()
+        {
+            Program.ParseStartupPortArguments(new[] { "--e2e" }, out var errorMessage);
+
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupLogName, Is.Null);
+        }
+
+        /// <summary>
+        /// The name goes into a file name in the log folder that every Bloom shares, so a name
+        /// that could point at another folder or another file is refused.
+        /// </summary>
+        [TestCase(@"..\elsewhere")]
+        [TestCase("a/b")]
+        [TestCase("Log.txt")]
+        [TestCase("two words")]
+        [TestCase("")]
+        public void ParseStartupPortArguments_RefusesALogNameThatIsNotAPlainName(string name)
+        {
+            Program.ParseStartupPortArguments(new[] { "--log-name", name }, out var errorMessage);
+
+            Assert.That(errorMessage, Does.Contain("--log-name"));
+        }
+
+        [Test]
+        public void ParseStartupPortArguments_RefusesARepeatedLogName()
+        {
+            Program.ParseStartupPortArguments(
+                new[] { "--log-name", "one", "--log-name", "two" },
+                out var errorMessage
+            );
+
+            Assert.That(errorMessage, Does.Contain("--log-name"));
         }
 
         [Test]

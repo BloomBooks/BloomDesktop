@@ -26,6 +26,7 @@ import {
     getSourceBubble,
     getSourceBubbleText,
 } from "../helpers/sourceBubbles";
+import { slowed } from "../fixtures/slowMode";
 
 // L1, L2 and L3 of the collection, in that order. The shell has no text in any of them.
 const L1 = "tpi";
@@ -71,7 +72,7 @@ test("a shell can be translated with one, two and three languages, each beside t
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const bookFolder = await step(
         `Make a book from the shell "${kShell}"`,

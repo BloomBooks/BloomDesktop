@@ -170,6 +170,9 @@ vi.mock("../react_components/markdown", () => ({
 // On the Subscription page, the note box holds only the community invitation.
 vi.mock("../react_components/boxes", () => ({
     NoteBox: () => <div data-testid="community-invitation" />,
+    ErrorBox: (props: { children?: React.ReactNode }) => (
+        <div data-testid="error-box">{props.children}</div>
+    ),
 }));
 
 // The Team Collection page's pieces talk to Bloom themselves. These stand-ins show what they were
@@ -858,6 +861,98 @@ describe("CollectionSettingsDialog", () => {
         expect(mockPostJson).toHaveBeenCalledTimes(1);
     });
 
+    it("shows Bloom's message and stays open when Bloom refuses the save with 403, and clears it on the next try", async () => {
+        const kMessage =
+            "Bloom could not save. See <a href='https://docs.bloomlibrary.org/windows-file-permissions'>https://docs.bloomlibrary.org/windows-file-permissions</a>.";
+        mockPostJson.mockImplementation(
+            (
+                _url: string,
+                _data: unknown,
+                _successCallback?: (r: unknown) => void,
+                errorCallback?: (r: unknown) => void,
+            ) => {
+                act(() => {
+                    errorCallback?.({
+                        response: { status: 403, data: kMessage },
+                    });
+                });
+            },
+        );
+        await renderDialog();
+
+        click("dialog-ok");
+
+        const message = container.querySelector(
+            '[data-testid="collection-settings-save-failed"]',
+        );
+        expect(message?.textContent).toBe(
+            "Bloom could not save. See https://docs.bloomlibrary.org/windows-file-permissions.",
+        );
+        expect(message?.querySelector("a")?.getAttribute("href")).toBe(
+            "https://docs.bloomlibrary.org/windows-file-permissions",
+        );
+        expect(mockCloseDialog).not.toHaveBeenCalled();
+        // OK is enabled again, so the person can try again.
+        expect(
+            (
+                container.querySelector(
+                    '[data-testid="dialog-ok"]',
+                ) as HTMLButtonElement
+            ).disabled,
+        ).toBe(false);
+
+        // The next try clears the message; this time the save goes through and the dialog closes.
+        mockPostJson.mockImplementation(
+            (
+                _url: string,
+                _data: unknown,
+                successCallback?: (r: unknown) => void,
+            ) => {
+                act(() => {
+                    successCallback?.({});
+                });
+            },
+        );
+        click("dialog-ok");
+        expect(
+            container.querySelector(
+                '[data-testid="collection-settings-save-failed"]',
+            ),
+        ).toBeNull();
+        expect(mockCloseDialog).toHaveBeenCalledTimes(1);
+    });
+
+    it("passes any other failed save on to Bloom's error reporting, showing no message", async () => {
+        const error = { response: { status: 503, data: "Error in url" } };
+        let thrown: unknown;
+        mockPostJson.mockImplementation(
+            (
+                _url: string,
+                _data: unknown,
+                _successCallback?: (r: unknown) => void,
+                errorCallback?: (r: unknown) => void,
+            ) => {
+                act(() => {
+                    try {
+                        errorCallback?.(error);
+                    } catch (e) {
+                        thrown = e;
+                    }
+                });
+            },
+        );
+        await renderDialog();
+
+        click("dialog-ok");
+
+        expect(thrown).toBe(error);
+        expect(
+            container.querySelector(
+                '[data-testid="collection-settings-save-failed"]',
+            ),
+        ).toBeNull();
+    });
+
     it("starts a later open from freshly fetched values, not the previous open's", async () => {
         await renderDialog();
         expect(
@@ -1385,7 +1480,7 @@ describe("CollectionSettingsDialog", () => {
                 ?.getAttribute("data-help-id");
         await renderDialog();
         expect(helpTopic()).toBe(
-            "User_Interface/Dialog_boxes/Settings_dialog_box.htm",
+            "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm",
         );
 
         click("show-subscription-page");
@@ -1395,7 +1490,7 @@ describe("CollectionSettingsDialog", () => {
 
         click("show-advanced-page");
         expect(helpTopic()).toBe(
-            "User_Interface/Dialog_boxes/Settings_dialog_box.htm",
+            "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm",
         );
     });
 
@@ -1407,7 +1502,9 @@ describe("CollectionSettingsDialog", () => {
             container
                 .querySelector('[data-testid="dialog-help"]')
                 ?.getAttribute("data-help-id"),
-        ).toBe("User_Interface/Dialog_boxes/Settings_dialog_box.htm");
+        ).toBe(
+            "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm",
+        );
     });
 
     describe("Advanced page", () => {

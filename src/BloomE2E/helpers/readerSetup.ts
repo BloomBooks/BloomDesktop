@@ -21,8 +21,10 @@ import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson, apiPost, getUiString } from "./api";
 import { makeBookFromTemplate, waitForEditablePage } from "./bookMaking";
+import { cssPxToPt } from "./cssValues";
 import { expandTool, toolboxFrame } from "./toolbox";
 import { switchTab } from "./workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /** The "Set Up Stages" button along the bottom of the Decodable Reader tool's panel. */
 const SET_UP_STAGES_BUTTON = '[data-testid="set-up-stages-button"]';
@@ -141,7 +143,7 @@ export async function enableDecodableReaderTool(page: Page): Promise<void> {
                     .locator('[data-toolid="decodableReader"]')
                     .count(),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The toolbox never offered the Decodable Reader tool after it was enabled " +
                     "and the Edit tab was re-entered.",
@@ -193,12 +195,12 @@ export async function setBookIsDecodable(
     await expect(
         box,
         `The Decodable Reader switch is not ${isDecodable ? "on" : "off"}.`,
-    ).toBeChecked({ checked: isDecodable, timeout: 30000 });
+    ).toBeChecked({ checked: isDecodable, timeout: slowed(30000) });
     // The Set Up Stages button appears and disappears with the switch, so its presence is how we
     // know the panel has re-rendered rather than just the switch having moved.
     await frame.locator(SET_UP_STAGES_BUTTON).waitFor({
         state: isDecodable ? "visible" : "detached",
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -211,8 +213,8 @@ export async function setBookIsDecodable(
  */
 async function clickSetUpStagesButton(page: Page): Promise<void> {
     const button = toolboxFrame(page).locator(SET_UP_STAGES_BUTTON);
-    await button.waitFor({ state: "visible", timeout: 30000 });
-    await button.scrollIntoViewIfNeeded({ timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
+    await button.scrollIntoViewIfNeeded({ timeout: slowed(30000) });
     await button.click();
 }
 
@@ -227,12 +229,12 @@ export async function openDecodableStagesSetup(page: Page): Promise<void> {
     await clickSetUpStagesButton(page);
     await page
         .locator(SETUP_DIALOG)
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
     // The stage list is filled from the settings the dialog was handed, so waiting for the
     // dialog alone would let a caller read an empty list.
     await expect
         .poll(async () => page.locator(PHASE_ROW).count(), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The setup dialog opened but never showed a stage. It always shows at least " +
                 "one, materializing an empty Stage 1 when the collection has none.",
@@ -316,7 +318,7 @@ export async function removeSelectedStage(page: Page): Promise<number> {
     await page.locator('[data-testid="reader-setup-remove-phase"]').click();
     await expect
         .poll(async () => getStageCount(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Removing the stage did not shorten the list; there are still ${before}.`,
         })
         .toBe(before - 1);
@@ -329,7 +331,7 @@ export async function selectStage(page: Page, index: number): Promise<void> {
     // The sight-words box belongs to the selected stage, so its presence is the settled signal.
     await page
         .locator('[data-testid="reader-setup-sight-words-box"]')
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
 }
 
 /** True while the React Decodable Reader setup dialog is showing. */
@@ -369,7 +371,7 @@ export async function enableLeveledReaderTool(page: Page): Promise<void> {
                     .locator('[data-toolid="leveledReader"]')
                     .count(),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The toolbox never offered the Leveled Reader tool after it was enabled.",
             },
@@ -391,15 +393,15 @@ export async function openLeveledReaderSetup(page: Page): Promise<void> {
         await box.click(); // once only; see setBookIsDecodable
     }
     await expect(box, "The Leveled Reader switch is not on.").toBeChecked({
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     const button = frame.locator(SET_UP_LEVELS_BUTTON);
-    await button.waitFor({ state: "visible", timeout: 30000 });
-    await button.scrollIntoViewIfNeeded({ timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
+    await button.scrollIntoViewIfNeeded({ timeout: slowed(30000) });
     await button.click();
     await page
         .locator(LEGACY_SETUP_DIALOG)
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
 }
 
 /**
@@ -410,7 +412,7 @@ export async function closeLeveledReaderSetup(page: Page): Promise<void> {
     await page.locator(".ui-dialog-titlebar-close").first().click();
     await page
         .locator(LEGACY_SETUP_DIALOG)
-        .waitFor({ state: "detached", timeout: 30000 });
+        .waitFor({ state: "detached", timeout: slowed(30000) });
 }
 
 /** Show one of the setup dialog's three tabs, and wait until it is the selected one. */
@@ -433,14 +435,14 @@ export async function openReaderSetupTab(
     await expect(
         page.locator(`[data-testid="${testId}"]`),
         `Clicking the "${tab}" tab did not select it.`,
-    ).toHaveAttribute("aria-selected", "true", { timeout: 30000 });
+    ).toHaveAttribute("aria-selected", "true", { timeout: slowed(30000) });
     if (listing) {
         const files = (await (await listing).text())
             .split("\r")
             .filter((path) => path);
         await expect
             .poll(async () => page.locator(SAMPLE_TEXT_FILE_ROW).count(), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Bloom reported ${files.length} file(s) in the Sample Texts folder, but the Sample Words tab did not list them all.`,
             })
             .toBe(files.length);
@@ -503,6 +505,49 @@ export async function getStageSightWords(page: Page): Promise<string> {
         .inputValue();
 }
 
+/** What a person sees of the Decodable Stages tab without scrolling. */
+export interface IStagesTabView {
+    /** The font sizes of the letters in the letter grid, in points. One, when all is well. */
+    letterFontSizes: number[];
+    /** The letters of the grid whose button is partly or wholly cut off or covered. */
+    hiddenLetters: string[];
+    /** The numbers (from 1) of the stages whose row in the stage list is cut off or covered. */
+    hiddenStages: number[];
+}
+
+/**
+ * Which of the letter grid's letters and the stage list's rows a person sees whole without
+ * scrolling, and the size of the letters. The caller must be on the Decodable Stages tab.
+ */
+export async function readStagesTabView(page: Page): Promise<IStagesTabView> {
+    // Runs in the page: whether the element is what a person would touch just inside each corner.
+    // (3px in, to be clear of a rounded corner.)
+    const areHidden = (elements: Element[]) =>
+        elements.map((element) => {
+            const box = element.getBoundingClientRect();
+            return [box.left + 3, box.right - 3].some((x) =>
+                [box.top + 3, box.bottom - 3].some((y) => {
+                    const hit = document.elementFromPoint(x, y);
+                    return !hit || !element.contains(hit);
+                }),
+            );
+        });
+    const letters = page.locator('[data-testid^="reader-setup-letter-"]');
+    const names = await letters.allInnerTexts();
+    const hiddenLetters = await letters.evaluateAll(areHidden);
+    const hiddenRows = await page.locator(PHASE_ROW).evaluateAll(areHidden);
+    const sizes = await letters.evaluateAll((buttons) =>
+        buttons.map((button) => getComputedStyle(button).fontSize),
+    );
+    return {
+        letterFontSizes: [...new Set(sizes.map(cssPxToPt))],
+        hiddenLetters: names.filter((_, i) => hiddenLetters[i]),
+        hiddenStages: hiddenRows.flatMap((hidden, i) =>
+            hidden ? [i + 1] : [],
+        ),
+    };
+}
+
 /**
  * Add `letter` to the selected stage by clicking it in the letter grid, the way a person does.
  * The letters on offer are the collection's alphabet, so the Letters tab has to have been given
@@ -539,7 +584,7 @@ export async function addStage(page: Page): Promise<number> {
     await page.locator('[data-testid="reader-setup-add-phase"]').click();
     await expect
         .poll(async () => getStageCount(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Clicking "Add Stage" did not add one; there are still ${before}.`,
         })
         .toBe(before + 1);
@@ -599,7 +644,7 @@ export async function dragStage(
     await page.mouse.up();
     await expect
         .poll(async () => (await getStageRowTexts(page)).join("|"), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Dragging stage ${fromIndex} onto ${toIndex} did not change the order.`,
         })
         .not.toBe(before.join("|"));
@@ -712,7 +757,7 @@ async function fillReaderSetupBox(
     await expect(
         box,
         `The "${testId}" box did not take the text typed into it.`,
-    ).toHaveValue(value, { timeout: 30000 });
+    ).toHaveValue(value, { timeout: slowed(30000) });
 }
 
 /**
@@ -725,7 +770,7 @@ async function clickDialogButton(
 ): Promise<void> {
     const dialog = page.locator(SETUP_DIALOG);
     await dialog.locator(`[data-testid="${button}"]`).first().click();
-    await dialog.waitFor({ state: "detached", timeout: 60000 });
+    await dialog.waitFor({ state: "detached", timeout: slowed(60000) });
 }
 
 /**
@@ -763,7 +808,7 @@ export async function openLeveledReaderSetupTab(
     await expect(
         frame.locator("li", { has: link }),
         `Clicking the "${tab}" tab of the Leveled Reader setup did not select it.`,
-    ).toHaveAttribute("aria-selected", "true", { timeout: 30000 });
+    ).toHaveAttribute("aria-selected", "true", { timeout: slowed(30000) });
 }
 
 /**
@@ -789,7 +834,7 @@ export async function acceptLeveledReaderSetup(page: Page): Promise<void> {
         .click();
     await page
         .locator(LEGACY_SETUP_DIALOG)
-        .waitFor({ state: "detached", timeout: 30000 });
+        .waitFor({ state: "detached", timeout: slowed(30000) });
 }
 
 /**
@@ -859,6 +904,23 @@ export async function setLevelMaximum(
         textBox,
         `The "${maximum}" box did not take the number typed into it.`,
     ).toHaveValue(value.toString());
+}
+
+/**
+ * Tick one unticked maximum of the selected level again without typing anything, in the Reader
+ * Levels tab of the legacy Leveled Reader setup dialog: the number left in its box when it was
+ * unticked becomes the level's maximum again.
+ */
+export async function retickLevelMaximum(
+    page: Page,
+    maximum: LevelMaximum,
+): Promise<void> {
+    const frame = page.frameLocator(LEGACY_SETUP_DIALOG);
+    await frame.locator(`#use-${maximum}`).check();
+    await expect(
+        frame.locator(`#max-${maximum}`),
+        `Ticking "${maximum}" again did not enable its box.`,
+    ).toBeEnabled();
 }
 
 /**
@@ -932,6 +994,53 @@ export async function getLevelListMaximums(
 }
 
 /**
+ * The text of each maximum's cell in one level's row (the first is 0) of the level list down the
+ * left of the Reader Levels tab, keyed by the maximum the cell leads with, read all at once, with
+ * runs of white space made one space. A cell shows its main maximum ("-" for none) and, when set,
+ * the one beside it in parentheses: "7 (5)", "7", "- (5)" or "-".
+ */
+export async function getLevelListCellTexts(
+    page: Page,
+    levelIndex: number,
+): Promise<Partial<Record<LevelMaximum, string>>> {
+    const row = page
+        .frameLocator(LEGACY_SETUP_DIALOG)
+        .locator("#levels-table tbody tr")
+        .nth(levelIndex);
+    return row.evaluate((tr: HTMLTableRowElement) => {
+        const cells: Record<string, string> = {};
+        for (const td of Array.from(tr.cells)) {
+            const main = td.querySelector("span");
+            if (main) {
+                cells[main.className] = (td.textContent ?? "")
+                    .replace(/\s+/g, " ")
+                    .trim();
+            }
+        }
+        return cells;
+    });
+}
+
+/**
+ * Click one level (the first is 0) in the level list down the left of the Reader Levels tab, and
+ * wait until it is the selected one, whose maximums the check boxes and text boxes show.
+ */
+export async function selectLevelInList(
+    page: Page,
+    levelIndex: number,
+): Promise<void> {
+    const row = page
+        .frameLocator(LEGACY_SETUP_DIALOG)
+        .locator("#levels-table tbody tr")
+        .nth(levelIndex);
+    await row.locator("td").first().click();
+    await expect(
+        row,
+        `Clicking level ${levelIndex + 1} in the level list did not select it.`,
+    ).toHaveClass(/\bselected\b/, { timeout: 30000 });
+}
+
+/**
  * Open the legacy Leveled Reader setup dialog on its Reader Levels tab, and wait until the tab has
  * selected the first level, which it does a moment after it shows. Until then the check boxes and
  * text boxes do not show that level's maximums.
@@ -945,5 +1054,5 @@ export async function openLeveledReaderLevels(page: Page): Promise<void> {
             .locator("#levels-table tbody tr")
             .first(),
         "The Reader Levels tab never selected its first level.",
-    ).toHaveClass(/\bselected\b/, { timeout: 30000 });
+    ).toHaveClass(/\bselected\b/, { timeout: slowed(30000) });
 }

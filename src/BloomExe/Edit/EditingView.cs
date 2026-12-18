@@ -15,6 +15,7 @@ using Bloom.Api;
 using Bloom.Book;
 using Bloom.CollectionTab;
 using Bloom.ErrorReporter;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.MiscUI;
 using Bloom.Properties;
@@ -43,6 +44,7 @@ namespace Bloom.Edit
         private readonly PasteCommand _pasteCommand;
         private readonly UndoCommand _undoCommand;
         private readonly ControlKeyEvent _controlKeyEvent;
+        private readonly BookRenamedEvent _bookRenamedEvent;
         private readonly SignLanguageApi _signLanguageApi;
         private readonly CopyrightAndLicenseApi _copyrightAndLicenseApi;
         private Color _enabledToolbarColor = Palette.DarkTextAgainstBackgroundColor;
@@ -129,6 +131,7 @@ namespace Bloom.Edit
             _pasteCommand = pasteCommand;
             _undoCommand = undoCommand;
             _controlKeyEvent = controlKeyEvent;
+            _bookRenamedEvent = bookRenamedEvent;
             _webSocketServer = model.EditModelSocketServer;
             _pageListApi = pageListApi;
             _editButtonsUpdateTimer = new Timer();
@@ -724,7 +727,15 @@ namespace Bloom.Edit
         )
         {
             var pictureChanged = false;
+            var (fileDropPaths, clipboardText) = ReadClipboardPaths();
             using (var measure = PerformanceMeasurement.Global.Measure("Paste Image"))
+            // Before the clipboard is decoded, which a bad picture can hang, so that a freeze or death
+            // report can carry the picture.
+            using (
+                FreezeDoctorSupport.WorkingOnPicture(
+                    ClipboardPictureFile(fileDropPaths, clipboardText)
+                )
+            )
             {
                 PalasoImage clipboardImage = null;
                 try
@@ -779,7 +790,7 @@ namespace Bloom.Edit
                         // image file whose path no longer exists, or text that looks like a path
                         // or URL to an image file), the "failed to interpret" message is more
                         // helpful than telling the user to go copy an image.
-                        if (ClipboardContentsSuggestImage())
+                        if (ClipboardContentsSuggestImage(fileDropPaths, clipboardText))
                         {
                             throw new InvalidOperationException(
                                 LocalizationManager.GetString(
@@ -866,24 +877,19 @@ namespace Bloom.Edit
                                 RobustFile.Delete(pathToPngVersion);
                             }
 
+                            // ChangePicture could convert the file itself, but its resize step
+                            // keeps a shrunken picture only when it is smaller than the source
+                            // file, which only makes sense when the source is already a PNG.
                             using (var temp = TempFile.TrackExisting(pathToPngVersion))
+                            using (var palasoImage = MakePngVersion(clipboardImage, temp.Path))
                             {
-                                SIL.IO.RobustImageIO.SaveImage(
-                                    clipboardImage.Image,
-                                    pathToPngVersion,
-                                    ImageFormat.Png
+                                pictureChanged = _model.ChangePicture(
+                                    imageId,
+                                    priorImageSrc,
+                                    palasoImage,
+                                    "clipboard",
+                                    pageBackgroundColor
                                 );
-
-                                using (var palasoImage = PalasoImage.FromFileRobustly(temp.Path))
-                                {
-                                    pictureChanged = _model.ChangePicture(
-                                        imageId,
-                                        priorImageSrc,
-                                        palasoImage,
-                                        "clipboard",
-                                        pageBackgroundColor
-                                    );
-                                }
                             }
                         }
                     }
@@ -909,6 +915,20 @@ namespace Bloom.Edit
             }
 
             Cursor = Cursors.Default;
+        }
+
+        /// <summary>
+        /// Save <paramref name="image"/> as a PNG file at <paramref name="pngPath"/> and load that
+        /// file as a new PalasoImage. The PNG is saved from the bitmap alone, so the file loses
+        /// most of the original's metadata (its XMP, for one); the new image carries the
+        /// original's (creator, copyright, license) so that the picture in the book keeps them.
+        /// </summary>
+        internal static PalasoImage MakePngVersion(PalasoImage image, string pngPath)
+        {
+            SIL.IO.RobustImageIO.SaveImage(image.Image, pngPath, ImageFormat.Png);
+            var pngVersion = PalasoImage.FromFileRobustly(pngPath);
+            pngVersion.Metadata = image.Metadata;
+            return pngVersion;
         }
 
         private static PalasoImage GetImageFromClipboard()
@@ -938,11 +958,12 @@ namespace Bloom.Edit
         };
 
         /// <summary>
-        /// True if the clipboard holds something that was probably intended as an image
-        /// even though we could not load it as one: a copied file with an image extension,
-        /// or text that looks like a path or URL to an image file.
+        /// Reads the clipboard's copied files and its text; either may be null. Both are null when the
+        /// clipboard cannot be read, which can happen at any moment (another process may hold it).
+        /// Only the Freeze Doctor's record of the picture and the choice between two error messages
+        /// depend on what this returns, so a failed read only loses those.
         /// </summary>
-        private static bool ClipboardContentsSuggestImage()
+        private static (string[] FileDropPaths, string Text) ReadClipboardPaths()
         {
             try
             {
@@ -950,20 +971,18 @@ namespace Bloom.Edit
                     ? BloomClipboard.GetFileDropList()
                     : null;
                 var text = BloomClipboard.ContainsText() ? BloomClipboard.GetText() : null;
-                return ClipboardContentsSuggestImage(fileDropPaths, text);
+                return (fileDropPaths, text);
             }
             catch (Exception)
             {
-                // Clipboard reads can genuinely fail at any moment (another process may hold
-                // the clipboard). This method only chooses between two error messages, so
-                // failing to read just means we fall back to the generic one.
-                return false;
+                return (null, null);
             }
         }
 
         /// <summary>
-        /// The testable core of ClipboardContentsSuggestImage(): decides from the clipboard's
-        /// file-drop paths and/or text whether the user probably intended to paste an image.
+        /// True if the clipboard's file-drop paths or text show something that was probably intended
+        /// as an image even though we could not load it as one: a copied file with an image
+        /// extension, or text that looks like a path or URL to an image file.
         /// </summary>
         internal static bool ClipboardContentsSuggestImage(
             IEnumerable<string> fileDropPaths,
@@ -974,6 +993,19 @@ namespace Bloom.Edit
                 return true;
             return HasProbableImageExtension(clipboardText);
         }
+
+        /// <summary>
+        /// The picture file the clipboard names: the first existing file, among the copied files and
+        /// then the text, whose extension marks it as a picture. Null when it names none (a
+        /// screenshot, say).
+        /// </summary>
+        internal static string ClipboardPictureFile(
+            IEnumerable<string> fileDropPaths,
+            string clipboardText
+        ) =>
+            (fileDropPaths ?? Enumerable.Empty<string>())
+                .Append(clipboardText?.Trim().Trim('"'))
+                .FirstOrDefault(path => HasProbableImageExtension(path) && RobustFile.Exists(path));
 
         private static bool HasProbableImageExtension(string path)
         {
@@ -1086,15 +1118,10 @@ namespace Bloom.Edit
 
         private void SetGifImage(string imageId, UrlPathString priorImageSrc, string sourcePath)
         {
-            var baseName = Path.GetFileNameWithoutExtension(sourcePath);
-            var destName = ImageUtils.GetUnusedFilename(
-                _model.CurrentBook.FolderPath,
-                baseName,
-                ".gif",
-                "gif"
+            var destName = ImageUtils.CopyGifIntoBookFolder(
+                sourcePath,
+                _model.CurrentBook.FolderPath
             );
-            var dest = Path.Combine(_model.CurrentBook.FolderPath, destName);
-            RobustFile.Copy(sourcePath, dest);
             var args = new PageEditingModel.ImageInfoForJavascript()
             {
                 imageId = imageId,
@@ -1236,58 +1263,6 @@ namespace Bloom.Edit
             );
         }
 
-        /// <summary>
-        /// Nothing calls this at present -- it is left from an older path -- so the "clipboard"
-        /// source it reports below is the route it USED to serve, not one derived from anything
-        /// the caller says. Anyone reusing this method from somewhere else must pass the real
-        /// route through instead; see AnalyticsApi.TrackChangePicture for the vocabulary.
-        /// </summary>
-        public void SaveChangedImage(
-            string imageId,
-            UrlPathString priorImageSrc,
-            PalasoImage imageInfo,
-            string exceptionMsg,
-            string pageBackgroundColor
-        )
-        {
-            var imageChanged = false;
-            try
-            {
-                if (ShouldBailOutBecauseUserAgreedNotToUseJpeg(imageInfo))
-                    return;
-                imageChanged = _model.ChangePicture(
-                    imageId,
-                    priorImageSrc,
-                    imageInfo,
-                    "clipboard",
-                    pageBackgroundColor
-                );
-            }
-            catch (System.IO.IOException error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, error.Message);
-            }
-            catch (ApplicationException error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, error.Message);
-            }
-            catch (Exception error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, exceptionMsg);
-            }
-            finally
-            {
-                if (!imageChanged)
-                {
-                    // remove imageId from the element since it's no longer needed
-                    RemoveUnneededImageId(imageId);
-                }
-            }
-        }
-
         public void RemoveUnneededImageId(string imageId)
         {
             Model
@@ -1297,7 +1272,13 @@ namespace Bloom.Edit
                 );
         }
 
-        private bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(PalasoImage imageInfo)
+        /// <summary>
+        /// If the picture is a JPEG that looks like line art, show the JPEG Warning box, and
+        /// return true when the person chose "Cancel this import". Returns false, showing nothing,
+        /// for any other picture. Must be called on the UI thread. Both Paste image and the
+        /// Image Chooser (ImageGalleryApi.HandleImageGalleryResult) use it.
+        /// </summary>
+        internal bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(PalasoImage imageInfo)
         {
             if (
                 ImageUtils.AppearsToBeJpeg(imageInfo)
@@ -1523,8 +1504,16 @@ namespace Bloom.Edit
             );
         }
 
+        /// <summary>
+        /// Called when the collection this view belongs to closes (its ProjectContext disposes the
+        /// scope that made it). Stops the timers and takes back every hook this view put on objects
+        /// that outlive it, such as the application-wide BookRenamedEvent: a view left subscribed
+        /// after a reopen (a UI language change does one) would go on answering renames.
+        /// </summary>
         public void Dispose()
         {
+            _bookRenamedEvent.Unsubscribe(HandleBookRenamedOnUiThread);
+
             if (_hostFormForEvents != null)
             {
                 _hostFormForEvents.Activated -= ParentForm_Activated;

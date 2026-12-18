@@ -23,7 +23,9 @@ import {
     waitForEditablePage,
 } from "./bookMaking";
 import { waitForCopyrightDialog } from "./copyrightAndLicense";
+import { getDrawnInFront, type IDrawnInFront } from "./games";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 const ORIGINAL_NOTICE_KEY = "originalCopyrightAndLicense";
 const USER_ORIGINAL_NOTICE_KEY = "userOriginalCopyrightAndLicense";
@@ -141,7 +143,7 @@ export async function expectOriginalCopyrightSentence(
                     );
                     return matches();
                 },
-                { timeout: 30000 },
+                { timeout: slowed(30000) },
             )
             .toBe(true);
     } catch {
@@ -186,7 +188,7 @@ export async function hoverOriginalCopyrightSentence(
     await originalCopyrightSentence(page).hover();
     const bubble = originalCopyrightHintBubble(page);
     try {
-        await bubble.waitFor({ state: "visible", timeout: 15000 });
+        await bubble.waitFor({ state: "visible", timeout: slowed(15000) });
     } catch {
         throw new Error(
             "Pointing at the sentence about the original book showed no hint bubble with a padlock.",
@@ -243,7 +245,7 @@ async function clickOriginalCopyrightPadlock(
                     .catch(() => undefined);
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Clicking the ${expected} padlock did not ${becomesEditable ? "unlock" : "lock"} the sentence about the original book.`,
             },
         )
@@ -284,6 +286,64 @@ export async function typeInOriginalCopyrightSentence(
 }
 
 /**
+ * The box for this version's acknowledgments, just above the sentence about the original book. It is
+ * where Bloom puts the caret when it shows the credits page.
+ */
+function versionAcknowledgmentsBox(page: Page): Locator {
+    return editablePageFrame(page)
+        .locator(".bloom-editable.versionAcknowledgments:visible")
+        .first();
+}
+
+/**
+ * Click in another text box of the credits page and then in the one for this version's
+ * acknowledgments, as a person moving about the page does, so that the box gets the focus while its
+ * hint bubble is showing. Returns once Bloom has the bubble marked as the focused box's.
+ */
+export async function moveToVersionAcknowledgments(page: Page): Promise<void> {
+    await waitForEditablePage(page);
+    const box = versionAcknowledgmentsBox(page);
+    await expect(
+        box,
+        "The box for this version's acknowledgments has no hint bubble.",
+    ).toHaveAttribute("aria-describedby", /qtip/, { timeout: slowed(15000) });
+    await editablePageFrame(page)
+        .locator(
+            ".bloom-page .bloom-editable[contenteditable=true]:visible:not(.versionAcknowledgments)",
+        )
+        .first()
+        .click();
+    await expect(box).not.toBeFocused({ timeout: slowed(15000) });
+    await box.click();
+    await expect(box).toBeFocused({ timeout: slowed(15000) });
+    const bubbleId = await box.getAttribute("aria-describedby");
+    await expect(
+        editablePageFrame(page).locator(`#${bubbleId}`),
+        "Bloom did not mark the hint bubble of the box with the focus.",
+    ).toHaveClass(/active-tooltip/, { timeout: slowed(15000) });
+}
+
+/** Point at the box for this version's acknowledgments. */
+export async function hoverVersionAcknowledgments(page: Page): Promise<void> {
+    await versionAcknowledgmentsBox(page).hover();
+}
+
+/**
+ * Whether the sentence's padlock (`itemInFront`) or the hint bubble of the box for this version's
+ * acknowledgments is in front where the two overlap.
+ */
+export async function getPadlockDrawnInFront(
+    page: Page,
+): Promise<IDrawnInFront> {
+    const acknowledgmentsBubbleId =
+        await versionAcknowledgmentsBox(page).getAttribute("aria-describedby");
+    return getDrawnInFront(
+        originalCopyrightHintBubble(page).locator("a.hintBubbleIcon"),
+        editablePageFrame(page).locator(`#${acknowledgmentsBubbleId}`),
+    );
+}
+
+/**
  * The copyright and license block on the credits page, whose hint bubble "Click to Edit Copyright &
  * License" opens the Copyright and License dialog. Exported for pictures.
  */
@@ -307,7 +367,7 @@ export async function openCopyrightDialogFromCreditsPage(
         .locator(".qtip a[href*='showCopyrightAndLicenseDialog']")
         .first();
     try {
-        await link.waitFor({ state: "visible", timeout: 15000 });
+        await link.waitFor({ state: "visible", timeout: slowed(15000) });
     } catch {
         throw new Error(
             'Pointing at the credits page\'s copyright block showed no "Click to Edit Copyright & License" bubble.',

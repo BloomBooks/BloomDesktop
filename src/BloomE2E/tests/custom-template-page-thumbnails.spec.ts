@@ -37,6 +37,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -119,7 +120,7 @@ test("a book made from a custom template shows the author's own SVG and PNG page
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     // The Add Page helpers find the dialog and its buttons by their English wording, and a freshly
     // launched Bloom takes its UI language from the operating system.
@@ -217,7 +218,7 @@ test("a book made from a custom template shows the author's own SVG and PNG page
                         return problems.join("; ");
                     },
                     {
-                        timeout: 120000,
+                        timeout: slowed(120000),
                         message:
                             "Bloom never made and showed thumbnails of the template's pages",
                     },

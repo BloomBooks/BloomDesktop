@@ -2590,6 +2590,155 @@ namespace BloomTests.Publish.BloomPub
             );
         }
 
+        /// <summary>
+        /// BL-17202: a "Page with Simple Book Grid" page has no text, only its book buttons,
+        /// each a picture and a title. The page must still reach the BloomPUB, with the
+        /// buttons' pictures, since the buttons are the point of the page. The grid carries
+        /// the lang of L1 only so that the button titles get L1's font, so it must survive
+        /// when L1 is not among the published languages, as it is not when the book has no
+        /// L1 text.
+        /// </summary>
+        [TestCase("xyz")]
+        [TestCase("en")]
+        public void CreateBloomPub_BookGridPageWithNoText_KeepsPageAndButtonPictures(
+            string publishedLanguage
+        )
+        {
+            const string buttonPicture = "bookButton-11111111-2222-3333-4444-555555555555.png";
+            var bodyContent =
+                $@"<div class='bloom-page customPage A5Portrait' data-feature='canvas' id='grid-page' data-pagelineage='1b9c2ca6-f1f2-4de1-8824-a0a7f095cf16'>
+                    <div class='marginBox'>
+                        <div class='split-pane-component-inner'>
+                            <div class='bloom-canvas bloom-has-canvas-element' data-tool-id='canvas'>
+                                <div class='bloom-canvas-element bloom-backgroundImage' style='width:100%; height:100%;'>
+                                    <div class='bloom-imageContainer' data-tool-id='canvas'><img src='placeHolder.png'/></div>
+                                </div>
+                                <div class='bloom-canvas-element' style='width:100%; height:100%;'>
+                                    <div class='bloom-link-grid' lang='xyz'>
+                                        <div class='bloom-bookButton' data-href='/book/11111111-2222-3333-4444-555555555555' data-bloom-book-id='11111111-2222-3333-4444-555555555555'>
+                                            <img src='{buttonPicture}'/>
+                                            <p>Grid Target Alpha</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>";
+
+            TestHtmlAfterCompression(
+                bodyContent,
+                bookHeadContent: kMinimumValidBookHeadContent,
+                actionsOnFolderBeforeCompressing: folderPath =>
+                {
+                    RobustFile.Copy(
+                        FileLocationUtilities.GetFileDistributedWithApplication(
+                            _pathToTestImages,
+                            "shirt.png"
+                        ),
+                        Path.Combine(folderPath, buttonPicture)
+                    );
+                },
+                assertionsOnZipArchive: paramObj =>
+                {
+                    var htmlDom = XmlHtmlConverter.GetXmlDomFromHtml(paramObj.Html);
+                    AssertThatXmlIn
+                        .Dom(htmlDom)
+                        .HasSpecifiedNumberOfMatchesForXpath(
+                            $"//div[@id='grid-page']//div[contains(@class,'bloom-bookButton')]//*[contains(@src,'{buttonPicture}') or contains(@style,'{buttonPicture}')]",
+                            1
+                        );
+                    Assert.That(
+                        paramObj.ZipFile.GetEntry(buttonPicture),
+                        Is.Not.Null,
+                        "the button's picture should be in the BloomPUB"
+                    );
+                },
+                tier: SubscriptionTier.Pro,
+                languagesToInclude: new HashSet<string> { publishedLanguage }
+            );
+        }
+
+        /// <summary>
+        /// BL-17202: a contents page may be made of stand-alone book buttons rather than a book grid:
+        /// a picture button and a label button, each linking to a book. The picture button keeps the
+        /// page in the BloomPUB whatever languages are published, and the label button's text is
+        /// published when its language is.
+        /// </summary>
+        [TestCase("xyz")]
+        [TestCase("en")]
+        public void CreateBloomPub_PageOfStandAloneBookButtons_KeepsPageAndButtons(
+            string publishedLanguage
+        )
+        {
+            const string buttonPicture = "cover-of-alpha.png";
+            var bodyContent =
+                $@"<div class='bloom-page customPage A5Portrait' data-feature='canvas' id='buttons-page' data-pagelineage='5dcd48df-e9ab-4a07-afd4-6a24d0398382'>
+                    <div class='marginBox'>
+                        <div class='split-pane-component-inner'>
+                            <div class='bloom-canvas bloom-has-canvas-element' data-tool-id='canvas'>
+                                <div class='bloom-canvas-element bloom-backgroundImage' style='width:100%; height:100%;'>
+                                    <div class='bloom-imageContainer' data-tool-id='canvas'><img src='placeHolder.png'/></div>
+                                </div>
+                                <div class='bloom-canvas-element bloom-canvas-button' id='picture-button' data-href='/book/11111111-2222-3333-4444-555555555555' style='width:120px; height:120px;'>
+                                    <div class='bloom-imageContainer bloom-leadingElement'><img src='{buttonPicture}'/></div>
+                                </div>
+                                <div class='bloom-canvas-element bloom-canvas-button bloom-noAutoHeight' id='label-button' data-href='/book/66666666-7777-8888-9999-000000000000' style='width:120px; height:50px;'>
+                                    <div class='bloom-translationGroup bloom-leadingElement' data-default-languages='V'>
+                                        <div class='bloom-editable bloom-visibility-code-on Label-style' lang='xyz'><p>Grid Target Beta</p></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>";
+
+            TestHtmlAfterCompression(
+                bodyContent,
+                bookHeadContent: kMinimumValidBookHeadContent,
+                actionsOnFolderBeforeCompressing: folderPath =>
+                {
+                    RobustFile.Copy(
+                        FileLocationUtilities.GetFileDistributedWithApplication(
+                            _pathToTestImages,
+                            "shirt.png"
+                        ),
+                        Path.Combine(folderPath, buttonPicture)
+                    );
+                },
+                assertionsOnZipArchive: paramObj =>
+                {
+                    var htmlDom = XmlHtmlConverter.GetXmlDomFromHtml(paramObj.Html);
+                    // Publishing may give the picture a new name, such as "cover-of-alpha_r.png".
+                    var pictureNode = htmlDom.SelectSingleNode(
+                        "//div[@id='buttons-page']//div[@id='picture-button' and @data-href]//*[contains(@src,'cover-of-alpha') or contains(@style,'cover-of-alpha')]"
+                    );
+                    Assert.That(
+                        pictureNode,
+                        Is.Not.Null,
+                        "the page and its picture button should be in the BloomPUB"
+                    );
+                    Assert.That(
+                        paramObj
+                            .ZipFile.Cast<ZipEntry>()
+                            .Any(entry =>
+                                entry.Name.StartsWith("cover-of-alpha", StringComparison.Ordinal)
+                            ),
+                        Is.True,
+                        "the button's picture should be in the BloomPUB"
+                    );
+                    AssertThatXmlIn
+                        .Dom(htmlDom)
+                        .HasSpecifiedNumberOfMatchesForXpath(
+                            "//div[@id='buttons-page']//div[@id='label-button']//div[@lang='xyz' and contains(.,'Grid Target Beta')]",
+                            publishedLanguage == "xyz" ? 1 : 0
+                        );
+                },
+                tier: SubscriptionTier.Pro,
+                languagesToInclude: new HashSet<string> { publishedLanguage }
+            );
+        }
+
         private class ZipHtmlObj
         {
             internal ZipHtmlObj(ZipFile zip, string html)

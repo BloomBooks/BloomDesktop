@@ -1267,6 +1267,161 @@ namespace BloomTests.Book
             );
         }
 
+        private const string kBookWithDataDivAndPage =
+            "<html><head></head><body><div id='bloomDataDiv'><div data-book='bookTitle' lang='en'>Cats</div></div>"
+            + "<div class='bloom-page' id='page-1'><div class='marginBox'><p>Hello</p></div></div></body></html>";
+
+        [Test]
+        public void UnwrittenBookChanges_BookJustSaved_FindsNothing()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_DataDivChangedInMemory_ReportsItUntilSaved()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+            var title = storage.Dom.SelectSingleNode("//div[@data-book='bookTitle']");
+            Assert.That(title.InnerText, Is.EqualTo("Cats")); // sanity: the element we change
+
+            title.InnerText = "Dogs";
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("data div div data-book='bookTitle'"));
+
+            storage.Save();
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_PageChangedInMemory_NamesThePage()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+
+            storage.Dom.SelectSingleNode("//div[@id='page-1']//p").InnerText = "Goodbye";
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("page page-1 differs"));
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_BodyAttributeChangedInMemory_ReportsItUntilSaved()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+            Assert.That(storage.Dom.Body.GetAttribute("data-decodablestage"), Is.Empty); // sanity
+
+            storage.Dom.Body.SetAttribute("data-decodablestage", "3");
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("body attributes differ"));
+
+            storage.Save();
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        private const string kBookWithTwoDataDivEntriesAndTwoPages =
+            "<html><head></head><body><div id='bloomDataDiv'><div data-book='bookTitle' lang='en'>Cats</div>"
+            + "<div data-book='topic' lang='en'>Animals</div></div>"
+            + "<div class='bloom-page' id='page-1'><div class='marginBox'><p>One</p></div></div>"
+            + "<div class='bloom-page' id='page-2'><div class='marginBox'><p>Two</p></div></div></body></html>";
+
+        private static string FirstDataDivEntry(BookStorage storage)
+        {
+            return storage
+                .Dom.SelectSingleNode("//div[@id='bloomDataDiv']")
+                .ChildNodes.OfType<SafeXmlElement>()
+                .First()
+                .GetAttribute("data-book");
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_DataDivEntriesReorderedInMemory_FindsNothing()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithTwoDataDivEntriesAndTwoPages);
+            Assert.That(FirstDataDivEntry(storage), Is.EqualTo("bookTitle")); // sanity
+            var title = storage.Dom.SelectSingleNode("//div[@data-book='bookTitle']");
+
+            title.ParentNode.AppendChild(title);
+
+            Assert.That(FirstDataDivEntry(storage), Is.EqualTo("topic")); // sanity: it moved
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_PagesReorderedInMemory_ReportsTheOrder()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithTwoDataDivEntriesAndTwoPages);
+            var page1 = storage.Dom.SelectSingleNode("//div[@id='page-1']");
+
+            page1.ParentNode.AppendChild(page1);
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("the parts of the book are in a different order"));
+            Assert.That(found[0], Does.Contain("page page-2"));
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_MetaDataChangedInMemory_ReportsItUntilSaved()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+            Assert.That(storage.BookInfo.MetaData.Summary, Is.Not.EqualTo("A new summary"));
+
+            storage.BookInfo.MetaData.Summary = "A new summary";
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("meta.json differs at 'summary'"));
+
+            storage.BookInfo.Save();
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        // Beta and release builds skip the check, so if it changed anything they would behave
+        // differently from the developer and alpha builds that test them (see
+        // EditingModel.ReportUnwrittenBookChanges). So, with differences for it to find, the book in
+        // memory and every file in its folder must be exactly as they were before it looked.
+        [Test]
+        public void UnwrittenBookChanges_Find_ChangesNothingInMemoryOrOnDisk()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithTwoDataDivEntriesAndTwoPages);
+            storage.Dom.SelectSingleNode("//div[@id='page-1']//p").InnerText = "Changed";
+            storage.Dom.Body.SetAttribute("data-decodablestage", "3");
+            storage.BookInfo.MetaData.Summary = "A new summary";
+            var info = storage.BookInfo;
+            Func<string> inMemory = () =>
+                string.Join(
+                    "\n---\n",
+                    storage.Dom.RawDom.OuterXml,
+                    info.MetaData.Json,
+                    info.PublishSettings.Json,
+                    info.AppearanceSettings.Json
+                );
+            Func<string> onDisk = () =>
+                string.Join(
+                    "\n",
+                    Directory
+                        .GetFiles(storage.FolderPath, "*", SearchOption.AllDirectories)
+                        .OrderBy(f => f, StringComparer.Ordinal)
+                        .Select(f =>
+                            $"{f} {File.GetLastWriteTimeUtc(f).Ticks} {Convert.ToBase64String(File.ReadAllBytes(f))}"
+                        )
+                );
+            var memoryBefore = inMemory();
+            var diskBefore = onDisk();
+
+            var found = UnwrittenBookChanges.Find(storage);
+
+            Assert.That(found.Count, Is.EqualTo(3), string.Join("\n", found)); // sanity: it compared
+            Assert.That(inMemory(), Is.EqualTo(memoryBefore));
+            Assert.That(onDisk(), Is.EqualTo(diskBefore));
+        }
+
         private BookStorage GetInitialStorageWithCustomHtml(
             string html,
             bool doSave = true,
@@ -2843,6 +2998,45 @@ These are similar but already have game-theme classes
                 storage.BookInfo.AppearanceSettings.TestOnlyPropertiesAccess;
             Assert.That(appearanceProperties.ContainsKey("coverIsImage"), Is.False);
             Assert.That(storage.Dom.GetMetaValue("maintenanceLevel", "0"), Is.EqualTo("14"));
+        }
+
+        // The level-12 migration writes the book's appearance CSS while coverIsImage is still among
+        // the appearance properties, because the level-14 migration that removes it comes later.
+        // (BL-17500)
+        [Test]
+        public void MigrateToLevel12PageNumberPosition_WhenAppearanceHasLegacyCoverIsImage_ReportsNoProblem()
+        {
+            var storage = GetInitialStorageWithCustomHtml(
+                @"<html><head>
+<meta name='maintenanceLevel' content='10'></meta>
+</head><body>
+<div class='bloom-page cover outsideFrontCover'></div>
+</body></html>"
+            );
+            RobustFile.WriteAllText(
+                AppearanceSettings.AppearanceJsonPath(_folder.Path),
+                "{\"cssThemeName\":\"default\",\"coverIsImage\":true,\"pageNumber-show\":false}"
+            );
+            var cssPath = AppearanceSettings.AppearanceCssPath(_folder.Path);
+            RobustFile.Delete(cssPath);
+            NonFatalProblem.LastNonFatalProblemReported = null;
+
+            storage.MigrateToLevel12PageNumberPosition();
+
+            Assert.That(
+                RobustFile.Exists(cssPath),
+                Is.True,
+                "Sanity check: the migration should have written the appearance CSS"
+            );
+            var appearanceProperties =
+                (IDictionary<string, object>)
+                    storage.BookInfo.AppearanceSettings.TestOnlyPropertiesAccess;
+            Assert.That(
+                appearanceProperties.ContainsKey("coverIsImage"),
+                Is.True,
+                "Sanity check: coverIsImage should still be there for the level-14 migration"
+            );
+            Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
         }
 
         [Test]

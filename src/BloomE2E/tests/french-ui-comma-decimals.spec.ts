@@ -38,6 +38,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "french-ui-comma-decimals", languages: ["en"] },
@@ -87,7 +88,7 @@ test("with the UI in French, the Format dialog writes decimals with a comma [Tes
     step,
 }) => {
     // Launching Bloom, making the book and a change of UI language, which reloads the workspace.
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const made = await step(
         "Make a book with a text page, in English",

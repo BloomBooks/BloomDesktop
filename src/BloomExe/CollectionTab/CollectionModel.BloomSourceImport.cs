@@ -242,9 +242,9 @@ namespace Bloom.CollectionTab
         {
             var form = Shell.GetShellOrOtherOpenForm();
             if (form != null && form.InvokeRequired)
-                form.Invoke((Action)(() => _bookSelection.SelectBook(book)));
+                form.Invoke((Action)(() => SelectBook(book)));
             else
-                _bookSelection.SelectBook(book);
+                SelectBook(book);
         }
 
         /// <summary>

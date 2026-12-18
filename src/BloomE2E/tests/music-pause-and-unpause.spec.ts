@@ -13,7 +13,7 @@
 //   3. Start new music, with a second song
 //
 // In the Music tool, the Play button plays the page's music, and a second click stops it; the next
-// click plays it from the start again (previewBackgroundMusic in musicToolControls.tsx), so the
+// click plays it from the start again (previewMusic in musicToolControls.tsx), so the
 // tool has no pause that resumes, and the test checks only that each click does what it should.
 //
 // In Bloom Player a pause holds the music where it is, and Play resumes it from there
@@ -53,6 +53,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -71,7 +72,7 @@ test("Pausing music holds it where it is, and unpausing goes on from there [Test
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations are found by their English names, and the Pause button by its
     // English title; a fresh Bloom takes the operating system's UI language. Switching it replaces
     // the page, so read bloomApp.page only afterwards.
@@ -151,7 +152,7 @@ test("Pausing music holds it where it is, and unpausing goes on from there [Test
                     button: await getPreviewPlayPauseButton(player),
                 }),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `On ${where}, Bloom Player's Pause button should stop the music and offer Play.`,
                 },
             )
@@ -196,7 +197,7 @@ test("Pausing music holds it where it is, and unpausing goes on from there [Test
                     };
                 },
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `On ${where}, Bloom Player's Play button should go on with ${paused.file} from where it was paused.`,
                 },
             )
@@ -247,7 +248,7 @@ test("Pausing music holds it where it is, and unpausing goes on from there [Test
                         button: await getPreviewPlayPauseButton(player),
                     }),
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message:
                             "On page 3, Bloom Player should stay paused after a page turn, and offer Play.",
                     },

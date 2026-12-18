@@ -6,6 +6,7 @@ import { get, post } from "../../utils/bloomApi";
 import BloomMessageBoxSupport from "../../utils/bloomMessageBoxSupport";
 import { tryProcessHyperlink } from "./hyperlinks";
 import { EditableDivUtils } from "../js/editableDivUtils";
+import bloomQtipUtils from "../js/bloomQtipUtils";
 import $ from "jquery";
 import { getWorkspaceBundleExports } from "../js/workspaceFrames";
 import { getLocalization } from "../../react_components/l10n";
@@ -396,6 +397,7 @@ export default class BloomField {
         // * BloomSourceBubbles.SetupTooltips() has focus and blur handlers for Source Bubbles
         //   which remove or add the passive-bubble class.
         ckeditor.on("focus", (event) => {
+            bloomQtipUtils.takeBubbleFromFront();
             const qtipId =
                 event.editor?.element?.getAttribute("aria-describedby");
             if (qtipId) {
