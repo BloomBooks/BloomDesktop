@@ -4212,6 +4212,11 @@ namespace Bloom.Book
 
                     Directory.CreateDirectory(Path.GetDirectoryName(newVideoPath));
                     RobustFile.Copy(oldVideoPath, newVideoPath, false);
+                    // The copy must not look like a video that was edited in another program while
+                    // Bloom's window was inactive: SignLanguageApi.CheckForChangedVideoOnActivate
+                    // takes any video created or written since the window was deactivated for such
+                    // an edit, and drops its trim. Copying gives the new file a new creation time.
+                    RobustFileIO.CopyFileTimes(oldVideoPath, newVideoPath);
 
                     source.SetAttribute(
                         "src",

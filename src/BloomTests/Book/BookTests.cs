@@ -2522,6 +2522,12 @@ namespace BloomTests.Book
                 Directory.CreateDirectory(videoFolder);
                 var videoFilePath = Path.Combine(videoFolder, "Crow.mp4");
                 File.WriteAllText(videoFilePath, "This is a fake video");
+                // A video recorded an hour ago: its copy must not look like a video that was
+                // edited outside Bloom since then (BL-17570), which would lose its trim.
+                var anHourAgo = DateTime.UtcNow.AddHours(-1);
+                File.SetCreationTimeUtc(videoFilePath, anHourAgo);
+                File.SetLastWriteTimeUtc(videoFilePath, anHourAgo);
+                var beforePaste = DateTime.UtcNow.AddSeconds(-1);
 
                 book.InsertPageAfter(existingPage, sourcePage);
 
@@ -2568,6 +2574,16 @@ namespace BloomTests.Book
                 var newVideoPath = Path.Combine(newVideoFolder, fileName + ".mp4");
                 Assert.That(RobustFile.Exists(newVideoPath));
                 Assert.That(File.ReadAllText(newVideoPath), Is.EqualTo("This is a fake video"));
+                Assert.That(
+                    File.GetCreationTimeUtc(newVideoPath),
+                    Is.LessThan(beforePaste),
+                    "the copied video should not look newly created, or SignLanguageApi.CheckForChangedVideoOnActivate takes it for an outside edit"
+                );
+                Assert.That(
+                    File.GetLastWriteTimeUtc(newVideoPath),
+                    Is.LessThan(beforePaste),
+                    "the copied video should not look newly written"
+                );
             }
         }
 

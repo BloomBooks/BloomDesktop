@@ -704,9 +704,10 @@ export function bookFileExists(
     bookFolder: string,
     relativePath: string,
 ): boolean {
-    // A video source carries a trim fragment, e.g. "video/x.mp4#t=0.0,2.0"; the file is the
-    // part before it.
-    const file = relativePath.split("#")[0];
+    // A video source may carry a trim fragment, e.g. "video/x.mp4#t=0.0,2.0", or the query that
+    // Bloom adds to defeat caching of a video edited outside Bloom, e.g. "video/x.mp4?now=6393";
+    // the file is the part before either.
+    const file = relativePath.split(/[?#]/)[0];
     return fs.existsSync(Path.join(bookFolder, file));
 }
 

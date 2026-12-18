@@ -176,6 +176,20 @@ namespace Bloom
         }
 
         /// <summary>
+        /// Give the file at <paramref name="path"/> the creation and last write times of the file
+        /// at <paramref name="sourcePath"/>, retrying if either file is temporarily locked.
+        /// RobustFile has no equivalent.
+        /// </summary>
+        public static void CopyFileTimes(string sourcePath, string path)
+        {
+            RetryUtility.Retry(() =>
+            {
+                File.SetCreationTimeUtc(path, File.GetCreationTimeUtc(sourcePath));
+                File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(sourcePath));
+            });
+        }
+
+        /// <summary>
         /// Create a new file and open it for writing, with no sharing, as long as it does not
         /// already exist. Returns null if the file already exists, so callers can use this as an
         /// exclusive claim on a name (another process that tries the same name gets null). Any
