@@ -150,7 +150,7 @@ async function timed(action: () => Promise<unknown>): Promise<number> {
 
 /**
  * Show a page in the Edit tab, as goToPage does, and return how long the page took to draw: from
- * asking Bloom for it to the page's document having loaded, pictures and all, which is the delay
+ * asking Bloom for it to the page's document being set up with every picture in, which is the delay
  * that a person sees. goToPage's own time also holds its waits for Bloom to have the page being
  * left and for the Edit tab to settle afterwards, which a person does not wait for.
  */
@@ -158,11 +158,27 @@ async function goToPageTimingTheDrawing(
     page: Page,
     pageId: string,
 ): Promise<number> {
-    // goToPage's waits before it asks, so that the Edit tab acts on the request at once.
+    // goToPage's waits before it asks, so that the Edit tab acts on the request at once. Like
+    // goToPage, ask again when the tab refuses because it began loading something in the moment
+    // between the wait and the request, and time from the request that it took.
+    let asked = 0;
+    let refusal: unknown;
     await waitForBloomToHavePageAsItIs(page);
-    await waitForEditTabSettled(page);
-    const asked = Date.now();
-    await apiPost(page, "editView/jumpToPage", pageId, "text/plain");
+    for (let attempt = 0; attempt < 3; attempt++) {
+        await waitForEditTabSettled(page);
+        refusal = undefined;
+        asked = Date.now();
+        await apiPost(page, "editView/jumpToPage", pageId, "text/plain").catch(
+            (error) => {
+                refusal = error;
+            },
+        );
+        if (refusal === undefined) break;
+    }
+    if (refusal !== undefined)
+        throw new Error(
+            `The Edit tab refused to show page ${pageId} three times running: ${refusal}`,
+        );
     await expect
         .poll(
             async () =>
@@ -177,32 +193,39 @@ async function goToPageTimingTheDrawing(
             },
         )
         .toBe(1);
-    // A document's load event waits for its pictures. Read when it happened from the document's
-    // own timing, so that how often the poll asks does not count.
-    let loaded = 0;
-    await expect
-        .poll(
-            async () => {
-                loaded = await editablePageFrame(page)
-                    .evaluate(() => {
-                        const navigation = performance.getEntriesByType(
-                            "navigation",
-                        )[0] as PerformanceNavigationTiming | undefined;
-                        return navigation?.loadEventEnd
-                            ? performance.timeOrigin + navigation.loadEventEnd
-                            : 0;
-                    })
-                    .catch(() => 0);
-                return loaded;
-            },
-            {
-                timeout: slowed(60000),
-                message: `Page ${pageId} never finished loading.`,
-            },
-        )
-        .toBeGreaterThan(0);
+    // The page shows once its pictures and fonts are in (whenPageIsDrawn in editablePage.ts). The
+    // document's load event comes later, since it also waits for the files that CKEditor loads,
+    // which change nothing on screen. So wait for what whenPageIsDrawn waits for, then read from the
+    // document's own timing when it was set up and when its last picture arrived, so that how
+    // long this check takes to ask does not count.
+    const drawn = await editablePageFrame(page).evaluate(async () => {
+        const navigation = () =>
+            performance.getEntriesByType(
+                "navigation",
+            )[0] as PerformanceNavigationTiming;
+        // The page's id can be in the document before the document has finished being parsed.
+        while (!navigation()?.domContentLoadedEventEnd)
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        const pictures = Array.from(
+            document.querySelectorAll<HTMLImageElement>(".bloom-page img"),
+        );
+        await Promise.all([
+            ...pictures.map((img) => img.decode().catch(() => undefined)),
+            document.fonts.ready,
+        ]);
+        const sources = new Set(pictures.map((img) => img.currentSrc));
+        // A picture from the browser's memory cache has no entry, and arrived with the document.
+        const arrivals = performance
+            .getEntriesByType("resource")
+            .filter((entry) => sources.has(entry.name))
+            .map((entry) => (entry as PerformanceResourceTiming).responseEnd);
+        return (
+            performance.timeOrigin +
+            Math.max(navigation().domContentLoadedEventEnd, ...arrivals)
+        );
+    });
     await waitForEditTabSettled(page);
-    return Math.round(loaded - asked);
+    return Math.round(drawn - asked);
 }
 
 /**
