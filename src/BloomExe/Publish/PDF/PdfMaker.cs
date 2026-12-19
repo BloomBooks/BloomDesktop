@@ -107,17 +107,9 @@ namespace Bloom.Publish.PDF
                     worker,
                     doWorkEventArgs
                 );
-                LogStep(
-                    "Compressing the PDF with Ghostscript",
-                    specs.OutputPdfPath,
-                    () => fixPdf.ProcessPdfFile(specs.OutputPdfPath, specs.OutputPdfPath)
-                );
+                fixPdf.ProcessPdfFile(specs.OutputPdfPath, specs.OutputPdfPath);
                 /*RobustFile.Copy(specs.OutputPdfPath, System.IO.Path.ChangeExtension(specs.OutputPdfPath, pgid + "-1.pdf"), true);*/
-                LogStep(
-                    "Adding metadata to the PDF",
-                    specs.OutputPdfPath,
-                    () => AddMetadataAndRemoveBlankPagesIfNecessary(specs)
-                );
+                AddMetadataAndRemoveBlankPagesIfNecessary(specs);
                 /*RobustFile.Copy(specs.OutputPdfPath, System.IO.Path.ChangeExtension(specs.OutputPdfPath, pgid + "-2.pdf"), true);*/
                 if (
                     specs.BookletPortion != PublishModel.BookletPortions.AllPagesNoBooklet
@@ -125,7 +117,7 @@ namespace Bloom.Publish.PDF
                 )
                 {
                     //remake the pdf by reordering the pages (and sometimes rotating, shrinking, etc)
-                    LogStep("Making the booklet", specs.OutputPdfPath, () => MakeBooklet(specs));
+                    MakeBooklet(specs);
                     /*RobustFile.Copy(specs.OutputPdfPath, System.IO.Path.ChangeExtension(specs.OutputPdfPath, pgid + "-3.pdf"), true);*/
                 }
 
@@ -135,11 +127,7 @@ namespace Bloom.Publish.PDF
                 // sort of corruption, and we are many generations beyond gecko29 where we observed it.
                 // However, we don't have data to reliably reproduce the BL-932, and the check doesn't take
                 // long, so leaving it in for now.
-                LogStep(
-                    "Checking the PDF",
-                    specs.OutputPdfPath,
-                    () => CheckPdf(specs.OutputPdfPath)
-                );
+                CheckPdf(specs.OutputPdfPath);
             }
             catch (KeyNotFoundException e)
             {
@@ -181,28 +169,6 @@ namespace Bloom.Publish.PDF
                 RobustFile.Move(specs.OutputPdfPath, specs.OutputPdfPath + "-BAD");
                 doWorkEventArgs.Result = MakingPdfFailedException.CreatePdfException();
             }
-        }
-
-        /// <summary>
-        /// Runs one step of finishing a PDF, writing to Bloom's log when it starts and when it ends,
-        /// with how long it took and how big the PDF is after it. These steps write nothing else to
-        /// the log, and on a long book with many pictures they can take minutes.
-        /// </summary>
-        private static void LogStep(string step, string pdfPath, Action action)
-        {
-            SIL.Reporting.Logger.WriteEvent($"{step}: starting ({DescribeFileSize(pdfPath)})");
-            var stopwatch = Stopwatch.StartNew();
-            action();
-            SIL.Reporting.Logger.WriteEvent(
-                $"{step}: done in {stopwatch.Elapsed.TotalSeconds:F1} s ({DescribeFileSize(pdfPath)})"
-            );
-        }
-
-        private static string DescribeFileSize(string path)
-        {
-            return RobustFile.Exists(path)
-                ? $"{new FileInfo(path).Length / 1024.0 / 1024.0:F1} MB"
-                : "no file";
         }
 
         /// <summary>

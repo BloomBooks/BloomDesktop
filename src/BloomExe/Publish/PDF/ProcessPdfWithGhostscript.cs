@@ -116,9 +116,6 @@ namespace Bloom.Publish.PDF
                             RobustFile.Move(tempInputFile.Path, _inputPdfPath);
                         }
                     }
-                    SIL.Reporting.Logger.WriteEvent(
-                        $"Ghostscript ({exePath}) exited with code {res.ExitCode}{(res.DidTimeOut ? ", after timing out" : "")}"
-                    );
                     if (res.ExitCode != 0 || res.DidTimeOut || !RobustFile.Exists(tempPdfFile.Path))
                     {
                         if (_inputPdfPath != _outputPdfPath)
@@ -141,9 +138,6 @@ namespace Bloom.Publish.PDF
                 // as a failsafe fallback reminding the developers to ensure this installation work happens.
                 Debug.WriteLine(
                     "ghostscript is not installed, so Bloom cannot process the PDF file."
-                );
-                SIL.Reporting.Logger.WriteEvent(
-                    "Ghostscript was not found, so the PDF is not compressed."
                 );
                 if (_inputPdfPath != _outputPdfPath)
                     RobustFile.Copy(_inputPdfPath, _outputPdfPath, true);
@@ -448,10 +442,6 @@ namespace Bloom.Publish.PDF
                 int pageNumber = 0;
                 if (Int32.TryParse(line.Substring(kPage.Length), out pageNumber) && _numPages > 0)
                 {
-                    if ((pageNumber - _firstPage) % 20 == 0)
-                        SIL.Reporting.Logger.WriteEvent(
-                            $"Ghostscript is at page {pageNumber} of {_numPages}"
-                        );
                     try
                     {
                         var percentage = (int)(

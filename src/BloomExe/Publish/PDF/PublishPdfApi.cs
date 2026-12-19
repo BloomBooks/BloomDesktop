@@ -477,9 +477,6 @@ namespace Bloom.Publish.PDF
                     return;
                 }
                 _publishModel.PdfGenerationSucceeded = true;
-                SIL.Reporting.Logger.WriteEvent(
-                    "Sending the finished PDF to the PDF & Print screen"
-                );
                 dynamic messageBundle = new DynamicJson();
                 messageBundle.path = PdfFilePath.ToLocalhost();
                 _webSocketServer.SendBundle("publish", "pdfReady", messageBundle);
