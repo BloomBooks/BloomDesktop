@@ -65,9 +65,25 @@ the box is dismissed.
 The New Collection wizard is WinForms. Its buttons and its name page are driven over UI Automation
 (`helpers/newCollectionWizard.ts`), but its language page is a language chooser in a WebView2 that
 CDP does not reach, so the helper gives the language through `newCollection/selectLanguage`, the
-call that chooser makes, and no test picks a language in the wizard. Fix direction: move the
-wizard to the web UI.
+call that chooser makes, and no test picks a language in the wizard. UI Automation reads what the
+chooser shows (`helpers/webPageOverUia.ts`, as `first-install-wizard-language.spec.ts` does), but
+typing into it and picking a result that way is untried. Fix direction: move the wizard to the web
+UI.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
+
+## Without `--e2e`, only one of Bloom's browsers answers CDP
+
+Under `--e2e` every browser that Bloom makes on its UI thread shares one WebView2 environment, so
+one browser process answers CDP for all of them (`WebView2Browser.InitWebView`). Without `--e2e`,
+which a test of what `--e2e` hides needs (the license, the question about new versions), each
+browser makes an environment of its own, and each asks for the same debugging port. Only the
+process that starts while the port is free answers: after the Choose Collection dialog changed
+its UI language and opened again, the new dialog answered CDP in 1 run of 4. So such a test uses
+CDP only for Bloom's first browser, and reads and presses the later pages over UI Automation
+(`helpers/webPageOverUia.ts`), which matches elements by their accessible names, not by test ids.
+Fix direction: share the environment whenever Bloom runs with `--automation`, not only under
+`--e2e`.
+(Found 2026-12-19 while automating Test Case ID 647, `first-install-wizard-language.spec.ts`.)
 
 ## The New Collection wizard has no folder of its own under `--e2e`
 

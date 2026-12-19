@@ -35,7 +35,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { IChooserBloomApp, IBloomApp } from "../fixtures/bloomTest";
-import { apiGet, apiGetJson, apiPost } from "./api";
+import { apiGet, apiGetJson, apiPost, type BloomAddress } from "./api";
 import { waitForCollectionReady } from "./collection";
 import { waitForActiveTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
@@ -82,7 +82,9 @@ export async function getOfferedUiLanguages(page: Page): Promise<string[]> {
  * The language tag Bloom is currently showing its UI in, e.g. "en", "es-ES" or "qps-ploc", as
  * Bloom's localization manager has it.
  */
-export async function getCurrentUiLanguageTag(page: Page): Promise<string> {
+export async function getCurrentUiLanguageTag(
+    page: BloomAddress,
+): Promise<string> {
     return (await apiGet(page, "i18n/uilang")).body.trim();
 }
 
@@ -449,7 +451,31 @@ export async function chooseUiLanguageInChooser(
     chooserApp: IChooserBloomApp,
     languageTag: string,
 ): Promise<Page> {
-    const page = chooserApp.page;
+    const { menuText, resolvedTag } = await clickUiLanguageInChooser(
+        chooserApp.page,
+        languageTag,
+    );
+    const newPage = await chooserApp.reattachToChooser();
+    await expect
+        .poll(() => getCurrentUiLanguageTag(newPage), {
+            timeout: slowed(60000),
+            message: `Bloom never reported the UI language as "${resolvedTag}" after choosing "${menuText}" in the chooser.`,
+        })
+        .toBe(resolvedTag);
+    return newPage;
+}
+
+/**
+ * The first half of chooseUiLanguageInChooser: in the Choose Collection dialog whose document is
+ * `page`, open the language menu and click the language whose tag is `languageTag`, then return
+ * once Bloom has closed the dialog to open it again in that language. Returns the menu entry that
+ * was clicked and the tag that Bloom reports for it. For a Bloom whose new dialog a test cannot
+ * reach over CDP (helpers/webPageOverUia.ts).
+ */
+export async function clickUiLanguageInChooser(
+    page: Page,
+    languageTag: string,
+): Promise<{ menuText: string; resolvedTag: string }> {
     const { menuText, resolvedTag } = await getMenuTextForLanguageTag(
         page,
         languageTag,
@@ -470,15 +496,7 @@ export async function chooseUiLanguageInChooser(
         }
     });
     await pageClosed;
-
-    const newPage = await chooserApp.reattachToChooser();
-    await expect
-        .poll(() => getCurrentUiLanguageTag(newPage), {
-            timeout: slowed(60000),
-            message: `Bloom never reported the UI language as "${resolvedTag}" after choosing "${menuText}" in the chooser.`,
-        })
-        .toBe(resolvedTag);
-    return newPage;
+    return { menuText, resolvedTag };
 }
 
 /**
