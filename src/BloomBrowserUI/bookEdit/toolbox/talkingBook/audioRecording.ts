@@ -479,12 +479,14 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     // True for a text box that is marked up by sentence, whatever its saved mode, when the
-    // subscription does not allow recording by whole text box.
+    // subscription does not allow recording by whole text box. The sentences in the cells of a
+    // table in the box's text belong to the cells' own text boxes, so they do not count.
     private mustTreatAsSentenceMode(textBox: Element): boolean {
         return (
             this.isWholeTextBoxRecordingDisabled() &&
             !textBox.classList.contains(kAudioSentence) &&
-            !!textBox.querySelector("span." + kAudioSentence)
+            EditableDivUtils.ownMatches(textBox, "span." + kAudioSentence)
+                .length > 0
         );
     }
 
@@ -728,7 +730,9 @@ export default class AudioRecording implements IAudioRecorder {
         if (!includeCheckForText) {
             return true;
         }
-        return this.stringToSentences(element!.innerHTML).some((frag) => {
+        return this.stringToSentences(
+            EditableDivUtils.htmlOfOwnText(element!),
+        ).some((frag) => {
             return this.isRecordable(frag);
         });
     }
@@ -772,9 +776,11 @@ export default class AudioRecording implements IAudioRecorder {
             if (div.classList.contains(kAudioSentence)) {
                 result.push(div);
             } else {
-                const childElems = Array.from(
-                    div.getElementsByClassName(kAudioSentence),
-                    (elem) => <HTMLElement>elem,
+                // Not the sentences of the cells of a table in the box's text: each cell's text
+                // box is a recordable div of its own, so they are in the list already.
+                const childElems = EditableDivUtils.ownMatches<HTMLElement>(
+                    div,
+                    kAudioSentenceClassSelector,
                 );
                 result = result.concat(childElems);
             }
@@ -4143,19 +4149,16 @@ export default class AudioRecording implements IAudioRecorder {
                         this.persistRecordingMode(root, audioRecordingMode);
 
                         // Cleanup markup from AudioRecordingMode=Sentence
-                        $(root)
-                            .find(kAudioSentenceClassSelector)
-                            .each((index, element) => {
-                                if (
-                                    !element.classList.contains(
-                                        "bloom-editable",
-                                    )
-                                ) {
-                                    this.deleteElementAndPushChildNodesIntoParent(
-                                        element,
-                                    );
-                                }
-                            });
+                        // Not the sentences of the cells of a table in the box's text, nor the
+                        // cells' text boxes: each cell's text box keeps its own recordings.
+                        EditableDivUtils.ownMatches(
+                            root,
+                            kAudioSentenceClassSelector,
+                        ).forEach((element) =>
+                            this.deleteElementAndPushChildNodesIntoParent(
+                                element,
+                            ),
+                        );
 
                         // Add the markup for AudioRecordingMode = TextBox
                         root.classList.add(kAudioSentence);
@@ -4220,7 +4223,7 @@ export default class AudioRecording implements IAudioRecorder {
                         // as an inline image (bloom-inlineImage). They hold no text to record,
                         // and recursing into one reaches the img element, which this code would
                         // then treat as a leaf and add audio markup to.
-                        child.getAttribute("contenteditable") !== "false"
+                        !EditableDivUtils.isUneditablePartOfText(child)
                     ) {
                         processedChild = true;
                         updateFuncs.push(
