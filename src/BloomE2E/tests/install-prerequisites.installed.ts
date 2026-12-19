@@ -46,7 +46,6 @@ import {
     blockInstallerDownloads,
     descendantProcessNames,
     installedWebView2Version,
-    newestAlphaVersion,
     processesWhoseCommandLineHas,
     readSetupLog,
     removeWebView2Runtime,
@@ -99,7 +98,7 @@ test.afterAll(async () => {
 test("with no network, the installer that needs .NET and WebView2 fails with an error in its log [Test Case ID 10]", async () => {
     test.setTimeout(kInstallTimeoutMs + slowed(120000));
     const logBefore = readSetupLog().length;
-    await blockInstallerDownloads(await newestAlphaVersion());
+    await blockInstallerDownloads();
     let failure: unknown;
     try {
         await installPublishedAlpha(0);

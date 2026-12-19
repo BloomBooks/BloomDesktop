@@ -22,9 +22,6 @@ const kRepoRoot = Path.resolve(
     "..",
 );
 
-/** The packages that the alpha channel offers, as Velopack's releases.win.json lists them. */
-const kAlphaFeed = "https://bloomlibrary.org/deltasAlpha/releases.win.json";
-
 /**
  * The log that build/ci/install-published-alpha.ps1 has the installer write, in the folder that
  * installPublishedAlpha gives it.
@@ -73,10 +70,21 @@ WebView2Version`,
     return version || undefined;
 }
 
+/** The copy of WebView2 that comes with Windows Server 2025 and Windows 11 24H2. */
+const kSystemWebView2 = Path.join(
+    process.env.SystemRoot ?? "C:\\Windows",
+    "System32",
+    "Microsoft-Edge-WebView",
+);
+
+/** The name that removeWebView2Runtime() gives kSystemWebView2 while it is set aside. */
+const kSystemWebView2Aside = "Microsoft-Edge-WebView.set-aside-by-e2e";
+
 /**
  * Uninstall the WebView2 Evergreen runtime, as on a Windows where it was never installed, with the
  * uninstaller that it installs beside itself, and return what that did. The runner's image has it
- * machine-wide. Throws when it is still installed afterwards.
+ * machine-wide. Windows' own copy, which no uninstaller removes, is set aside. Throws when WebView2
+ * is still there afterwards.
  */
 export async function removeWebView2Runtime(): Promise<string> {
     refuseUnlessOnCI();
@@ -107,6 +115,19 @@ foreach ($root in $roots + $userRoot) {
     }
   }
 }
+# Windows Server 2025, like Windows 11 24H2, also has a copy of WebView2 of its own in System32,
+# which no uninstaller removes and which the WebView2 loader finds. It is set aside, with the
+# rights that only its owner, TrustedInstaller, had, so that restoreWebView2Runtime() can put it back.
+$system = "$env:SystemRoot\\System32\\Microsoft-Edge-WebView"
+if (Test-Path -LiteralPath $system) {
+  Report "Setting aside $system" {
+    Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
+    $null = takeown /f $system /r /a /d y
+    $null = icacls $system /grant '*S-1-5-32-544:F' /t /c /q
+    Rename-Item -LiteralPath $system -NewName $env:BLOOM_E2E_ASIDE -ErrorAction Stop
+    "Set aside $system as $env:BLOOM_E2E_ASIDE"
+  }
+}
 "Registered after: $(WebView2Version)"
 "Files after:"
 ListWebView2
@@ -114,7 +135,7 @@ foreach ($log in "$env:TEMP\\msedge_installer.log", "$env:SystemRoot\\Temp\\msed
   if (Test-Path -LiteralPath $log) { "The end of $($log):"; Get-Content -LiteralPath $log -Tail 25 }
 }
 exit 0`,
-        {},
+        { BLOOM_E2E_ASIDE: kSystemWebView2Aside },
         slowed(600000),
     );
     const left = await installedWebView2Version();
@@ -122,15 +143,25 @@ exit 0`,
         left,
         `WebView2 should be uninstalled. What the uninstall did:\n${output}`,
     ).toBeUndefined();
+    expect(
+        fs.existsSync(kSystemWebView2),
+        `Windows' own WebView2 should be set aside. What the uninstall did:\n${output}`,
+    ).toBe(false);
     return output;
 }
 
 /**
- * Install the WebView2 Evergreen runtime with Microsoft's bootstrapper, unless it is installed
- * already, so that the test files after one that removed it have it even when the install under
- * test failed to put it back.
+ * Put back Windows' own WebView2, which removeWebView2Runtime() set aside, and install the WebView2
+ * Evergreen runtime with Microsoft's bootstrapper unless it is installed already, so that the test
+ * files after one that removed it have it even when the install under test failed to put it back.
  */
 export async function restoreWebView2Runtime(): Promise<void> {
+    const aside = Path.join(
+        Path.dirname(kSystemWebView2),
+        kSystemWebView2Aside,
+    );
+    if (fs.existsSync(aside) && !fs.existsSync(kSystemWebView2))
+        fs.renameSync(aside, kSystemWebView2);
     if (await installedWebView2Version()) return;
     refuseUnlessOnCI();
     const bootstrapper = Path.join(
@@ -157,36 +188,6 @@ export async function restoreWebView2Runtime(): Promise<void> {
     ).toBeTruthy();
 }
 
-/** The newest version that the alpha feed offers, as build/ci/install-published-alpha.ps1 finds it. */
-export async function newestAlphaVersion(): Promise<string> {
-    const response = await fetch(kAlphaFeed, {
-        signal: AbortSignal.timeout(slowed(30000)),
-    });
-    expect(response.ok, `${kAlphaFeed} answered ${response.status}`).toBe(true);
-    const feed = (await response.json()) as { Assets: { Version: string }[] };
-    const parts = (version: string) => version.split(".").map(Number);
-    return feed.Assets.map((asset) => asset.Version).sort((a, b) => {
-        const [x, y] = [parts(a), parts(b)];
-        for (let i = 0; i < Math.max(x.length, y.length); i++)
-            if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
-        return 0;
-    })[0];
-}
-
-/**
- * Where build/ci/install-published-alpha.ps1 saves the installer of `version`, in both the forms
- * that the temp folder's path can take (a runner's TEMP is an 8.3 short path).
- */
-function installerPaths(version: string): string[] {
-    const name = `BloomInstaller.${version}.Alpha.x64.exe`;
-    return [
-        ...new Set([
-            Path.join(os.tmpdir(), name),
-            Path.join(fs.realpathSync.native(os.tmpdir()), name),
-        ]),
-    ];
-}
-
 /** The name that the rules of blockInstallerDownloads() carry. */
 const kNoDownloadsRuleName = "Bloom e2e: installer cannot download";
 
@@ -206,13 +207,13 @@ const kPrerequisiteDomains = [
 ];
 
 /**
- * Leave the installer of alpha `version` with no network, as on a computer that went offline after
- * the installer was downloaded: a Windows Firewall rule blocks every outbound connection of the
- * installer's exe, and the names of the servers that it downloads .NET and WebView2 from stop
- * resolving (as takeInstalledBloomOffline does for Bloom). The suite and the script that downloads
- * the installer stay online. allowInstallerDownloads() takes the rules away.
+ * Leave the installer with no network to download .NET and WebView2 over, as on a computer that
+ * went offline after the installer was downloaded: the names of the servers that they come from
+ * stop resolving, as names do with no network to ask (as takeInstalledBloomOffline does for Bloom).
+ * The suite, and the script that downloads the installer, stay online. allowInstallerDownloads()
+ * takes the rules away.
  */
-export async function blockInstallerDownloads(version: string): Promise<void> {
+export async function blockInstallerDownloads(): Promise<void> {
     refuseUnlessOnCI();
     await allowInstallerDownloads();
     await runPowerShell(
@@ -220,14 +221,10 @@ export async function blockInstallerDownloads(version: string): Promise<void> {
 foreach ($domain in $env:BLOOM_E2E_DOMAINS.Split(',')) {
   Add-DnsClientNrptRule -Namespace $domain -NameServers '127.0.0.1' -Comment $env:BLOOM_E2E_RULE | Out-Null
 }
-Clear-DnsClientCache
-foreach ($exe in $env:BLOOM_E2E_EXES.Split('|')) {
-  New-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -Direction Outbound -Action Block -Program $exe | Out-Null
-}`,
+Clear-DnsClientCache`,
         {
             BLOOM_E2E_RULE: kNoDownloadsRuleName,
             BLOOM_E2E_DOMAINS: kPrerequisiteDomains.join(","),
-            BLOOM_E2E_EXES: installerPaths(version).join("|"),
         },
         slowed(60000),
     );
@@ -238,7 +235,6 @@ export async function allowInstallerDownloads(): Promise<void> {
     await runPowerShell(
         `$ErrorActionPreference = 'Stop'
 Get-DnsClientNrptRule | Where-Object { $_.Comment -eq $env:BLOOM_E2E_RULE } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force }
-Get-NetFirewallRule | Where-Object { $_.DisplayName -eq $env:BLOOM_E2E_RULE } | Remove-NetFirewallRule
 Clear-DnsClientCache`,
         { BLOOM_E2E_RULE: kNoDownloadsRuleName },
         slowed(60000),
