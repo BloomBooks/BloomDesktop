@@ -107,6 +107,14 @@ function installFolder(): string {
 }
 
 /**
+ * Velopack's updater beside the installed Bloom. When Bloom restarts to update, this exe waits for
+ * Bloom to quit, shows the "Installing update" window while it installs, and starts the new Bloom.
+ */
+export function installedUpdaterExe(): string {
+    return Path.join(installFolder(), "Update.exe");
+}
+
+/**
  * What Velopack logged in the Bloom whose process id is `pid`, such as which packages it
  * downloaded. The log also holds the lines of the installer, the updater and every earlier Bloom;
  * each line starts with its process, as "[lib-csharp:6936]".
