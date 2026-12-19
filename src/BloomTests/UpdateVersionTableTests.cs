@@ -322,6 +322,61 @@ namespace BloomTests
             );
         }
 
+        /// <summary>
+        /// A computer whose firewall blocks Bloom, or whose network is down while the server's name
+        /// still resolves, refuses the connection to the update server. Bloom should then say that it
+        /// could not connect (BL-17580), as it does when the name does not resolve.
+        /// </summary>
+        [Test]
+        public void CanGetVersionTableFromWeb_ConnectionRefused_IsConnectivityError()
+        {
+            var t = new UpdateVersionTable();
+            // A port that nothing listens on, so the real HttpClient's connection is refused.
+            var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            var client = new UrlReplacingWebClient(
+                $"http://127.0.0.1:{port}/UpdateVersionTable.txt"
+            );
+
+            var result = t.CanGetVersionTableFromWeb(client, out TableLookupResult errorResult);
+
+            Assert.That(result, Is.False);
+            Assert.That(errorResult.Error, Is.Not.Null);
+            Assert.That(
+                errorResult.IsConnectivityError,
+                Is.True,
+                "Bloom shows the raw message instead of 'Could not connect': "
+                    + errorResult.Error.Message
+            );
+        }
+
+        /// <summary>
+        /// A real BloomWebClient that downloads from the given url whatever url it is asked for.
+        /// </summary>
+        private class UrlReplacingWebClient : IBloomWebClient
+        {
+            private readonly string _url;
+            private readonly BloomWebClient _client = new BloomWebClient();
+
+            /// <summary>
+            /// Makes a client that always downloads from <paramref name="url"/>.
+            /// </summary>
+            public UrlReplacingWebClient(string url)
+            {
+                _url = url;
+            }
+
+            /// <summary>
+            /// Downloads from the url given to the constructor.
+            /// </summary>
+            public string DownloadString(string url)
+            {
+                return _client.DownloadString(_url);
+            }
+        }
+
         private static IBloomWebClient GetMockWebClient()
         {
             const string portalHtml =
