@@ -554,6 +554,93 @@ export async function installedBloomVersion(): Promise<string> {
     );
 }
 
+/** A shortcut (.lnk) to Bloom on the desktop or in the Start menu, as readBloomShortcuts() reads it. */
+export interface IBloomShortcut {
+    /** The .lnk file. */
+    path: string;
+    /** What the shortcut starts. */
+    target: string;
+    /** Whether `target` exists. */
+    targetExists: boolean;
+    workingDirectory: string;
+    /** As the shortcut holds it, "<file>,<index>", or "" for the target's own icon. */
+    iconLocation: string;
+    /** The file that the icon comes from, with environment variables expanded. */
+    iconFile: string;
+    /**
+     * Whether the icon that Windows shows for the shortcut is Bloom's icon (src/BloomExe/bloom.ico):
+     * the icon at `iconLocation`, at the size that Windows extracts it, compared pixel for pixel
+     * with bloom.ico's image of that size. False when the file holds no icon at that index.
+     */
+    showsBloomIcon: boolean;
+}
+
+/**
+ * The shortcuts to Bloom on this user's and the public desktop and in this user's and the common
+ * Start menu: every .lnk there whose name has "Bloom" in it, or that starts the installed Bloom.
+ */
+export async function readBloomShortcuts(): Promise<IBloomShortcut[]> {
+    const output = await runPowerShell(
+        `Add-Type -AssemblyName System.Drawing
+Add-Type -Namespace BloomE2E -Name Icons -MemberDefinition @'
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+public static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);
+[DllImport("user32.dll")]
+public static extern bool DestroyIcon(IntPtr icon);
+'@
+function Get-PngBytes($bitmap) {
+    $stream = New-Object IO.MemoryStream
+    $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+    return [Convert]::ToBase64String($stream.ToArray())
+}
+function Test-ShowsBloomIcon([string] $file, [int] $index) {
+    if (-not (Test-Path -LiteralPath $file)) { return $false }
+    $large = New-Object IntPtr[] 1
+    if ([BloomE2E.Icons]::ExtractIconEx($file, $index, $large, $null, 1) -lt 1 -or $large[0] -eq [IntPtr]::Zero) { return $false }
+    try {
+        $shown = [System.Drawing.Icon]::FromHandle($large[0]).ToBitmap()
+        $bloom = (New-Object System.Drawing.Icon($env:BLOOM_E2E_ICON, $shown.Width, $shown.Height)).ToBitmap()
+        return ($bloom.Width -eq $shown.Width) -and ((Get-PngBytes $shown) -eq (Get-PngBytes $bloom))
+    } finally { [void][BloomE2E.Icons]::DestroyIcon($large[0]) }
+}
+$shell = New-Object -ComObject WScript.Shell
+$folders = @("Desktop", "CommonDesktopDirectory", "Programs", "CommonPrograms") |
+    ForEach-Object { [Environment]::GetFolderPath($_) } |
+    Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Sort-Object -Unique
+$found = @(foreach ($folder in $folders) {
+    Get-ChildItem -LiteralPath $folder -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+        $link = $shell.CreateShortcut($_.FullName)
+        if ($_.Name -like "*Bloom*" -or $link.TargetPath -ieq $env:BLOOM_E2E_EXE) {
+            $iconFile, $iconIndex = $link.IconLocation -split ",(?=-?\\d+$)"
+            if (-not $iconFile) { $iconFile = $link.TargetPath; $iconIndex = 0 }
+            $iconFile = [Environment]::ExpandEnvironmentVariables($iconFile)
+            [pscustomobject]@{
+                path = $_.FullName
+                target = $link.TargetPath
+                targetExists = [bool]($link.TargetPath -and (Test-Path -LiteralPath $link.TargetPath))
+                workingDirectory = $link.WorkingDirectory
+                iconLocation = $link.IconLocation
+                iconFile = $iconFile
+                showsBloomIcon = (Test-ShowsBloomIcon $iconFile ([int]$iconIndex))
+            }
+        }
+    }
+})
+ConvertTo-Json -InputObject $found -Depth 3 -Compress`,
+        {
+            BLOOM_E2E_EXE: process.env[kInstalledExeVariable]?.trim() ?? "",
+            BLOOM_E2E_ICON: Path.join(
+                kRepoRoot,
+                "src",
+                "BloomExe",
+                "bloom.ico",
+            ),
+        },
+        slowed(60000),
+    );
+    return JSON.parse(output || "[]") as IBloomShortcut[];
+}
+
 /** The name of the culture that Windows gives processes started now, such as "es-MX". */
 export async function windowsCulture(): Promise<string> {
     return runPowerShell("(Get-Culture).Name", {}, slowed(30000));
