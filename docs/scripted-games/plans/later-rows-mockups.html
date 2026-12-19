@@ -1,0 +1,1792 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Reaching the elements of later tasks: mockups</title>
+        <style>
+            body {
+                margin: 0;
+                padding: 24px 28px 60px;
+                font:
+                    15px/1.5 system-ui,
+                    "Segoe UI",
+                    Roboto,
+                    sans-serif;
+                color: var(--foreground, #171717);
+                background: var(--background, #ffffff);
+            }
+            h1 {
+                font-size: 22px;
+                margin: 0 0 6px;
+            }
+            h2 {
+                font-size: 18px;
+                margin: 0 0 4px;
+            }
+            p {
+                margin: 6px 0;
+                max-width: 980px;
+            }
+            .lead {
+                color: var(--muted-foreground, #525252);
+                max-width: 980px;
+            }
+            .panel {
+                border: 1px solid var(--border, #d4d4d4);
+                background: var(--card, #f5f5f5);
+                border-radius: 8px;
+                padding: 16px 18px 18px;
+                margin: 22px 0;
+            }
+            .caption {
+                margin-top: 10px;
+                max-width: 980px;
+            }
+            .controls {
+                margin: 8px 0;
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                align-items: center;
+            }
+            .controls button,
+            .pick {
+                font: inherit;
+                font-size: 13px;
+                padding: 3px 10px;
+                border-radius: 4px;
+                cursor: pointer;
+                border: 1px solid var(--border, #d4d4d4);
+                background: var(--background, #ffffff);
+                color: var(--foreground, #171717);
+            }
+            .controls button.on,
+            .pick.on {
+                background: #1d94a4;
+                color: #ffffff;
+                border-color: #1d94a4;
+            }
+            table.summary {
+                border-collapse: collapse;
+                margin-top: 10px;
+                font-size: 14px;
+            }
+            table.summary th,
+            table.summary td {
+                border: 1px solid var(--border, #d4d4d4);
+                padding: 6px 9px;
+                text-align: left;
+                vertical-align: top;
+            }
+            table.summary th {
+                background: var(--background, #ffffff);
+            }
+
+            /* ---- A sketch of Bloom's Edit tab. Bloom looks the same in either theme, so these colors are
+     fixed and chosen to read on their own. ---- */
+            .bloom {
+                display: grid;
+                grid-template-columns: 118px 1fr 250px;
+                grid-template-rows: 26px auto;
+                background: #3c3c3c;
+                color: #e6e6e6;
+                border-radius: 6px;
+                overflow: hidden;
+                font:
+                    12px/1.35 Roboto,
+                    "Segoe UI",
+                    sans-serif;
+                max-width: 1060px;
+            }
+            .bloom .appbar {
+                grid-column: 1 / 4;
+                background: #1a1a1a;
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                padding: 0 10px;
+                color: #bdbdbd;
+            }
+            .bloom .appbar .cur {
+                color: #ffffff;
+                border-bottom: 2px solid #1d94a4;
+            }
+            .bloom .thumbs {
+                background: #2b2b2b;
+                padding: 8px 6px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                max-height: 640px;
+                overflow-y: auto;
+            }
+            .thumb {
+                cursor: default;
+                text-align: center;
+                color: #cfcfcf;
+                font-size: 11px;
+            }
+            .thumb .mini {
+                position: relative;
+                width: 100px;
+                height: 56px;
+                margin: 0 auto 2px;
+                background: #ffffff;
+                outline: 2px solid transparent;
+                overflow: hidden;
+            }
+            .thumb.sel .mini {
+                outline-color: #1d94a4;
+            }
+            .thumb.clickable {
+                cursor: pointer;
+            }
+            .bloom .center {
+                padding: 0 14px 14px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+            }
+            .tabbar {
+                width: 100%;
+                height: 30px;
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 4px;
+                color: #d3d3d3;
+                font-size: 11.5px;
+            }
+            .tabbar .label {
+                margin-right: 12px;
+                white-space: nowrap;
+            }
+            .tabbar .tab {
+                padding: 3px 7px;
+                background: #1a1a1a;
+                color: #d3d3d3;
+                border-radius: 2px;
+                cursor: default;
+                white-space: nowrap;
+            }
+            .tabbar .tab.click {
+                cursor: pointer;
+            }
+            .tabbar .tab.on {
+                background: #1d94a4;
+                color: #ffffff;
+            }
+            .tabbar .sep {
+                width: 10px;
+            }
+
+            .page {
+                position: relative;
+                width: 576px;
+                height: 324px;
+                background: #ffffff;
+                color: #1b1b1b;
+                box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+                flex: none;
+            }
+            .el {
+                position: absolute;
+                box-sizing: border-box;
+                overflow: hidden;
+                font-size: 13px;
+                line-height: 1.25;
+                padding: 4px 6px;
+                border: 1px dashed #9a9a9a;
+                background: #ffffff;
+            }
+            .el.pic {
+                background: #e3eef2;
+                border: 1px solid #9fbfca;
+                color: #33515c;
+                font-size: 11.5px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+            }
+            .el.video {
+                background: #2f3640;
+                color: #e8e8e8;
+                border: 1px solid #2f3640;
+                font-size: 11.5px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+            }
+            .el.video::before {
+                content: "\25B6";
+                margin-right: 6px;
+            }
+            .el.opt {
+                border: 1px solid #b9b9b9;
+                border-radius: 4px;
+            }
+            .el.opt.picopt {
+                background: #eef3e6;
+                border-color: #b8c9a2;
+                color: #3d4d2a;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                font-size: 11.5px;
+            }
+            .el.big {
+                font-size: 34px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .el.selected {
+                outline: 2px solid #1d94a4;
+                outline-offset: 1px;
+            }
+            .el.stack {
+                opacity: 0.55;
+            }
+            .checkbtn {
+                position: absolute;
+                right: 8px;
+                bottom: 8px;
+                width: 34px;
+                height: 34px;
+                border-radius: 50%;
+                background: #1d94a4;
+                color: #ffffff;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 18px;
+            }
+            .badge {
+                position: absolute;
+                top: 0;
+                right: 0;
+                z-index: 5;
+                background: #f3aa18;
+                color: #1a1a1a;
+                font-size: 10px;
+                padding: 0 4px;
+                border-radius: 3px;
+            }
+            .pileNote {
+                position: absolute;
+                left: 6px;
+                bottom: 6px;
+                z-index: 50;
+                background: #fff3cd;
+                color: #5a4300;
+                border: 1px solid #e6c65c;
+                font-size: 11.5px;
+                padding: 3px 7px;
+                border-radius: 3px;
+            }
+
+            .bloom .tool {
+                background: #2b2b2b;
+                padding: 0;
+            }
+            .tool .acc {
+                background: #1d94a4;
+                color: #ffffff;
+                padding: 5px 10px;
+                font-weight: 600;
+            }
+            .tool .body {
+                padding: 10px;
+                color: #e6e6e6;
+            }
+            .tool .body h4 {
+                margin: 10px 0 4px;
+                font-size: 12px;
+                color: #ffffff;
+            }
+            .tool .muted {
+                color: #b5b5b5;
+            }
+            .tasklist {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+            .task {
+                display: flex;
+                gap: 6px;
+                align-items: flex-start;
+                padding: 5px 6px;
+                border-radius: 3px;
+                background: #3a3a3a;
+                cursor: pointer;
+                border: 1px solid #3a3a3a;
+            }
+            .task.on {
+                border-color: #1d94a4;
+                background: #24464b;
+            }
+            .task .n {
+                flex: none;
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                background: #555;
+                color: #ffffff;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 11px;
+            }
+            .task.on .n {
+                background: #1d94a4;
+            }
+            .newtask {
+                margin-top: 6px;
+                color: #8fd3dc;
+                cursor: default;
+            }
+            .menu {
+                position: absolute;
+                z-index: 60;
+                background: #ffffff;
+                color: #1b1b1b;
+                font-size: 12px;
+                border: 1px solid #9a9a9a;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+                padding: 4px 0;
+                width: 230px;
+            }
+            .menu div {
+                padding: 3px 12px;
+            }
+            .menu .hd {
+                color: #666666;
+                font-size: 11px;
+            }
+            .menu label {
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                margin-right: 6px;
+            }
+
+            .chat {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                padding: 10px;
+                max-height: 470px;
+                overflow-y: auto;
+            }
+            .msg {
+                padding: 7px 9px;
+                border-radius: 6px;
+                font-size: 12px;
+            }
+            .msg.me {
+                background: #1d94a4;
+                color: #ffffff;
+                align-self: flex-end;
+                max-width: 85%;
+            }
+            .msg.ai {
+                background: #3f3f3f;
+                color: #ececec;
+            }
+            .msg table {
+                border-collapse: collapse;
+                margin-top: 5px;
+                width: 100%;
+            }
+            .msg td {
+                border-top: 1px solid #5a5a5a;
+                padding: 4px 3px;
+                vertical-align: top;
+            }
+            .msg .show {
+                color: #8fd3dc;
+                cursor: pointer;
+                text-decoration: underline;
+                white-space: nowrap;
+            }
+            .chatbox {
+                margin: 0 10px 10px;
+                padding: 6px 8px;
+                background: #1f1f1f;
+                color: #9a9a9a;
+                border-radius: 4px;
+            }
+
+            .strip {
+                display: flex;
+                gap: 10px;
+                margin-top: 12px;
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+            .strip .cell {
+                text-align: center;
+                color: #d6d6d6;
+                font-size: 11px;
+                cursor: pointer;
+            }
+            .strip .mini {
+                position: relative;
+                width: 116px;
+                height: 65px;
+                background: #ffffff;
+                overflow: hidden;
+                outline: 2px solid transparent;
+            }
+            .strip .cell.on .mini {
+                outline-color: #1d94a4;
+            }
+        </style>
+    </head>
+    <body>
+        <h1>Reaching the elements of later tasks in the editor</h1>
+        <p class="lead">
+            Sketches for John to react to, drawn to look like Bloom's Edit tab.
+            None of this is built, and the sketches are not evidence of how a
+            built version would look. The content is real: page 16c of "Cat and
+            Dog and the Hats" (three questions, from
+            <code>cat-and-dog-hats.md</code>) and the vowel page 13b of "Las
+            vocales", built from Click &amp; Learn template 4 (five questions,
+            from <code>match-audio-and-word.md</code>). The ways to model which
+            element belongs to which task are in
+            <code>elements-of-a-task.md</code>.
+        </p>
+
+        <!-- 1 -->
+        <div class="panel" id="p1">
+            <h2>
+                1. The problem: the page as the author sees it under the design
+                today
+            </h2>
+            <div class="controls">
+                <span>Page:</span>
+                <button data-page="cat" class="on">
+                    Cat and Dog, page 16c
+                </button>
+                <button data-page="vowel">Las vocales, page 13b</button>
+                <span style="width: 14px"></span>
+                <span>Show:</span>
+                <button data-view="first" class="on">
+                    What the author sees (task 1 only)
+                </button>
+                <button data-view="stack">
+                    What is on the page underneath (every task)
+                </button>
+            </div>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                The design shows the first task's elements on the Start, Correct
+                and Wrong tabs, so the author and the translator see only
+                question 1. The other questions sit at the same place on the
+                page, hidden underneath, and nothing on the screen says they
+                exist. A translator who opens this page translates question 1
+                and leaves the others in English; to reach them they would have
+                to play the page on the Play tab, which cannot be edited.
+            </p>
+        </div>
+
+        <!-- 2 -->
+        <div class="panel" id="p2">
+            <h2>2. A chooser in the Game tool that shows one task at a time</h2>
+            <div class="controls">
+                <span>Page:</span>
+                <button data-page="cat" class="on">
+                    Cat and Dog, page 16c
+                </button>
+                <button data-page="vowel">Las vocales, page 13b</button>
+            </div>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                Click a task in the Game tool at the right: the page shows that
+                task's elements and hides the rest, as the Correct and Wrong
+                tabs do today. An element added while a task is chosen belongs
+                to that task. On the vowel page, click the question text at the
+                top: its menu says which tasks it shows in (1, 3 and 5), so an
+                element shared by some tasks is changed in one place. A
+                translator goes through the tasks in the list, as they go
+                through the Correct and Wrong tabs now.
+            </p>
+        </div>
+
+        <!-- 3 -->
+        <div class="panel" id="p3">
+            <h2>3. One page per task, adding to one score</h2>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                Each question is its own game page, and all of them add to the
+                score "cat-and-dog-hats". Click a thumbnail at the left to open
+                that page. Nothing is hidden, so an author and a translator see
+                every question by paging through, as in any book. The costs: the
+                three questions no longer come in a random order, as they did in
+                the original, unless Bloom adds a way to visit the pages of one
+                score in a random order; and text that several pages share (the
+                Correct and Wrong screens) is repeated on every page and
+                translated each time.
+            </p>
+        </div>
+
+        <!-- 4 -->
+        <div class="panel" id="p4">
+            <h2>
+                4. The AI that set the game up shows and changes later tasks in
+                its chat
+            </h2>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                The author asks the AI about the page. It lists every task's
+                text and can show any task on the page ("show" in the chat), and
+                it makes changes that the author asks for in words. This needs
+                no new control in the editor, but it helps only someone who has
+                the AI and thinks to ask. A translator working without the AI
+                still sees question 1 only, as in panel 1.
+            </p>
+        </div>
+
+        <!-- 5 -->
+        <div class="panel" id="p5">
+            <h2>5. Tasks as tabs above the page, beside Correct and Wrong</h2>
+            <div class="controls">
+                <span>Page:</span>
+                <button data-page="cat" class="on">
+                    Cat and Dog, page 16c
+                </button>
+                <button data-page="vowel">Las vocales, page 13b</button>
+            </div>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                The bar above the page already switches between Start, Correct,
+                Wrong and Play. Here the tasks join it: click "Task 2" and the
+                page shows task 2. The page's HTML is the same as in panel 2;
+                only the place of the control differs. With three tasks the bar
+                holds them; with five (the vowel page) it is crowded, and a page
+                of twelve tasks would need a drop-down in place of the task
+                tabs.
+            </p>
+        </div>
+
+        <!-- 6 -->
+        <div class="panel" id="p6">
+            <h2>6. Every task side by side in a strip below the page</h2>
+            <div class="controls">
+                <span>Page:</span>
+                <button data-page="cat">Cat and Dog, page 16c</button>
+                <button data-page="vowel" class="on">
+                    Las vocales, page 13b
+                </button>
+            </div>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                Below the page, a small picture of each task, so the author sees
+                at a glance how many tasks there are and what each holds. Click
+                one to show and edit it on the page. This can go with either
+                panel 2 or panel 5; it is the one that tells a translator,
+                without their asking, that there is more than question 1.
+            </p>
+        </div>
+
+        <!-- table -->
+        <div class="panel">
+            <h2>What each needs</h2>
+            <table class="summary">
+                <tr>
+                    <th>Solution</th>
+                    <th>What Bloom must build</th>
+                    <th>What a translator does</th>
+                </tr>
+                <tr>
+                    <td>1. Today's design, no change</td>
+                    <td>Nothing</td>
+                    <td>Translates question 1 only; cannot reach the others</td>
+                </tr>
+                <tr>
+                    <td>2. Chooser in the Game tool</td>
+                    <td>
+                        A list of the page's tasks in the Game tool; showing one
+                        task's elements in the editor; new elements joining the
+                        chosen task; a menu command saying which tasks an
+                        element shows in
+                    </td>
+                    <td>
+                        Opens the Game tool and clicks each task in turn, as
+                        they click the Correct and Wrong tabs now
+                    </td>
+                </tr>
+                <tr>
+                    <td>3. One page per task</td>
+                    <td>
+                        Nothing for the editor. For play, if wanted: visiting
+                        the pages of one score in a random order. Shared text
+                        kept once with <code>data-book</code>, if that works on
+                        game pages
+                    </td>
+                    <td>
+                        Pages through the book as usual; translates repeated
+                        text on each page unless it is kept once
+                    </td>
+                </tr>
+                <tr>
+                    <td>4. The AI's chat</td>
+                    <td>
+                        Nothing in Bloom's editor; the AI's tools must read and
+                        change a task's elements and show a chosen task
+                    </td>
+                    <td>
+                        Nothing different, unless they have the AI; without it,
+                        as in 1
+                    </td>
+                </tr>
+                <tr>
+                    <td>5. Task tabs above the page</td>
+                    <td>
+                        As 2, with the control in the tab bar; a drop-down when
+                        there are many tasks
+                    </td>
+                    <td>Clicks each task tab, beside Correct and Wrong</td>
+                </tr>
+                <tr>
+                    <td>6. Strip of tasks below the page</td>
+                    <td>
+                        Small pictures of each task under the page, kept up to
+                        date as the author edits; goes with 2 or 5
+                    </td>
+                    <td>
+                        Sees that there are several tasks and clicks each
+                        picture
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <script>
+            // ---------- content ----------
+            // Positions are in percent of the page. tasks: the task numbers (1-based) an element shows in;
+            // absent means it always shows.
+            const PAGES = {
+                cat: {
+                    title: "16c",
+                    taskNames: ["help", "wind", "unwell"],
+                    els: [
+                        {
+                            t: [1],
+                            k: "pic",
+                            x: 2,
+                            y: 6,
+                            w: 44,
+                            h: 76,
+                            s: "picture of story page 9: the hats in the water, Elephant coming",
+                        },
+                        {
+                            t: [1],
+                            k: "text",
+                            x: 50,
+                            y: 5,
+                            w: 46,
+                            h: 17,
+                            s: "How does Elephant help Cat and Dog get their hats from the water?",
+                        },
+                        {
+                            t: [1],
+                            k: "opt",
+                            x: 50,
+                            y: 26,
+                            w: 40,
+                            h: 10,
+                            s: "He gets on a boat.",
+                        },
+                        {
+                            t: [1],
+                            k: "opt",
+                            x: 50,
+                            y: 38,
+                            w: 40,
+                            h: 10,
+                            s: "He swims.",
+                        },
+                        {
+                            t: [1],
+                            k: "opt",
+                            x: 50,
+                            y: 50,
+                            w: 40,
+                            h: 10,
+                            s: "He uses a net.",
+                        },
+                        {
+                            t: [1],
+                            k: "opt",
+                            x: 50,
+                            y: 62,
+                            w: 40,
+                            h: 10,
+                            s: "He drinks all the water.",
+                        },
+                        {
+                            t: [2],
+                            k: "pic",
+                            x: 2,
+                            y: 6,
+                            w: 44,
+                            h: 76,
+                            s: "picture of story page 7: Cat and Dog with their hats on the log",
+                        },
+                        {
+                            t: [2],
+                            k: "text",
+                            x: 50,
+                            y: 5,
+                            w: 46,
+                            h: 17,
+                            s: "The wind blows Cat and Dog's hats into the water.",
+                        },
+                        {
+                            t: [2],
+                            k: "opt",
+                            x: 50,
+                            y: 26,
+                            w: 40,
+                            h: 10,
+                            s: "True",
+                        },
+                        {
+                            t: [2],
+                            k: "opt",
+                            x: 50,
+                            y: 38,
+                            w: 40,
+                            h: 10,
+                            s: "False",
+                        },
+                        {
+                            t: [3],
+                            k: "pic",
+                            x: 2,
+                            y: 6,
+                            w: 44,
+                            h: 76,
+                            s: "picture of story page 13: Dog, Cat and Elephant looking unwell",
+                        },
+                        {
+                            t: [3],
+                            k: "text",
+                            x: 50,
+                            y: 5,
+                            w: 46,
+                            h: 17,
+                            s: "Look at the picture. What was wrong with Elephant?",
+                        },
+                        {
+                            t: [3],
+                            k: "opt",
+                            x: 50,
+                            y: 26,
+                            w: 40,
+                            h: 10,
+                            s: "He wanted to laugh.",
+                        },
+                        {
+                            t: [3],
+                            k: "opt",
+                            x: 50,
+                            y: 38,
+                            w: 40,
+                            h: 10,
+                            s: "He was sad.",
+                        },
+                        {
+                            t: [3],
+                            k: "opt",
+                            x: 50,
+                            y: 50,
+                            w: 40,
+                            h: 10,
+                            s: "He had to go to the toilet.",
+                        },
+                        {
+                            t: [3],
+                            k: "opt",
+                            x: 50,
+                            y: 62,
+                            w: 40,
+                            h: 10,
+                            s: "He was cold.",
+                        },
+                    ],
+                },
+                vowel: {
+                    title: "13b",
+                    taskNames: [
+                        "sign 1",
+                        "handshape",
+                        "sign 2",
+                        "letter",
+                        "sign 3",
+                    ],
+                    els: [
+                        {
+                            t: [1, 3, 5],
+                            k: "text",
+                            x: 24,
+                            y: 3,
+                            w: 60,
+                            h: 12,
+                            s: "\u00bfCu\u00e1l es la se\u00f1a correcta de la imagen?",
+                            shared: true,
+                        },
+                        {
+                            t: [1],
+                            k: "video",
+                            x: 4,
+                            y: 20,
+                            w: 48,
+                            h: 58,
+                            s: "sign video 1 (abeja, 3.8 s)",
+                        },
+                        {
+                            t: [1],
+                            k: "picopt",
+                            x: 60,
+                            y: 19,
+                            w: 28,
+                            h: 19,
+                            s: "picture: iglesia",
+                        },
+                        {
+                            t: [1],
+                            k: "picopt",
+                            x: 60,
+                            y: 40,
+                            w: 28,
+                            h: 19,
+                            s: "picture: abeja",
+                        },
+                        {
+                            t: [1],
+                            k: "picopt",
+                            x: 60,
+                            y: 61,
+                            w: 28,
+                            h: 19,
+                            s: "picture: estrella",
+                        },
+                        {
+                            t: [2],
+                            k: "pic",
+                            x: 4,
+                            y: 20,
+                            w: 48,
+                            h: 58,
+                            s: "handshape A",
+                        },
+                        {
+                            t: [2],
+                            k: "opt",
+                            x: 60,
+                            y: 19,
+                            w: 28,
+                            h: 19,
+                            s: "u",
+                            big: true,
+                        },
+                        {
+                            t: [2],
+                            k: "opt",
+                            x: 60,
+                            y: 40,
+                            w: 28,
+                            h: 19,
+                            s: "a",
+                            big: true,
+                        },
+                        {
+                            t: [2],
+                            k: "opt",
+                            x: 60,
+                            y: 61,
+                            w: 28,
+                            h: 19,
+                            s: "e",
+                            big: true,
+                        },
+                        {
+                            t: [3],
+                            k: "video",
+                            x: 4,
+                            y: 20,
+                            w: 48,
+                            h: 58,
+                            s: "sign video 3 (agua, 3.4 s)",
+                        },
+                        {
+                            t: [3],
+                            k: "picopt",
+                            x: 60,
+                            y: 19,
+                            w: 28,
+                            h: 19,
+                            s: "picture: agua",
+                        },
+                        {
+                            t: [3],
+                            k: "picopt",
+                            x: 60,
+                            y: 40,
+                            w: 28,
+                            h: 19,
+                            s: "picture: isla",
+                        },
+                        {
+                            t: [3],
+                            k: "picopt",
+                            x: 60,
+                            y: 61,
+                            w: 28,
+                            h: 19,
+                            s: "picture: im\u00e1n",
+                        },
+                        {
+                            t: [4],
+                            k: "pic",
+                            x: 4,
+                            y: 20,
+                            w: 48,
+                            h: 58,
+                            s: "picture of the letter a",
+                        },
+                        {
+                            t: [4],
+                            k: "picopt",
+                            x: 60,
+                            y: 19,
+                            w: 28,
+                            h: 19,
+                            s: "handshape E",
+                        },
+                        {
+                            t: [4],
+                            k: "picopt",
+                            x: 60,
+                            y: 40,
+                            w: 28,
+                            h: 19,
+                            s: "handshape I",
+                        },
+                        {
+                            t: [4],
+                            k: "picopt",
+                            x: 60,
+                            y: 61,
+                            w: 28,
+                            h: 19,
+                            s: "handshape A",
+                        },
+                        {
+                            t: [5],
+                            k: "video",
+                            x: 4,
+                            y: 20,
+                            w: 48,
+                            h: 58,
+                            s: "sign video 5 (aguacate, 3.7 s)",
+                        },
+                        {
+                            t: [5],
+                            k: "picopt",
+                            x: 60,
+                            y: 19,
+                            w: 28,
+                            h: 19,
+                            s: "picture: oso",
+                        },
+                        {
+                            t: [5],
+                            k: "picopt",
+                            x: 60,
+                            y: 40,
+                            w: 28,
+                            h: 19,
+                            s: "picture: u\u00f1a",
+                        },
+                        {
+                            t: [5],
+                            k: "picopt",
+                            x: 60,
+                            y: 61,
+                            w: 28,
+                            h: 19,
+                            s: "picture: aguacate",
+                        },
+                    ],
+                },
+            };
+
+            // The other pages of the Cat and Dog activity, for the thumbnails.
+            const OTHER = {
+                "16a": [
+                    {
+                        k: "pic",
+                        x: 20,
+                        y: 8,
+                        w: 60,
+                        h: 60,
+                        s: "the cover picture",
+                    },
+                    {
+                        k: "text",
+                        x: 20,
+                        y: 72,
+                        w: 60,
+                        h: 18,
+                        s: "Cat and Dog and the Hats \u2013 Activity",
+                    },
+                ],
+                "16b": [
+                    {
+                        k: "pic",
+                        x: 2,
+                        y: 6,
+                        w: 56,
+                        h: 80,
+                        s: "picture of story page 3: Cat and Dog with no hats",
+                    },
+                    {
+                        k: "text",
+                        x: 61,
+                        y: 5,
+                        w: 36,
+                        h: 20,
+                        s: "Drag the correct hats on Cat and Dog's heads.",
+                    },
+                    { k: "picopt", x: 61, y: 32, w: 11, h: 16, s: "hat" },
+                    { k: "picopt", x: 74, y: 32, w: 11, h: 16, s: "hat" },
+                    { k: "picopt", x: 61, y: 52, w: 11, h: 16, s: "hat" },
+                    { k: "picopt", x: 74, y: 52, w: 11, h: 16, s: "hat" },
+                    { k: "picopt", x: 61, y: 72, w: 11, h: 16, s: "hat" },
+                    { k: "picopt", x: 74, y: 72, w: 11, h: 16, s: "hat" },
+                ],
+                "16d": [
+                    {
+                        k: "pic",
+                        x: 2,
+                        y: 6,
+                        w: 40,
+                        h: 56,
+                        s: "picture of story page 6",
+                    },
+                    {
+                        k: "text",
+                        x: 45,
+                        y: 5,
+                        w: 52,
+                        h: 14,
+                        s: "Drag the correct words in the blanks to complete the sentences.",
+                    },
+                    {
+                        k: "text",
+                        x: 45,
+                        y: 22,
+                        w: 52,
+                        h: 10,
+                        s: "Cat and Dog go out for a ____.",
+                    },
+                    {
+                        k: "text",
+                        x: 45,
+                        y: 34,
+                        w: 52,
+                        h: 10,
+                        s: "Cat and Dog walk to the ____.",
+                    },
+                    {
+                        k: "text",
+                        x: 45,
+                        y: 46,
+                        w: 52,
+                        h: 14,
+                        s: "They walk to the water with their ____ on their ____.",
+                    },
+                    { k: "opt", x: 4, y: 70, w: 16, h: 11, s: "walk" },
+                    { k: "opt", x: 24, y: 70, w: 16, h: 11, s: "water" },
+                    { k: "opt", x: 44, y: 70, w: 16, h: 11, s: "hats" },
+                    { k: "opt", x: 64, y: 70, w: 16, h: 11, s: "heads" },
+                ],
+                "16e": [
+                    {
+                        k: "pic",
+                        x: 20,
+                        y: 8,
+                        w: 60,
+                        h: 60,
+                        s: "the scene picture",
+                    },
+                    { k: "text", x: 30, y: 74, w: 40, h: 14, s: "The End" },
+                ],
+            };
+
+            // ---------- drawing ----------
+            function mk(tag, cls, text) {
+                const e = document.createElement(tag);
+                if (cls) e.className = cls;
+                if (text !== undefined) e.textContent = text;
+                return e;
+            }
+
+            // Draws elements into a page box. show: a task number, "all" (stacked), or "always" (no tasks).
+            function drawEls(box, els, show, opts) {
+                opts = opts || {};
+                els.forEach((d, i) => {
+                    const inTask = !d.t || show === "all" || d.t.includes(show);
+                    if (!inTask) return;
+                    let cls = "el";
+                    if (d.k === "pic") cls += " pic";
+                    if (d.k === "video") cls += " video";
+                    if (d.k === "opt") cls += " opt";
+                    if (d.k === "picopt") cls += " opt picopt";
+                    if (d.big) cls += " big";
+                    if (show === "all" && d.t) cls += " stack";
+                    const e = mk("div", cls, d.s);
+                    // In the stacked view each later task is drawn a few pixels down and right, so the pile shows.
+                    const shift = show === "all" && d.t ? (d.t[0] - 1) * 4 : 0;
+                    e.style.left = `calc(${d.x}% + ${shift}px)`;
+                    e.style.top = `calc(${d.y}% + ${shift}px)`;
+                    e.style.width = d.w + "%";
+                    e.style.height = d.h + "%";
+                    // Task 1 lies on top of the pile, as the author would see it.
+                    if (show === "all" && d.t)
+                        e.style.zIndex = String(20 - d.t[0]);
+                    if (opts.small) {
+                        e.style.fontSize = opts.small + "px";
+                        e.style.padding = "1px 2px";
+                    }
+                    if (opts.onElement) opts.onElement(e, d, i);
+                    box.appendChild(e);
+                });
+            }
+
+            function pageBox(els, show, opts) {
+                const p = mk("div", "page");
+                drawEls(p, els, show, opts);
+                if (!(opts && opts.noCheck))
+                    p.appendChild(mk("div", "checkbtn", "\u2713"));
+                return p;
+            }
+
+            function miniBox(els, show, cls, small) {
+                const m = mk("div", cls || "mini");
+                drawEls(m, els, show, { small: small || 4 });
+                return m;
+            }
+
+            // The frame of Bloom's Edit tab: app bar, page thumbnails, the page with its tab bar, the toolbox.
+            function bloomFrame(host) {
+                host.innerHTML = "";
+                const b = mk("div", "bloom");
+                const bar = mk("div", "appbar");
+                ["Collections", "Edit", "Publish"].forEach((t) => {
+                    const s = mk("span", t === "Edit" ? "cur" : "", t);
+                    bar.appendChild(s);
+                });
+                b.appendChild(bar);
+                const thumbs = mk("div", "thumbs");
+                const center = mk("div", "center");
+                const tool = mk("div", "tool");
+                b.appendChild(thumbs);
+                b.appendChild(center);
+                b.appendChild(tool);
+                host.appendChild(b);
+                return { thumbs, center, tool };
+            }
+
+            function addThumb(thumbs, label, els, show, selected, onClick) {
+                const t = mk(
+                    "div",
+                    "thumb" +
+                        (selected ? " sel" : "") +
+                        (onClick ? " clickable" : ""),
+                );
+                t.appendChild(miniBox(els, show, "mini", 3));
+                t.appendChild(mk("div", "", label));
+                if (onClick) t.addEventListener("click", onClick);
+                thumbs.appendChild(t);
+            }
+
+            function catThumbs(thumbs, selectedLabel, catShow) {
+                addThumb(
+                    thumbs,
+                    "15",
+                    [
+                        { k: "pic", x: 5, y: 5, w: 90, h: 60, s: "" },
+                        { k: "text", x: 5, y: 70, w: 90, h: 22, s: "" },
+                    ],
+                    "always",
+                    false,
+                );
+                addThumb(
+                    thumbs,
+                    "16a",
+                    OTHER["16a"],
+                    "always",
+                    selectedLabel === "16a",
+                );
+                addThumb(
+                    thumbs,
+                    "16b",
+                    OTHER["16b"],
+                    "always",
+                    selectedLabel === "16b",
+                );
+                addThumb(
+                    thumbs,
+                    "16c",
+                    PAGES.cat.els,
+                    catShow,
+                    selectedLabel === "16c",
+                );
+                addThumb(
+                    thumbs,
+                    "16d",
+                    OTHER["16d"],
+                    "always",
+                    selectedLabel === "16d",
+                );
+            }
+
+            function vowelThumbs(thumbs, selectedLabel, show) {
+                addThumb(
+                    thumbs,
+                    "13",
+                    [{ k: "video", x: 30, y: 10, w: 40, h: 70, s: "" }],
+                    "always",
+                    false,
+                );
+                addThumb(thumbs, "13b", PAGES.vowel.els, show, true);
+                addThumb(
+                    thumbs,
+                    "14",
+                    [{ k: "pic", x: 5, y: 5, w: 90, h: 85, s: "" }],
+                    "always",
+                    false,
+                );
+            }
+
+            function tabBar(labels, onIndex, onClick) {
+                const bar = mk("div", "tabbar");
+                bar.appendChild(mk("span", "label", "Game Setup mode:"));
+                labels.forEach((l, i) => {
+                    if (l === "|") {
+                        bar.appendChild(mk("span", "sep"));
+                        return;
+                    }
+                    const t = mk(
+                        "span",
+                        "tab" +
+                            (i === onIndex ? " on" : "") +
+                            (onClick ? " click" : ""),
+                        l,
+                    );
+                    if (onClick) t.addEventListener("click", () => onClick(i));
+                    bar.appendChild(t);
+                });
+                return bar;
+            }
+
+            function gameToolHeader(tool) {
+                tool.appendChild(mk("div", "acc", "Game"));
+                const body = mk("div", "body");
+                tool.appendChild(body);
+                return body;
+            }
+
+            function wireButtons(panel, attr, initial, render) {
+                let value = initial;
+                panel
+                    .querySelectorAll(`button[data-${attr}]`)
+                    .forEach((btn) => {
+                        btn.addEventListener("click", () => {
+                            value = btn.dataset[attr];
+                            panel
+                                .querySelectorAll(`button[data-${attr}]`)
+                                .forEach((b) =>
+                                    b.classList.toggle("on", b === btn),
+                                );
+                            render();
+                        });
+                    });
+                return () => value;
+            }
+
+            // ---------- panel 1 ----------
+            (function () {
+                const panel = document.getElementById("p1");
+                const host = panel.querySelector(".bloomhost");
+                let getPage, getView;
+                function render() {
+                    const pageKey = getPage();
+                    const view = getView();
+                    const page = PAGES[pageKey];
+                    const f = bloomFrame(host);
+                    const show = view === "stack" ? "all" : 1;
+                    if (pageKey === "cat") catThumbs(f.thumbs, "16c", 1);
+                    else vowelThumbs(f.thumbs, "13b", 1);
+                    f.center.appendChild(
+                        tabBar(["Start", "Correct", "Wrong", "Play"], 0),
+                    );
+                    const p = pageBox(page.els, show);
+                    if (view === "stack") {
+                        const n = page.els.filter(
+                            (d) => d.t && !d.t.includes(1),
+                        ).length;
+                        p.appendChild(
+                            mk(
+                                "div",
+                                "pileNote",
+                                `${n} more elements, of tasks 2 to ${page.taskNames.length}, are under task 1's`,
+                            ),
+                        );
+                    }
+                    f.center.appendChild(p);
+                    const body = gameToolHeader(f.tool);
+                    body.appendChild(mk("h4", "", "Start"));
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "Arrange the page as the player first sees it. (The Game tool today says nothing about tasks.)",
+                        ),
+                    );
+                    body.appendChild(mk("h4", "", "Sounds"));
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "When the answer is correct: hats-correct",
+                        ),
+                    );
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "When the answer is wrong: hats-try-again",
+                        ),
+                    );
+                }
+                getPage = wireButtons(panel, "page", "cat", render);
+                getView = wireButtons(panel, "view", "first", render);
+                render();
+            })();
+
+            // ---------- panel 2 ----------
+            (function () {
+                const panel = document.getElementById("p2");
+                const host = panel.querySelector(".bloomhost");
+                const chosen = { cat: 1, vowel: 1 };
+                let menuOpen = false;
+                let getPage;
+                function render() {
+                    const pageKey = getPage();
+                    const page = PAGES[pageKey];
+                    const task = chosen[pageKey];
+                    const f = bloomFrame(host);
+                    if (pageKey === "cat") catThumbs(f.thumbs, "16c", task);
+                    else vowelThumbs(f.thumbs, "13b", task);
+                    f.center.appendChild(
+                        tabBar(["Start", "Correct", "Wrong", "Play"], 0),
+                    );
+                    const p = pageBox(page.els, task, {
+                        onElement: (e, d) => {
+                            if (d.shared) {
+                                e.style.cursor = "pointer";
+                                if (menuOpen) e.classList.add("selected");
+                                const b = mk("span", "badge", "tasks 1, 3, 5");
+                                e.appendChild(b);
+                                e.addEventListener("click", () => {
+                                    menuOpen = !menuOpen;
+                                    render();
+                                });
+                            }
+                        },
+                    });
+                    if (menuOpen && pageKey === "vowel") {
+                        const m = mk("div", "menu");
+                        m.style.left = "52%";
+                        m.style.top = "17%";
+                        m.appendChild(mk("div", "", "Duplicate"));
+                        m.appendChild(mk("div", "", "Delete"));
+                        m.appendChild(mk("div", "hd", "Show in tasks:"));
+                        const row = mk("div");
+                        [1, 2, 3, 4, 5].forEach((n) => {
+                            const l = mk("label");
+                            const c = document.createElement("input");
+                            c.type = "checkbox";
+                            c.checked = [1, 3, 5].includes(n);
+                            c.disabled = true;
+                            l.appendChild(c);
+                            l.appendChild(document.createTextNode(String(n)));
+                            row.appendChild(l);
+                        });
+                        m.appendChild(row);
+                        p.appendChild(m);
+                    }
+                    f.center.appendChild(p);
+                    const body = gameToolHeader(f.tool);
+                    body.appendChild(mk("h4", "", "Tasks on this page"));
+                    const list = mk("div", "tasklist");
+                    page.taskNames.forEach((name, i) => {
+                        const n = i + 1;
+                        const row = mk(
+                            "div",
+                            "task" + (n === task ? " on" : ""),
+                        );
+                        row.appendChild(mk("span", "n", String(n)));
+                        // Label a task by its own text, or else by its own video or picture.
+                        const own = (kind) =>
+                            page.els.find(
+                                (d) =>
+                                    d.t &&
+                                    d.t.length === 1 &&
+                                    d.t[0] === n &&
+                                    d.k === kind,
+                            );
+                        const label = own("text") || own("video") || own("pic");
+                        row.appendChild(mk("span", "", label.s));
+                        row.addEventListener("click", () => {
+                            chosen[pageKey] = n;
+                            menuOpen = false;
+                            render();
+                        });
+                        list.appendChild(row);
+                    });
+                    body.appendChild(list);
+                    body.appendChild(mk("div", "newtask", "+ New task"));
+                    body.appendChild(mk("h4", "", "Settings"));
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            pageKey === "cat"
+                                ? "Play the tasks in a random order: yes. Tries per task: 3."
+                                : "Play the tasks in a random order: no. Tries per task: 1.",
+                        ),
+                    );
+                }
+                getPage = wireButtons(panel, "page", "cat", render);
+                render();
+            })();
+
+            // ---------- panel 3 ----------
+            (function () {
+                const panel = document.getElementById("p3");
+                const host = panel.querySelector(".bloomhost");
+                const pages = [
+                    {
+                        label: "16a",
+                        els: OTHER["16a"],
+                        show: "always",
+                        game: false,
+                    },
+                    {
+                        label: "16b",
+                        els: OTHER["16b"],
+                        show: "always",
+                        game: true,
+                    },
+                    { label: "16c-1", els: PAGES.cat.els, show: 1, game: true },
+                    { label: "16c-2", els: PAGES.cat.els, show: 2, game: true },
+                    { label: "16c-3", els: PAGES.cat.els, show: 3, game: true },
+                    {
+                        label: "16d",
+                        els: OTHER["16d"],
+                        show: "always",
+                        game: true,
+                    },
+                    {
+                        label: "16e",
+                        els: OTHER["16e"],
+                        show: "always",
+                        game: false,
+                    },
+                ];
+                let cur = 3;
+                function render() {
+                    const f = bloomFrame(host);
+                    pages.forEach((pg, i) =>
+                        addThumb(
+                            f.thumbs,
+                            pg.label,
+                            pg.els,
+                            pg.show,
+                            i === cur,
+                            () => {
+                                cur = i;
+                                render();
+                            },
+                        ),
+                    );
+                    const pg = pages[cur];
+                    if (pg.game)
+                        f.center.appendChild(
+                            tabBar(["Start", "Correct", "Wrong", "Play"], 0),
+                        );
+                    else f.center.appendChild(mk("div", "tabbar"));
+                    f.center.appendChild(
+                        pageBox(pg.els, pg.show, { noCheck: !pg.game }),
+                    );
+                    const body = gameToolHeader(f.tool);
+                    if (!pg.game) {
+                        body.appendChild(
+                            mk(
+                                "div",
+                                "muted",
+                                "This is an ordinary page, not a game page.",
+                            ),
+                        );
+                        return;
+                    }
+                    body.appendChild(mk("h4", "", "Score"));
+                    body.appendChild(
+                        mk("div", "", "Adds to the score: cat-and-dog-hats"),
+                    );
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "Pages that add to it: 16b, 16c-1, 16c-2, 16c-3, 16d",
+                        ),
+                    );
+                    body.appendChild(mk("h4", "", "Settings"));
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "Tries per task: " +
+                                (pg.label === "16b" ? "1" : "3"),
+                        ),
+                    );
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "The three questions 16c-1 to 16c-3 come in this order. In the original they came in a random order.",
+                        ),
+                    );
+                }
+                render();
+            })();
+
+            // ---------- panel 4 ----------
+            (function () {
+                const panel = document.getElementById("p4");
+                const host = panel.querySelector(".bloomhost");
+                let shown = 1;
+                let edited = false;
+                function render() {
+                    const f = bloomFrame(host);
+                    catThumbs(f.thumbs, "16c", shown);
+                    f.center.appendChild(
+                        tabBar(["Start", "Correct", "Wrong", "Play"], 0),
+                    );
+                    const els = PAGES.cat.els.map((d) =>
+                        edited &&
+                        d.s ===
+                            "The wind blows Cat and Dog's hats into the water."
+                            ? Object.assign({}, d, {
+                                  s: "The wind blows the hats off their heads and into the water.",
+                              })
+                            : d,
+                    );
+                    f.center.appendChild(pageBox(els, shown));
+                    f.tool.appendChild(mk("div", "acc", "AI helper"));
+                    const chat = mk("div", "chat");
+                    chat.appendChild(
+                        mk("div", "msg me", "What questions are on this page?"),
+                    );
+                    const ai = mk("div", "msg ai");
+                    ai.appendChild(
+                        document.createTextNode(
+                            "This page has 3 questions, played in a random order. Each has its own picture.",
+                        ),
+                    );
+                    const tb = document.createElement("table");
+                    [
+                        [
+                            1,
+                            els[1].s,
+                            "4 options; right: He drinks all the water.",
+                        ],
+                        [2, els[7].s, "True or False; right: True"],
+                        [
+                            3,
+                            els[11].s,
+                            "4 options; right: He had to go to the toilet.",
+                        ],
+                    ].forEach((r) => {
+                        const tr = document.createElement("tr");
+                        const a = document.createElement("td");
+                        a.textContent = r[0];
+                        const b = document.createElement("td");
+                        b.textContent = r[1] + " (" + r[2] + ")";
+                        const c = document.createElement("td");
+                        const s = mk(
+                            "span",
+                            "show",
+                            shown === r[0] ? "showing" : "show",
+                        );
+                        s.addEventListener("click", () => {
+                            shown = r[0];
+                            render();
+                        });
+                        c.appendChild(s);
+                        tr.appendChild(a);
+                        tr.appendChild(b);
+                        tr.appendChild(c);
+                        tb.appendChild(tr);
+                    });
+                    ai.appendChild(tb);
+                    chat.appendChild(ai);
+                    const ask = mk(
+                        "div",
+                        "msg me",
+                        "In question 2, say that the wind blows the hats off their heads.",
+                    );
+                    chat.appendChild(ask);
+                    const done = mk("div", "msg ai");
+                    if (edited) {
+                        done.textContent =
+                            "Changed question 2 to \u201cThe wind blows the hats off their heads and into the water.\u201d The page now shows question 2.";
+                    } else {
+                        done.appendChild(
+                            document.createTextNode(
+                                "I can change it to \u201cThe wind blows the hats off their heads and into the water.\u201d ",
+                            ),
+                        );
+                        const s = mk("span", "show", "Do it");
+                        s.addEventListener("click", () => {
+                            edited = true;
+                            shown = 2;
+                            render();
+                        });
+                        done.appendChild(s);
+                    }
+                    chat.appendChild(done);
+                    f.tool.appendChild(chat);
+                    f.tool.appendChild(
+                        mk("div", "chatbox", "Ask about this page\u2026"),
+                    );
+                }
+                render();
+            })();
+
+            // ---------- panel 5 ----------
+            (function () {
+                const panel = document.getElementById("p5");
+                const host = panel.querySelector(".bloomhost");
+                const state = { cat: 0, vowel: 0 };
+                let getPage;
+                function render() {
+                    const pageKey = getPage();
+                    const page = PAGES[pageKey];
+                    const nTasks = page.taskNames.length;
+                    const labels = page.taskNames
+                        .map((_, i) => "Task " + (i + 1))
+                        .concat(["|", "Correct", "Wrong", "Play"]);
+                    const idx = state[pageKey];
+                    const task = idx < nTasks ? idx + 1 : 1;
+                    const f = bloomFrame(host);
+                    if (pageKey === "cat") catThumbs(f.thumbs, "16c", task);
+                    else vowelThumbs(f.thumbs, "13b", task);
+                    f.center.appendChild(
+                        tabBar(labels, idx, (i) => {
+                            if (i < nTasks) {
+                                state[pageKey] = i;
+                                render();
+                            }
+                        }),
+                    );
+                    f.center.appendChild(pageBox(page.els, task));
+                    const body = gameToolHeader(f.tool);
+                    body.appendChild(mk("h4", "", "Task " + task));
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "Arrange this task as the player first sees it. New elements belong to task " +
+                                task +
+                                ".",
+                        ),
+                    );
+                    body.appendChild(mk("div", "newtask", "+ New task"));
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "(Correct, Wrong and Play are not clickable in this sketch.)",
+                        ),
+                    );
+                }
+                getPage = wireButtons(panel, "page", "cat", render);
+                render();
+            })();
+
+            // ---------- panel 6 ----------
+            (function () {
+                const panel = document.getElementById("p6");
+                const host = panel.querySelector(".bloomhost");
+                const state = { cat: 1, vowel: 1 };
+                let getPage;
+                function render() {
+                    const pageKey = getPage();
+                    const page = PAGES[pageKey];
+                    const task = state[pageKey];
+                    const f = bloomFrame(host);
+                    if (pageKey === "cat") catThumbs(f.thumbs, "16c", task);
+                    else vowelThumbs(f.thumbs, "13b", task);
+                    f.center.appendChild(
+                        tabBar(["Start", "Correct", "Wrong", "Play"], 0),
+                    );
+                    f.center.appendChild(pageBox(page.els, task));
+                    const strip = mk("div", "strip");
+                    page.taskNames.forEach((_, i) => {
+                        const n = i + 1;
+                        const cell = mk(
+                            "div",
+                            "cell" + (n === task ? " on" : ""),
+                        );
+                        cell.appendChild(miniBox(page.els, n, "mini", 4));
+                        cell.appendChild(mk("div", "", "Task " + n));
+                        cell.addEventListener("click", () => {
+                            state[pageKey] = n;
+                            render();
+                        });
+                        strip.appendChild(cell);
+                    });
+                    f.center.appendChild(strip);
+                    const body = gameToolHeader(f.tool);
+                    body.appendChild(
+                        mk(
+                            "h4",
+                            "",
+                            "Task " + task + " of " + page.taskNames.length,
+                        ),
+                    );
+                    body.appendChild(
+                        mk(
+                            "div",
+                            "muted",
+                            "Click a task under the page to show it here.",
+                        ),
+                    );
+                }
+                getPage = wireButtons(panel, "page", "vowel", render);
+                render();
+            })();
+        </script>
+    </body>
+</html>
