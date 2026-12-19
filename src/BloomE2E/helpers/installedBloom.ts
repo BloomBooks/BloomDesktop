@@ -393,3 +393,69 @@ export function restoreDotnetRuntimes(removed: IRemovedRuntimes | undefined) {
         else fs.renameSync(move.to, move.from);
     }
 }
+
+/** The name that the Windows Firewall rule and the DNS rules of takeInstalledBloomOffline() carry. */
+const kOfflineRuleName = "Bloom e2e: installed Bloom offline";
+
+/** The domains whose names stop resolving while Bloom is offline: its update servers'. */
+const kOfflineDomains = [
+    "bloomlibrary.org",
+    ".bloomlibrary.org",
+    ".amazonaws.com",
+];
+
+/**
+ * Leave the installed Bloom as a computer that has lost the internet leaves it, while the runner
+ * and the suite stay online:
+ *
+ * - The names of Bloom's update servers stop resolving, as names do with no network to ask. A
+ *   Name Resolution Policy Table rule sends their lookups to a DNS server that is not there
+ *   (127.0.0.1), and the DNS cache is emptied, so that no answer from before is used.
+ * - A Windows Firewall rule blocks every outbound connection of the installed Bloom's exe, so
+ *   that no address that Bloom has from elsewhere gets through either. Traffic on the computer
+ *   itself (localhost) does not go through the firewall, so the suite still drives Bloom.
+ *
+ * A firewall rule covers only the connections opened after it, so take Bloom offline before
+ * starting the Bloom that should be offline. Both rules need the administrator's rights that a
+ * runner's user has, and change the machine, so this refuses to run anywhere but on CI.
+ * bringInstalledBloomOnline() takes the rules away.
+ */
+export async function takeInstalledBloomOffline(): Promise<void> {
+    refuseUnlessOnCI();
+    await removeOfflineRules();
+    await runPowerShell(
+        `$ErrorActionPreference = 'Stop'
+foreach ($domain in $env:BLOOM_E2E_DOMAINS.Split(',')) {
+  Add-DnsClientNrptRule -Namespace $domain -NameServers '127.0.0.1' -Comment $env:BLOOM_E2E_RULE | Out-Null
+}
+Clear-DnsClientCache
+New-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -Direction Outbound -Action Block -Program $env:BLOOM_E2E_EXE | Out-Null`,
+        {
+            BLOOM_E2E_RULE: kOfflineRuleName,
+            BLOOM_E2E_DOMAINS: kOfflineDomains.join(","),
+            BLOOM_E2E_EXE: installedBloomExe(),
+        },
+        slowed(60000),
+    );
+}
+
+/** Remove the rules that takeInstalledBloomOffline() added, if there are any. */
+export async function bringInstalledBloomOnline(): Promise<void> {
+    refuseUnlessOnCI();
+    await removeOfflineRules();
+}
+
+/**
+ * Remove the rules that takeInstalledBloomOffline() adds. Finding none is not an error, but failing
+ * to remove one is: the test files after this one would then run offline.
+ */
+async function removeOfflineRules(): Promise<void> {
+    await runPowerShell(
+        `$ErrorActionPreference = 'Stop'
+Get-DnsClientNrptRule | Where-Object { $_.Comment -eq $env:BLOOM_E2E_RULE } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force }
+Get-NetFirewallRule | Where-Object { $_.DisplayName -eq $env:BLOOM_E2E_RULE } | Remove-NetFirewallRule
+Clear-DnsClientCache`,
+        { BLOOM_E2E_RULE: kOfflineRuleName },
+        slowed(60000),
+    );
+}
