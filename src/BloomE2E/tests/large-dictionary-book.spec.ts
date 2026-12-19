@@ -9,9 +9,15 @@
 //   the AI image editor only the pictures of pages that had been opened);
 // - after jumps between far-apart pages, every picture of the page shown has loaded, and none is
 //   left as a placeholder;
-// - a PDF, an ePUB and a BloomPUB of the whole book each complete.
-// How long each of these takes, and how Bloom's memory behaves, is what the case is for, and stays
-// with a person, as the pull request says.
+// - a PDF, an ePUB and a BloomPUB of the whole book each complete;
+// - going back to the Collections tab, each far jump, the ePUB (per page), and each page edit
+//   (move, add, duplicate, remove, and the redraw of a changed page's thumbnail) take no longer
+//   than a ceiling that a person would notice;
+// - Bloom's memory does not keep climbing over the jumps, comes back down after each publish, and
+//   does not keep climbing over a second round of the page edits.
+// Memory is read as the Performance tool counts it (helpers/processMemory.ts), after garbage
+// collection. Whether each of these is slower than in the previous version of Bloom stays with a
+// person, as the pull request says, since the test has no earlier Bloom to compare with.
 //
 // A person downloads the book with the website's "Download into Bloom Editor" button, a trip
 // through the system browser that a test cannot drive; the test copies the book's files the way
@@ -33,10 +39,13 @@ import {
 import { downloadBookFromBloomLibrary } from "../helpers/bloomLibraryDownload";
 import { bookHtmlPath, readSavedPagePictures } from "../helpers/bookHtml";
 import {
+    addPageAndGetId,
     editablePageFrame,
     editBook,
     getPages,
     goToPage,
+    typeInGroup,
+    waitForEditTabSettled,
     type IBookPage,
 } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
@@ -46,9 +55,18 @@ import {
     showEpubPreview,
 } from "../helpers/epubPublish";
 import { getShownPagePictures } from "../helpers/pageContent";
+import {
+    confirmRemovePageDialog,
+    duplicatePageWithButton,
+    movePageToSlotOf,
+    openRemovePageDialog,
+} from "../helpers/pageList";
+import { pageThumbnail } from "../helpers/pageThumbnails";
 import { choosePdfMode, getPdfPreviewPageCount } from "../helpers/pdfPrint";
+import { getMegabytesAfterGarbageCollection } from "../helpers/processMemory";
 import { openPublishDestination, stageBloomPub } from "../helpers/publish";
 import { hideToolbox } from "../helpers/toolbox";
+import { switchTab } from "../helpers/workspace";
 import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
@@ -71,6 +89,51 @@ const kJumpCount = 20;
 
 /** The placeholder Bloom shows in an empty picture slot. */
 const kPlaceholder = "placeHolder.png";
+
+// The ceilings below are what a person would notice as slow, set well above what this book takes
+// on a developer's machine, so that a busy test machine does not fail them; each is still far
+// below what a fault that the case looks for (a page that takes seconds to draw, an ePUB that
+// takes minutes more) would take. The times measured are written in the test's annotations.
+
+/** The longest that going back to the Collections tab may take. The case measured 1.5 s. */
+const kBackToCollectionsMs = 5000;
+
+/** The longest that half of the far jumps may take each. The case measured under a second. */
+const kMedianJumpMs = 2000;
+
+/** The longest that any one far jump may take. */
+const kSlowestJumpMs = 6000;
+
+/** The longest that making the ePUB may take for each content page. The case measured about 1 s. */
+const kEpubMsPerPage = 3000;
+
+/** The longest that one page edit may take, from the click to Bloom having done it. */
+const kPageEditMs = 15000;
+
+/** The most private memory, in MB, that the far jumps after the first five may add. */
+const kMaxJumpGrowthMb = 150;
+
+/** The most private memory, in MB, that each publish may leave behind once Bloom is back in Edit. */
+const kMaxPublishGrowthMb = 150;
+
+/** The most private memory, in MB, that the second round of page edits may add. */
+const kMaxEditGrowthMb = 150;
+
+/** The median of some numbers. */
+function median(values: number[]): number {
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2
+        ? sorted[middle]
+        : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/** How long `action` takes, in milliseconds. */
+async function timed(action: () => Promise<unknown>): Promise<number> {
+    const started = Date.now();
+    await action();
+    return Date.now() - started;
+}
 
 /**
  * The ids, in book order, of the saved book's pages that hold a picture that the AI image editor
@@ -142,12 +205,18 @@ function farApartJumps(pages: IBookPage[]): IBookPage[] {
     return jumps;
 }
 
-test("a 109-page picture dictionary offers every picture to Edit with AI, shows every picture after far jumps, and publishes [Test Case ID 670]", async ({
+/** Write a measurement into the test's annotations, where the report shows it. */
+function notePerformance(description: string): void {
+    test.info().annotations.push({ type: "performance", description });
+}
+
+test("a 109-page picture dictionary offers every picture to Edit with AI, shows every picture after far jumps, publishes, and stays quick without its memory climbing [Test Case ID 670]", async ({
     bloomApp,
     step,
 }) => {
-    // Downloading 109 pages of pictures, then a PDF, an ePUB and a BloomPUB of them.
-    test.setTimeout(slowed(1500000));
+    // Downloading 109 pages of pictures, then a PDF, an ePUB and a BloomPUB of them, and two
+    // rounds of page edits.
+    test.setTimeout(slowed(2400000));
 
     const book = await step(
         "Download the dictionary from Bloom Library into the collection",
@@ -182,6 +251,22 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
             "The downloaded dictionary should have more than 100 pages.",
         ).toBeGreaterThan(100);
     });
+
+    await step(
+        "Go back to the Collections tab: it takes no longer than a person would notice",
+        async () => {
+            const ms = await timed(() => switchTab(page, "collection"));
+            notePerformance(`going back to the Collections tab: ${ms} ms`);
+            expect(
+                ms,
+                `Going back to the Collections tab took ${ms} ms.`,
+            ).toBeLessThan(slowed(kBackToCollectionsMs));
+            // The Collections tab draws a preview of all 109 pages, which can keep the window
+            // from taking a click for a minute on a GitHub runner.
+            await switchTab(page, "edit", slowed(300000));
+            await waitForEditTabSettled(page);
+        },
+    );
 
     /** The pages of the book, as Bloom has saved it, that have a picture, in book order. */
     let withPictures: string[] = [];
@@ -229,11 +314,24 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
         },
     );
 
+    /** Bloom's private memory after the jumps, before anything is published. */
+    let megabytesBeforePublishing = 0;
     await step(
-        `Jump ${kJumpCount} times between far-apart pages: every picture of each page loads`,
+        `Jump ${kJumpCount} times between far-apart pages: every picture of each page loads, each jump is quick, and memory does not keep climbing`,
         async () => {
+            const jumpMs: number[] = [];
+            // Read after every fifth jump. The first five warm Bloom up (caches, the editor's
+            // code), so the climb is counted from the reading after them.
+            const megabytes: number[] = [];
             for (const [i, target] of farApartJumps(pages).entries()) {
-                await goToPage(page, target.id);
+                jumpMs.push(await timed(() => goToPage(page, target.id)));
+                if ((i + 1) % 5 === 0)
+                    megabytes.push(
+                        await getMegabytesAfterGarbageCollection(
+                            page,
+                            bloomApp.bloomPid,
+                        ),
+                    );
                 const where = `Jump ${i + 1}, to page ${target.caption},`;
                 const shown = await getShownPagePictures(
                     editablePageFrame(page).locator(".bloom-page"),
@@ -263,29 +361,77 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
                     `${where} shows a placeholder where the book has a picture.`,
                 ).toBeLessThanOrEqual(savedPlaceholders);
             }
+            const described =
+                `ms per jump: ${jumpMs.join(", ")}; ` +
+                `private MB after every fifth jump: ${megabytes.map((m) => m.toFixed(0)).join(", ")}`;
+            notePerformance(described);
+            expect(
+                median(jumpMs),
+                `The median far jump is slower than a person would notice (${described}).`,
+            ).toBeLessThan(slowed(kMedianJumpMs));
+            expect(
+                Math.max(...jumpMs),
+                `A far jump is slower than a person would notice (${described}).`,
+            ).toBeLessThan(slowed(kSlowestJumpMs));
+            expect(
+                Math.max(...megabytes) - megabytes[0],
+                `Memory climbs over the far jumps (${described}).`,
+            ).toBeLessThan(kMaxJumpGrowthMb);
+            megabytesBeforePublishing = megabytes[megabytes.length - 1];
         },
     );
 
+    /**
+     * Go back to the Edit tab after a publish, and check that Bloom's memory has come back down to
+     * near what it was before anything was published.
+     */
+    async function expectMemoryBackDownAfter(what: string): Promise<void> {
+        await switchTab(page, "edit", slowed(300000));
+        await waitForEditTabSettled(page);
+        const megabytes = await getMegabytesAfterGarbageCollection(
+            page,
+            bloomApp.bloomPid,
+        );
+        const described = `private MB before publishing ${megabytesBeforePublishing.toFixed(0)}, back in Edit after the ${what} ${megabytes.toFixed(0)}`;
+        notePerformance(described);
+        expect(
+            megabytes - megabytesBeforePublishing,
+            `Memory did not come back down after the ${what} (${described}).`,
+        ).toBeLessThan(kMaxPublishGrowthMb);
+    }
+
     // The case asks for a PDF of the booklet insides, but the book is A4, a size that Bloom makes
     // no booklet of (PublishModel.AllowPdfBooklet), so the test makes the Simple PDF of it.
-    await step("Make a Simple PDF: it completes with every page", async () => {
-        await choosePdfMode(page, "Simple");
-        expect(
-            await getPdfPreviewPageCount(page),
-            "The PDF should have a page for every page of the book.",
-        ).toBe(pages.length);
-    });
+    await step(
+        "Make a Simple PDF: it completes with every page, and memory comes back down after it",
+        async () => {
+            await choosePdfMode(page, "Simple");
+            expect(
+                await getPdfPreviewPageCount(page),
+                "The PDF should have a page for every page of the book.",
+            ).toBe(pages.length);
+            await expectMemoryBackDownAfter("PDF");
+        },
+    );
 
     const contentPageIds = pages
         .filter((p) => p.isContentPage)
         .map((p) => p.id);
 
     await step(
-        "Make the ePUB: it completes with every content page",
+        "Make the ePUB: it completes with every content page, takes no longer a page than a person would notice, and memory comes back down after it",
         async () => {
             await openEpubPublishScreen(page);
             // Bloom takes about a second a page to make an ePUB of this book.
-            await showEpubPreview(page, slowed(900000));
+            const ms = await timed(() => showEpubPreview(page, slowed(900000)));
+            const msPerPage = Math.round(ms / contentPageIds.length);
+            notePerformance(
+                `ePUB: ${ms} ms for ${contentPageIds.length} content pages, ${msPerPage} ms a page`,
+            );
+            expect(
+                msPerPage,
+                `The ePUB took ${ms} ms for ${contentPageIds.length} content pages.`,
+            ).toBeLessThan(slowed(kEpubMsPerPage));
             const folder = getEpubPreviewContentFolder(page);
             const pagesText = (
                 fs.readdirSync(folder, { recursive: true }) as string[]
@@ -303,11 +449,12 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
                 ),
                 "The ePUB leaves out these content pages of the book.",
             ).toEqual([]);
+            await expectMemoryBackDownAfter("ePUB");
         },
     );
 
     await step(
-        "Make the BloomPUB: it completes with every content page",
+        "Make the BloomPUB: it completes with every content page, and memory comes back down after it",
         async () => {
             await openPublishDestination(page, "BloomPUB");
             const staged = await stageBloomPub(page);
@@ -322,6 +469,82 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
                 contentPageIds.filter((id) => !html.includes(`id="${id}"`)),
                 "The BloomPUB leaves out these content pages of the book.",
             ).toEqual([]);
+            await expectMemoryBackDownAfter("BloomPUB");
         },
     );
+
+    // The case's page edits change the book, so they come last. The second round shows whether
+    // they keep adding to Bloom's memory once the first has warmed Bloom up.
+    const megabytesAfterRound: number[] = [];
+    for (const round of [1, 2]) {
+        await step(
+            `Page edits, round ${round} of 2: move, add, change, duplicate and remove a page, each quickly`,
+            async () => {
+                const editMs: Record<string, number> = {};
+                const content = (await getPages(page)).filter(
+                    (p) => p.isContentPage,
+                );
+                // Move a page from near the start of the book to near its end.
+                editMs.move = await timed(() =>
+                    movePageToSlotOf(
+                        page,
+                        content[5].id,
+                        content[content.length - 10].id,
+                    ),
+                );
+
+                await goToPage(page, content[20].id);
+                let added = "";
+                editMs.add = await timed(async () => {
+                    added = await addPageAndGetId(page, "Just Text");
+                });
+
+                // Bloom redraws a page's thumbnail from the page as it saves it on leaving it.
+                await goToPage(page, added);
+                const text = `Round ${round} of the page edits`;
+                await typeInGroup(page, ".bloom-translationGroup", "khb", text);
+                editMs.thumbnail = await timed(async () => {
+                    await goToPage(page, content[20].id);
+                    await expect(
+                        pageThumbnail(page, added),
+                        "The changed page's thumbnail never showed the text typed on it.",
+                    ).toContainText(text, { timeout: slowed(kPageEditMs) });
+                });
+
+                await goToPage(page, added);
+                let copy: IBookPage | undefined;
+                editMs.duplicate = await timed(async () => {
+                    copy = await duplicatePageWithButton(page);
+                });
+
+                await goToPage(page, copy!.id);
+                editMs.remove = await timed(async () => {
+                    await openRemovePageDialog(page);
+                    await confirmRemovePageDialog(page);
+                });
+
+                megabytesAfterRound.push(
+                    await getMegabytesAfterGarbageCollection(
+                        page,
+                        bloomApp.bloomPid,
+                    ),
+                );
+                const described =
+                    Object.entries(editMs)
+                        .map(([name, ms]) => `${name} ${ms} ms`)
+                        .join(", ") +
+                    `; private MB after each round: ${megabytesAfterRound.map((m) => m.toFixed(0)).join(", ")}`;
+                notePerformance(`page edits, round ${round}: ${described}`);
+                for (const [name, ms] of Object.entries(editMs))
+                    expect(
+                        ms,
+                        `The ${name} took longer than a person would find reasonable (${described}).`,
+                    ).toBeLessThan(slowed(kPageEditMs));
+            },
+        );
+    }
+    expect(
+        megabytesAfterRound[1] - megabytesAfterRound[0],
+        `Memory climbs over a second round of page edits (private MB after each round: ${megabytesAfterRound.map((m) => m.toFixed(0)).join(", ")}).`,
+    ).toBeLessThan(kMaxEditGrowthMb);
 });
