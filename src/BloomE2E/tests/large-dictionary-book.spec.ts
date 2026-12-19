@@ -107,20 +107,30 @@ const kMedianDrawMs = 3000;
 /** The longest that any one far jump may take to draw its page. A GitHub runner once took 8.6 s. */
 const kSlowestDrawMs = 12000;
 
-/** The longest that making the ePUB may take for each content page. The case measured about 1 s. */
-const kEpubMsPerPage = 3000;
+/**
+ * The longest that making the ePUB may take for each content page. The case measured about 1 s on
+ * a developer's machine; a GitHub runner took 2.2 to 2.3 s.
+ */
+const kEpubMsPerPage = 4000;
 
-/** The longest that one page edit may take, from the click to Bloom having done it. */
+/**
+ * The longest that one page edit may take, from the click to Bloom having done it. On a GitHub
+ * runner the slowest, moving a page, took about 8 s.
+ */
 const kPageEditMs = 15000;
 
+// On a GitHub runner, two readings of Bloom's memory with nothing leaking between them differed by
+// up to 165 MB, so each memory ceiling is set above that. A leak like BL-9757's, which made Bloom
+// stop responding, adds hundreds of MB more with every round.
+
 /** The most private memory, in MB, that the far jumps after the first five may add. */
-const kMaxJumpGrowthMb = 150;
+const kMaxJumpGrowthMb = 250;
 
 /** The most private memory, in MB, that each publish may leave behind once Bloom is back in Edit. */
-const kMaxPublishGrowthMb = 150;
+const kMaxPublishGrowthMb = 250;
 
 /** The most private memory, in MB, that the second round of page edits may add. */
-const kMaxEditGrowthMb = 150;
+const kMaxEditGrowthMb = 250;
 
 /** The median of some numbers. */
 function median(values: number[]): number {
