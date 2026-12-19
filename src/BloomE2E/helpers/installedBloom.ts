@@ -177,8 +177,9 @@ $entry = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $folder 'result.json') -Encoding utf8
 `,
     );
-    await runPowerShell(
-        `$ErrorActionPreference = 'Stop'
+    try {
+        await runPowerShell(
+            `$ErrorActionPreference = 'Stop'
 $name = $env:BLOOM_E2E_USER
 $folder = $env:BLOOM_E2E_FOLDER
 # A password that meets Windows' complexity rules, used only here.
@@ -200,19 +201,25 @@ if (-not $process.WaitForExit([int]$env:BLOOM_E2E_WAIT_MS)) {
 if (-not (Test-Path -LiteralPath (Join-Path $folder 'result.json'))) {
   throw "The install as $name exited with code $($process.ExitCode) and wrote no result.json."
 }`,
-        {
-            BLOOM_E2E_USER: kStandardUser,
-            BLOOM_E2E_FOLDER: kStandardUserFolder,
-            BLOOM_E2E_WAIT_MS: String(kInstallTimeoutMs),
-        },
-        kInstallTimeoutMs + slowed(60000),
-    );
-    // installed-bloom.yml uploads this folder.
-    const logFolder = Path.join(kRepoRoot, "output", "installed-bloom");
-    fs.mkdirSync(logFolder, { recursive: true });
-    const log = Path.join(kStandardUserFolder, "setup.log");
-    if (fs.existsSync(log))
-        fs.copyFileSync(log, Path.join(logFolder, "setup-standard-user.log"));
+            {
+                BLOOM_E2E_USER: kStandardUser,
+                BLOOM_E2E_FOLDER: kStandardUserFolder,
+                BLOOM_E2E_WAIT_MS: String(kInstallTimeoutMs),
+            },
+            kInstallTimeoutMs + slowed(60000),
+        );
+    } finally {
+        // installed-bloom.yml uploads this folder. The installer's log is copied even when the
+        // install failed or timed out, since afterAll deletes the folder that it was written in.
+        const logFolder = Path.join(kRepoRoot, "output", "installed-bloom");
+        fs.mkdirSync(logFolder, { recursive: true });
+        const log = Path.join(kStandardUserFolder, "setup.log");
+        if (fs.existsSync(log))
+            fs.copyFileSync(
+                log,
+                Path.join(logFolder, "setup-standard-user.log"),
+            );
+    }
     // Set-Content -Encoding utf8 in Windows PowerShell and pwsh alike may start with a BOM.
     return JSON.parse(
         fs
