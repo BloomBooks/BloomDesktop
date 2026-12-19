@@ -28,6 +28,7 @@ import {
     SHORT_VIDEO,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 const kLanguages = ["en"];
 
@@ -44,7 +45,7 @@ test("an imported video keeps its sound without a sign language, and loses it on
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     expect(
         getMp4TrackKinds(fs.readFileSync(SHORT_VIDEO)),

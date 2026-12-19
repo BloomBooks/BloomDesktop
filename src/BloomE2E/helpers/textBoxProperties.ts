@@ -9,6 +9,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { setChangeLayoutMode } from "./origami";
 import type { VerticalAlignment } from "./textBoxScrollBars";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * The languages the dialog's Language tab offers a text box, by the value of each radio button,
@@ -45,7 +46,7 @@ export async function openTextBoxProperties(
         .nth(textBoxIndex)
         .click();
     const dialog = textBoxPropertiesDialog(page);
-    await dialog.waitFor({ state: "visible", timeout: 15000 });
+    await dialog.waitFor({ state: "visible", timeout: slowed(15000) });
     return dialog;
 }
 
@@ -60,7 +61,7 @@ export async function closeTextBoxProperties(page: Page): Promise<void> {
     await expect(
         textBoxPropertiesDialog(page),
         "Clicking outside the Text Box Properties dialog did not close it.",
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
 }
 
 /**
@@ -72,7 +73,7 @@ export async function getCheckedTextBoxLanguage(
 ): Promise<TextBoxLanguage> {
     const value = await textBoxPropertiesDialog(page)
         .locator('input[name="languageRadioGroup"]:checked')
-        .getAttribute("value", { timeout: 15000 });
+        .getAttribute("value", { timeout: slowed(15000) });
     const choice = (Object.keys(LANGUAGE_VALUE) as TextBoxLanguage[]).find(
         (key) => LANGUAGE_VALUE[key] === value,
     );

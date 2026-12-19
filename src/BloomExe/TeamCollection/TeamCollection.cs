@@ -2927,6 +2927,12 @@ namespace Bloom.TeamCollection
             _tcLog.WriteMilestone(MessageAndMilestoneType.LogDisplayed);
 
             _syncIsRunning = false;
+
+            // The book selection outlives a Reload, so the Collections tab can ask for the selected
+            // book's status while this sync is still bringing that book up to date, and be told that
+            // it needs a reload. Selecting the same book again once the sync is done does not make it
+            // ask again, so tell it to read the status of every book now that the sync is done.
+            _tcManager?.SendBookStatusReload();
             return hasProblems;
         }
 

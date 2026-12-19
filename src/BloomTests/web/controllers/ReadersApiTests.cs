@@ -251,7 +251,10 @@ namespace BloomTests.web
             );
         }
 
-        Mock<IBookStorage> CreateMockStorage(HtmlDom htmlDom, string subfolder)
+        /// <summary>
+        /// A mock book storage holding htmlDom, for an API test that needs a current book.
+        /// </summary>
+        internal static Mock<IBookStorage> CreateMockStorage(HtmlDom htmlDom, string subfolder)
         {
             var tempFolderPath = Path.Combine(Path.GetTempPath(), subfolder);
             var storage = new Mock<IBookStorage>();

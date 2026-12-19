@@ -45,6 +45,7 @@ import {
     type PublishDestination,
 } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -104,7 +105,7 @@ async function openDestination(
 ): Promise<boolean> {
     const answer = page.waitForResponse(
         (response) => response.url().includes("/api/publish/isPlaygroundBook"),
-        { timeout: 60000 },
+        { timeout: slowed(60000) },
     );
     if (destination === "Web") await openPublishToWeb(page);
     else await selectPublishDestination(page, destination);
@@ -127,8 +128,8 @@ async function expectButton(
     message: string,
 ): Promise<void> {
     if (state === "enabled")
-        await expect(button, message).toBeEnabled({ timeout: 30000 });
-    else await expect(button, message).toBeDisabled({ timeout: 30000 });
+        await expect(button, message).toBeEnabled({ timeout: slowed(30000) });
+    else await expect(button, message).toBeDisabled({ timeout: slowed(30000) });
 }
 
 /**
@@ -149,7 +150,7 @@ async function expectPublishing(
     await expect(
         page.locator('iframe[src*="pdf" i]'),
         "Bloom never showed the Simple PDF.",
-    ).toBeVisible({ timeout: 120000 });
+    ).toBeVisible({ timeout: slowed(120000) });
     await expectButton(
         shownButton(page, "PublishTab.PrintButton"),
         state,
@@ -214,7 +215,7 @@ test.describe("a Playground book [Test Case ID 833]", () => {
     test("cannot be published, though an ordinary book can [Test Case ID 833]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await makeBook(page, ORDINARY_TEMPLATE);
         await expectPublishing(page, false, "enabled");
 
@@ -226,7 +227,7 @@ test.describe("a Playground book [Test Case ID 833]", () => {
     test("opens the AI image editor in look-around mode, where no tool can run [Test Case ID 833]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await launchAiImageEditorWithoutOpenRouterKey(page);
         // An ordinary book: no look-around notice, and a tool that needs no OpenRouter can run.
         // With no OpenRouter key the editor first offers to connect to it.
@@ -238,7 +239,7 @@ test.describe("a Playground book [Test Case ID 833]", () => {
         await expect(
             ordinaryRun,
             `The AI image editor would not run ${BROWSER_TOOL} on a picture in an ordinary book.`,
-        ).toBeEnabled({ timeout: 30000 });
+        ).toBeEnabled({ timeout: slowed(30000) });
         await expect(
             lookAroundNotice(page),
             "The AI image editor said it was in look-around mode for an ordinary book.",
@@ -251,7 +252,7 @@ test.describe("a Playground book [Test Case ID 833]", () => {
         await expect(
             lookAroundNotice(page),
             "The AI image editor did not say it was in look-around mode for a Playground book.",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
         await dismissLookAroundNotice(page);
 
         const tools = await showAllAiImageTools(page);

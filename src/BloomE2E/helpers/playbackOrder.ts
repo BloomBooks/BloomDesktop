@@ -5,42 +5,16 @@
 // The number is the group's place in the order the page's recordings play in. Bloom saves it as the
 // group's tabindex; a page whose groups have none plays them in document order.
 
-import { expect, type Locator, type Page } from "@playwright/test";
-import { getUiString } from "./api";
+import * as Path from "node:path";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
-import { openAdvancedSection } from "./talkingBook";
+import {
+    openAdvancedSection,
+    talkingBookSwitch,
+    type TalkingBookSwitch,
+} from "./talkingBook";
 import { toolboxFrame } from "./toolbox";
-
-/** The two switches at the bottom of the Talking Book tool's Advanced section. */
-export type TalkingBookSwitch =
-    | "Show Playback Order"
-    | "Show Image Descriptions";
-
-/**
- * The check box behind one of the Talking Book tool's switches. The switches have no id; each is
- * the check box in the label that shows its localized name.
- */
-async function talkingBookSwitch(
-    page: Page,
-    which: TalkingBookSwitch,
-): Promise<Locator> {
-    const name =
-        which === "Show Playback Order"
-            ? await getUiString(
-                  page,
-                  "EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder",
-                  "Show playback order buttons",
-              )
-            : await getUiString(
-                  page,
-                  "EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions",
-                  "Show image descriptions",
-              );
-    return toolboxFrame(page)
-        .locator("label")
-        .filter({ hasText: name })
-        .locator('input[type="checkbox"]');
-}
+import { slowed } from "../fixtures/slowMode";
 
 /** Whether one of the Talking Book tool's switches is on. Opens the Advanced section first. */
 export async function isTalkingBookSwitchOn(
@@ -69,14 +43,14 @@ export async function showPlaybackOrderButtons(
     await expect(
         input,
         'Clicking "Show playback order buttons" did not turn it on.',
-    ).toBeChecked({ timeout: 30000 });
+    ).toBeChecked({ timeout: slowed(30000) });
     await expect(
         editablePageFrame(page).locator(
             ".bloom-playbackOrderControlsContainer .playbackOrderNumber",
         ),
         `After "Show playback order buttons" was turned on, the page should show the playback ` +
             `order of its ${expectedGroups} text box groups.`,
-    ).toHaveCount(expectedGroups, { timeout: 30000 });
+    ).toHaveCount(expectedGroups, { timeout: slowed(30000) });
 }
 
 /**
@@ -95,13 +69,13 @@ export async function hidePlaybackOrderButtons(page: Page): Promise<void> {
     await expect(
         input,
         'Clicking "Show playback order buttons" did not turn it off.',
-    ).not.toBeChecked({ timeout: 30000 });
+    ).not.toBeChecked({ timeout: slowed(30000) });
     await expect(
         editablePageFrame(page).locator(
             ".bloom-playbackOrderControlsContainer",
         ),
         'After "Show playback order buttons" was turned off, the page should show no playback order.',
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** The playback order controls Bloom put at the top of the group that `groupSelector` picks. */
@@ -125,7 +99,7 @@ export async function getPlaybackOrderNumber(
     await expect(
         shown,
         `The group "${groupSelector}" shows no playback order number.`,
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     await expect(shown).toBeVisible();
     const text = (await shown.innerText()).trim();
     const value = Number(text);
@@ -155,7 +129,7 @@ export async function clickPlaybackOrderButton(
     await expect(
         buttons,
         `The group "${groupSelector}" should show a - and a + playback order button.`,
-    ).toHaveCount(2, { timeout: 30000 });
+    ).toHaveCount(2, { timeout: slowed(30000) });
     const button = which === "later" ? buttons.nth(1) : buttons.nth(0);
     await expect(
         button,
@@ -164,7 +138,7 @@ export async function clickPlaybackOrderButton(
     await button.click();
     await expect
         .poll(() => getPlaybackOrderNumber(page, groupSelector), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `After its playback order "${which === "later" ? "+" : "-"}" button was clicked, the group "${groupSelector}" should be number ${after}.`,
         })
         .toBe(after);
@@ -212,4 +186,118 @@ export async function getGroupsInDocumentOrder(
             )
             .map((item) => item.selector);
     }, groupSelectors);
+}
+
+/**
+ * Have `frame` note the file of every audio or video that plays to its end, so that a test can
+ * read back which narration was heard, in what order (see getPlayedSentences). A file that fails to
+ * load never ends, so it is not noted. Notes nothing that finished before this was called.
+ */
+async function recordFinishedPlays(frame: Frame): Promise<void> {
+    await frame.evaluate(() => {
+        const w = window as unknown as {
+            e2eFinishedFiles?: string[];
+            e2eListeningForEnded?: boolean;
+        };
+        w.e2eFinishedFiles = [];
+        if (w.e2eListeningForEnded) return;
+        w.e2eListeningForEnded = true;
+        // "ended" does not bubble, so listen while it is on its way down to the media element.
+        document.addEventListener(
+            "ended",
+            (event) => {
+                const media = event.target as HTMLMediaElement;
+                w.e2eFinishedFiles?.push(media.currentSrc || media.src);
+            },
+            true,
+        );
+    });
+}
+
+/**
+ * The base names of the files that media in `frame` played to the end since recordFinishedPlays,
+ * in the order they finished.
+ */
+async function getFinishedFiles(frame: Frame): Promise<string[]> {
+    const urls = await frame.evaluate(
+        () =>
+            (window as unknown as { e2eFinishedFiles?: string[] })
+                .e2eFinishedFiles ?? [],
+    );
+    return urls.map((url) => {
+        // The Edit tab plays a narration through Bloom's audio/wavFile API, which names the file
+        // in its `id` parameter.
+        const parsed = new URL(url);
+        const path = decodeURIComponent(
+            parsed.searchParams.get("id") ?? parsed.pathname,
+        );
+        return Path.basename(path, Path.extname(path));
+    });
+}
+
+/** The text of the sentences narrated by these files, which are named by sentence id. */
+export function textsOf(
+    fileNames: string[],
+    textById: Map<string, string>,
+): string[] {
+    return fileNames.map(
+        (name) => textById.get(name) ?? `(no sentence ${name})`,
+    );
+}
+
+/**
+ * Wait until media in the frames have played `count` narration files to their end, and return
+ * the sentences they narrate, in the order they were heard. The frames must have been passed to
+ * recordFinishedPlays before the playing started.
+ */
+export async function getPlayedSentences(
+    frames: Frame[],
+    textById: Map<string, string>,
+    count: number,
+    where: string,
+): Promise<string[]> {
+    let played: string[] = [];
+    try {
+        await expect
+            .poll(
+                async () => {
+                    played = [];
+                    for (const frame of frames)
+                        played.push(...(await getFinishedFiles(frame)));
+                    return played.length;
+                },
+                { timeout: slowed(120000) },
+            )
+            .toBeGreaterThanOrEqual(count);
+    } catch {
+        throw new Error(
+            `${where} did not play all ${count} narrations; it played ` +
+                `${JSON.stringify(textsOf(played, textById))}.`,
+        );
+    }
+    return textsOf(played, textById);
+}
+
+/**
+ * Click the Talking Book tool's "Listen to the whole page", the way a person does, and return the
+ * sentences that it plays, in the order heard, once it has played `count` narrations. `textById`
+ * maps each narrated sentence's id, which names its recording, to its text. The tool must be the
+ * expanded one, and the playback order buttons hidden.
+ */
+export async function listenToWholePage(
+    page: Page,
+    textById: Map<string, string>,
+    count: number,
+): Promise<string[]> {
+    const frames = [editablePageFrame(page), toolboxFrame(page)];
+    for (const frame of frames) await recordFinishedPlays(frame);
+    await toolboxFrame(page)
+        .locator('[data-testid="talking-book-listen"] img')
+        .click();
+    return getPlayedSentences(
+        frames,
+        textById,
+        count,
+        "Listen to the whole page",
+    );
 }

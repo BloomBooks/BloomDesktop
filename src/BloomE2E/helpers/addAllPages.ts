@@ -20,6 +20,7 @@ import {
 import type { StepFunction } from "./caption";
 import { isInsideFolder } from "./files";
 import { getPageSize } from "./pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * The folders of the templates installed with Bloom whose pages Add Page offers to every book.
@@ -249,7 +250,7 @@ export async function expectSavedBookHoldsAddedPages(
                             });
                     },
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "the saved book never held the added pages, each made from its template page",
                     },

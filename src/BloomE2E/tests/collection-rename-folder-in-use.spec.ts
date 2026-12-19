@@ -23,6 +23,7 @@ import {
     killBloomsWithCommandLine,
     readAndCloseBloomProblemBox,
 } from "../helpers/winformsProblemBox";
+import { slowed } from "../fixtures/slowMode";
 
 const kCollectionName = "folder-in-use";
 const kNewCollectionName = "Renamed While In Use";
@@ -62,7 +63,9 @@ test("renaming a collection whose folder another program holds leaves it as it w
             })
             .toBe("Restart");
 
-        const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+        const pageClosed = page.waitForEvent("close", {
+            timeout: slowed(60000),
+        });
         pageClosed.catch(() => undefined);
         // Bloom can tear the page down before Playwright finishes its click; a "closed" error
         // means the click landed.
@@ -74,7 +77,10 @@ test("renaming a collection whose folder another program holds leaves it as it w
         await pageClosed;
 
         // The copy that does the rename keeps trying for a few seconds before it gives up.
-        const box = await readAndCloseBloomProblemBox(renamingBloom, 90000);
+        const box = await readAndCloseBloomProblemBox(
+            renamingBloom,
+            slowed(90000),
+        );
         expect(
             box,
             "Bloom never reported that it could not rename the collection's folder",

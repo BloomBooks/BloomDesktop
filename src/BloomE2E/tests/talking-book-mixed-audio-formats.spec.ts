@@ -69,13 +69,14 @@ import {
 } from "../helpers/publish";
 import {
     clickTalkingBookButton,
+    expectNarrationToBe,
     importNarration,
-    narrationFilePath,
     openToolboxWithTalkingBook,
     sampleNarrationFile,
 } from "../helpers/talkingBook";
 import { toolboxFrame } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -261,7 +262,7 @@ async function expectRecordingsToPlay(
                     : `waiting for ${ids.join(", ")}; so far: ${JSON.stringify(events)}`;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `${what} never played each of the page's recordings to its end.`,
             },
         )
@@ -313,7 +314,7 @@ test("recordings in mono and stereo, at 44100 Hz and 48000 Hz, play correctly in
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const recordings = recordingsByPage((name) => testInfo.outputPath(name));
 
@@ -386,14 +387,12 @@ test("recordings in mono and stereo, at 44100 Hz and 48000 Hz, play correctly in
                         box.id,
                         "test setup: each text box should have an id to name its recording",
                     ).not.toBe("");
-                    expect(
-                        fs
-                            .readFileSync(
-                                narrationFilePath(book.folder, box.id),
-                            )
-                            .equals(fs.readFileSync(box.recording.file)),
+                    await expectNarrationToBe(
+                        book.folder,
+                        box.id,
+                        box.recording.file,
                         `the book's recording of "${box.text}" should be the ${box.recording.format} file imported for it`,
-                    ).toBe(true);
+                    );
                 }
                 result.push({ id: pageId, boxes });
             }

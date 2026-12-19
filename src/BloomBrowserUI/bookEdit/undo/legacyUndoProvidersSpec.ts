@@ -25,7 +25,7 @@ const page = {
 const toolbox = {
     canUndo: vi.fn(() => false) as (() => boolean) | undefined,
     undo: vi.fn(),
-    updateMarkupAfterUndoOrRedo: vi.fn(),
+    updateMarkupAfterEditorAction: vi.fn(),
 };
 let pageAvailable = true;
 let toolboxAvailable = true;
@@ -108,7 +108,7 @@ describe("legacyUndoProviders", () => {
         it("follows the reader tools' undo", () => {
             toolboxUndoProvider.undo();
             expect(toolbox.undo).toHaveBeenCalledTimes(1);
-            expect(toolbox.updateMarkupAfterUndoOrRedo).toHaveBeenCalledTimes(
+            expect(toolbox.updateMarkupAfterEditorAction).toHaveBeenCalledTimes(
                 1,
             );
         });
@@ -116,7 +116,7 @@ describe("legacyUndoProviders", () => {
         it("follows CKEditor's undo", () => {
             ckeditorUndoProvider.undo();
             expect(page.ckeditorUndo).toHaveBeenCalledTimes(1);
-            expect(toolbox.updateMarkupAfterUndoOrRedo).toHaveBeenCalledTimes(
+            expect(toolbox.updateMarkupAfterEditorAction).toHaveBeenCalledTimes(
                 1,
             );
         });
@@ -125,14 +125,18 @@ describe("legacyUndoProviders", () => {
             page.ckeditorUndo.mockReturnValue(false);
             expect(ckeditorUndoProvider.undo()).toBe(false);
             expect(page.ckeditorUndo).toHaveBeenCalledTimes(1);
-            expect(toolbox.updateMarkupAfterUndoOrRedo).not.toHaveBeenCalled();
+            expect(
+                toolbox.updateMarkupAfterEditorAction,
+            ).not.toHaveBeenCalled();
             page.ckeditorUndo.mockReturnValue(true);
         });
 
         it("does not follow origami's or the image undo, which rewrite no editable", () => {
             origamiUndoProvider.undo();
             imageUndoProvider.undo();
-            expect(toolbox.updateMarkupAfterUndoOrRedo).not.toHaveBeenCalled();
+            expect(
+                toolbox.updateMarkupAfterEditorAction,
+            ).not.toHaveBeenCalled();
         });
 
         it("survives CKEditor's undo running with no toolbox frame", () => {

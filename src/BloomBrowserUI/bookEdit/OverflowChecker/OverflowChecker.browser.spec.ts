@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import $ from "jquery";
+import { cleanupNiceScroll } from "bloom-player";
 import OverflowChecker from "./OverflowChecker";
 import { MeasureText } from "../../utils/measureText";
 import {
@@ -578,6 +579,149 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
             "The rebuild should wait again from the start.",
         ).not.toBe(waiting);
     });
+
+    // When CKEditor finishes loading a box, it writes its copy of the content back into the box,
+    // replacing the paragraphs. A rebuild that started just before then watched the old
+    // paragraphs, and the box never got its scroll bar (BL-17164's scroll-bar e2e test).
+    it("gives an overflowing box its scroll bar when CKEditor replaces the box's paragraphs as it finishes loading", async () => {
+        const [editable] = loadFixture(`
+            <div class="bloom-page">
+                <div class="marginBox" style="height: 600px">
+                    <div class="bloom-translationGroup">
+                        <div class="myTest bloom-editable bloom-visibility-code-on"
+                            style="height: 40px; width: 100px; font: 16px Arial; overflow: hidden">${"<p>words</p>".repeat(10)}</div>
+                    </div>
+                </div>
+            </div>`);
+        vi.useFakeTimers();
+        initializeCanvasElementManager();
+        vi.spyOn(
+            theOneCanvasElementManager,
+            "adjustSizeOfContainingCanvasElementToMatchContent",
+        ).mockImplementation((_element, overflowY) => overflowY);
+        clearTimeout(checker.fixScrollBarsTimeout);
+        checker.fixScrollBarsTimeout = 0;
+        // A stand-in for the box's editor, which is still loading.
+        const readyListeners: (() => void)[] = [];
+        const editor = {
+            instanceReady: false,
+            on: (_event: string, listener: () => void) =>
+                readyListeners.push(listener),
+        };
+        const w = window as { CKEDITOR?: unknown };
+        w.CKEDITOR = { instances: { editor1: editor } };
+        try {
+            OverflowChecker.AdjustSizeAndMarkSelfOverflow(editable);
+            expect(
+                checker.fixScrollBarsTimeout,
+                "The text does not fit, so the check should ask for a rebuild, or this tests nothing.",
+            ).not.toBe(0);
+            vi.advanceTimersByTime(200);
+
+            // The editor finishes loading: it puts its copy of the content in the box, then says
+            // it is ready.
+            const editorsCopy = editable.innerHTML;
+            editable.innerHTML = editorsCopy;
+            editor.instanceReady = true;
+            readyListeners.forEach((listener) => listener());
+            vi.advanceTimersByTime(200);
+
+            vi.useRealTimers();
+            await vi.waitFor(
+                () =>
+                    expect(
+                        document.querySelectorAll(".nicescroll-rails").length,
+                        "The box does not fit its text, so it should have a scroll bar.",
+                    ).toBeGreaterThan(0),
+                { timeout: 3000 },
+            );
+        } finally {
+            delete w.CKEDITOR;
+            cleanupNiceScroll();
+        }
+    });
+});
+
+describe("OverflowChecker: a front cover's picture when its title's descender padding changes", () => {
+    afterEach(() => {
+        vi.clearAllTimers();
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        theOneCanvasElementManager.isCanvasElementEditingOn = false;
+    });
+
+    // A front cover 400px high whose picture has the room that the title leaves. The picture, twice
+    // as wide as it is high, is fitted to the 340px left below a title with no descender padding.
+    // Checking the title gives it 3px of padding, which leaves 337px.
+    async function setUpCoverWhoseTitleNeedsPadding() {
+        const pixels = document.createElement("canvas");
+        pixels.width = 200;
+        pixels.height = 100;
+        const [title] = loadFixture(`
+            <div class="bloom-page outsideFrontCover">
+                <div class="marginBox" style="height: 400px; width: 1000px; display: flex; flex-direction: column">
+                    <div class="myTest bloom-editable bloom-visibility-code-on bloom-padForOverflow" data-book="bookTitle"
+                        style="height: 60px; box-sizing: content-box; padding-bottom: 0px; flex: none; font: 16px Arial">Cap</div>
+                    <div class="bloom-canvas" data-imgsizebasedon="1000,340" style="flex: 1; min-height: 0; position: relative">
+                        <div class="bloom-canvas-element bloom-backgroundImage"
+                            style="position: absolute; width: 680px; height: 340px; left: 160px; top: 0px">
+                            <div class="bloom-imageContainer"><img src="${pixels.toDataURL()}"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>`);
+        const bloomCanvas = document.querySelector<HTMLElement>(
+            "#fixtureRoot .bloom-canvas",
+        )!;
+        const picture = bloomCanvas.querySelector<HTMLElement>(
+            ".bloom-backgroundImage",
+        )!;
+        await picture.querySelector("img")!.decode();
+        // The check asks for the scroll bars to be rebuilt soon, which must not happen during
+        // another test.
+        vi.useFakeTimers();
+        initializeCanvasElementManager();
+        vi.spyOn(MeasureText, "getDescentMeasurementsOfBox").mockReturnValue({
+            actualDescent: 8,
+            layoutDescent: 5,
+        });
+        return { title, bloomCanvas, picture };
+    }
+
+    it("fits the picture to the room that is left", async () => {
+        const { title, bloomCanvas, picture } =
+            await setUpCoverWhoseTitleNeedsPadding();
+        theOneCanvasElementManager.isCanvasElementEditingOn = true;
+
+        OverflowChecker.AdjustSizeAndMarkSelfOverflow(title);
+
+        expect(title.style.paddingBottom).toBe("3px");
+        expect(bloomCanvas.clientHeight).toBe(337);
+        // Bloom makes a picture overhang each edge it reaches by about a pixel.
+        expect(
+            picture.getBoundingClientRect().height,
+            `The bloom-canvas cuts off part of the picture: ${picture.getAttribute("style")}`,
+        ).toBeLessThanOrEqual(337 + 2.5);
+        expect(bloomCanvas.getAttribute("data-imgsizebasedon")).toBe(
+            "1000,337",
+        );
+    });
+
+    // The Image Description tool, for one, lays the page out differently while it is open.
+    // Turning canvas element editing on again refits the pictures.
+    it("leaves the picture alone while canvas element editing is suspended", async () => {
+        const { title, bloomCanvas, picture } =
+            await setUpCoverWhoseTitleNeedsPadding();
+        theOneCanvasElementManager.isCanvasElementEditingOn = false;
+
+        OverflowChecker.AdjustSizeAndMarkSelfOverflow(title);
+
+        expect(title.style.paddingBottom).toBe("3px");
+        expect(picture.style.height).toBe("340px");
+        expect(bloomCanvas.getAttribute("data-imgsizebasedon")).toBe(
+            "1000,340",
+        );
+    });
 });
 
 describe("OverflowChecker.AdjustSizeOrMarkOverflowOfAll", () => {
@@ -899,5 +1043,36 @@ describe("OverflowChecker.AdjustSizeOrMarkOverflowOfAll", () => {
             checkSoon,
             "Once the page has been checked whole, a resize should check its boxes.",
         ).toHaveBeenCalled();
+    });
+});
+
+describe("OverflowChecker.AddOverflowHandlers", () => {
+    // BL-17375: a page saved while one of its boxes overflowed keeps the "pageOverflows" class,
+    // which puts the overflow mark on its thumbnail. If every text box has since been deleted
+    // (the page is left with just a picture), setting the page up again must still take that
+    // class off: no box check will ever run to do it.
+    it("takes the page's overflow mark off a page that has no text boxes", () => {
+        loadFixture(
+            `<div class="bloom-page pageOverflows"><div class="marginBox">` +
+                `<div class="bloom-canvas"><div class="bloom-canvas-element bloom-backgroundImage">` +
+                `<div class="bloom-imageContainer"><img src="placeHolder.png" alt="" /></div>` +
+                `</div></div></div></div>`,
+        );
+        const page = document.querySelector<HTMLElement>(
+            "#fixtureRoot .bloom-page",
+        )!;
+        // sanity check: the page starts out marked, and has no box to check
+        expect(page.classList.contains("pageOverflows")).toBe(true);
+        expect(page.querySelectorAll(".bloom-editable").length).toBe(0);
+
+        // What page setup passes is the body that holds the page, not the page itself.
+        new OverflowChecker().AddOverflowHandlers(
+            document.getElementById("fixtureRoot")!,
+        );
+
+        expect(
+            page.classList.contains("pageOverflows"),
+            "A page with no text boxes cannot overflow, so it should lose its overflow mark.",
+        ).toBe(false);
     });
 });

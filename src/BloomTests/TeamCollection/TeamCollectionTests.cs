@@ -439,6 +439,57 @@ namespace BloomTests.TeamCollection
         }
 
         [Test]
+        public void SyncAtStartup_BookChangedByTeammate_TellsUiToReadStatusOnceBookIsUpToDate()
+        {
+            // After a Reload, the Collections tab may read the selected book's status while the sync
+            // is still running, and be told that the book was changed remotely. Unless the sync tells
+            // it to read the status again once the book is up to date, the status panel keeps asking
+            // for a reload that has already happened (BL-17493).
+
+            // Setup //
+            const string bookFolderName = "Teammate's Book";
+            var bookBuilder = new BookFolderBuilder()
+                .WithRootFolder(_collectionFolder.FolderPath)
+                .WithTitle(bookFolderName)
+                .WithHtm("<html>before the teammate's check-in</html>")
+                .Build();
+            _collection.PutBook(bookBuilder.BuiltBookFolderPath, checkin: true);
+            var statusBeforeCheckIn = _collection.GetLocalStatus(bookFolderName);
+
+            // A teammate checks in a changed version: the repo has it, and the local copy does not.
+            RobustFile.WriteAllText(
+                bookBuilder.BuiltBookHtmPath,
+                "<html>after the teammate's check-in</html>"
+            );
+            _collection.PutBook(bookBuilder.BuiltBookFolderPath, checkin: true);
+            _collection.WriteLocalStatus(bookFolderName, statusBeforeCheckIn);
+            Assert.That(
+                _collection.HasBeenChangedRemotely(bookFolderName),
+                Is.True,
+                "Before the sync, the status panel is told the book needs a reload (sanity)"
+            );
+
+            // Null until the sync tells the UI to read the status; then whether the book still
+            // looked changed remotely at that moment.
+            bool? changedRemotelyWhenUiTold = null;
+            _mockTcManager
+                .Setup(m => m.SendBookStatusReload())
+                .Callback(() =>
+                    changedRemotelyWhenUiTold = _collection.HasBeenChangedRemotely(bookFolderName)
+                );
+
+            // System Under Test //
+            _collection.SyncAtStartup(new ProgressSpy());
+
+            // Verification //
+            Assert.That(
+                changedRemotelyWhenUiTold,
+                Is.False,
+                "Once the book is up to date, the sync should tell the UI to read the status again"
+            );
+        }
+
+        [Test]
         public void HandleBookRename_CheckedOutToMe_FixesStatusProperly()
         {
             // Setup //

@@ -41,6 +41,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -212,7 +213,7 @@ test("unticking a quiz answer's check box leaves an empty box and nothing beside
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
     // The Add Page dialog's pages are found by their English names, and a fresh Bloom takes the
     // operating system's UI language. Switching it can replace the shell page.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -318,7 +319,7 @@ test("unticking a quiz answer's check box leaves an empty box and nothing beside
                     {
                         message:
                             "The ticked box should be painted filled with the theme's blue",
-                        timeout: 10000,
+                        timeout: slowed(10000),
                     },
                 )
                 .toMatchObject({ boxFound: true, mostlyBlueInside: true });
@@ -366,7 +367,7 @@ test("unticking a quiz answer's check box leaves an empty box and nothing beside
                     },
                     {
                         message: `The unticked box should be painted white inside its blue outline, with nothing red or blue left beside it (the ticked box was at ${JSON.stringify(tickedBox)} in the strip)`,
-                        timeout: 10000,
+                        timeout: slowed(10000),
                     },
                 )
                 .toEqual({

@@ -343,4 +343,119 @@ public class BloomTargetWatcherTests
             "and it must say which rehearsal, since that is what the person overriding it is shown"
         );
     }
+
+    /// <summary>
+    /// Every death the watcher sees, in whatever state it last saw the Bloom alive, reaches Observed as an
+    /// Exited verdict and raises no ReportWanted. The supervisor starts its exit examination from
+    /// Observed, and that examination is the only path that reports a death, so a death that skipped
+    /// Observed would go unreported and one that raised ReportWanted could be reported twice. The state
+    /// last seen alive survives the death, so a death during a freeze is examined as DiedWhileFrozen.
+    /// </summary>
+    [TestCase(0, TargetState.Healthy, ReportReason.ExitedWithoutProof)]
+    [TestCase(30, TargetState.Suspect, ReportReason.DiedWhileFrozen)]
+    [TestCase(61, TargetState.Frozen, ReportReason.DiedWhileFrozen)]
+    public void Tick_BloomDies_ObservedGetsTheDeathForTheExitExamination(
+        int secondsUnresponsive,
+        TargetState stateBeforeDeath,
+        ReportReason examinedAs
+    )
+    {
+        var probe = new ScriptedProbe();
+        using var watcher = new BloomTargetWatcher(Facts(InstalledExe), probe);
+        var observed = new List<DetectorVerdict>();
+        watcher.Observed += (_, verdict) => observed.Add(verdict);
+
+        probe.Uptime = TimeSpan.Zero;
+        watcher.Tick();
+        probe.Responds = secondsUnresponsive == 0;
+        for (var t = 1; t <= secondsUnresponsive; t++)
+        {
+            probe.Uptime = TimeSpan.FromSeconds(t);
+            watcher.Tick();
+        }
+        Assert.That(watcher.State, Is.EqualTo(stateBeforeDeath), "setup: the state it dies in");
+
+        var reports = new List<ReportWantedEventArgs>();
+        watcher.ReportWanted += (_, e) => reports.Add(e);
+
+        probe.Alive = false;
+        probe.Uptime += TimeSpan.FromSeconds(1);
+        watcher.Tick();
+
+        Assert.That(
+            observed.Last().State,
+            Is.EqualTo(TargetState.Exited),
+            "the death must reach Observed"
+        );
+        Assert.That(
+            reports,
+            Is.Empty,
+            "a death is the exit examination's to report, not ReportWanted's"
+        );
+        Assert.That(watcher.LastStateSeenAlive, Is.EqualTo(stateBeforeDeath));
+        Assert.That(
+            DoctorSupervisor.ReasonForAnExaminedExit(watcher.LastStateSeenAlive),
+            Is.EqualTo(examinedAs)
+        );
+    }
+
+    /// <summary>
+    /// TroubleBeganUtc is when the watcher first saw the Bloom look frozen in its latest freeze. It is set
+    /// when the Bloom turns Suspect, kept as it goes on to Frozen (and reaches the freeze report), kept
+    /// after it recovers, and moved on by the next freeze.
+    /// </summary>
+    [Test]
+    public void TroubleBeganUtc_IsWhenTheLatestFreezeBegan()
+    {
+        var probe = new ScriptedProbe();
+        using var watcher = new BloomTargetWatcher(Facts(InstalledExe), probe);
+        // What the supervisor reads from the watcher when each report is wanted.
+        var troubleAtEachReport = new List<(ReportReason Report, DateTimeOffset? Began)>();
+        watcher.ReportWanted += (sender, e) =>
+            troubleAtEachReport.Add(
+                (e.Verdict.Report, ((BloomTargetWatcher)sender!).TroubleBeganUtc)
+            );
+        var seconds = 0;
+        void TickFor(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                probe.Uptime = TimeSpan.FromSeconds(seconds++);
+                watcher.Tick();
+            }
+        }
+
+        TickFor(1);
+        Assert.That(watcher.TroubleBeganUtc, Is.Null, "a healthy Bloom has had no trouble");
+
+        var beforeFirstFreeze = DateTimeOffset.UtcNow;
+        probe.Responds = false;
+        TickFor(30);
+        Assert.That(watcher.State, Is.EqualTo(TargetState.Suspect), "setup: Suspect");
+        var firstBegan = watcher.TroubleBeganUtc;
+        Assert.That(firstBegan, Is.GreaterThanOrEqualTo(beforeFirstFreeze));
+
+        TickFor(40);
+        Assert.That(watcher.State, Is.EqualTo(TargetState.Frozen), "setup: Frozen");
+        Assert.That(watcher.TroubleBeganUtc, Is.EqualTo(firstBegan), "Frozen continues the freeze");
+        Assert.That(
+            troubleAtEachReport.Single(r => r.Report == ReportReason.Frozen).Began,
+            Is.EqualTo(firstBegan)
+        );
+
+        probe.Responds = true;
+        TickFor(1);
+        Assert.That(watcher.State, Is.EqualTo(TargetState.Healthy), "setup: recovered");
+        Assert.That(
+            watcher.TroubleBeganUtc,
+            Is.EqualTo(firstBegan),
+            "kept for the recovery report"
+        );
+
+        var beforeSecondFreeze = DateTimeOffset.UtcNow;
+        probe.Responds = false;
+        TickFor(30);
+        Assert.That(watcher.State, Is.EqualTo(TargetState.Suspect), "setup: Suspect again");
+        Assert.That(watcher.TroubleBeganUtc, Is.GreaterThanOrEqualTo(beforeSecondFreeze));
+    }
 }

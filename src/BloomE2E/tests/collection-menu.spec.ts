@@ -47,6 +47,7 @@ import {
 import { writeZip } from "../helpers/spreadsheetEditing";
 import { armFileChooser } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "collection-menu", languages: ["en"] },
@@ -113,7 +114,7 @@ async function runCollectionCommand<T>(
         (response) =>
             response.request().method() === "POST" &&
             new URL(response.url()).pathname.endsWith(`/${endpoint}`),
-        { timeout: 180000 },
+        { timeout: slowed(180000) },
     );
     const result = await act(foregroundBefore);
     const response = await answered;
@@ -128,7 +129,11 @@ function doChecksOfAllBooks(page: Page, bloomPid: number): Promise<string> {
         "collections/doChecksOfAllBooks",
         async (foregroundBefore) => {
             await chooseFromCollectionMenu(page, [kTroubleshooting, kDoChecks]);
-            return readAndCloseMessageBox(bloomPid, 120000, foregroundBefore);
+            return readAndCloseMessageBox(
+                bloomPid,
+                slowed(120000),
+                foregroundBefore,
+            );
         },
     );
 }
@@ -211,7 +216,7 @@ test("The collection menu offers its commands, and those that need no saved file
                         .getByText(collectionName, { exact: true }),
                 }),
                 "The collection chooser should offer the collection that is open",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             await expectCollectionMenuClosed(page);
             await page.keyboard.press("Escape");
             await expect(
@@ -231,7 +236,7 @@ test("The collection menu offers its commands, and those that need no saved file
             await expect(
                 dialog.getByText("Menu book", { exact: true }),
                 "The dialog should list the collection's book",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             await dialog.getByTestId("dialog-cancel").click();
             await expect(dialog, "Cancel should close the dialog").toHaveCount(
                 0,
@@ -281,7 +286,7 @@ test("The collection menu offers its commands, and those that need no saved file
             );
         await expect
             .poll(async () => (await otherBooks()).map((b) => b.id), {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: "The imported book should join the collection",
             })
             .toEqual([importedId]);
@@ -380,7 +385,7 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                     return answerSaveAsDialog(
                         bloomApp.bloomPid,
                         packPath,
-                        60000,
+                        slowed(60000),
                         foregroundBefore,
                     );
                 },
@@ -418,10 +423,10 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
             await expect(
                 dialog.getByText("Pack book", { exact: true }),
                 "The dialog should list the collection's book",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             await expect(checkbox).not.toBeChecked();
             await checkbox.check();
-            await expect(save).toBeEnabled({ timeout: 30000 });
+            await expect(save).toBeEnabled({ timeout: slowed(30000) });
             await checkbox.uncheck();
             await expect(
                 save,
@@ -437,7 +442,7 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                     await answerSaveAsDialog(
                         bloomApp.bloomPid,
                         packPath,
-                        60000,
+                        slowed(60000),
                         foregroundBefore,
                     );
                 },
@@ -485,7 +490,7 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                     ]);
                     return readAndCloseMessageBox(
                         bloomApp.bloomPid,
-                        120000,
+                        slowed(120000),
                         foregroundBefore,
                     );
                 },

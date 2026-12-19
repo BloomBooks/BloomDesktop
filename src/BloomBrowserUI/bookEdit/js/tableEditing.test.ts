@@ -23,8 +23,7 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
 // directly, so the mock above does not catch it. With no server here each request fails a
 // moment later and logs; when that lands after vitest has torn this file's environment down,
 // vitest fails the whole run although every test passed. Nothing here is about long-press.
-vi.mock("./bloomEditing", async (importOriginal) => ({
-    ...((await importOriginal()) as object),
+vi.mock("./longPressSetup", () => ({
     activateLongPressFor: () => {},
 }));
 // SetupTableEditing hands the library Bloom's getLocalizations, which asks the
@@ -69,16 +68,6 @@ import OverflowChecker from "../OverflowChecker/OverflowChecker";
 vi.spyOn(OverflowChecker, "AdjustSizeOrMarkOverflowOfAll").mockImplementation(
     () => {},
 );
-
-// jsdom has no ResizeObserver, which attachSingleTable installs to keep cell
-// pictures fitted. Nothing here resizes, so a do-nothing stand-in is enough.
-class NoopResizeObserver {
-    public observe(): void {}
-    public unobserve(): void {}
-    public disconnect(): void {}
-}
-(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
-    NoopResizeObserver;
 
 // GetSettings is injected into the page by RuntimeInformationInjector (C#). The
 // text cell template needs the collection's first language and the toolbar's first.

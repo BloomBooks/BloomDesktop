@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { kInstalledExeVariable } from "./fixtures/installedExe";
 import { slowed } from "./fixtures/slowMode";
 
 // Timeouts here are generous on purpose. Every number below is set by how long real things take,
@@ -18,10 +19,12 @@ export default defineConfig({
     // A *.manual.ts file is a test that needs a person (to press real keys, say), so it can never
     // pass unattended. It is collected only when PLAYWRIGHT_INCLUDE_MANUAL is set, as in the
     // component tester, so a normal run, and the nightly report, never counts it as skipped.
-    testMatch:
-        process.env.PLAYWRIGHT_INCLUDE_MANUAL === "1"
-            ? ["**/*.spec.ts", "**/*.manual.ts"]
-            : "**/*.spec.ts",
+    //
+    // A *.installed.ts file is a test of an installed Bloom, such as one that updates itself. When
+    // BLOOM_E2E_INSTALLED_EXE names an installed Bloom, the run collects those files and no others,
+    // because helpers that the other tests use look for a process named Bloom.exe and for its log
+    // in SIL\Bloom, and an installed alpha has neither.
+    testMatch: testFiles(),
 
     // One Bloom at a time. Several Bloom instances would race for the candidate HTTP ports and for
     // the settings each one writes, and the machine cannot usefully run two WebView2 shells at
@@ -62,4 +65,16 @@ export default defineConfig({
 
     // Fail a CI run that was pushed with a stray test.only.
     forbidOnly: !!process.env.CI,
+
+    // Writes api-timeline.txt beside each failed test's trace.zip: the Bloom API calls that the
+    // trace recorded, in the order they started.
+    globalTeardown: "./fixtures/apiTimelineTeardown.ts",
 });
+
+/** The files that hold this run's tests; the comments at testMatch say why. */
+function testFiles(): string[] {
+    if (process.env[kInstalledExeVariable]) return ["**/*.installed.ts"];
+    if (process.env.PLAYWRIGHT_INCLUDE_MANUAL === "1")
+        return ["**/*.spec.ts", "**/*.manual.ts"];
+    return ["**/*.spec.ts"];
+}

@@ -116,6 +116,19 @@ namespace Bloom.web.controllers
                 false // does not need the UI thread
             );
 
+            // GET returns true while the page layout update is running on the book in the Edit
+            // tab, or is due to start (EditingModel.IsPageLayoutUpdateUnderwayOrDue). In a book
+            // from an older Bloom, the Edit tab shows a page as usual, and only then runs the
+            // update, which empties the editor and refuses page clicks, so a test that acts on the
+            // page in between loses its action. Needs the UI thread, which is the one that changes
+            // the book this reads. Read-only.
+            apiHandler.RegisterBooleanEndpointHandler(
+                kApiUrlPart + "isPageLayoutUpdateUnderwayOrDue",
+                request => _editingModel.IsPageLayoutUpdateUnderwayOrDue,
+                null, // read only
+                true
+            );
+
             // GET ?text=... returns true once the content the browser last sent for the page being
             // edited (its snapshot; see PageSnapshot) contains that text. Every save takes the page
             // from that snapshot, which the browser sends a moment after typing settles, so a test
@@ -222,6 +235,34 @@ namespace Bloom.web.controllers
                 HandleClipboard,
                 false // does not need the UI thread
             );
+
+            // POST body is the name of a FakeUpdateScenario ("upToDate", "updateAvailable",
+            // "cannotConnect", "downloadFails"). From then on the update code asks that fake
+            // update server, just as when Bloom starts with BLOOM_E2E_FAKE_UPDATES set to it, so a
+            // test can change what the network does while Bloom runs: going back online after a
+            // check that could not connect, for example. Off the UI thread: it only sets a
+            // variable.
+            apiHandler.RegisterEndpointHandler(
+                kApiUrlPart + "fakeUpdates",
+                HandleSetFakeUpdates,
+                false // does not need the UI thread
+            );
+        }
+
+        /// <summary>
+        /// POST e2e/fakeUpdates (see the registration above). ApplicationUpdateSupport.UpdateSource
+        /// reads the variable at every check, so the new scenario holds from the next check on. A
+        /// name that is not a scenario fails the request rather than reaching the real server.
+        /// </summary>
+        private void HandleSetFakeUpdates(ApiRequest request)
+        {
+            var scenario = request.RequiredPostString();
+            FakeUpdateSource.FromName(scenario); // throws for a name that is not a scenario
+            Environment.SetEnvironmentVariable(
+                ApplicationUpdateSupport.kFakeUpdatesVariable,
+                scenario
+            );
+            request.PostSucceeded();
         }
 
         /// <summary>

@@ -12,6 +12,17 @@ namespace BloomFreezeDoctor.Tests;
 public class EarlyFreezeDumpTests
 {
     private string _root = null!;
+
+    /// <summary>When the Bloom these keepers dump started.</summary>
+    private static readonly DateTime TestBloomStarted = new(
+        2026,
+        12,
+        11,
+        8,
+        0,
+        0,
+        DateTimeKind.Utc
+    );
     private int _dumpsWritten;
 
     [SetUp]
@@ -32,9 +43,9 @@ public class EarlyFreezeDumpTests
     }
 
     /// <summary>A keeper whose dumps are written at once, on the calling thread, as a small text file.</summary>
-    private EarlyFreezeDump Keeper(bool writerFails = false) =>
+    private EarlyFreezeDump Keeper(bool writerFails = false, DateTime? bloomStarted = null) =>
         new(
-            4242,
+            new ProcessIdentity(4242, bloomStarted ?? TestBloomStarted),
             _root,
             (processId, path) =>
             {
@@ -49,6 +60,30 @@ public class EarlyFreezeDumpTests
     /// <summary>What a report claiming the dump ends up with: null whether none was held or none was made.</summary>
     private static async Task<EarlyFreezeDump.Taken?> Claim(EarlyFreezeDump keeper) =>
         keeper.Claim() is { } claim ? await claim : null;
+
+    /// <summary>
+    /// The kept dumps outlive a quick restart, and the restarted Bloom can have the dead one's process id.
+    /// A gather claims the dump of its own Bloom, never the other's, whichever was kept last.
+    /// </summary>
+    [Test]
+    public void EarlyDumpOf_RestartedBloomWithTheSameId_FindsEachBloomsOwn()
+    {
+        using var old = Keeper();
+        using var restarted = Keeper(bloomStarted: TestBloomStarted.AddMinutes(2));
+        var keepers = new[] { old, restarted };
+        Assert.That(old.Bloom.Id, Is.EqualTo(restarted.Bloom.Id), "setup: the id was reused");
+
+        Assert.That(DoctorSupervisor.EarlyDumpOf(keepers, old.Bloom), Is.SameAs(old));
+        Assert.That(DoctorSupervisor.EarlyDumpOf(keepers, restarted.Bloom), Is.SameAs(restarted));
+        Assert.That(
+            DoctorSupervisor.EarlyDumpOf(
+                keepers,
+                new ProcessIdentity(4242, TestBloomStarted.AddMinutes(5))
+            ),
+            Is.Null,
+            "a Bloom with no kept dump claims none"
+        );
+    }
 
     [Test]
     public async Task Observe_StillSuspectAfterAClaim_TakesNoSecondDump()

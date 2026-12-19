@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using Bloom;
 using Bloom.Api;
@@ -241,7 +242,7 @@ namespace BloomTests
             Assert.That(server.ApiHandler.HasProjectLevelHandlers, Is.True);
             Assert.That(CommonApi.CurrentCollectionSettings, Is.Not.Null);
 
-            ProjectContext.ReleaseApplicationLevelProjectState(server);
+            ProjectContext.ReleaseApplicationLevelProjectState(server, null, null);
 
             Assert.That(server.ApiHandler.HasProjectLevelHandlers, Is.False);
             Assert.That(CommonApi.CurrentCollectionSettings, Is.Null);
@@ -270,7 +271,7 @@ namespace BloomTests
             CommonApi.CurrentCollectionSettings = settings;
 
             Assert.That(
-                () => ProjectContext.ReleaseApplicationLevelProjectState(null),
+                () => ProjectContext.ReleaseApplicationLevelProjectState(null, null, null),
                 Throws.Nothing
             );
 
@@ -291,7 +292,7 @@ namespace BloomTests
             server.ApiHandler.RecordApplicationLevelHandlers();
             server.ApiHandler.RegisterEndpointHandler("audio/startRecord", request => { }, false);
 
-            ProjectContext.ReleaseApplicationLevelProjectState(server);
+            ProjectContext.ReleaseApplicationLevelProjectState(server, null, null);
             Assert.That(server.ApiHandler.HasProjectLevelHandlers, Is.False);
 
             // Stand in for a later project that has since opened and set these up again.
@@ -301,7 +302,7 @@ namespace BloomTests
             // Disposing the old context a second time (it no longer has a server) must not touch any
             // of that.
             Assert.That(
-                () => ProjectContext.ReleaseApplicationLevelProjectState(null),
+                () => ProjectContext.ReleaseApplicationLevelProjectState(null, null, null),
                 Throws.Nothing
             );
 
@@ -320,6 +321,87 @@ namespace BloomTests
                 Throws.ArgumentException,
                 "the application-level handlers must still be registered"
             );
+        }
+
+        /// <summary>
+        /// Objects belonging to a collection subscribe to the application-level BookSelection and
+        /// BookRenamedEvent, and some never unsubscribe; when the collection closes they must stop
+        /// hearing about book selection and renames, while Bloom's own subscribers keep hearing. This
+        /// has to happen even with no server, because a project can subscribe before it resolves the
+        /// server and then fail. See BL-17439.
+        /// </summary>
+        [Test]
+        public void ReleaseApplicationLevelProjectState_RemovesOnlyTheProjectsSubscribers()
+        {
+            var calls = new List<string>();
+            var bookSelection = new BookSelection();
+            var bookRenamed = new BookRenamedEvent();
+            bookSelection.SelectionChanged += (s, e) => calls.Add("application selection");
+            bookRenamed.Subscribe(fromTo => calls.Add("application rename"));
+            bookSelection.RecordApplicationLevelSubscribers();
+            bookRenamed.RecordApplicationLevelSubscribers();
+            bookSelection.SelectionChanged += (s, e) => calls.Add("project selection");
+            bookRenamed.Subscribe(fromTo => calls.Add("project rename"));
+
+            ProjectContext.ReleaseApplicationLevelProjectState(null, bookSelection, bookRenamed);
+            bookSelection.InvokeSelectionChanged(false);
+            bookRenamed.Raise(new KeyValuePair<string, string>("old", "new"));
+
+            Assert.That(calls, Is.EqualTo(new[] { "application selection", "application rename" }));
+        }
+
+        /// <summary>
+        /// ApplicationContainer has to record its own subscribers to the application-level
+        /// BookSelection and BookRenamedEvent (BloomServer and its image cache) only after they have
+        /// subscribed; otherwise closing the first collection would take them off too. See BL-17439.
+        /// </summary>
+        [Test]
+        public void ApplicationContainer_ClosingACollection_KeepsTheServersSubscriptions()
+        {
+            // Outside console mode, ApplicationContainer subscribes to the static
+            // Application.ApplicationExit, and only that handler unsubscribes itself, so a test
+            // container would stay attached to it after Dispose.
+            var originalConsoleMode = Program.RunningInConsoleMode;
+            Program.RunningInConsoleMode = true;
+            try
+            {
+                using (var container = new ApplicationContainer())
+                {
+                    var bookSelection = container.BookSelection;
+                    var bookRenamed = container.BookRenamedEvent;
+                    Assert.That(
+                        bookSelection.HasSelectionChangedSubscribers,
+                        Is.True,
+                        "Setup failed: BloomServer should have subscribed to book selection"
+                    );
+                    Assert.That(
+                        bookRenamed.HasSubscribers,
+                        Is.True,
+                        "Setup failed: the server's image cache should have subscribed to renames"
+                    );
+                    var projectCalls = 0;
+                    bookRenamed.Subscribe(fromTo => projectCalls++);
+
+                    ProjectContext.ReleaseApplicationLevelProjectState(
+                        null,
+                        bookSelection,
+                        bookRenamed
+                    );
+
+                    Assert.That(bookSelection.HasSelectionChangedSubscribers, Is.True);
+                    Assert.That(bookRenamed.HasSubscribers, Is.True);
+                    bookRenamed.Raise(new KeyValuePair<string, string>("old", "new"));
+                    Assert.That(
+                        projectCalls,
+                        Is.EqualTo(0),
+                        "the project's subscriber should be gone"
+                    );
+                }
+            }
+            finally
+            {
+                Program.RunningInConsoleMode = originalConsoleMode;
+            }
         }
     }
 }

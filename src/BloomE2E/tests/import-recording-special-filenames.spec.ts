@@ -68,6 +68,7 @@ import {
 } from "../helpers/talkingBook";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -96,7 +97,7 @@ const kFileNames = [
 test("imports and plays recordings whose file names hold special characters [Test Case ID 493]", async ({
     page,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     // Import Recording is a Pro-tier feature (FeatureRegistry's WholeTextBoxAudio).
     await setBranding(page, "Sample-Pro");
@@ -162,7 +163,7 @@ test("imports and plays recordings whose file names hold special characters [Tes
                         );
                     },
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message: `After importing "${kFileNames[i]}", the text box should be one recordable element with a narration file named after it.`,
                     },
                 )
@@ -213,7 +214,7 @@ async function getOnlyRecordableId(
                 return ids;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The Talking Book tool should mark one recordable "${languageTag}" element on the page.`,
             },
         )
@@ -236,7 +237,7 @@ test("below Pro, a book with an imported narration can be translated, played and
     step,
 }) => {
     // Two books made, two restarts, two BloomPUB previews and a PDF.
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const englishText = "This page was recorded somewhere else.";
     const frenchText = "Cette page a été enregistrée ailleurs.";
     // One of the special names, so that the narration taken below Pro is one such import.
@@ -346,7 +347,7 @@ test("below Pro, a book with an imported narration can be translated, played and
             await clickInGroup(belowPro, kGroup, "en");
             await expect
                 .poll(() => getCurrentAudioSegmentText(belowPro), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The Talking Book tool should move to the English text box when it is clicked.",
                 })

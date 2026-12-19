@@ -23,6 +23,7 @@ import {
 import { getStatusOfFocusedEditor } from "../helpers/ckeditorStartup";
 import { copyToClipboard, pasteFromClipboard } from "../helpers/clipboard";
 import { moveCaretToEnd, pressKey } from "../helpers/keys";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "paste-large-text-block", languages: ["en"] },
@@ -56,7 +57,7 @@ test("four paragraphs pasted into a page show as four full-width paragraphs, wit
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let bookFolder = "";
     await step("Make a book with two Just Text pages", async () => {
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
@@ -77,7 +78,7 @@ test("four paragraphs pasted into a page show as four full-width paragraphs, wit
                     .poll(() => getStatusOfFocusedEditor(page), {
                         message:
                             "the text box's editor should be ready before the paste",
-                        timeout: 15000,
+                        timeout: slowed(15000),
                     })
                     .toBe("ready");
 
@@ -137,7 +138,7 @@ test("four paragraphs pasted into a page show as four full-width paragraphs, wit
                         )[L1],
                     {
                         message: `page ${textPage.id} should be saved with the pasted paragraphs`,
-                        timeout: 15000,
+                        timeout: slowed(15000),
                     },
                 )
                 .toBe([SHORT_LINE, ...PARAGRAPHS].join(" "));
@@ -167,7 +168,7 @@ async function pasteAndTime(
     await expect
         .poll(() => paragraphTexts(box), {
             message: "each pasted paragraph should show once, in order",
-            timeout: 30000,
+            timeout: slowed(30000),
             intervals: [50],
         })
         .toEqual(expected);
@@ -179,7 +180,7 @@ async function pasteAndTime(
     await expect
         .poll(async () => (await box.innerText()).length, {
             message: "the letter typed after the paste should show",
-            timeout: 30000,
+            timeout: slowed(30000),
             intervals: [50],
         })
         .toBe(before.length + 1);
@@ -188,7 +189,7 @@ async function pasteAndTime(
     await expect
         .poll(() => paragraphTexts(box), {
             message: "Backspace should take the typed letter out again",
-            timeout: 15000,
+            timeout: slowed(15000),
         })
         .toEqual(expected);
     return { shownMs, keyShownMs };

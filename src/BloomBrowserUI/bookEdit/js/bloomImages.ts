@@ -1,5 +1,4 @@
 import {
-    getAsync,
     getWithConfig,
     getWithConfigAsync,
     postJson,
@@ -17,8 +16,12 @@ import {
     kCanvasElementSelector,
     kImageContainerClass,
     kImageContainerSelector,
+    kVideoContainerClass,
 } from "../toolbox/canvas/canvasElementConstants";
-import { updateCanvasElementClass } from "../toolbox/canvas/canvasElementDomUtils";
+import {
+    getOwnCanvasElementContent,
+    updateCanvasElementClass,
+} from "../toolbox/canvas/canvasElementDomUtils";
 
 import { farthest } from "../../utils/elementUtils";
 import { EditableDivUtils } from "./editableDivUtils";
@@ -447,41 +450,8 @@ export function doImageCommand(
     } else {
         // The gallery dialog holds a direct JS reference to img, so no temporary id
         // is needed and requestPageContent cannot capture a stale attribute.
-        getImageSearchLanguage().then((searchLang) => {
-            getWorkspaceBundleExports().showImageGalleryDialog(img, searchLang);
-        });
+        getWorkspaceBundleExports().showImageGalleryDialog(img);
     }
-}
-
-/**
- * Returns the preferred image search language, mirroring the old WinForms logic:
- *   1. Settings.Default.ImageSearchLanguage (explicit user choice)
- *   2. Settings.Default.UserInterfaceLanguage stripped to its primary subtag
- *   3. "en" as a final fallback
- */
-async function getImageSearchLanguage(): Promise<string> {
-    try {
-        const r = await getAsync(
-            "app/userSetting?settingName=ImageSearchLanguage",
-        );
-        const lang = r?.data?.settingValue as string;
-        if (lang) return lang;
-    } catch {
-        // fall through
-    }
-    try {
-        const r = await getAsync(
-            "app/userSetting?settingName=UserInterfaceLanguage",
-        );
-        const lang = r?.data?.settingValue as string;
-        if (lang) {
-            const idx = lang.search(/[-_]/);
-            return idx > 0 ? lang.substring(0, idx) : lang;
-        }
-    } catch {
-        // fall through
-    }
-    return "en";
 }
 
 // Handles the "change image" flow for GIF elements: picks a file via C# and applies it.
@@ -956,13 +926,28 @@ export function getImageFromContainer(
     ) as HTMLImageElement;
 }
 
+/** The canvas element's own picture or video element, if it has one. */
+export function getImageOrVideoFromCanvasElement(
+    canvasElement: HTMLElement,
+): HTMLElement | undefined {
+    return (
+        getImageFromCanvasElement(canvasElement) ??
+        getOwnCanvasElementContent(
+            canvasElement,
+            kVideoContainerClass,
+        )?.getElementsByTagName("video")[0]
+    );
+}
+
 // Given a canvas element which may or may not be an image canvas element, if it IS an image canvas element,
 // find its image. Otherwise, return null.
 export function getImageFromCanvasElement(
     canvasElement: HTMLElement,
 ): HTMLImageElement | null {
-    const imageContainer =
-        canvasElement.getElementsByClassName(kImageContainerClass)[0];
+    const imageContainer = getOwnCanvasElementContent(
+        canvasElement,
+        kImageContainerClass,
+    );
     if (!imageContainer) {
         return null;
     }
