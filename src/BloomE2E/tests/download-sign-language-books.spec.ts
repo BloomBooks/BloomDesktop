@@ -33,6 +33,7 @@ import {
     goToPage,
     makeBookFromBookInCollection,
 } from "../helpers/bookMaking";
+import { findBookHtmlPath } from "../helpers/bookHtml";
 import {
     clickBookTile,
     collectionBookPreviewOf,
@@ -81,6 +82,23 @@ function listVideoFiles(bookFolder: string): string[] {
     return fs.existsSync(videoFolder)
         ? fs.readdirSync(videoFolder).filter((name) => /\.mp4$/i.test(name))
         : [];
+}
+
+/**
+ * The file name in the "video" folder that a video's src names, without the trim fragment
+ * (`#t=...`) or query that Bloom may add to it.
+ */
+function videoFileOfSource(source: string): string {
+    return decodeURIComponent(Path.basename(source.replace(/[#?].*$/, "")));
+}
+
+/** The video files that the pages of the book in `bookFolder` use, sorted, each once. */
+function listVideosUsedByPages(bookFolder: string): string[] {
+    const html = fs.readFileSync(findBookHtmlPath(bookFolder), "utf8");
+    const used = new Set<string>();
+    for (const match of html.matchAll(/<source\b[^>]*\bsrc="([^"]+)"/g))
+        used.add(videoFileOfSource(match[1]));
+    return [...used].sort();
 }
 
 /**
@@ -169,38 +187,32 @@ test("downloading several sign language books lists them, shows their videos in 
                             downloaded,
                         );
                         madeBookIds.push(readBookId(made));
-                        const videoFiles = listVideoFiles(made);
+                        const used = listVideosUsedByPages(downloaded);
                         expect(
-                            videoFiles,
-                            `The book made from ${Path.basename(downloaded)} should have its videos.`,
+                            used,
+                            `Sanity check: the pages of ${Path.basename(downloaded)} should use videos.`,
                         ).not.toEqual([]);
 
-                        // Every page loads in the Edit tab, and the videos it shows are the book's
-                        // own files.
+                        // Every page loads in the Edit tab, and between them the pages show every
+                        // video that the downloaded book's pages use.
                         const shown = new Set<string>();
                         for (const bookPage of await getPages(page)) {
                             await goToPage(page, bookPage.id);
                             for (const box of await videoBoxes(page).all()) {
                                 const source = await getVideoSource(box);
                                 if (source)
-                                    shown.add(
-                                        decodeURIComponent(
-                                            Path.basename(
-                                                source.replace(/[#?].*$/, ""),
-                                            ),
-                                        ),
-                                    );
+                                    shown.add(videoFileOfSource(source));
                             }
                         }
                         expect(
-                            shown.size,
-                            `The pages of the book made from ${Path.basename(downloaded)} should show its videos in the Edit tab.`,
-                        ).toBeGreaterThan(0);
-                        for (const file of shown)
+                            [...shown].sort(),
+                            `The Edit tab should show every video that the pages of ${Path.basename(downloaded)} use.`,
+                        ).toEqual(used);
+                        for (const file of used)
                             expect(
-                                videoFiles,
-                                `The Edit tab shows ${file}, which should be one of the book's video files.`,
-                            ).toContain(file);
+                                fs.existsSync(Path.join(made, "video", file)),
+                                `The book made from ${Path.basename(downloaded)} should have the video file ${file}.`,
+                            ).toBe(true);
                     }
                 },
             );
