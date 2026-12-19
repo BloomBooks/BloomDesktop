@@ -10,9 +10,9 @@
 // - after jumps between far-apart pages, every picture of the page shown has loaded, and none is
 //   left as a placeholder;
 // - a PDF, an ePUB and a BloomPUB of the whole book each complete;
-// - going back to the Collections tab, each far jump, the ePUB (per page), and each page edit
-//   (move, add, duplicate, remove, and the redraw of a changed page's thumbnail) take no longer
-//   than a ceiling that a person would notice;
+// - each far jump, the ePUB (per page), and each page edit (move, add, duplicate, remove, and the
+//   redraw of a changed page's thumbnail) take no longer than a ceiling that a person would notice,
+//   and the time of going back to the Collections tab is noted, as the case asks;
 // - Bloom's memory does not keep climbing over the jumps, comes back down after each publish, and
 //   does not keep climbing over a second round of the page edits.
 // Memory is read as the Performance tool counts it (helpers/processMemory.ts), after garbage
@@ -38,6 +38,7 @@ import {
 } from "../helpers/aiImageEditor";
 import { downloadBookFromBloomLibrary } from "../helpers/bloomLibraryDownload";
 import { bookHtmlPath, readSavedPagePictures } from "../helpers/bookHtml";
+import { apiPost } from "../helpers/api";
 import {
     addPageAndGetId,
     editablePageFrame,
@@ -45,6 +46,7 @@ import {
     getPages,
     goToPage,
     typeInGroup,
+    waitForBloomToHavePageAsItIs,
     waitForEditTabSettled,
     type IBookPage,
 } from "../helpers/bookMaking";
@@ -95,14 +97,14 @@ const kPlaceholder = "placeHolder.png";
 // below what a fault that the case looks for (a page that takes seconds to draw, an ePUB that
 // takes minutes more) would take. The times measured are written in the test's annotations.
 
-/** The longest that going back to the Collections tab may take. The case measured 1.5 s. */
-const kBackToCollectionsMs = 5000;
+/**
+ * The longest that half of the far jumps may take to draw their page, from asking for it to its
+ * having loaded with its pictures. The case measured under a second.
+ */
+const kMedianDrawMs = 2000;
 
-/** The longest that half of the far jumps may take each. The case measured under a second. */
-const kMedianJumpMs = 2000;
-
-/** The longest that any one far jump may take. */
-const kSlowestJumpMs = 6000;
+/** The longest that any one far jump may take to draw its page. */
+const kSlowestDrawMs = 6000;
 
 /** The longest that making the ePUB may take for each content page. The case measured about 1 s. */
 const kEpubMsPerPage = 3000;
@@ -133,6 +135,63 @@ async function timed(action: () => Promise<unknown>): Promise<number> {
     const started = Date.now();
     await action();
     return Date.now() - started;
+}
+
+/**
+ * Show a page in the Edit tab, as goToPage does, and return how long the page took to draw: from
+ * asking Bloom for it to the page's document having loaded, pictures and all, which is the delay
+ * that a person sees. goToPage's own time also holds its waits for Bloom to have the page being
+ * left and for the Edit tab to settle afterwards, which a person does not wait for.
+ */
+async function goToPageTimingTheDrawing(
+    page: Page,
+    pageId: string,
+): Promise<number> {
+    // goToPage's waits before it asks, so that the Edit tab acts on the request at once.
+    await waitForBloomToHavePageAsItIs(page);
+    await waitForEditTabSettled(page);
+    const asked = Date.now();
+    await apiPost(page, "editView/jumpToPage", pageId, "text/plain");
+    await expect
+        .poll(
+            async () =>
+                (await page
+                    .frame({ name: "page" })
+                    ?.locator(`.bloom-page[id="${pageId}"]`)
+                    .count()
+                    .catch(() => 0)) ?? 0,
+            {
+                timeout: slowed(60000),
+                message: `Bloom never showed page ${pageId} in the Edit tab.`,
+            },
+        )
+        .toBe(1);
+    // A document's load event waits for its pictures. Read when it happened from the document's
+    // own timing, so that how often the poll asks does not count.
+    let loaded = 0;
+    await expect
+        .poll(
+            async () => {
+                loaded = await editablePageFrame(page)
+                    .evaluate(() => {
+                        const navigation = performance.getEntriesByType(
+                            "navigation",
+                        )[0] as PerformanceNavigationTiming | undefined;
+                        return navigation?.loadEventEnd
+                            ? performance.timeOrigin + navigation.loadEventEnd
+                            : 0;
+                    })
+                    .catch(() => 0);
+                return loaded;
+            },
+            {
+                timeout: slowed(60000),
+                message: `Page ${pageId} never finished loading.`,
+            },
+        )
+        .toBeGreaterThan(0);
+    await waitForEditTabSettled(page);
+    return Math.round(loaded - asked);
 }
 
 /**
@@ -253,16 +312,15 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
     });
 
     await step(
-        "Go back to the Collections tab: it takes no longer than a person would notice",
+        "Go back to the Collections tab and note how long it takes",
         async () => {
-            const ms = await timed(() => switchTab(page, "collection"));
+            // The case asks only that this time be noted, and gives no limit. The Collections tab
+            // draws a preview of all 109 pages, which can keep the window from taking a click
+            // for a minute on a GitHub runner.
+            const ms = await timed(() =>
+                switchTab(page, "collection", slowed(300000)),
+            );
             notePerformance(`going back to the Collections tab: ${ms} ms`);
-            expect(
-                ms,
-                `Going back to the Collections tab took ${ms} ms.`,
-            ).toBeLessThan(slowed(kBackToCollectionsMs));
-            // The Collections tab draws a preview of all 109 pages, which can keep the window
-            // from taking a click for a minute on a GitHub runner.
             await switchTab(page, "edit", slowed(300000));
             await waitForEditTabSettled(page);
         },
@@ -319,12 +377,12 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
     await step(
         `Jump ${kJumpCount} times between far-apart pages: every picture of each page loads, each jump is quick, and memory does not keep climbing`,
         async () => {
-            const jumpMs: number[] = [];
+            const drawMs: number[] = [];
             // Read after every fifth jump. The first five warm Bloom up (caches, the editor's
             // code), so the climb is counted from the reading after them.
             const megabytes: number[] = [];
             for (const [i, target] of farApartJumps(pages).entries()) {
-                jumpMs.push(await timed(() => goToPage(page, target.id)));
+                drawMs.push(await goToPageTimingTheDrawing(page, target.id));
                 if ((i + 1) % 5 === 0)
                     megabytes.push(
                         await getMegabytesAfterGarbageCollection(
@@ -362,21 +420,35 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
                 ).toBeLessThanOrEqual(savedPlaceholders);
             }
             const described =
-                `ms per jump: ${jumpMs.join(", ")}; ` +
+                `ms to draw each page: ${drawMs.join(", ")}; ` +
                 `private MB after every fifth jump: ${megabytes.map((m) => m.toFixed(0)).join(", ")}`;
             notePerformance(described);
+            // A time of 0 or less would mean that the page's document loaded before it was asked
+            // for, so that the jump reused a document and the drawing was not timed at all.
             expect(
-                median(jumpMs),
-                `The median far jump is slower than a person would notice (${described}).`,
-            ).toBeLessThan(slowed(kMedianJumpMs));
-            expect(
-                Math.max(...jumpMs),
-                `A far jump is slower than a person would notice (${described}).`,
-            ).toBeLessThan(slowed(kSlowestJumpMs));
-            expect(
-                Math.max(...megabytes) - megabytes[0],
-                `Memory climbs over the far jumps (${described}).`,
-            ).toBeLessThan(kMaxJumpGrowthMb);
+                Math.min(...drawMs),
+                `A jump's drawing could not be timed (${described}).`,
+            ).toBeGreaterThan(0);
+            // Soft, like every ceiling of this test, so that one slow measurement does not hide
+            // the others.
+            expect
+                .soft(
+                    median(drawMs),
+                    `The median far jump draws its page slower than a person would notice (${described}).`,
+                )
+                .toBeLessThan(slowed(kMedianDrawMs));
+            expect
+                .soft(
+                    Math.max(...drawMs),
+                    `A far jump draws its page slower than a person would notice (${described}).`,
+                )
+                .toBeLessThan(slowed(kSlowestDrawMs));
+            expect
+                .soft(
+                    Math.max(...megabytes) - megabytes[0],
+                    `Memory climbs over the far jumps (${described}).`,
+                )
+                .toBeLessThan(kMaxJumpGrowthMb);
             megabytesBeforePublishing = megabytes[megabytes.length - 1];
         },
     );
@@ -394,10 +466,12 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
         );
         const described = `private MB before publishing ${megabytesBeforePublishing.toFixed(0)}, back in Edit after the ${what} ${megabytes.toFixed(0)}`;
         notePerformance(described);
-        expect(
-            megabytes - megabytesBeforePublishing,
-            `Memory did not come back down after the ${what} (${described}).`,
-        ).toBeLessThan(kMaxPublishGrowthMb);
+        expect
+            .soft(
+                megabytes - megabytesBeforePublishing,
+                `Memory did not come back down after the ${what} (${described}).`,
+            )
+            .toBeLessThan(kMaxPublishGrowthMb);
     }
 
     // The case asks for a PDF of the booklet insides, but the book is A4, a size that Bloom makes
@@ -428,10 +502,12 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
             notePerformance(
                 `ePUB: ${ms} ms for ${contentPageIds.length} content pages, ${msPerPage} ms a page`,
             );
-            expect(
-                msPerPage,
-                `The ePUB took ${ms} ms for ${contentPageIds.length} content pages.`,
-            ).toBeLessThan(slowed(kEpubMsPerPage));
+            expect
+                .soft(
+                    msPerPage,
+                    `The ePUB took ${ms} ms for ${contentPageIds.length} content pages.`,
+                )
+                .toBeLessThan(slowed(kEpubMsPerPage));
             const folder = getEpubPreviewContentFolder(page);
             const pagesText = (
                 fs.readdirSync(folder, { recursive: true }) as string[]
@@ -536,15 +612,19 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
                     `; private MB after each round: ${megabytesAfterRound.map((m) => m.toFixed(0)).join(", ")}`;
                 notePerformance(`page edits, round ${round}: ${described}`);
                 for (const [name, ms] of Object.entries(editMs))
-                    expect(
-                        ms,
-                        `The ${name} took longer than a person would find reasonable (${described}).`,
-                    ).toBeLessThan(slowed(kPageEditMs));
+                    expect
+                        .soft(
+                            ms,
+                            `The ${name} took longer than a person would find reasonable (${described}).`,
+                        )
+                        .toBeLessThan(slowed(kPageEditMs));
             },
         );
     }
-    expect(
-        megabytesAfterRound[1] - megabytesAfterRound[0],
-        `Memory climbs over a second round of page edits (private MB after each round: ${megabytesAfterRound.map((m) => m.toFixed(0)).join(", ")}).`,
-    ).toBeLessThan(kMaxEditGrowthMb);
+    expect
+        .soft(
+            megabytesAfterRound[1] - megabytesAfterRound[0],
+            `Memory climbs over a second round of page edits (private MB after each round: ${megabytesAfterRound.map((m) => m.toFixed(0)).join(", ")}).`,
+        )
+        .toBeLessThan(kMaxEditGrowthMb);
 });
