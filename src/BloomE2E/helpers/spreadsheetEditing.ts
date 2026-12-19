@@ -237,13 +237,23 @@ export function changeSpreadsheetTexts(
     if (!part) throw new Error(`${xlsxPath} has no xl/sharedStrings.xml.`);
     const encode = (text: string) =>
         text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    let xml = part.data.toString("utf8");
-    for (const [oldText, newText] of Object.entries(newTexts)) {
-        const oldItem = `<si><t>${encode(oldText)}</t></si>`;
-        if (!xml.includes(oldItem))
+    const xml = part.data.toString("utf8");
+    const replacements = new Map(
+        Object.entries(newTexts).map(([oldText, newText]) => [
+            `<si><t>${encode(oldText)}</t></si>`,
+            `<si><t>${encode(newText)}</t></si>`,
+        ]),
+    );
+    for (const [oldText] of Object.entries(newTexts))
+        if (!xml.includes(`<si><t>${encode(oldText)}</t></si>`))
             throw new Error(`${xlsxPath} has no cell that reads "${oldText}".`);
-        xml = xml.split(oldItem).join(`<si><t>${encode(newText)}</t></si>`);
-    }
-    part.data = Buffer.from(xml, "utf8");
+    // One pass over the original text, so a new text that is also an old one is not changed again.
+    part.data = Buffer.from(
+        xml.replace(
+            /<si><t>[^<]*<\/t><\/si>/g,
+            (item) => replacements.get(item) ?? item,
+        ),
+        "utf8",
+    );
     fs.writeFileSync(savePath, writeZip(entries));
 }
