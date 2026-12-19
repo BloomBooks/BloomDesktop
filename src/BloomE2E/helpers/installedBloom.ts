@@ -357,11 +357,19 @@ export async function removeDotnet8Runtimes(): Promise<IRemovedRuntimes> {
             to: Path.join(aside, framework, version),
         };
     });
-    for (const move of moves) {
-        fs.mkdirSync(Path.dirname(move.to), { recursive: true });
-        fs.renameSync(move.from, move.to);
+    const done: IRemovedRuntimes = { uninstalled, moves: [] };
+    try {
+        for (const move of moves) {
+            fs.mkdirSync(Path.dirname(move.to), { recursive: true });
+            fs.renameSync(move.from, move.to);
+            done.moves.push(move);
+        }
+    } catch (error) {
+        // The caller gets no IRemovedRuntimes to restore from, so put back what moved already.
+        restoreDotnetRuntimes(done);
+        throw error;
     }
-    return { uninstalled, moves };
+    return done;
 }
 
 /**
