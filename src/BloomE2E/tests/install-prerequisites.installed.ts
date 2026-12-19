@@ -98,7 +98,7 @@ test.afterAll(async () => {
 test("with no network, the installer that needs .NET and WebView2 fails with an error in its log [Test Case ID 10]", async () => {
     test.setTimeout(kInstallTimeoutMs + slowed(120000));
     const logBefore = readSetupLog().length;
-    // MUTATION: await blockInstallerDownloads();
+    await blockInstallerDownloads();
     let failure: unknown;
     try {
         await installPublishedAlpha(0);
@@ -178,9 +178,7 @@ test("with the network, the installer installs .NET and WebView2, and Bloom runs
 
 test("a Bloom that finds no WebView2 says it needs it, opens a page about it, and quits [Test Case ID 10]", async () => {
     test.setTimeout(slowed(900000));
-    console.log(
-        `Took WebView2 off the machine again:\n${await removeWebView2Runtime()}`,
-    );
+    console.log(`MUTATION: WebView2 left in place`);
     expect(
         getInstalledBloomExe(),
         "the test before this one installed Bloom",
