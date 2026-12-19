@@ -3143,7 +3143,10 @@ namespace Bloom.Book
                 return;
             }
 
-            anchor.SetAttribute("href", GetLanguagePageUrl(langCode) + "?utm_source=badgeclick");
+            anchor.SetAttribute(
+                "href",
+                BloomLibraryUrls.LanguagePageUrl(langCode) + "?utm_source=badgeclick"
+            );
 
             AdjustHtmlForHavingQrCode(
                 qrWrapper,
@@ -3330,11 +3333,6 @@ namespace Bloom.Book
             }
         }
 
-        private static string GetLanguagePageUrl(string langCode)
-        {
-            return "https://bloomlibrary.org/language:" + langCode;
-        }
-
         /// <summary>
         /// The QR code of a badge whose link goes to the given language's page on
         /// BloomLibrary.org, as UpdateQrCode puts it in a book. The Collection Settings dialog
@@ -3342,7 +3340,7 @@ namespace Bloom.Book
         /// </summary>
         public static Bitmap MakeLanguageQrCodeBitmap(string langCode)
         {
-            var url = GetLanguagePageUrl(langCode) + "?utm_source=qr";
+            var url = BloomLibraryUrls.LanguagePageUrl(langCode) + "?utm_source=qr";
             using (var qrGenerator = new QRCodeGenerator())
             {
                 using (var qrData = qrGenerator.CreateQrCode(url, QRCodeGenerator.ECCLevel.Q))

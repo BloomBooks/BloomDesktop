@@ -412,22 +412,13 @@ namespace Bloom.Api
             return true;
         }
 
-        public void ReplyWithStreamContent(Stream input, string responseType)
-        {
-            // Use the overload with the default buffer size of 2MB,
-            // hopefully plenty big enough for any resource we want to return this way...
-            // if possible, use the other overload with a length, which is much more
-            // efficient for small items.
-            ReplyWithStreamContent(input, responseType, 2 * 1024 * 1024);
-        }
-
-        public void ReplyWithStreamContent(Stream input, string responseType, int length)
+        /// <summary>
+        /// Replies with exactly the given bytes, as content of the given type.
+        /// </summary>
+        public void ReplyWithBytes(byte[] content, string responseType)
         {
             ResponseContentType = responseType;
-            var buffer = new byte[length];
-            var actualLength = input.Read(buffer, 0, buffer.Length);
-
-            _actualContext.Response.ContentLength64 = actualLength;
+            _actualContext.Response.ContentLength64 = content.Length;
             AppendCorsHeaders(_actualContext.Response);
 
             // A HEAD request (rather than a GET or POST request) is a request for just headers, and nothing can be written
@@ -447,7 +438,7 @@ namespace Bloom.Api
             }
             else
             {
-                _actualContext.Response.Close(buffer, false);
+                _actualContext.Response.Close(content, false);
             }
 
             HaveFullyProcessedRequest = true;

@@ -177,14 +177,24 @@ namespace Bloom.Api
             _requestInfo.ReplyWithFileContent(path);
         }
 
-        public void ReplyWithStreamContent(Stream input, string responseType)
+        /// <summary>
+        /// Replies with exactly the given bytes, as content of the given type.
+        /// </summary>
+        public void ReplyWithBytes(byte[] content, string responseType)
         {
-            _requestInfo.ReplyWithStreamContent(input, responseType);
+            _requestInfo.ReplyWithBytes(content, responseType);
         }
 
-        public void ReplyWithStreamContent(Stream input, string responseType, int length)
+        /// <summary>
+        /// Replies with the image, encoded as a PNG.
+        /// </summary>
+        public void ReplyWithPng(System.Drawing.Image image)
         {
-            _requestInfo.ReplyWithStreamContent(input, responseType, length);
+            using (var stream = new MemoryStream())
+            {
+                image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                ReplyWithBytes(stream.ToArray(), "image/png");
+            }
         }
 
         /// <summary>

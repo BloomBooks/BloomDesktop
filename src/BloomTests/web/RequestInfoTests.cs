@@ -170,8 +170,9 @@ namespace BloomTests.web
                 var path = Path.Combine(folder.Path, fileName);
                 File.WriteAllBytes(path, contents);
 
-                var (status, acceptRanges, contentRange, body) = ServeFileOnce(
-                    path,
+                var (status, acceptRanges, contentRange, body) = ServeOnce(
+                    request => request.ReplyWithFileContent(path),
+                    fileName,
                     async url =>
                     {
                         using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) })
@@ -224,24 +225,56 @@ namespace BloomTests.web
         }
 
         /// <summary>
-        /// Serve the file once through a real HttpListener (HttpListenerResponse can't be faked), let the
-        /// client ask for it at the url it is given, and return what the client returns. Fails if
-        /// ReplyWithFileContent throws or either side does not finish within a minute.
+        /// A reply made from bytes holds exactly those bytes, with nothing added or left out.
         /// </summary>
-        private static T ServeFileOnce<T>(string path, Func<string, Task<T>> client)
+        [Test]
+        public void ReplyWithBytes_RepliesWithExactlyTheBytesGiven()
+        {
+            var content = MakeTestBytes(1000);
+
+            var body = GetReplyBody(request =>
+                request.ReplyWithBytes(content, "application/octet-stream")
+            );
+
+            Assert.That(body, Is.EqualTo(content));
+        }
+
+        /// <summary>
+        /// Make one reply through a real HttpListener and return the body that a client receives.
+        /// </summary>
+        private static byte[] GetReplyBody(Action<RequestInfo> reply)
+        {
+            return ServeOnce(
+                reply,
+                "reply",
+                async url =>
+                {
+                    using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) })
+                        return await client.GetByteArrayAsync(url);
+                }
+            );
+        }
+
+        /// <summary>
+        /// Answer one request through a real HttpListener (HttpListenerResponse can't be faked) with the
+        /// given reply, let the client make that request at the url it is given, which ends in urlEnd,
+        /// and return what the client returns. Fails if the reply throws or either side does not finish
+        /// within a minute.
+        /// </summary>
+        private static T ServeOnce<T>(
+            Action<RequestInfo> reply,
+            string urlEnd,
+            Func<string, Task<T>> client
+        )
         {
             var (listener, port) = StartListenerOnFreePort();
             try
             {
                 var serverTask = Task.Run(() =>
-                    new RequestInfo(
-                        new BloomHttpListenerContext(listener.GetContext())
-                    ).ReplyWithFileContent(path)
+                    reply(new RequestInfo(new BloomHttpListenerContext(listener.GetContext())))
                 );
                 // Task.Run keeps the client's awaits off NUnit's test synchronization context.
-                var clientTask = Task.Run(() =>
-                    client($"http://localhost:{port}/{Path.GetFileName(path)}")
-                );
+                var clientTask = Task.Run(() => client($"http://localhost:{port}/{urlEnd}"));
                 Assert.That(serverTask.Wait(TimeSpan.FromSeconds(60)), Is.True);
                 Assert.That(clientTask.Wait(TimeSpan.FromSeconds(60)), Is.True);
                 return clientTask.Result;

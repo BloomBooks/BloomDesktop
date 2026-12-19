@@ -1,4 +1,3 @@
-using System.IO;
 using System.Net;
 using System.Threading.Tasks;
 using Bloom.Api;
@@ -60,11 +59,7 @@ namespace Bloom.web.controllers
                 return;
             }
 
-            request.ReplyWithStreamContent(
-                new MemoryStream(result.Bytes),
-                result.ContentType,
-                result.Bytes.Length
-            );
+            request.ReplyWithBytes(result.Bytes, result.ContentType);
         }
     }
 }
