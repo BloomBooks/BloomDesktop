@@ -292,22 +292,32 @@ function Get-Dotnet8Entries {
                    'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue |
     Where-Object { $_.DisplayName -match '^Microsoft (Windows Desktop Runtime|\\.NET Runtime) - 8\\.' -and $_.DisplayName -match 'x64' }
 }
-$names = @()
-# Bundles first: uninstalling one removes the packages that it installed.
-foreach ($entry in @(Get-Dotnet8Entries | Where-Object { $_.QuietUninstallString -or $_.BundleCachePath })) {
-  $names += $entry.DisplayName
-  $exe = if ($entry.BundleCachePath) { $entry.BundleCachePath } else { ($entry.UninstallString -replace '^"([^"]+)".*$', '$1') }
-  $p = Start-Process -FilePath $exe -ArgumentList '/uninstall', '/quiet', '/norestart' -Wait -PassThru
-  if ($p.ExitCode -notin 0, 3010) { throw "Uninstalling $($entry.DisplayName) failed with exit code $($p.ExitCode)." }
+function Get-Description($entry) {
+  "$($entry.DisplayName) [key $($entry.PSChildName); UninstallString '$($entry.UninstallString)'; BundleCachePath '$($entry.BundleCachePath)']"
 }
+$names = @()
+$done = @()
+$before = @(Get-Dotnet8Entries | ForEach-Object { Get-Description $_ })
+# Bundles first: uninstalling one removes the packages that it installed and nothing else needs.
+foreach ($entry in @(Get-Dotnet8Entries | Where-Object { $_.BundleCachePath })) {
+  $names += $entry.DisplayName
+  $p = Start-Process -FilePath $entry.BundleCachePath -ArgumentList '/uninstall', '/quiet', '/norestart' -Wait -PassThru
+  $done += "bundle $($entry.DisplayName): exit code $($p.ExitCode)"
+}
+# Then the packages themselves. Another product, such as Visual Studio, may be registered as
+# depending on them, which makes their own uninstall refuse; IGNOREDEPENDENCIES=ALL overrides that.
 foreach ($entry in @(Get-Dotnet8Entries | Where-Object { $_.PSChildName -match '^\\{.*\\}$' })) {
   $names += $entry.DisplayName
-  $p = Start-Process -FilePath msiexec.exe -ArgumentList '/x', $entry.PSChildName, '/qn', '/norestart' -Wait -PassThru
-  if ($p.ExitCode -notin 0, 1605, 3010) { throw "Uninstalling $($entry.DisplayName) failed with exit code $($p.ExitCode)." }
+  $p = Start-Process -FilePath msiexec.exe -ArgumentList '/x', $entry.PSChildName, '/qn', '/norestart', 'IGNOREDEPENDENCIES=ALL' -Wait -PassThru
+  $done += "package $($entry.DisplayName): exit code $($p.ExitCode)"
 }
-$left = @(Get-Dotnet8Entries | ForEach-Object { $_.DisplayName })
-if ($left.Count) { throw "Still registered after uninstalling: $($left -join '; ')" }
-$names -join [char]10`,
+$left = @(Get-Dotnet8Entries | ForEach-Object { Get-Description $_ })
+if ($left.Count) {
+  throw ("Still registered after uninstalling:" + [char]10 + ($left -join [char]10) + [char]10 +
+    "Registered before:" + [char]10 + ($before -join [char]10) + [char]10 +
+    "Uninstallers run:" + [char]10 + ($done -join [char]10))
+}
+$names | Select-Object -Unique | ForEach-Object { $_ }`,
         {},
         slowed(600000),
     );
