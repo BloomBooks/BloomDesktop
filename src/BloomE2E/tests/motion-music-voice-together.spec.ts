@@ -363,12 +363,17 @@ test("on a page recorded By Sentence that starts music, the picture moves, the m
                 timing.filter((e) => recorded.ids.includes(e.what)),
                 recorded.ids,
             );
+            // Bloom Player sets the page's music afresh (with a ?nocache= query) when the page shows,
+            // so it fetches and buffers the song while the first recording starts, and the music
+            // begins to sound up to about a second behind the narration. So this check allows 1.5 s
+            // here, not half a second.
             expectMusicThroughNarration(
                 await getNotedAudio(player),
                 SONG,
                 span.start,
                 span.end,
                 "the BloomPUB preview",
+                1500,
             );
         },
     );
