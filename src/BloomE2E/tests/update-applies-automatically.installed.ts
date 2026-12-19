@@ -78,18 +78,35 @@ test("with automatic updates on, the previous alpha downloads the newest by itse
     ).toEqual(packagesBefore);
 
     const strings = await updateToastStrings(page);
+    const offer = page.getByText(strings.available, { exact: true });
     const newVersion = await step(
         "Wait: Bloom finds the newest alpha by itself and downloads it without asking",
         async () => {
+            // An offer lasts only 10 seconds, and the wait below can be longer, so watch for one
+            // for the whole wait rather than look for it afterwards. The watch ends by itself, at
+            // its timeout or when the page closes, and a failed watch only means no offer.
+            let offered = false;
+            const kWaitMs = slowed(240000);
+            void offer
+                .first()
+                .waitFor({ state: "visible", timeout: kWaitMs })
+                .then(
+                    () => {
+                        offered = true;
+                    },
+                    () => {},
+                );
             // WorkspaceView's timer checks 60 seconds after the collection opens; then the
             // download.
-            const version = await waitForUpdateReady(page, slowed(240000));
-            // An offer lasts 10 seconds, and the download of a delta takes a few, so an offer
-            // made before the download would still be on screen.
+            const version = await waitForUpdateReady(page, kWaitMs);
             await expect(
-                page.getByText(strings.available, { exact: true }),
-                "Bloom should not have asked before downloading",
+                offer,
+                "Bloom should not ask about an update that it has downloaded",
             ).toHaveCount(0);
+            expect(
+                offered,
+                "Bloom should not have asked before downloading",
+            ).toBe(false);
             return version;
         },
     );
