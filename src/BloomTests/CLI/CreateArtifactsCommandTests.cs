@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading.Tasks;
 using Bloom;
 using Bloom.Book;
 using Bloom.CLI;
@@ -116,7 +117,7 @@ namespace BloomTests.CLI
         // Validate that if an xmatter is not allowed to use legacy theme, we can still successfully convert
         // to default theme if that is allowed.
         [Test]
-        public void CreateArtifacts_LegacyBookWithInvalidXmatter_HarvesterAllowedToConvert_ConvertsToDefaultTheme()
+        public async Task CreateArtifacts_LegacyBookWithInvalidXmatter_HarvesterAllowedToConvert_ConvertsToDefaultTheme()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -157,7 +158,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = await RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -196,7 +197,7 @@ namespace BloomTests.CLI
         // Of course, it would also be nice to have some tests where artifact creation succeeds, but that's
         // too big a job for today.
         [Test]
-        public void CreateArtifacts_LegacyBookWithInvalidXmatter_ReportsLegacyBookCannotHarvest()
+        public async Task CreateArtifacts_LegacyBookWithInvalidXmatter_ReportsLegacyBookCannotHarvest()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -237,7 +238,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = await RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -261,7 +262,7 @@ namespace BloomTests.CLI
         // createArtifacts returned EpubException. A test that requests a single artifact cannot
         // catch that, because nothing runs after the premature disposal.
         [Test]
-        public void CreateArtifacts_BloomDigitalAndEpubRequestedTogether_BothCreated()
+        public async Task CreateArtifacts_BloomDigitalAndEpubRequestedTogether_BothCreated()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -314,7 +315,7 @@ namespace BloomTests.CLI
                     "test setup: epub output should not exist before the run"
                 );
 
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = await RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -344,7 +345,7 @@ namespace BloomTests.CLI
         }
 
         [Test]
-        public void CreateArtifacts_WithJsonOutput_CreatesJsonFile()
+        public async Task CreateArtifacts_WithJsonOutput_CreatesJsonFile()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -386,7 +387,7 @@ namespace BloomTests.CLI
                 );
 
                 var jsonOutputPath = Path.Combine(testFolder.FolderPath, "texts.json");
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = await RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -403,6 +404,21 @@ namespace BloomTests.CLI
                 // Text content comes from bloom-content1 div
                 Assert.That(jsonContent, Is.EqualTo(@"[{""en"":""Hello"",""es"":""Hola""}]"));
             }
+        }
+
+        /// <summary>
+        /// Run the createArtifacts verb, as the harvester does for every uploaded book, and check
+        /// that it left nothing waiting for the UI thread (see
+        /// <see cref="ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting"/>).
+        /// </summary>
+        private static Task<CreateArtifactsExitCode> RunAndCheckNothingIsLeftWaiting(
+            CreateArtifactsParameters parameters
+        )
+        {
+            return ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting(
+                "createArtifacts",
+                () => Task.FromResult(CreateArtifactsCommand.HandleInternal(parameters))
+            );
         }
     }
 }

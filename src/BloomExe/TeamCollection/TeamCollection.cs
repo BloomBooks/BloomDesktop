@@ -503,19 +503,11 @@ namespace Bloom.TeamCollection
             // are in a consistent state, as we may get multiple write notifications during the process of
             // writing a file. It may also help to ensure that repo writing doesn't interfere somehow with
             // whatever is changing things.
-            var form = Shell.GetShellOrOtherOpenForm(); // Form.ActiveForm is null when a browser is active
-            if (form != null)
+            // Only while some window is open, that is, while Bloom has a UI (not in unit tests).
+            if (Shell.GetShellOrOtherOpenForm() != null) // Form.ActiveForm is null when a browser is active
             {
-                SafeInvoke.InvokeIfPossible(
-                    "Add SyncCollectionFilesToRepoOnIdle",
-                    form,
-                    false,
-                    (Action)(
-                        () =>
-                            // Needs to be invoked on the main thread in order for the event handler to be invoked.
-                            Application.Idle += SyncCollectionFilesToRepoOnIdle
-                    )
-                );
+                // Safe from this file-watcher thread: the handler is attached on the UI thread.
+                UiThread.Current.DoOnceOnIdle(SyncCollectionFilesToRepoOnIdle);
             }
         }
 
@@ -534,9 +526,8 @@ namespace Bloom.TeamCollection
 
         public abstract void RenameBookInRepo(string newBookFolderPath, string oldName);
 
-        private void SyncCollectionFilesToRepoOnIdle(object sender, EventArgs e)
+        private void SyncCollectionFilesToRepoOnIdle()
         {
-            Application.Idle -= SyncCollectionFilesToRepoOnIdle;
             // The only time we should not have a TCManager is during unit testing.
             if (TCManager != null && !TCManager.CheckConnection())
             {
@@ -1234,7 +1225,7 @@ namespace Bloom.TeamCollection
             RepoCollectionFilesChanged += (sender, args) =>
                 QueuePendingBookChange(new RepoChangeEventArgs());
             DeleteRepoBookFile += (sender, args) => QueuePendingBookChange(args);
-            Application.Idle += HandleRemoteBookChangesOnIdle;
+            UiThread.Current.Idle += HandleRemoteBookChangesOnIdle;
             StartMonitoring();
         }
 
@@ -3222,12 +3213,11 @@ namespace Bloom.TeamCollection
             // rather than SafeInvoking it from {worker}, because that has way more risk of accidental deadlock...
             //    the worker would have some work that requires being on the main thread, but it also is the gatekeeper for the main thread being released.
             //    There was an issue where it would deadlock when the debugger breakpoints were set a certain way (presumably influencing the thread execution)
-            Application.Idle += StartMonitoringOnIdle;
+            UiThread.Current.DoOnceOnIdle(StartMonitoringOnIdle);
         }
 
-        private void StartMonitoringOnIdle(object sender, EventArgs e)
+        private void StartMonitoringOnIdle()
         {
-            Application.Idle -= StartMonitoringOnIdle;
             StartMonitoring();
             // The watcher was not running during sync. Any repo file that Dropbox wrote
             // after sync read it (but before the watcher started) would have been missed.
@@ -3251,7 +3241,7 @@ namespace Bloom.TeamCollection
                     StopMonitoring();
                 }
 
-                Application.Idle -= HandleRemoteBookChangesOnIdle;
+                UiThread.Current.Idle -= HandleRemoteBookChangesOnIdle;
             }
         }
 

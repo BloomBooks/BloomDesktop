@@ -621,29 +621,25 @@ namespace Bloom.web.controllers
         private void ChooseVideo()
         {
             string path = null;
-            View.Invoke(
-                (Action)(
-                    () =>
-                    {
-                        var videoFiles = LocalizationManager.GetString(
-                            "EditTab.Toolbox.SignLanguage.FileDialogVideoFiles",
-                            "Video files"
-                        );
-                        // If this filter ever changes, other places dependent on mp4 as an extension
-                        // may also need to change.
-                        var filter = $"{videoFiles} (*.mp4)|*.mp4";
-                        // Allow experimentation with other video types: see BL-13849.
-                        if ((Control.ModifierKeys & Keys.Control) == Keys.Control)
-                            filter = $"{videoFiles}|*.mp4;*.webm";
-                        using (var dlg = new MiscUI.BloomOpenFileDialog { Filter = filter })
-                        {
-                            var result = dlg.ShowDialog();
-                            if (result == DialogResult.OK)
-                                path = dlg.FileName;
-                        }
-                    }
-                )
-            );
+            UiThread.Current.Invoke(() =>
+            {
+                var videoFiles = LocalizationManager.GetString(
+                    "EditTab.Toolbox.SignLanguage.FileDialogVideoFiles",
+                    "Video files"
+                );
+                // If this filter ever changes, other places dependent on mp4 as an extension
+                // may also need to change.
+                var filter = $"{videoFiles} (*.mp4)|*.mp4";
+                // Allow experimentation with other video types: see BL-13849.
+                if ((Control.ModifierKeys & Keys.Control) == Keys.Control)
+                    filter = $"{videoFiles}|*.mp4;*.webm";
+                using (var dlg = new MiscUI.BloomOpenFileDialog { Filter = filter })
+                {
+                    var result = dlg.ShowDialog();
+                    if (result == DialogResult.OK)
+                        path = dlg.FileName;
+                }
+            });
             dynamic chooseResult = new DynamicJson();
             chooseResult.success = !string.IsNullOrEmpty(path);
             chooseResult.path = path;

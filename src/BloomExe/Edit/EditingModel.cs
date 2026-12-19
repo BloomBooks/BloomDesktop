@@ -240,6 +240,7 @@ namespace Bloom.Edit
         /// </summary>
         public void Dispose()
         {
+            _disposed = true;
             _bookSelection.SelectionChanged -= OnBookSelectionChanged;
 
             if (_developerFileWatcher != null)
@@ -247,7 +248,17 @@ namespace Bloom.Edit
                 _developerFileWatcher.Dispose();
                 _developerFileWatcher = null;
             }
+            // A pending reload for the developer file watcher would otherwise tick on a disposed
+            // model.
+            if (_developerFileWatcherQuietTimer != null)
+            {
+                _developerFileWatcherQuietTimer.Dispose();
+                _developerFileWatcherQuietTimer = null;
+            }
         }
+
+        // Set by Dispose. Work queued for the UI thread before then checks it when it comes up.
+        private bool _disposed;
 
         /// <summary>
         /// Receives a string (which comes from the browser) that combines the body of the document of the page
@@ -426,7 +437,7 @@ namespace Bloom.Edit
                 // Moreover, it seems (BL-2329) that if the user types Alt-F4 while whatever-it-is is active,
                 // things get into a very bad state indeed. So arrange to re-activate ourselves as soon as the dust settles.
                 _oldActiveForm = Form.ActiveForm;
-                Application.Idle += ReactivateFormOnIdle;
+                UiThread.Current.DoOnceOnIdle(ReactivateFormOnIdle);
                 details.CompleteTheChange?.Invoke();
             }
             else
@@ -436,9 +447,8 @@ namespace Bloom.Edit
             }
         }
 
-        private void ReactivateFormOnIdle(object sender, EventArgs eventArgs)
+        private void ReactivateFormOnIdle()
         {
-            Application.Idle -= ReactivateFormOnIdle;
             if (_oldActiveForm != null)
                 _oldActiveForm.Activate();
         }
@@ -548,7 +558,7 @@ namespace Bloom.Edit
         internal void DeletePage(IPage page)
         {
             // This can only be called on the UI thread in response to a user button click.
-            Debug.Assert(!_view.InvokeRequired);
+            Debug.Assert(UiThread.Current.IsOnUiThread);
             // We merge the open page before deleting, even though it is always the page being
             // deleted (a right-click command makes its page current first). If the deletion fails
             // we stay on this page, which navigating rebuilds from the book, so without the merge
@@ -2150,7 +2160,7 @@ namespace Bloom.Edit
         // page and when it is loaded. This prevents trying to save when things are in an unstable state
         // (e.g., BL-2634, BL-6296). It may also prevent some wasted Saves and thus improve performance.
         public bool NavigatingSoSuspendSaving => _stateMachine.Navigating;
-        private System.Windows.Forms.Timer _developerFileWatcherQuietTimer;
+        private IUiTimer _developerFileWatcherQuietTimer;
         private bool _weHaveSeenAJsonChange;
 
         private bool _nextSaveMustBeFull; // review: store in state machine?
@@ -3041,7 +3051,7 @@ namespace Bloom.Edit
 
                 var waitingForInitialLoad = true;
                 // Not async: nothing in this handler awaits anything (it delegates timing to a
-                // WinForms Timer), so marking it async would just create an async-void event handler
+                // UI-thread timer), so marking it async would just create an async-void event handler
                 // whose exceptions we couldn't observe.
                 _developerFileWatcher.Changed += (sender, args) =>
                 {
@@ -3051,43 +3061,7 @@ namespace Bloom.Edit
                     {
                         return;
                     }
-                    _weHaveSeenAJsonChange |= args
-                        .Name.ToLowerInvariant()
-                        .EndsWith(".json", StringComparison.Ordinal);
-                    if (CurrentBook == null)
-                        return;
-                    // if we've been called already in the past 5 seconds, don't do it again
-                    if (
-                        DateTime
-                            .Now.Subtract(_lastTimeWeReloadedBecauseOfDeveloperChange)
-                            .TotalSeconds >= 2
-                    )
-                    {
-                        // so it's been a long time, it's safe to do a reload as fast as possible, even if more  changes come in momentarily
-                        doReload();
-                        return;
-                    }
-                    else
-                    {
-                        // it's been too soon, let's reload after a bit of quiet. use a timer to call doReload()
-                        // after a bit of quiet.
-                        if (_developerFileWatcherQuietTimer == null)
-                        {
-                            _developerFileWatcherQuietTimer = new Timer();
-                            _developerFileWatcherQuietTimer.Interval = 2000;
-                            _developerFileWatcherQuietTimer.Tick += (sender, timerArgs) =>
-                            {
-                                _developerFileWatcherQuietTimer.Stop();
-                                _developerFileWatcherQuietTimer = null;
-                                doReload();
-                            };
-                            _developerFileWatcherQuietTimer.Start();
-                        }
-                        else
-                        {
-                            // we're already waiting for a quiet period, so just keep waiting. We've updated _weHaveSeenAJsonChange as needed with this latest change.
-                        }
-                    }
+                    HandleDeveloperFileChange(args.Name);
                 };
                 _developerFileWatcher.EnableRaisingEvents = true;
                 // Deliberately fire-and-forget: this is just a one-shot timer that stops us treating
@@ -3099,6 +3073,54 @@ namespace Bloom.Edit
                         waitingForInitialLoad = false;
                     });
             }
+        }
+
+        /// <summary>
+        /// React to a change, seen by the developer file watcher, to the file
+        /// <paramref name="changedFileName"/> (relative to the watched folder): reload now, or, if
+        /// a reload happened in the last two seconds, after two seconds of quiet. The watcher calls
+        /// this on a thread-pool thread, so the work is queued for the UI thread: the state it
+        /// reads and writes, and both ways of reloading, are then only ever touched there, and two
+        /// reloads cannot run at once. A change that comes up after the model is disposed does
+        /// nothing.
+        /// </summary>
+        internal void HandleDeveloperFileChange(string changedFileName)
+        {
+            UiThread.Current.BeginInvoke(() =>
+            {
+                if (_disposed)
+                    return;
+                _weHaveSeenAJsonChange |= changedFileName
+                    .ToLowerInvariant()
+                    .EndsWith(".json", StringComparison.Ordinal);
+                if (CurrentBook == null)
+                    return;
+                // if we've reloaded in the past 2 seconds, don't do it again at once
+                if (
+                    DateTime.Now.Subtract(_lastTimeWeReloadedBecauseOfDeveloperChange).TotalSeconds
+                    >= 2
+                )
+                {
+                    // so it's been a long time, it's safe to do a reload as fast as possible, even if more  changes come in momentarily
+                    doReload();
+                    return;
+                }
+                // it's been too soon, let's reload after a bit of quiet. use a timer to call doReload()
+                // after a bit of quiet. If we're already waiting for a quiet period, just keep
+                // waiting: _weHaveSeenAJsonChange has been updated with this latest change.
+                if (_developerFileWatcherQuietTimer == null)
+                {
+                    _developerFileWatcherQuietTimer = UiThread.Current.CreateTimer();
+                    _developerFileWatcherQuietTimer.Interval = 2000;
+                    _developerFileWatcherQuietTimer.Tick += (sender, timerArgs) =>
+                    {
+                        _developerFileWatcherQuietTimer.Dispose();
+                        _developerFileWatcherQuietTimer = null;
+                        doReload();
+                    };
+                    _developerFileWatcherQuietTimer.Start();
+                }
+            });
         }
 
         private void doReload()
@@ -3115,33 +3137,26 @@ namespace Bloom.Edit
             {
                 var pageIndex = _pageSelection.CurrentSelection.GetIndex();
                 CurrentBook.BringBookUpToDate(new NullProgress());
-                _view.Invoke(
-                    (MethodInvoker)(
-                        () =>
-                        {
-                            // Because BringBookUpToDate will have changed page id's, we need to rebuild the page
-                            // list else the next time you click on one, that page won't be found.
-                            _view.UpdatePageList(true);
-                            _view.Refresh();
+                UiThread.Current.Invoke(() =>
+                {
+                    // Because BringBookUpToDate will have changed page id's, we need to rebuild the page
+                    // list else the next time you click on one, that page won't be found.
+                    _view.UpdatePageList(true);
+                    _view.Refresh();
 
-                            _pageSelection.SelectPage(
-                                _currentlyDisplayedBook.GetPageByIndex(pageIndex)
-                            );
-                        }
-                    )
-                );
+                    _pageSelection.SelectPage(_currentlyDisplayedBook.GetPageByIndex(pageIndex));
+                });
             }
             else // css, png, svg, js, etc.
             {
                 CurrentBook.UpdateSupportFiles();
                 if (!_view.IsDisposed && _view.IsHandleCreated)
                 {
-                    _view.Invoke(
-                        (MethodInvoker)
-                            delegate
-                            {
-                                SavePageAndReloadIt();
-                            }
+                    UiThread.Current.Invoke(
+                        delegate
+                        {
+                            SavePageAndReloadIt();
+                        }
                     );
                 }
             }

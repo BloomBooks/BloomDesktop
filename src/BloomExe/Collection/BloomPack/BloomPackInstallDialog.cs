@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows.Forms;
 using Bloom.Edit;
+using Bloom.Utils;
 using ICSharpCode.SharpZipLib.Zip;
 using SIL.IO;
 using SIL.Reporting;
@@ -146,8 +147,6 @@ namespace Bloom.Collection.BloomPack
             SIL.IO.RobustIO.DeleteDirectory(destinationFolder, true);
         }
 
-        private delegate void ReportBadBloomPack();
-
         private string GetRootFolderName()
         {
             string rootDirectory = null;
@@ -160,10 +159,7 @@ namespace Bloom.Collection.BloomPack
                     var parts = zipEntry.Name.Split(new[] { '/', '\\' });
                     if (rootDirectory != null && rootDirectory != parts[0])
                     {
-                        if (InvokeRequired)
-                            Invoke(new ReportBadBloomPack(ReportInvalidBloomPack));
-                        else
-                            ReportInvalidBloomPack();
+                        UiThread.Current.Invoke(ReportInvalidBloomPack);
                         return null;
                     }
                     rootDirectory = parts[0];
@@ -174,10 +170,7 @@ namespace Bloom.Collection.BloomPack
                 Bloom.Utils.MiscUtils.SuppressUnusedExceptionVarWarning(ex);
 
                 // Report a corrupt file instead of crashing.  See http://issues.bloomlibrary.org/youtrack/issue/BL-2485.
-                if (InvokeRequired)
-                    Invoke(new ReportBadBloomPack(ReportErrorUnzippingBloomPack));
-                else
-                    ReportErrorUnzippingBloomPack();
+                UiThread.Current.Invoke(ReportErrorUnzippingBloomPack);
                 return null;
             }
             finally
@@ -266,10 +259,7 @@ namespace Bloom.Collection.BloomPack
                 Bloom.Utils.MiscUtils.SuppressUnusedExceptionVarWarning(ex);
 
                 // Report a corrupt file instead of crashing.  See http://issues.bloomlibrary.org/youtrack/issue/BL-2485.
-                if (InvokeRequired)
-                    Invoke(new ReportBadBloomPack(ReportErrorUnzippingBloomPack));
-                else
-                    ReportErrorUnzippingBloomPack();
+                UiThread.Current.Invoke(ReportErrorUnzippingBloomPack);
                 return;
             }
             finally

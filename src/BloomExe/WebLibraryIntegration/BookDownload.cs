@@ -18,6 +18,7 @@ using Bloom.FreezeDoctor;
 using Bloom.MiscUI;
 using Bloom.Publish.BloomLibrary;
 using Bloom.ToPalaso;
+using Bloom.Utils;
 using Bloom.web.controllers;
 using BloomTemp;
 using L10NSharp;
@@ -81,10 +82,11 @@ namespace Bloom.WebLibraryIntegration
                 storageKeyOfBookFolderParentOnS3 = order.Substring(index + 1);
 
                 // getting the url is considered step 1. (Note, this used to take longer because we actually downloaded a file.)
-                _progressDialog?.Invoke(() =>
-                {
-                    _progressDialog.Progress = 1;
-                });
+                if (_progressDialog != null)
+                    UiThread.Current.Invoke(() =>
+                    {
+                        _progressDialog.Progress = 1;
+                    });
 
                 // uncomment line below to simulate bad internet connection
                 // throw new WebException();
@@ -201,11 +203,7 @@ namespace Bloom.WebLibraryIntegration
                     showSendReport
                 )
             );
-            var shellWindow = ShellWindow;
-            if (shellWindow != null)
-                shellWindow.Invoke(action);
-            else
-                action.Invoke();
+            UiThread.Current.Invoke(action);
         }
 
         /// <summary>
@@ -395,11 +393,6 @@ namespace Bloom.WebLibraryIntegration
             {
                 // There is no other kind anymore. We used to handle a .BloomBookOrder file.
             }
-        }
-
-        private static Form ShellWindow
-        {
-            get { return Application.OpenForms.Cast<Form>().FirstOrDefault(f => f is Shell); }
         }
 
         private static bool IsUrlOrder(string argument)

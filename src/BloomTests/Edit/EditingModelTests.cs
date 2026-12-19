@@ -6,7 +6,11 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.SafeXml;
+using Bloom.Utils;
+using BloomTests.Utils;
+using Moq;
 using NUnit.Framework;
+using SIL.Reflection;
 
 namespace BloomTests.Edit
 {
@@ -254,6 +258,109 @@ namespace BloomTests.Edit
                 SelectionChangedSubscribers(bookSelection),
                 Has.None.Matches<Delegate>(d => d.Target == model),
                 "a disposed EditingModel must not go on reacting to book selection"
+            );
+        }
+
+        /// <summary>
+        /// A developer file change soon after a reload waits for two seconds of quiet with a timer,
+        /// and further changes meanwhile share that timer. Disposing the model disposes the timer, so
+        /// that no reload ticks on a disposed model.
+        /// </summary>
+        [Test]
+        public void HandleDeveloperFileChange_SoonAfterAReload_StartsOneTimerThatDisposeRemoves()
+        {
+            var ui = new NoUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                var model = CreateModel(BookSelectionWithABook());
+                SetLastDeveloperReloadToNow(model);
+
+                model.HandleDeveloperFileChange("branding/some.css");
+                model.HandleDeveloperFileChange("branding/other.css");
+
+                var running = ui.Timers.Where(t => t.Enabled).ToList();
+                Assert.That(
+                    running,
+                    Has.Count.EqualTo(1),
+                    "two changes soon after a reload should start one timer for the reload"
+                );
+                Assert.That(running[0].Interval, Is.EqualTo(2000));
+
+                model.Dispose();
+
+                Assert.That(
+                    ui.Timers,
+                    Is.Empty,
+                    "Dispose should dispose the timer of a pending developer reload"
+                );
+            }
+        }
+
+        /// <summary>
+        /// The watcher's thread queues a change for the UI thread. A change that comes up there
+        /// after the model has been disposed does nothing.
+        /// </summary>
+        [Test]
+        public void HandleDeveloperFileChange_ComesUpAfterDispose_DoesNothing()
+        {
+            var ui = new HoldingUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                var model = CreateModel(BookSelectionWithABook());
+                SetLastDeveloperReloadToNow(model);
+
+                model.HandleDeveloperFileChange("branding/some.css");
+                Assert.That(ui.HeldCount, Is.EqualTo(1), "the change should be queued");
+                Assert.That(
+                    ui.Timers.Timers,
+                    Is.Empty,
+                    "nothing should happen until the UI thread gets to the change"
+                );
+                model.Dispose();
+                ui.RunHeld();
+
+                Assert.That(
+                    ui.Timers.Timers,
+                    Is.Empty,
+                    "a change that comes up after Dispose should not start a reload timer"
+                );
+
+                // Sanity check: the same change for a model that is still there starts the timer,
+                // so the empty list above is not because the change could never start one.
+                var liveModel = CreateModel(BookSelectionWithABook());
+                SetLastDeveloperReloadToNow(liveModel);
+                liveModel.HandleDeveloperFileChange("branding/some.css");
+                ui.RunHeld();
+                Assert.That(ui.Timers.Timers.Where(t => t.Enabled).ToList(), Has.Count.EqualTo(1));
+                liveModel.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// A BookSelection whose current book is a bare Book. Mocked, because selecting a book
+        /// for real also starts BookCollection's timer for folders to ignore.
+        /// </summary>
+        private static BookSelection BookSelectionWithABook()
+        {
+            var bookSelection = new Mock<BookSelection>();
+            bookSelection.SetupGet(s => s.CurrentSelection).Returns(new Bloom.Book.Book());
+            return bookSelection.Object;
+        }
+
+        /// <summary>
+        /// Make the model believe it reloaded for a developer change just now, so that the next
+        /// change waits for quiet rather than reloading at once. A reload needs a view and a real
+        /// book, which these tests do not have.
+        /// </summary>
+        private static void SetLastDeveloperReloadToNow(EditingModel model)
+        {
+            const string fieldName = "_lastTimeWeReloadedBecauseOfDeveloperChange";
+            var now = DateTime.Now;
+            ReflectionHelper.SetField(model, fieldName, now);
+            Assert.That(
+                ReflectionHelper.GetField(model, fieldName),
+                Is.EqualTo(now),
+                "test setup: EditingModel should still record when it last reloaded"
             );
         }
 

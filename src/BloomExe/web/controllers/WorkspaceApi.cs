@@ -1,6 +1,6 @@
 using System;
-using System.Windows.Forms;
 using Bloom.Api;
+using Bloom.Utils;
 using Bloom.Workspace;
 
 namespace Bloom.web.controllers
@@ -26,7 +26,7 @@ namespace Bloom.web.controllers
 
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            ReopenCollectionWhenIdle = () => Application.Idle += ReopenCollection;
+            ReopenCollectionWhenIdle = () => UiThread.Current.DoOnceOnIdle(ReopenCollection);
 
             apiHandler.RegisterEndpointHandler("workspace/helpAction", HandleHelpAction, true);
             apiHandler.RegisterEndpointHandler(
@@ -51,9 +51,8 @@ namespace Bloom.web.controllers
             apiHandler.RegisterEndpointHandler("toast/test", HandleToastTest, false);
         }
 
-        private void ReopenCollection(object sender, EventArgs e)
+        private void ReopenCollection()
         {
-            Application.Idle -= ReopenCollection;
             WorkspaceView.ReopenCollection();
         }
 

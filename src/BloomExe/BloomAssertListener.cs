@@ -17,9 +17,12 @@ namespace Bloom
     /// to stop the developer in their tracks, not the program, so this listener replaces the default
     /// one and restores the old behaviour: write the failure to Bloom's log, break into a debugger if
     /// there is one, and otherwise put up a dialog offering to quit, attach a debugger, or carry on.
-    /// E2e runs have nobody to answer a dialog, so they log and carry on. Other automated modes
+    /// E2e runs have nobody to answer a dialog, and a Bloom started with --dont-disturb is driven by
+    /// something other than the person at the keyboard, so both log and carry on (and a console
+    /// verb also writes the failure to the console's error stream). Other automated modes
     /// (harvester, console verbs) run Release builds, where this listener does not exist; a Debug
-    /// build in one of those modes has a developer behind it who wants to see the assert.
+    /// build in one of those modes, without --dont-disturb, has a developer behind it who wants to
+    /// see the assert.
     ///
     /// This exists only in Debug builds. Debug.Assert itself compiles out of Release, and Install is
     /// [Conditional("DEBUG")] as well, so a Release Bloom never has this listener: whatever the runtime
@@ -62,10 +65,13 @@ namespace Bloom
                 Debugger.Break();
                 return;
             }
-            // The flags are set during argument parsing, some way into Main; the command line itself
-            // is there from the first instruction, so an e2e run is recognized even for an assert
-            // that fires during early startup.
-            if (Program.RunningE2eTests || Environment.GetCommandLineArgs().Contains("--e2e"))
+            if (
+                !ShouldShowDialog(
+                    Program.RunningE2eTests,
+                    Program.StartupDontDisturb,
+                    Environment.GetCommandLineArgs()
+                )
+            )
                 return;
 
             // ServiceNotification: no owner window, so this works from the server worker threads
@@ -94,6 +100,28 @@ namespace Bloom
                         Debugger.Break();
                     break;
             }
+        }
+
+        /// <summary>
+        /// Whether there is anyone to answer the assert dialog. Not under --e2e, whose runs have
+        /// nobody at the screen, nor under --dont-disturb, which means something other than the
+        /// person at the keyboard is driving this Bloom, so a dialog would come up in front of
+        /// whatever that person is doing. The flags are set during argument parsing, some way into
+        /// Main; the command line itself is there from the first instruction, so
+        /// <paramref name="commandLineArgs"/> is checked too, for an assert that fires during early
+        /// startup.
+        /// </summary>
+        internal static bool ShouldShowDialog(
+            bool runningE2eTests,
+            bool dontDisturb,
+            string[] commandLineArgs
+        )
+        {
+            if (runningE2eTests || commandLineArgs.Contains("--e2e"))
+                return false;
+            if (dontDisturb || commandLineArgs.Contains("--dont-disturb"))
+                return false;
+            return true;
         }
 
         /// <summary>

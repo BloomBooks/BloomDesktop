@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Windows.Forms;
+using Bloom.Utils;
 // The wire format Bloom shares with the Freeze Doctor: one project, src/BloomFreezeDoctor.Protocol,
 // compiled into both sides from the same source, so the two cannot hold copies that disagree.
 using BloomFreezeDoctor.Protocol;
@@ -60,10 +61,14 @@ namespace Bloom.FreezeDoctor
 
         private static DoctorChannelWriter _channel;
 
-        // Explicitly the WinForms timer, and that is the whole point: it delivers WM_TIMER through the
-        // message loop, so it stops ticking exactly when the UI thread stops pumping. A
-        // System.Threading.Timer would keep ticking right through the freeze we are trying to detect.
-        private static System.Windows.Forms.Timer _uiHeartbeat;
+        // Explicitly a UI-thread timer from UiThread.Current, and that is the whole point: an IUiTimer
+        // ticks only while the UI thread is processing messages, so it stops ticking exactly when the
+        // UI thread stops pumping. A System.Threading.Timer would keep ticking right through the freeze
+        // we are trying to detect. The heartbeat also needs its ticks NOT to arrive while the UI thread
+        // is blocked in an STA wait (see the class comment): WinFormsUiThread's timer ticks through
+        // WM_TIMER, which those restricted pumps do not dispatch. An IUiThread whose timers did tick
+        // there would hide the commonest freeze.
+        private static IUiTimer _uiHeartbeat;
         private static Thread _watchdog;
 
         /// <summary>Set once the first caller has asked for a crash dump. See RequestDumpBeforeDying.</summary>
@@ -182,7 +187,7 @@ namespace Bloom.FreezeDoctor
 
         /// <summary>
         /// Starts reporting Bloom's health. Call once, on the UI thread, immediately before entering the
-        /// message loop: the UI heartbeat is a WinForms timer, so it only ticks once messages are being
+        /// message loop: the UI heartbeat is an IUiTimer, so it only ticks once messages are being
         /// pumped, which is exactly the property that makes it a useful signal.
         /// </summary>
         public static void Start()
@@ -224,10 +229,8 @@ namespace Bloom.FreezeDoctor
                 // would otherwise produce a bogus report.
                 _channel.SetDebuggerAttached(IsDebuggerAttached());
 
-                _uiHeartbeat = new System.Windows.Forms.Timer
-                {
-                    Interval = (int)UiHeartbeatInterval.TotalMilliseconds,
-                };
+                _uiHeartbeat = UiThread.Current.CreateTimer();
+                _uiHeartbeat.Interval = (int)UiHeartbeatInterval.TotalMilliseconds;
                 _uiHeartbeat.Tick += (sender, args) => RecordUiTick();
                 _uiHeartbeat.Start();
 

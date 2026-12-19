@@ -1,8 +1,14 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+using Bloom;
 using Bloom.Book;
+using Bloom.Collection;
 using Bloom.TeamCollection;
+using Bloom.Utils;
 using BloomTemp;
 using BloomTests.DataBuilders;
 using Moq;
@@ -970,6 +976,190 @@ namespace BloomTests.TeamCollection
             Assert.That(
                 Bloom.TeamCollection.TeamCollection.GetIdFrom(metadata, "fake"),
                 Is.EqualTo(id)
+            );
+        }
+
+        /// <summary>
+        /// SetupMonitoringBehavior hands queued remote changes to the UI thread's Idle, and Dispose
+        /// takes that handler off Idle again.
+        /// </summary>
+        [Test]
+        public void SetupMonitoringBehavior_HandlesQueuedChangesOnIdle_UntilDisposed()
+        {
+            var bookFolderPath = new BookFolderBuilder()
+                .WithRootFolder(_collectionFolder.FolderPath)
+                .WithTitle("My new book")
+                .Build()
+                .BuiltBookFolderPath;
+            _collection.PutBook(bookFolderPath);
+            SIL.IO.RobustIO.DeleteDirectoryAndContents(bookFolderPath);
+            var prevMessages = _tcLog.Messages.Count;
+            var uiThread = new NoUiThread();
+
+            using (UiThread.ReplaceForTests(uiThread))
+            {
+                Assert.That(uiThread.HasIdleHandlers, Is.False, "SANITY: nothing is on Idle yet");
+
+                _collection.SetupMonitoringBehavior();
+                Assert.That(
+                    uiThread.HasIdleHandlers,
+                    Is.True,
+                    "SetupMonitoringBehavior should have put its handler on Idle"
+                );
+
+                _collection.QueuePendingBookChange(
+                    new NewBookEventArgs() { BookFileName = "My new book.bloom" }
+                );
+                Assert.That(
+                    _tcLog.Messages.Count,
+                    Is.EqualTo(prevMessages),
+                    "SANITY: the queued change should wait for Idle"
+                );
+                uiThread.RaiseIdle();
+                Assert.That(
+                    _tcLog.Messages.Count,
+                    Is.EqualTo(prevMessages + 1),
+                    "Idle should have handled the queued change"
+                );
+                Assert.That(
+                    _tcLog.Messages[prevMessages].MessageType,
+                    Is.EqualTo(MessageAndMilestoneType.NewStuff)
+                );
+
+                _collection.Dispose();
+                Assert.That(
+                    uiThread.HasIdleHandlers,
+                    Is.False,
+                    "Dispose should have taken the handler off Idle"
+                );
+            }
+        }
+
+        /// <summary>
+        /// While a window is open, the watcher's handler for a change to a collection-level file
+        /// puts the sync to the repo on the UI thread's Idle; the sync runs once, takes itself off
+        /// Idle, and copies the collection files to the repo.
+        /// </summary>
+        [Test]
+        [Apartment(ApartmentState.STA)]
+        public void CollectionFileChanged_WhileAFormIsOpen_SyncsToRepoOnNextIdle()
+        {
+            File.WriteAllText(
+                CollectionSettings.GetDefaultSettingsFilePath(_collectionFolder.FolderPath),
+                "<Collection/>"
+            );
+            var repoZipPath = FolderTeamCollection.GetRepoProjectFilesZipPath(
+                _sharedFolder.FolderPath
+            );
+            Assert.That(
+                RobustFile.Exists(repoZipPath),
+                Is.False,
+                "SANITY: the repo should have no collection files yet"
+            );
+            var uiThread = new NoUiThread();
+
+            using (UiThread.ReplaceForTests(uiThread))
+            using (var form = new UnobtrusiveForm())
+            {
+                form.Show();
+                Assert.That(
+                    Shell.GetShellOrOtherOpenForm(),
+                    Is.Not.Null,
+                    "SANITY: the handler acts only while some form is open"
+                );
+
+                RaiseLocalFolderChanged("customCollectionStyles.css");
+
+                Assert.That(
+                    uiThread.HasIdleHandlers,
+                    Is.True,
+                    "the change should have put the sync on Idle"
+                );
+                Assert.That(
+                    RobustFile.Exists(repoZipPath),
+                    Is.False,
+                    "the sync should wait for Idle"
+                );
+
+                uiThread.RaiseIdle();
+
+                Assert.That(
+                    uiThread.HasIdleHandlers,
+                    Is.False,
+                    "the sync should have taken itself off Idle"
+                );
+                Assert.That(
+                    RobustFile.Exists(repoZipPath),
+                    Is.True,
+                    "the sync should have copied the collection files to the repo"
+                );
+            }
+        }
+
+        /// <summary>
+        /// With no window open, as in console commands, the watcher's handler for a change to a
+        /// collection-level file does not put a sync on Idle.
+        /// </summary>
+        [Test]
+        public void CollectionFileChanged_WithNoFormOpen_DoesNotSubscribeToIdle()
+        {
+            Assert.That(
+                Shell.GetShellOrOtherOpenForm(),
+                Is.Null,
+                "SANITY: some earlier test left a form open"
+            );
+            var uiThread = new NoUiThread();
+
+            using (UiThread.ReplaceForTests(uiThread))
+            {
+                RaiseLocalFolderChanged("customCollectionStyles.css");
+
+                Assert.That(uiThread.HasIdleHandlers, Is.False);
+            }
+        }
+
+        /// <summary>
+        /// A form that, when shown, counts as open (it is in Application.OpenForms) but takes no
+        /// focus, has no taskbar button, and sits off screen and transparent, so a developer
+        /// working while the tests run is not disturbed.
+        /// </summary>
+        private class UnobtrusiveForm : Form
+        {
+            public UnobtrusiveForm()
+            {
+                FormBorderStyle = FormBorderStyle.None;
+                ShowInTaskbar = false;
+                StartPosition = FormStartPosition.Manual;
+                Location = new System.Drawing.Point(-32000, -32000);
+                Size = new System.Drawing.Size(1, 1);
+                Opacity = 0;
+            }
+
+            protected override bool ShowWithoutActivation => true;
+        }
+
+        /// <summary>
+        /// Call the collection's handler for its local folder watcher, as the watcher would when
+        /// the file <paramref name="name"/> at the root of the collection folder changes.
+        /// </summary>
+        private void RaiseLocalFolderChanged(string name)
+        {
+            var onChanged = typeof(Bloom.TeamCollection.TeamCollection).GetMethod(
+                "OnChanged",
+                BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly
+            );
+            Assert.That(onChanged, Is.Not.Null, "SANITY: TeamCollection.OnChanged was not found");
+            onChanged.Invoke(
+                _collection,
+                new object[]
+                {
+                    null,
+                    new FileSystemEventArgs(
+                        WatcherChangeTypes.Changed,
+                        _collectionFolder.FolderPath,
+                        name
+                    ),
+                }
             );
         }
     }

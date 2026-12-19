@@ -1,6 +1,4 @@
 ﻿using System;
-using System.Linq;
-using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Utils;
 
@@ -17,17 +15,12 @@ namespace Bloom.web.controllers
                     try
                     {
                         //detect if some keyboarding system is active, e.g. KeyMan. If it is, don't enable LongPress
-                        // TSF keeps the active input method per thread, so ask on the form's (UI) thread.
-                        // Use a MethodInvoker: WinForms calls it directly, while a Func<bool> goes
-                        // through Delegate.DynamicInvoke, whose generated stub threw on ARM64 (BL-17067).
-                        var form = Application.OpenForms.Cast<Form>().Last();
-                        var usingInputProcessor = false;
-                        form.Invoke(
-                            (MethodInvoker)(
-                                () =>
-                                    usingInputProcessor =
-                                        InputProcessorDetector.IsInputProcessorActive()
-                            )
+                        // TSF keeps the active input method per thread, so ask on the UI thread.
+                        // UiThread.Current hands WinForms an Action, which it calls directly; a
+                        // Func<bool> given to Control.Invoke would go through Delegate.DynamicInvoke,
+                        // whose generated stub threw on ARM64 (BL-17067).
+                        var usingInputProcessor = UiThread.Current.Invoke(() =>
+                            InputProcessorDetector.IsInputProcessorActive()
                         );
                         request.ReplyWithText(usingInputProcessor ? "false" : "true");
                     }

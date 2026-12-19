@@ -16,9 +16,6 @@ namespace Bloom.WebLibraryIntegration
         int ProgressRangeMaximum { get; set; }
         int Progress { get; set; }
 
-        // Note: the ConsoleProgress implementation just runs the delegate on the current thread.
-        object Invoke(Delegate method);
-
         bool CancellationPending();
     }
 
@@ -42,11 +39,6 @@ namespace Bloom.WebLibraryIntegration
         {
             get { return _dialog.Progress; }
             set { _dialog.Progress = value; }
-        }
-
-        public object Invoke(Delegate method)
-        {
-            return _dialog.Invoke(method);
         }
 
         public Func<bool> CancellationTest;
@@ -76,11 +68,6 @@ namespace Bloom.WebLibraryIntegration
                 }
                 _progress = value;
             }
-        }
-
-        public object Invoke(Delegate method)
-        {
-            return method.Method.Invoke(method.Target, new object[0]);
         }
 
         public bool CancellationPending()
