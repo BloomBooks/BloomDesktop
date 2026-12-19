@@ -2125,15 +2125,6 @@ namespace Bloom.Book
                     )
                         return;
 
-                    //hack: until I think of a more elegant way to avoid repeating the language name in N2 when it's the exact same as N1...
-                    var n1Form = GetBestUnwrappedAlternative(
-                        data.TextVariables[key].TextAlternatives,
-                        new[] { MetadataLanguage1Tag, "*" }
-                    );
-                    if (lang == MetadataLanguage2Tag && n1Form != null && s == n1Form.Form)
-                    {
-                        s = ""; //don't show it in N2, since it's the same as N1
-                    }
                     if (customLayoutId != string.Empty)
                     {
                         // All we want to do is restore the margin box. Don't expect to need to preserve a label there,
@@ -2146,6 +2137,25 @@ namespace Bloom.Book
                     }
                     else
                     {
+                        //hack: until I think of a more elegant way to avoid repeating the language name in N2 when it's the exact same as N1...
+                        var n1Form = GetBestUnwrappedAlternative(
+                            data.TextVariables[key].TextAlternatives,
+                            new[] { MetadataLanguage1Tag, "*" }
+                        );
+                        // When both metadata languages are the same language, this box is the N1
+                        // box as well, and emptying it would throw away the value we are restoring
+                        // (BL-17466). A custom layout page never gets here: its lang is the page's,
+                        // and its value is the whole margin box, stored under "*", which the N1
+                        // lookup above would also find.
+                        if (
+                            lang == MetadataLanguage2Tag
+                            && MetadataLanguage2Tag != MetadataLanguage1Tag
+                            && n1Form != null
+                            && s == n1Form.Form
+                        )
+                        {
+                            s = ""; //don't show it in N2, since it's the same as N1
+                        }
                         SetInnerXmlPreservingLabel(key, node, XmlString.FromXml(s));
                         var attrs = dsv.GetAttributeList(lang);
                         // don't copy attributes (including classes) from standard page into custom.
