@@ -457,9 +457,9 @@
         <target xml:lang="pt-PT" state="final">Criação de livros</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.BookMakingTabLabel</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.BookshelfDescription" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.BookshelfDescription" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Projects that have Bloom Enterprise subscriptions can arrange for one or more bookshelves on the Bloom Library. All books uploaded from this collection will go into the selected bookshelf.</source>
-        <target xml:lang="pt-PT" state="translated">Os projetos que têm uma assinatura Bloom Enterprise podem solicitar uma ou mais estantes na Biblioteca Bloom. Todos os livros carregados a partir desta coleção irão para a estante selecionada.</target>
+        <target xml:lang="pt-PT" state="final">Projetos com assinaturas do Bloom Enterprise podem solicitar uma ou mais estantes na Biblioteca Bloom. Todos os livros carregados desta coleção irão para a estante selecionada.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.BookshelfDescription</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Branding.None" sil:dynamic="true" approved="yes">
@@ -687,9 +687,9 @@
         <target xml:lang="pt-PT" state="final">Legenda</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Caption</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Caption.Description">
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Caption.Description" approved="yes">
         <source xml:lang="en">Bloom shows the BloomLibrary.org address on its own line beneath this caption, so you don't need to include it here. If your caption contains "{0}", Bloom will fill this in with the name of the language.</source>
-        <target xml:lang="pt-PT" state="translated">Bloom mostra o endereço da BloomLibrary.org em uma linha sob esta legenda, então você não precisa incluí-lo aqui. Se a legenda contiver "{0}", o Bloom vai preencher esta lacuna com o nome da língua.</target>
+        <target xml:lang="pt-PT" state="final">Bloom mostra o endereço da BloomLibrary.org em uma linha separada abaixo desta legenda, então não é necessário incluí-lo aqui. Se a legenda contiver "{0}", o Bloom preencherá esse espaço com o nome da língua.</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Caption.Description</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.QrCodeBadgeText2" approved="yes">
@@ -1161,9 +1161,9 @@
         <note>ID: Common.CancelButton</note>
         <target xml:lang="pt-PT" state="final">&amp;Cancelar</target>
       </trans-unit>
-      <trans-unit id="Common.ChooseFolder" sil:dynamic="true">
+      <trans-unit id="Common.ChooseFolder" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Choose Folder</source>
-        <target xml:lang="pt-PT" state="translated">Selecionar pasta</target>
+        <target xml:lang="pt-PT" state="final">Selecionar pasta</target>
         <note>ID: Common.ChooseFolder</note>
       </trans-unit>
       <trans-unit id="Common.Close" approved="yes">
@@ -1336,9 +1336,9 @@
         <target xml:lang="pt-PT" state="final">Progresso</target>
         <note>ID: Common.Progress</note>
       </trans-unit>
-      <trans-unit id="Common.Registration" sil:dynamic="true">
+      <trans-unit id="Common.Registration" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Bloom Registration</source>
-        <target xml:lang="pt-PT" state="translated">Inscrição no Bloom</target>
+        <target xml:lang="pt-PT" state="final">Inscrição no Bloom</target>
         <note>ID: Common.Registration</note>
       </trans-unit>
       <trans-unit id="Common.Replace" approved="yes">
@@ -1481,9 +1481,9 @@
         <target xml:lang="pt-PT" state="final">Baixando o livro</target>
         <note>ID: Download.DownloadingDialogTitle</note>
       </trans-unit>
-      <trans-unit id="Download.FromBloomLibrary">
+      <trans-unit id="Download.FromBloomLibrary" approved="yes">
         <source xml:lang="en">From Bloom Library</source>
-        <target xml:lang="pt-PT" state="translated">Link da biblioteca Bloom</target>
+        <target xml:lang="pt-PT" state="final">Da Biblioteca Bloom</target>
         <note>ID: Download.FromBloomLibrary</note>
       </trans-unit>
       <trans-unit id="Download.GenericNetworkProblemNotice" approved="yes">
@@ -6150,84 +6150,84 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="needs-translation">This collection has moved to Bloom's cloud sharing. To keep working with your team, close and reopen the collection, and Bloom will switch it over. Until then, you can keep editing the books you have checked out, but you cannot check books in or out, or change the collection.</target>
         <note>ID: TeamCollection.MovedToCloud</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.DropboxSettingsAcknowledgement" sil:dynamic="true">
+      <trans-unit id="TeamCollection.DropboxSettingsAcknowledgement" sil:dynamic="true" approved="yes">
         <source xml:lang="en">I will ensure that all team members have properly configured [Critical Dropbox Settings](https://docs.bloomlibrary.org/critical-dropbox-settings/).</source>
-        <target xml:lang="pt-PT" state="translated">Vou garantir que todos os membros da equipe tenham feito corretamente as [configurações essenciais do Dropbox](https://docs.bloomlibrary.org/critical-dropbox-settings/).</target>
+        <target xml:lang="pt-PT" state="final">Vou garantir que todos os membros da equipe tenham configurado corretamente as [Configurções Críticas do Dropbox](https://docs.bloomlibrary.org/critical-dropbox-settings/).</target>
         <note>ID: TeamCollection.DropboxSettingsAcknowledgement</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.AvailableDescription" sil:dynamic="true">
+      <trans-unit id="TeamCollection.AvailableDescription" sil:dynamic="true" approved="yes">
         <source xml:lang="en">When you check it out, no one on the team will be able to modify it or see your changes until you check it back in.</source>
-        <target xml:lang="pt-PT" state="translated">Quando o reservar, mais ninguém da equipe poderá modificá-lo nem ver as suas alterações até que o devolva.</target>
+        <target xml:lang="pt-PT" state="final">Ao reservá-lo para edição, ninguém na equipe poderá modificá-lo nem ver as alterações até que seja devolvido.</target>
         <note>ID: TeamCollection.AvailableDescription</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckedOutToYou" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckedOutToYou" sil:dynamic="true" approved="yes">
         <source xml:lang="en">This book is checked out to you</source>
-        <target xml:lang="pt-PT" state="translated">Este livro está reservado para você</target>
+        <target xml:lang="pt-PT" state="final">Este livro está reservado para você</target>
         <note>ID: TeamCollection.CheckedOutToYou</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckedOutToYouDescription" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckedOutToYouDescription" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Are you done for now? Click this button to send your changes to your team.</source>
-        <target xml:lang="pt-PT" state="translated">Terminou por agora? Clique neste botão para enviar as suas alterações à sua equipe.</target>
+        <target xml:lang="pt-PT" state="final">Já terminou por agora? Clique neste botão para enviar as alterações para a equipe.</target>
         <note>ID: TeamCollection.CheckedOutToYouDescription</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckedOutToYouElsewhere" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckedOutToYouElsewhere" sil:dynamic="true" approved="yes">
         <source xml:lang="en">This book is checked out to you, but on a different computer</source>
-        <target xml:lang="pt-PT" state="translated">Este livro está reservado para você, mas em outro computador</target>
+        <target xml:lang="pt-PT" state="final">Este livro está reservado para você, mas em outro computador</target>
         <note>ID: TeamCollection.CheckedOutToYouElsewhere</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckedOutToYouElsewhereDescription" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckedOutToYouElsewhereDescription" sil:dynamic="true" approved="yes">
         <source xml:lang="en">You cannot edit the book on this computer, until you check it in on %0.</source>
-        <target xml:lang="pt-PT" state="translated">Não pode editar o livro neste computador até que o devolva em %0.</target>
+        <target xml:lang="pt-PT" state="final">Não é possível editar o livro neste computador até que ele seja devolvido em %0.</target>
         <note>ID: TeamCollection.CheckedOutToYouElsewhereDescription</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckIn" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckIn" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Check in book</source>
-        <target xml:lang="pt-PT" state="translated">Devolver o livro</target>
+        <target xml:lang="pt-PT" state="final">Devolver o livro</target>
         <note>ID: TeamCollection.CheckIn</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Checkout" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Checkout" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Check out book</source>
-        <target xml:lang="pt-PT" state="translated">Reservar o livro</target>
+        <target xml:lang="pt-PT" state="final">Reservar o livro</target>
         <note>ID: TeamCollection.Checkout</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckedOutOn" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckedOutOn" sil:dynamic="true" approved="yes">
         <source xml:lang="en">%0 checked out this book on %1.</source>
-        <target xml:lang="pt-PT" state="translated">%0 reservou este livro em %1.</target>
+        <target xml:lang="pt-PT" state="final">%0 reservou este livro em %1.</target>
         <note>ID: TeamCollection.CheckedOutOn</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.YouCheckedOutOn" sil:dynamic="true">
+      <trans-unit id="TeamCollection.YouCheckedOutOn" sil:dynamic="true" approved="yes">
         <source xml:lang="en">You checked out this book on %0.</source>
-        <target xml:lang="pt-PT" state="translated">Você reservou este livro em %0.</target>
+        <target xml:lang="pt-PT" state="final">Você reservou este livro em %0.</target>
         <note>ID: TeamCollection.YouCheckedOutOn</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckedOutToSomeone" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckedOutToSomeone" sil:dynamic="true" approved="yes">
         <source xml:lang="en">This book is checked out to %0</source>
-        <target xml:lang="pt-PT" state="translated">Este livro está reservado para %0</target>
+        <target xml:lang="pt-PT" state="final">Este livro está reservado para %0</target>
         <note>ID: TeamCollection.CheckedOutToSomeone</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckedOutToSomeoneDescription" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckedOutToSomeoneDescription" sil:dynamic="true" approved="yes">
         <source xml:lang="en">You cannot edit the book until %0 checks it in.</source>
-        <target xml:lang="pt-PT" state="translated">Não pode editar o livro até que %0 o devolva.</target>
+        <target xml:lang="pt-PT" state="final">Não é possível editar o livro até que %0 o devolva.</target>
         <note>ID: TeamCollection.CheckedOutToSomeoneDescription</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ConflictingEdit" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ConflictingEdit" sil:dynamic="true" approved="yes">
         <source xml:lang="en">The book '{0}', which was checked out and edited on this computer, was modified in the Team Collection by someone else. Local changes have been overwritten, but are saved to Lost-and-found.</source>
-        <target xml:lang="pt-PT" state="translated">O livro '{0}', que estava reservado e foi editado neste computador, foi modificado na Coleção de Equipe por outra pessoa. As alterações locais foram substituídas, mas estão salvas em "Lost and Found" (Perdidos e Achados).</target>
+        <target xml:lang="pt-PT" state="final">O livro '{0}', que estava reservado e foi editado neste computador, foi modificado na Coleção de Equipe por outra pessoa. As alterações locais foram substituídas, mas estão salvas em "Lost and Found" Achados e Perdidos.</target>
         <note>ID: TeamCollection.ConflictingEdit</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckoutRequired" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckoutRequired" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Checkout Required</source>
-        <target xml:lang="pt-PT" state="translated">É necessário reservar o livro</target>
+        <target xml:lang="pt-PT" state="final">É necessário reservar o livro</target>
         <note>ID: TeamCollection.CheckoutRequired</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CreateTeamCollection" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CreateTeamCollection" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Create a Team Collection</source>
-        <target xml:lang="pt-PT" state="translated">Criar uma Coleção de Equipe</target>
+        <target xml:lang="pt-PT" state="final">Criar uma Coleção de Equipe</target>
         <note>ID: TeamCollection.CreateTeamCollection</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.NeedDropboxRunning" sil:dynamic="true">
+      <trans-unit id="TeamCollection.NeedDropboxRunning" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Dropbox does not appear to be running. Please see [Troubleshooting Dropbox](https://docs.bloomlibrary.org/dropbox-trouble).</source>
-        <target xml:lang="pt-PT" state="translated">Parece que o Dropbox não está em execução. Por favor, consulte [Resolução de problemas do Dropbox](https://docs.bloomlibrary.org/dropbox-trouble).</target>
+        <target xml:lang="pt-PT" state="final">O Dropbox parece não estar em execução. Por favor, consulte [Resolução de problemas do Dropbox](https://docs.bloomlibrary.org/dropbox-trouble).</target>
         <note>ID: TeamCollection.NeedDropboxRunning</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Intro" sil:dynamic="true">
@@ -6270,14 +6270,14 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Selecione ou crie a pasta onde esta coleção será compartilhada</target>
         <note>ID: TeamCollection.SelectFolder</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ErrorCheckingBookIn">
+      <trans-unit id="TeamCollection.ErrorCheckingBookIn" approved="yes">
         <source xml:lang="en">Error checking in {0}: {1}</source>
-        <target xml:lang="pt-PT" state="translated">Erro ao devolver {0}: {1}</target>
+        <target xml:lang="pt-PT" state="final">Erro ao devolver {0}: {1}</target>
         <note>ID: TeamCollection.ErrorCheckingBookIn</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ErrorCreating">
+      <trans-unit id="TeamCollection.ErrorCreating" approved="yes">
         <source xml:lang="en">Error creating Team Collection {0}: {1}</source>
-        <target xml:lang="pt-PT" state="translated">Erro ao criar a Coleção de Equipe {0}: {1}</target>
+        <target xml:lang="pt-PT" state="final">Erro ao criar a Coleção de Equipe {0}: {1}</target>
         <note>ID: TeamCollection.ErrorCreating</note>
       </trans-unit>
       <trans-unit id="TeamCollection.ErrorJoining">
@@ -6295,14 +6295,14 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Por favor, reserve este livro na Coleção de Equipe antes de publicá-lo.</target>
         <note>ID: TeamCollection.CheckoutRequiredExplanation</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.History" sil:dynamic="true">
+      <trans-unit id="TeamCollection.History" sil:dynamic="true" approved="yes">
         <source xml:lang="en">History</source>
-        <target xml:lang="pt-PT" state="translated">Histórico</target>
+        <target xml:lang="pt-PT" state="final">Histórico</target>
         <note>ID: TeamCollection.History</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Status" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Status" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Status</source>
-        <target xml:lang="pt-PT" state="translated">Status</target>
+        <target xml:lang="pt-PT" state="final">Status</target>
         <note>ID: TeamCollection.Status</note>
       </trans-unit>
       <trans-unit id="TeamCollection.checkInAll" sil:dynamic="true">
@@ -6310,9 +6310,9 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Devolver todos os livros</target>
         <note>ID: TeamCollection.checkInAll</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.AboutAvatar" sil:dynamic="true">
+      <trans-unit id="TeamCollection.AboutAvatar" sil:dynamic="true" approved="yes">
         <source xml:lang="en">About my Avatar...</source>
-        <target xml:lang="pt-PT" state="translated">Sobre o meu avatar...</target>
+        <target xml:lang="pt-PT" state="final">Sobre o meu avatar...</target>
         <note>ID: TeamCollection.AboutAvatar</note>
       </trans-unit>
       <trans-unit id="TeamCollection.AvatarAndName" sil:dynamic="true">
@@ -6370,9 +6370,9 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Coleção local correspondente:</target>
         <note>ID: TeamCollection.MatchingLocal</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Open" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Open" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Open</source>
-        <target xml:lang="pt-PT" state="translated">Abrir</target>
+        <target xml:lang="pt-PT" state="final">Abrir</target>
         <note>ID: TeamCollection.Open</note>
       </trans-unit>
       <trans-unit id="TeamCollection.AlreadyJoined" sil:dynamic="true">
@@ -6392,7 +6392,7 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TeamCollection.ConflictingCollectionFolder" sil:dynamic="true">
         <source xml:lang="en">Conflicting Team collection:</source>
-        <target xml:lang="pt-PT" state="translated">Coleção de Equipe em conflito:</target>
+        <target xml:lang="pt-PT" state="translated">Coleção de Equipe em conflito com:</target>
         <note>ID: TeamCollection.ConflictingCollectionFolder</note>
       </trans-unit>
       <trans-unit id="TeamCollection.WillSetYouUp" sil:dynamic="true">
@@ -6405,9 +6405,9 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">O arquivo que abriu faz parte de um conjunto de arquivos que deve estar numa pasta cujo nome termina em “ - TC”. Este arquivo não é útil sozinho. O Bloom precisa que a pasta inteira esteja no seu computador, dentro de uma pasta do Dropbox ou de uma pasta da rede local. Talvez tenha baixado apenas este arquivo ou tentado abri-lo a partir de um navegador -- isso não vai funcionar.</target>
         <note>ID: TeamCollection.NotValidTeamCollection</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckingIn" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckingIn" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Checking in...</source>
-        <target xml:lang="pt-PT" state="translated">Devolvendo...</target>
+        <target xml:lang="pt-PT" state="final">Devolvendo...</target>
         <note>ID: TeamCollection.CheckingIn</note>
       </trans-unit>
       <trans-unit id="TeamCollection.WhatChanges" sil:dynamic="true">
@@ -6430,19 +6430,19 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">É preciso recarregar a coleção para obter a versão mais recente antes de poder reservar e editar o livro</target>
         <note>ID: TeamCollection.YouShouldReload</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Disconnected" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Disconnected" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Disconnected</source>
-        <target xml:lang="pt-PT" state="translated">Sem conexão</target>
+        <target xml:lang="pt-PT" state="final">Desconectado</target>
         <note>ID: TeamCollection.Disconnected</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CannotCheckoutDisconnected" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CannotCheckoutDisconnected" sil:dynamic="true" approved="yes">
         <source xml:lang="en">You cannot check out this book while disconnected.</source>
-        <target xml:lang="pt-PT" state="translated">Não pode reservar este livro enquanto estiver sem conexão.</target>
+        <target xml:lang="pt-PT" state="final">Não é possível reservar este livro enquanto estiver desconectado.</target>
         <note>ID: TeamCollection.CannotCheckoutDisconnected</note>
       </trans-unit>
       <trans-unit id="TeamCollection.DisconnectedCheckedOut" sil:dynamic="true">
         <source xml:lang="en">You can edit this book, but you will need to reconnect in order to send your changes to your team.</source>
-        <target xml:lang="pt-PT" state="translated">Pode editar este livro, mas terá de restabelecer a conexão para enviar as suas alterações à sua equipe.</target>
+        <target xml:lang="pt-PT" state="translated">É possível editar este livro, mas será necessário restabelecer a conexão para enviar as alterações para a equipe.</target>
         <note>ID: TeamCollection.DisconnectedCheckedOut</note>
       </trans-unit>
       <trans-unit id="TeamCollection.CheckinFailed" sil:dynamic="true">
@@ -6457,7 +6457,7 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TeamCollection.ForgetChangesDialogTitle" sil:dynamic="true">
         <source xml:lang="en">Forget Changes &amp; Check in Book</source>
-        <target xml:lang="pt-PT" state="translated">Descartar as alterações e devolver o livro</target>
+        <target xml:lang="pt-PT" state="translated">Descartar as alterações &amp; devolver o livro</target>
         <note>ID: TeamCollection.ForgetChangesDialogTitle</note>
       </trans-unit>
       <trans-unit id="TeamCollection.WorkWillBeLost" sil:dynamic="true">
@@ -6465,24 +6465,24 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Todo o trabalho que fez neste livro desde a última vez que o reservou será perdido.</target>
         <note>ID: TeamCollection.WorkWillBeLost</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CannotUndo" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CannotUndo" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Warning: You cannot undo this command.</source>
-        <target xml:lang="pt-PT" state="translated">Aviso: Não é possível desfazer este comando.</target>
+        <target xml:lang="pt-PT" state="final">Aviso: Não é possível desfazer este comando.</target>
         <note>ID: TeamCollection.CannotUndo</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ForgetChanges" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ForgetChanges" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Forget My Changes</source>
-        <target xml:lang="pt-PT" state="translated">Descartar as minhas alterações</target>
+        <target xml:lang="pt-PT" state="final">Descartar as minhas alterações</target>
         <note>ID: TeamCollection.ForgetChanges</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ForceUnlockMenuItem" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ForceUnlockMenuItem" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Force Unlock (Administrator Only)...</source>
-        <target xml:lang="pt-PT" state="translated">Forçar o desbloqueio (apenas administradores)...</target>
+        <target xml:lang="pt-PT" state="final">Forçar o desbloqueio (apenas administradores)...</target>
         <note>ID: TeamCollection.ForceUnlockMenuItem</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ForceUnlockTitle" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ForceUnlockTitle" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Force Unlock (Administrator Only)</source>
-        <target xml:lang="pt-PT" state="translated">Forçar o desbloqueio (apenas administradores)</target>
+        <target xml:lang="pt-PT" state="final">Forçar o desbloqueio (apenas administradores)</target>
         <note>ID: TeamCollection.ForceUnlockTitle</note>
       </trans-unit>
       <trans-unit id="TeamCollection.ForceUnlockDescription" sil:dynamic="true">
@@ -6490,24 +6490,24 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Isto tornará o livro disponível para ser reservado</target>
         <note>ID: TeamCollection.ForceUnlockDescription</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ForceUnlockUseWhen" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ForceUnlockUseWhen" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Use this when a teammate checks out a book but then loses a computer or for some other reason cannot check in the book.</source>
-        <target xml:lang="pt-PT" state="translated">Use isto quando um colega de equipe reservar um livro, mas depois perder o computador ou, por algum outro motivo, não puder devolver o livro.</target>
+        <target xml:lang="pt-PT" state="final">Use esta opção quando um membro da equipe reservar um livro e, por perder o computador ou por qualquer outro motivo, não puder devolvê-lo.</target>
         <note>ID: TeamCollection.ForceUnlockUseWhen</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ForceUnlockWarning" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ForceUnlockWarning" sil:dynamic="true" approved="yes">
         <source xml:lang="en">If the teammate later tries to sync, their version of the book will be moved to the "Lost &amp; Found" folder. It will be inconvenient to retrieve any work they did on that book.</source>
-        <target xml:lang="pt-PT" state="translated">Se o colega tentar sincronizar mais tarde, a versão dele do livro será movida para a pasta "Lost and Found" (Perdidos e Achados). Será trabalhoso recuperar o que ele tiver feito nesse livro.</target>
+        <target xml:lang="pt-PT" state="final">Se o membro da equipe tentar sincronizar mais tarde, a versão do livro dele será movida para a pasta "Lost &amp; Found" (Achados e Perdidos). Será trabalhoso recuperar qualquer trabalho que ele tiver feito nesse livro.</target>
         <note>ID: TeamCollection.ForceUnlockWarning</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Unlock" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Unlock" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Unlock</source>
-        <target xml:lang="pt-PT" state="translated">Desbloquear</target>
+        <target xml:lang="pt-PT" state="final">Desbloquear</target>
         <note>ID: TeamCollection.Unlock</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ThisIsATC" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ThisIsATC" sil:dynamic="true" approved="yes">
         <source xml:lang="en">This is a Team Collection</source>
-        <target xml:lang="pt-PT" state="translated">Esta é uma Coleção de Equipe</target>
+        <target xml:lang="pt-PT" state="final">Esta é uma Coleção de Equipe</target>
         <note>ID: TeamCollection.ThisIsATC</note>
       </trans-unit>
       <trans-unit id="TeamCollection.CloudLocation" sil:dynamic="true">
@@ -6525,24 +6525,24 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Como adicionar alguém a esta Coleção de Equipe</target>
         <note>ID: TeamCollection.HowToAddSomeone</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ProblemsEncountered" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ProblemsEncountered" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Problems Encountered</source>
-        <target xml:lang="pt-PT" state="translated">Problemas encontrados</target>
+        <target xml:lang="pt-PT" state="final">Problemas encontrados</target>
         <note>ID: TeamCollection.ProblemsEncountered</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.UpdatesAvailable" sil:dynamic="true">
+      <trans-unit id="TeamCollection.UpdatesAvailable" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Updates Available</source>
-        <target xml:lang="pt-PT" state="translated">Atualizações disponíveis</target>
+        <target xml:lang="pt-PT" state="final">Atualizações disponíveis</target>
         <note>ID: TeamCollection.UpdatesAvailable</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Reload" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Reload" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Reload</source>
-        <target xml:lang="pt-PT" state="translated">Recarregar</target>
+        <target xml:lang="pt-PT" state="final">Recarregar</target>
         <note>ID: TeamCollection.Reload</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ReloadCollection" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ReloadCollection" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Reload Collection</source>
-        <target xml:lang="pt-PT" state="translated">Recarregar a coleção</target>
+        <target xml:lang="pt-PT" state="final">Recarregar a coleção</target>
         <note>ID: TeamCollection.ReloadCollection</note>
       </trans-unit>
       <trans-unit id="SignInInvitationDialog.Title">
@@ -6565,9 +6565,9 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Ainda não posso</target>
         <note>ID: SignInInvitationDialog.NotAbleYet</note>
       </trans-unit>
-      <trans-unit id="SignInInvitationDialog.SignIn">
+      <trans-unit id="SignInInvitationDialog.SignIn" approved="yes">
         <source xml:lang="en">Sign in to BloomLibrary.org</source>
-        <target xml:lang="pt-PT" state="translated">Entrar no BloomLibrary.org</target>
+        <target xml:lang="pt-PT" state="final">Entrar no BloomLibrary.org</target>
         <note>ID: SignInInvitationDialog.SignIn</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.TeamCollectionPage.SaveRenameFirst" translate="no">
