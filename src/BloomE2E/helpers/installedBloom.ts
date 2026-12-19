@@ -50,6 +50,19 @@ function installedBloomExe(): string {
 }
 
 /**
+ * Throw unless this run is on CI. Every helper here that installs or removes software on the
+ * machine calls it before it changes anything, since a developer's machine has their own Bloom
+ * alpha and .NET, which these helpers would replace or remove.
+ */
+function refuseUnlessOnCI() {
+    if (!process.env.CI)
+        throw new Error(
+            "Tests of an installed Bloom replace the Bloom alpha on the machine and may remove " +
+                ".NET, so they run only on CI: see README.md, 'Testing an installed Bloom'.",
+        );
+}
+
+/**
  * Install the alpha that is `versionsBeforeNewest` versions older than the newest, silently, with
  * build/ci/install-published-alpha.ps1. A test file calls it in a beforeAll that uses no fixture,
  * so that it runs before Bloom starts; then each file begins with the version that it needs,
@@ -61,11 +74,7 @@ function installedBloomExe(): string {
 export async function installPublishedAlpha(
     versionsBeforeNewest: number,
 ): Promise<void> {
-    if (!process.env.CI)
-        throw new Error(
-            "Tests of an installed Bloom replace the Bloom alpha on the machine, so they run " +
-                "only on CI: see README.md, 'Testing an installed Bloom'.",
-        );
+    refuseUnlessOnCI();
     const { stdout } = await promisify(execFile)(
         "pwsh",
         [
@@ -221,6 +230,7 @@ export async function windowsCulture(): Promise<string> {
  * Unlike installedBloomExe(), this accepts a BLOOM_E2E_INSTALLED_EXE that does not exist yet.
  */
 export async function uninstallBloomAlpha(): Promise<void> {
+    refuseUnlessOnCI();
     const exe = process.env[kInstalledExeVariable]?.trim();
     if (!exe) installedBloomExe(); // throws the usual message
     const updater = Path.join(Path.dirname(Path.dirname(exe!)), "Update.exe");
@@ -334,6 +344,7 @@ $names | Select-Object -Unique | ForEach-Object { $_ }`,
  * back. All this needs the administrator's rights that a runner's user has.
  */
 export async function removeDotnet8Runtimes(): Promise<IRemovedRuntimes> {
+    refuseUnlessOnCI();
     const uninstalled = await uninstallRegisteredDotnet8Runtimes();
     const aside = Path.join(
         Path.dirname(dotnetSharedFolder()),
