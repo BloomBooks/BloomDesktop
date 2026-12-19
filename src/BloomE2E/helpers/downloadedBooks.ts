@@ -6,7 +6,18 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson } from "./api";
+import {
+    bookOrderForUpload,
+    findBooksOnDevServer,
+    folderNameOfUploadedBook,
+    getLatestUploadBaseUrl,
+} from "./bloomLibraryServer";
 import type { IBookInfo, ICollectionInfo } from "./collection";
+import type { IBloomApp } from "../fixtures/bloomTest";
+import {
+    prepareDownloadsWhileBloomRuns,
+    type IReadingDownload,
+} from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 
 /** What Bloom names the collection that reading downloads go into (BookCollection). */
@@ -128,4 +139,71 @@ export async function watchForDownloads(
         },
         stop: () => socket.close(),
     };
+}
+
+/** The open Bloom of withBloomOpenForDownloads, and how to download books while it is open. */
+export interface IBloomOpenForDownloads {
+    page: Page;
+    watch: IDownloadWatch;
+    /**
+     * Download the sandbox book with this book instance id, check that the download succeeded, and
+     * return the book's folder in the "Books from BloomLibrary.org" collection.
+     */
+    downloadBook: (bookId: string) => Promise<string>;
+    /** Start a download of whatever `bookOrder` names, and say what it did. */
+    download: (bookOrder: string) => Promise<IReadingDownload>;
+}
+
+/**
+ * Restart the fixture's Bloom with its per-user data in a folder of the test's, so that it has an
+ * empty collection of downloaded books of its own, and run `body` while it is open. The downloads
+ * that `body` starts run in Blooms of their own, as Bloom Library's "Download into Bloom" button
+ * starts them, and put their books in that collection.
+ */
+export async function withBloomOpenForDownloads(
+    bloomApp: IBloomApp,
+    body: (bloom: IBloomOpenForDownloads) => Promise<void>,
+): Promise<void> {
+    // Beside the collection, in the temp folder that the fixture deletes once Bloom has exited.
+    const { environment, downloadFolder } = makeDownloadProfile(
+        fs.mkdtempSync(
+            Path.join(Path.dirname(bloomApp.collectionDir), "profile-"),
+        ),
+    );
+    const page = await bloomApp.restart(undefined, { environment });
+    expect(
+        fs.existsSync(downloadFolder),
+        `Sanity check: Bloom should have made ${downloadFolder} as it started.`,
+    ).toBe(true);
+    const downloads = prepareDownloadsWhileBloomRuns(bloomApp, environment);
+    const watch = await watchForDownloads(bloomApp.httpPort, downloadFolder);
+    try {
+        await body({
+            page,
+            watch,
+            download: downloads.download,
+            downloadBook: async (bookId) => {
+                const [book] = await findBooksOnDevServer([bookId]);
+                expect(
+                    book?.bookInstanceId,
+                    "The sandbox should still hold the book that the test downloads.",
+                ).toBe(bookId);
+                const baseUrl = await getLatestUploadBaseUrl(book);
+                const download = await downloads.download(
+                    bookOrderForUpload(baseUrl, book.title),
+                );
+                expect(
+                    download.completeMessage,
+                    `The download should have succeeded. Its problems: ${download.problems.join("; ")}`,
+                ).toBeDefined();
+                return Path.join(
+                    downloadFolder,
+                    folderNameOfUploadedBook(baseUrl),
+                );
+            },
+        });
+    } finally {
+        watch.stop();
+        await downloads.dispose();
+    }
 }
