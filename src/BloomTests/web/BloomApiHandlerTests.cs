@@ -1,3 +1,5 @@
+using System.Threading.Tasks;
+using Bloom;
 using Bloom.Api;
 using Bloom.Book;
 using NUnit.Framework;
@@ -118,6 +120,117 @@ namespace BloomTests.web
             _handler.ClearProjectLevelHandlers();
 
             Assert.That(() => Register(kApplicationPattern), Throws.Nothing);
+        }
+
+        /// <summary>
+        /// A collection's page can still send requests while the next collection is being opened.
+        /// While the next project registers its endpoints, a request for one that it has not
+        /// registered yet is not a missing endpoint, so it gets a 404 and no problem report, and the
+        /// endpoints that it has registered so far are not available yet. See BL-17569.
+        /// </summary>
+        [Test]
+        public void RegisterProjectHandlers_RequestWhileRegistering_AnswersNotFoundWithoutReporting()
+        {
+            Register(kApplicationPattern);
+            _handler.RecordApplicationLevelHandlers();
+            PretendRequestInfo info = null;
+
+            _handler.RegisterProjectHandlers(() =>
+            {
+                Register(kProjectPattern);
+                Assert.That(
+                    _handler.HasProjectLevelHandlers,
+                    Is.False,
+                    "a project's endpoints should not be available before they are all registered"
+                );
+                info = RequestMissingEndpoint().GetAwaiter().GetResult();
+            });
+
+            Assert.That(info.StatusCode, Is.EqualTo(404));
+            Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
+            Assert.That(_handler.HasProjectLevelHandlers, Is.True);
+        }
+
+        /// <summary>
+        /// A project that fails part way through registering leaves none of its endpoints behind,
+        /// so the next project can register the same patterns. See BL-16678.
+        /// </summary>
+        [Test]
+        public void RegisterProjectHandlers_RegistrationThrows_LeavesNoProjectHandlers()
+        {
+            Register(kApplicationPattern);
+            _handler.RecordApplicationLevelHandlers();
+
+            Assert.That(
+                () =>
+                    _handler.RegisterProjectHandlers(() =>
+                    {
+                        Register(kProjectPattern);
+                        throw new System.ApplicationException("the project failed to open");
+                    }),
+                Throws.TypeOf<System.ApplicationException>()
+            );
+
+            Assert.That(_handler.HasProjectLevelHandlers, Is.False);
+            Assert.That(
+                () => _handler.RegisterProjectHandlers(() => Register(kProjectPattern)),
+                Throws.Nothing
+            );
+        }
+
+        /// <summary>
+        /// A project that registers a pattern that is already registered is still a programming
+        /// error while its registrations wait to be published.
+        /// </summary>
+        [Test]
+        public void RegisterProjectHandlers_PatternAlreadyRegistered_Throws()
+        {
+            Register(kApplicationPattern);
+            _handler.RecordApplicationLevelHandlers();
+
+            Assert.That(
+                () => _handler.RegisterProjectHandlers(() => Register(kApplicationPattern)),
+                Throws.ArgumentException
+            );
+        }
+
+        /// <summary>
+        /// Once a project has registered all its endpoints, a request for one that does not exist is
+        /// a programming error, and is still reported as one.
+        /// </summary>
+        [Test]
+        public async Task ProcessRequestAsync_MissingEndpointAfterAProjectRegistered_ReportsIt()
+        {
+            Register(kApplicationPattern);
+            _handler.RecordApplicationLevelHandlers();
+            _handler.RegisterProjectHandlers(() => Register(kProjectPattern));
+
+            var info = await RequestMissingEndpoint();
+
+            Assert.That(info.StatusCode, Is.EqualTo(404));
+            Assert.That(
+                NonFatalProblem.LastNonFatalProblemReported,
+                Does.Contain("Cannot Find API Endpoint")
+            );
+        }
+
+        /// <summary>
+        /// Ask the handler for an endpoint that no test registers, one that the Collections tab of a
+        /// collection that is closing asks for, with the record of the last reported problem
+        /// cleared first.
+        /// </summary>
+        private async Task<PretendRequestInfo> RequestMissingEndpoint()
+        {
+            const string localPath = "api/collections/book/thumbnail";
+            var info = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + localPath
+            );
+            NonFatalProblem.LastNonFatalProblemReported = null;
+
+            var handled = await _handler.ProcessRequestAsync(info, localPath);
+
+            Assert.That(handled, Is.True, "an api/ request is always answered");
+            return info;
         }
     }
 }
