@@ -17,7 +17,10 @@ import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { IBloomApp } from "../fixtures/bloomTest";
-import { getInstalledBloomExe } from "../fixtures/installedExe";
+import {
+    getInstalledBloomExe,
+    kInstalledExeVariable,
+} from "../fixtures/installedExe";
 import { killProcessTree } from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 import { runPowerShell } from "./fileExplorer";
@@ -47,6 +50,19 @@ function installedBloomExe(): string {
 }
 
 /**
+ * Throw unless this run is on CI. Every helper here that installs or removes software on the
+ * machine calls it before it changes anything, since a developer's machine has their own Bloom
+ * alpha and .NET, which these helpers would replace or remove.
+ */
+function refuseUnlessOnCI() {
+    if (!process.env.CI)
+        throw new Error(
+            "Tests of an installed Bloom replace the Bloom alpha on the machine and may remove " +
+                ".NET, so they run only on CI: see README.md, 'Testing an installed Bloom'.",
+        );
+}
+
+/**
  * Install the alpha that is `versionsBeforeNewest` versions older than the newest, silently, with
  * build/ci/install-published-alpha.ps1. A test file calls it in a beforeAll that uses no fixture,
  * so that it runs before Bloom starts; then each file begins with the version that it needs,
@@ -58,11 +74,7 @@ function installedBloomExe(): string {
 export async function installPublishedAlpha(
     versionsBeforeNewest: number,
 ): Promise<void> {
-    if (!process.env.CI)
-        throw new Error(
-            "Tests of an installed Bloom replace the Bloom alpha on the machine, so they run " +
-                "only on CI: see README.md, 'Testing an installed Bloom'.",
-        );
+    refuseUnlessOnCI();
     const { stdout } = await promisify(execFile)(
         "pwsh",
         [
@@ -195,4 +207,181 @@ Get-Process |
     if (!output) return undefined;
     const [pid, version] = output.split(" ");
     return { pid: Number(pid), version };
+}
+
+/** The version of the installed Bloom's exe, such as "6.6.1809", as Bloom reports its own. */
+export async function installedBloomVersion(): Promise<string> {
+    return runPowerShell(
+        `$v = (Get-Item -LiteralPath $env:BLOOM_E2E_EXE).VersionInfo
+"$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"`,
+        { BLOOM_E2E_EXE: installedBloomExe() },
+        slowed(30000),
+    );
+}
+
+/** The name of the culture that Windows gives processes started now, such as "es-MX". */
+export async function windowsCulture(): Promise<string> {
+    return runPowerShell("(Get-Culture).Name", {}, slowed(30000));
+}
+
+/**
+ * Uninstall the Bloom alpha that an earlier test file installed, with Velopack's own uninstaller,
+ * so that the next install starts from a machine with no Bloom. Does nothing when there is none.
+ * Unlike installedBloomExe(), this accepts a BLOOM_E2E_INSTALLED_EXE that does not exist yet.
+ */
+export async function uninstallBloomAlpha(): Promise<void> {
+    refuseUnlessOnCI();
+    const exe = process.env[kInstalledExeVariable]?.trim();
+    if (!exe) installedBloomExe(); // throws the usual message
+    const updater = Path.join(Path.dirname(Path.dirname(exe!)), "Update.exe");
+    if (!fs.existsSync(updater)) return;
+    await promisify(execFile)(updater, ["--silent", "uninstall"], {
+        timeout: slowed(300000),
+    });
+    await expect
+        .poll(() => fs.existsSync(exe!), {
+            timeout: slowed(60000),
+            message: `Velopack's uninstaller should have removed ${exe}`,
+        })
+        .toBe(false);
+}
+
+/**
+ * The shared frameworks of .NET that Bloom runs on. Velopack's installer decides whether .NET 8 is
+ * installed by looking for a folder named for an 8.0 version in the second one
+ * (velopack src/bins/src/windows/runtimes.rs), and the Windows Desktop Runtime installs both.
+ */
+const kBloomDotnetFrameworks = [
+    "Microsoft.NETCore.App",
+    "Microsoft.WindowsDesktop.App",
+];
+
+function dotnetSharedFolder(): string {
+    return Path.join(
+        process.env.ProgramFiles ?? "C:\\Program Files",
+        "dotnet",
+        "shared",
+    );
+}
+
+/**
+ * The .NET 8 runtimes that Bloom could run on that are installed now, as "<framework> <version>",
+ * such as "Microsoft.WindowsDesktop.App 8.0.22".
+ */
+export function installedDotnet8Runtimes(): string[] {
+    return kBloomDotnetFrameworks.flatMap((framework) => {
+        const folder = Path.join(dotnetSharedFolder(), framework);
+        if (!fs.existsSync(folder)) return [];
+        return fs
+            .readdirSync(folder)
+            .filter((version) => version.startsWith("8."))
+            .map((version) => `${framework} ${version}`);
+    });
+}
+
+/** The .NET 8 runtimes that removeDotnet8Runtimes() took off the machine. */
+export interface IRemovedRuntimes {
+    /** The Windows Installer entries that it uninstalled, by their names in Apps. */
+    uninstalled: string[];
+    /** The version folders that it moved aside: where each one is now, and where it was. */
+    moves: { from: string; to: string }[];
+}
+
+/**
+ * Uninstall every x64 .NET 8 runtime that Windows Installer has registered, the Windows Desktop
+ * Runtime's bundle first and then any of its packages left, and return their names. While Windows
+ * Installer holds such an entry, Microsoft's runtime installer counts the runtime as installed and
+ * does nothing, even when its files are gone.
+ */
+async function uninstallRegisteredDotnet8Runtimes(): Promise<string[]> {
+    const output = await runPowerShell(
+        `
+$ErrorActionPreference = 'Stop'
+function Get-Dotnet8Entries {
+  Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+                   'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -match '^Microsoft (Windows Desktop Runtime|\\.NET Runtime) - 8\\.' -and $_.DisplayName -match 'x64' }
+}
+function Get-Description($entry) {
+  "$($entry.DisplayName) [key $($entry.PSChildName); UninstallString '$($entry.UninstallString)'; BundleCachePath '$($entry.BundleCachePath)']"
+}
+$names = @()
+$done = @()
+$before = @(Get-Dotnet8Entries | ForEach-Object { Get-Description $_ })
+# Bundles first: uninstalling one removes the packages that it installed and nothing else needs.
+foreach ($entry in @(Get-Dotnet8Entries | Where-Object { $_.BundleCachePath })) {
+  $names += $entry.DisplayName
+  $p = Start-Process -FilePath $entry.BundleCachePath -ArgumentList '/uninstall', '/quiet', '/norestart' -Wait -PassThru
+  $done += "bundle $($entry.DisplayName): exit code $($p.ExitCode)"
+}
+# Then the packages themselves. Another product, such as Visual Studio, may be registered as
+# depending on them, which makes their own uninstall refuse; IGNOREDEPENDENCIES=ALL overrides that.
+foreach ($entry in @(Get-Dotnet8Entries | Where-Object { $_.PSChildName -match '^\\{.*\\}$' })) {
+  $names += $entry.DisplayName
+  $p = Start-Process -FilePath msiexec.exe -ArgumentList '/x', $entry.PSChildName, '/qn', '/norestart', 'IGNOREDEPENDENCIES=ALL' -Wait -PassThru
+  $done += "package $($entry.DisplayName): exit code $($p.ExitCode)"
+}
+$left = @(Get-Dotnet8Entries | ForEach-Object { Get-Description $_ })
+if ($left.Count) {
+  throw ("Still registered after uninstalling:" + [char]10 + ($left -join [char]10) + [char]10 +
+    "Registered before:" + [char]10 + ($before -join [char]10) + [char]10 +
+    "Uninstallers run:" + [char]10 + ($done -join [char]10))
+}
+$names | Select-Object -Unique | ForEach-Object { $_ }`,
+        {},
+        slowed(600000),
+    );
+    return output ? output.split("\n").map((name) => name.trim()) : [];
+}
+
+/**
+ * Take the .NET 8 runtimes that Bloom needs off this machine, as on a Windows where nobody has
+ * installed .NET, so that Bloom's installer must install .NET itself. First it uninstalls the ones
+ * that Windows Installer knows of. The runner's image also installs .NET by copying its files
+ * (actions/runner-images, Install-DotnetSDK.ps1), so it then moves the version folders that are
+ * left out of dotnet\shared, which removes them as far as Velopack and .NET can tell. They go to a
+ * folder beside dotnet\shared, on the same drive, so that restoreDotnetRuntimes() can move them
+ * back. All this needs the administrator's rights that a runner's user has.
+ */
+export async function removeDotnet8Runtimes(): Promise<IRemovedRuntimes> {
+    refuseUnlessOnCI();
+    const uninstalled = await uninstallRegisteredDotnet8Runtimes();
+    const aside = Path.join(
+        Path.dirname(dotnetSharedFolder()),
+        "shared-removed-by-e2e",
+    );
+    const moves = installedDotnet8Runtimes().map((runtime) => {
+        const [framework, version] = runtime.split(" ");
+        return {
+            from: Path.join(dotnetSharedFolder(), framework, version),
+            to: Path.join(aside, framework, version),
+        };
+    });
+    const done: IRemovedRuntimes = { uninstalled, moves: [] };
+    try {
+        for (const move of moves) {
+            fs.mkdirSync(Path.dirname(move.to), { recursive: true });
+            fs.renameSync(move.from, move.to);
+            done.moves.push(move);
+        }
+    } catch (error) {
+        // The caller gets no IRemovedRuntimes to restore from, so put back what moved already.
+        restoreDotnetRuntimes(done);
+        throw error;
+    }
+    return done;
+}
+
+/**
+ * Put back each runtime folder that removeDotnet8Runtimes() moved aside, unless the same version
+ * has been installed again meanwhile, so that the test files after this one have the runner's .NET
+ * even when the install under test failed. The runtimes that it uninstalled stay uninstalled; the
+ * install under test puts the newest .NET 8 back.
+ */
+export function restoreDotnetRuntimes(removed: IRemovedRuntimes | undefined) {
+    for (const move of removed?.moves ?? []) {
+        if (!fs.existsSync(move.to)) continue;
+        if (fs.existsSync(move.from)) fs.rmSync(move.to, { recursive: true });
+        else fs.renameSync(move.to, move.from);
+    }
 }
