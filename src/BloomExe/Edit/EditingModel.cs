@@ -2307,6 +2307,43 @@ namespace Bloom.Edit
             return true;
         }
 
+        /// <summary>
+        /// A copy of the current book's DOM with the page being edited as the browser last showed
+        /// it, for code that reports on the book while the user is still on a page: the page's
+        /// changes (its text, the styles chosen in the Format dialog) reach the book only when
+        /// the page is saved. Nothing is merged into the book and nothing is written, so a change
+        /// the user is only previewing (a page color in Book and Page Settings) stays out of the
+        /// book. Returns the book's own DOM, uncopied, when no page is being edited or the browser
+        /// has not sent this page yet. The caller must not change what it returns.
+        /// </summary>
+        public HtmlDom GetBookDomWithPageBeingEdited()
+        {
+            var bookDom = CurrentBook?.OurHtmlDom;
+            if (bookDom == null || CurrentSaveScope() != SaveScope.PageAndBook)
+                return bookDom;
+            var pageXPath =
+                $"//div[contains(@class,'bloom-page') and @id='{_pageSelection.CurrentSelection.Id}']";
+            if (bookDom.RawDom.SelectSingleNode(pageXPath) == null)
+                return bookDom;
+            var pageContent = GetCurrentPageSnapshot();
+            if (pageContent == null)
+                return bookDom;
+            var editedPageDom = GetEditedPageDomFromBrowserContent(pageContent);
+            var editedPage = (SafeXmlElement)
+                editedPageDom.RawDom.SelectSingleNode("//div[contains(@class,'bloom-page')]");
+            var copy = bookDom.Clone();
+            // The same merge of the page and its styles that Book.UpdateDomFromEditedPage makes.
+            HtmlDom.ProcessPageAfterEditing(
+                (SafeXmlElement)copy.RawDom.SelectSingleNode(pageXPath),
+                editedPage
+            );
+            var editedStyles = HtmlDom.GetUserModifiedStyleElement(editedPageDom.Head);
+            if (editedStyles != null)
+                Book.Book.GetOrCreateUserModifiedStyleElementFromStorage(copy.Head).InnerXml =
+                    editedStyles.InnerXml;
+            return copy;
+        }
+
         /// <summary>What SaveCurrentPageAndBook would write now (see DecideSaveScope).</summary>
         private SaveScope CurrentSaveScope()
         {
