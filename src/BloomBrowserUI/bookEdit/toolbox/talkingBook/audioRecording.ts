@@ -247,7 +247,10 @@ export default class AudioRecording implements IAudioRecorder {
         // when we need to fetch from Collection Settings vs. when it's already set.
         this.recordingMode = RecordingMode.Unknown;
 
-        this.updateInputDeviceDisplay();
+        // Don't ask for the input device here: setupForRecordingAsync does that when the
+        // Talking Book tool opens. The Motion tool's Preview and the Music tool also construct
+        // one, only to play recordings, and answering audio/devices can take Bloom seconds
+        // (it restarts microphone monitoring), which would delay the Preview's narration.
         this.updateDisplay(maySetHighlight); // review is the the best time?
     }
 
@@ -643,22 +646,11 @@ export default class AudioRecording implements IAudioRecorder {
         if (!pageBody) {
             return []; // shouldn't happen
         }
-        const editableDivs = Array.from(
-            // requiring the visible class reduces the filtering we need to do, but also,
-            // some elements (currently in Bloom Games) are visible as placeholders
-            // when the main element is empty, and we don't want to record those.
-            pageBody.getElementsByClassName(
-                kBloomEditableTextBoxClass + " " + kBloomVisibleClass,
-            ),
-            (elem) => <HTMLElement>elem,
+        const recordableDivs = AudioRecording.getRecordableTextBoxes(
+            pageBody,
+            includeCheckForText,
+            includeCheckForTempHidden,
         );
-        const recordableDivs = editableDivs.filter((elt) => {
-            return this.isRecordableDiv(
-                elt,
-                includeCheckForText,
-                includeCheckForTempHidden,
-            );
-        });
 
         if (!includeCheckForPlaybackOrder || !this.isPlaybackOrderSpecified()) {
             return recordableDivs;
@@ -692,8 +684,56 @@ export default class AudioRecording implements IAudioRecorder {
         return parseInt(tabindexString);
     }
 
-    // Used by getRecordableDivs() and anyone else who wants to know if a given div is recordable.
-    public isRecordableDiv(
+    /**
+     * The recordings (audio-sentence elements) that Listen to the Whole Page plays on the page
+     * whose body is pageBody, in page order rather than playback order: listenAsync plays
+     * these, and the Motion tool's Preview times the pan and zoom by them. They leave out
+     * recordings in hidden text boxes, and copies of a recording outside its text box, such as
+     * the one in a source bubble. getRecordableTextBoxes leaves out a source bubble's copies:
+     * the bubble is built from a clone of the translation group whose divs have lost their
+     * bloom-editable class and whose root is no longer a bloom-translationGroup.
+     */
+    public static getRecordingsThatListenPlays(
+        pageBody: HTMLElement,
+    ): HTMLElement[] {
+        return AudioRecording.getRecordingsIn(
+            AudioRecording.getRecordableTextBoxes(pageBody, true, false),
+        );
+    }
+
+    // The recordable text boxes (bloom-editables) of pageBody, in page order. See
+    // isRecordableDiv. Only elements with both the bloom-editable and the
+    // bloom-visibility-code-on class are considered, so the copies of text boxes in a source
+    // bubble are never found: the bubble's clone has neither class on them.
+    private static getRecordableTextBoxes(
+        pageBody: HTMLElement,
+        includeCheckForText: boolean,
+        includeCheckForTempHidden: boolean,
+    ): HTMLElement[] {
+        // requiring the visible class reduces the filtering we need to do, but also,
+        // some elements (currently in Bloom Games) are visible as placeholders
+        // when the main element is empty, and we don't want to record those.
+        return Array.from(
+            pageBody.getElementsByClassName(
+                kBloomEditableTextBoxClass + " " + kBloomVisibleClass,
+            ),
+            (elem) => <HTMLElement>elem,
+        ).filter((elt) =>
+            AudioRecording.isRecordableDiv(
+                elt,
+                includeCheckForText,
+                includeCheckForTempHidden,
+            ),
+        );
+    }
+
+    // Whether element is a text box that may be recorded: a bloom-editable whose parent is a
+    // translation group (which rules out copies in a source bubble, a qtip), not in a
+    // bloom-noAudio group or a game target, and not in a hidden language. includeCheckForText
+    // also requires text worth recording. includeCheckForTempHidden also leaves out a box whose
+    // translation group has box-header-off, a vestigial class found in old books, which CSS
+    // hides; it has nothing to do with source bubbles.
+    public static isRecordableDiv(
         element: Element | null,
         includeCheckForText: boolean = true,
         includeCheckForTempHidden: boolean = true,
@@ -721,19 +761,19 @@ export default class AudioRecording implements IAudioRecorder {
             return false;
         }
 
-        if (!this.isVisible(element, includeCheckForTempHidden)) {
+        if (!AudioRecording.isVisible(element, includeCheckForTempHidden)) {
             return false;
         }
 
         if (!includeCheckForText) {
             return true;
         }
-        return this.stringToSentences(element!.innerHTML).some((frag) => {
-            return this.isRecordable(frag);
-        });
+        return AudioRecording.stringToSentences(element.innerHTML).some(
+            (frag) => AudioRecording.isRecordable(frag),
+        );
     }
 
-    private isVisible(
+    private static isVisible(
         elem: Element,
         includeCheckForTempHidden: boolean = true,
     ) {
@@ -756,17 +796,18 @@ export default class AudioRecording implements IAudioRecorder {
         return this.getAudioElements().length > 0;
     }
 
-    private getAudioElements(
-        includeCheckForTempHidden: boolean = true,
-    ): HTMLElement[] {
+    private getAudioElements(): HTMLElement[] {
         // Starting with the recordable divs, get all of these or their descendants that have
         // the 'kAudioSentence' class. We now need to maintain the order that was given to us
         // by getRecordableDivs().
-        const recordableDivs = this.getRecordableDivs(
-            true,
-            true,
-            includeCheckForTempHidden,
-        );
+        return AudioRecording.getRecordingsIn(this.getRecordableDivs());
+    }
+
+    // The audio-sentence elements of recordableDivs: each div that is one itself, or else its
+    // descendants that are, keeping the order of recordableDivs.
+    private static getRecordingsIn(
+        recordableDivs: HTMLElement[],
+    ): HTMLElement[] {
         let result: HTMLElement[] = [];
         recordableDivs.forEach((div) => {
             if (div.classList.contains(kAudioSentence)) {
@@ -1046,7 +1087,7 @@ export default class AudioRecording implements IAudioRecorder {
             oldElement = this.getCurrentHighlight();
         }
 
-        const visible = this.isVisible(newElement);
+        const visible = AudioRecording.isVisible(newElement);
         const inAnimation = newElement.closest("." + animateStyleName);
 
         // This should happen even if oldElement and newElement are the same.
@@ -1211,7 +1252,7 @@ export default class AudioRecording implements IAudioRecorder {
         }
 
         // Don't show for hidden language blocks or other invisible elements.
-        if (!this.isVisible(element)) {
+        if (!AudioRecording.isVisible(element)) {
             hideExisting();
             return;
         }
@@ -2077,7 +2118,13 @@ export default class AudioRecording implements IAudioRecorder {
         this.listenFinishedCallback = onFinished;
 
         this.elementsToPlayConsecutivelyStack = jQuery
-            .makeArray(this.sortByTabindex(this.getAudioElements(false)))
+            .makeArray(
+                this.sortByTabindex(
+                    AudioRecording.getRecordingsThatListenPlays(
+                        this.getPageDocBody()!,
+                    ),
+                ),
+            )
             .reverse();
         if (canvasToExclude) {
             // If we are in a motion preview, we want to exclude descendents of the
@@ -2520,7 +2567,7 @@ export default class AudioRecording implements IAudioRecorder {
         }
         // If the highlight was on something not currently visible, move the selection
         const current = this.getCurrentHighlight();
-        if (page && current && !this.isVisible(current)) {
+        if (page && current && !AudioRecording.isVisible(current)) {
             this.removeAudioCurrentFromPageDocBody();
             await this.setCurrentAudioElementToDefaultAsync();
         }
@@ -2716,14 +2763,14 @@ export default class AudioRecording implements IAudioRecorder {
         );
         for (let i = 0; i < transGroups.length; i++) {
             const currentTranslationGroup = <HTMLDivElement>transGroups.item(i);
-            if (!this.isVisible(currentTranslationGroup)) {
+            if (!AudioRecording.isVisible(currentTranslationGroup)) {
                 continue;
             }
             const visibleEditables = Array.from(
                 currentTranslationGroup.getElementsByClassName(
                     "bloom-editable",
                 ),
-            ).filter((elem) => this.isVisible(elem));
+            ).filter((elem) => AudioRecording.isVisible(elem));
             if (visibleEditables.length > 0) {
                 result.push(currentTranslationGroup);
             }
@@ -2916,7 +2963,7 @@ export default class AudioRecording implements IAudioRecorder {
         }
 
         let current = this.getHighlightOnThisPage(pageBody);
-        if (current && !this.isVisible(current)) current = null;
+        if (current && !AudioRecording.isVisible(current)) current = null;
 
         if (!current && maySetHighlight) {
             // Oops, highlightedElement not set or not visible. Just going to have to stick it onto the first element.
@@ -2989,7 +3036,7 @@ export default class AudioRecording implements IAudioRecorder {
 
         while (
             currToExamine &&
-            !this.isRecordableDiv(currToExamine, true, false)
+            !AudioRecording.isRecordableDiv(currToExamine, true, false)
         ) {
             // Recursively go up the tree to find the enclosing div, if necessary
             currToExamine = currToExamine.parentElement; // Will return null if no parent
@@ -3008,7 +3055,9 @@ export default class AudioRecording implements IAudioRecorder {
             pageFrame &&
             pageFrame.contentDocument &&
             pageFrame.contentDocument.activeElement &&
-            this.isRecordableDiv(pageFrame.contentDocument.activeElement)
+            AudioRecording.isRecordableDiv(
+                pageFrame.contentDocument.activeElement,
+            )
         ) {
             // FYI: The active element is the one that has "focus."  It may be a lot of other elements on the page, so definitely make sure to check that it is valid first (e.g. check IsRecordableDiv())
             // If the cursor is within a span within a div, it is the div that is the activeElement.  This is both a good thing (when we want to know what div the user is in) and a bad thing (in by sentence mode, we'd really prefer to know what span they're in but this is not trivial)
@@ -3146,7 +3195,7 @@ export default class AudioRecording implements IAudioRecorder {
         }
         if (boxToSelect) {
             const textBox = this.getTextBoxOfElement(boxToSelect);
-            if (!this.isRecordableDiv(textBox)) {
+            if (!AudioRecording.isRecordableDiv(textBox)) {
                 // we just can't select anything here (probably it's empty)
                 boxToSelect = null;
             }
@@ -3516,7 +3565,7 @@ export default class AudioRecording implements IAudioRecorder {
         // getTextBoxOfElement finds only a recordable box, but skips the check for one that
         // is hidden for now (a turned-off box header), which isVisible makes.
         const textBox = this.getTextBoxOfElement(current);
-        if (!textBox || !this.isVisible(textBox)) {
+        if (!textBox || !AudioRecording.isVisible(textBox)) {
             return false;
         }
         return (
@@ -4302,9 +4351,8 @@ export default class AudioRecording implements IAudioRecorder {
 
         const htmlFragments =
             AudioRecording.elementToSentencesWithCleanup(copy);
-        let textFragments: TextFragment[] | null = this.stringToSentences(
-            elt.text(),
-        );
+        let textFragments: TextFragment[] | null =
+            AudioRecording.stringToSentences(elt.text());
 
         // Try to use textFragments for hopefully more reliable comparison purposes compared to htmlFragments. See if we can easily align the two.
         if (htmlFragments.length != textFragments.length) {
@@ -4328,7 +4376,7 @@ export default class AudioRecording implements IAudioRecorder {
         for (let i = 0; i < htmlFragments.length; i++) {
             const htmlFragment = htmlFragments[i];
 
-            if (!this.isRecordable(htmlFragment)) {
+            if (!AudioRecording.isRecordable(htmlFragment)) {
                 // this is inter-sentence space (or white space before first sentence).
                 newHtml += htmlFragment.text;
             } else {
@@ -4493,17 +4541,17 @@ export default class AudioRecording implements IAudioRecorder {
         return $(element).is(kBloomEditableTextBoxSelector);
     }
 
-    private isRecordable(fragment: TextFragment): boolean {
+    private static isRecordable(fragment: TextFragment): boolean {
         if (fragment.isSpace) return false; // this seems to be reliable
         // initial white-space fragments may currently be marked sentence
         let test = fragment.text.replace(/<br *[^>]*\/?>/g, " ");
         // and some may contain only nbsp
         test = test.replace("&nbsp;", " ");
-        if (this.isWhiteSpace(test)) return false;
-        return this.isTextOrHtmlWithText(test);
+        if (AudioRecording.isWhiteSpace(test)) return false;
+        return AudioRecording.isTextOrHtmlWithText(test);
     }
 
-    private isTextOrHtmlWithText(textOrHtml: string): boolean {
+    private static isTextOrHtmlWithText(textOrHtml: string): boolean {
         const parser = new DOMParser();
         const doc = parser.parseFromString(textOrHtml, "text/html");
         if (doc && doc.documentElement) {
@@ -4515,12 +4563,12 @@ export default class AudioRecording implements IAudioRecorder {
             }
             // textContent is the aggregation of the text nodes of all children
             const content = doc.documentElement.textContent;
-            return !this.isWhiteSpace(content ? content : "");
+            return !AudioRecording.isWhiteSpace(content ? content : "");
         }
         return false;
     }
 
-    private isWhiteSpace(test: string): boolean {
+    private static isWhiteSpace(test: string): boolean {
         if (test.match(/^\s*$/)) return true;
         return false;
     }
@@ -4848,7 +4896,7 @@ export default class AudioRecording implements IAudioRecorder {
         const currentText = this.getCurrentText();
 
         const textFragments: TextFragment[] =
-            this.stringToSentences(currentText);
+            AudioRecording.stringToSentences(currentText);
 
         // Note: We will just create all new IDs for this. Which I think is reasonable.
         // If splitting the audio file, reusing audio recorded from by-sentence mode is probably less smooth.
@@ -4856,7 +4904,7 @@ export default class AudioRecording implements IAudioRecorder {
         const fragmentObjects: AudioTextFragment[] = [];
         for (let i = 0; i < textFragments.length; ++i) {
             const fragment = textFragments[i];
-            if (this.isRecordable(fragment)) {
+            if (AudioRecording.isRecordable(fragment)) {
                 const newId = createValidXhtmlUniqueId();
 
                 // Sometimes extraneous newlines can be injected (by CKEditor?). They may get removed later (maybe after the CKEditor reloads when the text box's underlying HTML is modified???)
@@ -4897,7 +4945,7 @@ export default class AudioRecording implements IAudioRecorder {
         return textForAeneas;
     }
 
-    public stringToSentences(text: string): TextFragment[] {
+    public static stringToSentences(text: string): TextFragment[] {
         // Used to have a caching layer. Now we just always call it directly.
         // The cache was added to ensure that the same input returns the same ouput (at least for the same run),
         // but the underlying library has been pretty deterministic, so no real concern about different results there.
@@ -4938,7 +4986,7 @@ export default class AudioRecording implements IAudioRecorder {
             };
         });
         const recordableSentences = sentences.filter((sentence) =>
-            this.isRecordable(sentence.fragment),
+            AudioRecording.isRecordable(sentence.fragment),
         );
         // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
         // When several sentences have the same words, the recording goes first to the one that lies inside

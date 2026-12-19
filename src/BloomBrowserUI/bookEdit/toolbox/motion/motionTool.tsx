@@ -1015,20 +1015,17 @@ export class MotionTool extends ToolboxToolReactAdaptor {
     }
 
     // How long, in seconds, the Preview moves the picture: the length of the page's recorded
-    // narration, or 4 seconds when it has none. Recordings in a language that the page hides
-    // (such as a book recorded in one language and later shown in another) don't count, since
-    // the narration doesn't play them and Bloom Player doesn't time the motion to them.
+    // narration, or 4 seconds when it has none. Only the recordings that the narration plays
+    // count. So recordings in a language that the page hides (such as a book recorded in one
+    // language and later shown in another) don't, nor do the copies of them in a source bubble,
+    // since Bloom Player doesn't time the motion to them either.
     private calculateDuration(page: HTMLDocument): number {
-        let duration = Array.from(page.querySelectorAll(".audio-sentence"))
-            .filter(
-                (audioPortion) =>
-                    !EditableDivUtils.isInHiddenLanguageBlock(audioPortion),
-            )
-            .reduce(
-                (sum, audioPortion) =>
-                    sum + this.getDurationOrZero(audioPortion),
-                0,
-            );
+        let duration = AudioRecording.getRecordingsThatListenPlays(
+            page.body,
+        ).reduce(
+            (sum, audioPortion) => sum + this.getDurationOrZero(audioPortion),
+            0,
+        );
 
         if (duration < 0.5) {
             duration = 4;
