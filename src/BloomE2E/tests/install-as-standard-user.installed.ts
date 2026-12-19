@@ -15,31 +15,32 @@
 import { expect, test } from "@playwright/test";
 import { slowed } from "../fixtures/slowMode";
 import {
-    installPublishedAlphaAsStandardUser,
-    IStandardUserInstall,
+    ILocalUserInstall,
+    installPublishedAlphaAsLocalUser,
     kInstallTimeoutMs,
-    kStandardUser,
-    removeStandardUser,
+    kLocalUsers,
+    removeLocalUser,
 } from "../helpers/installedBloom";
 
-let install: IStandardUserInstall;
+let install: ILocalUserInstall;
 
 test.beforeAll(async () => {
     // Making the account and its profile, then the download and the install.
     test.setTimeout(kInstallTimeoutMs + slowed(300000));
-    install = await installPublishedAlphaAsStandardUser("es-MX");
+    install = await installPublishedAlphaAsLocalUser("standard", "es-MX");
     console.log(
         `As ${install.user}: exit code ${install.exitCode}, ${install.exe} version ${install.version}.\n${install.output.trim()}`,
     );
 });
 
-test.afterAll(() => removeStandardUser());
+test.afterAll(() => removeLocalUser("standard"));
 
 test("a standard user installs the newest Bloom without an administrator's rights [Test Case ID 7]", async () => {
     await test.step("The install ran as a standard user, with the culture es-MX", async () => {
-        expect(install.user.endsWith(`\\${kStandardUser}`), install.user).toBe(
-            true,
-        );
+        expect(
+            install.user.endsWith(`\\${kLocalUsers.standard}`),
+            install.user,
+        ).toBe(true);
         expect(
             install.isAdministrator,
             "the account that installed Bloom should not be an administrator",

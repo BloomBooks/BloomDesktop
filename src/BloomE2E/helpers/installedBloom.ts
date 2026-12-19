@@ -91,12 +91,25 @@ export async function installPublishedAlpha(
     console.log(stdout.trim());
 }
 
-/** What installPublishedAlphaAsStandardUser() found, as the standard user saw it. */
-export interface IStandardUserInstall {
+/** The kinds of local account that installPublishedAlphaAsLocalUser() can install as. */
+export type LocalAccountKind = "standard" | "administrator";
+
+/** What installPublishedAlphaAsLocalUser() found, as the account that installed Bloom saw it. */
+export interface ILocalUserInstall {
     /** The account that ran the installer, as DOMAIN\name. */
     user: string;
-    /** Whether that account's token is in the Administrators group: it should not be. */
+    /**
+     * Whether that account's token acts as the Administrators group. Under UAC, an administrator's
+     * process that was not elevated does not: its token has that group only to deny access.
+     */
     isAdministrator: boolean;
+    /** Whether that account's token lists the Administrators group at all, to use or only to deny. */
+    hasAdministratorsGroup: boolean;
+    /**
+     * The SID of the token's integrity level: S-1-16-8192 (Medium) for a process that is not
+     * elevated, S-1-16-12288 (High) for an elevated one.
+     */
+    integrityLevel: string | null;
     /** The culture of that account when the installer ran, such as "es-MX". */
     culture: string;
     /** The exit code of build/ci/install-published-alpha.ps1, which fails when the installer does. */
@@ -113,45 +126,63 @@ export interface IStandardUserInstall {
     uninstallEntry: string | null;
 }
 
-/** The local account that installPublishedAlphaAsStandardUser() makes, and removes afterwards. */
-export const kStandardUser = "BloomE2EStandard";
+/** The local accounts that installPublishedAlphaAsLocalUser() makes, and removes afterwards. */
+export const kLocalUsers: Record<LocalAccountKind, string> = {
+    standard: "BloomE2EStandard",
+    administrator: "BloomE2EAdmin",
+};
 
-/** The folder that the standard user runs the install in, which that account may write to. */
-const kStandardUserFolder = "C:\\bloom-e2e-standard-user";
+/** The folder that each local account runs the install in, which that account may write to. */
+const kLocalUserFolders: Record<LocalAccountKind, string> = {
+    standard: "C:\\bloom-e2e-standard-user",
+    administrator: "C:\\bloom-e2e-administrator",
+};
+
+/** The well-known SIDs of the local groups that the accounts join, whatever the language of Windows. */
+const kGroupSids: Record<LocalAccountKind, string> = {
+    standard: "S-1-5-32-545", // Users
+    administrator: "S-1-5-32-544", // Administrators
+};
 
 /**
- * Make a local account that is a member of Users and not of Administrators, and, signed in as
- * that account, set its culture to `culture` and install the newest published alpha silently with
- * build/ci/install-published-alpha.ps1, as a person who has no administrator's rights would. Then
- * read, as that account, what the install left: the installed exe in its own LocalAppData and its
- * own uninstall entry in HKCU.
+ * Make a local account, a member of Users (`standard`) or of Administrators (`administrator`), and,
+ * signed in as that account, set its culture to `culture` and install the newest published alpha
+ * silently with build/ci/install-published-alpha.ps1, as a person signed in to that account would.
+ * Then read, as that account, what the install left: the installed exe in its own LocalAppData and
+ * its own uninstall entry in HKCU, and what its token was.
  *
  * It signs in with Start-Process -Credential -LoadUserProfile, which starts the process with that
- * account's own token and an environment made from its own profile, not the runner's. Making the
- * account needs the administrator's rights that a runner's user has, and changes the machine, so
- * this refuses to run anywhere but on CI. removeStandardUser() takes the account away again.
+ * account's own token and an environment made from its own profile, not the runner's. Under UAC
+ * that token is not elevated, even for an administrator, as after signing in to Windows. Making
+ * the account needs the administrator's rights that a runner's user has, and changes the machine,
+ * so this refuses to run anywhere but on CI. removeLocalUser() takes the account away again.
  */
-export async function installPublishedAlphaAsStandardUser(
+export async function installPublishedAlphaAsLocalUser(
+    kind: LocalAccountKind,
     culture: string,
-): Promise<IStandardUserInstall> {
+): Promise<ILocalUserInstall> {
     refuseUnlessOnCI();
     if (!/^[a-z]{2}-[A-Z]{2}$/.test(culture))
         throw new Error(`"${culture}" is not a culture name such as es-MX.`);
-    await removeStandardUser();
-    fs.mkdirSync(kStandardUserFolder, { recursive: true });
+    const folder = kLocalUserFolders[kind];
+    await removeLocalUser(kind);
+    fs.mkdirSync(folder, { recursive: true });
     fs.copyFileSync(
         Path.join(kRepoRoot, "build", "ci", "install-published-alpha.ps1"),
-        Path.join(kStandardUserFolder, "install-published-alpha.ps1"),
+        Path.join(folder, "install-published-alpha.ps1"),
     );
-    // What the standard user runs. It gets none of this process's environment, so the culture is
-    // written into it. It always writes result.json, so that a failed install still says why.
+    // What the account runs. It gets none of this process's environment, so the culture is written
+    // into it. It always writes result.json, so that a failed install still says why.
     fs.writeFileSync(
-        Path.join(kStandardUserFolder, "as-standard-user.ps1"),
+        Path.join(folder, "as-local-user.ps1"),
         `$ErrorActionPreference = 'Stop'
 $folder = $PSScriptRoot
 $pwsh = (Get-Process -Id $PID).Path
 Set-Culture '${culture}'
 $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+# whoami lists every group of the token, those that only deny access and its integrity level too.
+# Its SID column is the same in every language of Windows.
+$groups = @(whoami /groups /fo csv | ConvertFrom-Csv -Header Name, Type, SID, Attributes | Select-Object -ExpandProperty SID)
 $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
 # A new process, so that it starts with the culture just set, as it would after signing in again.
 $output = & $pwsh -NoProfile -File (Join-Path $folder 'install-published-alpha.ps1') -VersionsBeforeNewest 0 -LogFolder $folder 2>&1 | Out-String
@@ -167,6 +198,8 @@ $entry = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\
 [ordered]@{
   user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
   isAdministrator = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  hasAdministratorsGroup = $groups -contains 'S-1-5-32-544'
+  integrityLevel = $groups | Where-Object { $_ -like 'S-1-16-*' } | Select-Object -First 1
   culture = (& $pwsh -NoProfile -Command '(Get-Culture).Name' | Out-String).Trim()
   exitCode = $exitCode
   output = $output
@@ -184,14 +217,13 @@ $name = $env:BLOOM_E2E_USER
 $folder = $env:BLOOM_E2E_FOLDER
 # A password that meets Windows' complexity rules, used only here.
 $secure = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
-New-LocalUser -Name $name -Password $secure -PasswordNeverExpires -AccountNeverExpires -Description 'Bloom e2e: a standard user' | Out-Null
-# Users, by its well-known SID, whatever the language of Windows.
-Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $name
+New-LocalUser -Name $name -Password $secure -PasswordNeverExpires -AccountNeverExpires -Description 'Bloom e2e: a local user' | Out-Null
+Add-LocalGroupMember -SID $env:BLOOM_E2E_GROUP_SID -Member $name
 icacls $folder /grant "$($name):(OI)(CI)M" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "icacls could not let $name write to $folder." }
 $credential = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\\$name", $secure)
 $pwsh = (Get-Command pwsh).Source
-$process = Start-Process $pwsh -Credential $credential -LoadUserProfile -WorkingDirectory $folder -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-File', (Join-Path $folder 'as-standard-user.ps1')
+$process = Start-Process $pwsh -Credential $credential -LoadUserProfile -WorkingDirectory $folder -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-File', (Join-Path $folder 'as-local-user.ps1')
 # Reading the handle now is what makes ExitCode available later.
 $null = $process.Handle
 if (-not $process.WaitForExit([int]$env:BLOOM_E2E_WAIT_MS)) {
@@ -202,8 +234,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $folder 'result.json'))) {
   throw "The install as $name exited with code $($process.ExitCode) and wrote no result.json."
 }`,
             {
-                BLOOM_E2E_USER: kStandardUser,
-                BLOOM_E2E_FOLDER: kStandardUserFolder,
+                BLOOM_E2E_USER: kLocalUsers[kind],
+                BLOOM_E2E_FOLDER: folder,
+                BLOOM_E2E_GROUP_SID: kGroupSids[kind],
                 BLOOM_E2E_WAIT_MS: String(kInstallTimeoutMs),
             },
             kInstallTimeoutMs + slowed(60000),
@@ -213,26 +246,26 @@ if (-not (Test-Path -LiteralPath (Join-Path $folder 'result.json'))) {
         // install failed or timed out, since afterAll deletes the folder that it was written in.
         const logFolder = Path.join(kRepoRoot, "output", "installed-bloom");
         fs.mkdirSync(logFolder, { recursive: true });
-        const log = Path.join(kStandardUserFolder, "setup.log");
+        const log = Path.join(folder, "setup.log");
         if (fs.existsSync(log))
             fs.copyFileSync(
                 log,
-                Path.join(logFolder, "setup-standard-user.log"),
+                Path.join(logFolder, `setup-${kind}-user.log`),
             );
     }
     // Set-Content -Encoding utf8 in Windows PowerShell and pwsh alike may start with a BOM.
     return JSON.parse(
         fs
-            .readFileSync(Path.join(kStandardUserFolder, "result.json"), "utf8")
+            .readFileSync(Path.join(folder, "result.json"), "utf8")
             .replace(/^\uFEFF/, ""),
-    ) as IStandardUserInstall;
+    ) as ILocalUserInstall;
 }
 
 /**
- * Remove the account that installPublishedAlphaAsStandardUser() made, with its profile, which holds
+ * Remove the account that installPublishedAlphaAsLocalUser() made, with its profile, which holds
  * the Bloom that it installed, and the folder that it ran in. Does nothing when there is none.
  */
-export async function removeStandardUser(): Promise<void> {
+export async function removeLocalUser(kind: LocalAccountKind): Promise<void> {
     refuseUnlessOnCI();
     await runPowerShell(
         `$ErrorActionPreference = 'Stop'
@@ -243,10 +276,94 @@ if ($user) {
 }
 if (Test-Path -LiteralPath $env:BLOOM_E2E_FOLDER) { Remove-Item -LiteralPath $env:BLOOM_E2E_FOLDER -Recurse -Force }`,
         {
-            BLOOM_E2E_USER: kStandardUser,
-            BLOOM_E2E_FOLDER: kStandardUserFolder,
+            BLOOM_E2E_USER: kLocalUsers[kind],
+            BLOOM_E2E_FOLDER: kLocalUserFolders[kind],
         },
         slowed(120000),
+    );
+}
+
+/** Windows' settings for User Account Control, from HKLM\...\Policies\System. */
+export interface IUacSettings {
+    /** 1 when UAC is on. Changing it takes a restart of Windows. */
+    EnableLUA: number | null;
+    /** What UAC does when an administrator's program asks to be elevated: 5, Windows' default, asks for consent. */
+    ConsentPromptBehaviorAdmin: number | null;
+    /** 1 when UAC asks on the secure desktop, as Windows does by default. */
+    PromptOnSecureDesktop: number | null;
+}
+
+const kUacKey =
+    "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System";
+
+/** Read Windows' User Account Control settings. */
+export async function readUacSettings(): Promise<IUacSettings> {
+    return JSON.parse(
+        await runPowerShell(
+            `$key = Get-ItemProperty -LiteralPath $env:BLOOM_E2E_KEY
+[ordered]@{
+  EnableLUA = $key.EnableLUA
+  ConsentPromptBehaviorAdmin = $key.ConsentPromptBehaviorAdmin
+  PromptOnSecureDesktop = $key.PromptOnSecureDesktop
+} | ConvertTo-Json -Compress`,
+            { BLOOM_E2E_KEY: kUacKey },
+            slowed(30000),
+        ),
+    ) as IUacSettings;
+}
+
+/**
+ * Set User Account Control to ask an administrator for consent, on the secure desktop, as Windows
+ * does by default (a GitHub runner's image elevates without asking). These settings take effect
+ * without a restart; whether UAC is on at all (EnableLUA) does not, so this leaves that alone.
+ * Returns the settings as they were, for restoreUacSettings(). It changes the machine, so it
+ * refuses to run anywhere but on CI.
+ */
+export async function setDefaultUacPrompts(): Promise<IUacSettings> {
+    refuseUnlessOnCI();
+    const before = await readUacSettings();
+    await writeUacSettings({
+        ConsentPromptBehaviorAdmin: 5,
+        PromptOnSecureDesktop: 1,
+    });
+    return before;
+}
+
+/** Put back the UAC prompt settings that setDefaultUacPrompts() returned. */
+export async function restoreUacSettings(
+    before: IUacSettings | undefined,
+): Promise<void> {
+    if (!before) return;
+    refuseUnlessOnCI();
+    await writeUacSettings({
+        ConsentPromptBehaviorAdmin: before.ConsentPromptBehaviorAdmin,
+        PromptOnSecureDesktop: before.PromptOnSecureDesktop,
+    });
+}
+
+/** Write each UAC prompt setting given; one given as null is removed, as it was missing before. */
+async function writeUacSettings(
+    settings: Pick<
+        IUacSettings,
+        "ConsentPromptBehaviorAdmin" | "PromptOnSecureDesktop"
+    >,
+): Promise<void> {
+    await runPowerShell(
+        `$ErrorActionPreference = 'Stop'
+$settings = $env:BLOOM_E2E_SETTINGS | ConvertFrom-Json
+foreach ($name in 'ConsentPromptBehaviorAdmin', 'PromptOnSecureDesktop') {
+  $value = $settings.$name
+  if ($null -eq $value) {
+    Remove-ItemProperty -LiteralPath $env:BLOOM_E2E_KEY -Name $name -ErrorAction Ignore
+  } else {
+    Set-ItemProperty -LiteralPath $env:BLOOM_E2E_KEY -Name $name -Value ([int]$value) -Type DWord
+  }
+}`,
+        {
+            BLOOM_E2E_KEY: kUacKey,
+            BLOOM_E2E_SETTINGS: JSON.stringify(settings),
+        },
+        slowed(30000),
     );
 }
 
