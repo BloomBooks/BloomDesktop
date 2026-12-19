@@ -116,9 +116,15 @@ test("with no network, the installer that needs .NET and WebView2 fails with an 
         "the installer should have exited with an error code, not hung or reported success",
     ).toContain("The installer failed with exit code");
     expect(
-        log.split(/\r?\n/).some((line) => /error/i.test(line)),
-        "the installer should have logged the error that stopped it (its log is attached)",
-    ).toBe(true);
+        log,
+        "the installer should have found that WebView2 is missing (its log is attached)",
+    ).toContain("Microsoft Edge WebView2 Runtime is missing.");
+    // Velopack logs it as "[ERROR] An error has occurred: Network error: Http error: io: No such
+    // host is known."
+    expect(
+        log,
+        "the installer should have logged that it could not download what it needs (its log is attached)",
+    ).toMatch(/\[ERROR\].*Network error/);
     const exe = process.env[kInstalledExeVariable]!.trim();
     expect(
         fs.existsSync(exe),
@@ -128,7 +134,16 @@ test("with no network, the installer that needs .NET and WebView2 fails with an 
 
 test("with the network, the installer installs .NET and WebView2, and Bloom runs on them [Test Case ID 10]", async () => {
     test.setTimeout(kInstallTimeoutMs + slowed(300000));
+    const logBefore = readSetupLog().length;
     await installPublishedAlpha(0);
+    const log = readSetupLog().slice(logBefore);
+    await test
+        .info()
+        .attach("setup.log", { body: log, contentType: "text/plain" });
+    // What the installer says it did, which shows that it, and not anything else on the machine,
+    // put .NET and WebView2 there.
+    expect(log).toContain("Downloading .NET 8");
+    expect(log).toContain("Installing Microsoft Edge WebView2 Runtime");
 
     const runtimes = installedDotnet8Runtimes();
     for (const framework of [
