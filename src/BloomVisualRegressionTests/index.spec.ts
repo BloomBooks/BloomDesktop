@@ -10,6 +10,7 @@ import {
 } from "@playwright/test";
 import { afterAll, beforeAll, describe, test } from "vitest";
 import { argosScreenshot } from "@argos-ci/playwright";
+import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import { PNG } from "pngjs";
@@ -201,6 +202,97 @@ async function settleAndReportProblems(
     return problems;
 }
 
+// The page sizes to render besides the two that the books of TESTED_COLLECTION already have (A5
+// Portrait and Device 16x9 Landscape), which every theme is rendered at anyway.
+// - In the Default theme, they complete the ten sizes of Test Case ID 95, "Default Theme Common
+//   Sizes", in the Notion test inventory.
+// - In the Edge to Edge theme, they complete the four Ebook sizes of Test Case ID 96, "Zero Margin
+//   Device Theme", which is what that theme used to be called. The size menu shows Device16x9 as
+//   "Ebook 16x9" or "Ebook 9x16".
+//
+// Each size is rendered from a copy of one of those two books, made when the temp collection is
+// populated (see copyBookForSize), which the test then asks Bloom to change to the size. The
+// landscape sizes start from the landscape book because its content page is an Image on Left page,
+// the layout the case asks for in landscape; the A5 book's pages stack the picture and the text.
+// `pageSize` is the class Bloom puts on each page, and `name` is both the copy's folder and the
+// title printed on its cover, so each image says which size it is.
+interface ISizedBook {
+    sourceBook: string;
+    name: string;
+    pageSize: string;
+    theme: string;
+}
+const PORTRAIT_SOURCE = "A5 Portrait";
+const LANDSCAPE_SOURCE = "16x9 Landscape";
+const SIZED_BOOKS: ISizedBook[] = [
+    {
+        sourceBook: PORTRAIT_SOURCE,
+        name: "A6 Portrait",
+        pageSize: "A6Portrait",
+        theme: "default",
+    },
+    {
+        sourceBook: PORTRAIT_SOURCE,
+        name: "Letter Portrait",
+        pageSize: "LetterPortrait",
+        theme: "default",
+    },
+    {
+        sourceBook: PORTRAIT_SOURCE,
+        name: "Half-Letter Portrait",
+        pageSize: "HalfLetterPortrait",
+        theme: "default",
+    },
+    {
+        sourceBook: PORTRAIT_SOURCE,
+        name: "Device 16x9 Portrait",
+        pageSize: "Device16x9Portrait",
+        theme: "default",
+    },
+    {
+        sourceBook: LANDSCAPE_SOURCE,
+        name: "A5 Landscape",
+        pageSize: "A5Landscape",
+        theme: "default",
+    },
+    {
+        sourceBook: LANDSCAPE_SOURCE,
+        name: "A6 Landscape",
+        pageSize: "A6Landscape",
+        theme: "default",
+    },
+    {
+        sourceBook: LANDSCAPE_SOURCE,
+        name: "Letter Landscape",
+        pageSize: "LetterLandscape",
+        theme: "default",
+    },
+    {
+        sourceBook: LANDSCAPE_SOURCE,
+        name: "Half-Letter Landscape",
+        pageSize: "HalfLetterLandscape",
+        theme: "default",
+    },
+    {
+        sourceBook: PORTRAIT_SOURCE,
+        name: "Edge to Edge Ebook 9x16 Portrait",
+        pageSize: "Device16x9Portrait",
+        theme: "edge-to-edge",
+    },
+    {
+        sourceBook: PORTRAIT_SOURCE,
+        name: "Edge to Edge Ebook 2x3 Portrait",
+        pageSize: "Ebook2x3Portrait",
+        theme: "edge-to-edge",
+    },
+    {
+        sourceBook: LANDSCAPE_SOURCE,
+        name: "Edge to Edge Ebook 7x5 Landscape",
+        pageSize: "Ebook7x5Landscape",
+        theme: "edge-to-edge",
+    },
+];
+
 describe("All books", () => {
     let page: Page;
     // A second page dedicated to bloom-player captures, with its own fixed viewport, so that
@@ -342,13 +434,139 @@ describe("All books", () => {
         // shows all the baselines that need looking at.
         if (comparisonFailures.length > 0)
             throw new Error(
-                `${comparisonFailures.length} of this case's images did not match their ` +
-                    `reference:\n  ${comparisonFailures.join("\n  ")}`,
+                `${comparisonFailures.length} of this case's images have no reference or do not match it:\n  ` +
+                    `${comparisonFailures.join("\n  ")}`,
             );
     });
 
-    // Create the reference image if it does not exist yet; otherwise capture a current image and
-    // compare it to the reference. `shoot(path)` writes a screenshot to the given path.
+    // The themes at other page sizes than their books have (see SIZED_BOOKS). Only the book preview
+    // is compared: a BloomPUB of a print-size book is laid out again at Device 16x9, so bloom-player
+    // would show the same pages whatever the size. The reference images go with the source book's
+    // others, as size-<page size>-reference.png for the Default theme and
+    // theme-<theme>-size-<page size>-reference.png for another.
+    const sizeCases = SIZED_BOOKS.map((sizedBook) => {
+        const { sourceBook, pageSize, theme } = sizedBook;
+        const isDefault = theme === "default";
+        return {
+            ...sizedBook,
+            label: `${isDefault ? "" : `theme-${theme}-`}size-${pageSize}`,
+            title: `${sourceBook} ${isDefault ? "" : `theme:${theme} `}size:${pageSize}`,
+        };
+    });
+    test.each(sizeCases)("$title", async (testCase) => {
+        const { sourceBook, name, pageSize, theme, label } = testCase;
+        comparisonFailures = [];
+        await parkCapturePages();
+        await selectTab("collection");
+        await waitForCollectionReady();
+        await selectBook(toTempBookFolder(Path.join(collectionFolder, name)));
+        await setBranding("Default");
+        await setTheme(theme);
+        await setPageSize(name, pageSize);
+
+        const screenshotsDir = ensureDir(
+            Path.join(collectionFolder, sourceBook, "screenshots"),
+        );
+        // Before the capture, so that a page at the wrong size never becomes a reference image.
+        await loadPreviewAndWaitUntilReady();
+        await expectEveryPageHasSize(pageSize);
+        await captureOrCompare(label, screenshotsDir, (imagePath) =>
+            saveScreenshot(imagePath),
+        );
+
+        if (comparisonFailures.length > 0)
+            throw new Error(comparisonFailures.join("\n  "));
+    });
+
+    // Change the selected book, titled `title`, to `pageSize` as the Edit tab's size menu does.
+    // Bloom then fits every page's pictures to the new size (its page layout update), so wait for
+    // that to finish. Leaves Bloom in the collection tab, which saves the book.
+    async function setPageSize(title: string, pageSize: string) {
+        await selectTab("edit");
+        await waitForEditTabIdle();
+        await waitForCoverTitlePadding(title);
+        const result = await fetch(
+            `${bloomOrigin}/bloom/api/editView/topBar/layoutChoiceChange`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ layoutChoiceId: pageSize }),
+            },
+        );
+        expect(result.ok).toBe(true);
+        await waitForEditTabIdle(pageSize);
+        await selectTab("collection");
+        await waitForCollectionReady();
+    }
+
+    // Wait until Bloom has given the front cover's title, which the Edit tab is showing, the bottom
+    // padding that its descenders need. Bloom does that about a second after the cover opens
+    // (OverflowChecker), and the cover's picture gets the room that the title leaves. Both source
+    // books are saved with no padding, so a size change that came first would fit the picture to too
+    // much room, and the picture's size would then depend on when we leave the tab.
+    async function waitForCoverTitlePadding(title: string) {
+        // Without descenders the title needs no padding, and Bloom leaves it and the picture alone.
+        if (!/[gjpqy]/.test(title)) return;
+        const maxPadding = 20; // px; the titles here need 3
+        for (let attempt = 0; attempt < 60; attempt++) {
+            for (let padding = 1; padding <= maxPadding; padding++) {
+                const text = encodeURIComponent(`padding-bottom: ${padding}px`);
+                const result = await fetch(
+                    `${bloomOrigin}/bloom/api/e2e/pageSnapshotIncludes?text=${text}`,
+                );
+                expect(result.ok).toBe(true);
+                if ((await result.text()) === "true") return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        throw new Error(
+            `Bloom never gave the cover title "${title}" any bottom padding in the Edit tab`,
+        );
+    }
+
+    // Wait until the Edit tab is editing a page with no page layout update running or due, and, when
+    // `pageSize` is given, until the book is at that size.
+    async function waitForEditTabIdle(pageSize?: string) {
+        const get = async (path: string) => {
+            const result = await fetch(`${bloomOrigin}/bloom/api/${path}`);
+            return result.ok ? await result.text() : "";
+        };
+        let last = "";
+        for (let attempt = 0; attempt < 120; attempt++) {
+            const updating = await get("e2e/isPageLayoutUpdateUnderwayOrDue");
+            const editing = await get("e2e/isEditingPage");
+            const layout = await get("editView/topBar/layoutChoiceData");
+            const size = layout && JSON.parse(layout).currentLayoutChoiceId;
+            last = `editing: ${editing}, layout update: ${updating}, size: ${size}`;
+            if (
+                updating === "false" &&
+                editing === "true" &&
+                (!pageSize || size === pageSize)
+            )
+                return;
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        throw new Error(
+            `The Edit tab did not become idle${pageSize ? ` at ${pageSize}` : ""} in time (${last})`,
+        );
+    }
+
+    // Assert that Bloom drew every page of the book preview now showing at `pageSize`, so that a
+    // size Bloom does not know, or puts back to another, cannot become a reference image.
+    async function expectEveryPageHasSize(pageSize: string) {
+        const classes = await page
+            .locator(".bloom-page")
+            .evaluateAll((pages) => pages.map((p) => p.className));
+        const wrong = classes.filter((c) => !c.split(/\s+/).includes(pageSize));
+        expect(
+            wrong,
+            `every page of the preview should have the class ${pageSize}`,
+        ).toEqual([]);
+    }
+
+    // Create the reference image if it does not exist yet, which is how a developer adds one; otherwise
+    // capture a current image and compare it to the reference. On CI nobody would keep a new
+    // reference, and the case would pass having compared nothing, so there a missing one is a failure. `shoot(path)` writes a screenshot to the given path.
     // `screenshotsDir` is always in the SOURCE inputs tree (output/testing-inputs, or whatever
     // BLOOM_TESTING_INPUTS_DIR names), never in the temp copy, so that an accepted new baseline is
     // a file a developer can commit to the inputs repository. See readme.md.
@@ -362,6 +580,13 @@ describe("All books", () => {
             `${label}-reference.png`,
         );
         if (!fs.existsSync(referencePath)) {
+            if (process.env.CI) {
+                comparisonFailures.push(
+                    `There is no reference image ${referencePath}. The commit of ` +
+                        `bloom-testing-inputs that build/testing-inputs.pin names must have it.`,
+                );
+                return;
+            }
             console.log(
                 chalk.blueBright(`Creating reference image for ${label}`),
             );
@@ -870,7 +1095,40 @@ function populateTempCollections(dest: string) {
         recursive: true,
         filter: (path) => Path.basename(path) !== "screenshots",
     });
+    for (const sizedBook of SIZED_BOOKS)
+        copyBookForSize(Path.join(dest, TESTED_COLLECTION), sizedBook);
     console.log(`Rendering the test collection from ${source}`);
+}
+
+// Add to the temp collection a copy of one of its books for a test to change to another page size
+// (see SIZED_BOOKS), so that the book itself stays as it is for the other cases. The copy's title
+// becomes the folder's name, so that Bloom has no reason to rename the folder, and it gets an id of
+// its own, since Bloom expects no two books of a collection to share one.
+function copyBookForSize(collectionFolder: string, sizedBook: ISizedBook) {
+    const { sourceBook, name } = sizedBook;
+    const bookFolder = Path.join(collectionFolder, name);
+    fs.cpSync(Path.join(collectionFolder, sourceBook), bookFolder, {
+        recursive: true,
+    });
+
+    const copiedHtmPath = Path.join(bookFolder, `${sourceBook}.htm`);
+    const html = fs.readFileSync(copiedHtmPath, "utf8");
+    if (!html.includes(sourceBook))
+        throw new Error(
+            `${copiedHtmPath} should have the title "${sourceBook}"`,
+        );
+    fs.writeFileSync(
+        Path.join(bookFolder, `${name}.htm`),
+        html.replaceAll(sourceBook, name),
+    );
+    fs.rmSync(copiedHtmPath);
+
+    const metaPath = Path.join(bookFolder, "meta.json");
+    const meta = JSON.parse(
+        fs.readFileSync(metaPath, "utf8").replaceAll(sourceBook, name),
+    );
+    meta.bookInstanceId = randomUUID();
+    fs.writeFileSync(metaPath, JSON.stringify(meta));
 }
 
 // Populate a throwaway temp collection (see populateTempCollections) and launch a dedicated Bloom on
