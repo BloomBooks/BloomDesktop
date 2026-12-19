@@ -347,17 +347,32 @@ export async function importNarration(
     groupIndex = 0,
     afterPressingImport?: () => void,
 ): Promise<void> {
+    await clickInGroup(page, groupSelector, languageTag, groupIndex);
+    await importNarrationIntoCurrentBox(
+        page,
+        bookFolder,
+        mp3Path,
+        afterPressingImport,
+    );
+}
+
+/**
+ * Import `mp3Path` as the narration of the box that the Talking Book tool has current, as
+ * importNarration does after clicking in a box: switch to whole-text-box recording mode, open the
+ * Advanced section, and import. For a box that a test makes current some other way, such as a
+ * canvas element's, whose text Bloom does not give the focus on a click while the tool is open.
+ * `afterPressingImport` runs straight after the button is pressed, before the import is waited for.
+ */
+export async function importNarrationIntoCurrentBox(
+    page: Page,
+    bookFolder: string,
+    mp3Path: string,
+    afterPressingImport?: () => void,
+): Promise<void> {
     const audioFolder = Path.join(bookFolder, "audio");
     const before = new Set(narrationFilesIn(audioFolder));
 
-    await clickImportRecording(
-        page,
-        groupSelector,
-        languageTag,
-        mp3Path,
-        groupIndex,
-        afterPressingImport,
-    );
+    await pressImportRecording(page, mp3Path, afterPressingImport);
 
     // The import is several round trips -- choose the file, find the book's audio folder, copy,
     // then write the markup -- so wait for its RESULT: a new narration file on disk that holds
@@ -499,6 +514,19 @@ export async function clickImportRecording(
     afterPressingImport?: () => void,
 ): Promise<void> {
     await clickInGroup(page, groupSelector, languageTag, groupIndex);
+    await pressImportRecording(page, mp3Path, afterPressingImport);
+}
+
+/**
+ * Put the tool in whole-text-box mode for the box it has current, and press its Import Recording
+ * button with the native file chooser pre-answered by `mp3Path`. Returns without waiting for the
+ * import. `afterPressingImport` runs straight after the press.
+ */
+async function pressImportRecording(
+    page: Page,
+    mp3Path: string,
+    afterPressingImport?: () => void,
+): Promise<void> {
     await setRecordingMode(page, "By Whole Text Box");
     await openAdvancedSection(page);
 

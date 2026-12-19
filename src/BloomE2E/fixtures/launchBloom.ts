@@ -1287,6 +1287,17 @@ function makeNonFatalProblemCollector(
     };
 }
 
+/**
+ * The error that a launch fails with when its first-run step (startBloomOn's target { firstRun })
+ * failed with `error`: that error, with what Bloom said appended, so that the test's own message
+ * and assertion details stay first.
+ */
+function firstRunFailure(error: unknown, bloomOutput: string): Error {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    failure.message += `\n${bloomOutput}`;
+    return failure;
+}
+
 /** Type guard for the pid lists below, which hold `number | undefined`. */
 function isPid(pid: number | undefined): pid is number {
     return typeof pid === "number";
@@ -1309,6 +1320,12 @@ function isPid(pid: number | undefined): pid is number {
  * started on it WITHOUT --e2e, under which it would quit in place of telling the user, and this
  * waits as it does with target undefined (see IChooserLaunchOptions.startOnUnloadableCollection).
  *
+ * With target { firstRun }, Bloom is started with no collection named and WITHOUT --e2e, as a person
+ * starts a newly installed Bloom, and this waits as it does with target undefined. Meanwhile it
+ * runs firstRun with the process id of the Bloom it started, for whatever that Bloom shows before
+ * the Choose Collection dialog (see IChooserLaunchOptions.firstRun); the launch fails when firstRun
+ * does.
+ *
  * With target { bookOrder, collectionParent }, Bloom is started on a bloom:// book order, as
  * Bloom Library's download buttons start it, and this waits until the Bloom keeping its settings in
  * userSettingsDir is serving a collection directly inside collectionParent: the one that the
@@ -1330,6 +1347,7 @@ async function startBloomOn(
         | undefined
         | { joinFile: string }
         | { unloadableCollection: string }
+        | { firstRun: (bloomPid: number) => Promise<void> }
         | { bookOrder: string; collectionParent: string }
         | { readingOrder: string; collectionDir: string },
     userSettingsDir: string,
@@ -1356,6 +1374,10 @@ async function startBloomOn(
     const unloadableCollection =
         typeof target === "object" && "unloadableCollection" in target
             ? target.unloadableCollection
+            : undefined;
+    const firstRun =
+        typeof target === "object" && "firstRun" in target
+            ? target.firstRun
             : undefined;
     const bookOrder =
         typeof target === "object" && "bookOrder" in target
@@ -1398,7 +1420,10 @@ async function startBloomOn(
         ...(readingOrder ? [readingOrder.readingOrder] : []),
         ...(joinFile ? [joinFile] : []),
         ...(bookOrder ? [bookOrder.bookOrder] : []),
-        ...(unloadableCollection ? [unloadableCollection] : ["--e2e"]),
+        ...(unloadableCollection ? [unloadableCollection] : []),
+        // Not for a Bloom on an unloadable collection or a first run: --e2e would hide the notice
+        // or the license that such a test is about.
+        ...(unloadableCollection || firstRun ? [] : ["--e2e"]),
         "--automation",
     ];
     // --dont-disturb: keep the foreground and the keyboard away from the developer (point 5).
@@ -1514,6 +1539,21 @@ async function startBloomOn(
     })().catch((error) => {
         downloadBoxError = error;
     });
+    // What a first run shows before the Choose Collection dialog waits for the caller, whose
+    // failure the wait below throws, as it does the download box's.
+    let firstRunError: unknown;
+    let firstRunFailed = false;
+    const runningFirstRun = (async () => {
+        if (!firstRun) return;
+        if (bloomProcess.pid === undefined)
+            throw new Error(
+                "Bloom.exe could not be started, so it has no process id.",
+            );
+        await firstRun(bloomProcess.pid);
+    })().catch((error) => {
+        firstRunError = error;
+        firstRunFailed = true;
+    });
     // When the process we spawned exits, that is USUALLY a startup crash, but Bloom can also
     // hand off to another instance of itself (which is why the serving pid can differ from the
     // spawned pid). So an exit starts a short grace window in which discovery keeps looking
@@ -1559,6 +1599,8 @@ async function startBloomOn(
                     `Could not close Bloom's "Download complete" box: ${downloadBoxError}\n` +
                         formatOutput(),
                 );
+            if (firstRunFailed)
+                throw firstRunFailure(firstRunError, formatOutput());
             found = await findStartedBloom();
             if (found) break;
             if (exitStatus) {
@@ -1603,6 +1645,10 @@ async function startBloomOn(
                     formatOutput(),
             );
         }
+        // A first run's caller is done with what came before the dialog by now, or fails here.
+        await runningFirstRun;
+        if (firstRunFailed)
+            throw firstRunFailure(firstRunError, formatOutput());
     } catch (error) {
         // Kill the Bloom we started before letting go of the lock, so that another suite's start
         // never overlaps the end of this failed one. killProcessTree waits for the kill. A Bloom
@@ -2200,6 +2246,19 @@ export interface IChooserLaunchOptions {
      * launchWithDontDisturb() is false.
      */
     startOnUnloadableCollection?: string;
+    /**
+     * Start Bloom as a person starts a newly installed one: with no collection, with user settings
+     * in which nobody has accepted the license yet, and without --e2e, which would accept it for
+     * them. Such a Bloom shows its license dialog, a WinForms window, before anything else, and
+     * goes on to the Choose Collection dialog only once someone accepts it. This function is called,
+     * with the process id of the Bloom started, while the launch waits for that dialog: it reads the
+     * license dialog and presses its Accept button (helpers/licenseDialog.ts). The launch fails when
+     * it does.
+     *
+     * Like startOnUnloadableCollection, this Bloom has no e2e/ endpoints, and its dialogs take the
+     * foreground, so use it only where launchWithDontDisturb() is false.
+     */
+    firstRun?: (bloomPid: number) => Promise<void>;
 }
 
 /**
@@ -2245,13 +2304,15 @@ export async function launchBloomIntoChooser(
     };
     process.once("exit", cleanUpOnExit);
 
+    let target: Parameters<typeof startBloomOn>[0];
+    if (options.startOnUnloadableCollection)
+        target = { unloadableCollection: options.startOnUnloadableCollection };
+    else if (options.firstRun) target = { firstRun: options.firstRun };
     try {
-        if (options.startOnUnloadableCollection)
+        if (options.startOnUnloadableCollection || options.firstRun)
             await failIfBloomWouldFindADevServer();
         running = await startBloomOn(
-            options.startOnUnloadableCollection
-                ? { unloadableCollection: options.startOnUnloadableCollection }
-                : undefined,
+            target,
             userSettingsDir,
             logs.name,
             LAUNCH_DEADLINE_MS,
