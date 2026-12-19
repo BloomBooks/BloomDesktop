@@ -359,6 +359,17 @@ test("on a page recorded By Sentence that starts music, the picture moves, the m
                 recorded.seconds,
                 "the BloomPUB preview",
             );
+            // expectMotionBookPreviewToReadPages checks that each sentence is read once, but not in
+            // which order, so check the order in which Bloom Player started the recordings.
+            const started = timing
+                .filter(
+                    (e) => e.event === "play" && recorded.ids.includes(e.what),
+                )
+                .map((e) => e.what);
+            expect(
+                started.filter((id, index) => started.indexOf(id) === index),
+                `the BloomPUB preview should read the sentences in order; Bloom Player started: ${JSON.stringify(started)}`,
+            ).toEqual(recorded.ids);
             const span = narrationSpan(
                 timing.filter((e) => recorded.ids.includes(e.what)),
                 recorded.ids,
