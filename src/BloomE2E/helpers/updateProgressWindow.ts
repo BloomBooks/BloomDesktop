@@ -43,7 +43,6 @@ export interface IOtherProgramWindow {
      */
     raise(hwnd: number): Promise<{ activated: boolean; raised: boolean }>;
     close(): Promise<void>;
-    topmost(): Promise<void>;
 }
 
 const kOtherProgram = `
@@ -76,7 +75,6 @@ public static class OtherProgram {
         string line;
         while ((line = Console.In.ReadLine()) != null) {
           var parts = line.Split(' ');
-          if (parts[0] == "topmost") { form.Invoke(new Action(() => { form.TopMost = true; })); Console.Out.WriteLine("{\\"activated\\":false,\\"raised\\":false}"); Console.Out.Flush(); }
           if (parts[0] == "raise") {
             var target = new IntPtr(long.Parse(parts[1]));
             var result = (string)form.Invoke(new Func<string>(() => Raise(target)));
@@ -296,11 +294,6 @@ export async function openOtherProgramWindow(): Promise<IOtherProgramWindow> {
                     "The other program did not answer within 30 seconds.",
                 ),
             ) as { activated: boolean; raised: boolean };
-        },
-        topmost: async () => {
-            const reply = new Promise<string>((resolve) => (answer = resolve));
-            child.stdin!.write("topmost\n");
-            await reply;
         },
         close: async () => {
             child.stdin!.end();

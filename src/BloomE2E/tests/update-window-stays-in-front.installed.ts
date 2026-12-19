@@ -83,7 +83,6 @@ test("the window that shows while an update installs stays above another program
             },
         );
 
-        await other.topmost(); // MUTATION: temporary
         const recording = await startUpdateWindowRecording(
             installedUpdaterExe(),
             other.hwnd,
@@ -98,7 +97,6 @@ test("the window that shows while an update installs stays above another program
             );
         } finally {
             samples = await recording.stop();
-            console.log("TC12-SAMPLES " + JSON.stringify(samples)); // MUTATION: temporary
             await test.info().attach("update-window-samples.json", {
                 body: JSON.stringify(samples, null, 2),
                 contentType: "application/json",
