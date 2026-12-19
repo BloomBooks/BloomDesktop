@@ -269,21 +269,62 @@ export function installedDotnet8Runtimes(): string[] {
     });
 }
 
-/** The .NET 8 runtimes that removeDotnet8Runtimes() moved aside, to put back afterwards. */
+/** The .NET 8 runtimes that removeDotnet8Runtimes() took off the machine. */
 export interface IRemovedRuntimes {
-    /** Where each one is now, and where it was. */
+    /** The Windows Installer entries that it uninstalled, by their names in Apps. */
+    uninstalled: string[];
+    /** The version folders that it moved aside: where each one is now, and where it was. */
     moves: { from: string; to: string }[];
 }
 
 /**
- * Take the .NET 8 runtimes that Bloom needs off this machine, as on a Windows where nobody has
- * installed .NET, so that Bloom's installer must install .NET itself. The runner's image installs
- * .NET by copying its files (actions/runner-images, Install-DotnetSDK.ps1), so moving the version
- * folders out of dotnet\shared removes them as far as Velopack and .NET can tell. They go to a
- * folder beside dotnet\shared, on the same drive, so that restoreDotnetRuntimes() can move them
- * back. Changing Program Files needs the administrator's rights that a runner's user has.
+ * Uninstall every x64 .NET 8 runtime that Windows Installer has registered, the Windows Desktop
+ * Runtime's bundle first and then any of its packages left, and return their names. While Windows
+ * Installer holds such an entry, Microsoft's runtime installer counts the runtime as installed and
+ * does nothing, even when its files are gone.
  */
-export function removeDotnet8Runtimes(): IRemovedRuntimes {
+async function uninstallRegisteredDotnet8Runtimes(): Promise<string[]> {
+    const output = await runPowerShell(
+        `
+$ErrorActionPreference = 'Stop'
+function Get-Dotnet8Entries {
+  Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+                   'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -match '^Microsoft (Windows Desktop Runtime|\\.NET Runtime) - 8\\.' -and $_.DisplayName -match 'x64' }
+}
+$names = @()
+# Bundles first: uninstalling one removes the packages that it installed.
+foreach ($entry in @(Get-Dotnet8Entries | Where-Object { $_.QuietUninstallString -or $_.BundleCachePath })) {
+  $names += $entry.DisplayName
+  $exe = if ($entry.BundleCachePath) { $entry.BundleCachePath } else { ($entry.UninstallString -replace '^"([^"]+)".*$', '$1') }
+  $p = Start-Process -FilePath $exe -ArgumentList '/uninstall', '/quiet', '/norestart' -Wait -PassThru
+  if ($p.ExitCode -notin 0, 3010) { throw "Uninstalling $($entry.DisplayName) failed with exit code $($p.ExitCode)." }
+}
+foreach ($entry in @(Get-Dotnet8Entries | Where-Object { $_.PSChildName -match '^\\{.*\\}$' })) {
+  $names += $entry.DisplayName
+  $p = Start-Process -FilePath msiexec.exe -ArgumentList '/x', $entry.PSChildName, '/qn', '/norestart' -Wait -PassThru
+  if ($p.ExitCode -notin 0, 1605, 3010) { throw "Uninstalling $($entry.DisplayName) failed with exit code $($p.ExitCode)." }
+}
+$left = @(Get-Dotnet8Entries | ForEach-Object { $_.DisplayName })
+if ($left.Count) { throw "Still registered after uninstalling: $($left -join '; ')" }
+$names -join [char]10`,
+        {},
+        slowed(600000),
+    );
+    return output ? output.split("\n").map((name) => name.trim()) : [];
+}
+
+/**
+ * Take the .NET 8 runtimes that Bloom needs off this machine, as on a Windows where nobody has
+ * installed .NET, so that Bloom's installer must install .NET itself. First it uninstalls the ones
+ * that Windows Installer knows of. The runner's image also installs .NET by copying its files
+ * (actions/runner-images, Install-DotnetSDK.ps1), so it then moves the version folders that are
+ * left out of dotnet\shared, which removes them as far as Velopack and .NET can tell. They go to a
+ * folder beside dotnet\shared, on the same drive, so that restoreDotnetRuntimes() can move them
+ * back. All this needs the administrator's rights that a runner's user has.
+ */
+export async function removeDotnet8Runtimes(): Promise<IRemovedRuntimes> {
+    const uninstalled = await uninstallRegisteredDotnet8Runtimes();
     const aside = Path.join(
         Path.dirname(dotnetSharedFolder()),
         "shared-removed-by-e2e",
@@ -299,13 +340,14 @@ export function removeDotnet8Runtimes(): IRemovedRuntimes {
         fs.mkdirSync(Path.dirname(move.to), { recursive: true });
         fs.renameSync(move.from, move.to);
     }
-    return { moves };
+    return { uninstalled, moves };
 }
 
 /**
- * Put back each runtime that removeDotnet8Runtimes() moved aside, unless the same version has been
- * installed again meanwhile, so that the test files after this one have the runner's .NET even
- * when the install under test failed.
+ * Put back each runtime folder that removeDotnet8Runtimes() moved aside, unless the same version
+ * has been installed again meanwhile, so that the test files after this one have the runner's .NET
+ * even when the install under test failed. The runtimes that it uninstalled stay uninstalled; the
+ * install under test puts the newest .NET 8 back.
  */
 export function restoreDotnetRuntimes(removed: IRemovedRuntimes | undefined) {
     for (const move of removed?.moves ?? []) {

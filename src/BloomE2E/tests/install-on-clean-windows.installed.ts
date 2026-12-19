@@ -32,20 +32,39 @@ test.use({
 
 let removedRuntimes: IRemovedRuntimes | undefined;
 
+// The install is in beforeAll because the bloomApp fixture starts the installed Bloom before the
+// test's body runs. So the check that the installer installed .NET is there too, where it says why
+// Bloom could not start when it did not.
 test.beforeAll(async () => {
-    // The uninstall, then the installer's download and install of .NET as well as of Bloom.
-    test.setTimeout(kInstallTimeoutMs + slowed(360000));
+    // Uninstalling .NET, then the installer's download and install of .NET as well as of Bloom.
+    test.setTimeout(kInstallTimeoutMs + slowed(900000));
     expect(
         await windowsCulture(),
         "installed-bloom.yml should have set Windows' culture to es-MX, as the case asks",
     ).toBe("es-MX");
     await uninstallBloomAlpha();
-    removedRuntimes = removeDotnet8Runtimes();
+    removedRuntimes = await removeDotnet8Runtimes();
+    console.log(
+        `Took .NET 8 off the machine: uninstalled ${JSON.stringify(removedRuntimes.uninstalled)}, ` +
+            `moved aside ${removedRuntimes.moves.length} version folders.`,
+    );
     expect(
         installedDotnet8Runtimes(),
         "the machine should have no .NET 8 before Bloom's installer runs",
     ).toEqual([]);
+
     await installPublishedAlpha(0);
+
+    const runtimes = installedDotnet8Runtimes();
+    for (const framework of [
+        "Microsoft.WindowsDesktop.App",
+        "Microsoft.NETCore.App",
+    ])
+        expect(
+            runtimes.some((runtime) => runtime.startsWith(`${framework} 8.`)),
+            `Bloom's installer should have installed ${framework} 8 (installed now: ${JSON.stringify(runtimes)}). ` +
+                "Its setup.log in the installed-bloom-logs artifact says what it ran.",
+        ).toBe(true);
 });
 
 test.afterAll(() => restoreDotnetRuntimes(removedRuntimes));
@@ -54,16 +73,6 @@ test("the installer installs .NET on a Windows that lacks it, and Bloom runs [Te
     bloomApp,
     step,
 }) => {
-    await step("Bloom's installer installed .NET 8", () => {
-        const runtimes = installedDotnet8Runtimes();
-        expect(runtimes).toContainEqual(
-            expect.stringMatching(/^Microsoft\.WindowsDesktop\.App 8\./),
-        );
-        expect(runtimes).toContainEqual(
-            expect.stringMatching(/^Microsoft\.NETCore\.App 8\./),
-        );
-    });
-
     await step(
         "The installed Bloom starts and opens a collection",
         async () => {
