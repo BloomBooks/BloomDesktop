@@ -437,12 +437,16 @@ export async function bringInstalledBloomOnline(): Promise<void> {
     await removeOfflineRules();
 }
 
+/**
+ * Remove the rules that takeInstalledBloomOffline() adds. Finding none is not an error, but failing
+ * to remove one is: the test files after this one would then run offline.
+ */
 async function removeOfflineRules(): Promise<void> {
     await runPowerShell(
-        `Get-DnsClientNrptRule | Where-Object { $_.Comment -eq $env:BLOOM_E2E_RULE } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force }
-Remove-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -ErrorAction SilentlyContinue
-Clear-DnsClientCache
-exit 0`,
+        `$ErrorActionPreference = 'Stop'
+Get-DnsClientNrptRule | Where-Object { $_.Comment -eq $env:BLOOM_E2E_RULE } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force }
+Get-NetFirewallRule | Where-Object { $_.DisplayName -eq $env:BLOOM_E2E_RULE } | Remove-NetFirewallRule
+Clear-DnsClientCache`,
         { BLOOM_E2E_RULE: kOfflineRuleName },
         slowed(60000),
     );
