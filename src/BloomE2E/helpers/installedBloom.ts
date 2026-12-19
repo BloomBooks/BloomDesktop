@@ -91,6 +91,165 @@ export async function installPublishedAlpha(
     console.log(stdout.trim());
 }
 
+/** What installPublishedAlphaAsStandardUser() found, as the standard user saw it. */
+export interface IStandardUserInstall {
+    /** The account that ran the installer, as DOMAIN\name. */
+    user: string;
+    /** Whether that account's token is in the Administrators group: it should not be. */
+    isAdministrator: boolean;
+    /** The culture of that account when the installer ran, such as "es-MX". */
+    culture: string;
+    /** The exit code of build/ci/install-published-alpha.ps1, which fails when the installer does. */
+    exitCode: number;
+    /** What that script printed, its errors included. */
+    output: string;
+    /** That account's own LocalAppData folder. */
+    localAppData: string;
+    /** The installed Bloom in that folder, or null when there is none. */
+    exe: string | null;
+    /** The version of that exe, such as "6.6.1809", or null. */
+    version: string | null;
+    /** The DisplayName of Bloom's entry under that account's HKCU uninstall key, or null. */
+    uninstallEntry: string | null;
+}
+
+/** The local account that installPublishedAlphaAsStandardUser() makes, and removes afterwards. */
+export const kStandardUser = "BloomE2EStandard";
+
+/** The folder that the standard user runs the install in, which that account may write to. */
+const kStandardUserFolder = "C:\\bloom-e2e-standard-user";
+
+/**
+ * Make a local account that is a member of Users and not of Administrators, and, signed in as
+ * that account, set its culture to `culture` and install the newest published alpha silently with
+ * build/ci/install-published-alpha.ps1, as a person who has no administrator's rights would. Then
+ * read, as that account, what the install left: the installed exe in its own LocalAppData and its
+ * own uninstall entry in HKCU.
+ *
+ * It signs in with Start-Process -Credential -LoadUserProfile, which starts the process with that
+ * account's own token and an environment made from its own profile, not the runner's. Making the
+ * account needs the administrator's rights that a runner's user has, and changes the machine, so
+ * this refuses to run anywhere but on CI. removeStandardUser() takes the account away again.
+ */
+export async function installPublishedAlphaAsStandardUser(
+    culture: string,
+): Promise<IStandardUserInstall> {
+    refuseUnlessOnCI();
+    if (!/^[a-z]{2}-[A-Z]{2}$/.test(culture))
+        throw new Error(`"${culture}" is not a culture name such as es-MX.`);
+    await removeStandardUser();
+    fs.mkdirSync(kStandardUserFolder, { recursive: true });
+    fs.copyFileSync(
+        Path.join(kRepoRoot, "build", "ci", "install-published-alpha.ps1"),
+        Path.join(kStandardUserFolder, "install-published-alpha.ps1"),
+    );
+    // What the standard user runs. It gets none of this process's environment, so the culture is
+    // written into it. It always writes result.json, so that a failed install still says why.
+    fs.writeFileSync(
+        Path.join(kStandardUserFolder, "as-standard-user.ps1"),
+        `$ErrorActionPreference = 'Stop'
+$folder = $PSScriptRoot
+$pwsh = (Get-Process -Id $PID).Path
+Set-Culture '${culture}'
+$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+$localAppData = [Environment]::GetFolderPath('LocalApplicationData')
+# A new process, so that it starts with the culture just set, as it would after signing in again.
+$output = & $pwsh -NoProfile -File (Join-Path $folder 'install-published-alpha.ps1') -VersionsBeforeNewest 0 -LogFolder $folder 2>&1 | Out-String
+$exitCode = $LASTEXITCODE
+$exe = Join-Path $localAppData 'BloomAlpha\\current\\BloomAlpha.exe'
+$version = $null
+if (Test-Path -LiteralPath $exe) {
+  $v = (Get-Item -LiteralPath $exe).VersionInfo
+  $version = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"
+} else { $exe = $null }
+$entry = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue |
+  Where-Object { $_.DisplayName -like 'Bloom*' } | Select-Object -First 1
+[ordered]@{
+  user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  isAdministrator = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  culture = (& $pwsh -NoProfile -Command '(Get-Culture).Name' | Out-String).Trim()
+  exitCode = $exitCode
+  output = $output
+  localAppData = $localAppData
+  exe = $exe
+  version = $version
+  uninstallEntry = if ($entry) { $entry.DisplayName } else { $null }
+} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $folder 'result.json') -Encoding utf8
+`,
+    );
+    try {
+        await runPowerShell(
+            `$ErrorActionPreference = 'Stop'
+$name = $env:BLOOM_E2E_USER
+$folder = $env:BLOOM_E2E_FOLDER
+# A password that meets Windows' complexity rules, used only here.
+$secure = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+New-LocalUser -Name $name -Password $secure -PasswordNeverExpires -AccountNeverExpires -Description 'Bloom e2e: a standard user' | Out-Null
+# Users, by its well-known SID, whatever the language of Windows.
+Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $name
+icacls $folder /grant "$($name):(OI)(CI)M" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "icacls could not let $name write to $folder." }
+$credential = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\\$name", $secure)
+$pwsh = (Get-Command pwsh).Source
+$process = Start-Process $pwsh -Credential $credential -LoadUserProfile -WorkingDirectory $folder -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-File', (Join-Path $folder 'as-standard-user.ps1')
+# Reading the handle now is what makes ExitCode available later.
+$null = $process.Handle
+if (-not $process.WaitForExit([int]$env:BLOOM_E2E_WAIT_MS)) {
+  $process.Kill()
+  throw "The install as $name had not finished in time."
+}
+if (-not (Test-Path -LiteralPath (Join-Path $folder 'result.json'))) {
+  throw "The install as $name exited with code $($process.ExitCode) and wrote no result.json."
+}`,
+            {
+                BLOOM_E2E_USER: kStandardUser,
+                BLOOM_E2E_FOLDER: kStandardUserFolder,
+                BLOOM_E2E_WAIT_MS: String(kInstallTimeoutMs),
+            },
+            kInstallTimeoutMs + slowed(60000),
+        );
+    } finally {
+        // installed-bloom.yml uploads this folder. The installer's log is copied even when the
+        // install failed or timed out, since afterAll deletes the folder that it was written in.
+        const logFolder = Path.join(kRepoRoot, "output", "installed-bloom");
+        fs.mkdirSync(logFolder, { recursive: true });
+        const log = Path.join(kStandardUserFolder, "setup.log");
+        if (fs.existsSync(log))
+            fs.copyFileSync(
+                log,
+                Path.join(logFolder, "setup-standard-user.log"),
+            );
+    }
+    // Set-Content -Encoding utf8 in Windows PowerShell and pwsh alike may start with a BOM.
+    return JSON.parse(
+        fs
+            .readFileSync(Path.join(kStandardUserFolder, "result.json"), "utf8")
+            .replace(/^\uFEFF/, ""),
+    ) as IStandardUserInstall;
+}
+
+/**
+ * Remove the account that installPublishedAlphaAsStandardUser() made, with its profile, which holds
+ * the Bloom that it installed, and the folder that it ran in. Does nothing when there is none.
+ */
+export async function removeStandardUser(): Promise<void> {
+    refuseUnlessOnCI();
+    await runPowerShell(
+        `$ErrorActionPreference = 'Stop'
+$user = Get-LocalUser -Name $env:BLOOM_E2E_USER -ErrorAction Ignore
+if ($user) {
+  Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq $user.SID.Value } | Remove-CimInstance
+  Remove-LocalUser -SID $user.SID
+}
+if (Test-Path -LiteralPath $env:BLOOM_E2E_FOLDER) { Remove-Item -LiteralPath $env:BLOOM_E2E_FOLDER -Recurse -Force }`,
+        {
+            BLOOM_E2E_USER: kStandardUser,
+            BLOOM_E2E_FOLDER: kStandardUserFolder,
+        },
+        slowed(120000),
+    );
+}
+
 /** The file names of the packages that the alpha update feed lists now. */
 export async function readAlphaFeed(): Promise<string[]> {
     const response = await fetch(kAlphaFeed, {
