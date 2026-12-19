@@ -52,8 +52,12 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-    await removeLocalUser("administrator");
-    await restoreUacSettings(uacBefore);
+    // The UAC settings are the whole machine's, so they go back even when removing the account fails.
+    try {
+        await removeLocalUser("administrator");
+    } finally {
+        await restoreUacSettings(uacBefore);
+    }
 });
 
 test("an administrator installs the newest Bloom with User Account Control on [Test Case ID 11]", async () => {
