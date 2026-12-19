@@ -1259,7 +1259,8 @@ namespace Bloom.Publish.BloomPub
             {
                 // Enhance: do we need to worry about problem characters in font file names?
                 var dest = Path.Combine(book.FolderPath, Path.GetFileName(file));
-                RobustFile.Copy(file, dest);
+                // A book imported from a .bloompub already holds the font files that it embedded.
+                RobustFile.Copy(file, dest, overwrite: true);
             }
             // Create the fonts.css file, which tells the browser where to find the fonts for those families.
             var sb = new StringBuilder();
