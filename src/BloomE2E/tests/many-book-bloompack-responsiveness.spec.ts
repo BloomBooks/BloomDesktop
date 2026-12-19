@@ -2,10 +2,11 @@
 // person moves from book to book among them, sometimes only clicking a book and sometimes making a
 // book from it. The test makes a Bloom Pack of many real books, installs it by opening it with
 // Bloom, as a person does, and restarts Bloom. Then it clicks every book of the installed
-// collection in Sources For New Books, timing each click until the book pane previews that book,
-// and every few books makes a book from the one selected, timing that until the new book's cover
-// is ready to edit in the Edit tab. Each of those answers has a limit of its own, and the clicks of
-// the last books must not be much slower than those of the first.
+// collection in Sources For New Books, timing each click until the book pane previews that book:
+// twice over, then once more while making a book from every few books, timing that until the new
+// book's cover is ready to edit in the Edit tab, and then once more again. Each of those answers
+// has a limit of its own, and the last pass must not be much slower than the second, which clicked
+// the same books in the same order.
 //
 // Automates the part of the manual test "SBC BloomPack Responsiveness" (Test Case ID 674) that a
 // script can check. The case installs "SBC E1&E2 English books RISE 1.1 (July 2019).bloompack", a
@@ -38,6 +39,7 @@ import {
     collectionBookPreviewOf,
     listEditableBooks,
     readBookId,
+    scrollToBookTile,
     setBookId,
     type IBookInfo,
     type ICollectionInfo,
@@ -125,20 +127,40 @@ function zipEntriesOf(folder: string, prefix: string): IZipEntry[] {
 }
 
 /**
- * Click the tile of book `bookId` on the Collections tab, which must be showing, and wait until the
- * book pane previews that book. Returns the seconds that took.
+ * Click the tile of `book` on the Collections tab, which must be showing, and wait until the book
+ * pane previews that book; check that this took less than kMaxSecondsToPreview. Returns the
+ * seconds from the click to the preview. The tab draws tiles only as they scroll into view, so the
+ * tile is scrolled to first, outside the time, which is then Bloom's answer to the click alone.
  */
 async function clickBookAndWaitForPreview(
     page: Page,
     book: IBookInfo,
 ): Promise<number> {
+    await scrollToBookTile(page, book.id);
     const start = Date.now();
     await clickBookTile(page, book.id);
     await expect(
         collectionBookPreviewOf(page, book.id).locator(".bloom-page").first(),
         `the book pane should preview "${book.title}" (${book.id}) after a click on its tile`,
     ).toBeVisible({ timeout: slowed(60000) });
-    return (Date.now() - start) / 1000;
+    const seconds = (Date.now() - start) / 1000;
+    expect(
+        seconds,
+        `seconds from the click on "${book.title}" to its preview`,
+    ).toBeLessThan(kMaxSecondsToPreview);
+    return seconds;
+}
+
+/** Click each of `books` in turn, as clickBookAndWaitForPreview does; returns the seconds of each. */
+async function clickEachBook(
+    page: Page,
+    books: IBookInfo[],
+): Promise<number[]> {
+    await switchTab(page, "collection");
+    const seconds: number[] = [];
+    for (const book of books)
+        seconds.push(await clickBookAndWaitForPreview(page, book));
+    return seconds;
 }
 
 function average(values: number[]): number {
@@ -242,20 +264,26 @@ test("a Bloom Pack of many real books installs, and Bloom answers promptly while
         },
     );
 
+    // The first preview of each book is Bloom's first look at it, which can cost more than a later
+    // one, so the first pass only warms up; the second is what the last pass is compared with.
+    let firstLook: number[] = [];
+    let before: number[] = [];
+    await step("Click every book of the pack, twice over", async () => {
+        firstLook = await clickEachBook(page, books);
+        before = await clickEachBook(page, books);
+    });
+
     const secondsToPreview: number[] = [];
     const secondsToMakeBook: number[] = [];
     const madeFrom: IBookInfo[] = [];
     await step(
-        `Click every book of the pack, and make a book from every ${kMakeEvery}th`,
+        `Click every book of the pack again, and make a book from every ${kMakeEvery}th`,
         async () => {
             await switchTab(page, "collection");
             for (const [index, book] of books.entries()) {
-                const seconds = await clickBookAndWaitForPreview(page, book);
-                secondsToPreview.push(seconds);
-                expect(
-                    seconds,
-                    `seconds from the click on "${book.title}" to its preview`,
-                ).toBeLessThan(kMaxSecondsToPreview);
+                secondsToPreview.push(
+                    await clickBookAndWaitForPreview(page, book),
+                );
                 if ((index + 1) % kMakeEvery !== 0) continue;
 
                 const before = (await listEditableBooks(page)).length;
@@ -290,28 +318,35 @@ test("a Bloom Pack of many real books installs, and Bloom answers promptly while
         },
     );
 
+    let after: number[] = [];
+    await step("Click every book of the pack once more", async () => {
+        after = await clickEachBook(page, books);
+    });
+
     await step(
         "Check that Bloom did not slow down as it went from book to book",
         async () => {
-            const third = Math.max(1, Math.floor(secondsToPreview.length / 3));
-            const first = average(secondsToPreview.slice(0, third));
-            const last = average(secondsToPreview.slice(-third));
+            const seconds = (values: number[]) =>
+                values.map((s) => s.toFixed(2)).join(", ");
             test.info().annotations.push({
                 type: "performance",
                 description:
-                    `seconds to preview each book: ${secondsToPreview.map((s) => s.toFixed(2)).join(", ")}; ` +
-                    `seconds to make each book: ${secondsToMakeBook.map((s) => s.toFixed(2)).join(", ")}`,
+                    `seconds to preview each book, first look: ${seconds(firstLook)}; ` +
+                    `second pass: ${seconds(before)}; while making books: ${seconds(secondsToPreview)}; ` +
+                    `last pass: ${seconds(after)}; seconds to make each book: ${seconds(secondsToMakeBook)}`,
             });
             expect(
                 madeFrom.length,
                 "Sanity check: the test should have made books from some of the pack's books",
             ).toBe(Math.floor(books.length / kMakeEvery));
-            // A cost that grows with each book makes the last clicks the slowest. Allow twice the
-            // first clicks' time, and a second more, for an unlucky moment on a busy machine.
+            // The second and last passes click the same books in the same order, so a cost that
+            // grows with each book, or with each book made, makes the last pass the slower. Allow
+            // twice the second pass's time, and a second more, for an unlucky moment on a busy
+            // machine.
             expect(
-                last,
-                `average seconds to preview the last ${third} books, against ${first.toFixed(2)} for the first ${third}`,
-            ).toBeLessThan(first * 2 + 1);
+                average(after),
+                `average seconds to preview a book in the last pass, against ${average(before).toFixed(2)} in the second (${seconds(before)} -> ${seconds(after)})`,
+            ).toBeLessThan(average(before) * 2 + 1);
         },
     );
 });
