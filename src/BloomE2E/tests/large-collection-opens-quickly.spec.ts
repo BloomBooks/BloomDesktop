@@ -7,7 +7,6 @@
 //
 // Automates "Open Very Large Collection" (Test Case ID 672).
 
-import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
@@ -26,6 +25,7 @@ import {
     bookPaneEditButton,
     chooseFromSelectedBookMenuByTestId,
     clickBookTile,
+    copyBookWithNewTitle,
     expectBookInPreview,
     listEditableBooks,
     readBookId,
@@ -36,7 +36,6 @@ import {
 import { duplicateCurrentPage } from "../helpers/pageList";
 import { realClick } from "../helpers/realClick";
 import { switchTab, waitForActiveTab } from "../helpers/workspace";
-import { copyFolder } from "../helpers/folders";
 
 test.use({
     collectionSpec: { name: "large-collection", languages: ["en"] },
@@ -68,35 +67,6 @@ const kActionMs = 10000;
 /** The title of copy `n` of the book. */
 function copyTitle(n: number): string {
     return `${kTitle} ${n}`;
-}
-
-/**
- * Copy the book in `bookFolder` into the same collection as `title`: a folder of that name, its
- * HTML file renamed to match, every mention of the original title changed to `title`, and a new
- * bookInstanceId, so that Bloom takes it for a different book. Returns the copy's folder.
- */
-function copyBook(bookFolder: string, title: string): string {
-    const copy = Path.join(Path.dirname(bookFolder), title);
-    copyFolder(bookFolder, copy);
-    const oldName = Path.basename(bookFolder);
-    for (const file of fs.readdirSync(copy)) {
-        const path = Path.join(copy, file);
-        if (file === `${oldName}.htm`) {
-            const html = fs.readFileSync(path, "utf8");
-            fs.rmSync(path);
-            fs.writeFileSync(
-                Path.join(copy, `${title}.htm`),
-                html.split(kTitle).join(title),
-            );
-        }
-    }
-    const metaPath = Path.join(copy, "meta.json");
-    const meta = JSON.parse(
-        fs.readFileSync(metaPath, "utf8").split(kTitle).join(title),
-    ) as Record<string, unknown>;
-    meta.bookInstanceId = randomUUID();
-    fs.writeFileSync(metaPath, JSON.stringify(meta));
-    return copy;
 }
 
 /**
@@ -242,7 +212,7 @@ test("a collection of many long books opens, previews, edits and duplicates book
         async () => {
             many = await reopenAndTime(bloomApp, kBookCount, kTitle, () => {
                 for (let n = 2; n <= kBookCount; n++)
-                    copyBook(bookFolder, copyTitle(n));
+                    copyBookWithNewTitle(bookFolder, kTitle, copyTitle(n));
                 expect(
                     new Set(
                         fs
