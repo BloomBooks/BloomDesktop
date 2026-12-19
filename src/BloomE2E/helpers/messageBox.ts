@@ -17,7 +17,7 @@ export interface IMessageBox {
 }
 
 /**
- * Wait up to `timeoutMs` for a MessageBox titled `title` in the Bloom whose process id is
+ * Wait up to `timeoutMs` for a MessageBox titled `title` ("" for a box with no title, as `MessageBox.Show(text)` gives) in the Bloom whose process id is
  * `bloomPid`, read what it says, close it with its OK button and return what it said. Returns undefined
  * when no such box appeared in time.
  */
@@ -33,7 +33,8 @@ ${kUiaWindowsByHandle}
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   foreach ($window in @(TopLevelWindowsOf $env:BLOOM_E2E_PID)) {
-    if ($window.Current.Name -ne $env:BLOOM_E2E_TITLE) { continue }
+    # [string] makes an unset variable "", the title of a box shown with no caption.
+    if ($window.Current.Name -ne [string]$env:BLOOM_E2E_TITLE) { continue }
     # Read before the box is closed: it is gone once it has been. A MessageBox shown off the UI
     # thread exposes its text and its OK button as plain Panes, so take every named element,
     # and the OK button by its name whatever its type.
@@ -52,7 +53,7 @@ do {
       # A box with only an OK button closes the same way when its window is closed.
       $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
     }
-    @{ title = $env:BLOOM_E2E_TITLE; texts = @($texts) } | ConvertTo-Json -Compress
+    @{ title = [string]$env:BLOOM_E2E_TITLE; texts = @($texts) } | ConvertTo-Json -Compress
     exit 0
   }
   # The pause between scans of a wait that ends as soon as the box appears or the deadline
