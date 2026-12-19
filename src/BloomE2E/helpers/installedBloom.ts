@@ -386,39 +386,64 @@ export function restoreDotnetRuntimes(removed: IRemovedRuntimes | undefined) {
     }
 }
 
-/** The name of the Windows Firewall rule that blockOutboundTrafficOfInstalledBloom() adds. */
-const kOfflineFirewallRule = "Bloom e2e: installed Bloom offline";
+/** The name that the Windows Firewall rule and the DNS rules of takeInstalledBloomOffline() carry. */
+const kOfflineRuleName = "Bloom e2e: installed Bloom offline";
+
+/** The domains whose names stop resolving while Bloom is offline: its update servers'. */
+const kOfflineDomains = [
+    "bloomlibrary.org",
+    ".bloomlibrary.org",
+    ".amazonaws.com",
+];
 
 /**
- * Add a Windows Firewall rule that blocks every outbound connection of the installed Bloom's exe,
- * so that Bloom cannot reach the internet while the rest of the machine (the runner, Playwright)
- * still can. Traffic on the computer itself (localhost) does not go through the firewall, so the
- * suite still drives Bloom. The rule applies to connections opened after it, so add it before
- * starting the Bloom that should be offline. Adding a firewall rule needs the administrator's
- * rights that a runner's user has, and changes the machine, so it refuses to run anywhere but on
- * CI. unblockOutboundTrafficOfInstalledBloom() takes the rule away.
+ * Leave the installed Bloom as a computer that has lost the internet leaves it, while the runner
+ * and the suite stay online:
+ *
+ * - The names of Bloom's update servers stop resolving, as names do with no network to ask. A
+ *   Name Resolution Policy Table rule sends their lookups to a DNS server that is not there
+ *   (127.0.0.1), and the DNS cache is emptied, so that no answer from before is used.
+ * - A Windows Firewall rule blocks every outbound connection of the installed Bloom's exe, so
+ *   that no address that Bloom has from elsewhere gets through either. Traffic on the computer
+ *   itself (localhost) does not go through the firewall, so the suite still drives Bloom.
+ *
+ * A firewall rule covers only the connections opened after it, so take Bloom offline before
+ * starting the Bloom that should be offline. Both rules need the administrator's rights that a
+ * runner's user has, and change the machine, so this refuses to run anywhere but on CI.
+ * bringInstalledBloomOnline() takes the rules away.
  */
-export async function blockOutboundTrafficOfInstalledBloom(): Promise<void> {
+export async function takeInstalledBloomOffline(): Promise<void> {
     refuseUnlessOnCI();
+    await removeOfflineRules();
     await runPowerShell(
         `$ErrorActionPreference = 'Stop'
-Remove-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -ErrorAction SilentlyContinue
+foreach ($domain in $env:BLOOM_E2E_DOMAINS.Split(',')) {
+  Add-DnsClientNrptRule -Namespace $domain -NameServers '127.0.0.1' -Comment $env:BLOOM_E2E_RULE | Out-Null
+}
+Clear-DnsClientCache
 New-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -Direction Outbound -Action Block -Program $env:BLOOM_E2E_EXE | Out-Null`,
         {
-            BLOOM_E2E_RULE: kOfflineFirewallRule,
+            BLOOM_E2E_RULE: kOfflineRuleName,
+            BLOOM_E2E_DOMAINS: kOfflineDomains.join(","),
             BLOOM_E2E_EXE: installedBloomExe(),
         },
         slowed(60000),
     );
 }
 
-/** Remove the rule that blockOutboundTrafficOfInstalledBloom() added, if there is one. */
-export async function unblockOutboundTrafficOfInstalledBloom(): Promise<void> {
+/** Remove the rules that takeInstalledBloomOffline() added, if there are any. */
+export async function bringInstalledBloomOnline(): Promise<void> {
     refuseUnlessOnCI();
+    await removeOfflineRules();
+}
+
+async function removeOfflineRules(): Promise<void> {
     await runPowerShell(
-        `Remove-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -ErrorAction SilentlyContinue
+        `Get-DnsClientNrptRule | Where-Object { $_.Comment -eq $env:BLOOM_E2E_RULE } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force }
+Remove-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -ErrorAction SilentlyContinue
+Clear-DnsClientCache
 exit 0`,
-        { BLOOM_E2E_RULE: kOfflineFirewallRule },
+        { BLOOM_E2E_RULE: kOfflineRuleName },
         slowed(60000),
     );
 }

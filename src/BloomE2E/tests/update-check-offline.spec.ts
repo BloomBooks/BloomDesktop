@@ -9,7 +9,7 @@
 // build. Bloom reads both only under --e2e, at startup, so the test restarts Bloom with them.
 //
 // check-updates-offline.installed.ts tests the whole case in an installed Bloom, with Windows'
-// culture set to es-MX and the real network refusing Bloom's connections.
+// culture set to es-MX and the internet out of its reach.
 
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
