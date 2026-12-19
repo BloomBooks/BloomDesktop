@@ -744,9 +744,9 @@
         <target xml:lang="pt-PT" state="final">Restaurar o zoom</target>
         <note>ID: AiImageEditor.Preview.ResetZoom</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Preview.ZoomHint">
+      <trans-unit id="AiImageEditor.Preview.ZoomHint" approved="yes">
         <source xml:lang="en">Ctrl + mouse wheel to zoom</source>
-        <target xml:lang="pt-PT" state="translated">Ctrl + roda do mouse para ampliar</target>
+        <target xml:lang="pt-PT" state="final">Ctrl + roda do mouse para ampliar</target>
         <note>ID: AiImageEditor.Preview.ZoomHint</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Quality.Label" approved="yes">
@@ -829,9 +829,9 @@
         <target xml:lang="pt-PT" state="final">Extraia imagens para poder usar em um jogo.</target>
         <note>ID: AiImageEditor.Tool.break_into_pieces.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.break_into_pieces.Param.furtherInstructions.Placeholder">
+      <trans-unit id="AiImageEditor.Tool.break_into_pieces.Param.furtherInstructions.Placeholder" approved="yes">
         <source xml:lang="en">Optional: mention what to include, what to skip, or how toy-like the pieces should feel.</source>
-        <target xml:lang="pt-PT" state="translated">Opcional: indique o que incluir, o que ignorar ou o quanto as peças devem parecer brinquedos.</target>
+        <target xml:lang="pt-PT" state="final">Opcional: indique o que incluir, o que ignorar ou o quanto as peças devem parecer brinquedos.</target>
         <note>ID: AiImageEditor.Tool.break_into_pieces.Param.furtherInstructions.Placeholder</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.break_into_pieces.Title" approved="yes">
