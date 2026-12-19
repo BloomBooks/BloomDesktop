@@ -197,10 +197,13 @@ test("a Bloom Pack of Shell Books installs into the installed collections, shows
     const installedFolder = Path.join(installedCollections, collectionName);
     await step("Install the pack by opening it with Bloom", async () => {
         const installed = await installBloomPack(packPath, profile.environment);
+        // The box's words are in Bloom's UI language, which a fresh Bloom takes from Windows. Of
+        // its messages, only the one that says the collection is ready to use names the
+        // collection (BloomPackInstallDialog.BloomPackInstalled); the error messages do not.
         expect(
             installed.message,
-            "The Bloom Pack Installation box should say that the collection is ready",
-        ).toContain("ready to use");
+            "The Bloom Pack Installation box should say that the collection is ready to use",
+        ).toContain(collectionName);
         expect(
             fs.existsSync(installedFolder),
             `Installing should have put the pack's collection in ${installedCollections}`,
