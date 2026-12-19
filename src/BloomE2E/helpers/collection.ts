@@ -468,7 +468,14 @@ export async function chooseFromSelectedBookMoreMenuByTestId(
         item.and(page.locator("[data-feature-status-pending]")),
         `"${testId}" should know whether the subscription allows it`,
     ).toHaveCount(0, { timeout: slowed(15000) });
-    await realClick(item);
+    try {
+        await realClick(item);
+    } catch (error) {
+        // The submenu can mount its entries again while it opens, and realClick then holds an
+        // entry that has left the page before it presses the mouse. Find the entry again.
+        if (!String(error).includes("not attached to the DOM")) throw error;
+        await realClick(item);
+    }
 }
 
 /**

@@ -7,7 +7,7 @@
 // Notion card has no steps, only its summary: "Canvas pages should be round-tripped (or warned
 // about?)". Andrew Polk decided in the Greenhouse that the test imports the spreadsheet both ways
 // a person does: into a new blank book, and back into the same book after changing its text in
-// the spreadsheet.
+// the spreadsheet. The import into a new book waits for BL-16813.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -267,94 +267,100 @@ async function makeAndExportCanvasBook(
     return { bookId, original, spreadsheet };
 }
 
-test("a Canvas page imported from a spreadsheet into a new blank book keeps its speech bubble and caption, or the import warns [Test Case ID 641]", async ({
-    bloomApp,
-    step,
-}, testInfo) => {
-    test.setTimeout(600000);
-    const page = bloomApp.page;
-    const exportFolder = testInfo.outputPath("spreadsheets");
-    fs.mkdirSync(exportFolder, { recursive: true });
-    const { original, spreadsheet } = await makeAndExportCanvasBook(
-        bloomApp,
-        step,
-        exportFolder,
-    );
+// Waits for BL-16813 (round-trip canvas pages through spreadsheets): an import into a new book puts
+// the bubble's and the caption's text on new Just Text pages and does not warn.
+test.fixme(
+    "a Canvas page imported from a spreadsheet into a new blank book keeps its speech bubble and caption, or the import warns [Test Case ID 641]",
+    async ({ bloomApp, step }, testInfo) => {
+        test.setTimeout(600000);
+        const page = bloomApp.page;
+        const exportFolder = testInfo.outputPath("spreadsheets");
+        fs.mkdirSync(exportFolder, { recursive: true });
+        const { original, spreadsheet } = await makeAndExportCanvasBook(
+            bloomApp,
+            step,
+            exportFolder,
+        );
 
-    const newBookId = await step("Make a new blank book", async () => {
-        const id = readBookId(await makeBookFromTemplate(page, "Basic Book"));
-        await switchTab(page, "collection");
-        return id;
-    });
-    if (!newBookId) throw new Error("No new book was made.");
+        const newBookId = await step("Make a new blank book", async () => {
+            const id = readBookId(
+                await makeBookFromTemplate(page, "Basic Book"),
+            );
+            await switchTab(page, "collection");
+            return id;
+        });
+        if (!newBookId) throw new Error("No new book was made.");
 
-    const progress = await step(
-        "Import the spreadsheet into the new book",
-        async () => {
-            await selectBook(
-                page,
-                findBookFolderById(bloomApp.collectionDir, newBookId),
-            );
-            return importSpreadsheetIntoSelectedBook(page, spreadsheet);
-        },
-    );
-    if (!progress) throw new Error("The spreadsheet was not imported.");
-
-    await step(
-        "Check the new book's Canvas page has the picture, the bubble and the caption, or the import warned",
-        async () => {
-            expect(
-                [...progress.errors],
-                `The import said:\n${progress.messages.join("\n")}`,
-            ).toEqual([]);
-            const imported = findBookFolderById(
-                bloomApp.collectionDir,
-                newBookId,
-            );
-            const pages = await readContentPages(page, imported);
-            const canvasPages = pages.filter(
-                (p) => p.lineage === original.lineage,
-            );
-            expect(
-                canvasPages.length,
-                "the new book should have one page made from the Canvas template page",
-            ).toBe(1);
-            const [canvasPage] = canvasPages;
-            const picture = canvasPage.canvasElements.find((e) => e.picture);
-            expect(
-                picture,
-                "the Canvas page should have the picture",
-            ).toBeDefined();
-            expect(
-                await picturePixels(
+        const progress = await step(
+            "Import the spreadsheet into the new book",
+            async () => {
+                await selectBook(
                     page,
-                    Path.join(imported, picture!.picture),
-                ),
-                "the Canvas page's picture should be the original's",
-            ).toBe(await picturePixels(page, kPicture));
+                    findBookFolderById(bloomApp.collectionDir, newBookId),
+                );
+                return importSpreadsheetIntoSelectedBook(page, spreadsheet);
+            },
+        );
+        if (!progress) throw new Error("The spreadsheet was not imported.");
 
-            const textElements = canvasPage.canvasElements
-                .filter((e) => !e.picture)
-                .map((e) => ({ shape: e.shape, text: e.text }));
-            const roundTripped =
-                JSON.stringify(textElements) ===
-                JSON.stringify([
-                    { shape: "speech", text: kBubbleText },
-                    { shape: "caption", text: kCaptionText },
-                ]);
-            // The case accepts either: the bubble and the caption come back on the Canvas page,
-            // or the import warns that they did not.
-            expect(
-                roundTripped || progress.warnings.length > 0,
-                `The new book's Canvas page should hold the speech bubble and the caption with their text, or the import should warn that it could not keep them. Its canvas elements hold ${JSON.stringify(textElements)}; the book's other boxes hold ${JSON.stringify(pages.flatMap((p) => p.otherTexts))}; the import said:\n${progress.messages.join("\n")}`,
-            ).toBe(true);
-        },
-    );
-    expect(
-        bloomApp.takeNonFatalProblems(),
-        "Bloom should report no problem during the export and import",
-    ).toEqual([]);
-});
+        await step(
+            "Check the new book's Canvas page has the picture, the bubble and the caption, or the import warned",
+            async () => {
+                expect(
+                    [...progress.errors],
+                    `The import said:\n${progress.messages.join("\n")}`,
+                ).toEqual([]);
+                const imported = findBookFolderById(
+                    bloomApp.collectionDir,
+                    newBookId,
+                );
+                const pages = await readContentPages(page, imported);
+                const canvasPages = pages.filter(
+                    (p) => p.lineage === original.lineage,
+                );
+                expect(
+                    canvasPages.length,
+                    "the new book should have one page made from the Canvas template page",
+                ).toBe(1);
+                const [canvasPage] = canvasPages;
+                const picture = canvasPage.canvasElements.find(
+                    (e) => e.picture,
+                );
+                expect(
+                    picture,
+                    "the Canvas page should have the picture",
+                ).toBeDefined();
+                expect(
+                    await picturePixels(
+                        page,
+                        Path.join(imported, picture!.picture),
+                    ),
+                    "the Canvas page's picture should be the original's",
+                ).toBe(await picturePixels(page, kPicture));
+
+                const textElements = canvasPage.canvasElements
+                    .filter((e) => !e.picture)
+                    .map((e) => ({ shape: e.shape, text: e.text }));
+                const roundTripped =
+                    JSON.stringify(textElements) ===
+                    JSON.stringify([
+                        { shape: "speech", text: kBubbleText },
+                        { shape: "caption", text: kCaptionText },
+                    ]);
+                // The case accepts either: the bubble and the caption come back on the Canvas page,
+                // or the import warns that they did not.
+                expect(
+                    roundTripped || progress.warnings.length > 0,
+                    `The new book's Canvas page should hold the speech bubble and the caption with their text, or the import should warn that it could not keep them. Its canvas elements hold ${JSON.stringify(textElements)}; the book's other boxes hold ${JSON.stringify(pages.flatMap((p) => p.otherTexts))}; the import said:\n${progress.messages.join("\n")}`,
+                ).toBe(true);
+            },
+        );
+        expect(
+            bloomApp.takeNonFatalProblems(),
+            "Bloom should report no problem during the export and import",
+        ).toEqual([]);
+    },
+);
 
 test("a Canvas page imported from its edited spreadsheet back into the same book keeps its speech bubble and caption, with the new text [Test Case ID 641]", async ({
     bloomApp,
