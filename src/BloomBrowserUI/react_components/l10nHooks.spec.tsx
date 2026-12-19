@@ -46,6 +46,14 @@ describe("useL10n2", () => {
         container.remove();
     });
 
+    it("shows the English with its params filled in while the lookup is pending", () => {
+        act(() => {
+            renderRoot(<TierSentence tier="Pro" />, container);
+        });
+        expect(pendingLookups.length).toBe(1);
+        expect(container.textContent).toBe('Requires at least "Pro".');
+    });
+
     it("keeps the text for the latest params when the lookup for earlier params answers last", () => {
         // A parameter often arrives later through an API call, as a feature's tier does: the
         // first render has "" and a later one has the real value.
