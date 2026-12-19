@@ -340,18 +340,24 @@ export async function startUpdateWindowRecording(
         if (line.includes('"recording"')) listening();
     });
     lines.catch(() => undefined); // reported where it is awaited
-    await within(
-        Promise.race([
-            started,
-            lines.then(() => {
-                throw new Error(
-                    "The update window recorder ended before it started.",
-                );
-            }),
-        ]),
-        slowed(60000),
-        "The update window recorder did not start within a minute.",
-    );
+    try {
+        await within(
+            Promise.race([
+                started,
+                lines.then(() => {
+                    throw new Error(
+                        "The update window recorder ended before it started.",
+                    );
+                }),
+            ]),
+            slowed(60000),
+            "The update window recorder did not start within a minute.",
+        );
+    } catch (error) {
+        // No caller gets stop(), so nothing would end a recorder that starts late.
+        if (child.exitCode === null) child.kill();
+        throw error;
+    }
     return {
         stop: async () => {
             fs.writeFileSync(stopFile, "");
