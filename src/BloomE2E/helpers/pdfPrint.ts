@@ -38,8 +38,15 @@ const kPrintInstructionsBundle = "printInstructionsBundle";
  * It must be the first mode chosen since the screen opened: the Print button stays enabled for the
  * PDF that is showing until Bloom has made the next one, so after a second choice it would not say
  * whether the new PDF is ready.
+ *
+ * `timeoutMs` is how long Bloom may take to make the PDF; a long picture book needs more than the
+ * default.
  */
-export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
+export async function choosePdfMode(
+    page: Page,
+    mode: PdfMode,
+    timeoutMs = slowed(120000),
+): Promise<void> {
     await selectPublishDestination(page, "PDF & Print");
     const printButton = page.getByRole("button", { name: "Print..." });
     await printButton.waitFor({ state: "visible", timeout: slowed(30000) });
@@ -52,9 +59,7 @@ export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
         await expect(
             printButton,
             `Print was never enabled for the ${mode} PDF.`,
-        ).toBeEnabled({
-            timeout: slowed(120000),
-        });
+        ).toBeEnabled({ timeout: timeoutMs });
     } catch (error) {
         throw new Error(
             `${(error as Error).message}\n\nThe PDF preview: ${await describePdfPreview(page)}`,

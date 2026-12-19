@@ -269,7 +269,9 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
     // The case asks for a PDF of the booklet insides, but the book is A4, a size that Bloom makes
     // no booklet of (PublishModel.AllowPdfBooklet), so the test makes the Simple PDF of it.
     await step("Make a Simple PDF: it completes with every page", async () => {
-        await choosePdfMode(page, "Simple");
+        // On a GitHub runner, BloomPdfMaker makes a 420 MB PDF of this book in under 20 s, and
+        // Ghostscript then takes over two minutes to compress it (about a second a page).
+        await choosePdfMode(page, "Simple", slowed(360000));
         expect(
             await getPdfPreviewPageCount(page),
             "The PDF should have a page for every page of the book.",
