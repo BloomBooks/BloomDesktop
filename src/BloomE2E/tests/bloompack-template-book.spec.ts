@@ -37,7 +37,7 @@ import {
     getContentPages,
     getPages,
     goToPage,
-    makeBookFromBookInCollection,
+    makeBookFromSourceBookWithItsButton,
     makeBookFromTemplate,
     renameTemplatePage,
     typeInGroup,
@@ -257,6 +257,7 @@ test("a template book in a Bloom Pack installs, shows under Sources For New Book
         }
     });
 
+    let installedCollection: ICollectionInfo | undefined;
     await step(
         "After a restart, Bloom lists the installed template under Sources For New Books",
         async () => {
@@ -276,7 +277,6 @@ test("a template book in a Bloom Pack installs, shows under Sources For New Book
                 "Sanity check: the template should have left the editable collection",
             ).toBe(false);
             const folder = Path.resolve(installedFolder).toLowerCase();
-            let installedCollection: ICollectionInfo | undefined;
             // Bloom reads the source collections in the background after the collection opens,
             // and lists one only once it has read its books.
             await expect
@@ -312,9 +312,24 @@ test("a template book in a Bloom Pack installs, shows under Sources For New Book
     const bookFolder = await step(
         "Make a book from the installed template: it is a new, blank book in the editable collection",
         async () => {
-            const folder = await makeBookFromBookInCollection(
+            // A person selects the template under Sources For New Books and clicks the book
+            // pane's button. The installed collection has the editable collection's name, so the
+            // template is found by the installed collection's id.
+            const listed = await apiGetJson<IBookInfo[]>(
                 page,
-                installedTemplate,
+                `collections/books?collection-id=${encodeURIComponent(installedCollection!.id)}`,
+            );
+            const template = listed.find(
+                (b) => Path.basename(b.folderPath) === templateName,
+            );
+            expect(
+                template,
+                "Sanity check: the installed collection should still offer the template",
+            ).toBeDefined();
+            const folder = await makeBookFromSourceBookWithItsButton(
+                page,
+                installedCollection!.id,
+                template!.folderPath,
             );
             expect(
                 Path.resolve(Path.dirname(folder)).toLowerCase(),
