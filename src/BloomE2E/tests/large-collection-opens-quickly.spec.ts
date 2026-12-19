@@ -1,11 +1,14 @@
 // A collection of many long books opens about as quickly as a collection of one, and in it a book
 // previews, opens for editing and duplicates without delay. Bloom once read every book's whole
 // HTML while it drew the collection's tiles, so a collection of a few picture dictionaries kept
-// the splash screen up for half a minute (BL-8376). The manual case used the team's "very large
-// collection" (English Bible Stories); the test makes its own collection of long books instead,
-// from one book copied on disk, each copy with a title and id of its own.
+// the splash screen up for half a minute (BL-8376). The manual cases used the team's "very large
+// collection" (English Bible Stories, kept in Google Drive); the test makes its own collection of
+// long books instead, from one book copied on disk, each copy with a title and id of its own.
 //
-// Automates "Open Very Large Collection" (Test Case ID 672).
+// Automates "Open Very Large Collection" (Test Case ID 672) and "Very Large Collection
+// Performance" (Test Case ID 677). Test Case ID 677 also names BL-12437 (the preview shows another
+// book's cover when two books' cover pictures share a file name), a separate fault that this test
+// does not check.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -155,7 +158,7 @@ async function waitForEditTabShowing(page: Page, title: string) {
     await waitForEditablePage(page);
 }
 
-test("a collection of many long books opens, previews, edits and duplicates books without delay [Test Case ID 672]", async ({
+test("a collection of many long books opens, previews, edits and duplicates books without delay [Test Case ID 672] [Test Case ID 677]", async ({
     page,
     bloomApp,
     step,
