@@ -1024,17 +1024,14 @@ namespace BloomTests.web.controllers
         [Test]
         public void WriteRequestBodyToFile_SwapFails_KeepsTheTempSoTheNewBytesSurvive()
         {
-            // The one failure we must NOT tidy up after. Swapping the new file in is a delete
-            // of the destination followed by a move, so a failure in there can already have
-            // taken the old file with it, leaving the temp holding the only copy of the new
-            // bytes. Deleting it then would lose both. (Devin raised this against the first
-            // version of the cleanup, which deleted the temp on any failure.)
+            // The one failure we must NOT tidy up after. When swapping the new file in fails,
+            // the temp holds the only copy of the new bytes, so deleting it would lose them.
             var path = HistoryFilePath("result.png");
             AiImageEditorApi.WriteRequestBodyToFile(path, new MemoryStream(new byte[] { 1, 2, 3 }));
             var newBytes = new byte[] { 9, 9, 9, 9 };
             var historyFolder = Path.GetDirectoryName(path);
 
-            // Holding the destination open blocks the delete half of the swap, so the write
+            // Holding the destination open blocks replacing it, so the write
             // gets as far as the swap and then fails — which is the case we care about.
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
@@ -1062,11 +1059,9 @@ namespace BloomTests.web.controllers
         public void WriteRequestBodyToFile_ConcurrentWritesOfTheSameFile_AllSucceed()
         {
             // BL-16702: the AI image editor POSTs history/<resultId>.png once per slot the
-            // result was assigned to, all at the same time. Before this was serialized, the
-            // writes collided on the shared "<file>.tmp" path (RobustFile.Create opens with
-            // FileShare.None and does not retry), so all but one threw IOException — which the
-            // API layer turns into a 503, and which made the AI image editor abandon the whole
-            // commit before it ever asked Bloom to replace anything.
+            // result was assigned to, all at the same time. Any of them that throws IOException
+            // becomes a 503 in the API layer, which makes the AI image editor abandon the whole
+            // commit before it ever asks Bloom to replace anything.
             var path = HistoryFilePath("result.png");
             // Big enough that the writes really do overlap rather than finishing one after
             // another, like the multi-MB PNG an AI service returns.

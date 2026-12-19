@@ -167,20 +167,10 @@ namespace Bloom.Book
             {
                 if (!string.IsNullOrWhiteSpace(prefs))
                 {
-                    var temp = new TempFileForSafeWriting(_filePath);
-                    try
-                    {
-                        RobustFile.WriteAllText(temp.TempFilePath, prefs);
-                    }
-                    catch (UnauthorizedAccessException error)
-                    {
-                        throw new BloomUnauthorizedAccessException(temp.TempFilePath, error);
-                    }
-
                     // This can fail if there isn't permission to write to the book folder.
                     try
                     {
-                        temp.WriteWasSuccessful();
+                        RobustFile.WriteAllText(_filePath, prefs);
                     }
                     catch (UnauthorizedAccessException error)
                     {

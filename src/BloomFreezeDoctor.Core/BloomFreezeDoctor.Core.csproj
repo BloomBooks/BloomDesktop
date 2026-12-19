@@ -104,12 +104,12 @@
 
       Keep the version in step with BloomExe's SIL.* references by hand.
     -->
-    <PackageReference Include="SIL.Core.Desktop" Version="18.0.0" />
+    <PackageReference Include="SIL.Core.Desktop" Version="20.1.0-beta0002" />
     <!--
       Not used here: SIL.Core.Desktop drags it in, so it lands in the folder either way. Pinned only to
       match BloomExe, which asks for a newer one than the transitive resolution alone would settle on.
     -->
-    <PackageReference Include="L10NSharp" Version="12.0.0-beta0006" />
+    <PackageReference Include="L10NSharp" Version="12.0.0" />
   </ItemGroup>
 
 </Project>

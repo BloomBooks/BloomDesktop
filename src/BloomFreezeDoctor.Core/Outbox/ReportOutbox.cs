@@ -1236,24 +1236,16 @@ public sealed class ReportOutbox
     }
 
     /// <summary>
-    /// Writes metadata by temp-then-rename, because this file is rewritten on every attempt and a
-    /// power cut mid-write would otherwise lose the whole bundle rather than one attempt's record.
+    /// Writes metadata with RobustFile, which swaps in a complete file, because this file is rewritten
+    /// on every attempt and a power cut mid-write would otherwise lose the whole bundle rather than one
+    /// attempt's record.
     /// </summary>
     internal static void WriteMetadata(string directory, BundleMetadata metadata)
     {
-        var path = Path.Combine(directory, MetadataFileName);
-        var temp = path + ".tmp";
         RobustFile.WriteAllText(
-            temp,
+            Path.Combine(directory, MetadataFileName),
             JsonSerializer.Serialize(metadata, BundleMetadata.JsonOptions)
         );
-        // Replace-or-Move, not an overwriting Move: RobustFile.Move has no overwrite overload, and Replace
-        // is the better primitive when the target exists anyway, since it swaps the file in one step
-        // rather than leaving a moment where the metadata file is absent.
-        if (RobustFile.Exists(path))
-            RobustFile.Replace(temp, path, null);
-        else
-            RobustFile.Move(temp, path);
     }
 
     private static void TryDelete(string directory)
