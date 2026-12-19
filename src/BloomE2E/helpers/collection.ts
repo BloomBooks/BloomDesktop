@@ -5,6 +5,7 @@
 // subject IS the collection grid clicks the book tile instead, with helpers/realClick.ts, because
 // the tiles ignore a synthetic click.
 
+import { randomUUID } from "node:crypto";
 import * as fs from "fs";
 import * as Path from "path";
 import {
@@ -19,6 +20,7 @@ import {
     type ICollectionSpec,
 } from "../fixtures/launchBloom";
 import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
+import { copyFolder } from "./folders";
 import { FIRST_IMAGE } from "./images";
 import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
@@ -863,6 +865,36 @@ export function setBookId(bookFolder: string, newId: string): void {
         htmPath,
         fs.readFileSync(htmPath, "utf8").split(oldId).join(newId),
     );
+}
+
+/**
+ * Copy the book in `bookFolder` into the same collection under the title `newTitle`: a folder of
+ * that name, its HTML file renamed to match, every mention of `oldTitle` in the HTML file and in
+ * meta.json changed to `newTitle`, and a new bookInstanceId, so that Bloom takes the copy for a
+ * different book. For a test that needs a collection of many books without making each one in
+ * Bloom. Bloom must not be running. Returns the copy's folder.
+ */
+export function copyBookWithNewTitle(
+    bookFolder: string,
+    oldTitle: string,
+    newTitle: string,
+): string {
+    const copy = Path.join(Path.dirname(bookFolder), newTitle);
+    copyFolder(bookFolder, copy);
+    const oldHtmPath = Path.join(copy, `${Path.basename(bookFolder)}.htm`);
+    const html = fs.readFileSync(oldHtmPath, "utf8");
+    fs.rmSync(oldHtmPath);
+    fs.writeFileSync(
+        Path.join(copy, `${newTitle}.htm`),
+        html.split(oldTitle).join(newTitle),
+    );
+    const metaPath = Path.join(copy, "meta.json");
+    fs.writeFileSync(
+        metaPath,
+        fs.readFileSync(metaPath, "utf8").split(oldTitle).join(newTitle),
+    );
+    setBookId(copy, randomUUID());
+    return copy;
 }
 
 /**
