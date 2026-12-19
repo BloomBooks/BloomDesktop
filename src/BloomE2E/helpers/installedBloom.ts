@@ -17,7 +17,10 @@ import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { IBloomApp } from "../fixtures/bloomTest";
-import { getInstalledBloomExe } from "../fixtures/installedExe";
+import {
+    getInstalledBloomExe,
+    kInstalledExeVariable,
+} from "../fixtures/installedExe";
 import { killProcessTree } from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 import { runPowerShell } from "./fileExplorer";
@@ -195,4 +198,119 @@ Get-Process |
     if (!output) return undefined;
     const [pid, version] = output.split(" ");
     return { pid: Number(pid), version };
+}
+
+/** The version of the installed Bloom's exe, such as "6.6.1809", as Bloom reports its own. */
+export async function installedBloomVersion(): Promise<string> {
+    return runPowerShell(
+        `$v = (Get-Item -LiteralPath $env:BLOOM_E2E_EXE).VersionInfo
+"$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"`,
+        { BLOOM_E2E_EXE: installedBloomExe() },
+        slowed(30000),
+    );
+}
+
+/** The name of the culture that Windows gives processes started now, such as "es-MX". */
+export async function windowsCulture(): Promise<string> {
+    return runPowerShell("(Get-Culture).Name", {}, slowed(30000));
+}
+
+/**
+ * Uninstall the Bloom alpha that an earlier test file installed, with Velopack's own uninstaller,
+ * so that the next install starts from a machine with no Bloom. Does nothing when there is none.
+ * Unlike installedBloomExe(), this accepts a BLOOM_E2E_INSTALLED_EXE that does not exist yet.
+ */
+export async function uninstallBloomAlpha(): Promise<void> {
+    const exe = process.env[kInstalledExeVariable]?.trim();
+    if (!exe) installedBloomExe(); // throws the usual message
+    const updater = Path.join(Path.dirname(Path.dirname(exe!)), "Update.exe");
+    if (!fs.existsSync(updater)) return;
+    await promisify(execFile)(updater, ["--silent", "uninstall"], {
+        timeout: slowed(300000),
+    });
+    await expect
+        .poll(() => fs.existsSync(exe!), {
+            timeout: slowed(60000),
+            message: `Velopack's uninstaller should have removed ${exe}`,
+        })
+        .toBe(false);
+}
+
+/**
+ * The shared frameworks of .NET that Bloom runs on. Velopack's installer decides whether .NET 8 is
+ * installed by looking for a folder named for an 8.0 version in the second one
+ * (velopack src/bins/src/windows/runtimes.rs), and the Windows Desktop Runtime installs both.
+ */
+const kBloomDotnetFrameworks = [
+    "Microsoft.NETCore.App",
+    "Microsoft.WindowsDesktop.App",
+];
+
+function dotnetSharedFolder(): string {
+    return Path.join(
+        process.env.ProgramFiles ?? "C:\\Program Files",
+        "dotnet",
+        "shared",
+    );
+}
+
+/**
+ * The .NET 8 runtimes that Bloom could run on that are installed now, as "<framework> <version>",
+ * such as "Microsoft.WindowsDesktop.App 8.0.22".
+ */
+export function installedDotnet8Runtimes(): string[] {
+    return kBloomDotnetFrameworks.flatMap((framework) => {
+        const folder = Path.join(dotnetSharedFolder(), framework);
+        if (!fs.existsSync(folder)) return [];
+        return fs
+            .readdirSync(folder)
+            .filter((version) => version.startsWith("8."))
+            .map((version) => `${framework} ${version}`);
+    });
+}
+
+/** The .NET 8 runtimes that removeDotnet8Runtimes() moved aside, to put back afterwards. */
+export interface IRemovedRuntimes {
+    /** Where each one is now, and where it was. */
+    moves: { from: string; to: string }[];
+}
+
+/**
+ * Take the .NET 8 runtimes that Bloom needs off this machine, as on a Windows where nobody has
+ * installed .NET, so that Bloom's installer must install .NET itself. The runner's image installs
+ * .NET by copying its files (actions/runner-images, Install-DotnetSDK.ps1), so moving the version
+ * folders out of dotnet\shared removes them as far as Velopack and .NET can tell. They go to a
+ * folder beside dotnet\shared, on the same drive, so that restoreDotnetRuntimes() can move them
+ * back. Changing Program Files needs the administrator's rights that a runner's user has.
+ */
+export function removeDotnet8Runtimes(): IRemovedRuntimes {
+    const aside = Path.join(
+        Path.dirname(dotnetSharedFolder()),
+        "shared-removed-by-e2e",
+    );
+    const moves = installedDotnet8Runtimes().map((runtime) => {
+        const [framework, version] = runtime.split(" ");
+        return {
+            from: Path.join(dotnetSharedFolder(), framework, version),
+            to: Path.join(aside, framework, version),
+        };
+    });
+    for (const move of moves) {
+        fs.mkdirSync(Path.dirname(move.to), { recursive: true });
+        fs.renameSync(move.from, move.to);
+    }
+    return { moves };
+}
+
+/**
+ * Put back each runtime that removeDotnet8Runtimes() moved aside, unless the same version has been
+ * installed again meanwhile, so that the test files after this one have the runner's .NET even
+ * when the install under test failed.
+ */
+export function restoreDotnetRuntimes(removed: IRemovedRuntimes | undefined) {
+    for (const move of removed?.moves ?? []) {
+        if (!fs.existsSync(move.to)) continue;
+        if (fs.existsSync(move.from)) fs.rmSync(move.to, { recursive: true });
+        else fs.renameSync(move.to, move.from);
+    }
 }
