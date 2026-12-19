@@ -63,6 +63,7 @@ import {
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -165,7 +166,7 @@ test("in a motion book, a speech bubble's and a text block's recordings each pla
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Talking Book helpers find the recording modes by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -233,7 +234,7 @@ test("in a motion book, a speech bubble's and a text block's recordings each pla
                     `[id="${recording.id}"][data-duration]`,
                 ),
                 `The Talking Book tool never noted how long the recording of "${recording.text}" lasts.`,
-            ).toHaveCount(1, { timeout: 60000 });
+            ).toHaveCount(1, { timeout: slowed(60000) });
     };
 
     const firstPage = await step(
@@ -293,7 +294,7 @@ test("in a motion book, a speech bubble's and a text block's recordings each pla
                     .click();
                 await expect
                     .poll(() => getCurrentAudioSegmentText(page), {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message: `Clicking the box that says "${text}" never made it the Talking Book tool's current box.`,
                     })
                     .toBe(text);
@@ -345,7 +346,7 @@ test("in a motion book, a speech bubble's and a text block's recordings each pla
                         return { checked, enabled };
                     },
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "the BloomPUB screen should publish the book as a Motion Book: its Motion Book row ticked and enabled",
                     },
