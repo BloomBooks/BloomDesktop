@@ -14,16 +14,14 @@
 // builds, against a fake update server; this file adds the real check, which a developer build
 // never makes, on a network that really fails it and then really comes back.
 
-import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
 import { getUiString } from "../helpers/api";
 import {
+    attachWhatInstalledBloomShows,
     bringInstalledBloomOnline,
-    installedBloomVersion,
     installPublishedAlpha,
     kInstallTimeoutMs,
-    readAlphaFeed,
     takeInstalledBloomOffline,
     windowsCulture,
 } from "../helpers/installedBloom";
@@ -48,28 +46,6 @@ test.afterAll(async () => {
     // The test files after this one need Bloom online, and a failed step may leave it offline.
     await bringInstalledBloomOnline();
 });
-
-/**
- * Attach what explains a failure: the text that Bloom shows on its page now, and, since an alpha
- * published while the test ran would make Bloom offer it rather than say that it is up to date,
- * the installed version and the packages that the alpha feed lists.
- */
-async function attachWhatBloomShows(page: Page, name: string) {
-    const text = await page
-        .locator("body")
-        .innerText({ timeout: slowed(10000) })
-        .catch((error: Error) => `(could not read the page: ${error.message})`);
-    const installed = await installedBloomVersion().catch(
-        (error: Error) => `(could not read it: ${error.message})`,
-    );
-    const feed = await readAlphaFeed()
-        .then((names) => names.join("\n"))
-        .catch((error: Error) => `(could not read it: ${error.message})`);
-    await test.info().attach(name, {
-        body: `${text}\n\n--- installed version ---\n${installed}\n\n--- alpha feed ---\n${feed}`,
-        contentType: "text/plain",
-    });
-}
 
 test("an installed Bloom that could not check for a new version offline reaches the update server once back online, and stops saying that it cannot connect [Test Case ID 15]", async ({
     bloomApp,
@@ -116,7 +92,10 @@ test("an installed Bloom that could not check for a new version offline reaches 
                     "Bloom should say that it could not connect to check for an update",
                 ).toBeVisible({ timeout: slowed(120000) });
             } catch (error) {
-                await attachWhatBloomShows(page, "what Bloom showed instead");
+                await attachWhatInstalledBloomShows(
+                    page,
+                    "what Bloom showed instead",
+                );
                 throw error;
             }
             await expect(
@@ -151,7 +130,10 @@ test("an installed Bloom that could not check for a new version offline reaches 
                     "Bloom should get the update server's answer, that the newest alpha is up to date",
                 ).toBeVisible({ timeout: slowed(120000) });
             } catch (error) {
-                await attachWhatBloomShows(page, "what Bloom showed instead");
+                await attachWhatInstalledBloomShows(
+                    page,
+                    "what Bloom showed instead",
+                );
                 throw error;
             }
             await expect(

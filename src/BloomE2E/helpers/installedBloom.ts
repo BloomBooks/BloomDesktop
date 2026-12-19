@@ -10,7 +10,7 @@
 //     BloomAlpha\packages\*.nupkg        the full package of the installed version, which a delta
 //                                        package is applied to
 
-import { expect } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -375,6 +375,57 @@ export async function readAlphaFeed(): Promise<string[]> {
     expect(response.ok, `${kAlphaFeed} answered ${response.status}`).toBe(true);
     const feed = (await response.json()) as { Assets: { FileName: string }[] };
     return feed.Assets.map((asset) => asset.FileName);
+}
+
+/**
+ * The newest version that the alpha update feed lists now, such as "6.6.1809": the version of its
+ * newest full package, as install-published-alpha.ps1 orders them.
+ */
+export async function newestPublishedAlpha(): Promise<string> {
+    const versions = (await readAlphaFeed())
+        .map(
+            (name) =>
+                /^BloomAlpha-(\d+\.\d+\.\d+)-full\.nupkg$/.exec(name)?.[1],
+        )
+        .filter((version): version is string => !!version);
+    expect(versions, `${kAlphaFeed} lists no full package`).not.toHaveLength(0);
+    return versions.reduce((newest, version) =>
+        compareVersions(version, newest) > 0 ? version : newest,
+    );
+}
+
+/** Compare two versions such as "6.6.1809" part by part, as numbers. */
+function compareVersions(a: string, b: string): number {
+    const aParts = a.split(".").map(Number);
+    const bParts = b.split(".").map(Number);
+    for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
+        const difference = (aParts[i] ?? 0) - (bParts[i] ?? 0);
+        if (difference !== 0) return difference;
+    }
+    return 0;
+}
+
+/**
+ * Attach what explains a failure of a test that expected a certain answer from the real update
+ * server: the text that Bloom shows on its page now, the installed version, and the packages that
+ * the alpha feed lists, since an alpha published while the test ran makes Bloom offer it rather
+ * than say that it is up to date.
+ */
+export async function attachWhatInstalledBloomShows(page: Page, name: string) {
+    const text = await page
+        .locator("body")
+        .innerText({ timeout: slowed(10000) })
+        .catch((error: Error) => `(could not read the page: ${error.message})`);
+    const installed = await installedBloomVersion().catch(
+        (error: Error) => `(could not read it: ${error.message})`,
+    );
+    const feed = await readAlphaFeed()
+        .then((names) => names.join("\n"))
+        .catch((error: Error) => `(could not read it: ${error.message})`);
+    await test.info().attach(name, {
+        body: `${text}\n\n--- installed version ---\n${installed}\n\n--- alpha feed ---\n${feed}`,
+        contentType: "text/plain",
+    });
 }
 
 /** The folder that Velopack installed Bloom in, the parent of `current`. */
