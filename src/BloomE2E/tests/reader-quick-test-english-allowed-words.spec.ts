@@ -21,6 +21,7 @@ import {
     expectMarkedNotDecodable,
     openReaderToolsPackBook,
 } from "../helpers/readerToolsPacks";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "english-allowed-words", languages: ["en"] },
@@ -66,7 +67,7 @@ test("Defined by Allowed Words: each page is clean from its own stage on, and on
                         async () =>
                             (await getWordsMarkedNotDecodable(page)).length,
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message: `At stage ${
                                 number - 1
                             }, the Decodable Reader marked no word of page ${number}, which uses words of stage ${number}.`,
@@ -106,11 +107,6 @@ test("Defined by Allowed Words: each page is clean from its own stage on, and on
             box.locator("strong, b").first(),
             "Control+B should have made the text bold.",
         ).toBeVisible();
-        // The tool checks the page again on a key press, and a formatting command leaves its old
-        // mark on text nodes that CKEditor has replaced, which paints nothing until then. So a
-        // person sees the mark come back with the next key; press one, as they would, and check
-        // what is marked after it. BL-17304 asks for the mark to stay through the formatting.
-        await box.press("End");
         await expectMarkedNotDecodable(
             page,
             ["zebras"],

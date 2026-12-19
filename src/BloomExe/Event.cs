@@ -31,6 +31,37 @@ namespace Bloom
         private readonly List<Action<TPayload>> _subscribers = new List<Action<TPayload>>();
         private readonly object _subscriberLock = new object();
 
+        // The subscribers that belong to the whole run of Bloom rather than to one opening of a
+        // collection. Empty until RecordApplicationLevelSubscribers is called.
+        private HashSet<Action<TPayload>> _applicationLevelSubscribers =
+            new HashSet<Action<TPayload>>();
+
+        /// <summary>
+        /// Mark every current subscriber as application-level, so that ClearProjectLevelSubscribers
+        /// leaves it alone. Only matters for an event that outlives a collection (BookRenamedEvent is
+        /// one); ApplicationContainer calls this once its own objects have subscribed. (BL-17439)
+        /// </summary>
+        public void RecordApplicationLevelSubscribers()
+        {
+            lock (_subscriberLock)
+            {
+                _applicationLevelSubscribers = new HashSet<Action<TPayload>>(_subscribers);
+            }
+        }
+
+        /// <summary>
+        /// Remove every subscriber that RecordApplicationLevelSubscribers did not record. A collection
+        /// closing calls this, so that objects which belonged to that collection, and did not
+        /// unsubscribe, stop reacting after the workspace reopens. (BL-17439)
+        /// </summary>
+        public void ClearProjectLevelSubscribers()
+        {
+            lock (_subscriberLock)
+            {
+                _subscribers.RemoveAll(s => !_applicationLevelSubscribers.Contains(s));
+            }
+        }
+
         public void Subscribe(Action<TPayload> action)
         {
             lock (_subscriberLock)

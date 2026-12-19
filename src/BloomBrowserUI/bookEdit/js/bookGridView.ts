@@ -12,9 +12,10 @@
 // the rest are empty boxes of the right size.
 
 import $ from "jquery";
-import { get, post } from "../../utils/bloomApi";
+import { get, postBoolean } from "../../utils/bloomApi";
 import {
     getWorkspaceBundleExports,
+    isLiveEditTabPage,
     tryGetWorkspaceBundleExports,
 } from "./workspaceFrames";
 import { postPageClicked } from "../pageThumbnailList/postPageClicked";
@@ -31,6 +32,7 @@ import {
     makeGridLayout,
 } from "./bookGridLayout";
 import { kBloomPurple } from "../../bloomMaterialUITheme";
+import { realignSelectionToolbars } from "./selectionToolbars";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 
 interface IGridPage {
@@ -192,20 +194,22 @@ let observers: { disconnect(): void }[] = [];
  */
 export function setShowingOtherPages(show: boolean): void {
     if (show) {
-        void setupBookGridView().then(updatePageLayoutForAllPages);
+        void setupBookGridView().then(updatePageLayoutIfNeeded);
     } else {
         removeBookGridView();
     }
 }
 
 /**
- * Ask Bloom to run the book's page layout update now if the book needs it. The other pages show
- * each page as last saved, so one still waiting for the update would look wrong here. When Bloom
- * runs it, it comes back to this page by loading it again, which draws the other pages afresh.
- * Call it once the page is ready, whenever the other pages are showing.
+ * Ask Bloom to run the book's page layout update now if it is due (EditingModel's
+ * UpdatePageLayoutAfterPageShownIfNeeded decides). The page list, and the other pages when they
+ * are showing, draw each page as last saved, so a page still waiting for the update would look
+ * wrong there. When Bloom runs it, it comes back to this page by loading it again, which draws the
+ * thumbnails and the other pages afresh. Call it once the page is ready, and again when the user
+ * turns the other pages on.
  */
-export function updatePageLayoutForAllPages(): void {
-    post("editView/updatePageLayoutForAllPages");
+export function updatePageLayoutIfNeeded(): void {
+    postBoolean("editView/updatePageLayoutIfNeeded", isShowingOtherPagesHere());
 }
 
 /**
@@ -251,8 +255,7 @@ export function setupBookGridView(): Promise<void> {
  */
 export function isShowingOtherPagesHere(): boolean {
     return (
-        window.frameElement?.id === "page" &&
-        getWorkspaceBundleExports().isShowingOtherPages()
+        isLiveEditTabPage() && getWorkspaceBundleExports().isShowingOtherPages()
     );
 }
 
@@ -276,13 +279,21 @@ function removeBookGridView(): void {
     }
     // The page is back at the top left.
     window.scrollTo(0, 0);
+    repositionThingsOutsideThePage();
+}
+
+// Some of what is shown over the page lives on the body, outside the page, placed where the page
+// was when it appeared. Whenever the grid moves the page, it must all move with it, or it is left
+// behind: off the screen, or over some other page.
+function repositionThingsOutsideThePage(): void {
     repositionBubbles();
+    realignSelectionToolbars();
 }
 
 // Bloom's hint and source bubbles are qTip popups, placed where their box was when they were
-// shown. Whenever the grid moves the page they must move with it, or they are left behind, and
-// hold the document open so it scrolls to empty space. Move them in one step: by default qTip
-// slides a visible bubble to its new place, which trails behind the page.
+// shown. Left behind, they also hold the document open so it scrolls to empty space. Move them
+// in one step: by default qTip slides a visible bubble to its new place, which trails behind
+// the page.
 function repositionBubbles(): void {
     (
         $("[data-hasqtip]") as unknown as {
@@ -292,12 +303,12 @@ function repositionBubbles(): void {
 }
 
 // The element that zooms the page being edited, and with it the grid.
-function getScalingContainer(): HTMLElement | null {
+export function getScalingContainer(): HTMLElement | null {
     return document.getElementById("page-scaling-container");
 }
 
 // The page being edited: the one .bloom-page in this document.
-function getEditedPage(): HTMLElement {
+export function getEditedPage(): HTMLElement {
     return document.querySelector(".bloom-page") as HTMLElement;
 }
 
@@ -569,7 +580,7 @@ function layoutGrid(
     gridLayer.style.width = `${grid.spreadsPerRow * (grid.spreadWidth + kSpreadGap)}px`;
     gridLayer.style.height = `${lowestY + pageHeight + edgeMargin + spaceBelowGrid}px`;
     keepEditedPageInPlace();
-    repositionBubbles();
+    repositionThingsOutsideThePage();
 }
 
 // The scaling container's zoom, as its transform (see setZoom() in workspaceRoot.ts).

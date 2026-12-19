@@ -11,6 +11,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as Path from "path";
 import { getUiString } from "./api";
+import { slowed } from "../fixtures/slowMode";
 
 /** The root of the checker's page (accessibilityCheckScreen.tsx). */
 const CHECKER_ROOT = "#accessibilityCheckReactRoot";
@@ -57,7 +58,7 @@ export async function openAccessibilityChecker(page: Page): Promise<Page> {
         .poll(
             async () => (checker = await findCheckerPage(page)) !== undefined,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     'The "Accessibility Checker" link never opened the Bloom Accessibility Checker.',
             },
@@ -66,7 +67,7 @@ export async function openAccessibilityChecker(page: Page): Promise<Page> {
     await checker!
         .getByRole("tab")
         .first()
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
     return checker!;
 }
 
@@ -92,16 +93,16 @@ export async function openAceByDaisyTab(checker: Page): Promise<number> {
     // Ace takes up to a minute a try, and Bloom tries three times.
     const answer = checker.waitForResponse(
         (response) => response.url().includes(ACE_REPORT_REQUEST),
-        { timeout: 240000 },
+        { timeout: slowed(240000) },
     );
     await tab.click();
     await expect(
         tab,
         `The checker's "${label}" tab should be selected after a click.`,
-    ).toHaveAttribute("aria-selected", "true", { timeout: 15000 });
+    ).toHaveAttribute("aria-selected", "true", { timeout: slowed(15000) });
     await checker
         .locator(ACE_LOG)
-        .waitFor({ state: "attached", timeout: 15000 });
+        .waitFor({ state: "attached", timeout: slowed(15000) });
     return (await answer).status();
 }
 
@@ -136,7 +137,7 @@ export async function getAceByDaisyLog(checker: Page): Promise<IAceLogLine[]> {
 export async function waitForAceByDaisyLog(
     checker: Page,
     isLast: (line: IAceLogLine) => boolean,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<IAceLogLine[]> {
     let lines: IAceLogLine[] = [];
     try {
@@ -254,7 +255,7 @@ export function aceByDaisyEnvironment(): Record<string, string> {
                 {
                     env: { ...process.env, PUPPETEER_SKIP_DOWNLOAD: "true" },
                     stdio: "pipe",
-                    timeout: 600000,
+                    timeout: slowed(600000),
                 },
             );
             try {
@@ -326,7 +327,7 @@ export async function holdAceReportsFolder(): Promise<() => void> {
     await expect
         .poll(() => tryToTakeAceReportsLock(), {
             // Another run's Ace report can take a few minutes.
-            timeout: 900000,
+            timeout: slowed(900000),
             intervals: [1000],
             message: `Another test run kept the Ace by DAISY reports folder (${ACE_REPORTS_LOCK}) for 15 minutes.`,
         })
@@ -367,7 +368,7 @@ export interface IAceViolation {
  */
 export async function getAceByDaisyReport(checker: Page): Promise<Frame> {
     const reportFrame = checker.locator("#daisyChecks #report iframe");
-    await reportFrame.waitFor({ state: "attached", timeout: 30000 });
+    await reportFrame.waitFor({ state: "attached", timeout: slowed(30000) });
     const frame = await (await reportFrame.elementHandle())!.contentFrame();
     if (!frame) throw new Error("The Ace by DAISY tab's report has no frame.");
     await frame.waitForFunction(
@@ -376,7 +377,7 @@ export async function getAceByDaisyReport(checker: Page): Promise<Frame> {
                 (window as unknown as { violations?: unknown }).violations,
             ),
         undefined,
-        { timeout: 30000 },
+        { timeout: slowed(30000) },
     );
     return frame;
 }
@@ -513,7 +514,7 @@ export async function openAccessibilityChecklistTab(
     await expect(
         tab,
         `The checker's "${label}" tab should be selected after a click.`,
-    ).toHaveAttribute("aria-selected", "true", { timeout: 15000 });
+    ).toHaveAttribute("aria-selected", "true", { timeout: slowed(15000) });
 }
 
 /**
@@ -531,7 +532,7 @@ export async function readAutomaticCheckResults(
                 await expect(
                     item,
                     `The Accessibility Checklist tab shows no "${check}" check.`,
-                ).toBeVisible({ timeout: 15000 });
+                ).toBeVisible({ timeout: slowed(15000) });
                 return item.evaluate((li) => ({
                     result:
                         ["passed", "failed", "unknown", "pending"].find((c) =>
@@ -566,7 +567,7 @@ export async function readAutomaticCheckResults(
                 return results.every((r) => r.result && r.result !== "pending");
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "Bloom never answered every automatic accessibility check.",
             },

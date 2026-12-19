@@ -12,6 +12,7 @@ import { expect, test } from "../fixtures/bloomTest";
 import { getUiString } from "../helpers/api";
 import {
     cancelCollectionSettings,
+    chooseCollectionSettingsLanguageFont,
     collectionSettingsFontChooser,
     getCollectionSettingsLanguageFont,
     openCollectionSettings,
@@ -33,6 +34,7 @@ import {
     type FontMark,
     type IFontChooserPlace,
 } from "../helpers/fontChooser";
+import { holdResponses } from "../helpers/heldRequest";
 import type { Page } from "@playwright/test";
 
 test.use({
@@ -203,5 +205,50 @@ test("the Default Font chooser in Collection Settings shows the marks, informati
         message.usable,
     );
 
+    await cancelCollectionSettings(page);
+});
+
+// The dialog asks Bloom for the fonts as it opens, and the font list is empty until they come; their
+// coming makes the chooser anew, which shuts a list opened before then. So this holds Bloom's
+// answer until the list has opened, and a test that chooses a font must open the list again.
+test("a Default Font can be chosen when its list was opened before Bloom's fonts arrived", async ({
+    page,
+}) => {
+    const newFont = await pickFont(page, "microsoft", ["Times New Roman"]);
+    const fonts = await holdResponses(page, "**/bloom/api/fonts/metadata*");
+    let choosing: Promise<void> | undefined;
+    try {
+        await openCollectionSettings(page);
+        await showCollectionSettingsPage(page, "Languages");
+        await fonts.answered;
+        expect(
+            await getCollectionSettingsLanguageFont(page, kLanguage1),
+            "sanity check: the language starts with another font",
+        ).not.toBe(newFont);
+
+        const place = await collectionSettingsFontChooser(page, kLanguage1);
+        choosing = chooseCollectionSettingsLanguageFont(
+            page,
+            kLanguage1,
+            newFont,
+        );
+        await expect
+            .poll(
+                () => isFontListOpen(page, place),
+                "the font list never opened",
+            )
+            .toBe(true);
+        await fonts.release();
+        await choosing;
+    } finally {
+        await fonts.release();
+        // When a check above failed, let the helper finish before cleanup; the check's own
+        // failure is the one to report.
+        await choosing?.catch(() => {});
+    }
+
+    expect(await getCollectionSettingsLanguageFont(page, kLanguage1)).toBe(
+        newFont,
+    );
     await cancelCollectionSettings(page);
 });

@@ -19,6 +19,7 @@ import {
     makeBookWithTableOnCanvasPage,
     toggleCellLanguageInCellMenu,
 } from "../helpers/tables";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -34,7 +35,7 @@ test("a language ticked for a cell after a row was added gives a box a person ca
     step,
 }) => {
     // This test also pays for launching Bloom and making the book.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a book with a table, and add a row", async () => {
         await makeBookWithTableOnCanvasPage(page, ["en"]);
         const rows = (await getTableShape(page)).rows;
@@ -58,7 +59,7 @@ test("a language ticked for a cell after a row was added gives a box a person ca
         // the part of the box that shows (BL-17141).
         const box = await clickShownPartOfCellText(page, 1, 1, "fr");
         await page.keyboard.insertText("Poire");
-        await expect(box).toHaveText("Poire", { timeout: 15000 });
+        await expect(box).toHaveText("Poire", { timeout: slowed(15000) });
         expect(await getCellText(page, 1, 1, "fr")).toBe("Poire");
     });
 });

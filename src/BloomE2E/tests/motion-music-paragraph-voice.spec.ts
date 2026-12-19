@@ -3,9 +3,7 @@
 // and zoom, the page's music and the box's recording all play together, in the Motion tool's
 // Preview and in the BloomPUB preview of the book as a Motion Book. The Motion tool's Preview starts
 // the motion, the narration and the music side by side (motionTool.tsx toggleMotionPreviewPlaying),
-// and the music preview starts a narration player of its own (musicToolControls.tsx
-// previewBackgroundMusic), so the recording should still be read once, to its end, while the music
-// plays under it.
+// so the recording should be read once, to its end, while the music plays under it.
 //
 // Automates the manual test "Motion Music Paragraph Voice" (Test Case ID 550), whose steps are:
 // "Here, preview means checking both Motion Tool Preview and Bloom Reader preview. For voice
@@ -43,9 +41,9 @@ import { chooseImageFile } from "../helpers/images";
 import {
     expectMotionToSpanNarration,
     getMotionTiming,
-    type IMotionTimingEvent,
     kBloomPlayerMovingPicture,
     kMotionToolMovingPicture,
+    narrationSpan,
     playMotionPreview,
     startNotingMotionTiming,
     waitForMotionOnPage,
@@ -86,6 +84,7 @@ import {
 } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -120,7 +119,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     // The Talking Book helpers find the recording modes and buttons by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -176,7 +175,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             await expect(
                 box,
                 "The Talking Book tool never marked the text box as one recording.",
-            ).toHaveClass(/\baudio-sentence\b/, { timeout: 30000 });
+            ).toHaveClass(/\baudio-sentence\b/, { timeout: slowed(30000) });
             await expect(
                 box.locator(".audio-sentence"),
                 "The Talking Book tool still marks sentences inside the text box.",
@@ -205,7 +204,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             await goToPage(page, book.otherPageId);
             await expect
                 .poll(() => getCurrentAudioSegmentText(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The Talking Book tool never made the second page's text current.",
                 })
@@ -213,7 +212,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             await goToPage(page, book.pageId);
             await expect
                 .poll(() => getCurrentAudioSegmentText(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The Talking Book tool never made the page's text box current again.",
                 })
@@ -228,7 +227,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             await expect(
                 timed,
                 "The Talking Book tool never noted how long the text box's recording lasts.",
-            ).toHaveCount(1, { timeout: 60000 });
+            ).toHaveCount(1, { timeout: slowed(60000) });
             const seconds = Number(await timed.getAttribute("data-duration"));
             expect(
                 seconds,
@@ -250,7 +249,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
                                 id,
                             ),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The Talking Book tool's Listen never finished reading the page.",
                     },
@@ -292,11 +291,9 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             );
             await startNotingAudio(toolboxFrame(page));
             const played = await playMotionPreview(page);
-            // The Motion tool starts the narration, and so does the music preview that it starts
-            // with it (musicToolControls.tsx previewBackgroundMusic), both through the toolbox's
-            // #player, so the recording is told to play twice. What a person hears is each
-            // recording that began to sound from its start: one stopped before any sound came is
-            // not heard, and one heard and then started over is heard twice.
+            // What a person hears is each recording that began to sound from its start: one
+            // stopped before any sound came is not heard, and one heard and then started over is
+            // heard twice.
             const audio = await getNotedAudio(toolboxFrame(page));
             const start = audio[0]?.at ?? 0;
             const whatPlayed = `the toolbox's players did: ${JSON.stringify(
@@ -355,7 +352,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
                         return { checked, enabled };
                     },
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "the BloomPUB screen should publish the book as a Motion Book: its Motion Book row ticked and enabled",
                     },
@@ -409,28 +406,3 @@ test("on a page whose text box is recorded as a whole and that starts music, the
         },
     );
 });
-
-/**
- * When the first of a page's recordings (`recordingIds`, in reading order) started, and when the
- * last one ended, from the "play" and "ended" events that startNotingMotionTiming noted.
- */
-function narrationSpan(
-    narration: IMotionTimingEvent[],
-    recordingIds: string[],
-): { start: number; end: number } {
-    const start = narration.find(
-        (e) => e.event === "play" && e.what === recordingIds[0],
-    );
-    const end = [...narration]
-        .reverse()
-        .find(
-            (e) =>
-                e.event === "ended" &&
-                e.what === recordingIds[recordingIds.length - 1],
-        );
-    if (!start || !end)
-        throw new Error(
-            "The page's narration never started or never ended; the motion check should have said so.",
-        );
-    return { start: start.at, end: end.at };
-}

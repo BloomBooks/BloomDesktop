@@ -8,6 +8,7 @@
 // module: an import would give that frame its own copy of the setting, which Bloom never fills in.
 
 import { postString } from "../../utils/bloomApi";
+import { makeListeners } from "../../utils/listeners";
 
 export type PageViewMode = "one" | "all";
 
@@ -29,24 +30,6 @@ function makeDefaultPageViewSettings(): IPageViewSettings {
     return { mode: "one", zoomOfMode: {} };
 }
 let pageViewSettings: IPageViewSettings = makeDefaultPageViewSettings();
-
-// A set of listeners: `listen` adds one and returns the function that removes it again, and
-// `notify` calls each of them.
-function makeListeners(): {
-    listen: (listener: () => void) => () => void;
-    notify: () => void;
-} {
-    const listeners = new Set<() => void>();
-    return {
-        listen: (listener) => {
-            listeners.add(listener);
-            return () => {
-                listeners.delete(listener);
-            };
-        },
-        notify: () => listeners.forEach((listener) => listener()),
-    };
-}
 
 // Told when the page view settings arrive from Bloom, which can be after they first read it.
 const pageViewSettingsListeners = makeListeners();

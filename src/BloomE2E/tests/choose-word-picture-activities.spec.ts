@@ -50,6 +50,7 @@ import {
     showBloomPubPreview,
 } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -114,7 +115,7 @@ test("Choose Word from Image and Choose Image from Word play, shuffle and rearra
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Choose Word from Image", 2);
     await addPage(page, "Choose Image from Word");
@@ -264,7 +265,7 @@ test("Choose Word from Image and Choose Image from Word play, shuffle and rearra
                         {
                             message:
                                 "Bloom Player should offer the answers the page has in the Edit tab, with the same one right",
-                            timeout: 15000,
+                            timeout: slowed(15000),
                         },
                     )
                     .toEqual(

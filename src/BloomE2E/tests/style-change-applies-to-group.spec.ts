@@ -36,6 +36,7 @@ import {
     scrollFormatGearIntoView,
     showFormatDialogTab,
 } from "../helpers/formatDialog";
+import { slowed } from "../fixtures/slowMode";
 
 const L1 = "en";
 const L2 = "fr";
@@ -118,7 +119,7 @@ test.describe("Style Change Applies to Group", () => {
     test("builds two pages, each with one group of text boxes in three languages", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 2);
         await setContentLanguages(page, LANGUAGES);
@@ -137,7 +138,7 @@ test.describe("Style Change Applies to Group", () => {
     test("choosing Big Words for the L1 box changes all three languages of its group [Test Case ID 90]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[0].id);
         await openStyleNameTabOn(page, L1);
         expect(await getStyleIdShown(page)).toBe(NORMAL);
@@ -153,7 +154,7 @@ test.describe("Style Change Applies to Group", () => {
     test("creating a new style on the L1 box gives it to all three languages of its group [Test Case ID 90]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[1].id);
         await openStyleNameTabOn(page, L1);
         expect(await getStyleIdShown(page)).toBe(NORMAL);

@@ -2,6 +2,7 @@
 // This software is licensed under the MIT License (http://opensource.org/licenses/MIT)
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
 using System.Text;
@@ -28,11 +29,13 @@ namespace BloomTests
             HttpMethods httpMethod = HttpMethods.Get,
             bool forPrinting = false,
             bool forSrcAttr = false,
-            string referer = null
+            string referer = null,
+            Dictionary<string, string> headers = null
         )
         {
             HttpMethod = httpMethod;
             Referer = referer;
+            _headers = headers ?? new Dictionary<string, string>();
             if (forPrinting)
                 url = url.Replace("/bloom/", "/bloom/OriginalImages/");
 
@@ -74,6 +77,11 @@ namespace BloomTests
         /// The url of the document that made the request, as the constructor was told it.
         /// </summary>
         public string Referer { get; }
+
+        private readonly Dictionary<string, string> _headers;
+
+        public string GetHeader(string name) =>
+            _headers.TryGetValue(name, out var value) ? value : null;
 
         public string RequestContentType { get; }
         public string ResponseContentType { private get; set; }

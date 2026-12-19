@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Edit;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.MiscUI;
 using Bloom.Utils;
@@ -34,7 +35,7 @@ namespace Bloom.web.controllers
         // Shared HttpClient for downloading remote images; reused to avoid socket exhaustion.
         private static readonly HttpClient s_httpClient = CreateHttpClient();
 
-        private static HttpClient CreateHttpClient()
+        internal static HttpClient CreateHttpClient()
         {
             var client = new HttpClient();
             // Some image hosts refuse requests that don't identify the client. In particular,
@@ -171,8 +172,8 @@ namespace Bloom.web.controllers
             data.TryGetValue("license", out string license);
             data.TryGetValue("licenseUrl", out string licenseUrl);
             data.TryGetValue("creator", out string galleryCreator);
-            // The image-gallery provider the picture came from ("pixabay", "openverse", a local
-            // collection slug, or "local-disk"). Analytics only.
+            // The image-gallery provider the picture came from ("pixabay", a local collection
+            // slug, or "local-disk"). Analytics only.
             data.TryGetValue("provider", out string provider);
             string sourceFilePath;
             string downloadedFilePath = null; // a temp file we must delete when done
@@ -245,6 +246,8 @@ namespace Bloom.web.controllers
                 return;
             }
 
+            // From here on Bloom reads the picture, so a freeze or death report can carry it.
+            using var pictureWork = FreezeDoctorSupport.WorkingOnPicture(sourceFilePath);
             TemporaryFolder conversionFolder = null;
             try
             {
@@ -260,23 +263,14 @@ namespace Bloom.web.controllers
                 if (convertedFilePath != null)
                     sourceFilePath = convertedFilePath;
 
-                // GIF files must be copied byte-for-byte to preserve animation.
-                // PalasoImage / ProcessAndSaveImageIntoFolder will strip the animation frames.
                 if (
                     Path.GetExtension(sourceFilePath)
                         .Equals(".gif", StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    var baseName = Path.GetFileNameWithoutExtension(sourceFilePath);
-                    var destName = ImageUtils.GetUnusedFilename(
-                        View.Model.CurrentBook.FolderPath,
-                        baseName,
-                        ".gif",
-                        "gif"
-                    );
-                    RobustFile.Copy(
+                    var destName = ImageUtils.CopyGifIntoBookFolder(
                         sourceFilePath,
-                        Path.Combine(View.Model.CurrentBook.FolderPath, destName)
+                        View.Model.CurrentBook.FolderPath
                     );
                     TrackPictureChosenFromGallery(provider);
                     request.ReplyWithJson(
@@ -296,6 +290,26 @@ namespace Bloom.web.controllers
 
                 using (var palasoImage = PalasoImage.FromFileRobustly(sourceFilePath))
                 {
+                    // A JPEG that looks like line art gets the same JPEG Warning as Paste image
+                    // (BL-17237). The box is a WinForms dialog, so it must be shown on the UI thread.
+                    // A WebP that we converted to a JPEG above gets no box, since the box would
+                    // tell the person that the file they chose is a JPEG.
+                    if (
+                        convertedFilePath == null
+                        && (bool)
+                            View.Invoke(
+                                (Func<bool>)(
+                                    () =>
+                                        View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
+                                )
+                            )
+                    )
+                    {
+                        // The person cancelled the import, and the caller leaves the picture as it was.
+                        request.ReplyWithJson(new { cancelled = true });
+                        return;
+                    }
+
                     var info = PageEditingModel.ChangePicture(
                         View.Model.CurrentBook.FolderPath,
                         "",
@@ -956,28 +970,28 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Returns the list of Art of Reading image collections installed on this machine,
-        /// together with the keyword-search languages they support.
+        /// Returns the list of image collections (such as Art of Reading) installed on this machine.
         /// </summary>
         private void HandleLocalCollections(ApiRequest request)
         {
-            var baseFolder = LocalCollectionsBaseFolder;
-            if (!Directory.Exists(baseFolder))
-            {
-                request.ReplyWithJson(
-                    new { collections = Array.Empty<object>(), languages = new[] { "en" } }
-                );
-                return;
-            }
+            request.ReplyWithJson(
+                new { collections = GetLocalCollections(LocalCollectionsBaseFolder) }
+            );
+        }
 
-            var collectionNames = Directory
+        /// <summary>
+        /// Describes each image collection in the folder: its name, license URL, credits, and the
+        /// languages its keywords can be searched in, which differ from one collection to another.
+        /// </summary>
+        internal static object[] GetLocalCollections(string baseFolder)
+        {
+            if (!Directory.Exists(baseFolder))
+                return Array.Empty<object>();
+
+            return Directory
                 .GetDirectories(baseFolder)
                 .Select(Path.GetFileName)
                 .Where(n => !string.IsNullOrEmpty(n))
-                .ToArray();
-
-            var languages = GetLocalCollectionsLanguages(baseFolder, collectionNames);
-            var collections = collectionNames
                 .Select(name =>
                 {
                     var (licenseUrl, credits) = GetCollectionMetadata(name, baseFolder);
@@ -987,10 +1001,10 @@ namespace Bloom.web.controllers
                             name,
                             licenseUrl,
                             credits,
+                            languages = GetCollectionLanguages(Path.Combine(baseFolder, name)),
                         };
                 })
                 .ToArray();
-            request.ReplyWithJson(new { collections, languages });
         }
 
         /// <summary>
@@ -1076,28 +1090,22 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Reads the first available index.txt header to discover which keyword-language
-        /// columns the collection provides (e.g. "en", "es").
+        /// Reads a collection's index.txt header to discover which keyword-language columns it
+        /// provides (e.g. "en", "es"). Returns just English if it has none.
         /// </summary>
-        private static string[] GetLocalCollectionsLanguages(
-            string baseFolder,
-            string[] collections
-        )
+        private static string[] GetCollectionLanguages(string collectionFolder)
         {
-            foreach (var collection in collections)
-            {
-                var indexPath = Path.Combine(baseFolder, collection, "index.txt");
-                if (!RobustFile.Exists(indexPath))
-                    continue;
-                var firstLine = RobustFile.ReadAllLines(indexPath).FirstOrDefault();
-                if (firstLine == null)
-                    continue;
-                // Language-code columns are exactly 2 characters; skip "filename", "subfolder", "country"
-                var langCodes = firstLine.Split('\t').Where(col => col.Length == 2).ToArray();
-                if (langCodes.Length > 0)
-                    return langCodes;
-            }
-            return new[] { "en" };
+            var indexPath = Path.Combine(collectionFolder, "index.txt");
+            if (!RobustFile.Exists(indexPath))
+                return new[] { "en" };
+            // The rest of the file can be several megabytes, so read only the header.
+            using var reader = RobustFile.OpenText(indexPath);
+            var header = reader.ReadLine() ?? "";
+            // Language columns are headed by an ISO 639 code, of 2 or 3 letters. The instructions
+            // for making a collection (https://github.com/sillsdev/image-collection-starter)
+            // promise that columns with longer headings, such as "artist", are ignored.
+            var languages = header.Split('\t').Where(col => col.Length is 2 or 3).ToArray();
+            return languages.Length > 0 ? languages : new[] { "en" };
         }
 
         /// <summary>

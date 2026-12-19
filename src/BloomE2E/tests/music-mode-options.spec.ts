@@ -45,6 +45,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -64,7 +65,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations are found by their English names, and a fresh Bloom takes
     // the operating system's UI language. Switching it replaces the page, so read bloomApp.page
     // only afterwards.
@@ -93,7 +94,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
         const expectPageMusic = (expected: string, pageNumber: number) =>
             expect
                 .poll(() => getEditedPageMusic(page), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `Page ${pageNumber} should have taken its first music choice before going back to Continue.`,
                 })
                 .toBe(expected);
@@ -140,7 +141,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
             await goToPage(page, pages[i]);
             await expect
                 .poll(() => getMusicToolState(page), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `On page ${i + 1}, coming back to it, the Music tool should show the choice made there.`,
                 })
                 .toEqual(expected[i]);
@@ -185,7 +186,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
                         : { playing: music.playing };
                 },
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: file
                         ? `On page ${pageNumber}, Bloom Player should be playing ${file}.`
                         : `On page ${pageNumber}, Bloom Player should be playing no music.`,
@@ -205,7 +206,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
                     (reachedOnPage1 = (await getPreviewMusic(player))
                         .currentTime),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "On page 1 the first song never got two seconds in.",
                 },

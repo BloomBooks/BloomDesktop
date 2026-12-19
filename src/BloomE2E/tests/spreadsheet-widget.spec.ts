@@ -38,6 +38,7 @@ import {
     writeWidgetFolder,
 } from "../helpers/widgets";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -121,7 +122,7 @@ test("a widget page's widget goes into the spreadsheet's Widgets column and come
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const bookId = await step(

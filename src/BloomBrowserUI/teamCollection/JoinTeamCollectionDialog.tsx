@@ -63,8 +63,6 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
         "TeamCollection.JoinHeading",
         undefined,
         props.collectionName,
-        undefined,
-        true, // temporarilyDisableI18nWarning
     );
     const dialogState = getDialogStateFromProps();
     const l10nJoinButtonKey = getL10nKeyForJoinButton();
@@ -112,9 +110,8 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
     function getBloomWillSetYouUp() {
         return (
             <P
-                l10nKey="TeamCollection.Joining"
+                l10nKey="TeamCollection.WillSetYouUp"
                 l10nParam0={props.collectionName}
-                temporarilyDisableI18nWarning={true}
             >
                 Bloom will set you up to work together with your team on this
                 collection of books.
@@ -130,7 +127,6 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
                     <Span
                         l10nKey="TeamCollection.Merging"
                         l10nParam0={props.collectionName}
-                        temporarilyDisableI18nWarning={true}
                     >
                         You already have a collection with this same name. If
                         you continue, Bloom will merge your existing "%0"
@@ -146,10 +142,7 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
     function getMatchingCollection() {
         return (
             <p>
-                <Span
-                    l10nKey="TeamCollection.MatchingLocal"
-                    temporarilyDisableI18nWarning={true}
-                >
+                <Span l10nKey="TeamCollection.MatchingLocal">
                     Matching local collection:
                 </Span>{" "}
                 <span>{props.existingCollectionFolder}</span>
@@ -162,10 +155,7 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
         return (
             <React.Fragment>
                 <NoteBoxSansBorder>
-                    <Div
-                        l10nKey="TeamCollection.AlreadyJoined"
-                        temporarilyDisableI18nWarning={true}
-                    >
+                    <Div l10nKey="TeamCollection.AlreadyJoined">
                         This computer is already connected to this collection.
                         Bloom will open it for you.
                     </Div>
@@ -186,10 +176,7 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
         return (
             <React.Fragment>
                 <ErrorBox>
-                    <Div
-                        l10nKey="TeamCollection.ConflictingCollection"
-                        temporarilyDisableI18nWarning={true}
-                    >
+                    <Div l10nKey="TeamCollection.ConflictingCollection">
                         Bloom found another collection with this same name that
                         is already connected to a different Team Collection.
                         Click REPORT to get help from the Bloom team.
@@ -197,10 +184,7 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
                 </ErrorBox>
                 {getMatchingCollection()}
                 <p>
-                    <Span
-                        l10nKey="TeamCollection.ConflictingCollection"
-                        temporarilyDisableI18nWarning={true}
-                    >
+                    <Span l10nKey="TeamCollection.ConflictingCollectionFolder">
                         Conflicting Team collection:
                     </Span>
                     <span>{props.conflictingCollection}</span>
@@ -212,10 +196,7 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
     function getDialogBodyMissingTCParts() {
         return (
             <ErrorBox>
-                <Div
-                    l10nKey="TeamCollection.NotValidTeamCollection"
-                    temporarilyDisableI18nWarning={true}
-                >
+                <Div l10nKey="TeamCollection.NotValidTeamCollection">
                     The file you opened is part of a set of files, which should
                     be contained in a folder that ends in “ - TC”. This file is
                     not useful on its own. Bloom needs the whole folder to be on
@@ -232,10 +213,7 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
         return (
             <React.Fragment>
                 <NoteBoxSansBorder>
-                    <Div
-                        l10nKey="TeamCollection.AlreadyJoinedElsewhere"
-                        temporarilyDisableI18nWarning={true}
-                    >
+                    <Div l10nKey="TeamCollection.AlreadyJoinedElsewhere">
                         This computer is already connected to this collection,
                         which appears to have moved. Bloom will fix things up
                         and open it for you.
@@ -295,7 +273,6 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
                             <DialogReportButton
                                 buttonText="Ask for help"
                                 l10nKey="Common.AskForHelp"
-                                temporarilyDisableI18nWarning={true}
                                 shortMessage="Problem joining Team Collection due to missing pieces of the collection"
                                 messageGenerator={() =>
                                     // Not trying to be very nice about this message. The user will not usually see it.
@@ -321,7 +298,6 @@ export const JoinTeamCollectionDialog: React.FunctionComponent<{
                 )}
                 <BloomButton
                     l10nKey={l10nJoinButtonKey}
-                    temporarilyDisableI18nWarning={true}
                     hasText={true}
                     enabled={!wantReportButton}
                     onClick={() => {

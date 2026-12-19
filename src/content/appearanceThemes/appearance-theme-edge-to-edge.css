@@ -76,6 +76,11 @@ Page-number visibility comes from appearance.json, not from this theme file. */
     --pageNumber-outline-color: white;
     --pageNumber-extra-height: 0mm !important; /* we put the page number on top of the image so we don't need a margin boost */
 }
+.Cm13Landscape.numberedPage {
+    /* As for the Ebook and Device sizes above: the number goes over the content, so this takes
+       back the extra height that the default theme gives this size. */
+    --pageNumber-extra-height: 0mm !important;
+}
 .Ebook2x3Portrait.numberedPage,
 .Device16x9Portrait.numberedPage {
     /* this rule will apply more generally than we'd prefer, but the common situation we're improving here

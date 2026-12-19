@@ -27,9 +27,11 @@ namespace BloomTests.web.controllers
 
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
+            // On the UI thread, behind the API lock, like the toolbox/leveled and
+            // toolbox/decodable handlers below, so this answer is ordered with their changes.
             apiHandler.RegisterEndpointHandler(
-                "toolbox/enabledTools",
-                HandleEnabledToolsRequest,
+                "toolbox/bookToolState",
+                HandleBookToolStateRequest,
                 true
             );
             apiHandler.RegisterEndpointHandler("toolbox/fileExists", HandleFileExistsRequest, true);
@@ -61,19 +63,26 @@ namespace BloomTests.web.controllers
 
         private Bloom.Book.Book CurrentBook => _bookSelection.CurrentSelection;
 
-        public void HandleEnabledToolsRequest(ApiRequest request)
+        /// <summary>
+        /// What the toolbox needs to know about the book when it loads: the tools the book has
+        /// enabled, and whether the book is a leveled reader and a decodable reader. The toolbox
+        /// asks once, when it loads, and Bloom loads the toolbox afresh for each visit to the
+        /// Edit tab; after that, only the reader tools' switches change the two reader facts.
+        /// </summary>
+        public void HandleBookToolStateRequest(ApiRequest request)
         {
             var book = CurrentBook;
             // CurrentBook can legitimately be null for this call (BL-16017)
-            if (book?.BookInfo?.Tools == null)
-                request.ReplyWithText("");
-            else
-                request.ReplyWithText(
-                    string.Join(
-                        ",",
-                        book.BookInfo.Tools.Where(t => t.Enabled).Select(t => t.ToolId)
-                    )
-                );
+            request.ReplyWithJson(
+                new
+                {
+                    enabledTools = book?.BookInfo?.Tools?.Where(t => t.Enabled)
+                        .Select(t => t.ToolId)
+                        .ToArray() ?? new string[0],
+                    isLeveledReader = book?.IsLeveledReader ?? false,
+                    isDecodableReader = book?.IsDecodableReader ?? false,
+                }
+            );
         }
 
         public void HandleFileExistsRequest(ApiRequest request)

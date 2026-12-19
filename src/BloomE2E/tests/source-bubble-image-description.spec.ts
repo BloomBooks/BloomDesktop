@@ -39,6 +39,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -91,7 +92,7 @@ async function hoverOverGroup(page: Page, groupIndex: number): Promise<void> {
     await page.mouse.move(origin.x + rect.x, origin.y + rect.y, { steps: 5 });
     await expect
         .poll(() => group.evaluate((element) => element.matches(":hover")), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: "The pointer is not over the text box after moving to it.",
         })
         .toBe(true);
@@ -102,7 +103,7 @@ test("a text box beside a picture with an image description shows its source bub
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The page menu's command and the layout dialog's pages are found by their English labels.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
         await setUiStateViaApi(bloomApp, "en", false);
@@ -180,7 +181,7 @@ test("a text box beside a picture with an image description shows its source bub
             "Without any click since the layout changed, the text box's source bubble should show.";
         await expect
             .poll(() => getFocusedGroupIndex(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `${says} Bloom did not put the insertion point in the text box.`,
             })
             .toBe(textGroup);

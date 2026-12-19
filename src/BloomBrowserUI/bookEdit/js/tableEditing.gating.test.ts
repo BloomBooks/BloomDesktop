@@ -24,8 +24,7 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
 }));
 // Every new cell editor gets long-press, which asks the server whether it is on, with axios
 // directly, so the mock above does not catch it. Nothing here is about long-press.
-vi.mock("./bloomEditing", async (importOriginal) => ({
-    ...((await importOriginal()) as object),
+vi.mock("./longPressSetup", () => ({
     activateLongPressFor: () => {},
 }));
 
@@ -47,16 +46,6 @@ import OverflowChecker from "../OverflowChecker/OverflowChecker";
 vi.spyOn(OverflowChecker, "AdjustSizeOrMarkOverflowOfAll").mockImplementation(
     () => {},
 );
-
-// jsdom has no ResizeObserver, which attachSingleTable installs to keep cell
-// pictures fitted. Nothing here resizes, so a do-nothing stand-in is enough.
-class NoopResizeObserver {
-    public observe(): void {}
-    public unobserve(): void {}
-    public disconnect(): void {}
-}
-(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
-    NoopResizeObserver;
 
 // GetSettings is injected into the page by RuntimeInformationInjector (C#). The
 // text cell template needs the collection's first language and the toolbar's first.

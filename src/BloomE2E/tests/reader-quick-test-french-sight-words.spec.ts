@@ -2,10 +2,6 @@
 // Reader Quick Test" (Test Case ID 414): words added as stage 1's sight words stop being marked
 // not decodable at stage 1, although their letters come later, while the other words beside them
 // stay marked.
-//
-// Its own file, because saving the reader settings costs the next test in the same file its shell
-// document ("Saving the reader settings costs the next test in the file its shell document" in
-// AUTOMATION-DEBT.md).
 
 import { test } from "../fixtures/bloomTest";
 import { goToPage } from "../helpers/bookMaking";

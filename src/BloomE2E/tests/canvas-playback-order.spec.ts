@@ -36,12 +36,14 @@ import {
     selectPublishDestination,
     showBloomPubPreview,
 } from "../helpers/publish";
+import { listenToWholePage, textsOf } from "../helpers/playbackOrder";
 import {
     addNarration,
     getNarrationSentences,
     openAdvancedSection,
 } from "../helpers/talkingBook";
 import { expandToolByHeader, toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -100,95 +102,9 @@ async function setShowPlaybackOrder(page: Page, on: boolean): Promise<void> {
     const input = toolboxFrame(page).locator(
         '[data-testid="show-playback-order-switch"] input',
     );
-    await expect(input).toBeChecked({ checked: !on, timeout: 30000 });
+    await expect(input).toBeChecked({ checked: !on, timeout: slowed(30000) });
     await input.click();
-    await expect(input).toBeChecked({ checked: on, timeout: 30000 });
-}
-
-/**
- * Have `frame` note the file of every audio or video that plays to its end, so that a test can
- * read back which narration was heard, in what order (see getFinishedFiles). A file that fails to
- * load never ends, so it is not noted. Notes nothing that finished before this was called.
- */
-async function recordFinishedPlays(frame: Frame): Promise<void> {
-    await frame.evaluate(() => {
-        const w = window as unknown as {
-            e2eFinishedFiles?: string[];
-            e2eListeningForEnded?: boolean;
-        };
-        w.e2eFinishedFiles = [];
-        if (w.e2eListeningForEnded) return;
-        w.e2eListeningForEnded = true;
-        // "ended" does not bubble, so listen while it is on its way down to the media element.
-        document.addEventListener(
-            "ended",
-            (event) => {
-                const media = event.target as HTMLMediaElement;
-                w.e2eFinishedFiles?.push(media.currentSrc || media.src);
-            },
-            true,
-        );
-    });
-}
-
-/**
- * The base names of the files that media in `frame` played to the end since recordFinishedPlays,
- * in the order they finished.
- */
-async function getFinishedFiles(frame: Frame): Promise<string[]> {
-    const urls = await frame.evaluate(
-        () =>
-            (window as unknown as { e2eFinishedFiles?: string[] })
-                .e2eFinishedFiles ?? [],
-    );
-    return urls.map((url) => {
-        // The Edit tab plays a narration through Bloom's audio/wavFile API, which names the file
-        // in its `id` parameter.
-        const parsed = new URL(url);
-        const path = decodeURIComponent(
-            parsed.searchParams.get("id") ?? parsed.pathname,
-        );
-        return Path.basename(path, Path.extname(path));
-    });
-}
-
-/** The text of the sentences narrated by these files, which are named by sentence id. */
-function textsOf(fileNames: string[], textById: Map<string, string>): string[] {
-    return fileNames.map(
-        (name) => textById.get(name) ?? `(no sentence ${name})`,
-    );
-}
-
-/**
- * Wait until media in the frames have played `count` narration files to their end, and return
- * the sentences they narrate, in the order they were heard.
- */
-async function waitForPlayedSentences(
-    frames: Frame[],
-    textById: Map<string, string>,
-    count: number,
-    where: string,
-): Promise<string[]> {
-    let played: string[] = [];
-    try {
-        await expect
-            .poll(
-                async () => {
-                    played = [];
-                    for (const frame of frames)
-                        played.push(...(await getFinishedFiles(frame)));
-                    return played.length;
-                },
-                { timeout: 120000 },
-            )
-            .toBeGreaterThanOrEqual(count);
-    } catch {
-        throw new Error(
-            `${where} did not play all ${count} narrations; it played ` +
-                `${JSON.stringify(textsOf(played, textById))}.`,
-        );
-    }
-    return textsOf(played, textById);
+    await expect(input).toBeChecked({ checked: on, timeout: slowed(30000) });
 }
 
 /**
@@ -284,7 +200,7 @@ async function stageEpub(page: Page): Promise<string> {
     await selectPublishDestination(page, "ePUB");
     await page
         .locator("#a11yCheckerLink")
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
     await page.locator('[aria-label="refresh preview"]').click();
     let manifestUrl: string | null = null;
     await expect
@@ -301,7 +217,7 @@ async function stageEpub(page: Page): Promise<string> {
                 return false;
             },
             {
-                timeout: 180000,
+                timeout: slowed(180000),
                 message: "The ePUB screen never showed its Readium preview.",
             },
         )
@@ -320,7 +236,7 @@ test("the playback order set on a Canvas page is the order it plays in Edit, Blo
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     elementIndexes.length = 0;
 
     const made = await step("Make a book with a Canvas page", async () => {
@@ -359,7 +275,7 @@ test("the playback order set on a Canvas page is the order it plays in Edit, Blo
                     return sentences.map((s) => s.text).sort();
                 },
                 {
-                    timeout: 60000,
+                    timeout: slowed(60000),
                     message:
                         "The Talking Book tool did not mark one sentence in each canvas element.",
                 },
@@ -379,7 +295,7 @@ test("the playback order set on a Canvas page is the order it plays in Edit, Blo
         await setShowPlaybackOrder(page, true);
         await expect
             .poll(() => getShownPlaybackOrder(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Every canvas element should show its place in the playback order, in the order they were added.",
             })
@@ -410,24 +326,14 @@ test("the playback order set on a Canvas page is the order it plays in Edit, Blo
             editablePageFrame(page).locator(
                 ".bloom-playbackOrderControlsContainer",
             ),
-        ).toHaveCount(0, { timeout: 30000 });
+        ).toHaveCount(0, { timeout: slowed(30000) });
     });
 
     await step(
         "Click Listen to the whole page and hear the boxes in the order chosen",
         async () => {
-            const frames = [editablePageFrame(page), toolboxFrame(page)];
-            for (const frame of frames) await recordFinishedPlays(frame);
-            await toolboxFrame(page)
-                .locator('[data-testid="talking-book-listen"] img')
-                .click();
             expect(
-                await waitForPlayedSentences(
-                    frames,
-                    textById,
-                    kChosenOrder.length,
-                    "Listen to the whole page",
-                ),
+                await listenToWholePage(page, textById, kChosenOrder.length),
             ).toEqual(kChosenOrder);
         },
     );

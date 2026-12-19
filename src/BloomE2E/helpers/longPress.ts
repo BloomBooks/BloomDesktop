@@ -14,6 +14,7 @@
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** The panel of special characters, in the frame of the page being edited. */
 function longPressPanel(frame: Frame): Locator {
@@ -62,7 +63,7 @@ async function expectSelectedCharacter(
     await expect(
         longPressPanel(frame).locator("li.long-press-letter.selected"),
         `${how} did not select "${character}" in the long-press panel.`,
-    ).toHaveAttribute("data-value", character, { timeout: 15000 });
+    ).toHaveAttribute("data-value", character, { timeout: slowed(15000) });
 }
 
 /** Wait until the panel has gone. `after` says what should have closed it. */
@@ -70,7 +71,7 @@ async function expectPanelClosed(page: Page, after: string): Promise<void> {
     await expect(
         longPressPanel(editablePageFrame(page)),
         `The long-press panel stayed up after ${after}.`,
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /** Let go of the held key, and wait until the panel has gone, as it does when a person lets go. */
@@ -108,7 +109,7 @@ async function waitForLongPressAttached(frame: Frame): Promise<void> {
                     );
                 }),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Bloom never attached long-press to the text box that has the focus. Bloom " +
                     "turns long-press off when a keyboarding program such as Keyman is the " +
@@ -136,7 +137,7 @@ export async function holdKeyUntilLongPressPanelShows(
     await expect(
         longPressPanel(frame),
         `Holding "${key}" down never showed the long-press panel.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     return getOfferedCharacters(frame);
 }
 
@@ -278,7 +279,7 @@ export async function putCaretInParagraph(
         await box.press("ArrowRight");
     await expect
         .poll(() => getCaretPlace(box), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 `The keys did not put the caret after ${offset} characters of paragraph ` +
                 `${paragraph}.`,
