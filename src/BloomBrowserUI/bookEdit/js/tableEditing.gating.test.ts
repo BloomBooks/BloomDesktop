@@ -37,6 +37,8 @@ vi.mock("bloom-table", async (importOriginal) => ({
 }));
 
 import { findParagraphForTextContextMenu } from "../textContextMenu/noIndent";
+import { setupTextContextMenu } from "../textContextMenu/TextContextMenu";
+import { getInlineImageActionTarget } from "./inlineImageInteractions";
 import { AttachNewTable, SetupTableEditing } from "./tableEditing";
 import { setTablesMayBeRestructuredForTests } from "./tableFeature";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
@@ -153,6 +155,32 @@ describe("a table where tables may be made", () => {
         rightClick(editable);
         expect(menuPopup()).not.toBeNull();
         expect(menuPopup()!.getAttribute("data-btable-menu")).toBe("cell");
+    });
+});
+
+// BL-17578: a text cell's text can hold inline pictures (getInlineImageActionTarget accepts a
+// bloom-editable in a table cell, and pasting a picture there works), but the command that
+// adds one, Insert Image, is on Bloom's text context menu, and in a table where tables may be
+// made the library's Cell menu takes every right-click in a cell. Whichever menu comes up for
+// a right-click in a text cell's text has to offer Insert Image.
+describe("a right-click in the text of a text cell", () => {
+    it("offers Insert Image", async () => {
+        setupTextContextMenu();
+        setTablesMayBeRestructuredForTests(true);
+        const { editable } = attachATableWithOneCellFocused("insertImage");
+        const paragraph = editable.querySelector<HTMLElement>("p") ?? editable;
+        // The cell's editable is a direct child of its translation group, so inline image
+        // commands apply to it.
+        expect(getInlineImageActionTarget(paragraph).kind).toBe("add");
+
+        rightClick(paragraph);
+        // Both menus render with React, which may finish after the event.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        // With no server to translate it, a menu may show the item's l10n id in place of its
+        // English.
+        expect(document.body.textContent).toMatch(
+            /Insert Image|EditTab\.InlineImage\.InsertImage/,
+        );
     });
 });
 
