@@ -1,10 +1,18 @@
+// The Windows picture code here (CanGetImageFromWindowsClipboard and the two methods after it)
+// is copied from libpalaso's SIL.Windows.Forms/Clipboarding/WindowsClipboard.cs
+// (https://github.com/sillsdev/libpalaso).
+// Copyright (c) 2025 SIL Global
+// This software is licensed under the MIT License (http://opensource.org/licenses/MIT)
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using Bloom.ImageProcessing;
 using SIL.IO;
-using SIL.Windows.Forms.ImageToolbox;
+using SIL.Reporting;
 using SIL.Windows.Forms.Miscellaneous;
 
 namespace Bloom.Utils
@@ -13,7 +21,8 @@ namespace Bloom.Utils
     /// Every clipboard read and write in Bloom's C# goes through this class
     /// (src/BloomExe/BannedSymbols.txt bans the classes it wraps).
     ///
-    /// In a normal run it uses the Windows clipboard, through libpalaso's PortableClipboard.
+    /// In a normal run it uses the Windows clipboard: text through libpalaso's PortableClipboard,
+    /// and pictures through code copied from libpalaso's WindowsClipboard.
     /// Under --e2e (Program.RunningE2eTests) it uses an in-memory clipboard instead, which a test
     /// fills and reads through the e2e/clipboard endpoint (E2eTestingApi). So an e2e run never
     /// touches the clipboard of the Windows session it runs in: it cannot replace what the
@@ -21,7 +30,7 @@ namespace Bloom.Utils
     ///
     /// The in-memory clipboard answers the way the Windows clipboard answers for the same
     /// contents. In particular, a picture comes either from the picture itself or from a copied
-    /// file or text path that names an existing picture file, as in libpalaso's WindowsClipboard.
+    /// file or text path that names an existing picture file, as in GetImageFromWindowsClipboard.
     /// The page's own clipboard calls go through utils/bloomClipboard.ts, which uses the same
     /// in-memory clipboard under --e2e.
     /// </summary>
@@ -58,8 +67,9 @@ namespace Bloom.Utils
         // exits because the in-memory clipboard can still name them.
         private static readonly List<TempFile> s_e2eTempPictures = new List<TempFile>();
 
-        // The extensions WindowsClipboard accepts when it looks for a picture in a copied file or
-        // a text path.
+        // The extensions CanGetImageFromWindowsClipboard accepts when it looks for a picture in a
+        // copied file or a text path. They are the ones that Image.FromFile can be expected to
+        // read; svg is not one of them, because System.Drawing.Image does not support it.
         private static readonly HashSet<string> s_imageExtensions = new HashSet<string>(
             StringComparer.OrdinalIgnoreCase
         )
@@ -126,7 +136,7 @@ namespace Bloom.Utils
         public static bool CanGetImage()
         {
             if (!UseE2eClipboard)
-                return PortableClipboard.CanGetImage();
+                return CanGetImageFromWindowsClipboard();
             return GetE2ePicturePath(GetE2eContents(), true) != null;
         }
 
@@ -134,22 +144,20 @@ namespace Bloom.Utils
         /// The picture on the clipboard (see CanGetImage), or null when there is none. Throws when
         /// there is one but it cannot be loaded.
         /// </summary>
-        public static PalasoImage GetImageFromClipboardWithExceptions()
+        public static BloomImage GetImageFromClipboardWithExceptions()
         {
             if (!UseE2eClipboard)
-                return PortableClipboard.GetImageFromClipboardWithExceptions();
+                return GetImageFromWindowsClipboard();
             var path = GetE2ePicturePath(GetE2eContents(), false);
-            return path == null ? null : PalasoImage.FromFileRobustly(path);
+            return path == null ? null : BloomImage.FromFileRobustly(path);
         }
 
         /// <summary>
         /// The picture on the clipboard (see CanGetImage), or null when there is none or it cannot
         /// be loaded.
         /// </summary>
-        public static PalasoImage GetImageFromClipboard()
+        public static BloomImage GetImageFromClipboard()
         {
-            if (!UseE2eClipboard)
-                return PortableClipboard.GetImageFromClipboard();
             try
             {
                 return GetImageFromClipboardWithExceptions();
@@ -162,13 +170,13 @@ namespace Bloom.Utils
 
         /// <summary>
         /// Replace whatever the clipboard holds with this picture. When the picture came from a
-        /// file, the file's path goes on the clipboard beside it as text, as libpalaso does.
+        /// file, the file's path goes on the clipboard beside it as text.
         /// </summary>
-        public static void CopyImageToClipboard(PalasoImage image)
+        public static void CopyImageToClipboard(BloomImage image)
         {
             if (!UseE2eClipboard)
             {
-                PortableClipboard.CopyImageToClipboard(image);
+                CopyImageToWindowsClipboard(image);
                 return;
             }
             if (image == null)
@@ -209,10 +217,10 @@ namespace Bloom.Utils
         }
 
         /// <summary>
-        /// Where the in-memory clipboard's picture is, looked for in the order WindowsClipboard
-        /// looks: the picture itself, then a copied file, then a text path to a file. Null when
-        /// none of these names an existing file, so a picture whose file has gone counts as no
-        /// picture. As in WindowsClipboard, CanGetImage
+        /// Where the in-memory clipboard's picture is, looked for in the order
+        /// GetImageFromWindowsClipboard looks: the picture itself, then a copied file, then a text
+        /// path to a file. Null when none of these names an existing file, so a picture whose file
+        /// has gone counts as no picture. As with the Windows clipboard, CanGetImage
         /// (`requirePictureExtension` true) counts only a file with a picture's extension, while
         /// pasting takes any existing file and fails if it is not a picture.
         /// </summary>
@@ -232,6 +240,197 @@ namespace Bloom.Utils
             if (file != null)
                 return file;
             return Qualifies(contents.Text) ? contents.Text : null;
+        }
+
+        /// <summary>
+        /// This attempts to answer whether GetImageFromWindowsClipboard() will find something,
+        /// without actually duplicating image files or filling memory with images or throwing.
+        /// The idea is to have something that is fast enough to be reasonably used when polling
+        /// to decide whether a Paste button should be enabled or not. Since we don't actually
+        /// attempt to load files, it is not totally reliable (e.g., it will return true if the
+        /// clipboard contains the text of a path to a file that claims to be
+        /// a jpg but whose contents are not really), but it is a better basis for enabling a
+        /// Paste button than Clipboard.ContainsImage().
+        /// </summary>
+        private static bool CanGetImageFromWindowsClipboard()
+        {
+            try
+            {
+                var dataObject = Clipboard.GetDataObject();
+                if (dataObject == null)
+                    return false;
+                if (Clipboard.ContainsImage())
+                {
+                    return true;
+                }
+
+                // the ContainsImage() returns false when copying a PNG from MS Word
+                // so here we explicitly ask for a PNG.
+                if (dataObject.GetDataPresent("PNG"))
+                {
+                    return true;
+                }
+
+                // People can do a "copy" from the Windows Photo Viewer but what it puts on the System.Windows.Forms.Clipboard is a path, not an image
+                // This is also what makes it work when the user has simply "copied" an image file in Windows Explorer.
+                if (dataObject.GetDataPresent(DataFormats.FileDrop))
+                {
+                    // This line gets all the file paths that were selected in explorer
+                    string[] files = dataObject.GetData(DataFormats.FileDrop) as string[];
+                    if (files == null)
+                        return false;
+
+                    return files.Any(f =>
+                        s_imageExtensions.Contains(Path.GetExtension(f)) && RobustFile.Exists(f)
+                    );
+                }
+
+                if (Clipboard.ContainsText())
+                {
+                    var text = Clipboard.GetText();
+                    var badChars = Path.GetInvalidPathChars();
+                    // if path contains invalid characters, we can't get an image from it
+                    // We could just let Path.GetExtension() throw an exception and catch it below, but it's a
+                    // perfectly valid situation for the clipboard to contain text that is not
+                    // in any way intended to be a file path, and I don't like throwing exceptions
+                    // for non-exceptional situations.
+                    if (text.Any(c => badChars.Contains(c)))
+                        return false;
+                    return !String.IsNullOrEmpty(text)
+                        && s_imageExtensions.Contains(Path.GetExtension(text))
+                        && RobustFile.Exists(text);
+                }
+            }
+            catch (Exception)
+            {
+                // If anything goes wrong, we'll just treat it as not having an image.
+                // GetImageFromWindowsClipboard would probably fail too.
+                return false;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Put a picture on the Windows clipboard. When the picture came from a file, the file's
+        /// path goes on the clipboard beside it as text; when there is a path but no picture, the
+        /// path goes on as a copied file.
+        /// </summary>
+        private static void CopyImageToWindowsClipboard(BloomImage image)
+        {
+            // N.B.: BloomImage does not handle .svg files
+            if (image == null)
+                return;
+
+            if (image.Image == null)
+            {
+                // no image, but maybe a path
+                if (!string.IsNullOrEmpty(image.OriginalFilePath))
+                    Clipboard.SetFileDropList(new StringCollection() { image.OriginalFilePath });
+                return;
+            }
+            if (string.IsNullOrEmpty(image.OriginalFilePath))
+            {
+                Clipboard.SetImage(image.Image);
+                return;
+            }
+            IDataObject clips = new DataObject();
+            clips.SetData(DataFormats.UnicodeText, image.OriginalFilePath);
+            clips.SetData(DataFormats.Bitmap, image.Image);
+            // true here means that the image should remain on the System.Windows.Forms.Clipboard if the application exits
+            Clipboard.SetDataObject(clips, true);
+        }
+
+        /// <summary>
+        /// Try to get an image from the System.Windows.Forms.Clipboard. If there simply isn't anything on the System.Windows.Forms.Clipboard that
+        /// can reasonably be interpreted as an image, return null. If there is something that makes sense
+        /// as an image, but trying to load it causes an exception, let the exception propagate.
+        /// Try to keep CanGetImageFromWindowsClipboard() consistent with this method, so that iff it returns true, this method will return an image.
+        /// </summary>
+        private static BloomImage GetImageFromWindowsClipboard()
+        {
+            // N.B.: BloomImage does not handle .svg files
+            var dataObject = Clipboard.GetDataObject();
+            if (dataObject == null)
+                return null;
+            Exception ex = null;
+            var textData = string.Empty;
+            if (dataObject.GetDataPresent(DataFormats.UnicodeText))
+                textData = dataObject.GetData(DataFormats.UnicodeText) as string;
+
+            // The order of operations here is a bit tricky.
+            // We want to maintain transparency in the original image, so we need to use the PNG format.
+            // Clipboard.ContainsImage() and Clipboard.GetImage() use the plain bitmap format which loses
+            // transparency.  So here we explicitly ask for a PNG, and see if we can get it.
+            if (dataObject.GetDataPresent("PNG"))
+            {
+                var o = dataObject.GetData("PNG") as Stream;
+                try
+                {
+                    return BloomImage.FromImage(Image.FromStream(o));
+                }
+                catch (Exception e)
+                {
+                    ex = e;
+                }
+            }
+            if (Clipboard.ContainsImage())
+            {
+                BloomImage plainImage = null;
+                try
+                {
+                    plainImage = BloomImage.FromImage(Clipboard.GetImage()); // this method won't copy any metadata
+                    var haveFileUrl =
+                        !string.IsNullOrEmpty(textData) && RobustFile.Exists(textData);
+
+                    // If we have an image on the System.Windows.Forms.Clipboard, and we also have text that is a valid url to an image file,
+                    // use the url to create a BloomImage (which will pull in any metadata associated with the image too)
+                    if (haveFileUrl)
+                    {
+                        var imageWithPathAndMaybeMetadata = BloomImage.FromFileRobustly(textData);
+                        plainImage.Dispose(); // important: don't do this until we've successfully created the imageWithPathAndMaybeMetadata
+                        return imageWithPathAndMaybeMetadata;
+                    }
+
+                    return plainImage;
+                }
+                catch (Exception e)
+                {
+                    Logger.WriteEvent(
+                        "BloomClipboard.GetImageFromWindowsClipboard() failed with message "
+                            + e.Message
+                    );
+                    if (plainImage != null)
+                        return plainImage; // at worst, we should return null; if FromFile() failed, we return an image
+                    throw;
+                }
+            }
+
+            // People can do a "copy" from the Windows Photo Viewer but what it puts on the System.Windows.Forms.Clipboard is a path, not an image
+            // This is also what makes it work when the user has simply "copied" an image file in Windows Explorer.
+            if (dataObject.GetDataPresent(DataFormats.FileDrop))
+            {
+                // This line gets all the file paths that were selected in explorer
+                string[] files = dataObject.GetData(DataFormats.FileDrop) as string[];
+
+                return files
+                    ?.Where(RobustFile.Exists)
+                    .Select(path => BloomImage.FromFileRobustly(path))
+                    .FirstOrDefault();
+            }
+
+            if (Clipboard.ContainsText())
+            {
+                var clipboardText = Clipboard.GetText();
+                // Loaded like a copied file (above), so the file is not left locked and its
+                // metadata comes with it.
+                if (RobustFile.Exists(clipboardText))
+                    return BloomImage.FromFileRobustly(clipboardText);
+            }
+
+            if (ex != null)
+                throw ex;
+
+            return null;
         }
 #pragma warning restore RS0030
     }

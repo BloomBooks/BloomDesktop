@@ -5597,7 +5597,7 @@ namespace Bloom.Book
             // than to the book, and none of them is in an image container, so nothing needs to name
             // them. We used to accept any img on the cover, so a branded book whose cover picture
             // was still a placeholder took the branding logo instead. For the ABC brandings that
-            // logo is an SVG, which PalasoImage cannot load, so such a book had no thumbnail at all
+            // logo is an SVG, which BloomImage cannot load, so such a book had no thumbnail at all
             // (BL-16780).
             //
             // Take the mark from either the img or the container. Both shapes are already here: the

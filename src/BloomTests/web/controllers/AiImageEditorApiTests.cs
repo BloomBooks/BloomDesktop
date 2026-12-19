@@ -21,7 +21,6 @@ using SIL.IO;
 using SIL.Progress;
 using SIL.TestUtilities;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace BloomTests.web.controllers
 {
@@ -357,7 +356,7 @@ namespace BloomTests.web.controllers
             // metadata straight after ProcessAndSaveImageIntoFolder; this path has to do the same,
             // or an uploaded photo quietly loses its copyright (BL-16645).
             var source = MakeSourcePng("credited-huge.png", 4200, 1000);
-            using (var img = PalasoImage.FromFileRobustly(source))
+            using (var img = BloomImage.FromFileRobustly(source))
             {
                 img.Metadata.Creator = "Jane Doe";
                 img.Metadata.CopyrightNotice = "Copyright 2020 Jane Doe";
@@ -457,7 +456,7 @@ namespace BloomTests.web.controllers
         [Test]
         public void ImportImageIntoBookFolder_UnprocessableFormat_IsCopiedVerbatim()
         {
-            // PalasoImage decodes through GDI+, which has no WebP codec. We must still get
+            // BloomImage decodes through GDI+, which has no WebP codec. We must still get
             // the user's image into the book (unprocessed but intact), under our own name.
             var sourceFolder = Path.Combine(_bookFolder.Path, "source");
             Directory.CreateDirectory(sourceFolder);
@@ -484,7 +483,7 @@ namespace BloomTests.web.controllers
         public void ImportImageIntoBookFolder_CorruptImage_StillLandsInTheBookFolder()
         {
             // Processing must never be able to lose the image: a .png that isn't really a PNG
-            // throws inside PalasoImage, and we fall back to the plain copy.
+            // throws inside BloomImage, and we fall back to the plain copy.
             var sourceFolder = Path.Combine(_bookFolder.Path, "source");
             Directory.CreateDirectory(sourceFolder);
             var source = Path.Combine(sourceFolder, "broken.png");
@@ -755,7 +754,7 @@ namespace BloomTests.web.controllers
             var oldSrc = CopyTestImageIntoBookFolder("man.jpg", "old-photo.jpg");
             var newName = CopyTestImageIntoBookFolder("man.png", "ai-image1.png");
             var newPath = Path.Combine(_bookFolder.Path, newName);
-            using (var img = PalasoImage.FromFileRobustly(newPath))
+            using (var img = BloomImage.FromFileRobustly(newPath))
             {
                 img.Metadata.Creator = "Jane Doe";
                 img.Metadata.CopyrightNotice = "Copyright 2020 Jane Doe";
@@ -1696,7 +1695,7 @@ namespace BloomTests.web.controllers
             {
                 RobustImageIO.SaveImage(bitmap, path, ImageFormat.Png);
             }
-            using (var img = PalasoImage.FromFileRobustly(path))
+            using (var img = BloomImage.FromFileRobustly(path))
             {
                 img.Metadata.Creator = creator;
                 img.Metadata.CopyrightNotice = copyright;
@@ -1800,7 +1799,7 @@ namespace BloomTests.web.controllers
             // more license types in the file, this test fails and the wire needs that token.
             var sourceName = MakePlainPng("source.png");
             var sourcePath = Path.Combine(_bookFolder.Path, sourceName);
-            using (var img = PalasoImage.FromFileRobustly(sourcePath))
+            using (var img = BloomImage.FromFileRobustly(sourcePath))
             {
                 img.Metadata.CopyrightNotice = "Copyright 2019 Someone";
                 img.Metadata.License = new NullLicense { RightsStatement = "Email us first." };

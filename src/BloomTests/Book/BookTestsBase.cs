@@ -8,6 +8,7 @@ using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Edit;
+using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using Moq;
 using NUnit.Framework;
@@ -16,7 +17,6 @@ using SIL.Extensions;
 using SIL.IO;
 using SIL.Progress;
 using SIL.TestUtilities;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace BloomTests.Book
 {
@@ -343,7 +343,7 @@ namespace BloomTests.Book
                 gfx.FillRectangle(brush, 0, 0, width, height);
             RobustImageIO.SaveImage(x, path, ImageFormat.Png);
             x.Dispose();
-            using (var img = PalasoImage.FromFileRobustly(path))
+            using (var img = BloomImage.FromFileRobustly(path))
             {
                 img.Metadata.Creator = "joe";
                 img.Metadata.CopyrightNotice = "Copyright 1999 by me";

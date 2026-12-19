@@ -6,7 +6,6 @@ using Bloom;
 using Bloom.ImageProcessing;
 using NUnit.Framework;
 using SIL.IO;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace BloomTests.RuntimeImageProcessing
 {
@@ -109,10 +108,10 @@ namespace BloomTests.RuntimeImageProcessing
                     Is.EqualTo(lightGray.ToArgb()),
                     "setup: the light gray pixel should be in place before processing"
                 );
-                using (var palasoImage = PalasoImage.FromImage(source))
+                using (var bloomImage = BloomImage.FromImage(source))
                 using (
                     var result = (Bitmap)
-                        RuntimeImageProcessor.MakePngBackgroundTransparent(palasoImage)
+                        RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
                 {
                     Assert.That(
@@ -197,10 +196,10 @@ namespace BloomTests.RuntimeImageProcessing
                     Is.EqualTo(paper.ToArgb()),
                     "setup: most of the picture should be gray paper"
                 );
-                using (var palasoImage = PalasoImage.FromImage(source))
+                using (var bloomImage = BloomImage.FromImage(source))
                 using (
                     var result = (Bitmap)
-                        RuntimeImageProcessor.MakePngBackgroundTransparent(palasoImage)
+                        RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
                 {
                     Assert.That(
@@ -249,10 +248,10 @@ namespace BloomTests.RuntimeImageProcessing
                     Is.EqualTo(midGray.ToArgb()),
                     "setup: most of the picture should be mid gray"
                 );
-                using (var palasoImage = PalasoImage.FromImage(source))
+                using (var bloomImage = BloomImage.FromImage(source))
                 using (
                     var result = (Bitmap)
-                        RuntimeImageProcessor.MakePngBackgroundTransparent(palasoImage)
+                        RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
                 {
                     Assert.That(

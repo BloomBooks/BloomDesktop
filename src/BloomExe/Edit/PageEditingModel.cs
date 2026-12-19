@@ -9,7 +9,6 @@ using Bloom.ImageProcessing;
 using Bloom.web.controllers;
 using SIL.IO;
 using SIL.Progress;
-using SIL.Windows.Forms.ImageToolbox;
 using static Bloom.Edit.PageEditingModel;
 using Application = System.Windows.Forms.Application;
 
@@ -33,7 +32,7 @@ namespace Bloom.Edit
             string bookFolderPath,
             string imageId,
             UrlPathString priorImageSrc,
-            PalasoImage imageInfo,
+            BloomImage imageInfo,
             string pageBackgroundColor = null,
             bool undoable = false
         )
@@ -88,7 +87,7 @@ namespace Bloom.Edit
         private static bool IsSameFilePath(
             string bookFolderPath,
             UrlPathString src,
-            PalasoImage imageInfo
+            BloomImage imageInfo
         )
         {
             if (src != null)
