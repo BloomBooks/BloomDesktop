@@ -835,6 +835,7 @@ namespace Bloom
             StartupLauncherPort = null;
             StartupUserSettingsFolder = null;
             BloomSettingsProvider.SetUserSettingsFolder(null);
+            ProjectContext.SetAppDataFolderForThisRun(null);
             RunningE2eTests = false;
             StartupExperimentalFeatures = null;
             StartupLogName = null;
@@ -949,6 +950,10 @@ namespace Bloom
 
             StartupUserSettingsFolder = userSettingsFolder;
             BloomSettingsProvider.SetUserSettingsFolder(userSettingsFolder);
+            // An --e2e Bloom keeps the rest of its per-user data (ProjectContext.AppDataPath) with
+            // its user settings too. Only --e2e: a person who points --user-settings-folder at a
+            // folder of their own still wants the collections and packs they installed.
+            ProjectContext.SetAppDataFolderForThisRun(RunningE2eTests ? userSettingsFolder : null);
             return remainingArgs.ToArray();
         }
 

@@ -24,7 +24,7 @@ namespace Bloom.Utils
     /// the channel (Bloom, BloomAlpha, BloomBeta) and the folder carries the version, so a key
     /// entered in one channel is invisible in the next, and Settings.Upgrade() cannot help
     /// because it only copies a value forward within one channel. This store lives in
-    /// <see cref="ProjectContext.GetBloomAppDataFolder"/>, which is %LocalAppData%\SIL\Bloom
+    /// <see cref="ProjectContext.GetMachineBloomAppDataFolder"/>, which is %LocalAppData%\SIL\Bloom
     /// whatever the channel or version, so every Bloom the user runs reads the same file.
     ///
     /// It is encrypted with the Windows user login. Each value is protected with DPAPI in
@@ -154,7 +154,8 @@ namespace Bloom.Utils
         internal static string FolderForTests;
 
         /// <summary>The folder holding the file. See <see cref="FolderForTests"/>.</summary>
-        private static string Folder => FolderForTests ?? ProjectContext.GetBloomAppDataFolder();
+        private static string Folder =>
+            FolderForTests ?? ProjectContext.GetMachineBloomAppDataFolder();
 
         /// <summary>The one file, shared by every channel and version.</summary>
         public static string FilePath => Path.Combine(Folder, kFileName);

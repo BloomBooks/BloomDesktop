@@ -1231,7 +1231,7 @@ namespace BloomTests.Publish.Rab
                 paths.KeystoreRoot,
                 Is.EqualTo(
                     Path.Combine(
-                        Bloom.ProjectContext.GetBloomAppDataFolder(),
+                        Bloom.ProjectContext.GetMachineBloomAppDataFolder(),
                         "ReadingAppBuilder",
                         "keystore"
                     )

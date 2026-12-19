@@ -10,8 +10,7 @@
 //   see (the link goes through tiny.cc to Vimeo).
 // - The "Reader Template Bloom Pack" section. Making the Bloom Pack is checked by
 //   collection-menu.spec.ts (Test Case ID 660). Installing one runs only in a Bloom started with
-//   the pack's path, and writes the pack's collection into the machine's own
-//   %LOCALAPPDATA%\SIL\Bloom\Collections, which the developer's Bloom shares.
+//   the pack's path.
 // - The word count. The Decodable Reader tool shows none; only the Leveled Reader counts words.
 
 import type { Page } from "@playwright/test";

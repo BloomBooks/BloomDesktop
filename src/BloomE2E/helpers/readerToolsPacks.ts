@@ -2,10 +2,8 @@
 // Test" (Test Case ID 414) installs, kept unpacked under fixtures/readerToolsPacks without their
 // pictures, and the steps that put one into a test's collection.
 //
-// Installing a BloomPack for real runs only in a Bloom started with the pack's path, and writes
-// into the machine's own %LOCALAPPDATA%\SIL\Bloom (the pack's collection under Collections, its
-// reader settings beside them), which the developer's Bloom shares. So a test puts what the
-// install would give the collection straight into the collection's own folder, where a collection
+// Installing a BloomPack for real runs only in a Bloom started with the pack's path. So a test puts
+// what the install would give the collection straight into the collection's own folder, where a collection
 // keeps them: the pack's reader settings file and Allowed Words folder in the collection folder
 // (DecodableReaderToolSettings.CopyRelevantNewReaderSettings copies them there from the installed
 // pack), its words file in the collection's Sample Texts folder (ReadersApi.GetSampleTextsList
@@ -37,6 +35,11 @@ const kPacksFolder = Path.join(
     "readerToolsPacks",
 );
 
+/** The folder holding a pack's collection, unpacked as installing the pack would write it. */
+export function readerToolsPackFolder(pack: ReaderToolsPack): string {
+    return Path.join(kPacksFolder, pack);
+}
+
 /**
  * Put a reader-tools pack's reader settings and the named books of its collection into the
  * collection at `collectionDir`, as installing the pack and making a book from each would.
@@ -48,7 +51,7 @@ export function addReaderToolsPackToCollection(
     pack: ReaderToolsPack,
     books: string[],
 ): string[] {
-    const packFolder = Path.join(kPacksFolder, pack);
+    const packFolder = readerToolsPackFolder(pack);
     for (const name of fs.readdirSync(packFolder)) {
         const from = Path.join(packFolder, name);
         if (/^ReaderToolsSettings-.*\.json$/.test(name))
