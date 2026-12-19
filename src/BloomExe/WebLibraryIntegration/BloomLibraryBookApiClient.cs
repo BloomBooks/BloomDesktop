@@ -36,6 +36,16 @@ namespace Bloom.WebLibraryIntegration
             : base(message) { }
     }
 
+    /// <summary>
+    /// Thrown when a question to BloomLibrary.org got no answer at all: there is no internet, the
+    /// connection failed, or the request timed out. An answer that refuses the question is not this.
+    /// </summary>
+    public class NoAnswerFromServerException : ApplicationException
+    {
+        public NoAnswerFromServerException(string message)
+            : base(message) { }
+    }
+
     // This class began its life as BloomParseClient, and it encapsulated all the interactions with parse server.
     // But we are trying to move away from any direct interaction with parse server to favor our own bloomlibrary.org/api calls.
     // This will help facilitate moving away from parse server altogether in the future.
@@ -261,6 +271,26 @@ namespace Bloom.WebLibraryIntegration
                 throw new WebException(
                     "BloomLibrary.org isn't responding right now. Please try again in a few minutes."
                 );
+        }
+
+        /// <summary>
+        /// The exception to throw for a query whose response was not OK: a
+        /// NoAnswerFromServerException if the server never answered, otherwise an
+        /// ApplicationException whose message gives the status that the server answered with, so
+        /// that a report of it says what went wrong.
+        /// </summary>
+        private static ApplicationException MakeQueryFailedException(
+            string message,
+            IRestResponse response
+        )
+        {
+            if (response.ResponseStatus != ResponseStatus.Completed)
+                return new NoAnswerFromServerException(
+                    $"{message} The server did not answer ({response.ResponseStatus})."
+                );
+            return new ApplicationException(
+                $"{message} The server answered {(int)response.StatusCode} ({response.StatusCode})."
+            );
         }
 
         /// <summary>
@@ -673,7 +703,7 @@ namespace Bloom.WebLibraryIntegration
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 LogApiError(request, response);
-                throw new ApplicationException("Unable to get permissions.");
+                throw MakeQueryFailedException("Unable to get permissions.", response);
             }
             dynamic json = JObject.Parse(response.Content);
             if (json == null)
@@ -684,6 +714,14 @@ namespace Bloom.WebLibraryIntegration
             return json;
         }
 
+        /// <summary>
+        /// Whether the internet can be reached now. Virtual so that tests need no internet.
+        /// </summary>
+        protected virtual bool IsInternetAvailable()
+        {
+            return UrlLookup.CheckGeneralInternetAvailability(true);
+        }
+
         // Query the API for books matching a particular ID.
         // Will throw an exception if there is any reason we can't make a successful query, including if there is no internet.
         public dynamic GetBookRecords(string bookInstanceId, bool includeLanguageInfo)
@@ -692,12 +730,12 @@ namespace Bloom.WebLibraryIntegration
             // So all paths which don't allow us to check need to throw.
             // Note that all this gets completely reworked in 6.0, so we don't have to live with this very long.
 
-            if (!UrlLookup.CheckGeneralInternetAvailability(true))
+            if (!IsInternetAvailable())
             {
                 SIL.Reporting.Logger.WriteEvent(
                     "Internet was unavailable when trying to get book records."
                 );
-                throw new ApplicationException(
+                throw new NoAnswerFromServerException(
                     "Unable to look up book records because there is no internet connection."
                 );
             }
@@ -714,7 +752,7 @@ namespace Bloom.WebLibraryIntegration
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 LogApiError(request, response);
-                throw new ApplicationException("Unable to look up book records.");
+                throw MakeQueryFailedException("Unable to look up book records.", response);
             }
             dynamic rawResult = JObject.Parse(response.Content);
             if (rawResult == null)

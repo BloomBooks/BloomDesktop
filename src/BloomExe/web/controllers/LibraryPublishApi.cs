@@ -437,9 +437,11 @@ namespace Bloom.web.controllers
                 request.ReplyWithJson(CollisionDialogInfoForErrorCondition);
                 return;
             }
-            catch
+            catch (Exception e)
             {
                 // This should be pretty rare. We can't get this far unless we already verified the user is logged in.
+                if (ShouldReportFailedExistingCopyCheck(e))
+                    NonFatalProblem.ReportSentryOnly(e);
                 _webSocketProgress.MessageWithoutLocalizing(
                     "Unable to check for existing copy on server. Please try again in a minute or two.",
                     ProgressKind.Error
@@ -452,6 +454,17 @@ namespace Bloom.web.controllers
                 _existingBookObjectIdOrNull = collisionDialogInfo.existingBookObjectId.ToString();
 
             request.ReplyWithJson(collisionDialogInfo);
+        }
+
+        /// <summary>
+        /// Whether we want to hear about this failure to find out whether the book is already on
+        /// BloomLibrary.org. The user cannot upload until that check works, and when the server
+        /// refuses it, it may well be refusing it for everyone (BL-17535). Getting no answer at
+        /// all is usually the user's connection, so we don't want to hear about that.
+        /// </summary>
+        internal static bool ShouldReportFailedExistingCopyCheck(Exception exception)
+        {
+            return exception is not NoAnswerFromServerException;
         }
 
         private void HandleCheckSubscriptionMatch(ApiRequest request)
