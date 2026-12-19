@@ -8,9 +8,10 @@
 // the page's root element from the style's Highlighting settings in the Format dialog. Reading those
 // two things is how a test checks "the current segment is highlighted in the colors I chose".
 //
-// RECORDING cannot be automated: the tool records from a real microphone (see AUTOMATION-DEBT.md,
-// "Recording audio needs a real microphone"). There are two ways around that, and they are for
-// different jobs:
+// RECORDING needs a real microphone, which the machine that runs the suite may not have (see
+// AUTOMATION-DEBT.md, "Recording audio needs a real microphone"). So a test in the suite never
+// records. On a machine that has a microphone, an agent looking into a problem can, with
+// `recordWithSpeak`. A test has two ways around it, and they are for different jobs:
 //
 //  - `addNarration` is SETUP. It puts an mp3 where a recording would have gone, which is all it
 //    takes, because the mp3's NAME is what ties it to the text: opening the Talking Book tool
@@ -22,17 +23,35 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiPost, getUiString } from "./api";
-import { clickInGroup, editablePageFrame } from "./bookMaking";
+import {
+    bookFolderBeingEdited,
+    clickInGroup,
+    editablePageFrame,
+} from "./bookMaking";
 import { cssColorToHex } from "./cssValues";
+import { getExpandedTool, isToolboxShowing } from "./toolbox";
 import { slowed } from "../fixtures/slowMode";
 
-/** The mp3 the suite uses when a test just needs SOME narration. Relative to src/BloomE2E. */
-export const sampleNarrationFile = "fixtures/audio/sample.mp3";
+/** The full path of the mp3 the suite uses when a test just needs SOME narration. */
+export const sampleNarrationFile = Path.join(
+    Path.dirname(fileURLToPath(import.meta.url)),
+    "../fixtures/audio/sample.mp3",
+);
 
 /** The name the tool registers its current-segment highlight under (audioHighlightManager.ts). */
 const CURRENT_HIGHLIGHT = "bloom-audio-current";
+/**
+ * The names it registers the segments of a split recording under, in turn. While the current text
+ * box shows as split, the tool highlights its segments this way instead of as current.
+ */
+const SPLIT_HIGHLIGHTS = [
+    "bloom-audio-split-1",
+    "bloom-audio-split-2",
+    "bloom-audio-split-3",
+];
 const BACKGROUND_VAR = "--bloom-audio-current-highlight-background";
 const TEXT_VAR = "--bloom-audio-current-highlight-color";
 
@@ -178,34 +197,16 @@ export async function getCurrentAudioHighlightColors(
 
 /**
  * The text of the segment the Talking Book tool is highlighting as current on the page being
- * edited: the text its "bloom-audio-current" highlight covers, which is where the next recording
- * would go. Waits until the tool highlights something; the tool has to be open, and the page has
+ * edited, which is where the next recording would go. For a text box that shows as split into timed
+ * segments, that is all of its segments. Waits until the tool highlights something; the tool has to be open, and the page has
  * to have text.
  */
 export async function getCurrentAudioSegmentText(page: Page): Promise<string> {
-    const read = () =>
-        editablePageFrame(page).evaluate((name) => {
-            const highlight = (
-                CSS as unknown as {
-                    highlights?: Map<string, Iterable<AbstractRange>>;
-                }
-            ).highlights?.get(name);
-            if (!highlight) return undefined;
-            return [...highlight]
-                .map((range) => {
-                    const live = document.createRange();
-                    live.setStart(range.startContainer, range.startOffset);
-                    live.setEnd(range.endContainer, range.endOffset);
-                    return live.toString();
-                })
-                .join("")
-                .trim();
-        }, CURRENT_HIGHLIGHT);
     let text: string | undefined;
     await expect
         .poll(
             async () => {
-                text = await read();
+                text = await readHighlightedText(page);
                 return !!text;
             },
             {
@@ -217,6 +218,233 @@ export async function getCurrentAudioSegmentText(page: Page): Promise<string> {
         )
         .toBe(true);
     return text ?? "";
+}
+
+/**
+ * The text that the tool is highlighting at this moment, as current or as the segments of a split
+ * text box, or undefined when it is highlighting none.
+ */
+async function readHighlightedText(page: Page): Promise<string | undefined> {
+    return editablePageFrame(page).evaluate(
+        (names) => {
+            const highlights = (
+                CSS as unknown as {
+                    highlights?: Map<string, Iterable<AbstractRange>>;
+                }
+            ).highlights;
+            const ranges = names
+                .flatMap((name) => [...(highlights?.get(name) ?? [])])
+                .map((range) => {
+                    const live = document.createRange();
+                    live.setStart(range.startContainer, range.startOffset);
+                    live.setEnd(range.endContainer, range.endOffset);
+                    return live;
+                });
+            if (ranges.length === 0) return undefined;
+            // The segments take the split names in turn, so put them back in reading order.
+            return ranges
+                .sort((a, b) =>
+                    a.compareBoundaryPoints(Range.START_TO_START, b),
+                )
+                .map((range) => range.toString())
+                .join("")
+                .trim();
+        },
+        [CURRENT_HIGHLIGHT, ...SPLIT_HIGHLIGHTS],
+    );
+}
+
+/** One text box on the page being edited, as the Talking Book tool has marked it. */
+export interface ITextBoxRecordings {
+    languageTag: string;
+    text: string;
+    /** The mode stored on the box (data-audiorecordingmode): "Sentence", "TextBox" or undefined. */
+    storedMode: string | undefined;
+    /** Whether the whole box is marked as one recording, rather than its sentences. */
+    isOneRecording: boolean;
+    /** Whether that one recording has been split into timed segments (Adjust Timings). */
+    isSplit: boolean;
+    /** What the box is recorded as: itself, or each of its sentences. */
+    recordings: {
+        /** The id of the marked text, which names its file in the book's audio folder. */
+        id: string;
+        text: string;
+        /** Whether that file exists. */
+        hasAudio: boolean;
+    }[];
+}
+
+/** What getTalkingBookState reports. */
+export interface ITalkingBookState {
+    /**
+     * The mode whose radio is chosen. It can differ from the current box's storedMode: without the
+     * subscription that By Whole Text Box needs, the tool goes to By Sentence for a box that is
+     * stored as TextBox and has no recording.
+     */
+    mode: RecordingModeLabel;
+    /** Whether By Whole Text Box is withheld for want of a subscription. */
+    wholeTextBoxNeedsSubscription: boolean;
+    /** The text that the next recording would be of. Undefined when the cursor is in no such text. */
+    currentText: string | undefined;
+    /** Each text box showing on the page that has text in it. */
+    boxes: ITextBoxRecordings[];
+}
+
+/**
+ * The state of the Talking Book tool and of every text box showing on the page: the modes, what is
+ * marked for recording, and which of it has an audio file. Waits until the tool has set itself up
+ * on the page. The tool must be open (expandToolByHeader).
+ */
+export async function getTalkingBookState(
+    page: Page,
+): Promise<ITalkingBookState> {
+    if (
+        !(await isToolboxShowing(page)) ||
+        (await getExpandedTool(page)) !== "talkingBook"
+    )
+        throw new Error(
+            'The Talking Book tool is not open; call expandToolByHeader(page, "talkingBook") first.',
+        );
+    const frame = toolboxFrame(page);
+    const checkedRadio = `input[type="radio"]:is(${Object.values(
+        RECORDING_MODE_VALUE,
+    )
+        .map((value) => `[value="${value}"]`)
+        .join(",")}):checked`;
+    const speak = await talkingBookButton(page, "Speak");
+    let currentText: string | undefined;
+    // A page that has just loaded has no highlight until the tool has set itself up on it. When
+    // the cursor is in no recordable text there is never one, and then the tool disables Speak.
+    await expect
+        .poll(
+            async () => {
+                currentText = await readHighlightedText(page);
+                return (
+                    (await frame.locator(checkedRadio).count()) === 1 &&
+                    (!!currentText || !(await speak.isEnabled()))
+                );
+            },
+            {
+                timeout: slowed(30000),
+                message:
+                    "The Talking Book tool never settled on this page: it neither highlighted a text to record nor disabled Speak.",
+            },
+        )
+        .toBe(true);
+    const value = await frame.locator(checkedRadio).getAttribute("value");
+    const boxes = await editablePageFrame(page)
+        .locator(".bloom-page .bloom-editable:visible")
+        .evaluateAll((elements) =>
+            (elements as HTMLElement[])
+                .filter((box) => box.innerText.trim())
+                .map((box) => ({
+                    languageTag: box.lang,
+                    text: box.innerText.trim(),
+                    storedMode: box.dataset.audiorecordingmode,
+                    isOneRecording: box.classList.contains("audio-sentence"),
+                    isSplit: box.classList.contains("bloom-postAudioSplit"),
+                    recordings: [
+                        ...(box.classList.contains("audio-sentence")
+                            ? [box]
+                            : []),
+                        ...box.querySelectorAll<HTMLElement>(".audio-sentence"),
+                    ].map((e) => ({ id: e.id, text: e.innerText.trim() })),
+                })),
+        );
+    const bookFolder = bookFolderBeingEdited(page);
+    return {
+        mode: (Object.keys(RECORDING_MODE_VALUE) as RecordingModeLabel[]).find(
+            (label) => RECORDING_MODE_VALUE[label] === value,
+        )!,
+        wholeTextBoxNeedsSubscription: await isInert(
+            recordingModeRadio(page, "By Whole Text Box"),
+        ),
+        currentText,
+        boxes: boxes.map((box) => ({
+            ...box,
+            recordings: box.recordings.map((r) => ({
+                ...r,
+                hasAudio: fs.existsSync(narrationFilePath(bookFolder, r.id)),
+            })),
+        })),
+    };
+}
+
+/**
+ * Record the current text with the machine's microphone, as a person does: press Speak, hold it for
+ * `holdMs` once the tool shows that it is recording, and let go. Waits until the audio file is
+ * complete and the tool offers to play it, and returns the recording's id and file. Throws with
+ * Bloom's reason when it refuses to record.
+ *
+ * Not for a test in the suite: see "RECORDING" at the top of this file. The tool must be open.
+ */
+export async function recordWithSpeak(
+    page: Page,
+    holdMs = 1500,
+): Promise<{ id: string; file: string; bytes: number }> {
+    const speak = await talkingBookButton(page, "Speak");
+    await expect(
+        speak,
+        "Speak is disabled; it needs the cursor in a text box that has text.",
+    ).toBeEnabled({ timeout: slowed(30000) });
+    const asks = (endpoint: string) => (r: { url: () => string }) =>
+        r.url().includes(`/bloom/api/audio/${endpoint}`);
+    const picture = speak.locator("img");
+    await picture.hover();
+
+    const starting = page.waitForResponse(asks("startRecord"), {
+        timeout: slowed(15000),
+    });
+    const ending = page.waitForResponse(asks("endRecord"), {
+        timeout: slowed(30000) + holdMs,
+    });
+    // It is awaited only below, and an error before then must not be reported as unhandled.
+    ending.catch(() => {});
+    let id: string;
+    await page.mouse.down();
+    try {
+        const started = await starting;
+        if (!started.ok())
+            throw new Error(
+                `Bloom would not start recording: ${started.statusText()}`,
+            );
+        id = new URL(started.url()).searchParams.get("id") ?? "";
+        await expect(
+            picture,
+            "Speak never showed that it was recording.",
+        ).toHaveAttribute("src", /record_active\.svg$/, {
+            timeout: slowed(15000),
+        });
+        // How long to speak for, so there is no condition to wait for. John approved this fixed
+        // delay on 2026-12-16, as the root AGENTS.md asks.
+        await page.waitForTimeout(holdMs);
+    } finally {
+        await page.mouse.up();
+    }
+    const ended = await ending;
+    if (!ended.ok())
+        throw new Error(
+            `Bloom did not keep the recording: ${ended.statusText()}`,
+        );
+
+    // Bloom writes a .wav, encodes it as the .mp3, and then deletes it, all after it has answered.
+    const file = narrationFilePath(bookFolderBeingEdited(page), id);
+    await expect
+        .poll(
+            () =>
+                fs.existsSync(file) &&
+                !fs.existsSync(file.replace(/mp3$/, "wav")),
+            {
+                timeout: slowed(20000),
+                message: `The recording was lost: Bloom never finished ${file}. Its log may say why; recording again usually works.`,
+            },
+        )
+        .toBe(true);
+    await expect(
+        checkButton(page),
+        "The tool never offered to play the new recording.",
+    ).toBeEnabled({ timeout: slowed(15000) });
+    return { id, file, bytes: fs.statSync(file).size };
 }
 
 /**
@@ -651,9 +879,10 @@ export async function setRecordingMode(
 }
 
 /**
- * Whether the Talking Book tool lets a person choose one of its recording modes now, i.e. whether
- * that radio in the Advanced section is enabled. Opens the Advanced section. `mode` is the English
- * label of the radio; it is found by its value, since the label is localized.
+ * Whether the Talking Book tool lets a person choose one of its recording modes now: its radio in
+ * the Advanced section is enabled, and not withheld for want of a subscription. Opens the Advanced
+ * section. `mode` is the English label of the radio; it is found by its value, since the label is
+ * localized.
  */
 export async function isRecordingModeEnabled(
     page: Page,
@@ -662,7 +891,17 @@ export async function isRecordingModeEnabled(
     await openAdvancedSection(page);
     const radio = recordingModeRadio(page, mode);
     await radio.waitFor({ state: "visible", timeout: slowed(30000) });
-    return radio.isEnabled();
+    return canBeUsed(radio);
+}
+
+/** Whether a control is enabled and takes clicks, which one below its subscription tier does not. */
+async function canBeUsed(control: Locator): Promise<boolean> {
+    return (await control.isEnabled()) && !(await isInert(control));
+}
+
+/** Whether a control is inside an inert element, as one withheld for want of a subscription is. */
+async function isInert(control: Locator): Promise<boolean> {
+    return control.evaluate((element) => element.closest("[inert]") !== null);
 }
 
 /**
@@ -678,7 +917,7 @@ export async function isRecordingModeWithheldBySubscription(
     await openAdvancedSection(page);
     const radio = recordingModeRadio(page, mode);
     await radio.waitFor({ state: "visible", timeout: slowed(30000) });
-    return radio.evaluate((element) => element.closest("[inert]") !== null);
+    return isInert(radio);
 }
 
 /**
@@ -718,8 +957,8 @@ export const talkingBookAdvancedControls: TalkingBookAdvancedControl[] = [
 ];
 
 /**
- * Whether each control in the Talking Book tool's Advanced section is enabled now. Opens the
- * section.
+ * Whether each control in the Talking Book tool's Advanced section can be used now: one withheld for
+ * want of a subscription cannot (isRecordingModeWithheldBySubscription). Opens the section.
  */
 export async function getAdvancedControlsEnabled(
     page: Page,
@@ -727,9 +966,9 @@ export async function getAdvancedControlsEnabled(
     await openAdvancedSection(page);
     const enabled = {} as Record<TalkingBookAdvancedControl, boolean>;
     for (const control of talkingBookAdvancedControls)
-        enabled[control] = await (
-            await advancedControlInput(page, control)
-        ).isEnabled();
+        enabled[control] = await canBeUsed(
+            await advancedControlInput(page, control),
+        );
     return enabled;
 }
 
@@ -869,7 +1108,7 @@ export async function clickClearRecording(page: Page): Promise<void> {
 }
 
 /** A recording mode, as the English label of its radio. */
-type RecordingModeLabel = "By Sentence" | "By Whole Text Box";
+export type RecordingModeLabel = "By Sentence" | "By Whole Text Box";
 
 /**
  * Each recording-mode radio's value, a RecordingMode (recordingMode.ts), by the English label of
@@ -1563,8 +1802,8 @@ export type TalkingBookControl =
     | "Import Recording";
 
 /**
- * Whether each of the Talking Book tool's controls (TalkingBookControl) is enabled now. Adjust
- * Timings, which the tool shows only in whole-text-box mode, is left out when it is not shown;
+ * Whether each of the Talking Book tool's controls (TalkingBookControl) can be used now: one
+ * withheld for want of a subscription cannot (isRecordingModeWithheldBySubscription). Adjust Timings, which the tool shows only in whole-text-box mode, is left out when it is not shown;
  * every other control must be there, and its absence throws. Opens the Advanced section, where the
  * controls after the buttons are.
  */
@@ -1589,9 +1828,7 @@ export async function getTalkingBookControlStates(
         "By Whole Text Box",
         "Import Recording",
     ] as const)
-        states[name] = await (
-            await advancedControlInput(page, name)
-        ).isEnabled();
+        states[name] = await canBeUsed(await advancedControlInput(page, name));
     return states;
 }
 

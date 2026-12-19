@@ -449,7 +449,7 @@ let pageSizesLookupEnsured = false;
  * would otherwise launch a Bloom that stops on a "Could not locate the required file" assertion and
  * fails as if the Edit tab were broken. Checked once per worker process.
  */
-function ensurePageSizesLookupOnce(): void {
+export function ensurePageSizesLookupOnce(): void {
     if (pageSizesLookupEnsured) return;
     pageSizesLookupEnsured = true;
     execFileSync(
@@ -476,7 +476,7 @@ let freshnessChecked = false;
  * the React controls and the editable page from the working tree (but not bookPreviewBundle.js; see
  * README.md, "Testing a front-end change"). Checked once per worker process.
  */
-function assertBuildIsNotStale(exe: string): void {
+export function assertBuildIsNotStale(exe: string): void {
     if (freshnessChecked) return;
     freshnessChecked = true;
     const complaints: string[] = [];
@@ -1716,7 +1716,7 @@ async function waitForRelaunchedBloom(
 }
 
 /** Whether a process with this pid is still running (it may be exiting). */
-function isProcessAlive(pid: number): boolean {
+export function isProcessAlive(pid: number): boolean {
     try {
         // Signal 0 sends nothing; it only checks that the process exists.
         process.kill(pid, 0);

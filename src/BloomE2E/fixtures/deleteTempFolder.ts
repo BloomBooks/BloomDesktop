@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { removeFolder } from "../helpers/folders";
 import { slowed } from "./slowMode";
 
 /** An entry of the folder that could not be deleted, and the error code Windows gave. */
@@ -129,7 +130,7 @@ const kHeldCodes = new Set(["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"]);
 
 /**
  * Delete `folder`, trying again until `waitMs` has passed while Windows refuses because a process
- * still has something in it open. Node 24's rmSync fails at once in that case, whatever its
+ * still has something in it open. Node's own delete fails at once in that case, whatever its
  * maxRetries says. Yet a file in a Bloom's temp folder can stay held for a moment after that Bloom
  * and its WebView2 have exited: a program that Bloom started (a link opens the system browser) has
  * that folder as its TEMP too, and a virus scanner may be reading a file just written. When the
@@ -143,7 +144,7 @@ export async function deleteFolderOnceLetGo(
     let refused = false;
     for (;;) {
         try {
-            fs.rmSync(folder, { recursive: true, force: true });
+            removeFolder(folder);
             // Not a failure, but a hold that grows longer should be seen before it fails a run.
             if (refused)
                 process.stderr.write(
