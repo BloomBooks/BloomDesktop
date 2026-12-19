@@ -8,9 +8,9 @@
 // tests the same answer in the Bloom that the suite builds, against a fake update server; this file
 // adds the real check, which a developer build never makes.
 //
-// An alpha published while the test runs makes the real server offer it, so when the check does not
-// say "up to date" and the feed's newest alpha has changed since the test started, the test skips
-// rather than fails.
+// An alpha published while the test runs makes the real server offer it, so the test skips rather
+// than fails when the feed's newest alpha changed during the install and the installed one is not
+// the newest, or changed after the test started and Bloom does not say "up to date".
 
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
@@ -31,12 +31,16 @@ test.use({
     collectionSpec: { name: "update-up-to-date-installed", languages: ["en"] },
 });
 
+/** The feed's newest alpha just before the install; the installer reads the feed after this. */
+let newestBeforeInstall: string;
+
 test.beforeAll(async () => {
     test.setTimeout(kInstallTimeoutMs);
     expect(
         await windowsCulture(),
         "installed-bloom.yml should have set Windows' culture to es-MX, as the case asks",
     ).toBe("es-MX");
+    newestBeforeInstall = await newestPublishedAlpha();
     await installPublishedAlpha(0);
 });
 
@@ -49,6 +53,11 @@ test("the newest installed alpha says that it is up to date when asked to check 
 
     const installed = await installedBloomVersion();
     const newestAtStart = await newestPublishedAlpha();
+    // An alpha published after the installer read the feed leaves the one before it installed.
+    test.skip(
+        installed !== newestAtStart && newestAtStart !== newestBeforeInstall,
+        `Alpha ${newestAtStart} was published while the test installed ${installed}.`,
+    );
     expect(
         installed,
         "the installed Bloom should be the newest alpha on the update feed",
