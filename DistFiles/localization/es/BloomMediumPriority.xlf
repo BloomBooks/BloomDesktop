@@ -5,24 +5,24 @@
       <note>We are in the process of moving strings from Bloom.xlf to BloomMediumPriority.xlf and BloomLowPriority.xlf while trying very hard to preserve translations and approval status.</note>
     </header>
     <body>
-      <trans-unit id="AvailableWithSubscription">
+      <trans-unit id="AvailableWithSubscription" approved="yes">
         <source xml:lang="en">Available with your Bloom Subscription</source>
-        <target xml:lang="es-ES" state="translated">Disponible con su suscripción a Bloom</target>
+        <target xml:lang="es-ES" state="final">Disponible con su suscripción a Bloom</target>
         <note>ID: AvailableWithSubscription</note>
       </trans-unit>
-      <trans-unit id="CopyrightAndLicense.ReuseMetadataShortcutLabel">
+      <trans-unit id="CopyrightAndLicense.ReuseMetadataShortcutLabel" approved="yes">
         <source xml:lang="en">Shortcuts:</source>
-        <target xml:lang="es-ES" state="translated">Atajos:</target>
+        <target xml:lang="es-ES" state="final">Atajos:</target>
         <note>ID: CopyrightAndLicense.ReuseMetadataShortcutLabel</note>
       </trans-unit>
-      <trans-unit id="CopyrightAndLicense.FromThisBook">
+      <trans-unit id="CopyrightAndLicense.FromThisBook" approved="yes">
         <source xml:lang="en">Copyright and license from this book</source>
-        <target xml:lang="es-ES" state="translated">Derechos de autor y licencia de este libro</target>
+        <target xml:lang="es-ES" state="final">Derechos de autor y licencia de este libro</target>
         <note>ID: CopyrightAndLicense.FromThisBook</note>
       </trans-unit>
-      <trans-unit id="Common.Gathering">
+      <trans-unit id="Common.Gathering" approved="yes">
         <source xml:lang="en">Gathering…</source>
-        <target xml:lang="es-ES" state="translated">Recopilando…</target>
+        <target xml:lang="es-ES" state="final">Recopilando…</target>
         <note>ID: Common.Gathering</note>
       </trans-unit>
       <trans-unit id="CopyrightAndLicense.CopyToAllImages">
