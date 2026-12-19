@@ -1,135 +1,59 @@
 # CKEditor retirement — progress log
 
-**Ticket:** BL-6681. **Plan:** [PLAN.md](PLAN.md). **Settled decisions:** [PLAN.md](PLAN.md) §10.
+**Ticket:** BL-6681. **Plan:** [PLAN.md](PLAN.md). **Settled decisions and open questions:**
+[PLAN.md](PLAN.md) §10.
 
 ## How to resume
 
 Issue **`/resume-ckeditor`** (`.claude/skills/resume-ckeditor/SKILL.md`). Equivalent plain-English
 prompt: *"Read docs/retire-ckeditor/PROGRESS.md and continue from the next unchecked item."*
 
-**Stage 0 is on `master`** (merged 2026-09-21), so the plan, this log and the resume skill are there.
-Later stages live on short branches off `master` until they merge; the **branch table** below says
-which branch is the working tip — it changes as stages advance, so trust it over any branch name you
-remember:
+The plan, this log and the resume skill are on `master`. Work in progress is on the branches in
+the table below; trust the table over any branch name you remember.
 
-```sh
-git fetch origin
-git branch -r | grep -E 'BL-6681|BL-169'          # what exists
-git checkout BL-16900-undo-stack                  # the current tip; see the branch table below
-cd src/BloomBrowserUI && vp install               # if node_modules is absent or stale
-```
+## Current state (2026-12-18)
 
-If `node` is not 24.13.0 or `pnpm`
-not 11.5.2, read the boxed toolchain warning further down **before** touching the toolchain: the
-answer is `vp`, never Volta, and the intermediate states are all misleading.
-
-## Current state
-
-**Stage 0 is merged** (PR #8153, card BL-16878, one squashed commit on `master`, 2026-09-21). **Stage 1
-is live and verified in a running Bloom** (2026-09-07): the Undo button and Ctrl+Y go through the one
-stack, and four live checks show each legacy mechanism is reached exactly as before. It is on its own
-card, **BL-16900**, on a fresh branch off `master`.
-
-**Branch topology** — each stage is a short-lived branch off `master`, PR'd into `master` and squashed
-at review (PLAN.md §5.2). The integration branch the 2026-08-06 "nothing merges until 6.5 is cut"
-constraint required is retired.
+Stages 0 and 1 are on `master`, and so is the undo work that followed them: tables and inline
+images as entries on the one stack, and the undo keys routed to it. Stage 2b is parked on a
+branch. **Stage 3, the replacement of CKEditor itself, is next and has not started**: the plan for
+it was rewritten on 2026-12-18 and waits for John's review. PLAN.md §0 is the summary.
 
 | Branch | What | State |
 | --- | --- | --- |
-| **`BL-16900-undo-stack`** | ← **the working tip.** Stage 1: `bookEdit/undo/` — the one undo stack, **active**: `handleUndo`/`canUndo` delegate to it, Ctrl+Y bound in the page frame. Card BL-16900 | Cut from `master` 2026-09-21 with the Stage 1 work as one squashed commit; PR into `master` |
-| `BL-6681-stage1-undostack`, `BL-6681-ckeditor` | The pre-merge-window topology (integration branch + Stage 1 off it); PR #8317 | Superseded 2026-09-21; kept for history only. Nothing branches from them |
-| `BL-6681-stage0-inventory` | Stage 0 (PR #8153, card BL-16878) | Merged to `master` 2026-09-21 |
-All of PLAN.md §10 is decided except the Stage-5 legacy-cleanup lifetime, which blocks nothing.
+| `BL-6681-plan-update` | The plan update of 2026-12-18 (docs only) | A draft PR for John's review |
+| `BL-17003-undo-delete-canvas-element` | Stage 2b: undo deleting a canvas element. Draft PR 8451, card BL-17003 | Parked. Rebased onto `master` 2026-12-18 **in the local worktree `C:\wt\BL-17003` only**: the force-push waits for John (see that entry) |
+| `BL-6681-spike-no-ckeditor` | The experiments of PLAN.md §12: a flag that starts the Edit tab without CKEditor, the fixture's suite-wide switch, and a probe spec | Throwaway. Never merge it; slice 3.0 redoes its two real edits properly |
+| `BL-6681-bug-repros` | The scripts that reproduce four bugs found in September 2026 (table in the 2026-10-01 entry) | Kept for whenever those bugs are filed |
+| `BL-17020-*` (Hatton's) | The page history, a different undo engine (PLAN.md §4.15) | Draft PRs, untouched since 2026-10-31. Not ours |
 
-**Three Stage 0 verification items are deliberately still open** — they are
-carried, not forgotten: the paste/drop baseline, the handler-accumulation repro, and the page-reload
-timing baseline, plus G2/G6/G7 below. None of them block this PR, because it changes no behaviour in
-those areas.
+## Next actions
 
-Stage 0 checklist (PLAN.md §6):
+1. **John reviews the updated plan** and answers the seven questions in PLAN.md §10, "Questions open
+   on 2026-12-18". Question 1 (which undo engine) and question 2 (whether slices may merge
+   dormant) shape everything after; the others can be answered at any time.
+2. **Push the rebased BL-17003 branch** once John allows the force-push, retarget PR 8451 to
+   `master`, and bring its title and description up to date (the 2026-12-18 entry has the details).
+3. **Run the third experiment of PLAN.md §12**, the throwaway vertical slice of typing and undo on
+   the spike branch, if John's answer to question 7 allows it before his review. It tests the
+   riskiest part of the design.
+4. **Slice 3.0** (PLAN.md §6): the flag done properly, the guards, the fixture's variable, the
+   nightly's second pass, and `FLAG-ON-BASELINE.md` for the whole suite. It gets its own card
+   under BL-6681 and a branch named for that card.
+5. **Slice 3.1**: the pure engines, one new file each, which several agents can write at once.
+6. Then slices 3.2 to 3.6 in order, each lowering the count of e2e specs that fail with the flag on.
 
-- [x] Planning docs committed (`b7e849c62`)
-- [x] `BEHAVIOR-INVENTORY.md` — sections A–K plus cross-cutting X1–X7 (`c435b9708`)
-- [x] Characterization tests for the selection functions (`07f4500a8`) — 10 tests, passing,
-      falsification-checked. Covers inventory G4/G5.
-- [x] Environment unblocked: `vp`/`volta` PATH untangled, `init.sh` clean, `output/browser`
-      repopulated. Full front-end suite green: **591 passed**.
-- [x] `toolbox.ts` selection-bracket prep commit (`2707d98a8`) — §5.7.3 done
-- [x] **Paste/drop baseline captured** (2026-09-07, `PASTE-DROP-BASELINE.md`, C1–C7 incl. drop) — and
-      it found that **the paste filter is bypassed whenever the payload contains a styled span**
-      (BL-12357's `cke/id` test is always true), letting tables/iframes/images/divs into the book.
-- [x] Handler-accumulation repro (§4.10) — **reproduced** 2026-09-07 (1 → 2 → 3 handlers);
-      `liveChecks/handlerAccumulation.mjs` (now on branch `BL-6681-bug-repros`) is the X4 test,
-      failing until §4.10 lands
-- [~] Page-reload timing baseline (§4.11) — superseded by BL-13502's measurements (see 2026-09-07)
-- [x] Rebased onto `origin/master` (was 64 behind; one conflict in `toolbox.ts`, resolved). Now 0
-      behind. Typecheck clean, 63 tests green.
-- [x] **G1 verified, both halves.** Automated: `verifyCaretPreservation.mjs` PASS (caret at the right
-      offset, bookmarks consumed, no ZWSP). Manual, by John: decodable reader open, "real typing
-      seems fine" — the case automation couldn't reach, and the check `toolbox.ts` itself prescribes.
-      **2026-09-07: the automated harness now also passes with the Decodable Reader tool active**
-      (markup running), on the post-BL-16717 code.
-- [ ] **G2** (async markup path / BL-10133 — where the prep commit made its one deliberate behaviour
-      change) and **G3** (longpress) still unverified
-- [ ] **G6/G7** (new, from BL-16558): reader and Talking Book highlights are live Ranges and must
-      survive typing — and our restore paths must repaint them
+Standing chores while a branch is open (PLAN.md §5.3, §5.5): merge `origin/master` in if it lives
+longer than a few days; run the nightly on it if it changes editing and lives more than a week.
 
-> ## ⚠ Toolchain: use `vp`, never Volta
->
-> `ReadMe.md` "Building" is authoritative: install [vite-plus (`vp`)](https://vite.plus), which reads
-> `.node-version` (**24.13.0**) and `packageManager`, then run `./init.sh`. Volta was dropped
-> *because it does not fully support pnpm*.
->
-**RESOLVED as of 2026-08-05.** `node` is 24.13.0 and `pnpm` 11.5.2, both served by `vp`, while
-`volta` still works for the maintenance worktrees. How it was untangled, since the intermediate
-states were each misleading:
->
-> 1. **Volta's shim dir was in *Machine* PATH**, and Windows evaluates Machine before User, so vp's
->    User-scope `~/.vite-plus/bin` could never win. No User-PATH reordering can fix that; the Machine
->    entry has to go. Removed by the developer via elevated System-PATH edit.
-> 2. **That broke more than node.** Every binary in `%LOCALAPPDATA%\Volta\bin` is a shim whose entire
->    body is `volta run "$(basename $0)" "$@"` — so with `volta.exe` off PATH, `pnpm`, `pnpx`,
->    `reviewable` (used by the `reviewable-replies` skill), `nx`, `nx-cloud` and
->    `chrome-devtools-mcp` all died with "volta: command not found". This is what made `init.sh`
->    report it could not find volta. **Note for future advice: that directory is not "harmless
->    because it contains no node" — its shims need `volta.exe`.**
-> 3. **`vp` does not put `pnpm` on PATH.** `vp env doctor` lists its shims as node, npm, npx,
->    corepack, vpx, vpr — no pnpm. vp runs pnpm internally for its own subcommands (`vp install`),
->    but `init.sh` calls bare `pnpm`. Fixed with the corepack that vp ships:
->    ```sh
->    corepack enable pnpm --install-directory ~/.vite-plus/bin
->    ```
->    which honours each package.json's `packageManager` (11.5.2 in `src/BloomBrowserUI`; in the repo
->    root, which has no such field, bare `pnpm` reports corepack's own default — harmless, since
->    `init.sh` cds into the package directories first).
-> 4. **Restored `volta` without letting it win**, by putting `C:\Program Files\Volta\` in **User**
->    PATH (appended, so after `~/.vite-plus/bin`) rather than Machine. Verified resolution order:
->    `node` → vp 24.13.0, `pnpm` → vp 11.5.2, `volta` → 2.0.2 available; `reviewable`, `nx` and
->    `chrome-devtools-mcp` working again.
->
-> Net effect: `vp` governs this repo, `volta` remains usable for the four maintenance worktrees
-> (`Version6.1`/`origin-Version6.1` node 16.14.0, `Version6.2` 22.11.0, `Version6.3` 22.21.1, all
-> yarn-era), and nothing has to be uninstalled.
->
-> **Traps, recorded so nobody repeats them:**
-> - **Never `volta install`/`volta pin`** for this repo. The stale yarn-era `volta` field frozen in
->   `output/browser/package.json` makes it look like a Volta project; it isn't.
-> - **Never remove `%LOCALAPPDATA%\Volta\bin` from PATH** while any `volta install`-ed global tool is
->   still wanted — see (2).
-> - `CI=true` / `confirmModulesPurge=false` make pnpm skip its "remove node_modules?" prompt. That is
->   destructive and normally wrong. It *was* used deliberately once here, for the repair install
->   below, having first confirmed nothing was running — purging was the point.
->
-> **What the repair actually was:** `node_modules` held **react-dom 17.0.2** where `package.json` and
-> the lockfile both require **18.3.1**, so anything importing `react-dom/client` failed to *load* —
-> breaking `bloomFieldSpec.ts`, `toolboxSpec.ts`, `ImageUndoManagerSpec.ts` and blocking Bloom
-> itself. `CI=true vp install` in `src/BloomBrowserUI` fixed it (1m41s). Its `prepare` step also set
-> `core.hooksPath -> .githooks` automatically.
->
-> **Git hooks:** a stale **husky v4** hook in `.git/hooks/` hard-codes `packageManager=yarn` and was
-> running because `core.hooksPath` was unset, so commits failed with a yarn lockfile error. Now fixed
-> (and `vp install`'s `prepare` keeps it fixed). If it recurs in another clone/worktree:
-> `git config core.hooksPath .githooks` — **not** `--no-verify`.
+Carried from Stage 0, to close inside Stage 3: inventory row G2 (the caret through Talking Book's
+asynchronous markup) and rows G6 and G7 (the tools' highlights survive typing and undo). Before
+designing `clipboard.ts`, read PR 8140 and `origin/BL-16459-clipboard-failure-reporting`.
+
+Five bugs found in September 2026 are still not filed, by John's choice at the time: the paste
+filter that a styled span bypasses (BL-12357's `cke/id` test), the double undo and the stale
+bookmark span in the reader tools' history, the edit key handlers that accumulate on every
+`SetupElements`, and the dead `data-page-id` check in `ImageUndoManager`. Stage 3 removes the
+first three; the scripts are on `BL-6681-bug-repros`.
 
 ## Log
 
@@ -1017,85 +941,6 @@ so those handlers were attached to this page's editables somehow. Pre-existing (
 session's own harness runs, so it needs a repro from a fresh launch before it is filed. Stage 3
 removes both mechanisms anyway.
 
-## Next actions
-
-Everything below is pushed; nothing is half-applied, and both branches are green with a clean
-working tree. The undo routing checks are the e2e spec `src/BloomE2E/tests/undo-routing.spec.ts`,
-which launches its own Bloom; re-run it after every stage that moves a mechanism. The bug repros
-and the other live-check scripts are kept, unchanged, on branch `BL-6681-bug-repros` (see the
-2026-10-01 entry).
-
-### Decisions John needs to make
-
-- ~~The plain-text paste bug found 2026-10-02~~: filed as BL-16982 and fixed in PR #8441 (2026-10-02).
-
-- ~~The merge window~~ — **decided 2026-09-16: the project targets `master`**; done 2026-09-21
-  (Stage 0 merged; Stage 1 on `BL-16900-undo-stack` off `master`; §5 rewritten; integration branch
-  retired).
-- ~~Restore the hook-reformatted master files~~ — **decided 2026-09-16: leave them.** Master's own
-  copies (`crowdin.yml`, SIL-Niger `branding.less`) are not prettier-clean under the repo's config,
-  so every commit through the hook reformats them; whitespace-only, and restoring them would need a
-  hook-bypassing commit.
-- **File the bugs found today** — in priority order: (1) the **paste-filter bypass** (BL-12357's
-  `cke/id` test admits every paste containing a styled span; tables/iframes/images/divs get in) —
-  confirm with a real clipboard first; (2) Ctrl+Z with a reader tool active runs two undos and breaks
-  Ctrl+Y; (3) the reader-tools undo restores stale `cke_bm_` bookmark spans; (4) edit key handlers
-  accumulate on every `SetupElements` re-run (F6 double-wraps); (5) the dead `data-page-id` check in
-  `ImageUndoManager`. All reproduced on this branch; (2)–(5) are untouched by our changes, and (1) is
-  in code we have not modified at all.
-
-### Stage 0's remainder — four items, all needing a running Bloom
-
-Do these in one session (`run-bloom` skill), on the Stage 1 branch or the next stage branch (the
-files below are new; nothing conflicts).
-
-1. ~~Finish G1~~ (done 2026-09-07, harness passes with the reader tool active). **G2** (async
-   markup path / BL-10133 — Talking Book tool, where the prep commit made its one deliberate
-   behaviour change) is still unverified: the tool did not mark up the box on typing in the
-   2026-09-07 attempt (see that entry), so first work out what makes it mark up, then re-run
-   `verifyCaretPreservation.mjs` and confirm `audio-sentence` spans appear alongside the caret check.
-   G3 is verified.
-2. ~~Capture the paste/drop baseline~~ — done 2026-09-07 with synthetic events; **remaining:** one
-   manual confirmation with a real clipboard (copy a web-page table containing coloured text into a
-   Bloom box) that the styled-span bypass happens for real pastes too, then file it.
-3. ~~Handler-accumulation repro~~ — **reproduced 2026-09-07** (`liveChecks/handlerAccumulation.mjs`
-   on branch `BL-6681-bug-repros`, 1 → 2 → 3 handlers). Remaining: file its card (John's call), and keep that script as the X4
-   listener-leak test — it fails today and should pass once §4.10's signal-scoped teardown lands.
-4. ~~Page-reload timing baseline~~ — adopt BL-13502's measurements (see the 2026-09-07 entry) once it
-   merges; re-run its `benchPageChange.mjs` on our branch only if something looks off.
-
-### Stage 1 — branch `BL-16900-undo-stack`, off `master` (card BL-16900)
-
-Active, tested (52 tests) and live-verified. What remains:
-
-5. ~~Apply DEFERRED-EDITS 1a–1e~~ — done 2026-09-07. 1f (the cross-frame push) waits for Stage 2's
-   first caller by design.
-6. ~~Where `clearPageScopedEntries()` hangs off~~ — settled: `switchContentPage`, which every
-   page-frame navigation goes through.
-7. ~~PR into `master` and run `preflight`~~ — draft PR **#8387**, preflighted 2026-09-21 and again
-   2026-10-01 after a rebase onto `master`. **Next: John's own review**, then `pr-ready-for-human`
-   (squash) and merge (§5.2).
-
-### Stage 2 — after the Stage 1 PR
-
-- **2b (undo delete canvas element)**: record neighbours rather than an index, restore the comic
-  family's bubble data, and check before undoing (PLAN.md Stage 2b, §4.1). Also add Ctrl+Shift+Z to
-  `redoKeyBinding.ts` (§4.14 item 23).
-- ~~2a (undo delete page)~~: dropped 2026-10-06 (PLAN.md §10 decision 7).
-- Rename our planned `PageSnapshot` entry kind before Stage 3 (BL-13502 owns that name).
-
-**Standing chores while a stage branch is open** (§5.3, §5.5): merge `origin/master` in if it lives
-longer than a few days (never rebase); run `gh workflow run nightly.yml --ref <branch>` if it lives
-more than a week, since only the nightly runs the full C# and visual-regression suites.
-
-Note: launching Bloom uses `./go.sh`. If it fails with missing types like `PodcastUtilities` or
-`IDevice` (CS0246), this worktree lacks its C# dependencies — run `./init.sh` (see `AGENTS.md`).
-
-Later, not Stage 0:
-- Before designing `clipboard.ts`, read PR #8140 and `origin/BL-16459-clipboard-failure-reporting`.
-- Optional, offered but not done: comment on **BL-13502** that undo is another reason to want
-  save/reload decoupled.
-
 ### 2026-09-16 — Stage 0 moved to its own card (BL-16878); synced to master after the 6.5 cut
 
 - `Version6.5` was cut on 2026-09-04, so the "nothing merges to master" constraint no longer
@@ -1263,3 +1108,81 @@ Later, not Stage 0:
 - #8387: preflight re-run after master merges and the table conversion; the mirrored Devin
   discussions are resolved on Reviewable. Next: John's own look at the table undo, then
   `pr-ready-for-human`.
+
+### 2026-12-18 — plan brought up to date; Stage 3 re-cut; two experiments run
+
+John asked for the plan to be brought up to date, for whatever was in progress to be rebased onto
+`master`, and for an outline of an experiment that would check the plan, with no implementation
+until he has reviewed it.
+
+**What was found.**
+
+- **BL-17020 has not landed.** John's comment on BL-6681 of 2026-11-05 parked this project until
+  Hatton's page history merged. Its four draft PRs (8520, 8525, 8526, 8527) and the preparation PR
+  8521 were last touched on 2026-10-31 and conflict with `master` in 39 files. `master` went on
+  building on the stack instead: inline image operations (BL-16822), the undo keys' router and
+  typing in time order across boxes (PR 8629). PLAN.md §4.15 records what the page history is and
+  which of its parts are worth taking whichever engine is chosen. Which engine the new editor
+  records typing into is the first open question in §10.
+- **The e2e suite is now the acceptance test.** It has about 570 spec files, about 50 of them on
+  text editing. In October the plan budgeted for hand-run checks.
+- **More code leans on CKEditor than in October**: PLAN.md §2.1 lists each piece and what Stage 3
+  does about it. BL-13502 (save without reload) merged, which removed the plan's worry about an
+  undo racing a save.
+
+**What changed in the plan.** New §0 (where the project stands), §2.1, §4.15 and §12; §3, §4.6,
+§4.12, §5.2 to §5.5, §6 and §7 rewritten; line-number citations replaced by function names. Stage
+3 is now seven slices, 3.0 to 3.6, ordered by risk, and its progress measure is the number of e2e
+spec files that fail with the flag on.
+
+**Experiment 1 (PLAN.md §12.1).** On branch `BL-6681-spike-no-ckeditor` (off `e612295d6b`), with
+the Edit tab's page loaded without `ckeditor.js` and nothing in its place, 14 of the 49
+text-editing spec files passed and 35 failed (147 tests: 44 passed, 42 failed, 61 not run). The
+control run, the same files with CKEditor loaded, passed all 147 tests. An Opus agent traced each
+of the 35 to its cause: every one is CKEditor's absence, in seven groups, and the list of places
+where Bloom's code does nothing or throws without CKEditor is now in §4.12. The most useful single
+finding: `boxParticipatesInMarkup` in `markupSelectionPreservation.ts` is the one test that turns
+the toolbox's markup pass off for a box with no CKEditor, silently.
+
+**Experiment 2 (PLAN.md §12.2).** A probe spec pressed real keys in a text box with and without
+CKEditor and recorded the events and the resulting HTML. Three of §4.14's expectations about
+Chromium were wrong in our favour (Enter keeps `<p>` and `<strong>`, and does not duplicate an
+id), one was worse than expected (joining two paragraphs strips an `audio-sentence` span of its id
+and class), and the undo fence works (`historyUndo` and `historyRedo` are cancelable). So slice
+3.3 leaves Enter to the browser and owns the joining of blocks. The probe also found a defect that
+is on `master` now: typing over a selection that crosses two paragraphs leaves
+`<span style="text-wrap-mode: initial;">` behind. It is not filed.
+
+**BL-17003 rebased, and not yet pushed.** `BL-17003-undo-delete-canvas-element` is now one commit,
+`6e3d7803a6`, on `e612295d6b`, in the worktree `C:\wt\BL-17003`. **The force-push that a rebase
+needs was refused by the session's permission mode, so it waits for John**: until it is pushed,
+PR 8451 still shows the October commits and still targets the merged branch
+`BL-16900-undo-stack`. The old tip, `408f586186`, has the local tag
+`backup/BL-17003-pre-rebase-2026-12-18`. After the push, retarget the PR to `master`
+(`gh pr edit 8451 --base master`) and bring its title and description up to date.
+
+- Dropped, because `master` already has them: the comicaljs bump and the `redoKeyBinding` files.
+  Dropped too: the commit that edited PLAN.md, which this plan update replaces.
+- Added by the rebase, for John's eye: `finishRestoringCanvasElement` now calls
+  `OverflowChecker.UpdatePageOverflowMark(page)`; three BL-17375 fixtures in `master`'s
+  `CanvasElementDelete.test.ts` gained a realistic `data-bubble`, with no assertion changed (a
+  separate Opus reviewer approved that, and the commit message records it); four deadlines in the
+  e2e spec are wrapped in `slowed()`.
+- Checked on the rebased commit: `vitest` on `bookEdit/undo` and the two canvas delete test files,
+  124 of 124 in 8 files; `pnpm typecheck`, eslint and prettier on the front end; and
+  `undo-delete-canvas-element.spec.ts`, 5 of 5, headless, against a build of that worktree.
+  `pnpm typecheck` in `src/BloomE2E` fails there as it does on `master`, on 19 bare deadlines in
+  `master`'s own files that `checkTimeouts` lists.
+**Things that went wrong, for the next session.**
+
+- A PowerShell runner splatted a one-line spec list as a string, so Playwright got one argument
+  per character and started all 1370 tests. Wrap a `Get-Content` pipeline in `@( )` before
+  splatting it. (That is also how the suite's size is known.)
+- The first version of the probe spec put the caret at the start of the paragraph whenever its
+  mark was in the middle of a text node, because it called `normalize()` after working out the
+  place. Rows from that run were discarded.
+- `Measure-Object -Line` skips blank lines. Do not use it to find a line number.
+
+**Branches.** The table at the top of this file is current. `BL-6681-spike-no-ckeditor` is local
+and holds the experiments' code; it is pushed only if John wants the whole suite run on CI
+(question 4 in §10).

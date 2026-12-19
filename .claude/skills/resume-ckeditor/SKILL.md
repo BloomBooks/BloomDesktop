@@ -13,10 +13,11 @@ moving `master`. Its state lives in `docs/retire-ckeditor/`, not in any session'
 1. **Read the state.**
    - `docs/retire-ckeditor/PROGRESS.md` — the live log, current phase, and next actions. Start here.
    - `docs/retire-ckeditor/PLAN.md` — the staged plan (Stages 0–6). Authoritative for *what* to
-     do. §10 holds the settled decisions and what the first review changed — **do not re-litigate
+     do. §0 is a one-page summary of where the project stands. §10 holds the settled decisions and what the first review changed — **do not re-litigate
      anything settled there**; if you think a settled point is wrong, say so explicitly to the
-     user rather than quietly changing course. §11 records what BL-6681 itself asks for, and what
-     on it is already obsolete.
+     user rather than quietly changing course. §10 also lists the questions that still wait for
+     the developer: work that depends on one of them waits too. §11 records what BL-6681 itself
+     asks for, and what on it is already obsolete. §12 holds the experiments that check the plan.
    - `docs/retire-ckeditor/BEHAVIOR-INVENTORY.md` if it exists — the behaviours that must survive.
 
 2. **Orient in git.** `git status`, `git log --oneline -15`, and note the current branch. Because
@@ -40,8 +41,11 @@ moving `master`. Its state lives in `docs/retire-ckeditor/`, not in any session'
 - **New code goes in new files** (`bookEdit/undo/`, `bookEdit/textEditor/`). Edits to existing
   files should be one-line dispatches wherever possible, and as late in the plan as possible.
   This is the project's whole defence against rebase pain.
-- **Don't keep a long-lived branch.** Each stage is designed to be its own small, green,
-  flag-inert PR onto `master`.
+- **Don't keep a long-lived branch.** Each stage, and each slice of Stage 3, is designed to be its
+  own small, green PR onto `master` that changes nothing while the `new-text-editor` experimental
+  feature is off. PLAN.md §5.2 says what replaces this if slices cannot merge as they finish.
+- **`BL-6681-spike-no-ckeditor` is experiment code and is never merged.** Real work redoes what
+  it needs from that branch; it does not branch from it.
 - **Deletion commits (Stage 5) are regenerated, never rebased.** If one conflicts, throw it away
   and redo it mechanically.
 - Build and test through the wrappers, never bare `dotnet`/`vite` — `build/agent-dotnet.sh` and
