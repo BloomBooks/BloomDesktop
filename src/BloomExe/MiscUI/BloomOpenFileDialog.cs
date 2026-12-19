@@ -106,8 +106,9 @@ namespace Bloom.MiscUI
         /// dialog, or null for the normal behaviour. An e2e test sets this through
         /// e2e/nextFileToChoose, an endpoint that exists only under --e2e; nothing else writes it.
         /// It is taken (and cleared) by the one chooser it answers, so a test arms it once per
-        /// dialog it expects. Both this class and BloomFolderChooser consume it, so a test does
-        /// not have to know which of the two a feature opens.
+        /// dialog it expects. This class, BloomFolderChooser and the Save File dialog of
+        /// MiscUtils.GetOutputFilePathOutsideCollectionFolder all consume it, so a test does not
+        /// have to know which of them a feature opens.
         /// </summary>
         private static string _nextPathToChooseInE2eTests;
 
