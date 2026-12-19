@@ -81,23 +81,39 @@ WebView2Version`,
 export async function removeWebView2Runtime(): Promise<string> {
     refuseUnlessOnCI();
     const output = await runPowerShell(
-        `$ErrorActionPreference = 'Stop'
-${kWebView2VersionFunction}
-"Registered before: $(WebView2Version)"
+        `${kWebView2VersionFunction}
+# Every step reports what it did and any error, and none stops the script, so that a WebView2
+# that will not go says why in the test's failure.
+function Report($what, [scriptblock]$step) {
+  try { & $step } catch { "$what failed: $($_.Exception.Message)" }
+}
 $roots = @("\${env:ProgramFiles(x86)}\\Microsoft\\EdgeWebView\\Application", "$env:ProgramFiles\\Microsoft\\EdgeWebView\\Application")
 $userRoot = "$env:LOCALAPPDATA\\Microsoft\\EdgeWebView\\Application"
+function ListWebView2 {
+  foreach ($root in $roots + $userRoot + "$env:SystemRoot\\System32\\Microsoft-Edge-WebView") {
+    foreach ($exe in @(Get-ChildItem -Path "$root\\*\\msedgewebview2.exe", "$root\\msedgewebview2.exe" -ErrorAction SilentlyContinue)) { "  $($exe.FullName) $($exe.VersionInfo.FileVersion)" }
+  }
+}
+"Registered before: $(WebView2Version)"
+"Files before:"
+ListWebView2
 foreach ($root in $roots + $userRoot) {
   foreach ($setup in @(Get-ChildItem -Path "$root\\*\\Installer\\setup.exe" -ErrorAction SilentlyContinue)) {
     $level = if ($root -eq $userRoot) { @() } else { @('--system-level') }
     $arguments = @('--uninstall', '--msedgewebview', '--verbose-logging', '--force-uninstall') + $level
-    $p = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -Wait -PassThru
-    "Ran $($setup.FullName) $($arguments -join ' '): exit code $($p.ExitCode)"
+    Report "Running $($setup.FullName)" {
+      $p = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -Wait -PassThru
+      "Ran $($setup.FullName) $($arguments -join ' '): exit code $($p.ExitCode)"
+    }
   }
 }
 "Registered after: $(WebView2Version)"
-foreach ($root in $roots + $userRoot) {
-  foreach ($exe in @(Get-ChildItem -Path "$root\\*\\msedgewebview2.exe" -ErrorAction SilentlyContinue)) { "Left: $($exe.FullName)" }
-}`,
+"Files after:"
+ListWebView2
+foreach ($log in "$env:TEMP\\msedge_installer.log", "$env:SystemRoot\\Temp\\msedge_installer.log") {
+  if (Test-Path -LiteralPath $log) { "The end of $($log):"; Get-Content -LiteralPath $log -Tail 25 }
+}
+exit 0`,
         {},
         slowed(600000),
     );
