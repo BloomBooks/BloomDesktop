@@ -36,6 +36,8 @@ const kControlSelector = [
     "[role=menuitem]",
     "[role=slider]",
     "[role=link]",
+    "[role=textbox]",
+    "[contenteditable=true]",
 ].join(",");
 
 /** One control or frame that a person cannot fully get to, or two controls that cover each other. */
@@ -103,26 +105,28 @@ export async function checkControlsInWindow(
             const frames: string[] = [];
             const controls: IControl[] = [];
 
-            // Walk one document. `offset` puts its coordinates into the shell's, and `clip` is
-            // the part of it that the frames above show (undefined when none of it shows).
+            // Walk one document. `offset` puts its coordinates into the shell's: where its origin
+            // lies, and how much the frames above scale it (the Publish previews draw their
+            // frame at a fraction of its size with a CSS transform). `clip` is the part of it
+            // that the frames above show (undefined when none of it shows).
             const visit = (
                 doc: Document,
-                offset: { x: number; y: number },
+                offset: { x: number; y: number; scale: number },
                 clip: IR | undefined,
                 where: string,
             ) => {
                 const win = doc.defaultView!;
                 const toShell = (r: DOMRect): IR => ({
-                    x: r.x + offset.x,
-                    y: r.y + offset.y,
-                    width: r.width,
-                    height: r.height,
+                    x: offset.x + r.x * offset.scale,
+                    y: offset.y + r.y * offset.scale,
+                    width: r.width * offset.scale,
+                    height: r.height * offset.scale,
                 });
                 const viewport: IR = {
                     x: offset.x,
                     y: offset.y,
-                    width: win.innerWidth,
-                    height: win.innerHeight,
+                    width: win.innerWidth * offset.scale,
+                    height: win.innerHeight * offset.scale,
                 };
                 // Whether the document as a whole scrolls in this direction.
                 const rootScrolls = (axis: "x" | "y"): boolean => {
@@ -164,10 +168,10 @@ export async function checkControlsInWindow(
                         const box = toShell(ancestor.getBoundingClientRect());
                         // The ancestor's padding box, without its borders and scroll bars.
                         const inner: IR = {
-                            x: box.x + ancestor.clientLeft,
-                            y: box.y + ancestor.clientTop,
-                            width: ancestor.clientWidth,
-                            height: ancestor.clientHeight,
+                            x: box.x + ancestor.clientLeft * offset.scale,
+                            y: box.y + ancestor.clientTop * offset.scale,
+                            width: ancestor.clientWidth * offset.scale,
+                            height: ancestor.clientHeight * offset.scale,
                         };
                         if (visible)
                             visible = intersect(visible, {
@@ -263,13 +267,6 @@ export async function checkControlsInWindow(
                 for (const frame of Array.from(
                     doc.querySelectorAll("iframe"),
                 )) {
-                    let inner: Document | null = null;
-                    try {
-                        inner = frame.contentDocument;
-                    } catch {
-                        inner = null;
-                    }
-                    if (!inner?.defaultView) continue;
                     if (!frame.checkVisibility?.({ visibilityProperty: true }))
                         continue;
                     const own = frame.getBoundingClientRect();
@@ -286,11 +283,26 @@ export async function checkControlsInWindow(
                         cutOff.push(
                             `frame "${frameName}" in ${where} at ${JSON.stringify(rect)}: ${problem}`,
                         );
+                    // A frame whose document this page cannot read (a PDF viewer, another
+                    // origin) is judged only as a whole, above.
+                    let inner: Document | null = null;
+                    try {
+                        inner = frame.contentDocument;
+                    } catch {
+                        inner = null;
+                    }
+                    if (!inner?.defaultView) continue;
+                    // How much a CSS transform on the frame scales what it draws.
+                    const frameScale =
+                        frame.offsetWidth > 0
+                            ? offset.scale * (own.width / frame.offsetWidth)
+                            : offset.scale;
                     visit(
                         inner,
                         {
-                            x: rect.x + frame.clientLeft,
-                            y: rect.y + frame.clientTop,
+                            x: rect.x + frame.clientLeft * frameScale,
+                            y: rect.y + frame.clientTop * frameScale,
+                            scale: frameScale,
                         },
                         visible,
                         `frame "${frameName}"`,
@@ -300,7 +312,7 @@ export async function checkControlsInWindow(
 
             visit(
                 document,
-                { x: 0, y: 0 },
+                { x: 0, y: 0, scale: 1 },
                 {
                     x: 0,
                     y: 0,

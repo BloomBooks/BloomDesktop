@@ -15,10 +15,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
+import { choosePdfMode } from "../helpers/pdfPrint";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { checkControlsInWindow } from "../helpers/controlsInWindow";
 import {
     openPublishDestinationScreen,
+    publishScreenBannerTitle,
     type PublishDestination,
 } from "../helpers/publish";
 import { showToolbox } from "../helpers/toolbox";
@@ -58,19 +60,26 @@ const kSizes: IWindowSize[] = [
 
 interface IScreen {
     name: string;
+    /** Go to the screen and wait until it shows what it is for. */
     open: (page: Page) => Promise<void>;
-    /** Frames the check must have looked into, so that it cannot pass by missing them. */
-    frames?: string[];
+    /**
+     * Frames the check must look into, matched against the frame's id, name or file name, so that
+     * the check cannot pass before they exist or by missing them.
+     */
+    frames?: RegExp[];
 }
 
-const kPublishDestinations: PublishDestination[] = [
-    "PDF & Print",
-    "Web",
-    "BloomPUB",
-    "Apps",
-    "ePUB",
-    "Audio or Video",
-];
+/** Open a Publish screen and wait for its banner, which it shows with the rest of the screen. */
+async function openPublishScreen(
+    page: Page,
+    destination: PublishDestination,
+): Promise<void> {
+    await openPublishDestinationScreen(page, destination);
+    await publishScreenBannerTitle(page).waitFor({
+        state: "visible",
+        timeout: slowed(30000),
+    });
+}
 
 const kScreens: IScreen[] = [
     {
@@ -80,7 +89,7 @@ const kScreens: IScreen[] = [
     {
         name: "the Edit tab with the toolbox shut",
         open: (page) => switchTab(page, "edit"),
-        frames: ["pageList", "page"],
+        frames: [/^pageList$/, /^page$/],
     },
     {
         name: "the Edit tab with the toolbox open",
@@ -88,19 +97,50 @@ const kScreens: IScreen[] = [
             await switchTab(page, "edit");
             await showToolbox(page);
         },
-        frames: ["pageList", "page", "toolbox"],
+        frames: [/^pageList$/, /^page$/, /^toolbox$/],
     },
-    ...kPublishDestinations.map((destination) => ({
-        name: `the Publish tab's ${destination} screen`,
-        open: (page: Page) => openPublishDestinationScreen(page, destination),
-    })),
+    {
+        // The screen shows no preview until a booklet mode is chosen, so choose one.
+        name: "the Publish tab's PDF & Print screen, showing a PDF",
+        open: async (page) => {
+            await choosePdfMode(page, "Simple");
+            await publishScreenBannerTitle(page).waitFor({
+                state: "visible",
+                timeout: slowed(30000),
+            });
+        },
+        frames: [/pdf/i],
+    },
+    {
+        name: "the Publish tab's Web screen",
+        open: (page) => openPublishScreen(page, "Web"),
+    },
+    {
+        name: "the Publish tab's BloomPUB screen",
+        open: (page) => openPublishScreen(page, "BloomPUB"),
+        frames: [/^preview-iframe$/],
+    },
+    {
+        name: "the Publish tab's Apps screen",
+        open: (page) => openPublishScreen(page, "Apps"),
+    },
+    {
+        name: "the Publish tab's ePUB screen",
+        open: (page) => openPublishScreen(page, "ePUB"),
+        frames: [/^preview-iframe$/],
+    },
+    {
+        name: "the Publish tab's Audio or Video screen",
+        open: (page) => openPublishScreen(page, "Audio or Video"),
+        frames: [/^preview-iframe$/],
+    },
 ];
 
 for (const screen of kScreens) {
     test(`in a small window, ${screen.name} keeps every control reachable and apart [Test Case ID 646]`, async ({
         page,
     }) => {
-        test.setTimeout(slowed(180000));
+        test.setTimeout(slowed(240000));
         // Setup: a book, so that the Edit and Publish tabs have something to show and the
         // Collections tab shows a selected book.
         await makeBookFromTemplate(page, "Basic Book");
@@ -111,40 +151,46 @@ for (const screen of kScreens) {
                 const where = `${screen.name} at ${size.width}x${size.height}`;
                 await resizeWindow(page, size);
                 // The panes lay themselves out again through ResizeObservers after the size
-                // changes, so wait for the layout to come right rather than read it once.
+                // changes, and a preview's frame may still be on its way, so wait for the layout
+                // to come right rather than read it once.
                 await expect
                     .poll(
-                        async () =>
-                            (
-                                await checkControlsInWindow(page, {
-                                    mayBeCutOff: size.mayBeCutOff,
-                                })
-                            ).problems.map(
-                                (p) => `${p.kind}: ${p.description}`,
-                            ),
+                        async () => {
+                            const found = await checkControlsInWindow(page, {
+                                mayBeCutOff: size.mayBeCutOff,
+                            });
+                            return [
+                                ...found.problems.map(
+                                    (p) => `${p.kind}: ${p.description}`,
+                                ),
+                                // The check must have looked at the screen, so that it cannot
+                                // pass by finding nothing.
+                                ...(found.controlCount > 5
+                                    ? []
+                                    : [
+                                          `only ${found.controlCount} controls found`,
+                                      ]),
+                                ...(screen.frames ?? [])
+                                    .filter(
+                                        (frame) =>
+                                            !found.frames.some((f) =>
+                                                frame.test(f),
+                                            ),
+                                    )
+                                    .map(
+                                        (frame) =>
+                                            `no frame matching ${frame} among [${found.frames.join(", ")}]`,
+                                    ),
+                            ];
+                        },
                         {
                             message:
                                 `In ${where}, every control should be inside the window or inside ` +
                                 "something that scrolls to it, and no two controls should overlap",
-                            timeout: slowed(15000),
+                            timeout: slowed(30000),
                         },
                     )
                     .toEqual([]);
-
-                // Sanity check: the check above looked at the screen's controls and frames, so it
-                // did not pass by finding nothing.
-                const found = await checkControlsInWindow(page, {
-                    mayBeCutOff: size.mayBeCutOff,
-                });
-                expect(
-                    found.controlCount,
-                    `the check should have found the controls of ${where}`,
-                ).toBeGreaterThan(5);
-                for (const frame of screen.frames ?? [])
-                    expect(
-                        found.frames,
-                        `the check should have looked inside the ${frame} frame of ${where}`,
-                    ).toContain(frame);
             }
         } finally {
             await restoreWindowSize(page);
