@@ -90,6 +90,29 @@ describe("the table resize cursor (BL-16741)", () => {
         expect(handle.style.cursor).toBe("");
     });
 
+    test("a cell's scroll bar lying over a table boundary gets no table cursor, because a press there scrolls (BL-17233)", () => {
+        const { cell } = setUpCanvas();
+        // niceScroll puts the rail beside the cell's text, inside the canvas element.
+        const rail = document.createElement("div");
+        rail.className = "nicescroll-rails nicescroll-rails-vr";
+        const thumb = document.createElement("div");
+        thumb.className = "nicescroll-cursors";
+        rail.appendChild(thumb);
+        cell.closest(".bloom-canvas-element")!.appendChild(rail);
+
+        tableEdge.current = "column";
+        moveMouseOver(cell);
+        expect(
+            cell.style.cursor,
+            "The cell itself should get the cursor, or this tests nothing.",
+        ).toBe("ew-resize");
+
+        moveMouseOver(thumb);
+
+        expect(thumb.style.cursor).toBe("");
+        expect(cell.style.cursor).toBe("");
+    });
+
     test("hovering an element leaves its own resize cursor alone", () => {
         const { other } = setUpCanvas();
         expect(other.style.cursor).toBe("nwse-resize");

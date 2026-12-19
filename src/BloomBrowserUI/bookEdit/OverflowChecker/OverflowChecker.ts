@@ -13,6 +13,7 @@ import {
 } from "../toolbox/canvas/canvasElementConstants";
 import { pageScrollsInsteadOfOverflowing } from "../js/scrollingLayouts";
 import { removeScrollOffset } from "../js/scrollOffset";
+import { hasNiceScrollBar } from "../js/niceScrollCleanup";
 import {
     kBoxSelector,
     refreshOverflowIndicatorsSoon,
@@ -128,6 +129,12 @@ function clearOverflowMarks(container: HTMLElement): void {
 // CheckPageAncestorOverflowSoon).
 const pageChecksWaiting = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 
+// True while checkTheBoxTypedIn checks the box that a person typed or pasted in. Such a check
+// does not postpone a rebuild of the page's scroll bars that is already waiting
+// (fixScrollBarsSoon). A check that typing causes some other way, such as a table's check after
+// a row grew, still postpones it.
+let checkingTypedText = false;
+
 // Checks a text box for overflow as it is typed or pasted in: every box of the page, including
 // ones added or shown after it loaded (a new table row, a language shown in a table cell or a
 // canvas text box), as one handler on the page's body (addTypingHandler).
@@ -155,12 +162,17 @@ function checkTheBoxTypedIn(e: Event): void {
     // GJM -- One place I read suggested that 0ms would work, it just needs to delay one 'cycle'.
     //        At first I was concerned that this might slow typing, but it doesn't seem to.
     setTimeout(() => {
-        if (e.type === "paste") {
-            // If we're pasting, show as much of the text as possible even it can't all be shown.
-            // See BL-14632.
-            OverflowChecker.AdjustSizeOrMarkOverflow(editable, false, true);
-        } else {
-            OverflowChecker.AdjustSizeOrMarkOverflow(editable);
+        checkingTypedText = true;
+        try {
+            if (e.type === "paste") {
+                // If we're pasting, show as much of the text as possible even it can't all be shown.
+                // See BL-14632.
+                OverflowChecker.AdjustSizeOrMarkOverflow(editable, false, true);
+            } else {
+                OverflowChecker.AdjustSizeOrMarkOverflow(editable);
+            }
+        } finally {
+            checkingTypedText = false;
         }
 
         //REVIEW: why is this here, in the overflow detection?
@@ -904,10 +916,7 @@ export default class OverflowChecker {
                 .filter((box) => canvasElement.contains(box))
                 .forEach((box) => amounts.delete(box));
         }
-        OverflowChecker.fixScrollBarsIfNeeded(
-            editable,
-            overflowX > 0 || overflowY > 0,
-        );
+        OverflowChecker.fixScrollBarsIfNeeded(editable, overflowX, overflowY);
         if (preventOverflowY) {
             // The usual fairly crude calculation may indicate it's overflowing, but
             // above we did a much more precise calculation and gave it just enough padding
@@ -1015,28 +1024,73 @@ export default class OverflowChecker {
         refreshOverflowIndicatorsSoon();
     }
 
-    // Whether each box's text overflowed it when it was last checked, whatever the box's mark
-    // says: bloom-padForOverflow boxes and boxes in drag activities are never marked.
-    private static overflowedWhenLastChecked = new WeakMap<
+    // For each box, how far its text ran past it, across and down, when the last rebuild of the
+    // scroll bars ran. These are measured, not read from the box's "overflow" class, because
+    // bloom-padForOverflow boxes and boxes in drag activities never get that class even when
+    // their text does not fit. A rebuild runs on the layout of the last check that asked for it
+    // or found it waiting, so that check records these.
+    private static seenByLastRebuild = new WeakMap<
         HTMLElement,
-        boolean
+        { overflowX: number; overflowY: number }
     >();
+
+    // True if a box whose text the last rebuild found overflowing (or not) now fits it (or not).
+    private static startsOrStopsFitting(
+        last: { overflowX: number; overflowY: number },
+        overflows: boolean,
+    ): boolean {
+        return (last.overflowX > 0 || last.overflowY > 0) !== overflows;
+    }
+
+    // True for a box in a canvas element that niceScroll has given no scroll bar: addScrollbarsToPage
+    // may have left it out because its text overflowed by too little (see fixScrollBarsIfNeeded).
+    // This asks niceScroll rather than looking for the scrolling-bubble class, which
+    // addScrollbarsToPage gives only to the boxes that it treats as bubbles.
+    private static mayLackScrollBar(editable: HTMLElement): boolean {
+        return (
+            !hasNiceScrollBar(editable) &&
+            !!editable.closest(kCanvasElementSelector)
+        );
+    }
 
     // addScrollbarsToPage gives a scroll bar to each box whose text does not fit it, so the
     // page's scroll bars need rebuilding only when a box's text starts or stops fitting; a scroll
     // bar resizes itself as the text in its box grows or shrinks. Rebuilding the scroll bars of a
     // page with a big table takes seconds on a slow computer, so a check that changes nothing
-    // only postpones a rebuild that is already waiting, which then runs once a drag pauses.
+    // only postpones a rebuild that is already waiting, which then runs once a drag pauses
+    // (fixScrollBarsSoon).
+    //
+    // A box inside a canvas element is the exception: addScrollbarsToPage gives it no scroll bar
+    // while its text runs past it by less than about a third of a line, since a bubble sized by
+    // hand to its text often measures a little short of it. This holds for a speech bubble and
+    // for a cell of a table that is a canvas element alike. Such a box can start to overflow by
+    // that little and get no scroll bar, so while it overflows without one, a check that finds
+    // its text running further past it than at the last rebuild asks for another (BL-17233),
+    // whether more text, a line break or a smaller box (a resized bubble, a dragged table row)
+    // pushed it there.
     private static fixScrollBarsIfNeeded(
         editable: HTMLElement,
-        overflows: boolean,
+        overflowX: number,
+        overflowY: number,
     ) {
-        const changed =
-            OverflowChecker.overflowedWhenLastChecked.get(editable) !==
-            overflows;
-        OverflowChecker.overflowedWhenLastChecked.set(editable, overflows);
+        const overflows = overflowX > 0 || overflowY > 0;
+        const last = OverflowChecker.seenByLastRebuild.get(editable);
+        const rebuild =
+            !last ||
+            OverflowChecker.startsOrStopsFitting(last, overflows) ||
+            !!OverflowChecker.fixScrollBarsTimeout ||
+            (overflows &&
+                (overflowX > last.overflowX || overflowY > last.overflowY) &&
+                OverflowChecker.mayLackScrollBar(editable));
+        if (!rebuild) {
+            return;
+        }
+        OverflowChecker.seenByLastRebuild.set(editable, {
+            overflowX,
+            overflowY,
+        });
         const page = editable.closest(".bloom-page");
-        if (page && (changed || OverflowChecker.fixScrollBarsTimeout)) {
+        if (page) {
             OverflowChecker.fixScrollBarsSoon(page);
         }
     }
@@ -1045,12 +1099,16 @@ export default class OverflowChecker {
     // as the mouse drags the size of the element.
     private static fixScrollBarsTimeout = 0;
     private static fixScrollBarsSoon(page: Element) {
-        if (this.fixScrollBarsTimeout) {
-            clearTimeout(this.fixScrollBarsTimeout);
+        // A check of typed or pasted text leaves a waiting rebuild alone: a person who goes on
+        // typing once their text no longer fits expects the scroll bar then, not once they stop
+        // (BL-17233).
+        if (this.fixScrollBarsTimeout && checkingTypedText) {
+            return;
         }
+        clearTimeout(this.fixScrollBarsTimeout);
         // We want to clean up niceScroll so the scroll bars are not left behind, but we get
-        // flicker if we do it continuously. This is hopefully a long enough delay so it
-        // just happens after the user stops dragging.
+        // flicker if we do it continuously. Any other check postpones a waiting rebuild, so this
+        // is hopefully a long enough delay so it just happens after the user stops dragging.
         this.fixScrollBarsTimeout = window.setTimeout(() => {
             this.fixScrollBarsTimeout = 0;
             // When CKEditor finishes loading a box, it writes its copy of the content back into

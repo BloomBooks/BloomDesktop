@@ -17,7 +17,14 @@ import {
     setCanvasElementRotation,
 } from "./canvasElementRotation";
 import { kComicalGeneratedClass } from "../../toolbox/canvas/canvasElementConstants";
-import { kCanvasElementTestCss } from "../testPageCss";
+import {
+    Box,
+    bloomCanvas,
+    bubbleSpec,
+    canvasElement,
+    setUpCanvas,
+    tearDownCanvas,
+} from "../canvasTestPage";
 
 // Which canvas element a press on a bloom-canvas lands on: the one the user sees on top there
 // (see getCanvasElementHit for why that is not simply the highest comicaljs level). This needs
@@ -27,50 +34,7 @@ import { kCanvasElementTestCss } from "../testPageCss";
 // A child bubble shares its parent's `level`; the two are one "family", told apart by `order`.
 // The child comes later in the DOM, so it paints over its parent (BL-17204).
 
-type Box = { left: number; top: number; width: number; height: number };
-
-// The page each test builds, holding its own copy of the stylesheets.
-let page: HTMLElement | undefined;
-
-afterEach(() => {
-    if (page) {
-        Comical.stopEditing();
-        page.remove();
-        page = undefined;
-    }
-});
-
-function bloomCanvas(): HTMLElement {
-    return page!.getElementsByClassName("bloom-canvas")[0] as HTMLElement;
-}
-
-// A data-bubble attribute as Bubble.persistBubbleSpec writes it: JSON with backticks for quotes.
-// `order` makes the bubble a member of the family at its level.
-function bubbleSpec(
-    style: string,
-    level: number,
-    order?: number,
-    tails: object[] = [],
-): string {
-    return JSON.stringify({
-        version: "1.0",
-        style,
-        tails,
-        level,
-        order,
-    }).replace(/"/g, "`");
-}
-
-function canvasElement(
-    id: string,
-    box: Box,
-    spec: string,
-    contentHtml: string,
-): string {
-    return `<div id="${id}" class="bloom-canvas-element" data-bubble="${spec}"
-        style="position: absolute; left: ${box.left}px; top: ${box.top}px;
-        width: ${box.width}px; height: ${box.height}px;">${contentHtml}</div>`;
-}
+afterEach(tearDownCanvas);
 
 // A canvas element holding text, with a bubble of the given style around it ("none" is
 // Just Text, which comicaljs does not draw).
@@ -108,22 +72,6 @@ function video(id: string, box: Box, level: number): string {
         bubbleSpec("none", level),
         `<div class="bloom-videoContainer bloom-noVideoSelected"></div>`,
     );
-}
-
-// A page holding a bloom-canvas with the given canvas elements, styled by Bloom's stylesheets,
-// with comicaljs editing it. The canvas elements must come in the order of their levels, as
-// Bloom keeps them.
-function setUpCanvas(canvasElementsHtml: string): void {
-    page = document.createElement("div");
-    page.className = "bloom-page customPage";
-    page.setAttribute(
-        "style",
-        "position: absolute; left: 0; top: 0; width: 400px; height: 300px;",
-    );
-    page.innerHTML = `<style>${kCanvasElementTestCss}</style>
-        <div class="bloom-canvas" style="position: relative; width: 400px; height: 300px;">${canvasElementsHtml}</div>`;
-    document.body.appendChild(page);
-    Comical.startEditing([bloomCanvas()]);
 }
 
 function element(id: string): HTMLElement {
