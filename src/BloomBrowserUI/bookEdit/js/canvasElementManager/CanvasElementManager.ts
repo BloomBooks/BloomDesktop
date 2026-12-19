@@ -3160,8 +3160,8 @@ export class CanvasElementManager {
      * drag runs on its panes: convert a legacy background image to a canvas element if
      * needed, then rescale every canvas element to the size the bloom-canvas has now.
      * Table editing calls this when a cell changes size, because a cell's picture must
-     * follow the cell the way an origami image follows its pane. OverflowChecker calls it
-     * when the padding it gives a title changes how much room the front cover's picture has.
+     * follow the cell the way an origami image follows its pane. adjustAfterTextBoxResize
+     * runs the same adjustments when a text box beside a picture changes height.
      *
      * The rescale only touches canvas elements that already have a position. A background
      * image whose bloom-canvas had no size when it was created never got one (see the
@@ -3170,6 +3170,17 @@ export class CanvasElementManager {
      */
     public adjustAfterContainerResize(): void {
         this.handleResizeAdjustments();
+    }
+
+    /**
+     * Fit the page's pictures again after a text box that shares the page's height with them
+     * changed height, as the front cover's title does when OverflowChecker gives it new padding
+     * or when CKEditor, getting ready, writes its content back into it. While canvas element
+     * editing is suspended, a bloom-canvas may not have its usual size, so this does nothing
+     * then; resuming refits the pictures.
+     */
+    public adjustAfterTextBoxResize(): void {
+        if (this.isCanvasElementEditingOn) this.handleResizeAdjustments();
     }
 
     private handleResizeAdjustments(): void {
