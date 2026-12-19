@@ -100,8 +100,26 @@ function describeTimes(times: number[]): string {
 }
 
 /**
- * Wait, polling often, until the Edit tab is showing and Bloom is editing a page for which
- * `isWanted` is true, and return that page's id.
+ * Whether the Edit tab's page frame holds page `pageId` and has finished loading it, pictures and
+ * fonts included. Bloom starts editing a page as soon as its document is parsed, before these.
+ */
+async function isPageDrawn(page: Page, pageId: string): Promise<boolean> {
+    const frame = page.frame({ name: "page" });
+    if (!frame) return false;
+    return frame
+        .evaluate(
+            (id) =>
+                document.readyState === "complete" &&
+                document.fonts.status === "loaded" &&
+                document.querySelector(`.bloom-page[id="${id}"]`) !== null,
+            pageId,
+        )
+        .catch(() => false); // the frame was replaced while we asked
+}
+
+/**
+ * Wait, polling often, until the Edit tab is showing, Bloom is editing a page for which `isWanted`
+ * is true, and the page has finished loading, and return that page's id.
  */
 async function waitForEditingPage(
     page: Page,
@@ -117,7 +135,8 @@ async function waitForEditingPage(
                 return (
                     state.visible &&
                     state.state === "Editing" &&
-                    isWanted(state.pageId)
+                    isWanted(state.pageId) &&
+                    (await isPageDrawn(page, state.pageId))
                 );
             },
             {
