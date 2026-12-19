@@ -180,7 +180,7 @@ test("with the network, the installer installs .NET and WebView2, and Bloom runs
 test("a Bloom that finds no WebView2 says it needs it, opens a page about it, and quits [Test Case ID 10]", async () => {
     test.setTimeout(slowed(900000));
     console.log(
-        `Took WebView2 off the machine again:\nMUTATION: WebView2 left in place`,
+        `Took WebView2 off the machine again:\n${await removeWebView2Runtime()}`,
     );
     expect(
         getInstalledBloomExe(),
