@@ -385,3 +385,40 @@ export function restoreDotnetRuntimes(removed: IRemovedRuntimes | undefined) {
         else fs.renameSync(move.to, move.from);
     }
 }
+
+/** The name of the Windows Firewall rule that blockOutboundTrafficOfInstalledBloom() adds. */
+const kOfflineFirewallRule = "Bloom e2e: installed Bloom offline";
+
+/**
+ * Add a Windows Firewall rule that blocks every outbound connection of the installed Bloom's exe,
+ * so that Bloom cannot reach the internet while the rest of the machine (the runner, Playwright)
+ * still can. Traffic on the computer itself (localhost) does not go through the firewall, so the
+ * suite still drives Bloom. The rule applies to connections opened after it, so add it before
+ * starting the Bloom that should be offline. Adding a firewall rule needs the administrator's
+ * rights that a runner's user has, and changes the machine, so it refuses to run anywhere but on
+ * CI. unblockOutboundTrafficOfInstalledBloom() takes the rule away.
+ */
+export async function blockOutboundTrafficOfInstalledBloom(): Promise<void> {
+    refuseUnlessOnCI();
+    await runPowerShell(
+        `$ErrorActionPreference = 'Stop'
+Remove-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -ErrorAction SilentlyContinue
+New-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -Direction Outbound -Action Block -Program $env:BLOOM_E2E_EXE | Out-Null`,
+        {
+            BLOOM_E2E_RULE: kOfflineFirewallRule,
+            BLOOM_E2E_EXE: installedBloomExe(),
+        },
+        slowed(60000),
+    );
+}
+
+/** Remove the rule that blockOutboundTrafficOfInstalledBloom() added, if there is one. */
+export async function unblockOutboundTrafficOfInstalledBloom(): Promise<void> {
+    refuseUnlessOnCI();
+    await runPowerShell(
+        `Remove-NetFirewallRule -DisplayName $env:BLOOM_E2E_RULE -ErrorAction SilentlyContinue
+exit 0`,
+        { BLOOM_E2E_RULE: kOfflineFirewallRule },
+        slowed(60000),
+    );
+}
