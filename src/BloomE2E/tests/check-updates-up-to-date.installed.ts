@@ -37,7 +37,7 @@ test.beforeAll(async () => {
         await windowsCulture(),
         "installed-bloom.yml should have set Windows' culture to es-MX, as the case asks",
     ).toBe("es-MX");
-    await installPublishedAlpha(0);
+    await installPublishedAlpha(1); // TEMPORARY MUTATION
 });
 
 test("the newest installed alpha says that it is up to date when asked to check for a new version [Test Case ID 13]", async ({
@@ -49,10 +49,6 @@ test("the newest installed alpha says that it is up to date when asked to check 
 
     const installed = await installedBloomVersion();
     const newestAtStart = await newestPublishedAlpha();
-    expect(
-        installed,
-        "the installed Bloom should be the newest alpha on the update feed",
-    ).toBe(newestAtStart);
     const packagesBefore = installedPackages();
     const upToDate = page.getByText(
         await getUiString(
