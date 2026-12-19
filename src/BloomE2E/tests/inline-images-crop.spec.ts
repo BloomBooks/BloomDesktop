@@ -24,14 +24,15 @@ import {
 import {
     addInlineImage,
     changeInlineImagePicture,
+    dragInlineImageCropHandleInward,
     flipInlineImage,
     getInlineImage,
     getInlineImageRects,
     readSavedInlineImages,
     resetInlineImage,
-    selectInlineImage,
 } from "../helpers/inlineImages";
 import { clickUndoButton } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-crop", languages: ["en"] },
@@ -94,40 +95,10 @@ async function getCropInEveryLanguage(
     );
 }
 
-// Drags the middle of one side handle of the selected image toward the middle of the picture.
-async function dragCropHandleInward(
-    page: import("@playwright/test").Page,
-    id: string,
-    side: "n" | "e" | "s" | "w",
-    pixels: number,
-): Promise<void> {
-    await selectInlineImage(page, BLOCK, LANG, id);
-    const handle = editablePageFrame(page)
-        .locator(
-            `${BLOCK} > .bloom-editable[lang="${LANG}"] > [data-bloom-inline-image-id="${id}"] .bloom-ui-inlineImage-side-handle-${side}`,
-        )
-        .first();
-    await handle.waitFor({ state: "visible", timeout: 30000 });
-    const box = await handle.boundingBox({ timeout: 30000 });
-    if (!box)
-        throw new Error(
-            `The ${side} crop handle of inline image ${id} has no box, so there is nowhere to drag from.`,
-        );
-    const inward = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[side];
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + inward[0] * pixels, y + inward[1] * pixels, {
-        steps: 12,
-    });
-    await page.mouse.up();
-}
-
 test("a side handle crops an inline image in every language, Flip keeps the crop, and Reset Image removes it [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
     await addPage(page, "Just Text");
@@ -156,8 +127,10 @@ test("a side handle crops an inline image in every language, Flip keeps the crop
     expect(copies.map((copy) => copy.crop.right)).toEqual(copies.map(() => 0));
 
     // The action under test: drag the right-hand crop handle a quarter of the way in.
-    await dragCropHandleInward(
+    await dragInlineImageCropHandleInward(
         page,
+        BLOCK,
+        LANG,
         imageId,
         "e",
         Math.round(pictureBefore.width / 4),
@@ -168,7 +141,7 @@ test("a side handle crops an inline image in every language, Flip keeps the crop
             async () =>
                 (await getCropInEveryLanguage(page, imageId))[0].crop.right,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Dragging the right-hand crop handle did not crop the picture.",
             },
@@ -206,7 +179,7 @@ test("a side handle crops an inline image in every language, Flip keeps the crop
             async () =>
                 (await getCropInEveryLanguage(page, imageId))[0].crop.left,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Undo did not take back the flip of the cropped picture.",
             },
@@ -238,7 +211,7 @@ test("a side handle crops an inline image in every language, Flip keeps the crop
                     (copy) => copy.crop,
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Reset Image did not take the crop away in every language.",
             },

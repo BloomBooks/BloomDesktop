@@ -35,6 +35,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -91,7 +92,7 @@ test("a Basic Text & Image picture's information button changes from the missing
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // The Copyright and License dialog's fields and buttons are found by their English wording,
     // and a freshly launched Bloom takes its UI language from the operating system.
@@ -108,7 +109,7 @@ test("a Basic Text & Image picture's information button changes from the missing
             await expect(
                 picture(page),
                 "The chosen picture is not on the page.",
-            ).toHaveAttribute("src", /bird/, { timeout: 30000 });
+            ).toHaveAttribute("src", /bird/, { timeout: slowed(30000) });
             expect(
                 await getPictureCopyright(page),
                 "Sanity check: the picture should start with no copyright.",
@@ -154,7 +155,7 @@ test("a Basic Text & Image picture's information button changes from the missing
             await setCopyrightHolder(page, kHolder);
             await expect
                 .poll(async () => getPictureCopyright(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "OK in the dialog opened from the button did not put the copyright on the picture.",
                 })

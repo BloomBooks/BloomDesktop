@@ -764,12 +764,6 @@ const CanvasToolControls: React.FunctionComponent = () => {
             onChange: (color) => updateBackgroundColor(color),
             onInputFocus: noteInputFocused,
         };
-        // If the background color is fully transparent, change it to fully opaque
-        // so that the user can choose a color immediately (and adjust opacity to
-        // a lower value as well if wanted).
-        // See https://issues.bloomlibrary.org/youtrack/issue/BL-9922.
-        if (colorPickerDialogProps.initialColor.opacity === 0)
-            colorPickerDialogProps.initialColor.opacity = 100;
         getWorkspaceBundleExports().showColorPickerDialog(
             colorPickerDialogProps,
         );
@@ -1188,9 +1182,12 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                         <BloomTooltip
                                             id="tablePaletteItem"
                                             placement="top-end"
-                                            tip={
-                                                <Div l10nKey="EditTab.Toolbox.CanvasTool.Table"></Div>
-                                            }
+                                            tip={{
+                                                l10nKey:
+                                                    "EditTab.Toolbox.CanvasTool.Table",
+                                                english:
+                                                    "A table whose cells can hold text or pictures",
+                                            }}
                                         >
                                             <CanvasElementTableItem />
                                         </BloomTooltip>
@@ -1244,6 +1241,12 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                         margin-top: 0;
                                         padding: 0;
                                         font-size: 14px;
+                                        // As a flex item of the wrapping region, this section would
+                                        // otherwise keep the min-content width of its row of
+                                        // navigation buttons, even while shut, and stick out past a
+                                        // panel narrowed by its vertical scroll bar.
+                                        width: 100%;
+                                        min-width: 0;
                                     `}
                                     extraButtonCss="padding: 0;"
                                 >
@@ -1251,9 +1254,12 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                         <BloomTooltip
                                             id="navButtons"
                                             placement="top-end"
-                                            tip={
-                                                <Div l10nKey="EditTab.Toolbox.CanvasTool.NavButtons"></Div>
-                                            }
+                                            tip={{
+                                                l10nKey:
+                                                    "EditTab.Toolbox.CanvasTool.NavButtons",
+                                                english:
+                                                    "A button that jumps you to a page or book in your app",
+                                            }}
                                         >
                                             <CanvasElementItemRow extraCss="margin-top:0; height: 80px;">
                                                 <>
@@ -1268,9 +1274,12 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                             <BloomTooltip
                                                 id="navButtons"
                                                 placement="top-end"
-                                                tip={
-                                                    <Div l10nKey="EditTab.Toolbox.CanvasTool.BookGrid"></Div>
-                                                }
+                                                tip={{
+                                                    l10nKey:
+                                                        "EditTab.Toolbox.CanvasTool.BookGrid",
+                                                    english:
+                                                        "A grid of buttons that jump you to books in your app",
+                                                }}
                                             >
                                                 <CanvasElementLinkGridItem />
                                             </BloomTooltip>

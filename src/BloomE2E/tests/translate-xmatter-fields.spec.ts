@@ -47,6 +47,7 @@ import {
 } from "../helpers/sourceBubbles";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 // Language 1 and Language 2 of the collection. The shell has no text in either.
 const L1 = "tpi";
@@ -173,7 +174,7 @@ for (const pack of PACKS) {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(400000);
+        test.setTimeout(slowed(400000));
         let page = await restartWithPack(bloomApp, pack);
         await switchTab(page, "collection");
 

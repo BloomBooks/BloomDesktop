@@ -11,10 +11,9 @@
 // publishing left it alone. The third picture, a landscape one of 3840x2500, is there for that: it
 // goes into the book unreduced, and only publishing can make it fit 4K.
 //
-// Bloom can come out a pixel or two short of the largest size that fits (BL-16829): its resize
-// rounds the long side down before it fits the picture in the box. The card's own expected sizes
-// already show that (Dylan 1278x718 at HD), so the expectation allows two pixels short and nothing
-// over.
+// Bloom keeps a picture's shape to the nearest whole pixel when it reduces it, so the side that
+// does not fill the box is the largest that fits rounded to a whole pixel, up or down (a
+// 3992x2242 picture goes into the book at 3840x2157, from 2156.6).
 //
 // What stays manual, and why, is in the pull request: the byte counts, uploading to Bloom Library
 // and the BloomPUBs the harvester makes there, and saving a real .bloompub file, which goes through
@@ -57,6 +56,7 @@ import {
     stageBloomPub,
 } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "bloompub-image-resolution", languages: ["en"] },
@@ -65,9 +65,9 @@ test.use({
 test.describe.configure({ mode: "serial" });
 
 // The pictures, one to a page. The first two have the sizes of the manual test's photos
-// "1 Samuel.jpg" and "2 Dylan.jpg". `imported` is the largest size Bloom keeps the picture at in
-// the book: its own size, unless that is over Bloom's limit for a picture in a book (3840 on the
-// long side), as the second one's is.
+// "1 Samuel.jpg" and "2 Dylan.jpg". `imported` is the size Bloom keeps the picture at in the book:
+// its own size, unless that is over Bloom's limit for a picture in a book (3840 on the long side),
+// as the second one's is.
 const PICTURES: {
     which: string;
     fileName: string;
@@ -84,7 +84,7 @@ const PICTURES: {
         which: "landscape",
         fileName: "Dylan.jpg",
         source: { width: 3992, height: 2242 },
-        imported: { width: 3840, height: 2156 },
+        imported: { width: 3840, height: 2157 },
     },
     {
         which: "tall landscape",
@@ -94,17 +94,14 @@ const PICTURES: {
     },
 ];
 
-// How many pixels short of the largest size that fits a published picture may be (BL-16829).
-const ROUNDING_SHORTFALL = 2;
-
 // The name of each picture's file in the book, in the order of PICTURES, once the book is made.
 let pictureFiles: string[] | undefined;
 
 /**
  * Make the book that every test here publishes, unless an earlier test already has: a Basic Book
  * with one page for each of PICTURES, holding that picture. Checks that each picture is in the
- * book at its `imported` size, within BL-16829's rounding, since a picture Bloom reduced further
- * than that on the way in would prove nothing about publishing.
+ * book at its `imported` size, since a picture Bloom reduced further than that on the way in would
+ * prove nothing about publishing.
  */
 const ensureBookWithPictures = async (page: Page, testInfo: TestInfo) => {
     if (pictureFiles) return;
@@ -125,20 +122,7 @@ const ensureBookWithPictures = async (page: Page, testInfo: TestInfo) => {
         const fileName = (await getImagePlacement(page)).fileName;
         const inBook = readImageFileSize(Path.join(bookFolder, fileName));
         const described = `The ${picture.which} picture (${picture.source.width}x${picture.source.height}) is ${inBook.width}x${inBook.height} in the book, not ${picture.imported.width}x${picture.imported.height}.`;
-        // A picture Bloom reduced on the way in can be short by the same rounding as a published
-        // one (the card lists the second as 3839x2156); one it kept is exactly its own size.
-        const shortfall =
-            picture.imported.width < picture.source.width
-                ? ROUNDING_SHORTFALL
-                : 0;
-        for (const side of ["width", "height"] as const) {
-            expect(inBook[side], described).toBeLessThanOrEqual(
-                picture.imported[side],
-            );
-            expect(inBook[side], described).toBeGreaterThanOrEqual(
-                picture.imported[side] - shortfall,
-            );
-        }
+        expect(inBook, described).toEqual(picture.imported);
         files.push(fileName);
     }
     // Leaving the page saves it.
@@ -153,7 +137,7 @@ const ensureBookWithPictures = async (page: Page, testInfo: TestInfo) => {
 const sizeThatFits = (
     source: IPixelSize,
     resolution: BloomPubResolutionName,
-): IPixelSize & { boxWidth: number; boxHeight: number } => {
+): IPixelSize => {
     const box = kBloomPubResolutions.find((r) => r.name === resolution)!;
     const portrait = source.height > source.width;
     const boxWidth = portrait ? box.maxHeight : box.maxWidth;
@@ -166,12 +150,13 @@ const sizeThatFits = (
     return {
         width: source.width * scale,
         height: source.height * scale,
-        boxWidth,
-        boxHeight,
     };
 };
 
-/** Check that a published picture has the size that fits `resolution`, within BL-16829's rounding. */
+/**
+ * Check that a published picture has the size that fits `resolution`, each side rounded up or down
+ * to a whole pixel.
+ */
 const expectPublishedSize = (
     published: IPixelSize,
     source: IPixelSize,
@@ -180,20 +165,14 @@ const expectPublishedSize = (
 ) => {
     const fit = sizeThatFits(source, resolution);
     const described = `The ${which} picture (${source.width}x${source.height}) came out ${published.width}x${published.height} in a BloomPUB at ${resolution}; the largest that fits is ${fit.width.toFixed(1)}x${fit.height.toFixed(1)}`;
-    expect(published.width, described).toBeLessThanOrEqual(fit.boxWidth);
-    expect(published.height, described).toBeLessThanOrEqual(fit.boxHeight);
-    expect(published.width, described).toBeLessThanOrEqual(
-        Math.ceil(fit.width),
-    );
-    expect(published.height, described).toBeLessThanOrEqual(
-        Math.ceil(fit.height),
-    );
-    expect(published.width, described).toBeGreaterThanOrEqual(
-        Math.floor(fit.width) - ROUNDING_SHORTFALL,
-    );
-    expect(published.height, described).toBeGreaterThanOrEqual(
-        Math.floor(fit.height) - ROUNDING_SHORTFALL,
-    );
+    for (const side of ["width", "height"] as const) {
+        expect(published[side], described).toBeGreaterThanOrEqual(
+            Math.floor(fit[side]),
+        );
+        expect(published[side], described).toBeLessThanOrEqual(
+            Math.ceil(fit[side]),
+        );
+    }
 };
 
 test.describe("BloomPUB image resolution", () => {
@@ -201,7 +180,7 @@ test.describe("BloomPUB image resolution", () => {
         page,
         step,
     }, testInfo) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Make a book with a 4K picture on each page", async () =>
             ensureBookWithPictures(page, testInfo),
         );
@@ -226,7 +205,7 @@ test.describe("BloomPUB image resolution", () => {
             page,
             step,
         }, testInfo) => {
-            test.setTimeout(300000);
+            test.setTimeout(slowed(300000));
             await step("Make the book, unless it is already made", async () =>
                 ensureBookWithPictures(page, testInfo),
             );

@@ -31,6 +31,7 @@ import {
     readSavedInlineImages,
 } from "../helpers/inlineImages";
 import { setPageSize } from "../helpers/pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -61,7 +62,7 @@ test("a new picture for an inline image that was on the page when it loaded is s
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let imageId = "";
     await step(
         "Make a page with a picture in its text, and leave it and come back",
@@ -146,7 +147,7 @@ test("a new picture for an inline image is still there after the book changes to
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const title = "Change Picture Then Page Size";
     let imageId = "";
     await step(

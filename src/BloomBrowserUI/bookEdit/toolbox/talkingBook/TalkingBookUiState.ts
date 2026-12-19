@@ -17,8 +17,7 @@ export interface TalkingBookUiState {
         Status
     >;
     recordingMode: RecordingMode;
-    hasAudio: boolean;
-    hasRecordableDivs: boolean;
+    cursorIsInRecordableBox: boolean;
     haveACurrentTextboxModeRecording: boolean;
     inShowPlaybackOrderMode: boolean;
     showingImageDescriptions: boolean;

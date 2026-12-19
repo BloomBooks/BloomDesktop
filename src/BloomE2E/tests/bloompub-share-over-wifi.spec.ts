@@ -32,6 +32,7 @@ import {
     selectPublishDestination,
 } from "../helpers/publish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -61,7 +62,7 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     // selectPublishDestination finds the BloomPUB tab by its English label, and the progress
     // messages checked below are Bloom's English ones.
@@ -84,7 +85,7 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
             await expect(
                 page.getByTestId("PublishTab.Android.Wifi.Start"),
                 "The BloomPUB screen's Share button should be enabled.",
-            ).toBeEnabled({ timeout: 180000 });
+            ).toBeEnabled({ timeout: slowed(180000) });
         },
     );
 
@@ -100,11 +101,11 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
                     "The progress box should say that Bloom advertises the book.",
                 ).toContainText(
                     "Advertising book to Bloom Readers on local network",
-                    { timeout: 120000 },
+                    { timeout: slowed(120000) },
                 );
                 await expect
                     .poll(() => advertsFromThisComputer(reader).length, {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message: `The fake Bloom Reader heard no advert from this computer on UDP port 5913. Adverts heard: ${JSON.stringify(reader.adverts)}. Unreadable adverts: ${JSON.stringify(reader.unreadableAdverts)}`,
                     })
                     .toBeGreaterThan(0);
@@ -139,7 +140,7 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
                 );
                 await expect
                     .poll(() => reader.books.length, {
-                        timeout: 120000,
+                        timeout: slowed(120000),
                         message:
                             "Bloom never sent the book to the fake Bloom Reader on TCP port 5914.",
                     })
@@ -227,7 +228,7 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
                                 .map((advert) => advert.version)
                                 .at(-1),
                         {
-                            timeout: 30000,
+                            timeout: slowed(30000),
                             message:
                                 "Bloom should go on advertising the book, with the version it sent, once the send is over.",
                         },
@@ -247,7 +248,7 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
                 await expect(
                     stop,
                     "Stop Publishing should go once the sharing has stopped.",
-                ).toHaveCount(0, { timeout: 30000 });
+                ).toHaveCount(0, { timeout: slowed(30000) });
                 // Close is the dialog's only filled button once it is done
                 // (PublishProgressDialogInner.tsx); its label is localized.
                 const close = dialog.locator(
@@ -256,12 +257,12 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
                 await expect(
                     close,
                     "The dialog should offer its Close button after Stop Publishing.",
-                ).toBeVisible({ timeout: 30000 });
+                ).toBeVisible({ timeout: slowed(30000) });
                 await close.click();
                 await expect(
                     dialog,
                     "The Publishing dialog should close.",
-                ).toHaveCount(0, { timeout: 30000 });
+                ).toHaveCount(0, { timeout: slowed(30000) });
             },
         );
     } finally {

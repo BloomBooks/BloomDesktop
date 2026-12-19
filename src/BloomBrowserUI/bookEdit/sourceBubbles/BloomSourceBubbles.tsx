@@ -17,8 +17,38 @@ import "../../lib/jquery.easytabs.js"; //load into global space
 import BloomHintBubbles from "../js/BloomHintBubbles";
 import { postJson, postString } from "../../utils/bloomApi";
 import CopyContentButton from "../../react_components/CopyContentButton";
+import { languageNameForBox } from "../js/languageName";
+import { EditableDivUtils } from "../js/editableDivUtils";
 
 declare function GetSettings(): any; // C# (or test code) injects this
+
+// How far down the left edge of a source bubble its tip is put (qTip's tip offset), and how far
+// below the top of the bubble's content qTip then draws the tip: 5px more than the offset.
+const kTipOffset = 20;
+const kTipOffsetInBubble = kTipOffset + 5;
+
+/**
+ * qTip's handler for a source bubble's "move" event, which qTip fires each time it positions the
+ * bubble, just before it applies `position`, in the unscaled units of the bubble's container.
+ *
+ * qTip lines the tip up with the top of the group, and draws the tip kTipOffsetInBubble below the
+ * top of the bubble's content, so the content (the language tabs and the text) starts that far
+ * above the group. That keeps the tip beside a one-line group (BL-17499). Only a group so near the
+ * top of the page that the content would then start above the top of the document, where it could
+ * not be scrolled to, has its bubble moved down, just far enough to show the tabs (BL-17162).
+ */
+function keepSourceBubbleOnPage(
+    _event: JQuery.Event,
+    api: { elements: { target: JQuery } },
+    position: { top: number },
+): void {
+    const target = api.elements.target;
+    const scale = EditableDivUtils.getPageScale(target[0]);
+    position.top += Math.max(
+        0,
+        Math.ceil(kTipOffsetInBubble - target.offset()!.top / scale),
+    );
+}
 
 export default class BloomSourceBubbles {
     //:empty is not quite enough... we don't want to show bubbles if all there is is an empty paragraph
@@ -175,9 +205,7 @@ export default class BloomSourceBubbles {
             const sourceElement = this as HTMLElement;
             const langTag = sourceElement.getAttribute("lang");
             if (langTag) {
-                const localizedLanguageName =
-                    theOneLocalizationManager.getLanguageName(langTag) ||
-                    langTag;
+                const localizedLanguageName = languageNameForBox(sourceElement);
                 // This is bizarre. The href ought to be referring to the element with the specified ID,
                 // which should be the tab CONTENT that should be shown for this language. But we have modified
                 // easytabs (see above) so that the target (main page content div) for a tab is the element whose
@@ -185,28 +213,22 @@ export default class BloomSourceBubbles {
                 // Even more bizarrely, we make the id of the list item have that value also, so that
                 // the apparent target of the <a> is the <li> it resides inside. Not sure why this is
                 // helpful.
+                // The name and tag come from the book, so they are set as text and attribute
+                // values, never parsed as HTML.
+                const tabLink = $('<a class="sourceTextTab">')
+                    .attr("href", "#" + langTag)
+                    .text(localizedLanguageName);
                 $(list).append(
-                    '<li id="' +
-                        langTag +
-                        '" title="' +
-                        langTag +
-                        '"><a class="sourceTextTab" href="#' +
-                        langTag +
-                        '">' +
-                        localizedLanguageName +
-                        "</a></li>",
+                    $("<li>")
+                        .attr({ id: langTag, title: langTag })
+                        .append(tabLink),
                 );
-                (
-                    list.get(0) as HTMLElement
-                ).lastElementChild?.firstElementChild?.addEventListener(
-                    "click",
-                    () => {
-                        // Keep the in-session order in sync so the next bubble (e.g. on the next
-                        // page, or after choosing a dropdown language) orders this tab correctly.
-                        BloomSourceBubbles.recordSourceLangViewed(langTag);
-                        postString("editView/sourceTextTab", langTag);
-                    },
-                );
+                tabLink[0].addEventListener("click", () => {
+                    // Keep the in-session order in sync so the next bubble (e.g. on the next
+                    // page, or after choosing a dropdown language) orders this tab correctly.
+                    BloomSourceBubbles.recordSourceLangViewed(langTag);
+                    postString("editView/sourceTextTab", langTag);
+                });
                 // BL-8174: Add a tooltip with the language tag to the item
                 // BL-15212: we no longer want the tag here, just on the language-name label
                 //sourceElement.setAttribute("title", langTag);
@@ -591,11 +613,17 @@ export default class BloomSourceBubbles {
                     at: "right top",
                     adjust: {
                         x: 0,
+                        // keepSourceBubbleOnPage moves a bubble down only when it must.
                         y: 0,
                     },
                     container: forceShowAlwaysOnBody
                         ? document.body
                         : bloomQtipUtils.qtipZoomContainer(),
+                    // Put the bubble straight in its place rather than sliding it there. The slide
+                    // goes on after setupSizeChangedHandling's reposition has returned, so it is
+                    // a change to the page that asks for another reposition; where rounding puts
+                    // the bubble a fraction of a pixel differently each time, that never ends.
+                    effect: false,
                 },
                 content: divForBubble,
 
@@ -609,13 +637,14 @@ export default class BloomSourceBubbles {
                         width: 10,
                         height: 10,
                         mimic: "left center",
-                        offset: 20,
+                        offset: kTipOffset,
                     },
                     classes:
                         "ui-tooltip-green ui-tooltip-rounded uibloomSourceTextsBubble",
                 },
                 hide: hideEvents ? hideEventsStr : hideEvents,
                 events: {
+                    move: keepSourceBubbleOnPage,
                     show: (event, api) => {
                         // don't need to do this if there is only one editable area
                         const $body: JQuery = $("body");
@@ -652,6 +681,10 @@ export default class BloomSourceBubbles {
                     render: (event, api) => {
                         if (!api.elements.tooltip || !api.elements.tooltip[0])
                             return;
+                        // A hint bubble brought to the front must not go on covering this one.
+                        api.elements.tooltip.on("mouseenter", () =>
+                            bloomQtipUtils.takeBubbleFromFront(),
+                        );
                         const paras =
                             api.elements.tooltip[0].getElementsByTagName("p");
                         for (let i = 0; i < paras.length; i++) {

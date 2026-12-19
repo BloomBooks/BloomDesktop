@@ -35,6 +35,7 @@ import {
 import { getAddressesStartedOutsideBloom } from "../helpers/externalLinks";
 import { openHelpAndReadTopic } from "../helpers/helpWindow";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -43,8 +44,6 @@ test.use({
         // Publishing an ePUB needs Pro.
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
-    // The test reads Bloom's log, which this Bloom must not share with any other.
-    tempFolderName: "epub-screen-links-temp",
 });
 
 /** A link of the ePUB screen, by the localization key of its text and that text in English. */
@@ -162,7 +161,7 @@ test("Every link of the ePUB screen opens what it is about [Test Case ID 159]", 
                             startedBefore,
                         ),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message: `${what} did not have Bloom open ${link.address} in the system browser`,
                     },
                 )

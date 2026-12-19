@@ -34,6 +34,7 @@ import {
 } from "../helpers/overflowMarks";
 import { getPageSize } from "../helpers/pageSize";
 import type { Locator, Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "text-overflow-pages", languages: ["en"] },
@@ -63,7 +64,7 @@ async function expectThumbnailMarked(
 ): Promise<void> {
     await expect
         .poll(() => getThumbnailOverflow(page, pageId), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The thumbnail of ${what} should show the overflow zigzag.`,
         })
         .toEqual({ zigzag: true, triangle: false });
@@ -119,7 +120,7 @@ test.describe("text overflow on content pages, the Title Page and the Credits Pa
     test("builds a paper book with one page of each content layout", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         for (const template of CONTENT_TEMPLATES) await addPage(page, template);
         contentPages = await getContentPages(page);

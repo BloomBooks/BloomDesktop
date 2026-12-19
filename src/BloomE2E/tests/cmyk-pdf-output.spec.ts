@@ -48,6 +48,7 @@ import { choosePdfMode } from "../helpers/pdfPrint";
 import { selectPublishDestination } from "../helpers/publish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { putSavedUserSetting } from "../helpers/userSettings";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -84,17 +85,22 @@ function cmykBox(page: Page) {
 async function savePdf(page: Page, bloomPid: number, filePath: string) {
     const save = page.getByTestId("PublishTab.SaveButton");
     await expect(save, "Save PDF... should be enabled.").toBeEnabled({
-        timeout: 180000,
+        timeout: slowed(180000),
     });
     const foregroundBefore = await getForegroundWindow();
     const answered = page.waitForResponse(
         (response) =>
             response.request().method() === "POST" &&
             new URL(response.url()).pathname.endsWith("/publish/pdf/save"),
-        { timeout: 300000 },
+        { timeout: slowed(300000) },
     );
     await save.click();
-    await answerSaveAsDialog(bloomPid, filePath, 60000, foregroundBefore);
+    await answerSaveAsDialog(
+        bloomPid,
+        filePath,
+        slowed(60000),
+        foregroundBefore,
+    );
     expect(
         (await answered).ok(),
         "Bloom should have finished saving the PDF.",
@@ -103,7 +109,7 @@ async function savePdf(page: Page, bloomPid: number, filePath: string) {
         .poll(
             () => (fs.existsSync(filePath) ? fs.statSync(filePath).size : 0),
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message: `Bloom should have saved the PDF to ${filePath}`,
             },
         )
@@ -142,7 +148,7 @@ test("Save PDF keeps the pictures in RGB with CMYK set to None, and converts the
         "Save As takes the foreground, so this runs only where Bloom may take the foreground: on " +
             "CI, or with BLOOM_E2E_DONT_DISTURB=0.",
     );
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const rgbPdf = testInfo.outputPath("without-cmyk.pdf");
     const cmykPdf = testInfo.outputPath("with-cmyk.pdf");

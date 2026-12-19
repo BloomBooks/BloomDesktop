@@ -17,6 +17,13 @@
 // behavior a test measures is always driven through the real UI.
 
 import { expect, type Page, type Request, type Route } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
+
+/**
+ * Which Bloom a call goes to: any page that Bloom serves, whose address gives its port, or the port
+ * itself, for a Bloom whose pages a test cannot reach (helpers/webPageOverUia.ts).
+ */
+export type BloomAddress = Page | number;
 
 /** The response of a Bloom API call: its HTTP status and its body as text. */
 export interface IApiResponse {
@@ -26,11 +33,11 @@ export interface IApiResponse {
 
 /**
  * GET a Bloom API endpoint, e.g. apiGet(page, "workspace/tabs"). `endpoint` is the part after
- * /bloom/api/, and `page` is any page that Bloom serves, for its port. Throws when Bloom
+ * /bloom/api/, and `page` is any page that Bloom serves, or its port (BloomAddress). Throws when Bloom
  * answers with an error status.
  */
 export async function apiGet(
-    page: Page,
+    page: BloomAddress,
     endpoint: string,
 ): Promise<IApiResponse> {
     return request(page, endpoint, { method: "GET" });
@@ -42,7 +49,7 @@ export async function apiGet(
  * raw body. Throws when Bloom answers with an error status.
  */
 export async function apiPost(
-    page: Page,
+    page: BloomAddress,
     endpoint: string,
     body?: string,
     contentType?: string,
@@ -51,20 +58,42 @@ export async function apiPost(
 }
 
 /**
+ * What a notice's button other than Close sends Bloom as it closes the notice:
+ * "closedByReportButton" for Report, "closedByAlternateButton" for an extra button such as Retry
+ * (NotifyDialog.tsx).
+ */
+export type NoticeCloseSource =
+    | "closedByReportButton"
+    | "closedByAlternateButton";
+
+/**
  * Close the React dialog (ReactDialog.cs) showing now, such as a problem dialog or a Bloom message
  * box, the way its own Close button does, with common/closeReactDialog, which never submits a
  * report. `page` is any of Bloom's pages, for the port. Fails when Bloom has not answered in 30
  * seconds.
+ *
+ * `closeSource` closes it the way another of its buttons does instead: the dialog's own buttons
+ * send the same request with the button's name as the body, which Bloom gives the code that showed
+ * the dialog (ReactDialog.CloseSource).
  */
-export async function closeReactDialog(page: Page): Promise<void> {
+export async function closeReactDialog(
+    page: Page,
+    closeSource?: NoticeCloseSource,
+): Promise<void> {
     await request(page, "common/closeReactDialog", {
         method: "POST",
-        timeoutMs: 30000,
+        body: closeSource,
+        // Bloom reads no body from a request that names no content type.
+        contentType: closeSource === undefined ? undefined : "text/plain",
+        timeoutMs: slowed(30000),
     });
 }
 
 /** Read a Bloom API endpoint that replies with JSON, parsed into T. */
-export async function apiGetJson<T>(page: Page, endpoint: string): Promise<T> {
+export async function apiGetJson<T>(
+    page: BloomAddress,
+    endpoint: string,
+): Promise<T> {
     const response = await apiGet(page, endpoint);
     return JSON.parse(response.body) as T;
 }
@@ -75,7 +104,7 @@ export async function apiGetJson<T>(page: Page, endpoint: string): Promise<T> {
  * says without assuming that it is in English: a test Bloom starts in the Windows UI language.
  */
 export async function getUiString(
-    page: Page,
+    page: BloomAddress,
     key: string,
     englishText: string,
 ): Promise<string> {
@@ -116,7 +145,11 @@ const pagesOnE2eBlooms = new WeakSet<Page>();
  * A 404 from the question itself means the collection is reopening, which the caller already
  * handles as it does a 404 from the e2e/ call.
  */
-async function requireE2eBloom(page: Page): Promise<void> {
+async function requireE2eBloom(page: BloomAddress): Promise<void> {
+    if (typeof page === "number")
+        throw new Error(
+            `An e2e/ call needs one of Bloom's pages, to check first that its Bloom runs with --e2e; it was given only the port ${page}.`,
+        );
     if (pagesOnE2eBlooms.has(page)) return;
     const answer = await request(page, "app/runningE2eTests", {
         method: "GET",
@@ -130,7 +163,7 @@ async function requireE2eBloom(page: Page): Promise<void> {
 }
 
 async function request(
-    page: Page,
+    page: BloomAddress,
     endpoint: string,
     options: {
         method: string;
@@ -140,7 +173,8 @@ async function request(
     },
 ): Promise<IApiResponse> {
     if (endpoint.startsWith("e2e/")) await requireE2eBloom(page);
-    const url = `http://localhost:${bloomPort(page)}/bloom/api/${endpoint}`;
+    const port = typeof page === "number" ? page : bloomPort(page);
+    const url = `http://localhost:${port}/bloom/api/${endpoint}`;
     let result: IApiResponse;
     try {
         const response = await fetch(url, {
@@ -242,7 +276,7 @@ export async function holdBackAnswers(
                         othersAsked.size > 0 &&
                         othersAnswered.size === othersAsked.size,
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             `Waiting for the page to have asked ${endpoint} and to have had ` +
                             `every answer from ${others}.`,

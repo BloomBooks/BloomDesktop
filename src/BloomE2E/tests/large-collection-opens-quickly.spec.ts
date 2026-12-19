@@ -7,11 +7,10 @@
 //
 // Automates "Open Very Large Collection" (Test Case ID 672).
 
-import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../fixtures/bloomTest";
+import { expect, test, type IBloomApp } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
 import {
     addPage,
@@ -26,9 +25,11 @@ import {
     bookPaneEditButton,
     chooseFromSelectedBookMenuByTestId,
     clickBookTile,
+    copyBookWithNewTitle,
     expectBookInPreview,
     listEditableBooks,
     readBookId,
+    scrollToBookTile,
     waitForCollectionReady,
     type IBookInfo,
 } from "../helpers/collection";
@@ -53,6 +54,13 @@ const kTextPages = 80;
  * of BL-8376 it was half a minute.
  */
 const kMoreTimeToOpenMs = 4000;
+/**
+ * How many times the test opens each collection, comparing the quickest opens. On the nightly's
+ * runner a single open of the same collection takes anywhere from about 6 to 10.5 seconds, so one
+ * slow open can make up the whole of kMoreTimeToOpenMs. A Bloom that reads every book's HTML is
+ * slow on every open, so the quickest of several still shows it.
+ */
+const kOpens = 3;
 /** How long a book may take to show in the preview, or in the Edit tab, or to be duplicated. */
 const kActionMs = 10000;
 
@@ -62,45 +70,17 @@ function copyTitle(n: number): string {
 }
 
 /**
- * Copy the book in `bookFolder` into the same collection as `title`: a folder of that name, its
- * HTML file renamed to match, every mention of the original title changed to `title`, and a new
- * bookInstanceId, so that Bloom takes it for a different book. Returns the copy's folder.
- */
-function copyBook(bookFolder: string, title: string): string {
-    const copy = Path.join(Path.dirname(bookFolder), title);
-    fs.cpSync(bookFolder, copy, { recursive: true });
-    const oldName = Path.basename(bookFolder);
-    for (const file of fs.readdirSync(copy)) {
-        const path = Path.join(copy, file);
-        if (file === `${oldName}.htm`) {
-            const html = fs.readFileSync(path, "utf8");
-            fs.rmSync(path);
-            fs.writeFileSync(
-                Path.join(copy, `${title}.htm`),
-                html.split(kTitle).join(title),
-            );
-        }
-    }
-    const metaPath = Path.join(copy, "meta.json");
-    const meta = JSON.parse(
-        fs.readFileSync(metaPath, "utf8").split(kTitle).join(title),
-    ) as Record<string, unknown>;
-    meta.bookInstanceId = randomUUID();
-    fs.writeFileSync(metaPath, JSON.stringify(meta));
-    return copy;
-}
-
-/**
  * Quit Bloom and start it again on the same collection, running `betweenStopAndStart` while no
- * Bloom holds the folder, and return how long Bloom took from starting to show every book of the
- * collection in a tile with the book that was selected in the preview. Returns the new page too.
+ * Bloom holds the folder, and return how long Bloom took from starting to show the collection with
+ * the tile of the book that was selected and that book in the preview, with the new page and the
+ * collection's books.
  */
-async function reopenAndTime(
-    bloomApp: { restart: (between?: () => void) => Promise<Page> },
+async function reopenOnce(
+    bloomApp: IBloomApp,
     bookCount: number,
     selectedTitle: string,
-    betweenStopAndStart: () => void = () => {},
-): Promise<{ page: Page; ms: number }> {
+    betweenStopAndStart: () => void,
+): Promise<{ page: Page; ms: number; books: IBookInfo[] }> {
     let started = 0;
     const page = await bloomApp.restart(() => {
         betweenStopAndStart();
@@ -112,13 +92,38 @@ async function reopenAndTime(
         books.length,
         "Sanity check: the reopened collection should hold every book",
     ).toBe(bookCount);
-    for (const book of books)
-        await expect(
-            page.locator(`.book-button[data-book-id="${book.id}"]`),
-            `the Collections tab should show a tile for "${book.title}"`,
-        ).toHaveCount(1, { timeout: slowed(120000) });
+    // The tab draws only the tiles in view until the person scrolls (scrollToBookTile), so the
+    // time to open ends when the selected book's tile is drawn and the book is in the preview.
+    await scrollToBookTile(page, bookTitled(books, selectedTitle).id);
     await expectBookInPreview(page, selectedTitle);
-    return { page, ms: Date.now() - started };
+    return { page, ms: Date.now() - started, books };
+}
+
+/**
+ * Reopen the collection kOpens times, running `betweenStopAndStart` before the first, and return
+ * the time of the quickest open and of each. Then check that the tab draws a tile for every book
+ * of the collection, scrolling to each. Returns the last page too.
+ */
+async function reopenAndTime(
+    bloomApp: IBloomApp,
+    bookCount: number,
+    selectedTitle: string,
+    betweenStopAndStart: () => void = () => {},
+): Promise<{ page: Page; ms: number; each: number[] }> {
+    const each: number[] = [];
+    let last = await reopenOnce(
+        bloomApp,
+        bookCount,
+        selectedTitle,
+        betweenStopAndStart,
+    );
+    each.push(last.ms);
+    while (each.length < kOpens) {
+        last = await reopenOnce(bloomApp, bookCount, selectedTitle, () => {});
+        each.push(last.ms);
+    }
+    for (const book of last.books) await scrollToBookTile(last.page, book.id);
+    return { page: last.page, ms: Math.min(...each), each };
 }
 
 /** The book of the collection Bloom has open titled `title`. */
@@ -193,21 +198,21 @@ test("a collection of many long books opens, previews, edits and duplicates book
         },
     );
 
-    let one = { page, ms: 0 };
+    let one = { page, ms: 0, each: [0] };
     await step(
-        "Reopen the collection of one book, and time how long it takes to show",
+        `Reopen the collection of one book ${kOpens} times, and time how long it takes to show`,
         async () => {
             one = await reopenAndTime(bloomApp, 1, kTitle);
         },
     );
 
-    let many = { page, ms: 0 };
+    let many = { page, ms: 0, each: [0] };
     await step(
-        `Copy the book into a collection of ${kBookCount} books, reopen it, and time how long it takes to show`,
+        `Copy the book into a collection of ${kBookCount} books, reopen it ${kOpens} times, and time how long it takes to show`,
         async () => {
             many = await reopenAndTime(bloomApp, kBookCount, kTitle, () => {
                 for (let n = 2; n <= kBookCount; n++)
-                    copyBook(bookFolder, copyTitle(n));
+                    copyBookWithNewTitle(bookFolder, kTitle, copyTitle(n));
                 expect(
                     new Set(
                         fs
@@ -233,13 +238,15 @@ test("a collection of many long books opens, previews, edits and duplicates book
         },
     );
     page = many.page;
+    const times = (opens: { ms: number; each: number[] }) =>
+        `${opens.ms} ms (quickest of ${opens.each.join(", ")} ms)`;
     test.info().annotations.push({
         type: "time to open",
-        description: `1 book: ${one.ms} ms; ${kBookCount} books: ${many.ms} ms`,
+        description: `1 book: ${times(one)}; ${kBookCount} books: ${times(many)}`,
     });
     expect(
         many.ms - one.ms,
-        `the collection of ${kBookCount} long books took ${many.ms} ms to open, against ${one.ms} ms for the collection of one`,
+        `the collection of ${kBookCount} long books took ${times(many)} to open, against ${times(one)} for the collection of one`,
     ).toBeLessThan(slowed(kMoreTimeToOpenMs));
 
     const books = await listEditableBooks(page);
@@ -310,7 +317,7 @@ test("a collection of many long books opens, previews, edits and duplicates book
             // Bloom's list of books and the tiles drawn from it are updated separately, so the
             // duplicate counts as made only once its tile shows.
             await expect(
-                page.locator(`.book-button[data-book-id="${newIds[0]}"]`),
+                await scrollToBookTile(page, newIds[0]),
                 `the Collections tab should show a tile for duplicate number ${i}`,
             ).toBeVisible({ timeout: slowed(60000) });
             const ms = Date.now() - started;

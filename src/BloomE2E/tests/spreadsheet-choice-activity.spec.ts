@@ -43,6 +43,7 @@ import {
     readSpreadsheetRows,
 } from "../helpers/spreadsheet";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -134,7 +135,7 @@ test("a Choose Word from Image page goes into the spreadsheet with its page type
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const bookId = await step(

@@ -91,17 +91,35 @@ public sealed class YouTrackSubmitter : IReportSubmitter
             if (existing != null)
             {
                 // A short note, not the whole report again - see BuildRecurrenceComment. A recurrence
-                // uploads almost nothing, the exception being a dump for a card that has none: see
-                // RecurrenceArtifacts for why that exception is needed and why it is only dumps.
-                var missingEvidence = RecurrenceArtifacts.WorthAttaching(
-                    SortArtifacts(bundle).ToAttach,
-                    await CardAlreadyHasADumpAsync(existing, cancellation).ConfigureAwait(false)
+                // uploads almost nothing: a dump for a card that has none, and a picture the card does
+                // not have yet. See RecurrenceArtifacts for why.
+                var attachmentNamesTask = AttachmentNamesOnAsync(existing, cancellation);
+                // A file too large to attach shows only as a link in the card's text.
+                var cardTextTask = CardTextAsync(existing, cancellation);
+                await Task.WhenAll(attachmentNamesTask, cardTextTask).ConfigureAwait(false);
+                var attachmentNames = await attachmentNamesTask.ConfigureAwait(false);
+                var cardText = await cardTextTask.ConfigureAwait(false);
+                var cardHasADump = RecurrenceArtifacts.ShowsADump(attachmentNames, cardText);
+                var (toAttach, tooBig) = SortArtifacts(bundle);
+                var (attachNow, uploadNow) = RecurrenceArtifacts.WhatToAdd(
+                    toAttach,
+                    tooBig,
+                    cardHasADump,
+                    attachmentNames,
+                    cardText
                 );
+                var contributing = attachNow
+                    .Concat(uploadNow)
+                    .Select(path => Path.GetFileName(path))
+                    .ToList();
                 var commentFailure = await CommentAsync(
                         existing,
                         BuildRecurrenceComment(
                             bundle,
-                            contributingADump: missingEvidence.Count > 0
+                            contributingADump: contributing.Any(RecurrenceArtifacts.IsADump),
+                            contributedPictures: contributing
+                                .Where(RecurrenceArtifacts.IsAPicture)
+                                .ToList()
                         ),
                         cancellation
                     )
@@ -115,9 +133,10 @@ public sealed class YouTrackSubmitter : IReportSubmitter
                 // After the comment, so a card is never left with an attachment and no note explaining it;
                 // and best effort, because the recurrence is now recorded either way and a failed upload
                 // must not send the bundle round again to comment twice.
-                if (missingEvidence.Count > 0)
-                    await AttachTheseAsync(existing, bundle, missingEvidence, cancellation)
-                        .ConfigureAwait(false);
+                await AttachTheseAsync(existing, bundle, attachNow, cancellation)
+                    .ConfigureAwait(false);
+                await UploadTheseToTheBucketAsync(existing, bundle, uploadNow, cancellation)
+                    .ConfigureAwait(false);
                 return new SubmitResult
                 {
                     Outcome = SubmitOutcome.Filed,
@@ -138,9 +157,10 @@ public sealed class YouTrackSubmitter : IReportSubmitter
             // minidump already uploaded are lost with the local variable that held them.
             try
             {
-                await AttachArtifactsAsync(created.IssueId, bundle, cancellation)
+                var (toAttach, tooBig) = SortArtifacts(bundle);
+                await AttachTheseAsync(created.IssueId, bundle, toAttach, cancellation)
                     .ConfigureAwait(false);
-                await UploadWhatCouldNotBeAttachedAsync(created.IssueId, bundle, cancellation)
+                await UploadTheseToTheBucketAsync(created.IssueId, bundle, tooBig, cancellation)
                     .ConfigureAwait(false);
             }
             catch (Exception e)
@@ -187,22 +207,6 @@ public sealed class YouTrackSubmitter : IReportSubmitter
             };
         }
     }
-
-    /// <summary>
-    /// Whether this card already carries a crash dump, by any route - attached, or linked in the support
-    /// bucket because it was too big to attach. See RecurrenceArtifacts.ShowsADump.
-    ///
-    /// False on failure, which errs towards attaching: a duplicate dump on a card is untidy, a missing one
-    /// is unrecoverable once the user's outbox clears.
-    /// </summary>
-    private async Task<bool> CardAlreadyHasADumpAsync(
-        string issueId,
-        CancellationToken cancellation
-    ) =>
-        RecurrenceArtifacts.ShowsADump(
-            await AttachmentNamesOnAsync(issueId, cancellation).ConfigureAwait(false),
-            await CardTextAsync(issueId, cancellation).ConfigureAwait(false)
-        );
 
     /// <summary>
     /// The card's description and the text of its comments - where a dump too large to attach is recorded
@@ -426,7 +430,13 @@ public sealed class YouTrackSubmitter : IReportSubmitter
     /// sent at the time (see <see cref="BundleMetadata.CommentOnFingerprint"/>) is the next instalment of
     /// the same event, and calling it "this happened again" makes one freeze read as two.
     /// </summary>
-    internal static string BuildRecurrenceComment(QueuedBundle bundle, bool contributingADump)
+    /// <param name="contributedPictures">The names of the pictures this comment's attachments add to the
+    /// card; see RecurrenceArtifacts.WorthAttaching.</param>
+    internal static string BuildRecurrenceComment(
+        QueuedBundle bundle,
+        bool contributingADump,
+        IReadOnlyList<string>? contributedPictures = null
+    )
     {
         var isFollowOn = bundle.Metadata.IsAFollowOn;
         var text = new StringBuilder();
@@ -455,6 +465,10 @@ public sealed class YouTrackSubmitter : IReportSubmitter
         if (!string.IsNullOrWhiteSpace(bundle.Metadata.RecurrenceNote))
             text.AppendLine(bundle.Metadata.RecurrenceNote);
         text.AppendLine();
+        // Later reports about the same Bloom that were folded into this one are news to the card even
+        // when the problem itself is not, and their files stay in the folder named below, so these
+        // notes are all the card learns of them.
+        var hasFollowOns = AppendFollowOnNotes(text, bundle.Metadata);
         var keptUntil = bundle.Metadata.GatheredAtUtc + ReportOutbox.MaxAge;
         // Two quite different things to say, and saying the wrong one is how a reader gets sent looking
         // for a dump that is not there - or told a dump is "near enough a copy" of nothing at all.
@@ -482,14 +496,28 @@ public sealed class YouTrackSubmitter : IReportSubmitter
             text.AppendLine();
             whatIsInTheFolder = "The rest of it";
         }
+        if (contributedPictures is { Count: > 0 })
+        {
+            text.AppendLine(
+                "**The picture Bloom was working on is added to this card** (attached, or linked from the next comment if it is too large to attach), because the card did not have it: "
+                    + string.Join(", ", contributedPictures.Select(name => $"`{name}`"))
+                    + "."
+            );
+            text.AppendLine();
+        }
+        // Only a recurrence repeats what the card already says; a follow-on is new information.
+        string whyNotAttached;
+        if (isFollowOn)
+            whyNotAttached = ".";
+        else if (hasFollowOns)
+            whyNotAttached =
+                ", with the full reports of what happened next. The report itself is near enough a copy "
+                + "of the one already on this card.";
+        else
+            whyNotAttached = " - it is near enough a copy of the report already on this card.";
         text.AppendLine(
             $"{whatIsInTheFolder} is on that machine at `{bundle.Directory}` and is not attached"
-                // Only a recurrence repeats what the card already says; a follow-on is new information.
-                + (
-                    isFollowOn
-                        ? "."
-                        : " - it is near enough a copy of the report already on this card."
-                )
+                + whyNotAttached
         );
         text.AppendLine();
         text.AppendLine(
@@ -497,6 +525,22 @@ public sealed class YouTrackSubmitter : IReportSubmitter
                 + $"than {ReportOutbox.MaxBundles} reports before then, so ask sooner rather than later.*"
         );
         return text.ToString();
+    }
+
+    /// <summary>
+    /// Writes the "What happened next to this same Bloom" list of the bundle's follow-on notes, followed
+    /// by a blank line. Writes nothing and returns false when the bundle has none.
+    /// </summary>
+    private static bool AppendFollowOnNotes(StringBuilder text, BundleMetadata metadata)
+    {
+        if (metadata.FollowOnNotes.Count == 0)
+            return false;
+        text.AppendLine("**What happened next to this same Bloom**");
+        text.AppendLine();
+        foreach (var note in metadata.FollowOnNotes)
+            text.AppendLine($"- {note}");
+        text.AppendLine();
+        return true;
     }
 
     /// <summary>
@@ -537,24 +581,14 @@ public sealed class YouTrackSubmitter : IReportSubmitter
     }
 
     /// <summary>
-    /// Uploads the artifacts and then restricts each to the Developers group: a dump can contain book
-    /// text, file paths and the user's own details, so it must not be visible to everyone who can see the
-    /// card.
+    /// Uploads exactly these files to the card - all that fit, for a new card; only what the card lacks,
+    /// for a recurrence (see RecurrenceArtifacts.WhatToAdd) - and then restricts each to the Developers
+    /// group: a dump can contain book text, file paths and the user's own details, so it must not be
+    /// visible to everyone who can see the card.
     ///
     /// Restriction is a second call because the upload is multipart and cannot carry the visibility
     /// object. If that second call fails we delete the attachment rather than leave it unrestricted —
     /// failing to attach is a much smaller problem than exposing a dump.
-    /// </summary>
-    private Task AttachArtifactsAsync(
-        string issueId,
-        QueuedBundle bundle,
-        CancellationToken cancellation
-    ) => AttachTheseAsync(issueId, bundle, SortArtifacts(bundle).ToAttach, cancellation);
-
-    /// <summary>
-    /// Uploads exactly these files to the card, restricting each one as above. Split out from
-    /// <see cref="AttachArtifactsAsync"/> so the recurrence path can contribute a single missing dump
-    /// without also re-uploading everything else the card already has.
     /// </summary>
     private async Task AttachTheseAsync(
         string issueId,
@@ -759,13 +793,8 @@ public sealed class YouTrackSubmitter : IReportSubmitter
 
         // What else went wrong with this same Bloom afterwards. Without this the fold would be worse than
         // the two cards it replaces: the death would be on disk as an attachment and nowhere in the text.
-        if (metadata.FollowOnNotes.Count > 0)
+        if (AppendFollowOnNotes(text, metadata))
         {
-            text.AppendLine("**What happened next to this same Bloom**");
-            text.AppendLine();
-            foreach (var note in metadata.FollowOnNotes)
-                text.AppendLine($"- {note}");
-            text.AppendLine();
             text.AppendLine(
                 "*Each of those was gathered as its own report and is attached, rather than filed as a "
                     + "separate card: they are instalments of one Bloom's failure, not separate problems.*"
@@ -780,7 +809,7 @@ public sealed class YouTrackSubmitter : IReportSubmitter
         //
         // The reason it cannot simply carry the links itself: this body is built before the card exists,
         // and the upload deliberately happens after, so that a creation that fails leaves nothing orphaned
-        // in the bucket. See UploadWhatCouldNotBeAttachedAsync.
+        // in the bucket. See UploadTheseToTheBucketAsync.
 
         text.AppendLine($"- **Gathered:** {metadata.GatheredAtUtc:yyyy-MM-dd HH:mm:ss}Z");
         text.AppendLine($"- **Fingerprint:** `{metadata.Fingerprint}`");
@@ -816,7 +845,8 @@ public sealed class YouTrackSubmitter : IReportSubmitter
     }
 
     /// <summary>
-    /// Sends the artifacts too large to attach to the support bucket, and links them from a comment.
+    /// Sends these artifacts, which are too large to attach, to the support bucket, and links them from
+    /// a comment. Does nothing when there are none.
     ///
     /// After the card exists, rather than before, for the same reason Bloom does it this way: an upload
     /// made before the card was created would be orphaned in the bucket if the creation then failed, and
@@ -834,13 +864,13 @@ public sealed class YouTrackSubmitter : IReportSubmitter
     /// is the same protection a presigned link would give without expiring awkwardly in the middle of an
     /// investigation.
     /// </summary>
-    private async Task UploadWhatCouldNotBeAttachedAsync(
+    private async Task UploadTheseToTheBucketAsync(
         string issueId,
         QueuedBundle bundle,
+        IReadOnlyList<string> tooBig,
         CancellationToken cancellation
     )
     {
-        var tooBig = SortArtifacts(bundle).TooBig;
         if (tooBig.Count == 0)
             return;
 

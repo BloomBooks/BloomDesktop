@@ -24,6 +24,7 @@ import {
     showToolbox,
 } from "../helpers/toolbox";
 import { getVideoSource, videoBoxes } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -68,7 +69,7 @@ async function expandAnotherTool(page: Page): Promise<void> {
 test("clicking or double-clicking an empty video placeholder opens the Sign Language tool [Test Case ID 588]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await enableToolForBook(page, bookFolder, "talkingBook");
     await showToolbox(page);
@@ -86,7 +87,7 @@ test("clicking or double-clicking an empty video placeholder opens the Sign Lang
 
     await test.step("a double click", async () => {
         await expandAnotherTool(page);
-        await placeholder.dblclick({ timeout: 15000 });
+        await placeholder.dblclick({ timeout: slowed(15000) });
         await expectExpandedTool(
             page,
             "signLanguage",

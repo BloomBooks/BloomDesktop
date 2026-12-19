@@ -309,12 +309,19 @@ const ColorPickerDialog: React.FC<IColorPickerDialogProps> = (props) => {
             setCurrentColor(props.initialColor);
         } else {
             if (!isColorInCurrentSwatchColorArray(currentColor)) {
-                normalizeColorInfoColorsAsHex(currentColor);
+                // Normalize a copy: when nothing was picked, currentColor is still the caller's
+                // own initialColor object, which the caller goes on using (the Canvas tool gives
+                // it back to Cancel the next time the dialog opens).
+                const paletteColor: IColorInfo = {
+                    ...currentColor,
+                    colors: [...currentColor.colors],
+                };
+                normalizeColorInfoColorsAsHex(paletteColor);
                 postJson(
                     `settings/addCustomPaletteColor?palette=${props.palette}`,
-                    currentColor,
+                    paletteColor,
                 );
-                addNewColorsToArrayIfNecessary([currentColor]);
+                addNewColorsToArrayIfNecessary([paletteColor]);
             }
         }
         if (props.close) {

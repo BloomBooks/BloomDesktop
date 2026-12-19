@@ -24,10 +24,6 @@ export const ForgetChangesDialog: React.FunctionComponent<{
     const title = useL10n(
         "Forget Changes & Check in Book",
         "TeamCollection.ForgetChangesDialogTitle",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
     return (
         <BloomDialog open={props.open} onClose={props.close}>
@@ -38,7 +34,6 @@ export const ForgetChangesDialog: React.FunctionComponent<{
                         margin-bottom: 20px;
                     `}
                     l10nKey="TeamCollection.WorkWillBeLost"
-                    temporarilyDisableI18nWarning={true}
                 >
                     Any work you have done on this book since you last checked
                     it out will be lost.
@@ -46,7 +41,6 @@ export const ForgetChangesDialog: React.FunctionComponent<{
                 <WarningBox>
                     <Div
                         l10nKey="TeamCollection.CannotUndo" // review: Common.CannotUndo?
-                        temporarilyDisableI18nWarning={true}
                     >
                         Warning: You cannot undo this command.
                     </Div>
@@ -59,7 +53,6 @@ export const ForgetChangesDialog: React.FunctionComponent<{
                         variant="text"
                         enabled={true}
                         l10nKey="TeamCollection.ForgetChanges"
-                        temporarilyDisableI18nWarning={true}
                         onClick={() => {
                             // Do nothing here about reporting either success or failure. (C# code will have already reported failure).
                             // Just close the dialog when done. (We want it to stay until then, as some indication that the

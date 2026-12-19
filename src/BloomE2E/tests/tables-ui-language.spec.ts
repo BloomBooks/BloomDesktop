@@ -42,11 +42,7 @@ import {
     restartWithCollectionSettings,
 } from "../helpers/collectionSettings";
 import { addTableInChangeLayout } from "../helpers/origami";
-import {
-    getPublishingBlockedNoticeText,
-    isPublishingBlockedNoticeShowing,
-    openPublishTab,
-} from "../helpers/publish";
+import { openPublishTab, publishingBlockedNotice } from "../helpers/publish";
 import {
     chooseBorderScope,
     clickTableMenuControl,
@@ -76,6 +72,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -92,7 +89,7 @@ test.describe.configure({ mode: "serial" });
 // localization files with its English. getUiStrings turns these into the wording of whichever UI
 // language Bloom is in, so no test matches on English.
 const kStringsById = {
-    "EditTab.Table.Size.Fixed": "Fixed size",
+    "EditTab.Table.Size.DragToSize": "Drag to size",
     "EditTab.Table.Units.Millimetres": "{0}mm",
     "EditTab.Table.PaintFormat.Command": "Paint format",
     "EditTab.Table.PaintFormat.End": "End format painting",
@@ -119,7 +116,8 @@ function describeTexts(texts: ITableUiText[]): string[] {
 
 /**
  * Read the table UI that is showing and assert that every word of it went through Bloom's
- * localization, and that no control is nameless. `what` says which part of the UI is showing.
+ * localization, and that no control is nameless. Wording that bloom-table marks as deliberately
+ * untranslated (see ITableUiText) may be in English. `what` says which part of the UI is showing.
  * Returns what it read, for the assertions particular to one test.
  */
 async function expectTableUiIsPseudoEnglish(
@@ -139,7 +137,11 @@ async function expectTableUiIsPseudoEnglish(
         `${what} has controls with no name at all.`,
     ).toEqual([]);
     expect(
-        describeTexts(texts.filter((t) => !isPseudoEnglish(t.text))),
+        describeTexts(
+            texts.filter(
+                (t) => !t.deliberatelyUntranslated && !isPseudoEnglish(t.text),
+            ),
+        ),
         `${what} shows wording that did not come from Bloom's localization: in Pseudo-English ` +
             `every localized string is in square brackets, and these are not.`,
     ).toEqual([]);
@@ -152,7 +154,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         step,
     }) => {
         // This test also pays for launching Bloom, making the book, and a change of UI language.
-        test.setTimeout(420000);
+        test.setTimeout(slowed(420000));
 
         await step("Make the two books, in English", async () => {
             if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -300,7 +302,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
             await openTableMenu(page, "row");
             await clickTableMenuControl(
                 page,
-                strings["EditTab.Table.Size.Fixed"],
+                strings["EditTab.Table.Size.DragToSize"],
             );
         });
         await step("Check the size reads as a number and a unit", async () => {
@@ -417,7 +419,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
         const page = bloomApp.page;
         await step("Open the page that has no table", async () => {
             await goToPage(page, layoutPage.id);
@@ -455,7 +457,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
         const page = bloomApp.page;
         await step("Leave the page that has the table", async () => {
             await goToPage(page, coverPage.id);
@@ -495,7 +497,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
         const page = bloomApp.page;
         await step("Leave the page that has the table", async () => {
             await goToPage(page, coverPage.id);
@@ -539,7 +541,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(240000);
+        test.setTimeout(slowed(240000));
         await step("Change the UI language to French", async () => {
             await goToPage(bloomApp.page, coverPage.id);
             await switchTab(bloomApp.page, "collection");
@@ -597,7 +599,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Change the UI language back to Pseudo-English",
             async () => {
@@ -634,15 +636,20 @@ test.describe("a table's own UI, in the user's UI language", () => {
             },
         );
         await step("Check the notice names the feature", async () => {
-            expect(
-                await isPublishingBlockedNoticeShowing(page),
+            await expect(
+                publishingBlockedNotice(page),
                 "The Publish tab should say this book uses a feature the subscription does " +
                     "not include.",
-            ).toBe(true);
-            expect(
-                await getPublishingBlockedNoticeText(page),
+            ).toBeVisible();
+            // The notice shows its English wording, with its {0} and {1} not yet filled in,
+            // until Bloom's localization answers its lookups (useL10n2), so this waits for the
+            // localized text to arrive.
+            await expect(
+                publishingBlockedNotice(page),
                 "The notice should name the Table feature in the UI language.",
-            ).toContain(strings["Feature.Table"]);
+            ).toContainText(strings["Feature.Table"], {
+                timeout: slowed(15000),
+            });
         });
     });
 });

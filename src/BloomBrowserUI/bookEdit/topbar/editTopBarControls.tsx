@@ -324,6 +324,7 @@ export const PasteButton: React.FunctionComponent<{
             tooltipL10nKey="EditTab.PasteButton.ToolTip"
             disabledTooltipL10nKey="EditTab.PasteButton.ToolTipWhenDisabled"
             onClickAction="paste"
+            testId="paste-button"
             enabledIcon={enabledIcon}
             disabledIcon={disabledIcon}
             iconBeforeText={true}

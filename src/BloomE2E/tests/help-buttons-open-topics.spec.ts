@@ -1,7 +1,7 @@
 // Journey test for Bloom's help buttons: each one opens Bloom's help file at a topic about the place
 // it was pressed in. A person presses Help... in the help menu on each of the three workspace tabs,
-// the Help link of each toolbox tool that has one, and the Help button on each tab of the two
-// reader setup dialogs. Bloom opens the help file in the Windows HTML Help viewer, and the test
+// the Help button on the pages of the Collection Settings dialog, the Help link of each toolbox
+// tool that has one, and the Help button on each tab of the two reader setup dialogs. Bloom opens the help file in the Windows HTML Help viewer, and the test
 // reads the topic that viewer shows: its file must be Bloom.chm, the page must have loaded from it
 // (a topic missing from the help file shows the viewer's own error page instead), and its title
 // must name what the button is about.
@@ -11,7 +11,13 @@ import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { addPage, makeBookFromTemplate } from "../helpers/bookMaking";
-import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import {
+    cancelCollectionSettings,
+    kEnterpriseSubscriptionCode,
+    openCollectionSettings,
+    pressCollectionSettingsHelp,
+    showCollectionSettingsPage,
+} from "../helpers/collectionSettings";
 import { openHelpAndReadTopic } from "../helpers/helpWindow";
 import { chooseImageFile } from "../helpers/images";
 import {
@@ -50,6 +56,15 @@ const kPicture = Path.resolve(
     "images",
     "bird.png",
 );
+
+// Each Collection Settings page with a help topic of its own, and what the title of that topic
+// names; Advanced stands for the pages that open the general Settings topic.
+const kSettingsPageTopics: [string, RegExp][] = [
+    ["Languages", /languages/i],
+    ["Front & Back Matter", /Front & Back Matter/i],
+    ["Subscription", /Subscription Code/i],
+    ["Advanced", /Collection Settings/i],
+];
 
 // Each toolbox tool whose panel has a Help link, and what the title of the topic it opens names.
 const kToolTopics: [ToolId, RegExp][] = [
@@ -95,6 +110,19 @@ test("Help buttons open a topic of Bloom's help file about where they were press
             /Collections tab/i,
             () => chooseHelpFromHelpMenu(page),
         );
+    });
+
+    await step("Collection Settings pages", async () => {
+        await openCollectionSettings(page);
+        for (const [pageName, about] of kSettingsPageTopics) {
+            await showCollectionSettingsPage(page, pageName);
+            await expectHelpAbout(
+                `Help on the Collection Settings ${pageName} page`,
+                about,
+                () => pressCollectionSettingsHelp(page),
+            );
+        }
+        await cancelCollectionSettings(page);
     });
 
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");

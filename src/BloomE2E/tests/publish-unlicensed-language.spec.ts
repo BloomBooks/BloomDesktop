@@ -48,6 +48,7 @@ import {
 import { readAndCloseMessageBox } from "../helpers/messageBox";
 import { selectPublishDestination } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -86,7 +87,7 @@ async function expectLicensingMessageShowing(
     await expect(
         licensingMessage(page),
         `${where} showed no message saying the book is not licensed for publishing.`,
-    ).toBeVisible({ timeout: 120000 });
+    ).toBeVisible({ timeout: slowed(120000) });
     return (await licensingMessage(page).innerText()).replace(/\s+/g, " ");
 }
 
@@ -157,7 +158,7 @@ async function waitForTextToSettle(locator: Locator): Promise<void> {
             },
             {
                 intervals: [1000],
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The progress log never stopped changing.",
             },
         )
@@ -200,9 +201,9 @@ async function clickPreview(page: Page): Promise<void> {
     await page
         .locator(".deviceFrame")
         .first()
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
     const preview = page.locator('[aria-label="refresh preview"]');
-    await preview.waitFor({ state: "visible", timeout: 60000 });
+    await preview.waitFor({ state: "visible", timeout: slowed(60000) });
     await preview.click();
 }
 
@@ -221,7 +222,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
         page,
         bloomApp,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await expectSpreadsheetLicensesNothingFor(UNLICENSED_CONTENT_ID);
         await makeBookFromTemplate(page, "Basic Book");
         const frontCover = (await getPages(page))[0];
@@ -267,11 +268,11 @@ test.describe("a book not licensed for the collection's language cannot be publi
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectBook(page, bookFolder);
         await selectPublishDestination(page, "PDF & Print");
         const printButton = page.getByRole("button", { name: "Print..." });
-        await printButton.waitFor({ state: "visible", timeout: 60000 });
+        await printButton.waitFor({ state: "visible", timeout: slowed(60000) });
 
         for (const mode of ["Simple", "Booklet Cover", "Booklet Insides"]) {
             // THE ACTION UNDER TEST: choosing a PDF mode, which asks Bloom to make the PDF.
@@ -279,7 +280,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
             const box = await readAndCloseMessageBox(
                 bloomApp.bloomPid,
                 "Warning",
-                120000,
+                slowed(120000),
             );
             expect(
                 box,
@@ -303,7 +304,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
     test("Web shows the licensing message instead of uploading [Test Case ID 619]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectBook(page, bookFolder);
         await openPublishToWeb(page);
         await acceptAllAgreements(page);
@@ -324,7 +325,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
                         /\/libraryPublish\/upload$/.test(
                             new URL(response.url()).pathname,
                         ),
-                    { timeout: 120000 },
+                    { timeout: slowed(120000) },
                 )
                 .then(
                     () => undefined,
@@ -364,7 +365,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
     test("BloomPUB shows the licensing message instead of a preview, and every way to send it is closed [Test Case ID 619]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectBook(page, bookFolder);
         await selectPublishDestination(page, "BloomPUB");
         // THE ACTION UNDER TEST: PREVIEW, which makes the BloomPUB.
@@ -395,7 +396,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
     test("ePUB shows the licensing message instead of a preview [Test Case ID 619]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectBook(page, bookFolder);
         await selectPublishDestination(page, "ePUB");
         // THE ACTION UNDER TEST: PREVIEW, which makes the ePUB.
@@ -416,7 +417,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
     test("Audio or Video shows the licensing message instead of a preview [Test Case ID 619]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectBook(page, bookFolder);
         await selectPublishDestination(page, "Audio or Video");
         const previewRequested = page
@@ -425,7 +426,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
                     new URL(request.url()).pathname.endsWith(
                         "/publish/av/updatePreview",
                     ),
-                { timeout: 30000 },
+                { timeout: slowed(30000) },
             )
             .then(
                 () => "sent",
@@ -458,7 +459,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
     test("Apps stops Prepare with the licensing message before making the app [Test Case ID 619]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectBook(page, bookFolder);
         const status = await apiGetJson<IRabStatus>(page, "publish/rab/status");
         const reason = whyPrepareWouldInstall(status);
@@ -479,14 +480,14 @@ test.describe("a book not licensed for the collection's language cannot be publi
         await expect(
             prepare,
             "The Apps screen did not offer Prepare.",
-        ).toBeEnabled({ timeout: 60000 });
+        ).toBeEnabled({ timeout: slowed(60000) });
         // THE ACTION UNDER TEST: Prepare, which exports the books that go into the app.
         await prepare.click();
         const log = page.getByTestId("prepare-log-accordion");
         await expect(
             log,
             "Prepare wrote no message saying the book is not licensed for publishing.",
-        ).toContainText(NOT_LICENSED, { timeout: 240000 });
+        ).toContainText(NOT_LICENSED, { timeout: slowed(240000) });
         const said = ((await log.textContent()) ?? "").replace(/\s+/g, " ");
         expect(
             said,
@@ -509,7 +510,7 @@ test.describe("a book not licensed for the collection's language cannot be publi
                     return finalStatus.ActiveAction ?? null;
                 },
                 {
-                    timeout: 120000,
+                    timeout: slowed(120000),
                     message:
                         "Prepare never finished after the licensing message.",
                 },

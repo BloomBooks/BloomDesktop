@@ -41,6 +41,7 @@ import {
 import { chooseImageFile, getImagePlacement } from "../helpers/images";
 import { enableToolForBook } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -80,7 +81,7 @@ test("Ace by DAISY finds only missing image descriptions critical in Bloom's ePU
     step,
 }) => {
     // Installing Ace the first time takes a few minutes, and Ace takes up to a minute a try.
-    test.setTimeout(1200000);
+    test.setTimeout(slowed(1200000));
 
     const environment = (await step(
         `Install Ace by DAISY ${kAceByDaisyVersion} for this test, unless an earlier run did`,
