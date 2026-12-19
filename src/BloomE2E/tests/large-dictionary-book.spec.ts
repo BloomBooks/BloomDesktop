@@ -271,7 +271,7 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
     await step("Make a Simple PDF: it completes with every page", async () => {
         // On a GitHub runner, BloomPdfMaker makes a 420 MB PDF of this book in under 20 s, and
         // Ghostscript then takes over two minutes to compress it (about a second a page).
-        await choosePdfMode(page, "Simple", { timeout: slowed(360000) });
+        await choosePdfMode(page, "Simple", slowed(360000));
         expect(
             await getPdfPreviewPageCount(page),
             "The PDF should have a page for every page of the book.",

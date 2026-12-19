@@ -39,14 +39,13 @@ const kPrintInstructionsBundle = "printInstructionsBundle";
  * PDF that is showing until Bloom has made the next one, so after a second choice it would not say
  * whether the new PDF is ready.
  *
- * `timeout` is how long Bloom may take to make the PDF, two minutes unless the caller says. A long
- * picture book needs more: after BloomPdfMaker, Bloom's Ghostscript pass takes about a second a page
- * on a GitHub runner.
+ * `timeoutMs` is how long Bloom may take to make the PDF; a long picture book needs more than the
+ * default.
  */
 export async function choosePdfMode(
     page: Page,
     mode: PdfMode,
-    { timeout = slowed(120000) }: { timeout?: number } = {},
+    timeoutMs = slowed(120000),
 ): Promise<void> {
     await selectPublishDestination(page, "PDF & Print");
     const printButton = page.getByRole("button", { name: "Print..." });
@@ -60,7 +59,7 @@ export async function choosePdfMode(
         await expect(
             printButton,
             `Print was never enabled for the ${mode} PDF.`,
-        ).toBeEnabled({ timeout });
+        ).toBeEnabled({ timeout: timeoutMs });
     } catch (error) {
         throw new Error(
             `${(error as Error).message}\n\nThe PDF preview: ${await describePdfPreview(page)}`,
