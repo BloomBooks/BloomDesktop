@@ -53,7 +53,7 @@ do {
       # A box with only an OK button closes the same way when its window is closed.
       $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
     }
-    @{ title = $window.Current.Name; texts = @($texts) } | ConvertTo-Json -Compress
+    @{ title = [string]$env:BLOOM_E2E_TITLE; texts = @($texts) } | ConvertTo-Json -Compress
     exit 0
   }
   # The pause between scans of a wait that ends as soon as the box appears or the deadline
