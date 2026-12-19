@@ -47,7 +47,7 @@
         <target xml:lang="rw" state="needs-translation">Bloom cannot read the reader tools' settings file for this language, so these cannot be changed here.</target>
         <note>ID: CollectionSettingsDialog.LanguagesPage.ReaderTools.Unreadable</note>
       </trans-unit>
-      <trans-unit id="EditTab.ImageMetadata.CouldNotSaveBecauseFileInUse" translate="no">
+      <trans-unit id="EditTab.ImageMetadata.CouldNotSaveBecauseFileInUse">
         <source xml:lang="en">Bloom could not save the copyright and license information you just entered, because the picture's file was busy. Please wait a moment, then open Copyright and License for this picture again and enter the information again. If this keeps happening, restarting your computer may help. (The picture's file is {0}.)</source>
         <target xml:lang="rw" state="needs-translation">Bloom could not save the copyright and license information you just entered, because the picture's file was busy. Please wait a moment, then open Copyright and License for this picture again and enter the information again. If this keeps happening, restarting your computer may help. (The picture's file is {0}.)</target>
         <note>ID: EditTab.ImageMetadata.CouldNotSaveBecauseFileInUse</note>
@@ -579,6 +579,26 @@
         <target xml:lang="rw" state="needs-translation">This computer seems to be offline. Searching {0} needs an internet connection.</target>
         <note>ID: ImageLibrary.ComputerSeemsOffline</note>
       </trans-unit>
+      <trans-unit id="ImageLibrary.SourceBusy">
+        <source xml:lang="en">{0} is busy. Trying again in {1} seconds…</source>
+        <target xml:lang="rw" state="needs-translation">{0} is busy. Trying again in {1} seconds…</target>
+        <note>ID: ImageLibrary.SourceBusy</note>
+      </trans-unit>
+      <trans-unit id="ImageLibrary.SourceStillBusy">
+        <source xml:lang="en">{0} is still busy. Please try again in a few minutes.</source>
+        <target xml:lang="rw" state="needs-translation">{0} is still busy. Please try again in a few minutes.</target>
+        <note>ID: ImageLibrary.SourceStillBusy</note>
+      </trans-unit>
+      <trans-unit id="ImageLibrary.More">
+        <source xml:lang="en">More</source>
+        <target xml:lang="rw" state="needs-translation">More</target>
+        <note>ID: ImageLibrary.More</note>
+      </trans-unit>
+      <trans-unit id="ImageLibrary.ProblemReachingSource">
+        <source xml:lang="en">There was a problem reaching {0}. If this continues, use the option under "More" on the right.</source>
+        <target xml:lang="rw" state="needs-translation">There was a problem reaching {0}. If this continues, use the option under "More" on the right.</target>
+        <note>ID: ImageLibrary.ProblemReachingSource</note>
+      </trans-unit>
       <trans-unit id="EditTab.CustomCover.FieldType.BookTitle">
         <source xml:lang="en">Book Title</source>
         <target xml:lang="rw" state="needs-translation">Book Title</target>
@@ -976,6 +996,11 @@ This version is specific to the Pashto language and used for digital publishing.
         <source xml:lang="en">Supports full-bleed cover color with images, adds a specific graphic tied to the grade level, which we get from the chosen bookshelf.</source>
         <target xml:lang="rw" state="needs-translation">Supports full-bleed cover color with images, adds a specific graphic tied to the grade level, which we get from the chosen bookshelf.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Uzbekistan 2023.Description</note>
+      </trans-unit>
+      <trans-unit id="BookProcessor.UpdateFailedContinuing" translate="no">
+        <source xml:lang="en">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</source>
+        <target xml:lang="rw" state="needs-translation">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</target>
+        <note>ID: BookProcessor.UpdateFailedContinuing</note>
       </trans-unit>
     </body>
   </file>

@@ -4,27 +4,27 @@
     <body>
       <trans-unit id="publish.help.tips.tempWiFi.title">
         <source xml:lang="en">Ways to make a temporary Wi-Fi Network</source>
-        <target xml:lang="id" state="needs-translation">Ways to make a temporary Wi-Fi Network</target>
+        <target xml:lang="id" state="translated">Cara membuat Jaringan Wi-Fi sementara</target>
         <note>ID: publish.help.tips.tempWiFi.title</note>
       </trans-unit>
       <trans-unit id="publish.help.tips.tempWiFi.hotspot">
         <source xml:lang="en">Start a phone hotspot</source>
-        <target xml:lang="id" state="needs-translation">Start a phone hotspot</target>
+        <target xml:lang="id" state="translated">Mulai hotspot ponsel</target>
         <note>ID: publish.help.tips.tempWiFi.hotspot</note>
       </trans-unit>
       <trans-unit id="publish.help.tips.tempWiFi.hotspot.text">
         <source xml:lang="en">Many mobile phones have a feature called a 'hotspot' that creates a Wi-Fi network. First disconnect from the mobile network (so that there are no data charges). Next, enable the hotspot. Finally, set your laptop and other phones to join that network.</source>
-        <target xml:lang="id" state="needs-translation">Many mobile phones have a feature called a 'hotspot' that creates a Wi-Fi network. First disconnect from the mobile network (so that there are no data charges). Next, enable the hotspot. Finally, set your laptop and other phones to join that network.</target>
+        <target xml:lang="id" state="translated">Banyak ponsel memiliki fitur 'hotspot' yang membuat jaringan Wi-Fi. Pertama, putuskan sambungan dari jaringan seluler (supaya tidak ada biaya data). Kemudian, aktifkan hotspot. Terakhir, atur laptop dan ponsel lain agar bergabung ke jaringan itu.</target>
         <note>ID: publish.help.tips.tempWiFi.hotspot.text</note>
       </trans-unit>
       <trans-unit id="publish.help.tips.tempWiFi.hostednetwork">
         <source xml:lang="en">Start a network using your laptop</source>
-        <target xml:lang="id" state="needs-translation">Start a network using your laptop</target>
+        <target xml:lang="id" state="translated">Mulai jaringan dengan laptop Anda</target>
         <note>ID: publish.help.tips.tempWiFi.hostednetwork</note>
       </trans-unit>
       <trans-unit id="publish.help.tips.tempWiFi.hostednetwork.text">
         <source xml:lang="en">Windows 10 laptops can also create local Wi-Fi networks. Do a web search for "windows netsh hostednetwork". If your laptop does not support this, you can get inexpensive USB Wi-Fi adaptors that do. When shopping, make sure the adaptor supports "hosted network".</source>
-        <target xml:lang="id" state="needs-translation">Windows 10 laptops can also create local Wi-Fi networks. Do a web search for "windows netsh hostednetwork". If your laptop does not support this, you can get inexpensive USB Wi-Fi adaptors that do. When shopping, make sure the adaptor supports "hosted network".</target>
+        <target xml:lang="id" state="translated">Laptop Windows 10 juga dapat membuat jaringan Wi-Fi lokal. Cari di web "windows netsh hostednetwork". Jika laptop Anda tidak mendukungnya, Anda dapat membeli adaptor Wi-Fi USB murah yang mendukungnya. Saat membeli, pastikan adaptor itu mendukung "hosted network".</target>
         <note>ID: publish.help.tips.tempWiFi.hostednetwork.text</note>
       </trans-unit>
     </body>
