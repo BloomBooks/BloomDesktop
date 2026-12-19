@@ -141,8 +141,9 @@ test("with the network, the installer installs .NET and WebView2, and Bloom runs
         .info()
         .attach("setup.log", { body: log, contentType: "text/plain" });
     // What the installer says it did, which shows that it, and not anything else on the machine,
-    // put .NET and WebView2 there.
-    expect(log).toContain("Downloading .NET 8");
+    // put .NET and WebView2 there. It logs no download of .NET when an earlier install left .NET's
+    // installer in Downloads, as install-on-clean-windows.installed.ts does.
+    expect(log).toContain("Installing .NET 8");
     expect(log).toContain("Installing Microsoft Edge WebView2 Runtime");
 
     const runtimes = installedDotnet8Runtimes();
