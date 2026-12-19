@@ -7,6 +7,13 @@
 // the case asks (README.md, "Testing an installed Bloom"). update-waits-for-approval.spec.ts tests
 // the same approval against a fake update server, in the Bloom that the suite builds; this file
 // adds what only an installed Bloom does: the real check, the real download and the real install.
+//
+// It also covers manual Test Case 21, "Check New Version Available": with Windows' culture set to
+// es-MX, Help > Check For New Version in an older installed alpha asks the real update server, and
+// Bloom reports that a new version is available. With automatic updates off, as here, Bloom says
+// so in its offer ("A new version of Bloom is available."). The test of case 16,
+// update-from-previous-version.installed.ts, makes the same check with automatic updates on, as
+// by default, where Bloom reports the update as ready.
 
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
@@ -45,7 +52,7 @@ test.beforeAll(async () => {
 /** Velopack's log lines for a download, in Bloom's process (see the Case 16 test). */
 const kDownloadLogLines = /Downloading (delta|full release)/;
 
-test("with automatic updates off, the previous alpha waits for approval, then downloads and installs the newest [Test Case ID 18]", async ({
+test("with automatic updates off, the previous alpha waits for approval, then downloads and installs the newest [Test Case ID 18] [Test Case ID 21]", async ({
     bloomApp,
     step,
 }) => {
@@ -92,7 +99,7 @@ test("with automatic updates off, the previous alpha waits for approval, then do
             await chooseCheckForNewVersionFromHelpMenu(page);
             await expect(
                 offer,
-                "Bloom should say that a new version is available",
+                "Bloom should report that a new version is available (Test Case 21)",
             ).toBeVisible({ timeout: slowed(120000) });
             await expect(
                 updateNow,
