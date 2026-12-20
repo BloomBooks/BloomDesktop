@@ -2247,6 +2247,11 @@ export interface ILaunchedChooserBloom {
      * which is what sends Bloom to the chooser: there is no most-recently-used collection to reopen.
      */
     userSettingsDir: string;
+    /**
+     * This Bloom's own temp folder (its TEMP and TMP), when IChooserLaunchOptions.privateTempFolder
+     * asked for one; otherwise undefined, and Bloom uses the test runner's. stop() deletes it.
+     */
+    tempDir: string | undefined;
     /** The log files of this Bloom, as for ILaunchedBloom. */
     logPaths: () => string[];
     /** Kill the process tree, wait for the port to go dark, and delete the temp folder. */
@@ -2279,6 +2284,42 @@ export interface IChooserLaunchOptions {
      * foreground, so use it only where launchWithDontDisturb() is false.
      */
     firstRun?: (bloomPid: number) => Promise<void>;
+    /**
+     * The person this Bloom is registered to, written into the Registration.json of its new
+     * user-settings folder before it starts, as ILaunchJoinOptions.registeredAs does. Without it,
+     * nobody is registered.
+     */
+    registeredAs?: ITestUser;
+    /**
+     * The web proxy that this Bloom sends its own internet traffic through, as for
+     * IRelaunchChanges.proxy. A test that must keep Bloom offline points it at a proxy that it runs
+     * itself and that refuses everything (helpers/refusingProxy.ts).
+     */
+    proxy?: string;
+    /**
+     * Give this Bloom a temp folder of its own (ILaunchedChooserBloom.tempDir), so that a test can
+     * find what Bloom leaves there, such as the zip of a problem report that it could not send.
+     */
+    privateTempFolder?: boolean;
+}
+
+/**
+ * Write a Registration.json in `userSettingsDir` that registers `user` with Bloom. The fields are
+ * the ones that Bloom's Registration.cs reads. A LaunchCount above -1 and every field filled in keep
+ * Bloom from asking again, or from looking for an older registration.
+ */
+function writeRegistration(userSettingsDir: string, user: ITestUser): void {
+    fs.writeFileSync(
+        registrationFileOf(userSettingsDir),
+        JSON.stringify({
+            Email: user.email,
+            FirstName: user.firstName,
+            Surname: user.surname,
+            Organization: "SIL",
+            HowUsing: "Testing",
+            LaunchCount: 1,
+        }),
+    );
 }
 
 /**
@@ -2300,16 +2341,22 @@ export async function launchBloomIntoChooser(
         fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-chooser-")),
     );
     const userSettingsDir = Path.join(tempRoot, "user-settings");
-    const logs = launchLogs(tempRoot, undefined);
+    const tempDir = options.privateTempFolder
+        ? Path.join(tempRoot, "temp")
+        : undefined;
+    const logs = launchLogs(tempRoot, tempDir);
     let collectionToOpen: string;
     try {
         collectionToOpen = findCollectionFile(
             writeNewCollection(tempRoot, spec),
         );
         fs.mkdirSync(userSettingsDir);
+        if (tempDir) fs.mkdirSync(tempDir);
         // Without --e2e, a Bloom with new settings stops first at its license dialog.
         if (options.startOnUnloadableCollection)
             writeSettingsWithLicenseAccepted(userSettingsDir);
+        if (options.registeredAs)
+            writeRegistration(userSettingsDir, options.registeredAs);
     } catch (error) {
         fs.rmSync(tempRoot, { recursive: true, force: true });
         throw error;
@@ -2336,6 +2383,12 @@ export async function launchBloomIntoChooser(
             userSettingsDir,
             logs.name,
             LAUNCH_DEADLINE_MS,
+            undefined,
+            undefined,
+            options.proxy,
+            undefined,
+            undefined,
+            tempDir,
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
@@ -2350,6 +2403,7 @@ export async function launchBloomIntoChooser(
         bloomPid: running.servingPid,
         collectionToOpen,
         userSettingsDir,
+        tempDir,
         logPaths: logs.paths,
         stop: async () => {
             await killAndWaitForBloomToExit(running!);
@@ -2482,19 +2536,7 @@ export async function launchBloomOnJoinFile(
     fs.mkdirSync(tempDir);
     if (options.asIfAnotherBloomRuns) writeTakenSingleInstanceToken(tempDir);
     if (options.registeredAs)
-        // The fields that Bloom's Registration.cs reads. A LaunchCount above -1 and every field
-        // filled in keep Bloom from asking again, or from looking for an older registration.
-        fs.writeFileSync(
-            registrationFileOf(userSettingsDir),
-            JSON.stringify({
-                Email: options.registeredAs.email,
-                FirstName: options.registeredAs.firstName,
-                Surname: options.registeredAs.surname,
-                Organization: "SIL",
-                HowUsing: "Testing",
-                LaunchCount: 1,
-            }),
-        );
+        writeRegistration(userSettingsDir, options.registeredAs);
 
     let running: IRunningBloom | undefined;
     // Tear down even if the run is aborted before the test's own teardown runs.
