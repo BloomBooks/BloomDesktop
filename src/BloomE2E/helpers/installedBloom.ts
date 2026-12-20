@@ -11,8 +11,9 @@
 //                                        package is applied to
 
 import { expect, test, type Page } from "@playwright/test";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -402,6 +403,96 @@ export async function newestPublishedAlpha(): Promise<string> {
     return versions.reduce((newest, version) =>
         compareVersions(version, newest) > 0 ? version : newest,
     );
+}
+
+/**
+ * The versions that the alpha update feed lists now, the newest first, as
+ * install-published-alpha.ps1 orders them: so `[n]` is the version that installPublishedAlpha(n)
+ * installs.
+ */
+export async function publishedAlphaVersions(): Promise<string[]> {
+    const response = await fetch(kAlphaFeed, {
+        signal: AbortSignal.timeout(slowed(30000)),
+    });
+    expect(response.ok, `${kAlphaFeed} answered ${response.status}`).toBe(true);
+    const feed = (await response.json()) as { Assets: { Version: string }[] };
+    return [...new Set(feed.Assets.map((asset) => asset.Version))].sort(
+        (a, b) => compareVersions(b, a),
+    );
+}
+
+/**
+ * Download the installer of a published alpha, such as "6.6.1809", into a folder of the system's
+ * temporary folder, and return its path. Nothing is run or installed.
+ */
+export async function downloadPublishedAlphaInstaller(
+    version: string,
+): Promise<string> {
+    if (!/^\d+\.\d+\.\d+$/.test(version))
+        throw new Error(`"${version}" is not a version such as 6.6.1809.`);
+    const name = `BloomInstaller.${version}.Alpha.x64.exe`;
+    const url = `https://s3.amazonaws.com/bloomlibrary.org/installersAlpha/${name}`;
+    const response = await fetch(url, {
+        signal: AbortSignal.timeout(slowed(600000)),
+    });
+    expect(response.ok, `${url} answered ${response.status}`).toBe(true);
+    const folder = Path.join(os.tmpdir(), "bloom-e2e-installers");
+    fs.mkdirSync(folder, { recursive: true });
+    const file = Path.join(folder, name);
+    fs.writeFileSync(file, Buffer.from(await response.arrayBuffer()));
+    return file;
+}
+
+/**
+ * Run an installer that downloadPublishedAlphaInstaller() gave, silently, as
+ * install-published-alpha.ps1 runs one, and check that the installed Bloom is then `version`. Its
+ * log goes to output/installed-bloom/`logName`, which installed-bloom.yml uploads. It replaces this
+ * user's Bloom alpha, so it refuses to run anywhere but on CI.
+ */
+export async function installAlphaSilently(
+    installer: string,
+    version: string,
+    logName: string,
+): Promise<void> {
+    refuseUnlessOnCI();
+    const logFolder = Path.join(kRepoRoot, "output", "installed-bloom");
+    fs.mkdirSync(logFolder, { recursive: true });
+    // Waiting for the installer's own exit, with no pipes that something it leaves running could
+    // hold open, as install-published-alpha.ps1 avoids Start-Process -Wait.
+    const exitCode = await new Promise<number | null>((resolve, reject) => {
+        const child = spawn(
+            installer,
+            ["--silent", "--log", Path.join(logFolder, logName)],
+            { stdio: "ignore", timeout: kInstallTimeoutMs },
+        );
+        child.on("error", reject);
+        child.on("exit", (code) => resolve(code));
+    });
+    expect(
+        exitCode,
+        `${Path.basename(installer)} --silent failed; see ${logName} in the installed-bloom-logs artifact`,
+    ).toBe(0);
+    expect(
+        await installedBloomVersion(),
+        `${Path.basename(installer)} should have installed Bloom ${version}; see ${logName} in the installed-bloom-logs artifact`,
+    ).toBe(version);
+}
+
+/**
+ * Set the culture that Windows gives the processes that this user starts from now on, such as
+ * "fr-FR", as Settings > Time & language > Region does. It changes the runner's user, so it
+ * refuses to run anywhere but on CI.
+ */
+export async function setWindowsCulture(culture: string): Promise<void> {
+    refuseUnlessOnCI();
+    if (!/^[a-z]{2}-[A-Z]{2}$/.test(culture))
+        throw new Error(`"${culture}" is not a culture name such as es-MX.`);
+    await runPowerShell(
+        "$ErrorActionPreference = 'Stop'; Set-Culture $env:BLOOM_E2E_CULTURE",
+        { BLOOM_E2E_CULTURE: culture },
+        slowed(60000),
+    );
+    expect(await windowsCulture()).toBe(culture);
 }
 
 /** Compare two versions such as "6.6.1809" part by part, as numbers. */
