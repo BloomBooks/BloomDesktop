@@ -11,11 +11,17 @@
 // counts the times the progress dialog appears, however briefly it shows, and reads the level from
 // the saved book.
 //
-// Not checked here: the manual case's last step, what Bloom shows when the update fails. A test
-// cannot make the update fail without a hook in Bloom for that.
+// When the update fails, its progress dialog turns red and stays up with the problem, the chosen
+// Publish tool waits until the person closes it, and the book still needs the update, so the next
+// Publish tool tries again. A script in one page of the book makes the update fail there
+// (makePageLayoutUpdateFailOnPage).
 
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
+import { selectBook } from "../helpers/collection";
+import { switchTab } from "../helpers/workspace";
 import {
+    addPageAndGetId,
     makeBookFromSourceBook,
     makeBookFromTemplate,
     reopenBookAsIfAnOlderBloomSavedIt,
@@ -24,13 +30,19 @@ import { setBookAppearance } from "../helpers/bookSettings";
 import {
     getUpdateBookProgressCount,
     isUpdateBookProgressShowing,
+    makeBookLookOlder,
+    makePageLayoutUpdateFailOnPage,
+    pressUpdateBookButton,
     readPageLayoutUpdateLevel,
     startCountingUpdateBookProgress,
     waitForPageLayoutUpdateRecorded,
+    waitForUpdateBookProblem,
 } from "../helpers/pageLayoutUpdate";
 import { setPageSize } from "../helpers/pageSize";
 import {
     openPublishDestinationScreen,
+    publishDestinationTab,
+    selectPublishDestination,
     type PublishDestination,
 } from "../helpers/publish";
 import type { Page } from "@playwright/test";
@@ -149,3 +161,68 @@ for (const source of [
         ).toBe(0);
     });
 }
+
+test("a failed update turns its dialog red with Report and Close, the Publish tool waits for Close, and the next tool tries again [Test Case ID 834]", async ({
+    page: firstPage,
+    bloomApp,
+}) => {
+    // Each of the two updates waits a minute for the page that never gets ready.
+    test.setTimeout(slowed(8 * 60_000));
+    const bookFolder = await makeBookFromTemplate(firstPage, "Basic Book");
+    // A book made from a template has no content page of its own.
+    const failingPageId = await addPageAndGetId(firstPage, "Just Text");
+    await switchTab(firstPage, "collection");
+    const page = await bloomApp.restart(() => {
+        makeBookLookOlder(bookFolder);
+        makePageLayoutUpdateFailOnPage(bookFolder, failingPageId);
+    });
+    // Straight to Publish, without the Edit tab, which could save the failing page without its
+    // script.
+    await selectBook(page, bookFolder);
+
+    for (const destination of ["PDF & Print", "Web"] as const) {
+        await startCountingUpdateBookProgress(page);
+        await selectPublishDestination(page, destination);
+        const shown = await waitForUpdateBookProblem(page);
+        expect(
+            await getUpdateBookProgressCount(page),
+            `Choosing ${destination} should have tried the update, behind the Update Book dialog, once.`,
+        ).toBe(1);
+        expect(
+            shown.titleBackground,
+            `The Update Book dialog's title should have turned red when the update for ${destination} failed.`,
+        ).toBe("rgb(255, 0, 0)");
+        const failure = shown.problems.find((p) =>
+            p.text.includes(failingPageId),
+        );
+        expect(
+            failure,
+            `The Update Book dialog should show the failure on page ${failingPageId}; it showed ${JSON.stringify(shown.problems)}.`,
+        ).toBeDefined();
+        expect(
+            failure!.color,
+            "The Update Book dialog should show the failure in red.",
+        ).toBe("rgb(255, 0, 0)");
+        expect(
+            // MUI writes some button labels in capitals.
+            shown.buttons.map((label) => label.toLowerCase()),
+            "The failed Update Book dialog should offer Report and Close.",
+        ).toEqual(["report", "close"]);
+        expect(
+            await publishDestinationTab(page, destination).getAttribute(
+                "aria-selected",
+            ),
+            `${destination} opened while the failed Update Book dialog was still up.`,
+        ).not.toBe("true");
+        expect(
+            readPageLayoutUpdateLevel(bookFolder),
+            "A failed update should leave the book needing the update, so that the next Publish tool tries again.",
+        ).toBe("missing");
+
+        await pressUpdateBookButton(page, "Close");
+        await expect(
+            publishDestinationTab(page, destination),
+            `${destination} should open once the failed Update Book dialog is closed.`,
+        ).toHaveAttribute("aria-selected", "true", { timeout: slowed(60000) });
+    }
+});
