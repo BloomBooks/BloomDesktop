@@ -186,6 +186,10 @@ $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIde
 # Its SID column is the same in every language of Windows.
 $groups = @(whoami /groups /fo csv | ConvertFrom-Csv -Header Name, Type, SID, Attributes | Select-Object -ExpandProperty SID)
 $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
+# Windows makes the Startup folder when a person first signs in to the desktop, which this account
+# never does. Without it, Velopack's search for Bloom's shortcuts logs an [ERROR] that it cannot
+# find the folder, which a person's install never shows.
+New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\Startup') | Out-Null
 # A new process, so that it starts with the culture just set, as it would after signing in again.
 $output = & $pwsh -NoProfile -File (Join-Path $folder 'install-published-alpha.ps1') -VersionsBeforeNewest 0 -LogFolder $folder 2>&1 | Out-String
 $exitCode = $LASTEXITCODE
