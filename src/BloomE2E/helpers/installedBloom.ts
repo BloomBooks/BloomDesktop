@@ -124,6 +124,8 @@ export interface ILocalUserInstall {
     version: string | null;
     /** The DisplayName of Bloom's entry under that account's HKCU uninstall key, or null. */
     uninstallEntry: string | null;
+    /** What the installer wrote to its log (setup.log), or null when it wrote none. */
+    setupLog: string | null;
 }
 
 /** The local accounts that installPublishedAlphaAsLocalUser() makes, and removes afterwards. */
@@ -253,12 +255,16 @@ if (-not (Test-Path -LiteralPath (Join-Path $folder 'result.json'))) {
                 Path.join(logFolder, `setup-${kind}-user.log`),
             );
     }
+    const log = Path.join(folder, "setup.log");
     // Set-Content -Encoding utf8 in Windows PowerShell and pwsh alike may start with a BOM.
-    return JSON.parse(
-        fs
-            .readFileSync(Path.join(folder, "result.json"), "utf8")
-            .replace(/^\uFEFF/, ""),
-    ) as ILocalUserInstall;
+    return {
+        ...JSON.parse(
+            fs
+                .readFileSync(Path.join(folder, "result.json"), "utf8")
+                .replace(/^\uFEFF/, ""),
+        ),
+        setupLog: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : null,
+    } as ILocalUserInstall;
 }
 
 /**
