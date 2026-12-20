@@ -690,7 +690,7 @@ export async function clickPreviewBookLink(
     await button.click();
     await expect
         .poll(() => getActivePreviewPageId(player), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Tapping the book grid button for "${bookId}" did not leave the page.`,
         })
         .not.toBe(before);

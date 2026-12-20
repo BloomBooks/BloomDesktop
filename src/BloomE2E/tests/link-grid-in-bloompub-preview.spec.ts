@@ -8,6 +8,7 @@
 // elements. The page has nothing on it but the grid, as a page made from that template does.
 
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 import {
     clickPreviewBookLink,
     getActivePreviewPageId,
@@ -74,7 +75,7 @@ test("a book grid's buttons open the books they link to in the BloomPUB preview 
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const targets: ITargetBook[] = [];
     await step("Make the two books the grid will link to", async () => {
         for (const title of TARGET_TITLES)
@@ -117,7 +118,7 @@ test("a book grid's buttons open the books they link to in the BloomPUB preview 
             await showPreviewPage(player, gridPageId!);
             await expect
                 .poll(() => getPreviewBookLinks(player), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The grid page in the preview does not show a button, title and cover picture for each book.",
                 })
@@ -140,7 +141,7 @@ test("a book grid's buttons open the books they link to in the BloomPUB preview 
             await clickPreviewBookLink(player, target.id);
             await expect
                 .poll(() => getActivePreviewPageId(player), {
-                    timeout: 60000,
+                    timeout: slowed(60000),
                     message: `The preview did not open "${target.title}" at its first page.`,
                 })
                 .toBe(target.pageIds[0]);

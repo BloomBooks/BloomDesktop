@@ -16,6 +16,7 @@ import {
     clickCanvasElementMenuItem,
     selectCanvasElementAt,
 } from "./canvasElements";
+import { slowed } from "../fixtures/slowMode";
 import { realClick } from "./realClick";
 
 /** The grid on the page being edited. */
@@ -104,7 +105,7 @@ export async function chooseBooksForLinkGrid(
     await expect(
         dialog,
         "The Book Grid Setup dialog did not open.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     const addBook = dialog.getByRole("button", {
         name: await getUiString(page, "BookGridSetup.AddBook", "Add Book →"),
     });
@@ -125,23 +126,23 @@ export async function chooseBooksForLinkGrid(
         await expect(
             addBook,
             `Selecting the book "${bookId}" did not enable Add Book.`,
-        ).toBeEnabled({ timeout: 15000 });
+        ).toBeEnabled({ timeout: slowed(15000) });
         await realClick(addBook);
         await expect(
             dialog.getByTestId(`target-book-${bookId}`),
             `Add Book did not put the book "${bookId}" in the grid.`,
-        ).toBeVisible({ timeout: 15000 });
+        ).toBeVisible({ timeout: slowed(15000) });
     }
     await realClick(dialog.getByTestId("dialog-ok"));
     await expect(
         dialog,
         "The Book Grid Setup dialog did not close.",
-    ).toBeHidden({ timeout: 30000 });
+    ).toBeHidden({ timeout: slowed(30000) });
     await expect
         .poll(
             async () => (await getLinkGridButtons(page)).map((b) => b.bookId),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The grid does not show a button for each book chosen.",
             },
@@ -152,7 +153,7 @@ export async function chooseBooksForLinkGrid(
             async () =>
                 (await getLinkGridPictures(page)).filter((src) => src).length,
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "Bloom did not put a cover picture on every button of the grid.",
             },
