@@ -28,6 +28,7 @@
 // UI invocation sites handle both forms through a shared safe runner so promise
 // rejections are not dropped when handlers are called from click events.
 
+import { clearPieceMarks } from "../games/gameMarks";
 import * as React from "react";
 import { SvgIconProps } from "@mui/material";
 import { default as ArrowDownwardIcon } from "@mui/icons-material/ArrowDownward";
@@ -342,6 +343,7 @@ const toggleDraggability = (ctx: IControlContext): void => {
             currentDraggableTarget.remove();
         }
         ctx.canvasElement.removeAttribute(kDraggableIdAttribute);
+        clearPieceMarks(ctx.canvasElement);
         if (
             ctx.canvasElement.getElementsByClassName("bloom-editable").length >
             0

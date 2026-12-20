@@ -260,3 +260,19 @@ describe("the Answer choice command", () => {
         },
     );
 });
+
+describe("the Draggable command", () => {
+    test("turned off, it also takes away the mark that only a piece has", () => {
+        const element = makeCanvasElement("image", "drag-image-to-target");
+        element.setAttribute("data-draggable-id", "bean");
+        element.setAttribute("data-drop-anywhere", "");
+        const ctx = buildCanvasElementControlRegistryContext(element);
+        const command =
+            controlRegistry.toggleDraggable as ICommandControlDefinition;
+
+        void command.action(ctx, {} as IControlRuntime);
+
+        expect(element.hasAttribute("data-draggable-id")).toBe(false);
+        expect(element.hasAttribute("data-drop-anywhere")).toBe(false);
+    });
+});
