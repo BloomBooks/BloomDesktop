@@ -131,9 +131,10 @@ export function startBloomOn(exe: string, collectionFile: string): number {
 
 /**
  * Wait up to `timeoutMs` for the license dialog of the old Bloom whose process id is `bloomPid`,
- * press its Accept button through UI Automation, and return the dialog's title. Bloom 6.2's dialog,
- * unlike today's (helpers/licenseDialog.ts), has no WinForms Name, so this finds it as the window
- * that holds the button `_acceptButton`.
+ * press its Accept button through UI Automation, and return the dialog's title. Unlike
+ * helpers/licenseDialog.ts, this does not rely on WinForms Names (`LicenseDialog`,
+ * `_acceptButton`), which UI Automation cannot read from Bloom 6.2, so it finds the dialog as the
+ * window that holds one button, the Accept button.
  */
 export async function acceptOldLicenseDialog(
     bloomPid: number,
@@ -147,7 +148,11 @@ $CT = [System.Windows.Automation.ControlType]
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   foreach ($window in @(TopLevelWindowsOf $env:BLOOM_E2E_PID)) {
-    $accept = ControlWithId @(WindowsInside $window) '_acceptButton' $CT::Button
+    $buttons = @(WindowsInside $window | Where-Object { $_.Current.ControlType -eq $CT::Button })
+    $accept = ControlWithId $buttons '_acceptButton'
+    # The dialog's only button. UI Automation reads a WinForms control's Name from a 64-bit
+    # process only when Bloom is 64-bit too, and Bloom 6.2 is a 32-bit .NET Framework program.
+    if (-not $accept -and $buttons.Count -eq 1 -and -not $buttons[0].Current.AutomationId) { $accept = $buttons[0] }
     if ($accept -and $accept.Current.IsEnabled) {
       $title = $window.Current.Name
       $accept.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
