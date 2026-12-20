@@ -216,6 +216,11 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   under test keeps its user settings, and what it has saved there.
 - `helpers/installedBloom.ts` — an installed Bloom that updates itself from the real feed
   (see "Testing an installed Bloom").
+- `helpers/velopackDialogs.ts` — the installer's own dialogs, which Bloom's fork of Velopack
+  shows in the language of Windows' culture: `readAndCancelSetupDialog` runs an installer with no
+  `--silent`, reads its first dialog over UI Automation and closes it as Cancel does;
+  `velopackStrings` reads a language's `DistFiles/localization/<language>/velopack.xlf`; and
+  `dialogShows` checks a dialog for one of those strings.
 - `helpers/updates.ts` — Bloom's update code: `fakeUpdateServer`, the environment for a restart
   that gives Bloom a fake update server answering as a test chooses; `updateToastStrings`, the
   words of the update toasts; and `setAutomaticUpdates`, which turns "Automatically Update Bloom"
