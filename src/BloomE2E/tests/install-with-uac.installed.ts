@@ -92,7 +92,7 @@ test("an administrator installs the newest Bloom with User Account Control on [T
         expect(
             install.exitCode,
             `install-published-alpha.ps1 failed as ${install.user}:\n${install.output}\n` +
-                "setup-administrator-user.log in the installed-bloom-logs artifact is the installer's log.",
+                "setup-administrator-user-es-MX.log in the installed-bloom-logs artifact is the installer's log.",
         ).toBe(0);
         expect(
             install.exe,

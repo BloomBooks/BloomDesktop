@@ -124,6 +124,8 @@ export interface ILocalUserInstall {
     version: string | null;
     /** The DisplayName of Bloom's entry under that account's HKCU uninstall key, or null. */
     uninstallEntry: string | null;
+    /** What the installer wrote to its log (setup.log), or null when it wrote none. */
+    setupLog: string | null;
 }
 
 /** The local accounts that installPublishedAlphaAsLocalUser() makes, and removes afterwards. */
@@ -184,6 +186,10 @@ $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIde
 # Its SID column is the same in every language of Windows.
 $groups = @(whoami /groups /fo csv | ConvertFrom-Csv -Header Name, Type, SID, Attributes | Select-Object -ExpandProperty SID)
 $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
+# Windows makes the Startup folder when a person first signs in to the desktop, which this account
+# never does. Without it, Velopack's search for Bloom's shortcuts logs an [ERROR] that it cannot
+# find the folder, which a person's install never shows.
+New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\Startup') | Out-Null
 # A new process, so that it starts with the culture just set, as it would after signing in again.
 $output = & $pwsh -NoProfile -File (Join-Path $folder 'install-published-alpha.ps1') -VersionsBeforeNewest 0 -LogFolder $folder 2>&1 | Out-String
 $exitCode = $LASTEXITCODE
@@ -250,15 +256,19 @@ if (-not (Test-Path -LiteralPath (Join-Path $folder 'result.json'))) {
         if (fs.existsSync(log))
             fs.copyFileSync(
                 log,
-                Path.join(logFolder, `setup-${kind}-user.log`),
+                Path.join(logFolder, `setup-${kind}-user-${culture}.log`),
             );
     }
+    const log = Path.join(folder, "setup.log");
     // Set-Content -Encoding utf8 in Windows PowerShell and pwsh alike may start with a BOM.
-    return JSON.parse(
-        fs
-            .readFileSync(Path.join(folder, "result.json"), "utf8")
-            .replace(/^\uFEFF/, ""),
-    ) as ILocalUserInstall;
+    return {
+        ...JSON.parse(
+            fs
+                .readFileSync(Path.join(folder, "result.json"), "utf8")
+                .replace(/^\uFEFF/, ""),
+        ),
+        setupLog: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : null,
+    } as ILocalUserInstall;
 }
 
 /**
