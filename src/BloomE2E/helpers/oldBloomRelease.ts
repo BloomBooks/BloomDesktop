@@ -193,15 +193,19 @@ export async function findBloomWithWindow(
     exe: string,
     otherThanPid: number,
 ): Promise<IRunningBloom | undefined> {
+    // While Bloom updates, its processes start and quit all the time, and reading one that has
+    // just quit throws: such a process is passed over, and the script still succeeds.
     const output = await runPowerShell(
         `
-Get-Process -Name Bloom -ErrorAction SilentlyContinue |
-  Where-Object { $_.Path -eq $env:BLOOM_E2E_EXE -and $_.Id -ne [int]$env:BLOOM_E2E_OTHER_PID -and $_.MainWindowHandle -ne 0 } |
-  Select-Object -First 1 |
-  ForEach-Object {
-    $v = (Get-Item -LiteralPath $_.Path).VersionInfo
-    ConvertTo-Json -Compress -InputObject @{ pid = $_.Id; version = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"; title = $_.MainWindowTitle }
-  }`,
+foreach ($process in @(Get-Process -Name Bloom -ErrorAction SilentlyContinue)) {
+  try {
+    if ($process.Id -eq [int]$env:BLOOM_E2E_OTHER_PID -or $process.Path -ne $env:BLOOM_E2E_EXE -or $process.MainWindowHandle -eq 0) { continue }
+    $v = (Get-Item -LiteralPath $process.Path).VersionInfo
+    ConvertTo-Json -Compress -InputObject @{ pid = $process.Id; version = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"; title = $process.MainWindowTitle }
+    break
+  } catch { }
+}
+exit 0`,
         { BLOOM_E2E_EXE: exe, BLOOM_E2E_OTHER_PID: String(otherThanPid) },
         slowed(30000),
     );
@@ -246,7 +250,7 @@ export async function startShortcut(lnk: string): Promise<void> {
 /** Kill every process whose exe is in the release's folder: Bloom, and Velopack's updater. */
 export async function stopEverythingInReleaseFolder(): Promise<void> {
     const output = await runPowerShell(
-        `Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:BLOOM_E2E_FOLDER + '\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.Id }`,
+        `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:BLOOM_E2E_FOLDER + '\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.ProcessId }`,
         { BLOOM_E2E_FOLDER: releaseFolder() },
         slowed(30000),
     );
