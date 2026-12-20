@@ -18,7 +18,6 @@
 // the dialog's wording, buttons and link are readable and not clipped.
 
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as Path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -131,9 +130,13 @@ async function ensureTeamCollectionWithBook(
     if (!fs.existsSync(linkFile)) {
         await makeBookFromTemplate(bloomApp.page, "Basic Book");
         await switchTab(bloomApp.page, "collection");
-        const sharedFolder = fs.mkdtempSync(
-            Path.join(os.tmpdir(), "bloom-e2e-tc-sign-in-"),
+        // Beside the collection, in the fixture's temp folder, which the fixture deletes when
+        // the worker ends.
+        const sharedFolder = Path.join(
+            Path.dirname(bloomApp.collectionDir),
+            "team-collection-shared",
         );
+        fs.mkdirSync(sharedFolder, { recursive: true });
         await createTeamCollection(bloomApp, sharedFolder);
         expect(fs.existsSync(linkFile)).toBe(true);
     }
