@@ -67,48 +67,59 @@ function InstallerProcesses {
   }
   $ids
 }
-function TextsOf($window) {
+function ReadDialog($window) {
   $texts = @()
+  $named = 0
   $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
   foreach ($el in $all) {
+    if ($el.Current.Name) { $named++ }
     foreach ($text in @($el.Current.Name, $el.Current.HelpText)) {
       if ($text) { $texts += $text }
     }
   }
-  $texts
+  @{ texts = @($texts); named = $named }
 }
-$deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
-$dialog = $null
-do {
-  foreach ($id in @(InstallerProcesses)) {
-    foreach ($window in @(TopLevelWindowsOf $id)) {
-      # A task dialog's window class, the same as a plain dialog's.
-      if ($window.Current.ClassName -eq '#32770') { $dialog = $window; break }
+# Whatever happens below, no installer that this started is left running for the next test.
+try {
+  $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
+  $dialog = $null
+  do {
+    foreach ($id in @(InstallerProcesses)) {
+      foreach ($window in @(TopLevelWindowsOf $id)) {
+        # A task dialog's window class, the same as a plain dialog's.
+        if ($window.Current.ClassName -eq '#32770') { $dialog = $window; break }
+      }
+      if ($dialog) { break }
     }
-    if ($dialog) { break }
+    if ($dialog -or $setup.HasExited) { break }
+    # The pause between scans of a wait that ends as soon as the dialog appears or the deadline
+    # passes. The dialog belongs to another process, so there is no event to wait on instead.
+    Start-Sleep -Milliseconds 500
+  } while ((Get-Date) -lt $deadline)
+  if (-not $dialog) {
+    'none'
+    exit 0
   }
-  if ($dialog -or $setup.HasExited) { break }
-  # The pause between scans of a wait that ends as soon as the dialog appears or the deadline
-  # passes. The dialog belongs to another process, so there is no event to wait on instead.
-  Start-Sleep -Milliseconds 500
-} while ((Get-Date) -lt $deadline)
-if (-not $dialog) {
+  # On a busy machine UI Automation can lag behind a window's contents (uiaWindowsByHandle.ts). So
+  # read the dialog until it shows at least its instruction, its text, its two buttons and its
+  # footer (five named elements) and two reads a second apart agree, so that nothing is still
+  # arriving.
+  $read = ReadDialog $dialog
+  do {
+    Start-Sleep -Milliseconds 1000
+    $previous = $read
+    $read = ReadDialog $dialog
+    $settled = $read.named -ge 5 -and (($read.texts -join "\`n") -ceq ($previous.texts -join "\`n"))
+  } while (-not $settled -and (Get-Date) -lt $deadline)
+  $title = $dialog.Current.Name
+  # Closing a task dialog that has a Cancel button is pressing that button.
+  $dialog.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+  $null = $setup.WaitForExit(60000)
+  @{ title = $title; texts = @($read.texts) } | ConvertTo-Json -Compress
+}
+finally {
   if (-not $setup.HasExited) { taskkill /T /F /PID $setup.Id | Out-Null }
-  'none'
-  exit 0
-}
-# On a busy machine UI Automation can lag behind a window's contents (uiaWindowsByHandle.ts), so
-# wait until the dialog shows its instruction, its text and its two buttons: four named elements.
-$texts = @(TextsOf $dialog)
-while ($texts.Count -lt 4 -and (Get-Date) -lt $deadline) {
-  Start-Sleep -Milliseconds 500
-  $texts = @(TextsOf $dialog)
-}
-$title = $dialog.Current.Name
-# Closing a task dialog that has a Cancel button is pressing that button.
-$dialog.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
-if (-not $setup.WaitForExit(60000)) { taskkill /T /F /PID $setup.Id | Out-Null }
-@{ title = $title; texts = @($texts) } | ConvertTo-Json -Compress`,
+}`,
         {
             BLOOM_E2E_SETUP: installer,
             BLOOM_E2E_LOG: Path.join(logFolder, logName),
