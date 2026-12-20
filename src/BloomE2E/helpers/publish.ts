@@ -99,7 +99,7 @@ const kPublishDestinationTestIds: Record<PublishDestination, string> = {
  * resting on the destination just clicked, for one) MUI names the destination after the tooltip's
  * text instead, so a lookup by name stops finding it.
  */
-function publishDestinationTab(
+export function publishDestinationTab(
     page: Page,
     destination: PublishDestination,
 ): Locator {
