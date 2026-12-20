@@ -32,6 +32,11 @@ export interface IDownloadProfile {
      * (BookDownload.DownloadFolder). Bloom makes it when it starts.
      */
     downloadFolder: string;
+    /**
+     * The folder that holds the installed collections of a Bloom that uses the profile, which a
+     * Bloom Pack is unpacked into (ProjectContext.GetInstalledCollectionsDirectory).
+     */
+    installedCollectionsFolder: string;
 }
 
 /** Make an empty user profile in `profileFolder`, which need not be there yet. */
@@ -49,15 +54,19 @@ export function makeDownloadProfile(profileFolder: string): IDownloadProfile {
     fs.mkdirSync(Path.join(profile, "AppData", "Roaming"), {
         recursive: true,
     });
+    const installedCollectionsFolder = Path.join(
+        localAppData,
+        "SIL",
+        "Bloom",
+        "Collections",
+    );
     return {
         environment: { USERPROFILE: profile },
         downloadFolder: Path.join(
-            localAppData,
-            "SIL",
-            "Bloom",
-            "Collections",
+            installedCollectionsFolder,
             kDownloadedBooksCollection,
         ),
+        installedCollectionsFolder,
     };
 }
 

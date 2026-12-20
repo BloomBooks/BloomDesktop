@@ -207,7 +207,7 @@ test("a Bloom Pack of many real books installs, and Bloom answers promptly while
         kPackCollection,
     );
     await step("Install the pack by opening it with Bloom", async () => {
-        const installed = await installBloomPack(packPath, profile.environment);
+        const installed = await installBloomPack(packPath, profile);
         expect(
             installed.message,
             "The Bloom Pack Installation box should say that the collection is ready to use",
