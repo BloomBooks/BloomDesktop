@@ -136,6 +136,9 @@ test("a picture found in an image collection on this computer, in English or in 
     const machine = makeImageCollectionsMachine(
         Path.join(Path.dirname(bloomApp.collectionDir), "tc801-machine"),
     );
+    // Each search's word is also a keyword of the other picture in the other language: the dog
+    // has "chat" in English, and the cat has "dog" in French. So a search that ignored the chosen
+    // language would find both pictures.
     const collection: IImageCollection = {
         name: kCollectionName,
         languages: ["en", "fr"],
@@ -150,7 +153,10 @@ test("a picture found in an image collection on this computer, in English or in 
                 fileName: "tc801dog.png",
                 subfolder: "Animals",
                 artist: "Test Artist One",
-                keywords: { en: ["dog", "animal"], fr: ["chien", "animal"] },
+                keywords: {
+                    en: ["dog", "animal", "chat"],
+                    fr: ["chien", "animal"],
+                },
             },
             {
                 sourceFile: Path.join(
@@ -160,7 +166,10 @@ test("a picture found in an image collection on this computer, in English or in 
                 fileName: "tc801cat.png",
                 subfolder: "Animals",
                 artist: "Test Artist Two",
-                keywords: { en: ["cat", "animal"], fr: ["chat", "animal"] },
+                keywords: {
+                    en: ["cat", "animal"],
+                    fr: ["chat", "animal", "dog"],
+                },
             },
         ],
     };
