@@ -139,7 +139,7 @@ test("a shell book installed from a Bloom Pack offers its English as the source 
         collectionName,
     );
     await step("Install the pack by opening it with Bloom", async () => {
-        const installed = await installBloomPack(packPath, profile.environment);
+        const installed = await installBloomPack(packPath, profile);
         // Of the box's messages, only the one that says the collection is ready to use names the
         // collection (BloomPackInstallDialog.BloomPackInstalled); the error messages do not.
         expect(

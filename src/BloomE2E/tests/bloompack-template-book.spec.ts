@@ -226,7 +226,7 @@ test("a template book in a Bloom Pack installs, shows under Sources For New Book
     const installedFolder = Path.join(installedCollections, collectionName);
     const installedTemplate = Path.join(installedFolder, templateName);
     await step("Install the pack by opening it with Bloom", async () => {
-        const installed = await installBloomPack(packPath, profile.environment);
+        const installed = await installBloomPack(packPath, profile);
         // The box's words are in Bloom's UI language, which a fresh Bloom takes from Windows. Of
         // its messages, only the one that says the collection is ready to use names the
         // collection (BloomPackInstallDialog.BloomPackInstalled); the error messages do not.
