@@ -23,6 +23,7 @@ import { killProcessTree } from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 import { runPowerShell } from "./fileExplorer";
 import { refuseUnlessOnCI } from "./installedBloom";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** The packages that the release channel offers, as Velopack's releases.win.json lists them. */
 const kReleaseFeed = "https://bloomlibrary.org/deltas/releases.win.json";
@@ -206,12 +207,51 @@ export async function stopEverythingInReleaseFolder(): Promise<void> {
 }
 
 /**
+ * What every process in the release's folder is and shows, as JSON: its id, exe, command line, and
+ * the title and UI Automation id (a WinForms form's Name) of each of its visible top-level windows.
+ * For a failure's evidence.
+ */
+export async function describeReleaseProcesses(): Promise<string> {
+    return runPowerShell(
+        `Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+${kUiaWindowsByHandle}
+$found = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:BLOOM_E2E_FOLDER + '\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object {
+  [pscustomobject]@{
+    pid = $_.ProcessId
+    exe = $_.ExecutablePath
+    commandLine = $_.CommandLine
+    windows = @(TopLevelWindowsOf $_.ProcessId | ForEach-Object { "$($_.Current.AutomationId): $($_.Current.Name)" })
+  }
+})
+ConvertTo-Json -InputObject $found -Depth 3`,
+        { BLOOM_E2E_FOLDER: releaseFolder() },
+        slowed(60000),
+    );
+}
+
+/** Save a picture of the whole screen as the PNG `file`. For a failure's evidence. */
+export async function saveScreenPicture(file: string): Promise<void> {
+    await runPowerShell(
+        `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+$graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+$graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+$bitmap.Save($env:BLOOM_E2E_FILE, [System.Drawing.Imaging.ImageFormat]::Png)`,
+        { BLOOM_E2E_FILE: file },
+        slowed(60000),
+    );
+}
+
+/**
  * Copy the logs of the install and the update into the folder that installed-bloom.yml uploads:
- * Squirrel's and Velopack's logs in the release's folder, and the Setup's own. Bloom's own logs
- * (%TEMP%\SIL\Bloom) the workflow collects itself.
+ * Squirrel's and Velopack's logs in the release's folder, the Setup's own, and Bloom's. Bloom's
+ * log (%TEMP%\SIL\Bloom\Log.txt) the workflow collects too, but the uninstall starts Bloom, which
+ * replaces it, so it is kept here before the uninstall.
  */
 export function keepReleaseLogs(): void {
     fs.mkdirSync(kLogFolder, { recursive: true });
+    const bloomLogs = Path.join(os.tmpdir(), "SIL", "Bloom");
     const logs = [
         Path.join(releaseFolder(), "velopack.log"),
         Path.join(releaseFolder(), "SquirrelSetup.log"),
@@ -220,6 +260,12 @@ export function keepReleaseLogs(): void {
             "SquirrelTemp",
             "SquirrelSetup.log",
         ),
+        ...(fs.existsSync(bloomLogs)
+            ? fs
+                  .readdirSync(bloomLogs)
+                  .filter((name) => /^Log.*\.txt$/i.test(name))
+                  .map((name) => Path.join(bloomLogs, name))
+            : []),
     ];
     logs.forEach((log, index) => {
         if (fs.existsSync(log))

@@ -29,12 +29,14 @@ import {
 import { readAndAcceptLicenseDialog } from "../helpers/licenseDialog";
 import {
     compareVersions,
+    describeReleaseProcesses,
     findBloomWithWindow,
     installOldRelease,
     IRunningBloom,
     keepReleaseLogs,
     newestPublishedRelease,
     releaseFolder,
+    saveScreenPicture,
     squirrelBloomExe,
     startBloomOn,
     startShortcut,
@@ -51,6 +53,24 @@ const kOldRelease = "6.2.8";
 test.beforeAll(async () => {
     test.setTimeout(kInstallTimeoutMs);
     await installOldRelease(kOldRelease);
+    console.log(
+        `Running from ${releaseFolder()} after the install:\n${await describeReleaseProcesses()}`,
+    );
+});
+
+// What the Blooms showed when the test failed, since they are out of the trace's reach.
+test.afterEach(async ({}, testInfo) => {
+    if (testInfo.status === testInfo.expectedStatus) return;
+    await testInfo.attach("release-processes.json", {
+        body: await describeReleaseProcesses(),
+        contentType: "application/json",
+    });
+    const picture = testInfo.outputPath("screen.png");
+    await saveScreenPicture(picture);
+    await testInfo.attach("screen.png", {
+        path: picture,
+        contentType: "image/png",
+    });
 });
 
 test.afterAll(async () => {
