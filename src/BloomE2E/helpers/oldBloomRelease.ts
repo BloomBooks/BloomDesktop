@@ -131,10 +131,11 @@ export function startBloomOn(exe: string, collectionFile: string): number {
 
 /**
  * Wait up to `timeoutMs` for the license dialog of the old Bloom whose process id is `bloomPid`,
- * press its Accept button through UI Automation, and return the dialog's title. Unlike
- * helpers/licenseDialog.ts, this does not rely on WinForms Names (`LicenseDialog`,
- * `_acceptButton`), which UI Automation cannot read from Bloom 6.2, so it finds the dialog as the
- * window that holds one button, the Accept button.
+ * press its Accept button, and return the dialog's title. Bloom 6.2's WinForms controls reach UI
+ * Automation only as plain panes, with no WinForms Name (`LicenseDialog`, `_acceptButton`, which
+ * helpers/licenseDialog.ts looks for) and no Invoke pattern. So this finds the dialog as the window
+ * that holds one WinForms button, and presses the button with the Win32 message BM_CLICK, which
+ * needs no pointer or focus.
  */
 export async function acceptOldLicenseDialog(
     bloomPid: number,
@@ -144,18 +145,20 @@ export async function acceptOldLicenseDialog(
         `$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 ${kUiaWindowsByHandle}
-$CT = [System.Windows.Automation.ControlType]
+Add-Type -Namespace BloomE2E -Name ButtonClick -MemberDefinition @'
+[DllImport("user32.dll")]
+public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+'@
+$kBmClick = 0x00F5
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   foreach ($window in @(TopLevelWindowsOf $env:BLOOM_E2E_PID)) {
-    $buttons = @(WindowsInside $window | Where-Object { $_.Current.ControlType -eq $CT::Button })
-    $accept = ControlWithId $buttons '_acceptButton'
-    # The dialog's only button. UI Automation reads a WinForms control's Name from a 64-bit
-    # process only when Bloom is 64-bit too, and Bloom 6.2 is a 32-bit .NET Framework program.
-    if (-not $accept -and $buttons.Count -eq 1 -and -not $buttons[0].Current.AutomationId) { $accept = $buttons[0] }
-    if ($accept -and $accept.Current.IsEnabled) {
+    $buttons = @(WindowsInside $window | Where-Object { $_.Current.ClassName -like 'WindowsForms10.BUTTON.*' })
+    if ($buttons.Count -eq 1 -and $buttons[0].Current.IsEnabled) {
       $title = $window.Current.Name
-      $accept.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+      if (-not [BloomE2E.ButtonClick]::PostMessage([IntPtr]$buttons[0].Current.NativeWindowHandle, $kBmClick, [IntPtr]::Zero, [IntPtr]::Zero)) {
+        throw "Could not send BM_CLICK to the Accept button of Bloom's license dialog."
+      }
       $title
       exit 0
     }
