@@ -37,8 +37,10 @@ const kQuietMs = 120000;
 /**
  * The longest that the wait for OK may last however steadily Bloom makes progress. A pack of 26
  * books, 57 MB, took up to 95 s to unpack on GitHub's runners, and 2.4 s on a developer's machine.
+ * It stays well inside the 10 minutes that the shortest test using this helper has in all, so that
+ * a wait that gives up reports what Bloom showed before the test's own timeout stops it.
  */
-const kLongestInstallMs = 900000;
+const kLongestInstallMs = 300000;
 
 /** The installing Bloom's log, which it keeps in its own temp folder `tempDir`, for an error. */
 function installingBloomLog(tempDir: string): string {
