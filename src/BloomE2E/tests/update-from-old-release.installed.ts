@@ -163,13 +163,18 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
         `The release's shortcuts after the update:\n${JSON.stringify(shortcuts, null, 2)}`,
     );
 
-    await test.step("There is a Bloom shortcut on the desktop", async () => {
-        expect(
-            shortcuts.filter((shortcut) =>
-                shortcut.path.toLowerCase().includes("\\desktop\\"),
-            ),
-            "the install should have put a Bloom shortcut on the desktop, and the update kept it",
-        ).toHaveLength(1);
+    await test.step("There is a Bloom shortcut on the desktop and one in the Start menu", async () => {
+        for (const folder of ["Desktop", "Start Menu"]) {
+            expect(
+                shortcuts.filter((shortcut) =>
+                    shortcut.path
+                        .toLowerCase()
+                        .includes(`\\${folder.toLowerCase()}\\`),
+                ),
+                `the install should have put a Bloom shortcut in ${folder}, and the update kept it`,
+            ).toHaveLength(1);
+        }
+        expect(shortcuts).toHaveLength(2);
     });
 
     for (const shortcut of shortcuts) {
