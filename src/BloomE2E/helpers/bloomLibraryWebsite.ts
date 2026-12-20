@@ -19,6 +19,15 @@ const SANDBOX_SITE = "https://dev.bloomlibrary.org";
 // is drawn in Bloom blue, and every other feature in gray.
 const FEATURE_PRESENT_FILL = "#1a818f";
 const FEATURE_ABSENT_FILL = "#DDD";
+// The link of each feature that a book's page shows, present or not (BloomLibrary2's
+// FeatureHelper.tsx: each feature's collectionHref, or its featureKey when it has none).
+const ALL_FEATURE_LINKS = [
+    "/talking-books",
+    "/blind",
+    "/motion",
+    "/sign-language",
+    "/activities",
+];
 
 /**
  * Run `look` with a page in a fresh browser that has no Bloom Library login, as any reader has, and
@@ -119,18 +128,22 @@ export async function expectBookPageOnSandboxWebsite(
     const featureIcons = page.locator(
         "div:has(> div > span:text-is('Features')) > div > a > svg",
     );
-    // Sanity check: the group is there and shows the website's whole set of features, so an empty
-    // list of present features below means the book has none, not that the group is missing.
+    // Sanity check: the group shows the website's whole set of features, so an empty list of
+    // present features below means the book has none, not that some icons are missing.
     await expect(
         featureIcons,
-        `${url} should show its Features group.`,
-    ).not.toHaveCount(0, { timeout: slowed(30000) });
+        `${url} should show its Features group, with an icon for each feature.`,
+    ).toHaveCount(ALL_FEATURE_LINKS.length, { timeout: slowed(30000) });
     const shown = await featureIcons.evaluateAll((icons) =>
         icons.map((icon) => ({
             link: icon.parentElement!.getAttribute("href"),
             fill: icon.getAttribute("fill"),
         })),
     );
+    expect(
+        shown.map((icon) => icon.link).sort(),
+        `${url} should show an icon for each of the website's features.`,
+    ).toEqual([...ALL_FEATURE_LINKS].sort());
     for (const icon of shown)
         expect(
             [FEATURE_PRESENT_FILL, FEATURE_ABSENT_FILL],
