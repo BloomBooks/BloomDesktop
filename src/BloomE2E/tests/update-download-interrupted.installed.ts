@@ -29,7 +29,7 @@ import {
     installedPackages,
     installPublishedAlpha,
     kInstallTimeoutMs,
-    newestPublishedAlpha,
+    readAlphaFeed,
     readVelopackLogOf,
     restartToUpdate,
 } from "../helpers/installedBloom";
@@ -81,7 +81,6 @@ test("when the internet goes away during a real update download, Bloom does not 
     // A slow download and a real one, and Bloom starts four times.
     test.setTimeout(slowed(900000));
 
-    const newestVersion = await newestPublishedAlpha();
     proxy = await startUnpluggableProxy(kBytesPerSecond);
     const page = (await step(
         "Start Bloom with its internet traffic going through a proxy whose cable the test can pull",
@@ -94,6 +93,8 @@ test("when the internet goes away during a real update download, Bloom does not 
     const restartToTryAgain = page.getByText(kRestartToTryAgain, {
         exact: true,
     });
+    const oldVersion = await getBloomVersion(page);
+    const packagesBefore = installedPackages();
     bloomApp.takeNonFatalProblems();
 
     await step(
@@ -143,8 +144,8 @@ test("when the internet goes away during a real update download, Bloom does not 
             ).not.toMatch(/download complete/i);
             expect(
                 installedPackages(),
-                "the new version's package should not be on disk after a failed download",
-            ).not.toContain(`BloomAlpha-${newestVersion}-full.nupkg`);
+                "a failed download should leave no new package on disk",
+            ).toEqual(packagesBefore);
             expect(
                 isRunning(pid),
                 "Bloom should still be running after the failed download",
@@ -191,21 +192,25 @@ test("when the internet goes away during a real update download, Bloom does not 
             return waitForUpdateReady(onlinePage, slowed(180000));
         },
     );
-    expect(downloaded).toBe(newestVersion);
+    expect(downloaded).not.toBe(oldVersion);
+    // The feed is read after Bloom read it, so that an alpha published meanwhile is in it.
+    expect(await readAlphaFeed()).toContain(
+        `BloomAlpha-${downloaded}-full.nupkg`,
+    );
     expect(
         installedPackages(),
         "the new version's full package should be on disk once the download worked",
-    ).toContain(`BloomAlpha-${newestVersion}-full.nupkg`);
+    ).toContain(`BloomAlpha-${downloaded}-full.nupkg`);
 
     await step(
         "Click Restart Bloom to Update: the new version starts",
         async () => {
-            expect(await restartToUpdate(bloomApp)).toBe(newestVersion);
+            expect(await restartToUpdate(bloomApp)).toBe(downloaded);
         },
     );
 
     await step("The new version opens the collection", async () => {
         const updatedPage = await bloomApp.restart();
-        expect(await getBloomVersion(updatedPage)).toBe(newestVersion);
+        expect(await getBloomVersion(updatedPage)).toBe(downloaded);
     });
 });
