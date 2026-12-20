@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setPlayerUrlPrefixFromWindowLocationHref } from "bloom-player";
 import {
     defaultWrongSoundUrl,
@@ -12,6 +12,9 @@ import { removeToolboxMarkup, removeToolMarkupFromPageClone } from "../toolbox";
 // The game tool's Play tab, as far as what gets saved is concerned: entering Play twice must not make
 // the tester's drags look like the author's positions, and nothing play mode does to the page may
 // reach the book.
+
+// What the Next button of a finished game page does; most tests never press it.
+const noEndPlay = () => {};
 
 const authoredLeft = "10px";
 const authoredTop = "20px";
@@ -50,16 +53,16 @@ describe("preparePageForPlay", () => {
     });
 
     it("prepares a page that is not in play mode", () => {
-        expect(preparePageForPlay(page)).toBe(true);
+        expect(preparePageForPlay(page, noEndPlay)).toBe(true);
         takePageOutOfPlayMode(page);
     });
 
     it("asked again while the page is in play, keeps the author's positions", () => {
-        expect(preparePageForPlay(page)).toBe(true);
+        expect(preparePageForPlay(page, noEndPlay)).toBe(true);
         dragTo(draggable, "300px", "400px");
 
         // Clicking the Play tab again, or the toolbox asking for the current tab again.
-        expect(preparePageForPlay(page)).toBe(false);
+        expect(preparePageForPlay(page, noEndPlay)).toBe(false);
 
         const saved = savedCopyOf(page);
         expect(saved.style.left).toBe(authoredLeft);
@@ -84,12 +87,12 @@ describe("preparePageForPlay", () => {
         sentence.appendChild(content);
         page.appendChild(sentence);
 
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         expect(
             page.getElementsByClassName("drag-item-random-sentence").length,
             "test setup: play mode adds the shuffled words",
         ).toBe(1);
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         expect(
             page.getElementsByClassName("drag-item-random-sentence").length,
         ).toBe(1);
@@ -97,24 +100,24 @@ describe("preparePageForPlay", () => {
     });
 
     it("prepares the page again once play mode on it has ended", () => {
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         takePageOutOfPlayMode(page); // e.g. the Start tab is chosen
-        expect(preparePageForPlay(page)).toBe(true);
+        expect(preparePageForPlay(page, noEndPlay)).toBe(true);
         takePageOutOfPlayMode(page);
     });
 
     it("cleaning a copy does not end play mode on the live page", () => {
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         dragTo(draggable, "300px", "400px");
         savedCopyOf(page);
-        expect(preparePageForPlay(page)).toBe(false);
+        expect(preparePageForPlay(page, noEndPlay)).toBe(false);
         takePageOutOfPlayMode(page);
     });
 
     it("prepares a reloaded page, which is a new element", () => {
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         const reloaded = makeActivityPage();
-        expect(preparePageForPlay(reloaded.page)).toBe(true);
+        expect(preparePageForPlay(reloaded.page, noEndPlay)).toBe(true);
         takePageOutOfPlayMode(reloaded.page);
     });
 });
@@ -123,7 +126,7 @@ describe("removePlayModeMarkupFromClone", () => {
     it("removes what playing leaves on the page", () => {
         // (touch-action is checked in gamePlayMode.browser.spec.ts: jsdom ignores it.)
         const { page, draggable } = makeActivityPage();
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
 
         // Mid-drag, with narration playing and a video that would not start.
         draggable.classList.add("bloom-ui-dragging");
@@ -190,7 +193,7 @@ describe("play mode, whichever tool is open", () => {
 
     it("a save while playing records the author's positions with no tool open", () => {
         const { page, draggable } = makeActivityPage();
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         dragTo(draggable, "300px", "400px");
         draggable.classList.add("bloom-ui-dragging");
 
@@ -213,7 +216,7 @@ describe("play mode, whichever tool is open", () => {
         const text = document.createElement("div");
         text.classList.add("bloom-editable");
         draggable.appendChild(text);
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         // What CanvasElementEditingSuspension does to the live page in Play.
         text.setAttribute("contenteditable", "false");
 
@@ -245,14 +248,14 @@ describe("play mode, whichever tool is open", () => {
 
     it("leaving the page ends play mode with no tool open", () => {
         const { page, draggable } = makeActivityPage();
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         dragTo(draggable, "300px", "400px");
 
         removeToolboxMarkup();
 
         expect(draggable.style.left).toBe(authoredLeft);
         expect(
-            preparePageForPlay(page),
+            preparePageForPlay(page, noEndPlay),
             "play mode is over, so the page is prepared afresh",
         ).toBe(true);
         takePageOutOfPlayMode(page);
@@ -286,7 +289,7 @@ describe("play mode, whichever tool is open", () => {
             "test setup: nothing is loading before Play",
         ).toEqual([]);
 
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
 
         expect(loadingSoundUrls()).toEqual([
             bookFolderUrl + "/audio/" + encodeURIComponent("tada #1.mp3"),
@@ -322,7 +325,7 @@ describe("a multiple-choice page", () => {
 
     it("a save while playing does not record which choices the reader selected", () => {
         const { page, choice } = makeMultipleChoicePage();
-        expect(preparePageForPlay(page)).toBe(true);
+        expect(preparePageForPlay(page, noEndPlay)).toBe(true);
         choice.classList.add("game-choice-selected"); // the reader tapped it
 
         const copy = page.cloneNode(true) as HTMLElement;
@@ -360,16 +363,42 @@ describe("a multiple-choice page", () => {
 
     it("leaving Play clears the selection on the live page", () => {
         const { page, choice } = makeMultipleChoicePage();
-        preparePageForPlay(page);
+        preparePageForPlay(page, noEndPlay);
         choice.classList.add("game-choice-selected");
 
         takePageOutOfPlayMode(page);
 
         expect(choice.classList.contains("game-choice-selected")).toBe(false);
         expect(
-            preparePageForPlay(page),
+            preparePageForPlay(page, noEndPlay),
             "play mode is over, so the page is prepared afresh",
         ).toBe(true);
+        takePageOutOfPlayMode(page);
+    });
+});
+
+describe("a finished game page in the Play tab", () => {
+    it("offers Next and Play again in Bloom's words, and Next ends play", () => {
+        const { page } = makeActivityPage();
+        page.setAttribute("data-game-settings", '{"allowTriesPerTask":1}');
+        const check = document.createElement("button");
+        check.classList.add("check-button", "game-button");
+        page.appendChild(check);
+        const endPlay = vi.fn();
+        expect(preparePageForPlay(page, endPlay)).toBe(true);
+
+        // The page's one draggable has no target, so any answer is right.
+        check.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        const next = page.querySelector<HTMLElement>(".game-next-button");
+        const playAgain = page.querySelector<HTMLElement>(
+            ".game-play-again-button",
+        );
+        expect(next?.textContent).toBe("Next");
+        expect(playAgain?.textContent).toBe("Play again");
+        expect(endPlay).not.toHaveBeenCalled();
+
+        next!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        expect(endPlay).toHaveBeenCalledTimes(1);
         takePageOutOfPlayMode(page);
     });
 });

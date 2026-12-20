@@ -1228,6 +1228,18 @@ namespace Bloom.Book
                 BloomPlayerMinVersion = "2.23",
                 XPath = "//div[@data-activity='multiple-choice']",
             },
+            new Feature()
+            {
+                FeatureId = "gamePageSettings",
+                FeaturePhrase =
+                    "Game page settings (tries, Try Again, Show Answer, Next, Play again)",
+                // An older Bloom would drop the settings when it saves the page.
+                BloomDesktopMinVersion = "6.6",
+                // An older Bloom Player plays such a page as a game page without the settings, which
+                // still works, so the book stays readable everywhere (design section 9.2).
+                BloomPlayerMinVersion = "1.0",
+                XPath = "//div[@data-game-settings]",
+            },
         };
 
         // We should keep somewhat aware of how long this takes to run.

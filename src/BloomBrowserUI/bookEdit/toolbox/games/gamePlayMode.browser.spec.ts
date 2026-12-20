@@ -21,7 +21,7 @@ describe("play mode and touch-action", () => {
         page.appendChild(draggable);
         document.body.appendChild(page);
 
-        preparePageForPlay(page);
+        preparePageForPlay(page, () => {});
         expect(
             draggable.style.getPropertyValue("touch-action"),
             "test setup: play mode sets touch-action",

@@ -300,6 +300,17 @@ describe("Try Again and Show Answer", () => {
         expect(selected(), "the reader can choose again").toEqual([0]);
     });
 
+    it("with no page settings, a finished page shows neither Next nor Play again, as before", () => {
+        makePage("single", [0]);
+        play();
+        tap(choices[1]);
+        clickButton("check-button");
+        clickButton("show-correct-button");
+
+        expect(page.querySelector(".game-next-button")).toBeNull();
+        expect(page.querySelector(".game-play-again-button")).toBeNull();
+    });
+
     it("Show Answer selects exactly the right answers and shows the solution", () => {
         makePage("multiple", [0, 2]);
         play();
@@ -364,5 +375,98 @@ describe("undoPrepareMultipleChoice", () => {
         tap(choices[2]);
         clickButton("check-button");
         expect(state()).toEqual(["drag-activity-correct"]);
+    });
+});
+
+// The page settings (data-game-settings) work on a multiple-choice page as on the drag games,
+// through bloom-player's shared game page code.
+describe("page settings", () => {
+    function playWithSettings(
+        mode: string,
+        correctIndexes: number[],
+        settings: object,
+    ) {
+        makePage(mode, correctIndexes);
+        page.setAttribute("data-game-settings", JSON.stringify(settings));
+        play();
+    }
+    const finishedButtons = () => ({
+        next: page.querySelector<HTMLElement>(".game-next-button"),
+        playAgain: page.querySelector<HTMLElement>(".game-play-again-button"),
+    });
+    const isFinished = () =>
+        pageParent.classList.contains("game-page-finished");
+
+    it("tryAgainKeepsPlayersWork: Try Again keeps the selection", () => {
+        playWithSettings("multiple", [0, 2], {
+            tryAgainKeepsPlayersWork: true,
+        });
+        tap(choices[1]);
+        tap(choices[2]);
+        clickButton("check-button");
+        expect(state(), "test setup").toEqual(["drag-activity-wrong"]);
+
+        clickButton("try-again-button");
+
+        expect(state()).toEqual([]);
+        expect(selected()).toEqual([1, 2]);
+    });
+
+    it("offerShowAnswer false marks the page so that Show Answer is hidden", () => {
+        playWithSettings("single", [0], { offerShowAnswer: false });
+
+        expect(
+            pageParent.classList.contains("game-page-hides-show-answer"),
+        ).toBe(true);
+    });
+
+    it("with a limit of two tries, the first wrong answer offers Try Again and the second finishes the page", () => {
+        playWithSettings("single", [0], { allowTriesPerTask: 2 });
+        tap(choices[1]);
+        clickButton("check-button");
+        expect(isFinished()).toBe(false);
+        expect(finishedButtons().next).toBeNull();
+
+        clickButton("try-again-button");
+        tap(choices[2]);
+        clickButton("check-button");
+
+        expect(isFinished()).toBe(true);
+        expect(finishedButtons().next).not.toBeNull();
+        expect(finishedButtons().playAgain).not.toBeNull();
+    });
+
+    it("a right answer and Show Answer each finish a page that has settings", () => {
+        playWithSettings("single", [0], { allowTriesPerTask: 3 });
+        tap(choices[0]);
+        clickButton("check-button");
+        expect(isFinished()).toBe(true);
+        stopPlaying(page);
+
+        playWithSettings("single", [0], { allowTriesPerTask: 3 });
+        tap(choices[1]);
+        clickButton("check-button");
+        clickButton("show-correct-button");
+        expect(isFinished()).toBe(true);
+    });
+
+    it("Play again clears the selection and the result, with every try back", () => {
+        playWithSettings("single", [0], { allowTriesPerTask: 1 });
+        tap(choices[1]);
+        clickButton("check-button");
+        expect(isFinished(), "test setup").toBe(true);
+
+        tap(finishedButtons().playAgain!);
+
+        expect(isFinished()).toBe(false);
+        expect(state()).toEqual([]);
+        expect(selected()).toEqual([]);
+        expect(finishedButtons().playAgain).toBeNull();
+        tap(choices[2]);
+        expect(selected(), "the reader can choose again").toEqual([2]);
+        clickButton("check-button");
+        expect(isFinished(), "one wrong answer again uses the one try").toBe(
+            true,
+        );
     });
 });

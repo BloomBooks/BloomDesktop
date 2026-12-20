@@ -2,9 +2,12 @@ import {
     classSetter,
     prepareActivity,
     setDefaultSoundUrls,
+    setGameButtonWords,
+    setGoToPage,
     setPlayerUrlPrefixFromWindowLocationHref,
     undoPrepareActivity,
 } from "bloom-player";
+import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
 import {
     kSelectedChoiceClass,
     prepareMultipleChoice,
@@ -40,8 +43,31 @@ export const defaultWrongSoundUrl =
 // The live page that prepareActivity() has put into play mode, if any.
 let pagePreparedForPlay: HTMLElement | undefined;
 
+// The words on the Next and Play again buttons that a finished game page shows (gamePagePlay.ts in
+// bloom-player), in Bloom's interface language. They are English until the translations arrive,
+// which is long before a page is finished.
+const gameButtonWords = { next: "Next", playAgain: "Play again" };
+let gameButtonWordsAsked = false;
+function askForGameButtonWords(): void {
+    if (gameButtonWordsAsked) {
+        return;
+    }
+    gameButtonWordsAsked = true;
+    theOneLocalizationManager
+        .asyncGetText("EditTab.Toolbox.DragActivity.NextButton", "Next", "")
+        .then((words) => (gameButtonWords.next = words));
+    theOneLocalizationManager
+        .asyncGetText(
+            "EditTab.Toolbox.DragActivity.PlayAgainButton",
+            "Play again",
+            "",
+        )
+        .then((words) => (gameButtonWords.playAgain = words));
+}
+
 // Put the live page into play mode, unless it is already in it. Returns true if it did, so the caller
-// knows whether to do its own one-time setup too.
+// knows whether to do its own one-time setup too. endPlay is what the Next button of a finished game
+// page does here: the Play tab turns no pages, so Next ends play and leaves the author on the page.
 //
 // Calling prepareActivity() again on a page already in play mode is what this prevents. It records
 // where the draggables are as where the author put them, so a second call while the tester has things
@@ -49,10 +75,16 @@ let pagePreparedForPlay: HTMLElement | undefined;
 // Play put the draggables back there. It also adds a second set of order-sentence words. There are
 // several ways to ask for Play twice: clicking the Play tab when it is already selected, and the page
 // load and the toolbox's repeated newPageReady() each asking for the current tab.
-export function preparePageForPlay(page: HTMLElement): boolean {
+export function preparePageForPlay(
+    page: HTMLElement,
+    endPlay: () => void,
+): boolean {
     if (page === pagePreparedForPlay) {
         return false;
     }
+    askForGameButtonWords();
+    setGameButtonWords(() => ({ ...gameButtonWords }));
+    setGoToPage(() => endPlay());
     // prepareActivity starts loading the right- and wrong-answer sounds, so first tell bloom-player's
     // runtime where the page's book is, which is where it finds the sounds the page names
     // (data-correct-sound and the like), and which sounds to play when the page names none. Play
