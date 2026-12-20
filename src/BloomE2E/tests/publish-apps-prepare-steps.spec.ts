@@ -10,8 +10,11 @@
 // - The first three steps (the installer, Reading App Builder, its build tools) belong to the
 //   computer: a second collection shows them as the first one did. This is the case's last part,
 //   where a second collection's Prepare has only steps 4 and 5 to do.
-// - The last two (the keystore that signs the app, and the collection's own Reading App Builder
-//   project in "Bloom App Data") belong to the collection, so a new collection has neither.
+// - The last two are done only when the collection's own records say so, so a new collection has
+//   neither. The keystore that signs the app is one file that every collection on the computer
+//   shares, but step 4 is done only when the collection's Prepare state (in "Bloom App Data")
+//   names it with its passwords (RabProjectService.HasSigningKey). Step 5 is the collection's own
+//   Reading App Builder project there.
 // - Each step's check mark is what Bloom's status says, whatever this computer has.
 // - Until every step is done, Prepare is offered and Choose Books, Customize and Build are not.
 //
@@ -55,7 +58,10 @@ const kPrepareStepIds = [
 ];
 /** The steps that belong to the computer, and so are the same in every collection. */
 const kComputerSteps = kPrepareStepIds.slice(0, 3);
-/** The steps that belong to the collection: its signing key and its app project. */
+/**
+ * The steps that Bloom judges from the collection's own records: whether its Prepare state names the
+ * signing key (a keystore file that the computer's collections share), and its app project.
+ */
 const kCollectionSteps = kPrepareStepIds.slice(3);
 
 /** What publish/rab/status says, with its C# property names. */
