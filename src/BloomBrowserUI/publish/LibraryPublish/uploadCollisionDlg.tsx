@@ -361,6 +361,7 @@ export const UploadCollisionDlg: React.FunctionComponent<
                     `}
                 >
                     <div
+                        data-testid="existing-book-card"
                         css={css`
                             p {
                                 margin-block-end: 0;
@@ -462,6 +463,7 @@ export const UploadCollisionDlg: React.FunctionComponent<
                         `}
                     />
                     <div
+                        data-testid="uploading-book-card"
                         css={css`
                             p {
                                 margin-block-end: 0;

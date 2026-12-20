@@ -56,8 +56,15 @@ export function getPageLoadId(): string {
 // page costs proportionally more.
 const kQuietMs = 25;
 
+// The longest a change waits for the page to be quiet. Something in the page that keeps changing
+// (a tool's decoration, an animation) would otherwise put the snapshot off for as long as it goes
+// on, and every save meanwhile would use the page as it was before the user's last edit.
+const kMaxWaitMs = 250;
+
 let observer: MutationObserver | undefined;
 let timer: number | undefined;
+// While 'timer' is set, the latest it may put the snapshot off to; see kMaxWaitMs.
+let snapshotDeadline: number | undefined;
 // What we last handed to postInOrder: the content C# will hold once the queue has drained.
 let lastPosted: string | undefined;
 let pageIdBeingWatched: string | undefined;
@@ -92,10 +99,6 @@ function reportFailureOncePerPage(
     if (pageWeReportedAFailureFor === pageId) return;
     pageWeReportedAFailureFor = pageId;
     reportError(message, stack);
-}
-
-function currentPageId(): string | undefined {
-    return document.querySelector(".bloom-page")?.id || undefined;
 }
 
 // Send one message to C#, after every message sent before it has been answered. Two POSTs in
@@ -220,18 +223,31 @@ function snapshotUrl(pageId: string): string {
     )}`;
 }
 
+// Take a snapshot once the page has been quiet for kQuietMs, or kMaxWaitMs after the first change
+// that has not been sent, whichever comes first.
 function scheduleSnapshot(): void {
+    const now = Date.now();
+    snapshotDeadline ??= now + kMaxWaitMs;
     if (timer !== undefined) window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-        timer = undefined;
-        void takeSnapshot();
-    }, kQuietMs);
+    timer = window.setTimeout(
+        () => {
+            clearSnapshotTimer();
+            void takeSnapshot();
+        },
+        Math.min(kQuietMs, snapshotDeadline - now),
+    );
+}
+
+function clearSnapshotTimer(): void {
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = undefined;
+    snapshotDeadline = undefined;
 }
 
 /**
  * Tell the watcher that the saved form of the page may have changed in a way it cannot see.
  *
- * The MutationObserver watches the body. The user's style definitions are gathered too, but they
+ * The MutationObserver watches the page. The user's style definitions are gathered too, but they
  * live in a <style> in the head and the style editor changes them through the CSSOM, which mutates
  * no DOM node, so a style change alone would produce no snapshot.
  *
@@ -252,8 +268,9 @@ export function startWatchingPageForSnapshots(
     gather: () => Promise<string>,
 ): void {
     stopWatchingPageForSnapshots();
-    const pageId = currentPageId();
-    if (!pageId) return; // no page to watch (e.g. the off-screen capture path)
+    const page = document.querySelector<HTMLElement>(".bloom-page");
+    if (!page?.id) return; // no page to watch (e.g. the off-screen capture path)
+    const pageId = page.id;
     gatherPageContent = gather;
     pageIdBeingWatched = pageId;
     pageWeReportedAFailureFor = undefined;
@@ -268,15 +285,43 @@ export function startWatchingPageForSnapshots(
 
     // Not input/keyup handlers: much of what changes a page (a tool rewriting markup, a canvas
     // element being dragged, an image replaced, a paste) is not a keyboard event.
-    observer = new MutationObserver(scheduleSnapshot);
-    // The whole body, though only the page is saved: a change outside the page can still change
-    // what the gather produces, and a change that does not just costs a gather that posts nothing.
-    observer.observe(document.body, {
+    observer = new MutationObserver((records) => {
+        if (!onlyPutTextBack(records)) scheduleSnapshot();
+    });
+    // Only the page, because only the page is saved (with the user stylesheet, which
+    // notePageContentMayHaveChanged covers). Everything the editor puts outside it -- source and
+    // hint bubbles, CKEditor's toolbars, menus, scratch elements -- is never saved, and some of it
+    // keeps changing on its own: a source bubble repositioning itself can change the document
+    // every few milliseconds, which would keep the page from ever being quiet (BL-17275).
+    observer.observe(page, {
         subtree: true,
         childList: true,
         characterData: true,
+        characterDataOldValue: true,
         attributes: true,
     });
+}
+
+/**
+ * Whether `records` only change text and leave every text node they change as it was before them.
+ *
+ * Gathering the page calls CKEditor's getData() on each live editor, and while CKEditor holds a
+ * "filling char" (a zero-width space it puts in a text node to hold the caret), getData() takes it
+ * out of the text node and puts it back. That is no change to the page, but taken for one, each
+ * gather would start the next, and a page that holds a filling char would never be quiet
+ * (BL-17292).
+ */
+function onlyPutTextBack(records: MutationRecord[]): boolean {
+    // The text of each node before the first of these records changed it.
+    const textBefore = new Map<Node, string | null>();
+    for (const record of records) {
+        if (record.type !== "characterData") return false;
+        if (!textBefore.has(record.target))
+            textBefore.set(record.target, record.oldValue);
+    }
+    for (const [node, text] of textBefore)
+        if (node.textContent !== text) return false;
+    return true;
 }
 
 /**
@@ -286,10 +331,7 @@ export function startWatchingPageForSnapshots(
 export function stopWatchingPageForSnapshots(): void {
     observer?.disconnect();
     observer = undefined;
-    if (timer !== undefined) {
-        window.clearTimeout(timer);
-        timer = undefined;
-    }
+    clearSnapshotTimer();
     pageIdBeingWatched = undefined;
     lastPosted = undefined;
     gatherPageContent = undefined;
@@ -313,6 +355,12 @@ export function isSnapshotStreamIdle(): boolean {
  * Exported for tests: the interval the page must be quiet before a snapshot is taken.
  */
 export const quietMsForTests = kQuietMs;
+
+/**
+ * Exported for tests: the longest a change waits for the page to be quiet before a snapshot is
+ * taken anyway.
+ */
+export const maxWaitMsForTests = kMaxWaitMs;
 
 // Save the page and have C# rebuild it from the updated book DOM. Unlike an ordinary save, the
 // page IS reloaded: these callers have restructured the page in ways that have never been through

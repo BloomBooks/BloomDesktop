@@ -45,6 +45,7 @@ import { bottom, right } from "../helpers/geometry";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 import { chooseVideoFileFromCanvasMenu, SHORT_VIDEO } from "../helpers/videos";
 import { setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -293,7 +294,7 @@ test("Resize handles resize each kind of canvas element as it should, on the gri
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -468,7 +469,7 @@ test("Resize handles resize each kind of canvas element as it should, on the gri
                                 );
                             },
                             {
-                                timeout: 10000,
+                                timeout: slowed(10000),
                                 message:
                                     "Widening a button while it is as high as the other should put a green bar across both.",
                             },
@@ -487,7 +488,7 @@ test("Resize handles resize each kind of canvas element as it should, on the gri
                                     "vertical",
                                 ).some((b) => crossesMiddleOf(b, otherBox)),
                             {
-                                timeout: 10000,
+                                timeout: slowed(10000),
                                 message:
                                     "Once the button is taller than the other, the other should lose its green bar.",
                             },
@@ -528,7 +529,7 @@ test("Resize handles resize each kind of canvas element as it should, on the gri
                     );
                     await expect
                         .poll(lineAtOtherBottom, {
-                            timeout: 10000,
+                            timeout: slowed(10000),
                             message:
                                 "Lining the button's bottom up with the other's should draw a red line along both.",
                         })
@@ -545,7 +546,7 @@ test("Resize handles resize each kind of canvas element as it should, on the gri
                 }
                 await expect
                     .poll(async () => (await getGuidesShown(page)).length, {
-                        timeout: 10000,
+                        timeout: slowed(10000),
                         message:
                             "Letting go of the handle should take every guide away.",
                     })

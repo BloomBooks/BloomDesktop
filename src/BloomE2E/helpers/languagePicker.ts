@@ -15,6 +15,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { realClick } from "./realClick";
 import { getUiStrings } from "./uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 /** Bloom's wording of the controls and headings around the chooser that these helpers use. */
 export interface ILanguageChooserLabels {
@@ -107,7 +108,7 @@ export async function openLanguagesPage(
         tab,
         "the Collection Settings dialog did not open",
     ).toBeVisible({
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     await realClick(tab);
     await expect(tab).toHaveAttribute("aria-selected", "true");
@@ -189,7 +190,7 @@ export async function openLanguageChooser(
     await expect(
         languageChooserDialog(page).getByTestId("search-bar"),
         "the language chooser did not open",
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
 }
 
 /** The chooser's search box. */
@@ -215,7 +216,7 @@ export async function searchForLanguage(
     await expect(
         languageCards(page).first(),
         `searching for "${text}" found no language`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
 }
 
 /**
@@ -300,7 +301,7 @@ export async function scrollToLanguage(
             },
             {
                 message: `the result list never showed the language "${code}"`,
-                timeout: 20000,
+                timeout: slowed(20000),
                 intervals: [150],
             },
         )

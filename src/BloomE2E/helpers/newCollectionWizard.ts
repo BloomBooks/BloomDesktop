@@ -13,53 +13,48 @@ import { expect, type Page } from "@playwright/test";
 import { execFile, execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import { apiPost, getUiString } from "./api";
+import { apiPost, getUiString, type BloomAddress } from "./api";
+import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
-/** The Bloom whose wizard a helper drives: its page (for Bloom's API) and its process id. */
+/**
+ * The Bloom whose wizard a helper drives: its process id, and one of its pages, or its port, for
+ * Bloom's API. A port will do for every helper but startNewCollectionFromChooser, which clicks in
+ * the page.
+ */
 export interface IWizardBloom {
-    page: Page;
+    page: BloomAddress;
     bloomPid: number;
 }
 
-// PowerShell shared by every call: UI Automation, and FindWizard, which returns the wizard window
-// of the Bloom whose process id is $env:BLOOM_E2E_PID, or $null when it is not open.
+// PowerShell shared by every call: UI Automation, FindWizard, which returns the wizard window of
+// the Bloom whose process id is $env:BLOOM_E2E_PID, or $null when it is not open, and the
+// functions that find the wizard's controls. The wizard and its controls are found by window
+// handle (uiaWindowsByHandle.ts), never by walking UI Automation's tree, which on a busy machine
+// leaves out the open wizard and its name box and Next button (BL-17421).
 const kPrelude = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$A = [System.Windows.Automation.AutomationElement]
-$Scope = [System.Windows.Automation.TreeScope]
+${kUiaWindowsByHandle}
 $CT = [System.Windows.Automation.ControlType]
-function ById($id) { New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id) }
-function FindWizard {
-  $byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, [int]$env:BLOOM_E2E_PID)
-  foreach ($window in $A::RootElement.FindAll($Scope::Children, $byPid)) {
-    if ($window.Current.AutomationId -eq 'NewCollectionWizard') { return $window }
-    $owned = $window.FindFirst($Scope::Children, (ById 'NewCollectionWizard'))
-    if ($owned) { return $owned }
-  }
-  return $null
-}
+function FindWizard { TopLevelWindowWithId $env:BLOOM_E2E_PID 'NewCollectionWizard' }
 function ValueOf($element) {
   $pattern = $null
   if ($element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { return $pattern.Current.Value }
   return $element.Current.Name
 }
-function FindButton($wizard, $name) {
-  $isButton = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Button)
-  foreach ($button in $wizard.FindAll($Scope::Descendants, $isButton)) {
+function FindButton($controls, $name) {
+  foreach ($button in $controls) {
+    if ($button.Current.ControlType -ne $CT::Button) { continue }
     # A button's text may carry an "&" mnemonic marker (Bloom's "&Cancel"), which UI Automation
     # leaves out of its name; compare without it on both sides.
     if ($button.Current.Name.Replace('&', '') -eq $name.Replace('&', '')) { return $button }
   }
   return $null
 }
-# The name page's box, or $null while another page shows: WinForms keeps the controls of the
-# pages that are not showing, hidden, so UI Automation reports them off screen.
-function FindNameBox($wizard) {
-  $box = $wizard.FindFirst($Scope::Descendants, (ById '_collectionNameControl'))
-  if ($box -and -not $box.Current.IsOffscreen) { return $box }
-  return $null
-}
+# The name page's box, or $null while another page shows. The page itself (a CollectionNameControl)
+# has the same designer Name as the box inside it, so the box is told apart by its control type.
+function FindNameBox($controls) { return ControlWithId $controls '_collectionNameControl' $CT::Edit }
 `;
 
 /** Run `script` (after kPrelude) in PowerShell for the Bloom `bloomPid`, and return what it printed. */
@@ -87,7 +82,7 @@ function runWizardScript(
                     ...env,
                     BLOOM_E2E_PID: String(bloomPid),
                 },
-                timeout: 60000,
+                timeout: slowed(60000),
             },
             (error, stdout, stderr) =>
                 error
@@ -99,7 +94,7 @@ function runWizardScript(
 
 /** The wizard's Next and Cancel buttons' text in Bloom's UI language. */
 async function getButtonNames(
-    page: Page,
+    page: BloomAddress,
 ): Promise<{ next: string; cancel: string }> {
     return {
         // The wizard's own key (NewCollectionWizard.SetLocalizedStrings), not the
@@ -109,8 +104,11 @@ async function getButtonNames(
     };
 }
 
-/** `text` with each run of white space, line breaks included, made one space. */
-function oneLine(text: string): string {
+/**
+ * `text` with each run of white space, line breaks included, made one space, as the wizard's texts
+ * are reported (readNewCollectionWizard, readNewCollectionWizardTexts).
+ */
+export function oneLine(text: string): string {
     return text.replace(/\s+/g, " ").trim();
 }
 
@@ -142,14 +140,15 @@ export async function readNewCollectionWizard(
         `
 $wizard = FindWizard
 if (-not $wizard) { @{ open = $false } | ConvertTo-Json -Compress; exit 0 }
-$nameBox = FindNameBox $wizard
+$controls = @(WindowsInside $wizard)
+$nameBox = FindNameBox $controls
 $name = $null
 $nameCheck = $null
 if ($nameBox) {
   $name = ValueOf $nameBox
-  $nameCheck = ValueOf ($wizard.FindFirst($Scope::Descendants, (ById '_collectionInfoLabel')))
+  $nameCheck = ValueOf (ControlWithId $controls '_collectionInfoLabel')
 }
-$button = FindButton $wizard $env:BLOOM_E2E_BUTTON
+$button = FindButton $controls $env:BLOOM_E2E_BUTTON
 $nextEnabled = $null
 if ($button) { $nextEnabled = $button.Current.IsEnabled }
 @{ open = $true; name = $name; nameCheck = $nameCheck; nextEnabled = $nextEnabled } | ConvertTo-Json -Compress
@@ -159,6 +158,78 @@ if ($button) { $nextEnabled = $button.Current.IsEnabled }
     const state = JSON.parse(output) as INewCollectionWizardState;
     // The line is a multi-line text box, which pads the line break of a message that has one.
     return { ...state, nameCheck: state.nameCheck && oneLine(state.nameCheck) };
+}
+
+/** Every text that the New Collection wizard shows, as UI Automation reads it. */
+export interface INewCollectionWizardTexts {
+    /** The wizard window's title. */
+    title: string;
+    /**
+     * The text of each visible control in the wizard (page titles, labels, check boxes, buttons,
+     * the contents of text boxes), with each run of white space made one space, as oneLine does.
+     * A button's "&" mnemonic marker is left out, as UI Automation leaves it out.
+     */
+    texts: string[];
+}
+
+/**
+ * Read every text that the open New Collection wizard shows on its current page: its title and
+ * the text of each of its visible controls. Fails when the wizard is not open. The wizard keeps
+ * the controls of the pages that are not showing hidden, so they are left out.
+ */
+export async function readNewCollectionWizardTexts(
+    bloom: IWizardBloom,
+): Promise<INewCollectionWizardTexts> {
+    const output = await runWizardScript(
+        bloom.bloomPid,
+        `
+$wizard = FindWizard
+if (-not $wizard) { throw 'The New Collection wizard is not open.' }
+$texts = @()
+foreach ($control in @(WindowsInside $wizard)) {
+  $text = ValueOf $control
+  if ($text) { $texts += $text }
+}
+@{ title = $wizard.Current.Name; texts = @($texts) } | ConvertTo-Json -Compress
+`,
+    );
+    const read = JSON.parse(output) as INewCollectionWizardTexts;
+    // ConvertTo-Json writes a one-element array as a bare string.
+    return {
+        title: read.title,
+        texts: ([] as string[]).concat(read.texts ?? []).map(oneLine),
+    };
+}
+
+/**
+ * Press Next on the open New Collection wizard once Next is enabled there, and return when the
+ * page that was showing has given way to another, whose title is not `leavingTitle`, the title of
+ * the page that Next is pressed on (from readNewCollectionWizardTexts).
+ */
+export async function pressNewCollectionNext(
+    bloom: IWizardBloom,
+    leavingTitle: string,
+): Promise<void> {
+    const { next } = await getButtonNames(bloom.page);
+    await expect
+        .poll(async () => await isButtonEnabled(bloom, next), {
+            message: `Next should be enabled on the wizard's page "${leavingTitle}"`,
+            timeout: slowed(30000),
+        })
+        .toBe(true);
+    await pressButton(bloom, next);
+    await expect
+        .poll(
+            async () =>
+                (await readNewCollectionWizardTexts(bloom)).texts.includes(
+                    oneLine(leavingTitle),
+                ),
+            {
+                message: `the wizard should leave its page "${leavingTitle}" after Next`,
+                timeout: slowed(30000),
+            },
+        )
+        .toBe(false);
 }
 
 /**
@@ -171,7 +242,7 @@ async function pressButton(bloom: IWizardBloom, buttonName: string) {
         `
 $wizard = FindWizard
 if (-not $wizard) { throw 'The New Collection wizard is not open.' }
-$button = FindButton $wizard $env:BLOOM_E2E_BUTTON
+$button = FindButton (WindowsInside $wizard) $env:BLOOM_E2E_BUTTON
 if (-not $button) { throw "The New Collection wizard has no button named '$($env:BLOOM_E2E_BUTTON)'." }
 if (-not $button.Current.IsEnabled) { throw "The New Collection wizard's '$($env:BLOOM_E2E_BUTTON)' button is disabled." }
 $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -185,7 +256,7 @@ $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).In
  * return when the New Collection wizard is open.
  */
 export async function startNewCollectionFromChooser(
-    bloom: IWizardBloom,
+    bloom: IWizardBloom & { page: Page },
 ): Promise<void> {
     const createButton = await getUiString(
         bloom.page,
@@ -196,7 +267,7 @@ export async function startNewCollectionFromChooser(
     await expect
         .poll(async () => (await readNewCollectionWizard(bloom)).open, {
             message: "the New Collection wizard should open",
-            timeout: 60000,
+            timeout: slowed(60000),
         })
         .toBe(true);
 }
@@ -228,17 +299,20 @@ export async function chooseNewCollectionLanguage(
 /**
  * Take the open New Collection wizard from its first page to its name page, choosing
  * `languageTag` (named `languageName`) as the collection's language on the way, and return when
- * the name page shows. The wizard must be on its welcome page, which a Bloom with no collection
- * to reopen shows first. The pages after it are the language, its font and its location, each
- * left as the wizard proposes.
+ * the name page shows. A Bloom with no collection to reopen shows a welcome page first, and the
+ * wizard must then be on it; a Bloom that has opened a collection before starts the wizard on its
+ * language page (NewCollectionWizard.CreateNewCollection), and `startsOnWelcomePage` must then be
+ * false. The pages after the language page are its font and its location, each left as the wizard
+ * proposes.
  */
 export async function goToNewCollectionNamePage(
     bloom: IWizardBloom,
     languageTag: string,
     languageName: string,
+    startsOnWelcomePage = true,
 ): Promise<void> {
     const { next } = await getButtonNames(bloom.page);
-    await pressButton(bloom, next); // the welcome page
+    if (startsOnWelcomePage) await pressButton(bloom, next);
     await chooseNewCollectionLanguage(bloom, languageTag, languageName);
     // Language, font, location. Each Next is handled in turn on Bloom's UI thread, and Next is
     // enabled on each of those pages once the language is chosen.
@@ -248,7 +322,7 @@ export async function goToNewCollectionNamePage(
                 async () => (await readNewCollectionWizard(bloom)).nextEnabled,
                 {
                     message: `Next should be enabled on the wizard's language page and the two after it (page ${page})`,
-                    timeout: 30000,
+                    timeout: slowed(30000),
                 },
             )
             .toBe(true);
@@ -257,7 +331,7 @@ export async function goToNewCollectionNamePage(
     await expect
         .poll(async () => (await readNewCollectionWizard(bloom)).name, {
             message: "the New Collection wizard should reach its name page",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .not.toBeNull();
 }
@@ -277,7 +351,7 @@ export async function typeNewCollectionName(
         `
 $wizard = FindWizard
 if (-not $wizard) { throw 'The New Collection wizard is not open.' }
-$nameBox = FindNameBox $wizard
+$nameBox = FindNameBox (WindowsInside $wizard)
 if (-not $nameBox) { throw "The New Collection wizard's name page is not showing." }
 $nameBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($env:BLOOM_E2E_NAME)
 `,
@@ -286,9 +360,63 @@ $nameBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Se
     await expect
         .poll(async () => (await readNewCollectionWizard(bloom)).name, {
             message: `the wizard's name box should come to hold "${name}"`,
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe(name);
+}
+
+/**
+ * Press Next on the New Collection wizard's name page, which must be showing with a name that the
+ * wizard accepts, and return the Finish button's text in Bloom's UI language once the wizard's
+ * last page shows it: the wizard's one forward button says Finish there
+ * (WizardControl.UpdateNextAndFinishButtonText). Press it with pressNewCollectionFinish.
+ */
+export async function goToNewCollectionFinishPage(
+    bloom: IWizardBloom,
+): Promise<string> {
+    const { next } = await getButtonNames(bloom.page);
+    const finish = await getUiString(bloom.page, "Common.Finish", "&Finish");
+    await pressButton(bloom, next);
+    await expect
+        .poll(async () => await isButtonEnabled(bloom, finish), {
+            message: `the New Collection wizard's last page should offer "${finish}"`,
+            timeout: slowed(30000),
+        })
+        .toBe(true);
+    return finish;
+}
+
+/**
+ * Press the wizard's Finish button, whose text is `finish` (from goToNewCollectionFinishPage).
+ * Bloom then makes the collection and opens it, closing the shell page that the wizard was
+ * opened from; it does not wait for that.
+ */
+export async function pressNewCollectionFinish(
+    bloom: IWizardBloom,
+    finish: string,
+): Promise<void> {
+    await pressButton(bloom, finish);
+}
+
+/** Whether the open wizard has an enabled button whose text is `buttonName`. */
+async function isButtonEnabled(
+    bloom: IWizardBloom,
+    buttonName: string,
+): Promise<boolean> {
+    const output = await runWizardScript(
+        bloom.bloomPid,
+        `
+$wizard = FindWizard
+$enabled = $false
+if ($wizard) {
+  $button = FindButton (WindowsInside $wizard) $env:BLOOM_E2E_BUTTON
+  if ($button) { $enabled = $button.Current.IsEnabled }
+}
+if ($enabled) { 'true' } else { 'false' }
+`,
+        { BLOOM_E2E_BUTTON: buttonName },
+    );
+    return output.trim() === "true";
 }
 
 /** Press Cancel in the New Collection wizard, and return when the wizard has closed. */
@@ -300,7 +428,7 @@ export async function cancelNewCollectionWizard(
     await expect
         .poll(async () => (await readNewCollectionWizard(bloom)).open, {
             message: "the New Collection wizard should close",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe(false);
 }

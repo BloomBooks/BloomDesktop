@@ -642,15 +642,15 @@ public sealed class StatusForm : Form
             // Doctor whose own window went white while it worked would be its own worst advertisement.
             _restartBloom.Enabled = false;
             _lastEvent.Text = "Ending the old Bloom…";
-            var ids = inTheWay.Select(bloom => bloom.ProcessId).ToList();
+            var blooms = inTheWay.Select(live => live.Bloom).ToList();
             handedOff = true;
             Task.Run(() =>
                 {
                     // Through the supervisor, not straight to ZombieEnder: it records that this death is
                     // our doing, so the Doctor does not then file a card about the Bloom we just ended.
                     var outcomes = new List<ZombieEndOutcome>();
-                    foreach (var id in ids)
-                        outcomes.Add(_supervisor.EndBloomAtSomebodysRequest(id));
+                    foreach (var bloom in blooms)
+                        outcomes.Add(_supervisor.EndBloomAtSomebodysRequest(bloom));
                     return outcomes;
                 })
                 .ContinueWith(ended =>
@@ -811,8 +811,8 @@ public sealed class StatusForm : Form
         // "Bloom". The installer renames the executable per channel, so that literal name misses every
         // Alpha and Beta install - and it would also defeat `--target-name`, which exists so a stand-in
         // can be watched during testing. This is the Bloom we are actually watching, by construction.
-        var target = _supervisor.LiveWatchedBlooms().FirstOrDefault();
-        if (target.ProcessId == 0)
+        var live = _supervisor.LiveWatchedBlooms();
+        if (live.Count == 0)
         {
             MessageBox.Show(
                 this,
@@ -823,6 +823,7 @@ public sealed class StatusForm : Form
             );
             return;
         }
+        var target = live[0];
         // "Report now" files even when everything else would decline — a developer build, a rehearsal, a
         // debugged process, or simply a Bloom with nothing wrong with it. That is deliberate: it is how the
         // filing path gets tested without stopping and restarting the Doctor with `--force`, and a
@@ -830,7 +831,7 @@ public sealed class StatusForm : Form
         // wastes somebody's time, so ALWAYS ask, saying plainly what is being overridden and which project
         // the card lands in, and let the person decide. Asking only when a filing guard stood in the way
         // meant a healthy Bloom on a Beta build filed a card on the first click, with no warning at all.
-        var blockers = _supervisor.WhyFilingWouldNormallyBeBlocked(target.ProcessId);
+        var blockers = _supervisor.WhyFilingWouldNormallyBeBlocked(target.Bloom);
         var answer = MessageBox.Show(
             this,
             ReportNowConfirmation.Message(target.State, blockers, _supervisor.Project),
@@ -846,27 +847,19 @@ public sealed class StatusForm : Form
         }
         // The dialog can sit open for as long as the person likes, and Bloom may have gone in the
         // meantime. A process id is not an identity (see ProcessIdentity): once the watcher lets go of a
-        // dead Bloom, Windows can hand its id to a stranger, and gathering on the id alone would dump and
-        // file whatever now owns it. So ask the supervisor again, and compare the start time as well as
-        // the id: the stranger could even be a new Bloom the Doctor has since adopted, which the person
-        // was not asked about.
-        if (
-            _supervisor
-                .LiveWatchedBlooms()
-                .All(b => b.ProcessId != target.ProcessId || b.StartTime != target.StartTime)
-        )
-        {
-            _lastEvent.Text = "Report not gathered: that Bloom is no longer running.";
-            return;
-        }
-
+        // dead Bloom, Windows can hand its id to a stranger. So the report is asked for by the identity
+        // the person was asked about, and the supervisor gathers nothing if that Bloom has gone.
         _lastEvent.Text = "Gathering a report on request…";
         _ = Task.Run(async () =>
         {
             var result = await _supervisor
-                .ReportNowAsync(target.ProcessId, CancellationToken.None)
+                .ReportNowAsync(target.Bloom, CancellationToken.None)
                 .ConfigureAwait(false);
-            if (result.IssueId != null)
+            if (result.BloomHadGone)
+            {
+                SayOnTheUiThread("Report not gathered: that Bloom is no longer running.");
+            }
+            else if (result.IssueId != null)
             {
                 OnReportFiled(this, result.IssueId);
             }

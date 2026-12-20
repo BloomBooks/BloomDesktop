@@ -176,7 +176,10 @@ const DecodableReaderSetupDialogLauncher: React.FunctionComponent<{
                         <DecodableStagesSetup
                             settings={settings}
                             setSettings={setSettings}
-                            fontName={model.fontName}
+                            languageFont={{
+                                name: model.fontName,
+                                toolSizeInPoints: model.toolFontSizeInPoints,
+                            }}
                             maxAllowedWords={model.maxAllowedWords}
                             curTab={curTab}
                             setCurTab={setCurTab}

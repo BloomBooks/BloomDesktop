@@ -145,11 +145,44 @@ public sealed record DoctorSession
     public string? SimulatedFailure { get; init; }
 
     /// <summary>
+    /// The picture Bloom most recently processed to put into a book, or is processing now; null until
+    /// Bloom has processed one this run.
+    ///
+    /// Recorded because a picture that Bloom cannot digest (huge, corrupt, an odd format) can freeze or
+    /// kill it, and then the picture itself is the evidence a developer needs. The Doctor copies it into
+    /// a report about a freeze or a death when the times here show that Bloom was working on it at, or
+    /// shortly before, the trouble.
+    /// </summary>
+    public DoctorSessionPicture? RecentPicture { get; init; }
+
+    /// <summary>
     /// How this run ended, once it has. Null while Bloom is running — and null *after* Bloom has gone is
     /// itself the evidence that it did not shut down properly, which is why nothing may set it while Bloom
     /// is still running: an exit record on a live Bloom reads as proof it shut down cleanly.
     /// </summary>
     public DoctorSessionExit? Exit { get; init; }
+}
+
+/// <summary>A picture Bloom is putting into a book, and when it started and finished.</summary>
+public sealed record DoctorSessionPicture
+{
+    /// <summary>
+    /// The file the user chose, or null when the picture came from somewhere with no file, such as the
+    /// clipboard.
+    /// </summary>
+    public string? SourcePath { get; init; }
+
+    /// <summary>The copy Bloom saved in the book's folder, once it has saved one.</summary>
+    public string? BookCopyPath { get; init; }
+
+    /// <summary>When Bloom started processing the picture.</summary>
+    public DateTimeOffset StartedAtUtc { get; init; }
+
+    /// <summary>
+    /// When Bloom finished with the picture, whether it succeeded or failed; null while it is still
+    /// working on it.
+    /// </summary>
+    public DateTimeOffset? FinishedAtUtc { get; init; }
 }
 
 /// <summary>How a Bloom run ended, written on the way out.</summary>

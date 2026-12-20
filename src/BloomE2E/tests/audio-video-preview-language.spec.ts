@@ -36,13 +36,14 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { getLanguagesInBook, getPreviewLanguages } from "../helpers/publish";
 import {
     addNarration,
-    getNarrationSentences,
     openToolboxWithTalkingBook,
+    waitForSentencesMarked,
 } from "../helpers/talkingBook";
 import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -58,7 +59,7 @@ const BOOK_TITLE = "Preview Language Test";
 test("the language chosen in the Audio or Video preview is the one whose narration plays [Test Case ID 233]", async ({
     bloomApp,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations are found by their English names, and a fresh Bloom takes
     // the operating system's UI language.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -76,13 +77,16 @@ test("the language chosen in the Audio or Video preview is the one whose narrati
     await typeInGroup(page, ".bloom-translationGroup", "fr", "Bonjour.");
 
     // Opening the toolbox puts the Talking Book tool to work, which marks each sentence with the
-    // id its narration file is named after.
+    // id its narration file is named after. openToolboxWithTalkingBook returns once the tool has
+    // marked any sentence, and the tool may mark one box a moment before the other, so wait for
+    // the sentence of each language.
     await openToolboxWithTalkingBook(page);
-    const sentences = await getNarrationSentences(page);
-    expect(
-        sentences.map((s) => s.languageTag).sort(),
-        "The Talking Book tool did not mark one sentence in each language.",
-    ).toEqual(["en", "fr"]);
+    await waitForSentencesMarked(page, ".bloom-translationGroup", "en", [
+        "Hello.",
+    ]);
+    await waitForSentencesMarked(page, ".bloom-translationGroup", "fr", [
+        "Bonjour.",
+    ]);
     const bookFolder = await findBookFolder(page, BOOK_TITLE);
     const narrationFile = {
         en: `${(await addNarration(page, bookFolder, "en"))[0]}.mp3`,
@@ -115,7 +119,7 @@ test("the language chosen in the Audio or Video preview is the one whose narrati
     await choosePreviewLanguage(player, french!);
     await expect
         .poll(() => getAudioVideoRecordingLanguage(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Bloom did not keep French as the language to record the video in.",
         })
@@ -135,7 +139,7 @@ test("the language chosen in the Audio or Video preview is the one whose narrati
     await choosePreviewLanguage(player, english!);
     await expect
         .poll(() => getAudioVideoRecordingLanguage(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Bloom did not keep English as the language to record the video in.",
         })

@@ -427,7 +427,11 @@ books may contain divs with box-header-off, so we need a rule to hide them.*/
 // The role of :not(:has(.overflow)) is to avoid an apparent bug where paragraphs will
 // be drawn on top of each other. If we're overflowing anyways, then vertical centering
 // has no meaning, so we can side-step that bug. See BL-12750
-.bloom-vertical-align-center:not(:has(.overflow)) {
+// A table cell's translation group gets the same rules from the cell's Middle and Bottom
+// (data-valign); see the cell rules at the end of this file.
+.bloom-vertical-align-center:not(:has(.overflow)),
+.bloom-cell[data-valign="center"]
+    > .bloom-translationGroup:not(:has(.overflow)) {
     justify-content: center;
 
     &:not(.bloom-bilingual):not(.bloom-trilingual) .bloom-editable {
@@ -437,7 +441,9 @@ books may contain divs with box-header-off, so we need a rule to hide them.*/
 // The role of :not(:has(.overflow)) is to avoid an apparent bug where paragraphs will
 // be drawn on top of each other. If we're overflowing anyways, then vertical centering
 // has no meaning, so we can side-step that bug. See BL-12750
-.bloom-vertical-align-bottom:not(:has(.overflow)) {
+.bloom-vertical-align-bottom:not(:has(.overflow)),
+.bloom-cell[data-valign="bottom"]
+    > .bloom-translationGroup:not(:has(.overflow)) {
     justify-content: flex-end;
 
     &:not(.bloom-bilingual):not(.bloom-trilingual) .bloom-editable {
@@ -811,23 +817,25 @@ you get less padding on the side of the text that is next to edge of the page.
 
 About the "multiplicand" value: We don't want to do the aforementioned adjustment if the page margin is not providing a visual buffer.
 The buffer would be absent if the marginBox had a border or the page has a background color that is different from the marginBox color.*/
+@topLevelTextInsetLeft: calc(
+    var(--topLevel-text-padding-left) -
+        (
+            var(--page-margin-left) *
+                var(--page-and-marginBox-are-same-color-multiplicand)
+        )
+);
+@topLevelTextInsetRight: calc(
+    var(--topLevel-text-padding-right) -
+        (
+            var(--page-margin-right) *
+                var(--page-and-marginBox-are-same-color-multiplicand)
+        )
+);
 .mixinLeftTgPadding {
-    padding-left: calc(
-        var(--topLevel-text-padding-left) -
-            (
-                var(--page-margin-left) *
-                    var(--page-and-marginBox-are-same-color-multiplicand)
-            )
-    );
+    padding-left: @topLevelTextInsetLeft;
 }
 .mixinRightTgPadding {
-    padding-right: calc(
-        var(--topLevel-text-padding-right) -
-            (
-                var(--page-margin-right) *
-                    var(--page-and-marginBox-are-same-color-multiplicand)
-            )
-    );
+    padding-right: @topLevelTextInsetRight;
 }
 .mixinTopTgPadding {
     padding-top: calc(
@@ -871,8 +879,11 @@ The buffer would be absent if the marginBox had a border or the page has a backg
     --tgOuterInset-bottom: var(--fullBleed-textBoxInset-bottom);
 }
 
+// The width fixes the box's size, so a left-to-right page ignores margin-right and a right-to-left
+// one (an RTL book's EPUB) ignores margin-left; giving both keeps each side's inset either way.
 .mixinApplyTgInsetFrame {
     margin-left: var(--tgOuterInset-left);
+    margin-right: var(--tgOuterInset-right);
     margin-top: var(--tgOuterInset-top);
     box-sizing: border-box;
     width: calc(100% - var(--tgOuterInset-left) - var(--tgOuterInset-right));
@@ -923,6 +934,64 @@ The buffer would be absent if the marginBox had a border or the page has a backg
             padding-right: var(--topLevel-text-padding-right);
             padding-left: var(--topLevel-text-padding-left);
         }
+        // A table draws its border at its own edge, so it uses the text box's inset frame, with
+        // its sides inset as far as the text of the text box beside it: by the box's full-bleed
+        // inset, plus the padding of its text. At the top and bottom it gets the full-bleed inset
+        // alone, so on a full-bleed page it stays as far from the cut line as the text box.
+        // On paper sizes a plain box's padding is negative and the max() keeps the table at the
+        // section's edge; a negative padding is simply ignored, but a negative margin is not.
+        // The max() is escaped because Less would otherwise evaluate it itself, to 0px.
+        & > .bloom-table {
+            --table-textPadding-left: @topLevelTextInsetLeft;
+            --table-textPadding-right: @topLevelTextInsetRight;
+            --tgOuterInset-left: ~"calc(var(--fullBleed-textBoxInset-left) + max(0px, var(--table-textPadding-left)))";
+            --tgOuterInset-right: ~"calc(var(--fullBleed-textBoxInset-right) + max(0px, var(--table-textPadding-right)))";
+            .mixinTopTgInset;
+            .mixinBottomTgInset;
+            .mixinApplyTgInsetFrame;
+        }
+    }
+    // A gray text box keeps its full padding (above), so a table beside one is inset by all of it.
+    &
+        > .split-pane:has(
+            > .split-pane-component
+                > .split-pane-component-inner
+                > .bloom-translationGroup.bloom-background-gray
+        )
+        > .split-pane-component
+        > .split-pane-component-inner
+        > .bloom-table {
+        --table-textPadding-left: var(--topLevel-text-padding-left);
+        --table-textPadding-right: var(--topLevel-text-padding-right);
+    }
+    // A table's inner edge in a split meets the other section, not the page margin.
+    &
+        > .split-pane.vertical-percent
+        > .split-pane-component.position-left
+        > .split-pane-component-inner
+        > .bloom-table {
+        --tgOuterInset-right: 0mm;
+    }
+    &
+        > .split-pane.vertical-percent
+        > .split-pane-component.position-right
+        > .split-pane-component-inner
+        > .bloom-table {
+        --tgOuterInset-left: 0mm;
+    }
+    &
+        > .split-pane.horizontal-percent
+        > .split-pane-component.position-top
+        > .split-pane-component-inner
+        > .bloom-table {
+        --tgOuterInset-bottom: 0mm;
+    }
+    &
+        > .split-pane.horizontal-percent
+        > .split-pane-component.position-bottom
+        > .split-pane-component-inner
+        > .bloom-table {
+        --tgOuterInset-top: 0mm;
     }
     /* on these "inner" edges, we don't need to consider the page margin */
     // origamiEditing.less copies the next selector and its padding-top to let this padding
@@ -1131,4 +1200,27 @@ The buffer would be absent if the marginBox had a border or the page has a backg
 .bloom-cell:has(> .bloom-translationGroup) {
     overflow: clip;
     overflow-clip-margin: content-box;
+}
+
+// A cell's vertical alignment (the Cell menu's Top, Middle and Bottom; data-valign). The table
+// library carries it out with align-items on the cell, which moves the cell's content box. Here
+// that box is the translation group, and its text boxes grow to fill the cell, so moving the box
+// moves no text. Instead, the cell's translation group shares the rules of a text box whose
+// Vertical Alignment is set (.bloom-vertical-align-center and -bottom, earlier in this file and in
+// langVisibility.less), which move the text inside the group and its text boxes.
+//
+// With more than one language showing, growing text boxes would each take a share of the cell,
+// and each language would be aligned within its own share: Bottom would leave the first language
+// in the middle of the cell. So the boxes keep their own height, and the group's justify-content
+// moves them together. (A text box tells this case by the page's bloom-bilingual class; a cell
+// chooses its own languages, so the page's class does not describe it.)
+.bloom-cell[data-valign="center"],
+.bloom-cell[data-valign="bottom"] {
+    > .bloom-translationGroup:has(
+            > .bloom-editable.bloom-visibility-code-on
+                ~ .bloom-editable.bloom-visibility-code-on
+        )
+        > .bloom-editable {
+        flex-grow: 0;
+    }
 }

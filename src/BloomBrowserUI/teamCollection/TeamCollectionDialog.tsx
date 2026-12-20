@@ -115,7 +115,6 @@ const TeamCollectionDialog: React.FunctionComponent<{
                                         <LocalizedString
                                             l10nKey="TeamCollection.Status"
                                             l10nComment="Used as the name on a tab of the Team Collection dialog."
-                                            temporarilyDisableI18nWarning={true}
                                         >
                                             Status
                                         </LocalizedString>
@@ -124,7 +123,6 @@ const TeamCollectionDialog: React.FunctionComponent<{
                                         <LocalizedString
                                             l10nKey="TeamCollection.History"
                                             l10nComment="Used as the name on a tab of the Team Collection dialog."
-                                            temporarilyDisableI18nWarning={true}
                                         >
                                             History
                                         </LocalizedString>
@@ -154,7 +152,6 @@ const TeamCollectionDialog: React.FunctionComponent<{
                                         <BloomButton
                                             id="checkInAll"
                                             l10nKey="TeamCollection.checkInAll"
-                                            temporarilyDisableI18nWarning={true}
                                             // Arguably we could also disable when there is nothing to check in, but it might
                                             // not be obvious why, and it's a pain to figure out whether that is the case.
                                             enabled={!disconnected}
@@ -185,8 +182,7 @@ const TeamCollectionDialog: React.FunctionComponent<{
                             {props.showReloadButton && (
                                 <BloomButton
                                     id="reload"
-                                    l10nKey="TeamCollection.Reload"
-                                    temporarilyDisableI18nWarning={true}
+                                    l10nKey="TeamCollection.ReloadCollection"
                                     //variant="text"
                                     enabled={true}
                                     hasText={true}

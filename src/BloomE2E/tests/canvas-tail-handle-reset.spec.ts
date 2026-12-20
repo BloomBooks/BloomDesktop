@@ -31,6 +31,7 @@ import {
     getHandleDrawingAt,
     readTail,
 } from "../helpers/speechBubbleTail";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -94,7 +95,7 @@ test("Double-clicking a dragged tail's midpoint handle gives the curve back to B
     page,
     step,
 }) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -152,7 +153,7 @@ test("Double-clicking a dragged tail's midpoint handle gives the curve back to B
             await doubleClickTailMidpoint(page, bubble);
             await expect
                 .poll(async () => (await readTail(bubble)).autoCurve, {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Double-clicking the filled midpoint handle did not give the tail's " +
                         "curve back to Bloom.",

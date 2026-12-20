@@ -7,9 +7,8 @@
 // switch on first. The stepper's number is read from data attributes it carries for this suite,
 // because its visible text is localized.
 
-import { expect, type Frame, type Page } from "@playwright/test";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
-import * as Path from "node:path";
 import { apiGet, apiPost } from "./api";
 import { bookHtmlPath } from "./bookHtml";
 import {
@@ -21,7 +20,11 @@ import {
     waitForEditablePage,
     waitForEditTabSettled,
 } from "./bookMaking";
+import { cssPxToPt } from "./cssValues";
+import { changeSavedReaderSettings } from "./readerSetup";
+import { readMetaJsonText } from "./files";
 import { enableToolForBook, expandTool, toolboxFrame } from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 /** The two reader tools, by the `data-toolid` their toolbox headers carry. */
 export type ReaderTool = "decodableReader" | "leveledReader";
@@ -38,7 +41,8 @@ const STEPPER_TEST_ID: Record<ReaderTool, string> = {
     leveledReader: "leveled-reader-level",
 };
 
-function stepper(tool: ReaderTool, part = ""): string {
+/** The selector of a tool's stepper, or with part "-previous" or "-next", of one of its arrows. */
+export function stepper(tool: ReaderTool, part = ""): string {
     return `[data-testid="${STEPPER_TEST_ID[tool]}${part}"]`;
 }
 
@@ -76,11 +80,11 @@ export async function expandReaderTool(
     await expect(
         box,
         `The switch in ${describeTool(tool)} would not go on.`,
-    ).toBeChecked({ timeout: 30000 });
+    ).toBeChecked({ timeout: slowed(30000) });
     // The stepper reports 0 stages or levels until the collection's reader settings have loaded.
     await expect
         .poll(async () => getPhaseCount(frame, tool), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${describeTool(tool)} never showed its stepper with any ${
                 tool === "decodableReader" ? "stages" : "levels"
             } loaded.`,
@@ -162,16 +166,28 @@ export async function setReaderPhase(
         const expected = forward ? current + 1 : current - 1;
         await expect
             .poll(async () => getReaderPhase(page, tool), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Clicking ${forward ? "next" : "previous"} in ${describeTool(
                     tool,
                 )} did not move it from ${current} to ${expected}.`,
             })
             .toBe(expected);
     }
+    await waitForReaderPhaseToBeSaved(page, tool, target);
+}
+
+/**
+ * Wait until Bloom reports `target` as the stage or level last chosen in the tool, which it
+ * records in the same step that saves the choice into the book (see setReaderPhase).
+ */
+export async function waitForReaderPhaseToBeSaved(
+    page: Page,
+    tool: ReaderTool,
+    target: number,
+): Promise<void> {
     await expect
         .poll(async () => (await apiGet(page, DEFAULT_API[tool])).body, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Bloom never saved ${target} as the ${
                 tool === "decodableReader" ? "stage" : "level"
             } chosen in ${describeTool(tool)}.`,
@@ -190,12 +206,12 @@ export async function waitForReaderToolToRestore(
     tool: ReaderTool,
     bookFolder: string,
 ): Promise<void> {
-    const saved = getSavedReaderPhase(bookFolder, tool);
+    const saved = await getSavedReaderPhase(bookFolder, tool);
     const expected =
         saved ?? Number((await apiGet(page, DEFAULT_API[tool])).body);
     await expect
         .poll(async () => getReaderPhase(page, tool), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${describeTool(tool)} never finished restoring this book's ${
                 tool === "decodableReader" ? "stage" : "level"
             }: it should show ${expected}, ${
@@ -208,7 +224,7 @@ export async function waitForReaderToolToRestore(
     await expect(
         toolboxFrame(page).locator(stepper(tool)).first(),
         `${describeTool(tool)} still had its arrows disabled for a restore.`,
-    ).toHaveAttribute("data-restoring", "false", { timeout: 30000 });
+    ).toHaveAttribute("data-restoring", "false", { timeout: slowed(30000) });
 }
 
 /**
@@ -217,13 +233,13 @@ export async function waitForReaderToolToRestore(
  * Leveled Reader's as "3". Bloom writes meta.json when it saves the book, so this is what the book
  * had when it was last saved.
  */
-function getSavedReaderPhase(
+export async function getSavedReaderPhase(
     bookFolder: string,
     tool: ReaderTool,
-): number | undefined {
-    const meta = JSON.parse(
-        fs.readFileSync(Path.join(bookFolder, "meta.json"), "utf8"),
-    ) as { tools?: { name: string; state?: string | null }[] };
+): Promise<number | undefined> {
+    const meta = JSON.parse(await readMetaJsonText(bookFolder)) as {
+        tools?: { name: string; state?: string | null }[];
+    };
     const state = meta.tools?.find((t) => t.name === tool)?.state;
     if (!state) return undefined;
     const match =
@@ -263,7 +279,7 @@ export async function expectReaderToolToShow(
 ): Promise<void> {
     await expect
         .poll(async () => getReaderPhase(page, tool), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message,
         })
         .toBe(expected);
@@ -307,6 +323,58 @@ export async function getDecodableStageWords(page: Page): Promise<string[]> {
         );
 }
 
+/** One of the two lists of the Decodable Reader's panel: the stage's letters, or its sample words. */
+export interface IDecodableStageList {
+    items: string[];
+    /** The different font sizes the items are drawn at, in points. One, when all is well. */
+    fontSizes: number[];
+    /** Whether the list is bigger than the room the panel gives it, so that it has a scroll bar. */
+    needsScrollBar: boolean;
+}
+
+/**
+ * The letters and the sample words that the Decodable Reader's panel shows for the current stage,
+ * with their size and whether a person has to scroll to see them all. The panel has to be showing;
+ * see expandReaderTool.
+ */
+export async function getDecodableStageLists(
+    page: Page,
+): Promise<{ letters: IDecodableStageList; words: IDecodableStageList }> {
+    // The panel also keeps a hidden copy of each list, which it measures to work out its columns.
+    const items = toolboxFrame(page)
+        .locator(".lang1InATool")
+        .filter({ visible: true });
+    const words = toolboxFrame(page).getByTestId("decodable-reader-stage-word");
+    const readList = async (list: Locator): Promise<IDecodableStageList> => {
+        const found = await list.evaluateAll((elements) => {
+            const box = elements[0]?.parentElement;
+            return {
+                items: elements.map((e) => (e.textContent ?? "").trim()),
+                fontSizes: elements.map((e) => getComputedStyle(e).fontSize),
+                needsScrollBar:
+                    !!box &&
+                    (box.scrollHeight > box.clientHeight ||
+                        box.scrollWidth > box.clientWidth),
+            };
+        });
+        return {
+            ...found,
+            fontSizes: [...new Set(found.fontSizes.map(cssPxToPt))],
+        };
+    };
+    return {
+        // Only the sample words carry a test id.
+        letters: await readList(
+            items.and(
+                toolboxFrame(page).locator(
+                    ':not([data-testid="decodable-reader-stage-word"])',
+                ),
+            ),
+        ),
+        words: await readList(words),
+    };
+}
+
 /** Click one of the Decodable Reader's sort buttons, the way a person does. */
 export async function clickDecodableSortButton(
     page: Page,
@@ -326,11 +394,11 @@ export async function readDecodableSortButtonTip(
     const frame = toolboxFrame(page);
     const tip = frame.getByRole("tooltip");
     await sortButton(frame, sort).hover();
-    await tip.waitFor({ state: "visible", timeout: 15000 });
+    await tip.waitFor({ state: "visible", timeout: slowed(15000) });
     const text = (await tip.textContent())?.trim() ?? "";
     await frame.locator(SWITCH.decodableReader).hover();
     await expect(tip, "The sort button's tip did not go away.").toHaveCount(0, {
-        timeout: 15000,
+        timeout: slowed(15000),
     });
     return text;
 }
@@ -426,11 +494,11 @@ export async function generateDecodableReport(page: Page): Promise<void> {
     const button = toolboxFrame(page).getByTestId(
         "EditTab.Toolbox.DecodableReaderTool.GenerateReport",
     );
-    await button.scrollIntoViewIfNeeded({ timeout: 30000 });
+    await button.scrollIntoViewIfNeeded({ timeout: slowed(30000) });
     const written = page.waitForResponse(
         (response) =>
             response.url().includes("readers/ui/makeLetterAndWordList"),
-        { timeout: 30000 },
+        { timeout: slowed(30000) },
     );
     // If the click fails, nothing awaits this wait, and its timeout must not surface later as an
     // error of its own.
@@ -455,15 +523,12 @@ export async function isReaderSwitchOn(
 }
 
 /**
- * Wait until Bloom has written the Leveled Reader's level onto the book, and has finished loading
- * the page again afterwards.
+ * Wait until Bloom has written the Leveled Reader's level onto the book, and the Edit tab has
+ * settled.
  *
  * In a new book, the tool saves the level it restores, and the book's body does not have that
- * level yet, so Bloom saves the book with it and reloads the page (EditingModel.
- * EnsureLevelAttrCorrect). That happens about half a second after the tool shows the level, and
- * typing or clicking in the text while the page reloads is lost. Bloom writes the book before it
- * reloads the page, so once the saved book has the level, the reload has been asked for, and
- * waiting for the Edit tab to settle waits it out.
+ * level yet, so Bloom puts it there and writes the book, staying on the page (EditingModel.
+ * EnsureLevelAttrCorrect). That happens about half a second after the tool shows the level.
  *
  * Bloom puts the level on the body only of a book that is already a leveled reader (Book.
  * LevelToRecordOnBody), so the book must be one before the tool restores its level; see
@@ -481,7 +546,7 @@ export async function waitForLevelToBeRecordedInTheBook(
                     fs.readFileSync(bookHtmlPath(bookFolder), "utf8"),
                 )?.[1],
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Bloom never saved the book with the Leveled Reader's level (${level}) on its body.`,
             },
         )
@@ -496,13 +561,12 @@ export async function waitForLevelToBeRecordedInTheBook(
  *
  * Clicking the switch instead races the tool's restore: the restore starts when the tool is
  * expanded, which is also when the switch can first be clicked. When the restore's level reaches
- * Bloom first, the book is not leveled yet, so Bloom keeps 0 on its body and does not reload the
- * page; the switch then puts the level on the body in memory only, to be written at the next save
+ * Bloom first, the book is not leveled yet, so Bloom keeps 0 on its body and does not write the
+ * book; the switch then puts the level on the body in memory only, to be written at the next save
  * (ToolboxApi, BL-13502). Nothing in this setup saves the book again, so the level that
  * waitForLevelToBeRecordedInTheBook waits for never reaches the file. That is what happened on the
  * nightly CI runner (BL-17112). With the book leveled first, the panel comes up with the switch
- * already on, and the restore's level always goes through the save and reload that the wait
- * expects.
+ * already on, and the restore's level always goes through the save that the wait expects.
  */
 export async function makeBookLeveled(page: Page) {
     await apiPost(page, "toolbox/leveled", "true", "application/json");
@@ -510,11 +574,25 @@ export async function makeBookLeveled(page: Page) {
 
 /**
  * Make a new leveled Basic Book with one "Just Text" page, and leave the Leveled Reader expanded on
- * that page, ready for text to be pasted, once Bloom has saved the book with its level and reloaded
- * the page for it (text pasted before that reload would be lost). Returns the book's folder.
+ * that page, ready for text to be pasted, once Bloom has saved the book with its level. Returns the
+ * book's folder.
+ *
+ * `letters`, when given, becomes the collection's alphabet before the tool first reads it. A test
+ * whose figures depend on how long a word is gives one, since a new collection's alphabet is
+ * whatever Bloom copied from the machine's app-data folder, or plain a to z where there is none
+ * (DecodableReaderToolSettings.CopyRelevantNewReaderSettings).
  */
-export async function makeLeveledBookWithTextPage(page: Page): Promise<string> {
+export async function makeLeveledBookWithTextPage(
+    page: Page,
+    letters?: string,
+): Promise<string> {
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
+    if (letters !== undefined) {
+        // After makeBookFromTemplate: the settings endpoint needs a current book.
+        await changeSavedReaderSettings(page, (settings) => {
+            settings.letters = letters;
+        });
+    }
     await addPage(page, "Just Text");
     const [textPage] = await getContentPages(page);
     // Before enableToolForBook, which goes back into the book, so the page comes up with the book

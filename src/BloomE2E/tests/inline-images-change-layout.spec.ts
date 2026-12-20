@@ -45,6 +45,7 @@ import {
     scrollBlockToTop,
 } from "../helpers/inlineImages";
 import { runPageMenuCommand, selectPage } from "../helpers/pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-change-layout", languages: ["en"] },
@@ -144,7 +145,7 @@ const makePageWithAPictureLowInItsText = async (
 test("a picture survives choosing a different layout for its page, and keeps the text on the page [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const contentPageId = await makePageWithAPictureLowInItsText(
         page,
         "Inline Images Change Layout",

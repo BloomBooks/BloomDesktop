@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sil="http://sil.org/software/XLiff" version="1.2">
+  <file original="Palaso.dll" source-language="en" datatype="plaintext" product-version="18.0.0" target-language="qaa">
+    <body>
+      <trans-unit id="AboutDialog.NoUpdates">
+        <source xml:lang="en">No Updates</source>
+        <target xml:lang="qaa" state="translated">Nogat Apdeit</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

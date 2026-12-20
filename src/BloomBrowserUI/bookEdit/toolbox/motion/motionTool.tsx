@@ -82,8 +82,56 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         return false;
     }
 
+    /**
+     * Shows rectangles 1 and 2 on the page's picture. The toolbox calls this a second time
+     * soon after the first (see useToolLifecycle); by then the user may have started dragging
+     * a rectangle or clicked Preview, so if the page is already set up we leave it alone.
+     */
     public newPageReady() {
+        if (this.isAlreadySetUpForThisPage()) {
+            return;
+        }
         this.makeRectsVisible();
+    }
+
+    // The page document that makeRectsVisible() last began setting up (it may have found
+    // nothing to show, e.g. Motion turned off), cleared when the tool leaves the page.
+    private pageSetUp: Document | undefined;
+
+    // True if makeRectsVisible() has already done its work on the current page and nothing
+    // it depends on has changed since: either a preview is playing (it was started on this
+    // page, after the rectangles were made), or both rectangles are still in the canvas, and
+    // the canvas and the page's zoom are what they were made for.
+    private isAlreadySetUpForThisPage(): boolean {
+        const page = getPageIframeDocument();
+        if (!page || page !== this.pageSetUp || !this.rootControl) {
+            return false;
+        }
+        if (this.rootControl.state.playing) {
+            return true;
+        }
+        const bloomCanvas = this.getBloomCanvasToAnimate();
+        return (
+            !!bloomCanvas &&
+            page.getElementById("animationStart")?.parentElement ===
+                bloomCanvas &&
+            page.getElementById("animationEnd")?.parentElement ===
+                bloomCanvas &&
+            this.isSizeRectanglesWereMadeFor(bloomCanvas) &&
+            // The rectangles' drag handler works in the zoom they were made at.
+            EditableDivUtils.getPageScale() === this.rectsScale
+        );
+    }
+
+    // The page zoom that makeRectsVisible() last made the rectangles for.
+    private rectsScale = 0;
+
+    // True if the canvas is the size it was when makeRectsVisible() last made the rectangles.
+    private isSizeRectanglesWereMadeFor(bloomCanvas: HTMLElement): boolean {
+        return (
+            bloomCanvas.offsetWidth === this.resizeOldWidth &&
+            bloomCanvas.offsetHeight === this.resizeOldHeight
+        );
     }
 
     public showTool() {
@@ -94,11 +142,19 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         }
     }
 
-    private subscriptionAllowsMotion: boolean | undefined = undefined;
+    // Whether the subscription allows Motion, once we know.
+    private subscriptionAllowsMotion: "unknown" | "asking" | boolean =
+        "unknown";
 
     private makeRectsVisible() {
-        if (this.subscriptionAllowsMotion === undefined) {
+        if (this.subscriptionAllowsMotion === "asking") {
+            // Only one question at a time: two answers would each make the rectangles,
+            // and the second would replace ones the user may already be dragging.
+            return;
+        }
+        if (this.subscriptionAllowsMotion === "unknown") {
             // Find out if we're really allowed to show them, then do it or not.
+            this.subscriptionAllowsMotion = "asking";
             getFeatureStatusAsync("motion").then((featureStatus) => {
                 this.subscriptionAllowsMotion = !!(
                     featureStatus && featureStatus.enabled
@@ -114,6 +170,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         if (!rootControl) {
             return; // our panel isn't mounted, so there is nothing to show anything in.
         }
+        this.pageSetUp = getPageIframeDocument();
         // First, abort any preview that's in progress.
         if (rootControl.state.playing) {
             this.toggleMotionPreviewPlaying();
@@ -134,6 +191,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         this.removeElt(page.getElementById("animationStart"));
         this.removeElt(page.getElementById("animationEnd"));
         const scale = EditableDivUtils.getPageScale();
+        this.rectsScale = scale;
         let needToSaveRectangles = false;
         const makeResizeRect = (
             handleLabel: string,
@@ -305,9 +363,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         // animation canvas, and cleanupAnimation() is what puts the page back together.
         const rootControl = this.rootControl;
         if (rootControl && rootControl.state.playing) {
-            rootControl.setState({ playing: false });
-            window.clearTimeout(this.stopPreviewTimeout);
-            this.cleanupAnimation();
+            this.stopPreview();
         }
 
         const page = getPageIframeDocument();
@@ -315,6 +371,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
             this.removeElt(page.getElementById("animationStart"));
             this.removeElt(page.getElementById("animationEnd"));
         }
+        this.pageSetUp = undefined;
         super.detachFromPage();
 
         // enhance: if more than one image...do what??
@@ -573,8 +630,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         const bloomCanvasToAnimate = this.getBloomCanvasToAnimate();
         if (
             !bloomCanvasToAnimate ||
-            (bloomCanvasToAnimate.offsetHeight === this.resizeOldHeight &&
-                bloomCanvasToAnimate.offsetWidth === this.resizeOldWidth)
+            this.isSizeRectanglesWereMadeFor(bloomCanvasToAnimate)
         )
             return;
         // We don't actually need to redo everything this does, but it's the easiest way
@@ -703,6 +759,13 @@ export class MotionTool extends ToolboxToolReactAdaptor {
     //if this is ever changed, be sure to also change it in bloomUI.less
     readonly hiddenStyleName: string = "bloom-hidden-for-animation";
 
+    /** Stop the preview of the motion, if one is playing, and show the page again. */
+    public stopPlayback(): void {
+        if (this.rootControl?.state.playing) {
+            this.toggleMotionPreviewPlaying();
+        }
+    }
+
     //hide everything on the page, make a copy of the canvas, and move it using the TransformBasedAnimator class from bloom-player
     //Enhance: refactor this method and bloom-player's Animation.setupAnimation() to share more of the code that sets up the HTML structure around the canvas
     private toggleMotionPreviewPlaying() {
@@ -733,8 +796,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         if (wasPlaying) {
             // In case we start it again before the old timeout expires, we don't
             // want it to stop in the middle.
-            window.clearTimeout(this.stopPreviewTimeout);
-            this.cleanupAnimation();
+            this.stopPreview();
             return;
         }
         getCanvasElementManager()?.setActiveElement(undefined);
@@ -871,28 +933,48 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         );
         animationEngine.startAnimation();
 
+        // The preview ends when the picture has finished moving (and a second's pause after it)
+        // and the narration has finished too. The narration starts a little after the picture,
+        // while its first recording loads, so the picture's time alone would cut off the end of
+        // the last recording (BL-17319).
+        let pictureFinished = false;
+        let narrationFinished = !rootControl.state.previewVoice;
         if (rootControl.state.previewVoice) {
             // Play the audio during animation. Don't mess with highlight while constructing
             // the recorder.
             this.narrationPlayer = new AudioRecording(false);
             this.narrationPlayer.setupForListen();
-            this.narrationPlayer.listenAsync(bloomCanvasToAnimate);
+            this.narrationPlayer.listenAsync(bloomCanvasToAnimate, () => {
+                narrationFinished = true;
+                if (pictureFinished) {
+                    this.stopPreview();
+                }
+            });
         }
         if (rootControl.state.previewMusic) {
-            MusicToolControls.previewBackgroundMusic(
-                this.getPlayer(),
-                // Enhance: implement pause, by adding playing to state.
-                () => false,
-                (playing) => undefined,
-            );
+            MusicToolControls.playPageMusic(this.getPlayer());
         }
-        this.stopPreviewTimeout = window.setTimeout(
-            () => {
-                this.cleanupAnimation();
-                rootControl.setState({ playing: false });
-            },
-            (duration + 1) * 1000,
-        );
+        const pictureSeconds = duration + 1;
+        this.stopPreviewTimeout = window.setTimeout(() => {
+            pictureFinished = true;
+            if (narrationFinished) {
+                this.stopPreview();
+                return;
+            }
+            // A narration that never says it has finished must not keep the preview open for ever.
+            this.stopPreviewTimeout = window.setTimeout(
+                () => this.stopPreview(),
+                pictureSeconds * 1000,
+            );
+        }, pictureSeconds * 1000);
+    }
+
+    // Ends the preview that is playing: stops its timer, puts the page back together and shows
+    // the Preview button as not playing.
+    private stopPreview() {
+        window.clearTimeout(this.stopPreviewTimeout);
+        this.cleanupAnimation();
+        this.rootControl?.setState({ playing: false });
     }
 
     private cleanupAnimation() {
@@ -924,17 +1006,6 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         }
         this.hadSavedPreviewScrollPosition = false;
 
-        //show the "change layout" toggle again
-        const layoutToggle = page.querySelector(
-            ".above-page-control-container",
-        ) as HTMLElement;
-        if (
-            layoutToggle &&
-            layoutToggle.classList.contains(this.hiddenStyleName)
-        ) {
-            layoutToggle.classList.remove(this.hiddenStyleName);
-        }
-
         // stop narration if any.
         if (this.narrationPlayer) {
             this.narrationPlayer.stopListen();
@@ -943,15 +1014,21 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         this.getPlayer().pause();
     }
 
+    // How long, in seconds, the Preview moves the picture: the length of the page's recorded
+    // narration, or 4 seconds when it has none. Recordings in a language that the page hides
+    // (such as a book recorded in one language and later shown in another) don't count, since
+    // the narration doesn't play them and Bloom Player doesn't time the motion to them.
     private calculateDuration(page: HTMLDocument): number {
-        let duration = 0;
-
-        // Array.from required in Geckofx45
-        Array.from(page.querySelectorAll(".audio-sentence")).forEach(
-            (audioPortion) => {
-                duration += this.getDurationOrZero(audioPortion);
-            },
-        );
+        let duration = Array.from(page.querySelectorAll(".audio-sentence"))
+            .filter(
+                (audioPortion) =>
+                    !EditableDivUtils.isInHiddenLanguageBlock(audioPortion),
+            )
+            .reduce(
+                (sum, audioPortion) =>
+                    sum + this.getDurationOrZero(audioPortion),
+                0,
+            );
 
         if (duration < 0.5) {
             duration = 4;
