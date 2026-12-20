@@ -42,6 +42,8 @@ namespace BloomTests.Book
         [TestCase("data-show-choice-markers", "false")]
         // The settings that the Game tool's Advanced controls write on any game page.
         [TestCase("data-game-settings", "{\"allowTriesPerTask\":2}")]
+        // The table of tasks that a scripted game page carries.
+        [TestCase("data-game-tasks", "[{\"values\":{\"count\":3}}]")]
         public void ProcessPageAfterEditing_CopiesMultipleChoiceOptions(string attr, string value)
         {
             var dom = new HtmlDom(

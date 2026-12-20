@@ -194,27 +194,53 @@ A game page can get its play from an ES module in the book's folder: the page di
 only play comes from the script. This runs in the editor's Play tab only (bloom-player and
 publishing ignore it; Bloom's upload filter does include root `.js` files).
 
-**The contract** (`gamePlayMode.ts`): on entering Play, after bloom-player's `prepareActivity`,
-Bloom imports the module (with a fresh `?v=` query each time, so an edited script runs at once) and
-calls `startGame(page, host)`, where `page` is the live `.bloom-page` element. Bloom keeps the
-Check, Try Again and Show Answer buttons and the Correct and Wrong screens, and calls the game only
-for the part that depends on the game. `startGame` returns an object with any of:
+**The contract** (`scriptedGamePlay.ts`, design.md §3 and §4): on entering Play, after bloom-player's
+`prepareActivity`, Bloom imports the module (with a fresh `?v=` query each time, so an edited script
+runs at once) and calls `declareWhatGameNeeds()`, which returns:
+- `expectTaskValues`: the values each task of the page must give, by name and kind
+  (`{ count: "number" }` for the bowl, `{}` for the Mouse page);
+- `canPlayWithCheckButton` and `canPlayWithoutCheckButton`: which of the two ways of answering the
+  game can play;
+- `doesOwnDragging: true` for a game that drags its own pieces (both examples do), and
+  `judgesAnswers: false` for one that judges nothing.
+
+The page carries its table of tasks in `data-game-tasks`, a JSON array of rows
+`{ "values": {...}, "allowTries"?: n }` (absent: one task with no values), and its settings in
+`data-game-settings`, a JSON object (`showCheckButton`, `tryAgainKeepsPlayersWork`,
+`allowTriesPerTask`, `offerShowAnswer`, `shuffleTasks` and the rest of design.md §2.1). Bloom refuses
+to play a page whose rows lack a declared value, whose `showCheckButton` the game cannot play, or,
+for a game that does its own dragging, that has a Draggable element: it shows why, and the script
+does not start.
+
+For each task, Bloom calls `startGame(page, host, task)`, where `page` is the live `.bloom-page`
+element and `task` the row's values. Bloom keeps the Check, Try Again, Show Answer, Next and Play
+again buttons and the Correct and Wrong screens, counts the tries, and calls the game only for the
+part that depends on the game. `startGame` returns an object with any of:
 - `isPlayersAnswerRight()`: Bloom calls it when the player presses Check. It returns true or false,
   or a promise of it, so the game can show its working first (the bowl counts its beans one by
   one). Bloom then shows the Correct or Wrong screen: it plays the page's sound and shows every
-  element that carries `drag-item-correct` (or `drag-item-wrong`). A game without it has no Check
-  button; it judges each move as the player makes it and calls `host.playerAnsweredRight()` or
-  `host.playerAnsweredWrong()` (the Mouse page).
-- `letPlayerTryAgain()`: Bloom calls it when the player presses Try Again, after taking the Wrong
-  screen away. The game puts itself back so the player can change their answer.
+  element that carries `drag-item-correct` (or `drag-item-wrong`). On a page with Check whose game
+  gives none, Bloom checks the page's pieces and targets itself.
+- `removeWhatCheckShowed()`: on a page whose settings keep the player's work
+  (`tryAgainKeepsPlayersWork`), Bloom calls it when the player presses Try Again, so the game can
+  take away what its check drew (the bowl's count lights). Otherwise Try Again is a fresh start:
+  Bloom puts the page back as it was when the task started and calls `startGame` again.
 - `showRightAnswer()`: Bloom calls it when the player presses Show Answer.
-- `stopGame()`: Bloom calls it when play ends; the game clears its timers and listeners.
+- `stopGame()`: Bloom calls it when a task ends for any reason; the game clears its timers and
+  listeners.
+- `pieceWasDropped(piece, target)`: for a game that uses Bloom's dragging, Bloom calls it when a
+  drop has settled; returning false sends the piece back.
 
-`host` has `playerAnsweredRight()`, `playerAnsweredWrong()` and `urlOfBookFile(fileName)` (a URL
-in the book's folder). The script never touches the buttons or the result classes. The buttons
-follow Bloom's rules for every game: Check shows until there is a result, Try Again and Show Answer
-show only with the Wrong screen, and after Show Answer none shows. While a result or the answer
-shows, the game ignores the player's moves.
+`host` has `enableCheckButton(isEnabled)` (Check starts every task disabled: the bowl enables it
+when a bean lands and disables it when the bowl is emptied), `playerAnsweredRight()` and
+`playerAnsweredWrong()` (the finished answer on a page without Check: the Mouse page),
+`playerMovedRight()` and `playerMovedWrong()` (a move on the way, with a short sound and no try
+used), `addPoints(n)`, `finishPage()`, `goToNextPage()`, `goToContentsPage()` and `goToPage(id)`
+(in the Play tab these end play), `prepareDraggables()` and `findPiecesOn(target)`,
+`urlOfBookFile(fileName)` (a URL in the book's folder), `playRecordingOf(textBox)`,
+`readTextOf(textBox)` (its text in the language the page shows) and `keepAcrossTasks()`. The script
+never touches the buttons or the result classes. While a result or the answer shows, Bloom ignores
+the game's reports.
 Bloom records the page's DOM just before `startGame` and puts it back on leaving Play, and every
 save in between is made from that recorded state, so the script may change anything on the page.
 
@@ -250,16 +276,18 @@ patterns):
 - A number the player acts on shows as a numeral too, cut from the book's own picture for it (the
   bowl page's `numeral` crops "6 Beans1.jpg"), beside the sentence: a player who cannot read the
   sentence still sees how many.
-- One round per page. The page's own value (the number of beans) is an attribute on one of its
-  canvas elements (`data-game-count="6"` on the bowl): attributes of canvas elements are saved,
-  while a page-div attribute needs adding to `attrsToCopy` in `HtmlDom.cs`. Make the other rounds
-  and the translation by duplicating the finished page and changing that attribute, the numeral
+- A page's values are its table of tasks (`data-game-tasks`, kept by saves since `HtmlDom.cs`
+  lists it in `attrsToCopy`). Rows of one page differ only in values: a page can have three rows
+  of 3, 6 and 9 beans, but its sentence and numeral cannot show each row's number until slots are
+  decided, so the bowl builder makes one page per number, with one row each, and makes the other
+  rounds and the translation by duplicating the finished page and changing its row, the numeral
   picture and the texts.
 - Check, Try Again and Show Answer each do something the player can follow. The bowl's Try Again
-  keeps the beans and clears the count; its Show Answer fills the bowl with the right number from
-  the heap and counts it. The Mouse page's Try Again sends Mouse home, and its Show Answer sends
-  Mouse to the right place. The Game tool has no setting that removes the Check button, so a page
-  whose game has no `isPlayersAnswerRight()` still shows it on its Start tab: say so in the report.
+  keeps the beans and clears the count (its page sets `tryAgainKeepsPlayersWork`); its Show Answer
+  fills the bowl with the right number from the heap and counts it. The Mouse page's Try Again is
+  Bloom's fresh start, which sends Mouse home, and its Show Answer sends Mouse to the right place.
+  A page whose game is played without Check sets `showCheckButton: false` in its settings; the Game
+  tool still shows the Check button on its Start tab, since it has no control for that setting.
 - A page can have its own result pictures and sounds (`cues` in `bowlGameExample.mjs`). A
   picture made for the game goes in a GIF item from the palette on the Correct or Wrong tab
   (delete the template's GIF and the rectangle behind it; a white-background GIF sits straight on

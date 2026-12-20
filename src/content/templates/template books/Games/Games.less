@@ -293,6 +293,12 @@
 .drag-activity-play.game-page-hides-show-answer .show-correct-button {
     display: none;
 }
+// Scripted game pages (scriptedGamePlay.ts in the editor): one that shows no Check button, and
+// one whose script judges no answers, so shows no game button.
+.drag-activity-play.game-page-hides-check .check-button,
+.drag-activity-play.game-page-judges-nothing .game-button {
+    display: none;
+}
 
 [data-target-of] {
     position: absolute;

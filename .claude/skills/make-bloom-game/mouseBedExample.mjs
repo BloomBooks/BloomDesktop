@@ -286,11 +286,16 @@ if (step === "build") {
             ),
         promptBox,
     );
-    await frame.evaluate(() =>
-        document
-            .querySelector(".bloom-page")
-            .setAttribute("data-game-script", "findMouseABed.js"),
-    );
+    // The game's one task has no values, and the page has no Check button: each drop is an answer.
+    await frame.evaluate(() => {
+        const page = document.querySelector(".bloom-page");
+        page.setAttribute("data-game-script", "findMouseABed.js");
+        page.setAttribute("data-game-tasks", JSON.stringify([{}]));
+        page.setAttribute(
+            "data-game-settings",
+            JSON.stringify({ showCheckButton: false }),
+        );
+    });
 
     // Each place's response: its dream and its line, in the room beside the place. A wrong place's
     // goes on the Wrong tab, the bookshelf's on the Correct tab; the template's own Wrong and

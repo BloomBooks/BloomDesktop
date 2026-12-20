@@ -115,6 +115,16 @@ const pageIdWith = (text) => {
     const start = h.lastIndexOf('class="bloom-page', h.indexOf(text));
     return h.slice(start, start + 3000).match(/\bid="([^"]+)"/)[1];
 };
+// The count that a game page's one task asks for, from its table of tasks (data-game-tasks), which
+// the book file holds with its quotes escaped. A page that an earlier version of this builder made
+// has no table: its bowl carries data-game-count, somewhere in `rest` (the page's markup).
+const countOfGamePage = (pageTag, rest) => {
+    const tasks = pageTag.match(/data-game-tasks="([^"]*)"/)?.[1];
+    if (tasks) {
+        return JSON.parse(tasks.replace(/&quot;/g, '"'))[0].values.count;
+    }
+    return Number(rest.match(/data-game-count="(\d+)"/)?.[1]);
+};
 // The game pages in book order, with the number each asks for and its language.
 const gamePages = () =>
     [...htm().matchAll(/<div[^>]*class="bloom-page[^"]*"[^>]*>/g)]
@@ -124,7 +134,7 @@ const gamePages = () =>
             const rest = htm().slice(m.index, m.index + 60000);
             return {
                 id,
-                n: Number(rest.match(/data-game-count="(\d+)"/)?.[1]),
+                n: countOfGamePage(m[0], rest),
                 es: rest
                     .slice(0, rest.indexOf('class="bloom-page', 20))
                     .includes(spanish.sentence),
@@ -215,6 +225,20 @@ if (step === "build") {
         await g.deletePage(b.page, p.id);
     }
     await g.goToPage(b.page, beforeGames());
+    // The page's one task asks for n beans (data-game-tasks), and Try Again keeps the beans the
+    // player put in the bowl (data-game-settings), as design.md §5 has it.
+    const setTask = (n) =>
+        frame.evaluate((count) => {
+            const page = document.querySelector(".bloom-page");
+            page.setAttribute(
+                "data-game-tasks",
+                JSON.stringify([{ values: { count } }]),
+            );
+            page.setAttribute(
+                "data-game-settings",
+                JSON.stringify({ tryAgainKeepsPlayersWork: true }),
+            );
+        }, n);
     const id = await g.addGamePage(b.page, customGame);
     await toTab(id);
     // Drop each element from the palette's "Fixed in place" region and tag it at once, so the next
@@ -238,7 +262,7 @@ if (step === "build") {
     };
     await addTagged(
         "palette-image",
-        { "data-game-role": "bowl", "data-game-count": String(rounds[0].n) },
+        { "data-game-role": "bowl" },
         { x: 0.5, y: 0.4 },
     );
     await addTagged(
@@ -318,6 +342,7 @@ if (step === "build") {
             .querySelector(".bloom-page")
             .setAttribute("data-game-script", "fillTheBowl.js");
     }, layout);
+    await setTask(rounds[0].n);
     // The Wrong tab's line: a text box from the palette (on this tab it carries drag-item-wrong).
     await g.gameTab(b.page, "Wrong");
     await frame.evaluate(
@@ -366,12 +391,7 @@ if (step === "build") {
             r.from === undefined ? last : made[r.from],
         );
         await toTab(copy);
-        await frame
-            .locator('[data-game-role="bowl"]')
-            .evaluate(
-                (e, n) => e.setAttribute("data-game-count", String(n)),
-                r.n,
-            );
+        await setTask(r.n);
         await setNumeral(r.n);
         const texts = [["Start", '[data-game-role="instruction"]', r.sentence]];
         if (r.sentence === spanish.sentence)

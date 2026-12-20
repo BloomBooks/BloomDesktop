@@ -416,6 +416,36 @@
         <note>ID: EditTab.Toolbox.DragActivity.UseNextPage</note>
         <note>Button that makes Next go to the next page again.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.RefuseMissingValue" translate="no">
+        <source xml:lang="en">Task {0} of this page does not give a value that its game needs.</source>
+        <note>ID: EditTab.Toolbox.DragActivity.RefuseMissingValue</note>
+        <note>Shown on a scripted game page in the Play tab when Bloom will not play it. {0} is the task's number and the value's name.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.RefuseWrongKindOfValue" translate="no">
+        <source xml:lang="en">Task {0} of this page gives a value of the wrong kind for its game.</source>
+        <note>ID: EditTab.Toolbox.DragActivity.RefuseWrongKindOfValue</note>
+        <note>Shown on a scripted game page in the Play tab when Bloom will not play it. {0} is the task's number, the value's name and the kind of value that the game needs.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.RefuseCheckButton" translate="no">
+        <source xml:lang="en">This page has a Check button, but its game cannot be played with one.</source>
+        <note>ID: EditTab.Toolbox.DragActivity.RefuseCheckButton</note>
+        <note>Shown on a scripted game page in the Play tab when Bloom will not play it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.RefuseNoCheckButton" translate="no">
+        <source xml:lang="en">This page has no Check button, but its game needs one.</source>
+        <note>ID: EditTab.Toolbox.DragActivity.RefuseNoCheckButton</note>
+        <note>Shown on a scripted game page in the Play tab when Bloom will not play it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.RefuseDraggableWithOwnDragging" translate="no">
+        <source xml:lang="en">This page's game moves its own pieces, so no element of the page may be Draggable.</source>
+        <note>ID: EditTab.Toolbox.DragActivity.RefuseDraggableWithOwnDragging</note>
+        <note>Shown on a scripted game page in the Play tab when Bloom will not play it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.RefuseUnreadable" translate="no">
+        <source xml:lang="en">Bloom cannot read this page's game settings or tasks: {0}</source>
+        <note>ID: EditTab.Toolbox.DragActivity.RefuseUnreadable</note>
+        <note>Shown on a scripted game page in the Play tab when its settings or table of tasks are not valid. {0} is the technical reason.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.PieceStaysWhereDropped" translate="no">
         <source xml:lang="en">This piece stays where it is dropped</source>
         <note>ID: EditTab.Toolbox.DragActivity.PieceStaysWhereDropped</note>

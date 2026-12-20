@@ -2405,6 +2405,8 @@ namespace Bloom.Book
                 // The settings that Bloom carries out on a game page (tries, Try Again, Show Answer,
                 // Next, Play again, a shared score), read by bloom-player's readGamePageSettings.
                 "data-game-settings",
+                // The table of tasks of a scripted game page: one row of values per task.
+                "data-game-tasks",
             };
             foreach (var attr in attrsToCopy)
             {

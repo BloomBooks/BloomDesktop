@@ -4,8 +4,8 @@
 // so the game has no isPlayersAnswerRight() and Bloom shows no Check button: Mouse sits small on the
 // place and the game calls host.playerAnsweredRight() or host.playerAnsweredWrong(). Bloom then shows the author's Correct or
 // Wrong screen; on Wrong only the response laid out beside the chosen place shows. Bloom owns the Try
-// Again and Show Answer buttons; startGame returns what they do to this game:
-//   letPlayerTryAgain  (Try Again) Mouse goes home
+// Again and Show Answer buttons. Try Again is Bloom's fresh start: it puts the page back as it was
+// when the task started, so Mouse is home again, and calls startGame again. startGame returns:
 //   showRightAnswer    (Show Answer) Mouse goes to the right place
 //   stopGame           clears timers and listeners when play ends
 // The page's canvas elements say what they are with data-game-role, tied by data-game-place:
@@ -17,6 +17,17 @@
 // Everything on the Correct tab shows when the player wins, as Bloom shows it.
 // This file holds no words and no picture names: all of them come from the page.
 const HINT_EVERY_MS = 6000;
+
+// What the page must give: nothing for each task. The game is played without a Check button, since
+// each drop is an answer, and it drags Mouse itself (no element of the page may be Draggable).
+export function declareWhatGameNeeds() {
+    return {
+        expectTaskValues: {},
+        canPlayWithCheckButton: false,
+        canPlayWithoutCheckButton: true,
+        doesOwnDragging: true,
+    };
+}
 
 export function startGame(page, host) {
     const canvas = page.querySelector(".bloom-canvas");
@@ -179,16 +190,6 @@ export function startGame(page, host) {
         });
     }
 
-    // Try Again: Mouse goes home, and the chosen place's response goes away.
-    function letPlayerTryAgain() {
-        page.querySelectorAll(".mouse-bed-current").forEach((e) =>
-            e.classList.remove("mouse-bed-current"),
-        );
-        mouse.style.transform = "";
-        moveMouse(homeCentre, 650);
-        later(660, () => setState("home"));
-    }
-
     // Show Answer: Mouse goes to the right place.
     function showRightAnswer() {
         page.querySelectorAll(".mouse-bed-current").forEach((e) =>
@@ -225,7 +226,7 @@ export function startGame(page, host) {
     later(700, wiggle);
     hintUntilMoved();
 
-    return { letPlayerTryAgain, showRightAnswer, stopGame };
+    return { showRightAnswer, stopGame };
 
     function stopGame() {
         timers.forEach(clearTimeout);
