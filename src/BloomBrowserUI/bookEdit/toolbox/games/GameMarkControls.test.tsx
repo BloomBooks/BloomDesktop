@@ -1,0 +1,355 @@
+import { act } from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { renderRoot, unmountRoot } from "../../../utils/reactRender";
+import { GameMarkControls } from "./GameMarkControls";
+import { sizeTargetToHold } from "./gameMarks";
+
+// The Game tool's controls for the marks on the selected piece of a drag page and on its target:
+// each sets and clears its attribute, which bloom-player's drag code carries out.
+
+let container: HTMLDivElement | undefined;
+
+afterEach(() => {
+    if (container) {
+        unmountRoot(container);
+        container.remove();
+        container = undefined;
+    }
+    document.body.innerHTML = "";
+});
+
+// A page with a piece and its target, as the Game tool makes them.
+function makePieceAndTarget() {
+    const page = document.createElement("div");
+    page.classList.add("bloom-page");
+    const piece = document.createElement("div");
+    piece.setAttribute("data-draggable-id", "bean");
+    const target = document.createElement("div");
+    target.setAttribute("data-target-of", "bean");
+    page.append(piece, target);
+    document.body.appendChild(page);
+    return { piece, target };
+}
+
+function render(piece: HTMLElement, onAddAnotherPiece = () => {}) {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const c = container;
+    act(() => {
+        renderRoot(
+            <GameMarkControls
+                piece={piece}
+                onAddAnotherPiece={onAddAnotherPiece}
+            />,
+            c,
+        );
+    });
+    return c;
+}
+
+function byTestId(root: HTMLElement, testId: string): HTMLElement {
+    const element = root.querySelector<HTMLElement>(
+        `[data-testid="${testId}"]`,
+    );
+    if (!element) {
+        throw new Error(`no element with data-testid ${testId}`);
+    }
+    return element;
+}
+
+function clickCheckbox(root: HTMLElement, mark: string) {
+    const checkbox = byTestId(
+        root,
+        `game-mark-${mark}`,
+    ).querySelector<HTMLInputElement>("input[type=checkbox]")!;
+    act(() => {
+        checkbox.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+}
+
+// Moves the focus out of an input, as the author does by leaving it.
+function leave(input: HTMLElement) {
+    act(() => {
+        input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+}
+
+// Types into a controlled input the way React notices.
+function typeInto(input: HTMLElement, value: string) {
+    const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+    )!.set!;
+    act(() => {
+        setter.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+describe("the mark controls", () => {
+    test("'stays where it is dropped' sets and clears the piece's mark", () => {
+        const { piece } = makePieceAndTarget();
+        const c = render(piece);
+
+        clickCheckbox(c, "pieceStaysWhereDropped");
+        expect(piece.getAttribute("data-drop-anywhere")).toBe("");
+
+        clickCheckbox(c, "pieceStaysWhereDropped");
+        expect(piece.hasAttribute("data-drop-anywhere")).toBe(false);
+    });
+
+    test("'holds several' sets any number, then a number, and clearing it takes the count too", () => {
+        const { piece, target } = makePieceAndTarget();
+        const c = render(piece);
+
+        clickCheckbox(c, "targetHoldsSeveral");
+        expect(target.getAttribute("data-target-holds")).toBe("any");
+
+        typeInto(byTestId(c, "game-mark-targetHolds"), "6");
+        expect(target.getAttribute("data-target-holds")).toBe("6");
+        typeInto(byTestId(c, "game-mark-targetHolds"), "");
+        expect(target.getAttribute("data-target-holds")).toBe("any");
+
+        clickCheckbox(c, "targetCountIsAnswer");
+        typeInto(byTestId(c, "game-mark-targetCount"), "6");
+        expect(target.getAttribute("data-target-count")).toBe("6");
+
+        clickCheckbox(c, "targetHoldsSeveral");
+        expect(target.hasAttribute("data-target-holds")).toBe(false);
+        expect(target.hasAttribute("data-target-count")).toBe(false);
+        expect(
+            c.querySelector('[data-testid="game-mark-targetCountIsAnswer"]'),
+            "a target that holds one piece offers no count",
+        ).toBeNull();
+    });
+
+    test("'the answer is how many' sets and clears the count, and its box can be emptied to type a new one", () => {
+        const { piece, target } = makePieceAndTarget();
+        target.setAttribute("data-target-holds", "any");
+        const c = render(piece);
+
+        clickCheckbox(c, "targetCountIsAnswer");
+        expect(target.getAttribute("data-target-count")).toBe("1");
+
+        const countBox = byTestId(
+            c,
+            "game-mark-targetCount",
+        ) as HTMLInputElement;
+        typeInto(countBox, "");
+        expect(countBox.value, "the box stays empty while typing").toBe("");
+        expect(target.getAttribute("data-target-count")).toBe("1");
+        typeInto(countBox, "6");
+        expect(target.getAttribute("data-target-count")).toBe("6");
+
+        clickCheckbox(c, "targetCountIsAnswer");
+        expect(target.hasAttribute("data-target-count")).toBe(false);
+    });
+
+    test("'takes only its own pieces' names the target's own id, and clears it", () => {
+        const { piece, target } = makePieceAndTarget();
+        const c = render(piece);
+
+        clickCheckbox(c, "targetTakesOnlyItsOwnPieces");
+        expect(target.getAttribute("data-target-accepts")).toBe("bean");
+
+        clickCheckbox(c, "targetTakesOnlyItsOwnPieces");
+        expect(target.hasAttribute("data-target-accepts")).toBe(false);
+    });
+
+    test("'Add another piece for this target' asks for one", () => {
+        const { piece, target } = makePieceAndTarget();
+        target.setAttribute("data-target-holds", "any");
+        const addAnotherPiece = vi.fn();
+        const c = render(piece, addAnotherPiece);
+
+        act(() => {
+            byTestId(c, "game-mark-addAnotherPiece").dispatchEvent(
+                new MouseEvent("click", { bubbles: true }),
+            );
+        });
+
+        expect(addAnotherPiece).toHaveBeenCalledTimes(1);
+    });
+
+    test("show the marks that the piece and its target have", () => {
+        const { piece, target } = makePieceAndTarget();
+        piece.setAttribute("data-drop-anywhere", "");
+        target.setAttribute("data-target-holds", "4");
+        target.setAttribute("data-target-count", "3");
+        const c = render(piece);
+
+        const checked = (mark: string) =>
+            byTestId(c, `game-mark-${mark}`).querySelector<HTMLInputElement>(
+                "input[type=checkbox]",
+            )!.checked;
+        expect(checked("pieceStaysWhereDropped")).toBe(true);
+        expect(checked("targetHoldsSeveral")).toBe(true);
+        expect(checked("targetCountIsAnswer")).toBe(true);
+        expect(checked("targetTakesOnlyItsOwnPieces")).toBe(false);
+        expect(
+            (byTestId(c, "game-mark-targetHolds") as HTMLInputElement).value,
+        ).toBe("4");
+        expect(
+            (byTestId(c, "game-mark-targetCount") as HTMLInputElement).value,
+        ).toBe("3");
+    });
+
+    test("write to the piece's target as it is now, after the old one was replaced", () => {
+        const { piece, target } = makePieceAndTarget();
+        const c = render(piece);
+        // The canvas element menu takes the piece's target away and makes a new one.
+        target.remove();
+        const newTarget = document.createElement("div");
+        newTarget.setAttribute("data-target-of", "bean");
+        piece.parentElement!.appendChild(newTarget);
+
+        clickCheckbox(c, "targetTakesOnlyItsOwnPieces");
+
+        expect(newTarget.getAttribute("data-target-accepts")).toBe("bean");
+    });
+
+    test("a piece with no target offers only the piece's mark", () => {
+        const { piece, target } = makePieceAndTarget();
+        target.remove();
+        const c = render(piece);
+
+        expect(
+            c.querySelector('[data-testid="game-mark-targetHoldsSeveral"]'),
+        ).toBeNull();
+        byTestId(c, "game-mark-pieceStaysWhereDropped");
+    });
+});
+
+describe("a target that holds several pieces", () => {
+    test("grows to hold them, and is the size of one piece again when it holds one", () => {
+        const { piece, target } = makePieceAndTarget();
+        piece.style.width = "20px";
+        piece.style.height = "30px";
+        target.style.width = "20px";
+        target.style.height = "30px";
+        const c = render(piece);
+
+        clickCheckbox(c, "targetHoldsSeveral");
+        expect([target.style.width, target.style.height]).toEqual([
+            "80px",
+            "90px",
+        ]);
+        typeInto(byTestId(c, "game-mark-targetHolds"), "6");
+        expect([target.style.width, target.style.height]).toEqual([
+            "80px",
+            "60px",
+        ]);
+
+        clickCheckbox(c, "targetHoldsSeveral");
+        expect([target.style.width, target.style.height]).toEqual([
+            "20px",
+            "30px",
+        ]);
+    });
+
+    test("keeps its count within the number that it holds", () => {
+        const { piece, target } = makePieceAndTarget();
+        target.setAttribute("data-target-holds", "any");
+        target.setAttribute("data-target-count", "6");
+        const c = render(piece);
+
+        const holdsBox = byTestId(c, "game-mark-targetHolds");
+        // Typing 12 passes through 1, which must not cut the count.
+        typeInto(holdsBox, "1");
+        typeInto(holdsBox, "12");
+        leave(holdsBox);
+        expect(target.getAttribute("data-target-count")).toBe("6");
+
+        typeInto(holdsBox, "4");
+        leave(holdsBox);
+        expect(target.getAttribute("data-target-count")).toBe("4");
+
+        typeInto(byTestId(c, "game-mark-targetCount"), "5");
+        expect(target.getAttribute("data-target-count")).toBe("4");
+    });
+
+    test("cannot be made to hold one while another piece shares it", () => {
+        const { piece, target } = makePieceAndTarget();
+        target.setAttribute("data-target-holds", "any");
+        const other = piece.cloneNode() as HTMLElement;
+        piece.parentElement!.appendChild(other);
+        const c = render(piece);
+
+        const checkbox = byTestId(
+            c,
+            "game-mark-targetHoldsSeveral",
+        ).querySelector<HTMLInputElement>("input[type=checkbox]")!;
+        expect(checkbox.disabled).toBe(true);
+        clickCheckbox(c, "targetHoldsSeveral");
+        expect(target.getAttribute("data-target-holds")).toBe("any");
+    });
+});
+
+describe("the mark controls after the target was removed", () => {
+    test("write nothing, and then show that the piece has no target", () => {
+        const { piece, target } = makePieceAndTarget();
+        const c = render(piece);
+        // The canvas element menu takes the target away; the controls have not been told.
+        target.remove();
+
+        clickCheckbox(c, "targetTakesOnlyItsOwnPieces");
+
+        expect(
+            c.querySelector('[data-testid="game-mark-targetHoldsSeveral"]'),
+        ).toBeNull();
+    });
+});
+
+describe("the number boxes", () => {
+    test("have names for a screen reader", () => {
+        const { piece, target } = makePieceAndTarget();
+        target.setAttribute("data-target-holds", "any");
+        target.setAttribute("data-target-count", "2");
+        const c = render(piece);
+
+        const holds = byTestId(c, "game-mark-targetHolds");
+        const count = byTestId(c, "game-mark-targetCount");
+        expect(holds.getAttribute("aria-label")).toBeTruthy();
+        expect(count.getAttribute("aria-label")).toBeTruthy();
+        expect(holds.getAttribute("aria-label")).not.toBe(
+            count.getAttribute("aria-label"),
+        );
+    });
+});
+
+describe("sizeTargetToHold", () => {
+    test("gives room for the pieces that the target holds, in rows of up to four", () => {
+        const { piece, target } = makePieceAndTarget();
+        piece.style.width = "40px";
+        piece.style.height = "30px";
+        target.setAttribute("data-target-holds", "6");
+
+        sizeTargetToHold(target, piece);
+
+        expect([target.style.width, target.style.height]).toEqual([
+            "160px",
+            "60px",
+        ]);
+    });
+});
+
+describe("sizeTargetToHold with pieces of different sizes", () => {
+    test("sizes the target from the largest piece, whichever piece is selected", () => {
+        const { piece, target } = makePieceAndTarget();
+        piece.style.width = "80px";
+        piece.style.height = "20px";
+        const small = piece.cloneNode() as HTMLElement;
+        small.style.width = "40px";
+        piece.parentElement!.appendChild(small);
+        target.setAttribute("data-target-holds", "2");
+
+        sizeTargetToHold(target, piece);
+        const sizeFromLarge = [target.style.width, target.style.height];
+        sizeTargetToHold(target, small);
+
+        expect(sizeFromLarge).toEqual(["160px", "20px"]);
+        expect([target.style.width, target.style.height]).toEqual(
+            sizeFromLarge,
+        );
+    });
+});

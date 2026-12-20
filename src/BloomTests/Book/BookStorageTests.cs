@@ -2393,6 +2393,46 @@ namespace BloomTests.Book
             }
         }
 
+        // Every mark that bloom-player's drag code reads on a game page's targets and pieces has a
+        // Feature entry (design section 9.3), so a book with one asks for a Bloom that carries it out,
+        // and asks Bloom Player for nothing, since the book stays readable there.
+        [TestCaseSource(typeof(BookStorage), nameof(BookStorage.GameMarkAttributes))]
+        public void GetRequiredVersions_GameMark_RequiresANewerBloom(string attribute)
+        {
+            var storage = GetInitialStorageWithCustomHtml(
+                @"<html><head><link rel='stylesheet' href='Basic Book.css' type='text/css' /></head>
+			<body><div class='bloom-page' data-activity='drag-image-to-target'><div "
+                    + attribute
+                    + @"='x'></div></div></body></html>"
+            );
+            var requirements = BookStorage
+                .GetRequiredVersions(storage.Dom)
+                .Where(r => r.FeatureId == attribute.Substring("data-".Length))
+                .ToArray();
+
+            Assert.That(requirements.Length, Is.EqualTo(1), attribute);
+            Assert.That(requirements[0].BloomDesktopMinVersion, Is.EqualTo("6.6"));
+            Assert.That(requirements[0].BloomPlayerMinVersion, Is.EqualTo("1.0"));
+        }
+
+        [Test]
+        public void GetRequiredVersions_DragPageWithNoMarks_RequiresNoGameMark()
+        {
+            var storage = GetInitialStorageWithCustomHtml(
+                @"<html><head><link rel='stylesheet' href='Basic Book.css' type='text/css' /></head>
+			<body><div class='bloom-page' data-activity='drag-image-to-target'><div data-target-of='a'></div></div></body></html>"
+            );
+            var markIds = BookStorage.GameMarkAttributes.Select(a => a.Substring("data-".Length));
+
+            Assert.That(
+                BookStorage
+                    .GetRequiredVersions(storage.Dom)
+                    .Select(r => r.FeatureId)
+                    .Intersect(markIds),
+                Is.Empty
+            );
+        }
+
         // A book with one translation group, whose data-default-languages is `roles`.
         private BookStorage StorageWithOneGroupShowing(string roles)
         {

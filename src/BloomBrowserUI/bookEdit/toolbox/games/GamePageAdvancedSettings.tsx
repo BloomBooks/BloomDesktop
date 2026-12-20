@@ -18,10 +18,12 @@ import {
 // and words are a first proposal; they live in this one component so that they are cheap to change.
 //
 // choosePage shows a way to choose a page of the book, starting from the given link ("#<page id>",
-// or "" for none), and calls back with the chosen link, or "" for none.
+// or "" for none), and calls back with the chosen link, or "" for none. children, if any, come first
+// in the Advanced part: the controls for the selected piece.
 export const GamePageAdvancedSettings: React.FunctionComponent<{
     page: HTMLElement;
     choosePage: (currentLink: string, onChosen: (link: string) => void) => void;
+    children?: React.ReactNode;
 }> = (props) => {
     const [settings, setSettings] = useState<WritableGamePageSettings>(() =>
         readWritableGamePageSettings(props.page),
@@ -61,6 +63,7 @@ export const GamePageAdvancedSettings: React.FunctionComponent<{
             data-testid="game-advanced-settings"
         >
             <TriangleCollapse initiallyOpen={false} indented={true}>
+                {props.children}
                 <Div
                     css={labelCss}
                     l10nKey="EditTab.Toolbox.DragActivity.AllowTriesPerTask"

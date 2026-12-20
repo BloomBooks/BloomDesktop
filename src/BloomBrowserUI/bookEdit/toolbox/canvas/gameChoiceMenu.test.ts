@@ -260,3 +260,70 @@ describe("the Answer choice command", () => {
         },
     );
 });
+
+describe("the Draggable command", () => {
+    test("turned off, it also takes away the mark that only a piece has", () => {
+        const element = makeCanvasElement("image", "drag-image-to-target");
+        element.setAttribute("data-draggable-id", "bean");
+        element.setAttribute("data-drop-anywhere", "");
+        const ctx = buildCanvasElementControlRegistryContext(element);
+        const command =
+            controlRegistry.toggleDraggable as ICommandControlDefinition;
+
+        void command.action(ctx, {} as IControlRuntime);
+
+        expect(element.hasAttribute("data-draggable-id")).toBe(false);
+        expect(element.hasAttribute("data-drop-anywhere")).toBe(false);
+    });
+});
+
+describe("a target that several pieces share", () => {
+    function makeTwoPiecesForOneTarget() {
+        const piece = makeCanvasElement("image", "drag-image-to-target");
+        piece.setAttribute("data-draggable-id", "bean");
+        const other = piece.cloneNode(true) as HTMLElement;
+        piece.parentElement!.appendChild(other);
+        const target = document.createElement("div");
+        target.setAttribute("data-target-of", "bean");
+        piece.parentElement!.appendChild(target);
+        return { piece, other, target };
+    }
+    const run = (id: string, element: HTMLElement) => {
+        const command = controlRegistry[id] as ICommandControlDefinition;
+        void command.action(
+            buildCanvasElementControlRegistryContext(element),
+            {} as IControlRuntime,
+        );
+    };
+
+    test("stays when one piece stops being Draggable", () => {
+        const { piece, other, target } = makeTwoPiecesForOneTarget();
+
+        run("toggleDraggable", piece);
+
+        expect(piece.hasAttribute("data-draggable-id")).toBe(false);
+        expect(target.isConnected).toBe(true);
+        expect(other.getAttribute("data-draggable-id")).toBe("bean");
+    });
+
+    test("stays when one piece stops being part of the right answer, which gets an id of its own", () => {
+        const { piece, other, target } = makeTwoPiecesForOneTarget();
+
+        run("togglePartOfRightAnswer", piece);
+
+        expect(target.isConnected).toBe(true);
+        expect(other.getAttribute("data-draggable-id")).toBe("bean");
+        expect(piece.getAttribute("data-draggable-id")).not.toBe("bean");
+        expect(piece.getAttribute("data-draggable-id")).toBeTruthy();
+    });
+
+    test("has its count lowered to the pieces that are left", () => {
+        const { piece, target } = makeTwoPiecesForOneTarget();
+        target.setAttribute("data-target-holds", "any");
+        target.setAttribute("data-target-count", "2");
+
+        run("toggleDraggable", piece);
+
+        expect(target.getAttribute("data-target-count")).toBe("1");
+    });
+});

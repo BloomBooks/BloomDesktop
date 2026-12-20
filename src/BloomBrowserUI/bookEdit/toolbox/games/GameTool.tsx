@@ -1,3 +1,5 @@
+import { kTargetHoldsAttribute } from "bloom-player";
+import { sizeTargetToHold } from "./gameMarks";
 import { css } from "@emotion/react";
 import * as React from "react";
 import { unmountRoot } from "../../../utils/reactRender";
@@ -86,6 +88,7 @@ import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils";
 import { ThemeChooser } from "./ThemeChooser";
 import { GamePageAdvancedSettings } from "./GamePageAdvancedSettings";
+import { GameMarkControls } from "./GameMarkControls";
 import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
 import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
@@ -248,6 +251,10 @@ export const adjustTarget = (
     let adjustAll = forceAdjustAll ?? false;
     if (!target) {
         adjustAll = true;
+    } else if (target.hasAttribute(kTargetHoldsAttribute)) {
+        // A target that holds several pieces has room for several pieces of its piece's size, not
+        // the size of one.
+        sizeTargetToHold(target, draggable);
     } else {
         if (getHeight(target) !== getHeight(draggable)) {
             if (!allSameSize) {
@@ -301,6 +308,9 @@ export const adjustTarget = (
         // but the targets can't be manipulated directly so doing this automatically makes sense.
         //otherDraggables.concat(targets).forEach((elt: HTMLElement) => {
         targets.forEach((elt: HTMLElement) => {
+            if (elt.hasAttribute(kTargetHoldsAttribute)) {
+                return;
+            }
             if (getHeight(elt) !== targetHeight) {
                 elt.style.height = `${targetHeight}px`;
             }
@@ -1497,7 +1507,16 @@ const DragActivityControls: React.FunctionComponent<{
                                     onChosen,
                                 )
                             }
-                        />
+                        >
+                            {anyDraggables && currentCanvasElementTargetId && (
+                                <GameMarkControls
+                                    piece={currentCanvasElement!}
+                                    onAddAnotherPiece={
+                                        makeAnotherPieceForSameTarget
+                                    }
+                                />
+                            )}
+                        </GamePageAdvancedSettings>
                     )}
                 </div>
             )}
@@ -1785,6 +1804,39 @@ const CorrectWrongControls: React.FunctionComponent<{
     );
 };
 
+// Gives the duplicate of a piece the piece's attributes (its draggable id among them) but not its
+// position, and frees its text from the book's data.
+function copyPieceAttributes(old: HTMLElement, duplicate: HTMLElement) {
+    const oldAttributes = old.attributes;
+    for (let i = 0; i < oldAttributes.length; i++) {
+        const attr = oldAttributes[i];
+        if (attr.name !== "style") {
+            duplicate.setAttribute(attr.name, attr.value);
+        }
+    }
+    // Duplicate had better not be locked to contain the same text!
+    Array.from(duplicate.querySelectorAll("[data-book]")).forEach((e) =>
+        e.removeAttribute("data-book"),
+    );
+}
+
+// Makes another piece like the selected one that belongs to the same target: it keeps the piece's
+// draggable id, and no new target is made. This is how an author gives a target that holds several
+// pieces (data-target-holds) more pieces of its own, such as the beans of the bowl in a counting
+// game, since every piece made otherwise gets a target of its own.
+export function makeAnotherPieceForSameTarget(): void {
+    const canvasElementManager = getCanvasElementManager();
+    const old = canvasElementManager?.getActiveElement();
+    if (!old || !isDraggable(old)) {
+        return;
+    }
+    const duplicate = canvasElementManager!.duplicateCanvasElement();
+    if (!duplicate) {
+        return;
+    }
+    copyPieceAttributes(old, duplicate);
+}
+
 export const makeDuplicateOfDragBubble = () => {
     const canvasElementManager = getCanvasElementManager();
     const old = canvasElementManager?.getActiveElement();
@@ -1796,19 +1848,8 @@ export const makeDuplicateOfDragBubble = () => {
     copyChoiceToDuplicate(old, duplicate);
     const oldTarget = getTarget(old);
     if (isDraggable(old)) {
-        const oldAttributes = old.attributes;
-        for (let i = 0; i < oldAttributes.length; i++) {
-            const attr = oldAttributes[i];
-            if (attr.name !== "style") {
-                duplicate.setAttribute(attr.name, attr.value);
-            }
-        }
+        copyPieceAttributes(old, duplicate);
         setGeneratedDraggableId(duplicate);
-
-        // Duplicate had better not be locked to contain the same text!
-        Array.from(duplicate.querySelectorAll("[data-book]")).forEach((e) =>
-            e.removeAttribute("data-book"),
-        );
 
         if (oldTarget) {
             // Review: can we do anything smart about where to put it?

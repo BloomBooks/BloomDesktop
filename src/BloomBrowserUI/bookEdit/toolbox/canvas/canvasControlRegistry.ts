@@ -28,6 +28,11 @@
 // UI invocation sites handle both forms through a shared safe runner so promise
 // rejections are not dropped when handlers are called from click events.
 
+import {
+    clearPieceMarks,
+    doesAnotherPieceShareTarget,
+    keepTargetCountWithinPieces,
+} from "../games/gameMarks";
 import * as React from "react";
 import { SvgIconProps } from "@mui/material";
 import { default as ArrowDownwardIcon } from "@mui/icons-material/ArrowDownward";
@@ -335,13 +340,20 @@ const toggleDraggability = (ctx: IControlContext): void => {
     const currentDraggableTarget = getCurrentDraggableTarget(ctx);
 
     if (isDraggable(ctx.canvasElement)) {
-        if (currentDraggableTarget) {
+        // A target that other pieces share stays for them (makeAnotherPieceForSameTarget).
+        if (
+            currentDraggableTarget &&
+            !doesAnotherPieceShareTarget(ctx.canvasElement)
+        ) {
             currentDraggableTarget.ownerDocument
                 .getElementById("target-arrow")
                 ?.remove();
             currentDraggableTarget.remove();
         }
         ctx.canvasElement.removeAttribute(kDraggableIdAttribute);
+        clearPieceMarks(ctx.canvasElement);
+        // The pieces left may be too few for the target's count.
+        keepTargetCountWithinPieces(currentDraggableTarget);
         if (
             ctx.canvasElement.getElementsByClassName("bloom-editable").length >
             0
@@ -390,7 +402,14 @@ const togglePartOfRightAnswer = (ctx: IControlContext): void => {
         currentDraggableTarget.ownerDocument
             .getElementById("target-arrow")
             ?.remove();
-        currentDraggableTarget.remove();
+        if (doesAnotherPieceShareTarget(ctx.canvasElement)) {
+            // The target stays for the other pieces; this one gets an id of its own, with no target.
+            setGeneratedDraggableId(ctx.canvasElement);
+            // The pieces left may be too few for the target's count.
+            keepTargetCountWithinPieces(currentDraggableTarget);
+        } else {
+            currentDraggableTarget.remove();
+        }
         return;
     }
 

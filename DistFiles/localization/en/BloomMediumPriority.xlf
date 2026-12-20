@@ -416,6 +416,36 @@
         <note>ID: EditTab.Toolbox.DragActivity.UseNextPage</note>
         <note>Button that makes Next go to the next page again.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.PieceStaysWhereDropped" translate="no">
+        <source xml:lang="en">This piece stays where it is dropped</source>
+        <note>ID: EditTab.Toolbox.DragActivity.PieceStaysWhereDropped</note>
+        <note>Checkbox for the selected piece of a drag game: when on, a piece let go away from every target stays there instead of going back.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.TargetHoldsSeveral" translate="no">
+        <source xml:lang="en">Its target holds several pieces</source>
+        <note>ID: EditTab.Toolbox.DragActivity.TargetHoldsSeveral</note>
+        <note>Checkbox for the target of the selected piece: when on, the target takes several pieces, each in a place of its own.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.TargetHoldsAtMost" translate="no">
+        <source xml:lang="en">At most (empty for any number)</source>
+        <note>ID: EditTab.Toolbox.DragActivity.TargetHoldsAtMost</note>
+        <note>Label of a number box: how many pieces the target can hold.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AddAnotherPiece" translate="no">
+        <source xml:lang="en">Add another piece for this target</source>
+        <note>ID: EditTab.Toolbox.DragActivity.AddAnotherPiece</note>
+        <note>Button: makes a copy of the selected piece that belongs to the same target, such as another bean for the bowl.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.TargetCountIsAnswer" translate="no">
+        <source xml:lang="en">The answer is how many of its pieces it holds</source>
+        <note>ID: EditTab.Toolbox.DragActivity.TargetCountIsAnswer</note>
+        <note>Checkbox: when on, Check counts the pieces on the target instead of looking at where each one is.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.TargetTakesOnlyItsOwnPieces" translate="no">
+        <source xml:lang="en">Its target takes only its own pieces</source>
+        <note>ID: EditTab.Toolbox.DragActivity.TargetTakesOnlyItsOwnPieces</note>
+        <note>Checkbox: when on, a piece that does not belong to the target goes back if dropped on it.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ShowAnswersInTargets">
         <source xml:lang="en">Show Answer even during Play</source>
         <note>ID: EditTab.Toolbox.DragActivity.ShowAnswersInTargets</note>

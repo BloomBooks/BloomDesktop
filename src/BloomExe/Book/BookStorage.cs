@@ -1107,7 +1107,18 @@ namespace Bloom.Book
         // will at least attempt to read the book. We earlier had BloomReaderMinVersion with some features
         // set to 1.0 and others to 3.3, but that wasn't actually used by BR, either. For testing and
         // historic reasons I've kept the distinction by changing the 3.3 ones to 2.0.
-        static Feature[] _features =
+        // The marks that bloom-player's drag code reads on the targets and pieces of a game page
+        // (kTargetHoldsAttribute and the like in its dragActivityRuntime.ts), each with the phrase of
+        // its Feature entry. Declared before _features, which is built from it.
+        private static readonly (string Attribute, string Phrase)[] kGameMarks =
+        {
+            ("data-target-holds", "Drag targets that hold several pieces"),
+            ("data-target-count", "Drag targets whose answer is a count"),
+            ("data-target-accepts", "Drag targets that take only some pieces"),
+            ("data-drop-anywhere", "Pieces that stay where they are dropped"),
+        };
+
+        static Feature[] _features = new Feature[]
         {
             new Feature()
             {
@@ -1240,7 +1251,34 @@ namespace Bloom.Book
                 BloomPlayerMinVersion = "1.0",
                 XPath = "//div[@data-game-settings]",
             },
-        };
+        }
+            // The marks on drag targets and pieces (kGameMarks). An older Bloom would play such a
+            // page as if it had none of them, which may make it unanswerable (a target that must
+            // hold six pieces holds one). An older Bloom Player plays it the same way, but the book
+            // stays readable there (design section 9.2), so it is asked for no version.
+            .Concat(kGameMarks.Select(mark => GameMarkFeature(mark.Attribute, mark.Phrase)))
+            .ToArray();
+
+        /// <summary>
+        /// The marks that bloom-player's drag code reads on the targets and pieces of a game page.
+        /// Each has a Feature entry, so that an older Bloom does not play a page with one as if it
+        /// had none.
+        /// </summary>
+        public static readonly string[] GameMarkAttributes = kGameMarks
+            .Select(mark => mark.Attribute)
+            .ToArray();
+
+        private static Feature GameMarkFeature(string attribute, string phrase)
+        {
+            return new Feature()
+            {
+                FeatureId = attribute.Substring("data-".Length),
+                FeaturePhrase = phrase,
+                BloomDesktopMinVersion = "6.6",
+                BloomPlayerMinVersion = "1.0",
+                XPath = $"//*[@{attribute}]",
+            };
+        }
 
         // We should keep somewhat aware of how long this takes to run.
         // It's part of every page save, even the 'current page only' ones.
