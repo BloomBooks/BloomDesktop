@@ -197,7 +197,7 @@ the result to `external/login`, the endpoint the website posts a browser login b
 keeps it in the run's own settings folder. What stays out of reach is the button itself: Sign in
 opens the system browser on bloomlibrary.org's login page, and Playwright drives only Bloom's
 WebView2, so the click, the browser round trip, and the hand-back to Bloom are never exercised.
-Sign out is a plain button and could be, but no test does yet. Cost: the manual cases about the
+Sign out is a plain menu item, which `team-collection-sign-in-invitation.spec.ts` drives. Cost: the manual cases about the
 sign-in and sign-out buttons stay manual; every case that merely needs to be signed in (the upload
 cases) can run. Fix direction: none cheap. A Bloom-hosted login page under `--e2e` would test a
 different flow from the one users have.
