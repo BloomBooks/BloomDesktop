@@ -142,10 +142,14 @@ test("when the internet goes away during a real update download, Bloom does not 
                 readVelopackLogOf(pid),
                 "the download should not have finished",
             ).not.toMatch(/download complete/i);
+            // Velopack may delete packages that were there before (it removed one that an earlier
+            // test file left), but a failed download should add none.
             expect(
-                installedPackages(),
+                installedPackages().filter(
+                    (name) => !packagesBefore.includes(name),
+                ),
                 "a failed download should leave no new package on disk",
-            ).toEqual(packagesBefore);
+            ).toEqual([]);
             expect(
                 isRunning(pid),
                 "Bloom should still be running after the failed download",
