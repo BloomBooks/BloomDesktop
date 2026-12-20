@@ -17,6 +17,7 @@ import {
     type FrameLocator,
     type Locator,
     type Page,
+    type Route,
 } from "@playwright/test";
 import { getPages } from "./bookMaking";
 import type { IRect } from "./geometry";
@@ -188,6 +189,57 @@ export async function followPreviewLink(
         .not.toBe(before);
     await waitForPreviewTurnToFinish(player);
     return getActivePreviewPageId(player);
+}
+
+/**
+ * Click the link to the web address `address` on the page Bloom Player is showing, as a reader
+ * taps it, and return the address that the window it opened went to. Bloom Player opens such a
+ * link with window.open, and Bloom's WebView2 shows it in a window of its own, which Playwright
+ * sees as a popup of `page`. The website is never reached: while the link is followed, a request
+ * for `address` gets a stand-in page, and the window is closed afterwards. Fails when the click
+ * opens no window, when the window never asks for `address`, or when Bloom Player leaves its page.
+ */
+export async function followPreviewWebLink(
+    page: Page,
+    player: Frame,
+    address: string,
+): Promise<string> {
+    const before = await getActivePreviewPageId(player);
+    const context = page.context();
+    const asked: string[] = [];
+    const standIn = async (route: Route) => {
+        asked.push(route.request().url());
+        await route.fulfill({
+            contentType: "text/html",
+            body: "<html><body>A stand-in for the website</body></html>",
+        });
+    };
+    await context.route(address, standIn);
+    try {
+        const [popup] = await Promise.all([
+            page.waitForEvent("popup", { timeout: slowed(30000) }),
+            previewLink(player, address).click(),
+        ]);
+        await expect
+            .poll(() => popup.url(), {
+                timeout: slowed(15000),
+                message: `The window that the link to ${address} opened never went to a web address.`,
+            })
+            .toMatch(/^https?:/);
+        const opened = popup.url();
+        await popup.close();
+        expect(
+            asked,
+            `The window that the link opened should have asked for ${address}.`,
+        ).toContain(address);
+        expect(
+            await getActivePreviewPageId(player),
+            "A link to a web address should leave Bloom Player on its page.",
+        ).toBe(before);
+        return opened;
+    } finally {
+        await context.unroute(address, standIn);
+    }
 }
 
 /**
