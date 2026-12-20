@@ -56,7 +56,8 @@ export interface IBloomProblemBox {
 /**
  * Wait up to `timeoutMs` for a "Bloom Problem" box shown by a Bloom.exe whose command line
  * contains every one of `commandLineParts` (compared without regard to case), read what it says,
- * press its OK button and return what it said. Returns undefined when no such box appeared in time.
+ * press its OK button (or the button that `press` names) and return what it said. Returns undefined
+ * when no such box appeared in time.
  *
  * The command line picks out the Bloom, rather than a pid, because the Bloom that shows the box is
  * often one that Bloom started itself (to finish a collection rename, say), which the test never
@@ -65,13 +66,22 @@ export interface IBloomProblemBox {
 export function readAndCloseBloomProblemBox(
     commandLineParts: string[],
     timeoutMs: number,
+    press: BoxButton = "ok",
 ): Promise<IBloomProblemBox | undefined> {
     return readAndCloseBloomMessageBox(
         commandLineParts,
         "Bloom Problem",
         timeoutMs,
+        press,
     );
 }
+
+/**
+ * Which button of a box to press: its OK button, or "other", the one button that it has besides
+ * OK, such as the Report button of a "Bloom Problem" box that offers to report the problem. A box
+ * with any other number of buttons besides OK fails the call when asked for "other".
+ */
+export type BoxButton = "ok" | "other";
 
 /**
  * Like readAndCloseBloomProblemBox, for a message box whose title is `title`. A MessageBox that
@@ -81,6 +91,7 @@ export async function readAndCloseBloomMessageBox(
     commandLineParts: string[],
     title: string,
     timeoutMs: number,
+    press: BoxButton = "ok",
 ): Promise<IBloomProblemBox | undefined> {
     const script = `
 $ErrorActionPreference = 'Stop'
@@ -119,9 +130,16 @@ do {
       # _acceptButton, whose control name WinForms gives as its AutomationId.
       $ok = $null
       if ($buttons.Count -eq 1) { $ok = $buttons[0] } else { $ok = @($buttons | Where-Object { $_.Current.AutomationId -in @('1', '_acceptButton') })[0] }
-      if (-not $ok) { throw "The '$wanted' box of process $($proc.ProcessId) has no OK button among its $($buttons.Count) buttons: $(($buttons | ForEach-Object { $_.Current.Name + ' (' + $_.Current.AutomationId + ')' }) -join ', ')" }
+      $described = ($buttons | ForEach-Object { $_.Current.Name + ' (' + $_.Current.AutomationId + ')' }) -join ', '
+      if (-not $ok) { throw "The '$wanted' box of process $($proc.ProcessId) has no OK button among its $($buttons.Count) buttons: $described" }
+      $toPress = $ok
+      if ($env:BLOOM_E2E_PRESS -eq 'other') {
+        $others = @($buttons | Where-Object { -not [System.Windows.Automation.Automation]::Compare($_, $ok) })
+        if ($others.Count -ne 1) { throw "The '$wanted' box of process $($proc.ProcessId) should have one button besides OK, but its buttons are: $described" }
+        $toPress = $others[0]
+      }
       $labels = @($buttons | ForEach-Object { $_.Current.Name })
-      $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+      $toPress.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
       @{ pid = [int]$proc.ProcessId; title = $title; texts = @($texts); buttons = @($labels) } | ConvertTo-Json -Compress
       exit 0
     }
@@ -144,6 +162,7 @@ do {
                     BLOOM_E2E_COMMAND_LINE_PARTS: commandLineParts.join("\n"),
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                     BLOOM_E2E_WINDOW_TITLE: title,
+                    BLOOM_E2E_PRESS: press,
                 },
                 timeout: timeoutMs + slowed(30000),
             },
