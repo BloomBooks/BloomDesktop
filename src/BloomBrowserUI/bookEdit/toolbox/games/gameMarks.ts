@@ -69,29 +69,70 @@ export function setPieceStaysWhereDropped(
 
 // Makes the target hold several pieces ("any", or at most a number of them), or only one again,
 // which also takes away a count, since only a target that holds several can count.
+//
+// The target is sized to hold that many pieces of `piece`'s size, since an author cannot resize a
+// target and the Game tool otherwise keeps it the size of one piece: in rows of up to four, or four
+// across and three down for "any". Holding one again, it is the size of one piece. A count above
+// the new number comes down to it.
 export function setTargetHolds(
     target: HTMLElement,
     holds: "any" | number | undefined,
+    piece: HTMLElement,
 ): void {
     setOrRemove(
         target,
         kTargetHoldsAttribute,
         holds === undefined ? undefined : String(holds),
     );
+    const pieceWidth = parseFloat(piece.style.width) || piece.offsetWidth;
+    const pieceHeight = parseFloat(piece.style.height) || piece.offsetHeight;
     if (holds === undefined) {
         target.removeAttribute(kTargetCountAttribute);
+        target.style.width = `${pieceWidth}px`;
+        target.style.height = `${pieceHeight}px`;
+        return;
+    }
+    const places = holds === "any" ? 12 : holds;
+    const columns = Math.min(places, 4);
+    const rows = Math.ceil(places / columns);
+    target.style.width = `${columns * pieceWidth}px`;
+    target.style.height = `${rows * pieceHeight}px`;
+    const count = readGameMarks(piece, target).targetCount;
+    if (holds !== "any" && count !== undefined && count > holds) {
+        setTargetCount(target, holds);
     }
 }
 
+// Sets how many of its own pieces the target must hold for the answer to be right, at most the
+// number that it holds.
 export function setTargetCount(
     target: HTMLElement,
     count: number | undefined,
 ): void {
+    const holds = parseInt(
+        target.getAttribute(kTargetHoldsAttribute) ?? "",
+        10,
+    );
+    const allowed =
+        count !== undefined && !isNaN(holds) ? Math.min(count, holds) : count;
     setOrRemove(
         target,
         kTargetCountAttribute,
-        count === undefined ? undefined : String(count),
+        allowed === undefined ? undefined : String(allowed),
     );
+}
+
+// Whether a piece other than this one shares its target (made by "Add another piece for this
+// target"), so that the target must stay when this piece stops being part of the answer.
+export function doesAnotherPieceShareTarget(piece: HTMLElement): boolean {
+    const id = piece.getAttribute("data-draggable-id");
+    const page = piece.closest(".bloom-page");
+    if (!id || !page) {
+        return false;
+    }
+    return Array.from(
+        page.querySelectorAll(`[data-draggable-id="${id}"]`),
+    ).some((other) => other !== piece);
 }
 
 export function setTargetTakesOnlyItsOwnPieces(

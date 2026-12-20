@@ -28,7 +28,10 @@
 // UI invocation sites handle both forms through a shared safe runner so promise
 // rejections are not dropped when handlers are called from click events.
 
-import { clearPieceMarks } from "../games/gameMarks";
+import {
+    clearPieceMarks,
+    doesAnotherPieceShareTarget,
+} from "../games/gameMarks";
 import * as React from "react";
 import { SvgIconProps } from "@mui/material";
 import { default as ArrowDownwardIcon } from "@mui/icons-material/ArrowDownward";
@@ -336,7 +339,11 @@ const toggleDraggability = (ctx: IControlContext): void => {
     const currentDraggableTarget = getCurrentDraggableTarget(ctx);
 
     if (isDraggable(ctx.canvasElement)) {
-        if (currentDraggableTarget) {
+        // A target that other pieces share stays for them (makeAnotherPieceForSameTarget).
+        if (
+            currentDraggableTarget &&
+            !doesAnotherPieceShareTarget(ctx.canvasElement)
+        ) {
             currentDraggableTarget.ownerDocument
                 .getElementById("target-arrow")
                 ?.remove();
@@ -392,7 +399,12 @@ const togglePartOfRightAnswer = (ctx: IControlContext): void => {
         currentDraggableTarget.ownerDocument
             .getElementById("target-arrow")
             ?.remove();
-        currentDraggableTarget.remove();
+        if (doesAnotherPieceShareTarget(ctx.canvasElement)) {
+            // The target stays for the other pieces; this one gets an id of its own, with no target.
+            setGeneratedDraggableId(ctx.canvasElement);
+        } else {
+            currentDraggableTarget.remove();
+        }
         return;
     }
 

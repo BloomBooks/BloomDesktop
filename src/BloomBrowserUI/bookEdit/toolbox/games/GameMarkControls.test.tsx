@@ -211,3 +211,60 @@ describe("the mark controls", () => {
         byTestId(c, "game-mark-pieceStaysWhereDropped");
     });
 });
+
+describe("a target that holds several pieces", () => {
+    test("grows to hold them, and is the size of one piece again when it holds one", () => {
+        const { piece, target } = makePieceAndTarget();
+        piece.style.width = "20px";
+        piece.style.height = "30px";
+        target.style.width = "20px";
+        target.style.height = "30px";
+        const c = render(piece);
+
+        clickCheckbox(c, "targetHoldsSeveral");
+        expect([target.style.width, target.style.height]).toEqual([
+            "80px",
+            "90px",
+        ]);
+        typeInto(byTestId(c, "game-mark-targetHolds"), "6");
+        expect([target.style.width, target.style.height]).toEqual([
+            "80px",
+            "60px",
+        ]);
+
+        clickCheckbox(c, "targetHoldsSeveral");
+        expect([target.style.width, target.style.height]).toEqual([
+            "20px",
+            "30px",
+        ]);
+    });
+
+    test("keeps its count within the number that it holds", () => {
+        const { piece, target } = makePieceAndTarget();
+        target.setAttribute("data-target-holds", "any");
+        target.setAttribute("data-target-count", "6");
+        const c = render(piece);
+
+        typeInto(byTestId(c, "game-mark-targetHolds"), "4");
+        expect(target.getAttribute("data-target-count")).toBe("4");
+
+        typeInto(byTestId(c, "game-mark-targetCount"), "5");
+        expect(target.getAttribute("data-target-count")).toBe("4");
+    });
+
+    test("cannot be made to hold one while another piece shares it", () => {
+        const { piece, target } = makePieceAndTarget();
+        target.setAttribute("data-target-holds", "any");
+        const other = piece.cloneNode() as HTMLElement;
+        piece.parentElement!.appendChild(other);
+        const c = render(piece);
+
+        const checkbox = byTestId(
+            c,
+            "game-mark-targetHoldsSeveral",
+        ).querySelector<HTMLInputElement>("input[type=checkbox]")!;
+        expect(checkbox.disabled).toBe(true);
+        clickCheckbox(c, "targetHoldsSeveral");
+        expect(target.getAttribute("data-target-holds")).toBe("any");
+    });
+});

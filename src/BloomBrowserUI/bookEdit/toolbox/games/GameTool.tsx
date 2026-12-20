@@ -1,3 +1,4 @@
+import { kTargetHoldsAttribute } from "bloom-player";
 import { css } from "@emotion/react";
 import * as React from "react";
 import { unmountRoot } from "../../../utils/reactRender";
@@ -249,6 +250,9 @@ export const adjustTarget = (
     let adjustAll = forceAdjustAll ?? false;
     if (!target) {
         adjustAll = true;
+    } else if (target.hasAttribute(kTargetHoldsAttribute)) {
+        // A target that holds several pieces has the size the mark controls gave it, room for
+        // several pieces, not the size of one (setTargetHolds in gameMarks.ts).
     } else {
         if (getHeight(target) !== getHeight(draggable)) {
             if (!allSameSize) {
@@ -302,6 +306,9 @@ export const adjustTarget = (
         // but the targets can't be manipulated directly so doing this automatically makes sense.
         //otherDraggables.concat(targets).forEach((elt: HTMLElement) => {
         targets.forEach((elt: HTMLElement) => {
+            if (elt.hasAttribute(kTargetHoldsAttribute)) {
+                return;
+            }
             if (getHeight(elt) !== targetHeight) {
                 elt.style.height = `${targetHeight}px`;
             }

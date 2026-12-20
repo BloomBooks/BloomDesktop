@@ -5,6 +5,7 @@ import { getTarget } from "bloom-player";
 import { Div } from "../../../react_components/l10nComponents";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import {
+    doesAnotherPieceShareTarget,
     readGameMarks,
     setPieceStaysWhereDropped,
     setTargetCount,
@@ -59,14 +60,26 @@ export const GameMarkControls: React.FunctionComponent<{
                             label="Its target holds several pieces"
                             l10nKey="EditTab.Toolbox.DragActivity.TargetHoldsSeveral"
                             checked={marks.targetHolds !== undefined}
-                            onCheckChanged={(checked) =>
+                            // While other pieces share the target, it must go on holding several.
+                            disabled={
+                                marks.targetHolds !== undefined &&
+                                doesAnotherPieceShareTarget(props.piece)
+                            }
+                            onCheckChanged={(checked) => {
+                                if (
+                                    !checked &&
+                                    doesAnotherPieceShareTarget(props.piece)
+                                ) {
+                                    return;
+                                }
                                 update(() =>
                                     setTargetHolds(
                                         currentTarget(),
                                         checked ? "any" : undefined,
+                                        props.piece,
                                     ),
-                                )
-                            }
+                                );
+                            }}
                         />
                     </div>
                     {marks.targetHolds !== undefined && (
@@ -91,6 +104,7 @@ export const GameMarkControls: React.FunctionComponent<{
                                         setTargetHolds(
                                             currentTarget(),
                                             most >= 1 ? most : "any",
+                                            props.piece,
                                         ),
                                     );
                                 }}
