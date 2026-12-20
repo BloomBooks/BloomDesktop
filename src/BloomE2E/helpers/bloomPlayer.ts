@@ -632,9 +632,9 @@ export async function expectPreviewSoundsPlayed(
 export interface IPreviewBookLink {
     /** The bookInstanceId of the book the button opens. */
     bookId: string;
-    /** The title the button shows under its picture. */
+    /** The title the button shows under its picture, or "" when the title is not drawn. */
     label: string;
-    /** Whether the button's picture of the book's cover is drawn: its file loads and decodes. */
+    /** Whether the button's picture of the book's cover is drawn: it has a size, is not hidden, and its file loads and decodes. */
     pictureShown: boolean;
 }
 
@@ -647,18 +647,34 @@ export async function getPreviewBookLinks(
         .evaluateAll(async (buttons) =>
             Promise.all(
                 buttons.map(async (button) => {
+                    // An element counts as shown only when it is drawn: it has a size, and
+                    // neither it nor anything around it is hidden or fully transparent.
+                    const drawn = (el: Element | null): el is Element => {
+                        if (!el) return false;
+                        const box = el.getBoundingClientRect();
+                        return (
+                            box.width > 0 &&
+                            box.height > 0 &&
+                            el.checkVisibility({
+                                checkOpacity: true,
+                                checkVisibilityCSS: true,
+                            })
+                        );
+                    };
                     const img = button.querySelector("img");
                     const pictureShown =
                         !!img?.getAttribute("src") &&
+                        drawn(img) &&
                         (await img.decode().then(
                             () => img.naturalWidth > 0,
                             () => false,
                         ));
+                    const title = button.querySelector("p");
                     return {
                         bookId: button.getAttribute("data-bloom-book-id") ?? "",
-                        label:
-                            button.querySelector("p")?.textContent?.trim() ??
-                            "",
+                        label: drawn(title)
+                            ? (title.textContent?.trim() ?? "")
+                            : "",
                         pictureShown,
                     };
                 }),
