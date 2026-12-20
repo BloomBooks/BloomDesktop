@@ -118,20 +118,26 @@ export async function waitForSentencesMarked(
  * Every sentence the Talking Book tool has marked on the page being shown, in document order.
  * Empty until the toolbox has been opened on this page -- the marking is the tool's work, not the
  * page's.
+ *
+ * The sentences are found and read in one script, so that the tool cannot mark the box again in
+ * between. A locator's evaluateAll finds the elements in one call into the page and runs its
+ * function in another; when the tool rewrites the box's markup between the two (it marks a page
+ * again a moment after it opens), the function reads spans that are no longer in the page, which
+ * keep their ids and text but have no box, and so no language, around them.
  */
 export async function getNarrationSentences(
     page: Page,
 ): Promise<INarrationSentence[]> {
-    return editablePageFrame(page)
-        .locator(".audio-sentence[id]")
-        .evaluateAll((elements) =>
-            elements.map((element) => ({
+    return editablePageFrame(page).evaluate(() =>
+        Array.from(document.querySelectorAll(".audio-sentence[id]")).map(
+            (element) => ({
                 id: element.id,
                 languageTag:
                     element.closest("[lang]")?.getAttribute("lang") ?? "",
                 text: element.textContent ?? "",
-            })),
-        );
+            }),
+        ),
+    );
 }
 
 /**
