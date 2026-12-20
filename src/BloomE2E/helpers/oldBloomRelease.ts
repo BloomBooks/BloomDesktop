@@ -189,7 +189,7 @@ export interface IRunningBloom {
  * The running Bloom whose exe is `exe`, other than `otherThanPid`, that shows a window; or undefined
  * when there is none.
  */
-export async function findBloomWithWindow(
+async function findBloomWithWindow(
     exe: string,
     otherThanPid: number,
 ): Promise<IRunningBloom | undefined> {
@@ -236,6 +236,32 @@ export async function waitForBloomWindow(
         )
         .toBe(true);
     return found!;
+}
+
+/**
+ * Wait up to `timeoutMs` for a Bloom whose exe is `exe` to show a main window whose title names the
+ * collection `collectionName`, as Bloom's window does once the collection is open, and return it.
+ */
+export async function waitForCollectionWindow(
+    exe: string,
+    collectionName: string,
+    timeoutMs: number,
+): Promise<IRunningBloom> {
+    let shown: IRunningBloom | undefined;
+    await expect
+        .poll(
+            async () => {
+                shown = await findBloomWithWindow(exe, 0);
+                return shown?.title ?? "";
+            },
+            {
+                timeout: timeoutMs,
+                intervals: [2000],
+                message: `${exe}'s main window should name the collection ${collectionName}`,
+            },
+        )
+        .toContain(collectionName);
+    return shown!;
 }
 
 /** Start the shortcut `lnk` as a person's double-click does. */

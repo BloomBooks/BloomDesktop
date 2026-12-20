@@ -30,9 +30,7 @@ import {
     acceptOldLicenseDialog,
     compareVersions,
     describeReleaseProcesses,
-    findBloomWithWindow,
     installOldRelease,
-    IRunningBloom,
     keepReleaseLogs,
     newestPublishedRelease,
     releaseFolder,
@@ -44,18 +42,19 @@ import {
     uninstallRelease,
     velopackBloomExe,
     waitForBloomWindow,
+    waitForCollectionWindow,
 } from "../helpers/oldBloomRelease";
 import { isRunning } from "../helpers/updates";
 
 /** The last release that Squirrel installed, and the oldest that the test installs. */
 const kOldRelease = "6.2.8";
 
+/** The collection that the old Bloom opens, and that the new one should open again. */
+const kCollectionName = "Old Release";
+
 test.beforeAll(async () => {
     test.setTimeout(kInstallTimeoutMs);
     await installOldRelease(kOldRelease);
-    console.log(
-        `Running from ${releaseFolder()} after the install:\n${await describeReleaseProcesses()}`,
-    );
 });
 
 // What the Blooms showed when the test failed, since they are out of the trace's reach.
@@ -95,11 +94,11 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
     console.log(`The newest release is ${newest}.`);
     expect(compareVersions(newest, kOldRelease)).toBeGreaterThan(0);
 
-    const collectionFolder = testInfo.outputPath("Old Release");
+    const collectionFolder = testInfo.outputPath(kCollectionName);
     fs.mkdirSync(collectionFolder, { recursive: true });
     const collectionFile = Path.join(
         collectionFolder,
-        "Old Release.bloomCollection",
+        `${kCollectionName}.bloomCollection`,
     );
     fs.writeFileSync(collectionFile, makeCollectionXml(["en"]));
 
@@ -113,22 +112,13 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
         });
 
     await test.step(`Bloom ${kOldRelease} opens the collection`, async () => {
-        let shown: IRunningBloom | undefined;
-        await expect
-            .poll(
-                async () => {
-                    shown = await findBloomWithWindow(oldExe, 0);
-                    return shown?.title ?? "";
-                },
-                {
-                    timeout: slowed(180000),
-                    intervals: [2000],
-                    message: `Bloom ${kOldRelease}'s main window should name the collection`,
-                },
-            )
-            .toContain("Old Release");
+        const shown = await waitForCollectionWindow(
+            oldExe,
+            kCollectionName,
+            slowed(180000),
+        );
         console.log(`Bloom ${kOldRelease} shows: ${JSON.stringify(shown)}`);
-        expect(shown!.version).toBe(kOldRelease);
+        expect(shown.version).toBe(kOldRelease);
     });
 
     const updated =
@@ -145,6 +135,16 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
             ).toBe(false);
             return newBloom;
         });
+
+    await test.step(`Bloom ${newest} opens the collection that Bloom ${kOldRelease} had open`, async () => {
+        const shown = await waitForCollectionWindow(
+            velopackBloomExe(),
+            kCollectionName,
+            slowed(180000),
+        );
+        console.log(`Bloom ${newest} shows: ${JSON.stringify(shown)}`);
+        expect(shown.pid).toBe(updated.pid);
+    });
 
     await stopEverythingInReleaseFolder();
     await expect
