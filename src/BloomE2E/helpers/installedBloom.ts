@@ -52,9 +52,10 @@ function installedBloomExe(): string {
 /**
  * Throw unless this run is on CI. Every helper here that installs or removes software on the
  * machine calls it before it changes anything, since a developer's machine has their own Bloom
- * alpha and .NET, which these helpers would replace or remove.
+ * alpha and .NET, which these helpers would replace or remove. So do the helpers of
+ * oldBloomRelease.ts, which replace a developer's Bloom release.
  */
-function refuseUnlessOnCI() {
+export function refuseUnlessOnCI() {
     if (!process.env.CI)
         throw new Error(
             "Tests of an installed Bloom replace the Bloom alpha on the machine and may remove " +

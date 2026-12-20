@@ -1,0 +1,184 @@
+// Manual Test Case 23, "Update from Old Installer": with the culture set to es-MX, a person installs
+// the oldest Bloom they can find, runs the updater until Bloom reaches the current version, and
+// checks that it updated. BL-15577 found that an update from a release that Squirrel installed to
+// one that Velopack installs could hang, and could leave the desktop shortcut pointing to
+// ffmpeg.exe.
+//
+// This is the real thing: the published installer of Bloom 6.2.8, the last release before Bloom
+// moved from Squirrel to Velopack, installed silently on the Windows runner of
+// .github/workflows/installed-bloom.yml, which sets the culture to es-MX (README.md, "Testing an
+// installed Bloom"); then Bloom 6.2.8 itself, which finds the newest release on the release
+// channel's real feed and updates to it, as it does a minute after it opens a collection when
+// automatic updates are on, its default. Bloom 6.2 has no --e2e, so the test drives it as a person
+// would, and reads its windows through UI Automation.
+//
+// Not checked: versions older than 6.2.8. The upgrade table (channels/UpgradeTableRelease.txt) sends
+// every version from 3.7.0 on to the same feed, but each of those would be a test of its own, of a
+// Bloom that people have long since updated.
+
+import { expect, test } from "@playwright/test";
+import * as fs from "node:fs";
+import * as Path from "node:path";
+import { makeCollectionXml } from "../fixtures/launchBloom";
+import { slowed } from "../fixtures/slowMode";
+import {
+    kInstallTimeoutMs,
+    readBloomShortcuts,
+    windowsCulture,
+} from "../helpers/installedBloom";
+import { readAndAcceptLicenseDialog } from "../helpers/licenseDialog";
+import {
+    compareVersions,
+    findBloomWithWindow,
+    installOldRelease,
+    IRunningBloom,
+    keepReleaseLogs,
+    newestPublishedRelease,
+    releaseFolder,
+    squirrelBloomExe,
+    startBloomOn,
+    startShortcut,
+    stopEverythingInReleaseFolder,
+    uninstallRelease,
+    velopackBloomExe,
+    waitForBloomWindow,
+} from "../helpers/oldBloomRelease";
+import { isRunning } from "../helpers/updates";
+
+/** The last release that Squirrel installed, and the oldest that the test installs. */
+const kOldRelease = "6.2.8";
+
+test.beforeAll(async () => {
+    test.setTimeout(kInstallTimeoutMs);
+    await installOldRelease(kOldRelease);
+});
+
+test.afterAll(async () => {
+    test.setTimeout(slowed(360000));
+    keepReleaseLogs();
+    await uninstallRelease();
+});
+
+test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest release, which its shortcuts then start [Test Case ID 23]`, async ({}, testInfo) => {
+    // Bloom waits a minute before it checks for an update, then downloads the full package of
+    // the new release, and Bloom starts four times.
+    test.setTimeout(slowed(1200000));
+
+    await test.step("Windows' culture is es-MX, as the case asks", async () => {
+        expect(
+            await windowsCulture(),
+            "installed-bloom.yml should have set Windows' culture to es-MX",
+        ).toBe("es-MX");
+    });
+
+    const newest = await newestPublishedRelease();
+    console.log(`The newest release is ${newest}.`);
+    expect(compareVersions(newest, kOldRelease)).toBeGreaterThan(0);
+
+    const collectionFolder = testInfo.outputPath("Old Release");
+    fs.mkdirSync(collectionFolder, { recursive: true });
+    const collectionFile = Path.join(
+        collectionFolder,
+        "Old Release.bloomCollection",
+    );
+    fs.writeFileSync(collectionFile, makeCollectionXml(["en"]));
+
+    const oldExe = squirrelBloomExe(kOldRelease);
+    const oldPid =
+        await test.step(`Start Bloom ${kOldRelease} on a collection and accept its license`, async () => {
+            const pid = startBloomOn(oldExe, collectionFile);
+            const license = await readAndAcceptLicenseDialog(
+                pid,
+                slowed(180000),
+            );
+            console.log(`The license dialog: ${JSON.stringify(license)}`);
+            return pid;
+        });
+
+    await test.step(`Bloom ${kOldRelease} opens the collection`, async () => {
+        let shown: IRunningBloom | undefined;
+        await expect
+            .poll(
+                async () => {
+                    shown = await findBloomWithWindow(oldExe, 0);
+                    return shown?.title ?? "";
+                },
+                {
+                    timeout: slowed(180000),
+                    intervals: [2000],
+                    message: `Bloom ${kOldRelease}'s main window should name the collection`,
+                },
+            )
+            .toContain("Old Release");
+        console.log(`Bloom ${kOldRelease} shows: ${JSON.stringify(shown)}`);
+        expect(shown!.version).toBe(kOldRelease);
+    });
+
+    const updated =
+        await test.step(`Bloom ${kOldRelease} updates itself, quits, and the newest release starts`, async () => {
+            const newBloom = await waitForBloomWindow(
+                velopackBloomExe(),
+                slowed(900000),
+            );
+            console.log(`After the update: ${JSON.stringify(newBloom)}`);
+            expect(newBloom.version).toBe(newest);
+            expect(
+                isRunning(oldPid),
+                `Bloom ${kOldRelease} should have quit for the update`,
+            ).toBe(false);
+            return newBloom;
+        });
+
+    await stopEverythingInReleaseFolder();
+    await expect
+        .poll(() => isRunning(updated.pid), {
+            message: "the updated Bloom should have stopped",
+        })
+        .toBe(false);
+
+    const shortcuts = (await readBloomShortcuts()).filter(
+        // An alpha that an earlier test file installed has shortcuts of its own.
+        (shortcut) =>
+            !/alpha/i.test(Path.basename(shortcut.path)) &&
+            !shortcut.target.toLowerCase().includes("\\bloomalpha\\"),
+    );
+    console.log(
+        `The release's shortcuts after the update:\n${JSON.stringify(shortcuts, null, 2)}`,
+    );
+
+    await test.step("There is a Bloom shortcut on the desktop", async () => {
+        expect(
+            shortcuts.filter((shortcut) =>
+                shortcut.path.toLowerCase().includes("\\desktop\\"),
+            ),
+            "the install should have put a Bloom shortcut on the desktop, and the update kept it",
+        ).toHaveLength(1);
+    });
+
+    for (const shortcut of shortcuts) {
+        await test.step(`${Path.basename(shortcut.path)} in ${Path.basename(Path.dirname(shortcut.path))} starts the newest release`, async () => {
+            // After a failed update a shortcut once pointed to ffmpeg.exe (BL-15577).
+            expect(
+                shortcut.target
+                    .toLowerCase()
+                    .startsWith(`${releaseFolder().toLowerCase()}\\`),
+                `${shortcut.path} should start something in ${releaseFolder()}, not ${shortcut.target}`,
+            ).toBe(true);
+            expect(shortcut.targetExists).toBe(true);
+            await startShortcut(shortcut.path);
+            const started = await waitForBloomWindow(
+                velopackBloomExe(),
+                slowed(180000),
+            );
+            console.log(`${shortcut.path} started: ${JSON.stringify(started)}`);
+            expect(started.version).toBe(newest);
+            await stopEverythingInReleaseFolder();
+            await expect
+                .poll(() => isRunning(started.pid), {
+                    message:
+                        "the Bloom that the shortcut started should have stopped",
+                })
+                .toBe(false);
+        });
+    }
+});
