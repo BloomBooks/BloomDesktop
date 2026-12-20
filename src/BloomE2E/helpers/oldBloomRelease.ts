@@ -264,10 +264,15 @@ $found = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and
     pid = $_.ProcessId
     exe = $_.ExecutablePath
     commandLine = $_.CommandLine
-    windows = @(TopLevelWindowsOf $_.ProcessId | ForEach-Object { "$($_.Current.AutomationId): $($_.Current.Name)" })
+    windows = @(TopLevelWindowsOf $_.ProcessId | ForEach-Object {
+      [pscustomobject]@{
+        window = "$($_.Current.AutomationId): $($_.Current.Name)"
+        controls = @(WindowsInside $_ | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) $($_.Current.ClassName) '$($_.Current.AutomationId)': $($_.Current.Name)" })
+      }
+    })
   }
 })
-ConvertTo-Json -InputObject $found -Depth 3`,
+ConvertTo-Json -InputObject $found -Depth 5`,
         { BLOOM_E2E_FOLDER: releaseFolder() },
         slowed(60000),
     );
