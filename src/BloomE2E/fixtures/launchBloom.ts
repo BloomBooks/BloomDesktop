@@ -163,7 +163,8 @@ export interface IRelaunchChanges {
      * no e2e/ endpoints, a helper that asks one fails, and its dialogs take the foreground: use it
      * only where launchWithDontDisturb() is false. Such a Bloom also takes its front end from a
      * Vite dev server on port 5173 when one answers there, so the restart fails when one does and
-     * BLOOM_E2E_VITE_PORT names none. A test that restarts this way restarts with false before it
+     * BLOOM_E2E_VITE_PORT names none. It gets none of the run's experimental features, which
+     * Bloom takes on its command line only with --e2e. A test that restarts this way restarts with false before it
      * ends, since the next test of its worker gets the same Bloom.
      */
     withoutE2e?: boolean;
@@ -1425,6 +1426,10 @@ async function startBloomOn(
     // --e2e: skip the DEBUG "attach debugger now" prompt and suppress modal error dialogs.
     // --automation: let this instance run alongside a Bloom the developer already has open, and
     // let BLOOM_AUTOMATION_MONITOR say where its windows go (see environmentForBloom).
+    // Whether this Bloom gets --e2e: not on an unloadable collection or a first run, where --e2e
+    // would hide the notice or the license that such a test is about, nor in a restart that asks
+    // to leave it out (IRelaunchChanges.withoutE2e).
+    const withE2e = !(unloadableCollection || firstRun || withoutE2e);
     const args = [
         ...(collectionDir && !readingOrder
             ? [findCollectionFile(collectionDir)]
@@ -1433,10 +1438,7 @@ async function startBloomOn(
         ...(joinFile ? [joinFile] : []),
         ...(bookOrder ? [bookOrder.bookOrder] : []),
         ...(unloadableCollection ? [unloadableCollection] : []),
-        // Not for a Bloom on an unloadable collection or a first run: --e2e would hide the notice
-        // or the license that such a test is about. Nor for a restart that asks to leave it out
-        // (IRelaunchChanges.withoutE2e).
-        ...(unloadableCollection || firstRun || withoutE2e ? [] : ["--e2e"]),
+        ...(withE2e ? ["--e2e"] : []),
         "--automation",
     ];
     // --dont-disturb: keep the foreground and the keyboard away from the developer (point 5).
@@ -1453,8 +1455,10 @@ async function startBloomOn(
     // the job that runs those tests collects every log.
     if (!installed) args.push("--log-name", logName);
     // --experimental-features: turn these on for the whole run (see
-    // ILaunchBloomOptions.experimentalFeatures).
-    if (experimentalFeatures?.length)
+    // ILaunchBloomOptions.experimentalFeatures). Bloom accepts it only beside --e2e, and refuses
+    // to start otherwise, in a message box that waits for a click; so a Bloom started without
+    // --e2e runs with the experimental features of its user settings.
+    if (experimentalFeatures?.length && withE2e)
         args.push("--experimental-features", experimentalFeatures.join(","));
     // BLOOM_E2E_FAKE_CAMERA: a camera and microphone made up by Chromium, which Bloom reads only
     // under --e2e (ILaunchBloomOptions.fakeCamera). Always set, so a value left in the shell
