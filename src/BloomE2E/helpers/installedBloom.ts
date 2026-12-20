@@ -256,7 +256,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $folder 'result.json'))) {
         if (fs.existsSync(log))
             fs.copyFileSync(
                 log,
-                Path.join(logFolder, `setup-${kind}-user.log`),
+                Path.join(logFolder, `setup-${kind}-user-${culture}.log`),
             );
     }
     const log = Path.join(folder, "setup.log");

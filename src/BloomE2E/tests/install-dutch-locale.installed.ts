@@ -46,7 +46,7 @@ test("the newest Bloom installs without an error on a computer set to Dutch [Tes
         expect(
             install.exitCode,
             `install-published-alpha.ps1 failed as ${install.user}:\n${install.output}\n` +
-                "setup-standard-user.log in the installed-bloom-logs artifact is the installer's log.",
+                "setup-standard-user-nl-NL.log in the installed-bloom-logs artifact is the installer's log.",
         ).toBe(0);
         expect(
             install.exe,

@@ -53,7 +53,7 @@ test("a standard user installs the newest Bloom without an administrator's right
         expect(
             install.exitCode,
             `install-published-alpha.ps1 failed as ${install.user}:\n${install.output}\n` +
-                "setup-standard-user.log in the installed-bloom-logs artifact is the installer's log.",
+                "setup-standard-user-es-MX.log in the installed-bloom-logs artifact is the installer's log.",
         ).toBe(0);
         expect(
             install.exe,
