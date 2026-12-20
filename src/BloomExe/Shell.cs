@@ -74,19 +74,6 @@ namespace Bloom
             _controlKeyEvent = controlKeyEvent;
             _audioRecording = audioRecording;
             InitializeComponent();
-            if (AutomationWindowPlacement.IsOffEveryMonitor)
-            {
-                // Keep the off-screen window out of the task bar, so such a run leaves no trace
-                // on the developer's desktop.
-                //
-                // This has to happen before the window handle exists, which is why it is here
-                // and not in Shell_Load with the rest of the headless placement. Assigning
-                // ShowInTaskbar on a form that is already showing makes Windows Forms recreate
-                // the form's handle, and every child handle with it, including the WebView2
-                // host. The Edit tab survived that with a browser that no longer answered a
-                // jump to another page, so every e2e test that moves between pages hung.
-                ShowInTaskbar = false;
-            }
             Activated += (sender, args) =>
             {
                 // In at least one case (BL-15060) we seem to have gotten activated
@@ -132,6 +119,31 @@ namespace Bloom
 
             WindowState = FormWindowState.Normal;
             Size = new Size(1024, 720);
+
+            if (AutomationWindowPlacement.IsOffEveryMonitor)
+            {
+                // Keep the off-screen window out of the task bar, so such a run leaves no trace
+                // on the developer's desktop.
+                //
+                // This has to happen before the window handle exists, which is why it is here
+                // and not in Shell_Load. Assigning ShowInTaskbar on a form that is already
+                // showing makes Windows Forms recreate the form's handle, and every child handle
+                // with it, including the WebView2 host. The Edit tab survived that with a
+                // browser that no longer answered a jump to another page, so every e2e test that
+                // moves between pages hung.
+                ShowInTaskbar = false;
+
+                // Create the window where it will stay, off every monitor and under the
+                // primary, so that it gets the primary's scale factor from the start. Left to
+                // its StartPosition, Windows Forms would create the window centred on the
+                // monitor under the mouse pointer, at that monitor's scale factor, and a later
+                // move off screen does not change the scale factor again. The window's frame
+                // would then keep that monitor's thickness, so the client area, and every
+                // pane in it, would come out a few pixels larger or smaller depending on where
+                // the pointer was when Bloom started (BL-17568).
+                StartPosition = FormStartPosition.Manual;
+                Bounds = AutomationWindowPlacement.GetBoundsOffEveryMonitor();
+            }
 
             _workspaceView = projectViewFactory();
 
@@ -466,10 +478,13 @@ namespace Bloom
                     // run while the developer works. It stays Normal (not minimized) and full
                     // size, because WebView2 only paints a window that is neither minimized nor
                     // hidden. See AutomationWindowPlacement.GetBoundsOffEveryMonitor.
-                    StartPosition = FormStartPosition.Manual;
-                    WindowState = FormWindowState.Normal;
+                    //
+                    // The constructor already created the window at this position, so that it
+                    // has the primary's scale factor (see the comment there), and it set
+                    // WindowState and ShowInTaskbar. The size it gave does not survive the
+                    // creation of the window's handle, though: the window comes out far smaller
+                    // than the working area. So this sets the bounds again, and owns the size.
                     Bounds = AutomationWindowPlacement.GetBoundsOffEveryMonitor();
-                    // ShowInTaskbar is set in the constructor, not here. See the comment there.
                 }
                 else if (placement == AutomationWindowPlacement.Choice.OnTheChosenMonitor)
                 {
