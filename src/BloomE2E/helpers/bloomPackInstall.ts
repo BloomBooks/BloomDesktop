@@ -83,7 +83,30 @@ export async function installBloomPack(
         }),
     );
     try {
-        const message = await pressOkWhenInstalled(pid, slowed(120000));
+        const probeStart = Date.now();
+        const probe = await pressOkWhenInstalled(pid, slowed(900000));
+        const message = probe.message;
+        const logs: string[] = [];
+        const walk = (d: string) => {
+            for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+                const f = Path.join(d, e.name);
+                if (e.isDirectory()) walk(f);
+                else if (/log/i.test(e.name) && e.name.endsWith(".txt"))
+                    logs.push(f + ":\n" + fs.readFileSync(f, "utf8"));
+            }
+        };
+        try {
+            walk(tempDir);
+        } catch (e) {
+            logs.push(String(e));
+        }
+        console.log(
+            `PROBE install took ${(Date.now() - probeStart) / 1000} s; message=${message}\nPROBE trail:\n${probe.trail}\nPROBE logs:\n${logs.join("\n")}`,
+        );
+        if (Date.now() - probeStart > 120000)
+            throw new Error(
+                `PROBE: install took ${(Date.now() - probeStart) / 1000} s\n${probe.trail}\n${logs.join("\n")}`,
+            );
         if (message === undefined)
             throw new Error(
                 `Bloom (process ${pid}) showed no Bloom Pack Installation box that offered OK within ` +
@@ -110,15 +133,29 @@ export async function installBloomPack(
 async function pressOkWhenInstalled(
     bloomPid: number,
     timeoutMs: number,
-): Promise<string | undefined> {
+): Promise<{ message: string | undefined; trail: string }> {
     const script = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 ${kUiaWindowsByHandle}
 $bloomPid = [int]$env:BLOOM_E2E_PID
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
+$probeStart = Get-Date
+$probeLast = ''
+$trail = New-Object System.Collections.Generic.List[string]
 do {
+  $tops = @(TopLevelWindowsOf $bloomPid | ForEach-Object { $_.Current.AutomationId + '/' + $_.Current.Name })
   $box = TopLevelWindowWithId $bloomPid 'BloomPackInstallDialog'
+  $probeState = 'tops=' + ($tops -join ';')
+  if ($box) {
+    $pc = @(WindowsInside $box)
+    $pok = ControlWithId $pc '_okButton'
+    $pm = ControlWithId $pc '_message'
+    $pv = $null; $pmt = ''
+    if ($pm -and $pm.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pv)) { $pmt = $pv.Current.Value }
+    $probeState += ' ok=' + ($pok -and $pok.Current.IsEnabled) + ' msg=' + $pmt
+  }
+  if ($probeState -ne $probeLast) { $trail.Add([string][int]((Get-Date) - $probeStart).TotalMilliseconds + ' ' + $probeState); $probeLast = $probeState }
   if ($box) {
     $controls = @(WindowsInside $box)
     $ok = ControlWithId $controls '_okButton'
@@ -132,7 +169,7 @@ do {
         if (-not $message) { $message = $label.Current.Name }
       }
       $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-      @{ message = $message } | ConvertTo-Json -Compress
+      @{ message = $message; trail = ($trail -join [string][char]10) } | ConvertTo-Json -Compress
       exit 0
     }
   }
@@ -140,7 +177,7 @@ do {
   $left = ($deadline - (Get-Date)).TotalMilliseconds
   if ($left -gt 0) { Start-Sleep -Milliseconds ([Math]::Min(250, [int]$left)) }
 } while ((Get-Date) -lt $deadline)
-'none'`;
+@{ message = $null; trail = ($trail -join [string][char]10) } | ConvertTo-Json -Compress`;
     const output = await new Promise<string>((resolve, reject) => {
         execFile(
             "powershell",
@@ -161,6 +198,9 @@ do {
                     : resolve(stdout.trim()),
         );
     });
-    if (output === "none") return undefined;
-    return (JSON.parse(output) as { message: string }).message;
+    const parsed = JSON.parse(output) as {
+        message: string | null;
+        trail: string;
+    };
+    return { message: parsed.message ?? undefined, trail: parsed.trail };
 }
