@@ -11,7 +11,7 @@
 
 import * as fs from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { apiGet } from "./api";
+import { apiGet, getUiString } from "./api";
 import { bookHtmlPath, readMetaInHtml } from "./bookHtml";
 import { holdNextRequest, type IHeldRequest } from "./heldRequest";
 import { slowed } from "../fixtures/slowMode";
@@ -311,14 +311,33 @@ export async function waitForUpdateBookProblem(
 }
 
 /**
- * Press a button at the bottom of the Update Book progress box, by its label, in any case (MUI
- * writes some labels in capitals).
+ * The labels that the Update Book progress box gives its Report and Close buttons, in Bloom's UI
+ * language, as the box shows them in buttons: some of them in capitals.
  */
-export async function pressUpdateBookButton(
+export async function getUpdateBookButtonLabels(
     page: Page,
-    label: string,
-): Promise<void> {
+): Promise<{ report: string; close: string }> {
+    return {
+        report: (
+            await getUiString(page, "Common.Report", "Report")
+        ).toLocaleUpperCase(),
+        close: (
+            await getUiString(page, "Common.Close", "Close")
+        ).toLocaleUpperCase(),
+    };
+}
+
+/** Press the Close button of the Update Book progress box. */
+export async function closeUpdateBookProgressBox(page: Page): Promise<void> {
+    const { close } = await getUpdateBookButtonLabels(page);
+    // Not the title bar's close icon: the button at the bottom with this label.
     await updateBookProgressBox(page)
-        .getByRole("button", { name: new RegExp(`^${label}$`, "i") })
+        .locator("button:not(#draggable-dialog-title button)")
+        .filter({
+            hasText: new RegExp(
+                `^\\s*${close.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`,
+                "i",
+            ),
+        })
         .click();
 }

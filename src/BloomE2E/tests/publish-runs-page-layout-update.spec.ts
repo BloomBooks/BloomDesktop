@@ -28,11 +28,12 @@ import {
 } from "../helpers/bookMaking";
 import { setBookAppearance } from "../helpers/bookSettings";
 import {
+    closeUpdateBookProgressBox,
+    getUpdateBookButtonLabels,
     getUpdateBookProgressCount,
     isUpdateBookProgressShowing,
     makeBookLookOlder,
     makePageLayoutUpdateFailOnPage,
-    pressUpdateBookButton,
     readPageLayoutUpdateLevel,
     startCountingUpdateBookProgress,
     waitForPageLayoutUpdateRecorded,
@@ -203,11 +204,11 @@ test("a failed update turns its dialog red with Report and Close, the Publish to
             failure!.color,
             "The Update Book dialog should show the failure in red.",
         ).toBe("rgb(255, 0, 0)");
+        const labels = await getUpdateBookButtonLabels(page);
         expect(
-            // MUI writes some button labels in capitals.
-            shown.buttons.map((label) => label.toLowerCase()),
+            shown.buttons.map((label) => label.toLocaleUpperCase()),
             "The failed Update Book dialog should offer Report and Close.",
-        ).toEqual(["report", "close"]);
+        ).toEqual([labels.report, labels.close]);
         expect(
             await publishDestinationTab(page, destination).getAttribute(
                 "aria-selected",
@@ -219,7 +220,7 @@ test("a failed update turns its dialog red with Report and Close, the Publish to
             "A failed update should leave the book needing the update, so that the next Publish tool tries again.",
         ).toBe("missing");
 
-        await pressUpdateBookButton(page, "Close");
+        await closeUpdateBookProgressBox(page);
         await expect(
             publishDestinationTab(page, destination),
             `${destination} should open once the failed Update Book dialog is closed.`,
