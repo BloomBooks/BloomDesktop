@@ -129,6 +129,45 @@ export function startBloomOn(exe: string, collectionFile: string): number {
     return child.pid!;
 }
 
+/**
+ * Wait up to `timeoutMs` for the license dialog of the old Bloom whose process id is `bloomPid`,
+ * press its Accept button through UI Automation, and return the dialog's title. Bloom 6.2's dialog,
+ * unlike today's (helpers/licenseDialog.ts), has no WinForms Name, so this finds it as the window
+ * that holds the button `_acceptButton`.
+ */
+export async function acceptOldLicenseDialog(
+    bloomPid: number,
+    timeoutMs: number,
+): Promise<string> {
+    return runPowerShell(
+        `$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+${kUiaWindowsByHandle}
+$CT = [System.Windows.Automation.ControlType]
+$deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
+do {
+  foreach ($window in @(TopLevelWindowsOf $env:BLOOM_E2E_PID)) {
+    $accept = ControlWithId @(WindowsInside $window) '_acceptButton' $CT::Button
+    if ($accept -and $accept.Current.IsEnabled) {
+      $title = $window.Current.Name
+      $accept.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+      $title
+      exit 0
+    }
+  }
+  # The dialog belongs to another process, so there is no event to wait on instead.
+  $left = ($deadline - (Get-Date)).TotalMilliseconds
+  if ($left -gt 0) { Start-Sleep -Milliseconds ([Math]::Min(500, [int]$left)) }
+} while ((Get-Date) -lt $deadline)
+throw "Bloom (process $($env:BLOOM_E2E_PID)) showed no license dialog with an enabled Accept button within $($env:BLOOM_E2E_TIMEOUT_MS) ms."`,
+        {
+            BLOOM_E2E_PID: String(bloomPid),
+            BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
+        },
+        timeoutMs + slowed(30000),
+    );
+}
+
 /** A running Bloom that shows a window. */
 export interface IRunningBloom {
     pid: number;

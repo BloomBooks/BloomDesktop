@@ -26,8 +26,8 @@ import {
     readBloomShortcuts,
     windowsCulture,
 } from "../helpers/installedBloom";
-import { readAndAcceptLicenseDialog } from "../helpers/licenseDialog";
 import {
+    acceptOldLicenseDialog,
     compareVersions,
     describeReleaseProcesses,
     findBloomWithWindow,
@@ -107,11 +107,8 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
     const oldPid =
         await test.step(`Start Bloom ${kOldRelease} on a collection and accept its license`, async () => {
             const pid = startBloomOn(oldExe, collectionFile);
-            const license = await readAndAcceptLicenseDialog(
-                pid,
-                slowed(180000),
-            );
-            console.log(`The license dialog: ${JSON.stringify(license)}`);
+            const title = await acceptOldLicenseDialog(pid, slowed(180000));
+            expect(title).toBe(`Bloom ${kOldRelease}.0`);
             return pid;
         });
 
