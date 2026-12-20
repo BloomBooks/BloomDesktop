@@ -156,6 +156,17 @@ export interface IRelaunchChanges {
      * installed (aceByDaisyEnvironment).
      */
     environment?: Record<string, string>;
+    /**
+     * True to start the restarted Bloom WITHOUT --e2e, as a person starts Bloom, and false to give
+     * it --e2e again. Bloom then behaves as it does for a person wherever --e2e changes what it
+     * does, such as remembering the folder that a file chooser opened in (FileIOApi), but it has
+     * no e2e/ endpoints, a helper that asks one fails, and its dialogs take the foreground: use it
+     * only where launchWithDontDisturb() is false. Such a Bloom also takes its front end from a
+     * Vite dev server on port 5173 when one answers there, so the restart fails when one does and
+     * BLOOM_E2E_VITE_PORT names none. A test that restarts this way restarts with false before it
+     * ends, since the next test of its worker gets the same Bloom.
+     */
+    withoutE2e?: boolean;
 }
 
 /**
@@ -1360,6 +1371,7 @@ async function startBloomOn(
     environment?: Record<string, string>,
     tempDir?: string,
     displayScaling?: number,
+    withoutE2e?: boolean,
 ): Promise<IRunningBloom> {
     const readingOrder =
         typeof target === "object" && "readingOrder" in target
@@ -1422,8 +1434,9 @@ async function startBloomOn(
         ...(bookOrder ? [bookOrder.bookOrder] : []),
         ...(unloadableCollection ? [unloadableCollection] : []),
         // Not for a Bloom on an unloadable collection or a first run: --e2e would hide the notice
-        // or the license that such a test is about.
-        ...(unloadableCollection || firstRun ? [] : ["--e2e"]),
+        // or the license that such a test is about. Nor for a restart that asks to leave it out
+        // (IRelaunchChanges.withoutE2e).
+        ...(unloadableCollection || firstRun || withoutE2e ? [] : ["--e2e"]),
         "--automation",
     ];
     // --dont-disturb: keep the foreground and the keyboard away from the developer (point 5).
@@ -2084,6 +2097,8 @@ export async function launchBloom(
     let proxy: string | undefined;
     let path: string | undefined;
     let environment = options.environment;
+    // Whether the Bloom running now was started without --e2e (IRelaunchChanges.withoutE2e).
+    let withoutE2e = false;
 
     // The Bloom running right now. restart() replaces it, so everything that kills or reports on
     // Bloom reads this variable rather than capturing the first launch.
@@ -2142,6 +2157,9 @@ export async function launchBloom(
             if (changes?.path !== undefined) path = changes.path;
             if (changes?.environment !== undefined)
                 environment = changes.environment;
+            if (changes?.withoutE2e !== undefined)
+                withoutE2e = changes.withoutE2e;
+            if (withoutE2e) await failIfBloomWouldFindADevServer();
             running = await startBloomOn(
                 collectionDir,
                 userSettingsDir,
@@ -2154,6 +2172,7 @@ export async function launchBloom(
                 environment,
                 tempDir,
                 options.displayScaling,
+                withoutE2e,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -2189,6 +2208,7 @@ export async function launchBloom(
                 environment,
                 tempDir,
                 options.displayScaling,
+                withoutE2e,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;

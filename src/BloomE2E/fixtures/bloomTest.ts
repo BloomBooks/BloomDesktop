@@ -384,10 +384,15 @@ export async function connectOverCdpWithRetry(
  *
  * `bloom` is the Bloom being waited on: its HTTP port tells its documents from another Bloom's,
  * and the error of a wait that gives up says what it was doing (describeBloomProcess).
+ *
+ * `askBloom` false skips the hook, for a Bloom started without --e2e
+ * (IRelaunchChanges.withoutE2e): such a Bloom has no e2e/ endpoints, and reports each request for
+ * one as a problem, in a dialog. The first page that carries the marker is then the shell.
  */
 export async function findShellPage(
     browser: Browser,
     bloom: IBloomProcessRef,
+    askBloom = true,
 ): Promise<Page> {
     const deadline = Date.now() + SHELL_READY_TIMEOUT_MS;
     let lastUrls: string[] = [];
@@ -415,6 +420,7 @@ export async function findShellPage(
                 )
                 .catch(() => false);
             if (!hasTopBar) continue;
+            if (!askBloom) return page;
             if (!markerOnlyMatch) markerOnlyMatch = page;
             // Asked from inside the candidate page, not with helpers/api.ts. Asked from Node at this
             // point, the test's worker process crashed (exit code 0xC0000409) just after a launch in
@@ -612,6 +618,12 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     tempFolderName,
                     environment: bloomEnvironment,
                 });
+                // Whether the Bloom running now was started without --e2e, which a restart may
+                // change (IRelaunchChanges.withoutE2e). findShellPage must not ask such a Bloom
+                // which document it drives.
+                let withoutE2e = false;
+                const findShell = (b: Browser) =>
+                    findShellPage(b, launched!, !withoutE2e);
                 const app: IBloomApp = {
                     mode: "collection",
                     page: await reconnectAndFind(launched.cdpPort, (b) =>
@@ -633,11 +645,13 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await browser?.close();
                         browser = undefined;
                         await launched!.restart(betweenStopAndStart, changes);
+                        if (changes?.withoutE2e !== undefined)
+                            withoutE2e = changes.withoutE2e;
                         // Resolve the shell again: the restarted Bloom has a new shell document,
                         // and the old page object points at a dead target.
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!),
+                            findShell,
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -652,7 +666,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await launched!.quitAndRestart(timeoutMs);
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!),
+                            findShell,
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -662,7 +676,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     reattachToShell: async () => {
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!),
+                            findShell,
                         );
                         return app.page;
                     },
@@ -673,7 +687,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await launched!.followRelaunch(newCollectionDir);
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!),
+                            findShell,
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
