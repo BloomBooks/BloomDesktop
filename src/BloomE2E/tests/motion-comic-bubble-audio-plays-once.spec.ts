@@ -57,6 +57,7 @@ import {
     narrationFilePath,
     sampleNarrationFile,
     setRecordingMode,
+    waitForNarrationSentencesToCover,
     waitForSentencesMarked,
     waitForWholeBoxRecording,
 } from "../helpers/talkingBook";
@@ -219,6 +220,32 @@ test("in a motion book, a speech bubble's and a text block's recordings each pla
         await typeInCanvasElement(page, spec.bubble);
     };
 
+    /** Wait until the text of the Talking Book tool's current box or sentence is `text`. */
+    const expectCurrentText = async (text: string, message: string) => {
+        await expect
+            .poll(() => getCurrentAudioSegmentText(page), {
+                timeout: slowed(30000),
+                message,
+            })
+            .toBe(text);
+    };
+
+    /**
+     * Click the text of the `index`th canvas element's box, and wait until the Talking Book tool's
+     * current box or sentence is that box's text, `text`.
+     */
+    const clickBoxForTalkingBook = async (index: number, text: string) => {
+        await editablePageFrame(page)
+            .locator(CANVAS_ELEMENT_GROUP)
+            .nth(index)
+            .locator(`.bloom-editable[lang="${L1}"]`)
+            .click();
+        await expectCurrentText(
+            text,
+            `Clicking the box that says "${text}" never made it the Talking Book tool's current box.`,
+        );
+    };
+
     /**
      * Press the Talking Book tool's "Listen to the whole page", as the case's Check does after each
      * recording, and wait until the tool has noted how long each of `recordings` lasts
@@ -264,6 +291,15 @@ test("in a motion book, a speech bubble's and a text block's recordings each pla
                 fs.mkdirSync(Path.dirname(file), { recursive: true });
                 fs.writeFileSync(file, makeRecording(r.copies));
             }
+            // The tool enables "Listen to the whole page" only after it asks whether the page has
+            // a recording, which it does when its current sentence changes (audioRecording.ts
+            // updateListenButtonStateAsync), and it may have asked before these files were there.
+            // Moving from the bubble to the Text Block makes it ask again.
+            await expectCurrentText(
+                PAGE_1.bubble,
+                "test setup: the bubble that was typed in last should be the Talking Book tool's current sentence, so that clicking the Text Block changes it.",
+            );
+            await clickBoxForTalkingBook(0, PAGE_1.textBlock);
             const result = recordings.map(({ id, text }) => ({ id, text }));
             await listenToWholePage(result);
             return result;
@@ -276,6 +312,13 @@ test("in a motion book, a speech bubble's and a text block's recordings each pla
         async () => {
             await fillPage(book.pageIds[1], PAGE_2);
             await expandToolByHeader(page, "talkingBook");
+            // The tool marks the page's boxes for recording a moment after it opens, and a click in a
+            // box that it has not marked yet makes no box current (audioRecording.ts
+            // moveRecordingHighlightToElement).
+            await waitForNarrationSentencesToCover(
+                page,
+                PAGE_2.textBlock + PAGE_2.bubble,
+            );
             const recordings: IRecording[] = [];
             for (const [index, text, copies] of [
                 [0, PAGE_2.textBlock, 3],
@@ -285,19 +328,8 @@ test("in a motion book, a speech bubble's and a text block's recordings each pla
                     .info()
                     .outputPath(`page-2-recording-${index}.mp3`);
                 fs.writeFileSync(mp3, makeRecording(copies));
-                // The case clicks the box; the Talking Book tool makes the box clicked its current
-                // one, which is where a recording goes.
-                await editablePageFrame(page)
-                    .locator(CANVAS_ELEMENT_GROUP)
-                    .nth(index)
-                    .locator(`.bloom-editable[lang="${L1}"]`)
-                    .click();
-                await expect
-                    .poll(() => getCurrentAudioSegmentText(page), {
-                        timeout: slowed(30000),
-                        message: `Clicking the box that says "${text}" never made it the Talking Book tool's current box.`,
-                    })
-                    .toBe(text);
+                // The case clicks the box: the tool's current box is where a recording goes.
+                await clickBoxForTalkingBook(index, text);
                 // Chooses By Whole Text Box for the box before it imports.
                 await importNarrationIntoCurrentBox(page, book.bookFolder, mp3);
                 const id = await waitForWholeBoxRecording(
