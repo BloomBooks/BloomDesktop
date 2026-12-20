@@ -44,7 +44,7 @@ import {
     listDownloadedBookIds,
     withBloomOpenForDownloads,
 } from "../helpers/downloadedBooks";
-import { getProcessTreePrivateMegabytes } from "../helpers/processMemory";
+import { getMegabytesAfterGarbageCollection } from "../helpers/processMemory";
 import { getVideoSource, videoBoxes } from "../helpers/videos";
 import { switchTab } from "../helpers/workspace";
 
@@ -99,24 +99,6 @@ function listVideosUsedByPages(bookFolder: string): string[] {
     for (const match of html.matchAll(/<source\b[^>]*\bsrc="([^"]+)"/g))
         used.add(videoFileOfSource(match[1]));
     return [...used].sort();
-}
-
-/**
- * Bloom's private memory, in MB, once the page has had its garbage collected. Without the
- * collection, what the browser has not yet freed swings the reading from one round to the next,
- * which hides how much each round kept.
- */
-async function getMegabytesAfterGarbageCollection(
-    page: Page,
-    bloomPid: number,
-): Promise<number> {
-    const cdp = await page.context().newCDPSession(page);
-    try {
-        await cdp.send("HeapProfiler.collectGarbage");
-    } finally {
-        await cdp.detach();
-    }
-    return getProcessTreePrivateMegabytes(bloomPid);
 }
 
 /**
