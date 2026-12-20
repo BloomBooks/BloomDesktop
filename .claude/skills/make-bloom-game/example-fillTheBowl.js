@@ -1,19 +1,21 @@
-// Fill the bowl: one round per page. The player reads "Put six beans in the bowl.", drags beans from
+// Fill the bowl. The page's table of tasks (data-game-tasks) gives each task's count; Bloom runs the
+// tasks in turn, with Next between them. The player reads "Put six beans in the bowl.", drags beans from
 // the heap into the bowl, and taps Check. Each bean in the heap is a picture on the page: a dragged
 // bean leaves its place in the heap, and a bean dragged out of the bowl goes back to its place.
 // Bloom owns the Check, Try Again and Show Answer buttons and the Correct and Wrong screens (with
-// their sounds, data-correct-sound and data-wrong-sound); startGame returns what each button does
-// to this game:
+// their sounds, data-correct-sound and data-wrong-sound). Check stays disabled until a bean is in
+// the bowl (host.enableCheckButton). The page's settings make Try Again keep the player's work
+// (tryAgainKeepsPlayersWork), so Bloom leaves the beans where they are. startGame returns what each
+// button does to this game:
 //   isPlayersAnswerRight  (Check) counts the beans in the bowl from left to right, lighting each
 //                         bean (and the matching number word, if the page has them), and answers
 //                         whether the count is the number asked for
-//   letPlayerTryAgain     (Try Again) takes the lights off and leaves the beans, so the player can
-//                         add or take out beans
+//   removeWhatCheckShowed (Try Again) takes the lights off, so the player can add or take out beans
 //   showRightAnswer       (Show Answer) puts the right number of beans from the heap in the bowl
 //                         and counts them
 //   stopGame              clears timers and listeners when play ends
 // The page's canvas elements say what they are for with data-game-role:
-//   bowl (with data-game-count="6")      the bowl picture; data-game-count is the number asked for
+//   bowl                                 the bowl picture; the task's count is the number asked for
 //   bean                                 one bean picture; together they are the heap to drag from.
 //                                        Its data-sound (a file in the book's audio folder, set
 //                                        with the picture's "Play when touched") plays each time
@@ -23,12 +25,23 @@
 // This file holds no words and no picture names: all of them come from the page.
 const COUNT_STEP_MS = 700;
 
-export function startGame(page, host) {
+// What the page must give: a count for each task. The game drags its own beans (no element of the
+// page may be Draggable), and it is played with a Check button.
+export function declareWhatGameNeeds() {
+    return {
+        expectTaskValues: { count: "number" },
+        canPlayWithCheckButton: true,
+        canPlayWithoutCheckButton: false,
+        doesOwnDragging: true,
+    };
+}
+
+export function startGame(page, host, task) {
     const canvas = page.querySelector(".bloom-canvas");
     const doc = page.ownerDocument;
     const role = (r) => [...page.querySelectorAll(`[data-game-role="${r}"]`)];
     const bowl = role("bowl")[0];
-    const target = Number(bowl.getAttribute("data-game-count"));
+    const target = task.count;
     const heap = role("bean");
     const words = new Map(
         role("number-word").map((e) => [
@@ -151,6 +164,7 @@ export function startGame(page, host) {
         bean.spot = spot;
         inBowl.push(bean);
         bean.dataset.inBowl = "true";
+        host.enableCheckButton(true);
         bean.style.zIndex = 1000 + Math.round(spot.y);
         bean.style.left = spot.x - beanW / 2 + "px";
         bean.style.top = spot.y - beanH / 2 + "px";
@@ -201,6 +215,7 @@ export function startGame(page, host) {
         const i = inBowl.indexOf(bean);
         if (i >= 0) inBowl.splice(i, 1);
         delete bean.dataset.inBowl;
+        host.enableCheckButton(inBowl.length > 0);
         Object.assign(bean.style, {
             transition: "none",
             transform: "scale(1.15) rotate(-8deg)",
@@ -283,7 +298,7 @@ export function startGame(page, host) {
     return {
         isPlayersAnswerRight: () =>
             new Promise((resolve) => count((n) => resolve(n === target))),
-        letPlayerTryAgain: clearCount,
+        removeWhatCheckShowed: clearCount,
         showRightAnswer,
         stopGame,
     };
