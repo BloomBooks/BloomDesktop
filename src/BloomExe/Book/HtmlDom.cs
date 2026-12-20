@@ -2402,6 +2402,9 @@ namespace Bloom.Book
                 "data-show-choice-markers",
                 // The game script (an ES module in the book's folder) that plays a game page.
                 "data-game-script",
+                // The settings that Bloom carries out on a game page (tries, Try Again, Show Answer,
+                // Next, Play again, a shared score), read by bloom-player's readGamePageSettings.
+                "data-game-settings",
             };
             foreach (var attr in attrsToCopy)
             {

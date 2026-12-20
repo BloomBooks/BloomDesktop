@@ -1,0 +1,272 @@
+import { act } from "react";
+import { afterEach, describe, expect, test } from "vitest";
+import { renderRoot, unmountRoot } from "../../../utils/reactRender";
+import {
+    GamePageAdvancedSettings,
+    getPageIdOfLink,
+} from "./GamePageAdvancedSettings";
+import { setGamePageSetting } from "./gamePageSettingsWriter";
+
+// The Game tool's "Advanced" controls: each writes its setting to the page's data-game-settings,
+// and a page whose settings are all at their defaults has no such attribute.
+
+let container: HTMLDivElement | undefined;
+
+afterEach(() => {
+    if (container) {
+        unmountRoot(container);
+        container.remove();
+        container = undefined;
+    }
+});
+
+function makePage(settings?: object): HTMLElement {
+    const page = document.createElement("div");
+    page.classList.add("bloom-page");
+    if (settings) {
+        page.setAttribute("data-game-settings", JSON.stringify(settings));
+    }
+    return page;
+}
+
+// Renders the controls for the page, opened, with a page chooser that answers with chosenLink.
+function renderOpen(page: HTMLElement, chosenLink = ""): HTMLDivElement {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const c = container;
+    act(() => {
+        renderRoot(
+            <GamePageAdvancedSettings
+                page={page}
+                choosePage={(_current, onChosen) => onChosen(chosenLink)}
+            />,
+            c,
+        );
+    });
+    // The triangle that opens the Advanced part is its first button.
+    click(c.querySelector<HTMLElement>("button")!);
+    return c;
+}
+
+function byTestId(root: HTMLElement, testId: string): HTMLElement {
+    const element = root.querySelector<HTMLElement>(
+        `[data-testid="${testId}"]`,
+    );
+    if (!element) {
+        throw new Error(`no element with data-testid ${testId}`);
+    }
+    return element;
+}
+
+function click(element: HTMLElement) {
+    act(() => {
+        element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+}
+
+// Types into a controlled input the way React notices.
+function typeInto(input: HTMLInputElement, value: string) {
+    const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+    )!.set!;
+    act(() => {
+        setter.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+// The checkbox of this setting.
+function checkboxOf(root: HTMLElement, setting: string): HTMLInputElement {
+    return byTestId(
+        root,
+        `game-setting-${setting}`,
+    ).querySelector<HTMLInputElement>("input[type=checkbox]")!;
+}
+
+const settingsOf = (page: HTMLElement) =>
+    page.hasAttribute("data-game-settings")
+        ? JSON.parse(page.getAttribute("data-game-settings")!)
+        : undefined;
+
+describe("the Advanced controls", () => {
+    test("start collapsed", () => {
+        const page = makePage();
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        const c = container;
+        act(() => {
+            renderRoot(
+                <GamePageAdvancedSettings page={page} choosePage={() => {}} />,
+                c,
+            );
+        });
+        expect(c.querySelector(".MuiCollapse-hidden")).not.toBeNull();
+        click(c.querySelector<HTMLElement>("button")!);
+        expect(c.querySelector(".MuiCollapse-hidden")).toBeNull();
+    });
+
+    test("the number of tries is written, and removed when emptied", () => {
+        const page = makePage();
+        const c = renderOpen(page);
+        const tries = byTestId(
+            c,
+            "game-setting-allowTriesPerTask",
+        ) as HTMLInputElement;
+
+        typeInto(tries, "2");
+        expect(settingsOf(page)).toEqual({ allowTriesPerTask: 2 });
+
+        typeInto(tries, "");
+        expect(settingsOf(page)).toBeUndefined();
+    });
+
+    test("each checkbox writes its setting, and its default removes it", () => {
+        const page = makePage();
+        const c = renderOpen(page);
+
+        click(checkboxOf(c, "tryAgainKeepsPlayersWork"));
+        expect(settingsOf(page)).toEqual({ tryAgainKeepsPlayersWork: true });
+        click(checkboxOf(c, "offerShowAnswer"));
+        click(checkboxOf(c, "keepPlayerOnPageUntilFinished"));
+        expect(settingsOf(page)).toEqual({
+            tryAgainKeepsPlayersWork: true,
+            offerShowAnswer: false,
+            keepPlayerOnPageUntilFinished: true,
+        });
+
+        click(checkboxOf(c, "tryAgainKeepsPlayersWork"));
+        click(checkboxOf(c, "offerShowAnswer"));
+        click(checkboxOf(c, "keepPlayerOnPageUntilFinished"));
+        expect(settingsOf(page)).toBeUndefined();
+    });
+
+    test("the score's name is written, and removed when emptied", () => {
+        const page = makePage();
+        const c = renderOpen(page);
+        const score = byTestId(
+            c,
+            "game-setting-addScoreTo",
+        ) as HTMLInputElement;
+
+        typeInto(score, "vowels ");
+        expect(score.value, "the field keeps what was typed").toBe("vowels ");
+        typeInto(score, "vowels quiz");
+        expect(settingsOf(page)).toEqual({ addScoreTo: "vowels quiz" });
+
+        typeInto(score, " ");
+        expect(settingsOf(page)).toBeUndefined();
+    });
+
+    test("Next goes to the page that the author chooses, or back to the next page", () => {
+        const page = makePage();
+        const c = renderOpen(page, "#page-7");
+        const shownPageId = () =>
+            byTestId(c, "game-setting-goToPageWhenFinished").getAttribute(
+                "data-page-id",
+            );
+        expect(shownPageId()).toBe("");
+
+        click(byTestId(c, "game-setting-choosePage"));
+        expect(settingsOf(page)).toEqual({ goToPageWhenFinished: "page-7" });
+        expect(shownPageId()).toBe("page-7");
+
+        click(byTestId(c, "game-setting-useNextPage"));
+        expect(settingsOf(page)).toBeUndefined();
+    });
+
+    test("choosing a page that Next cannot go to keeps the page chosen before", () => {
+        const page = makePage({ goToPageWhenFinished: "page-7" });
+        const c = renderOpen(page, "/book/another-book#page-3");
+
+        click(byTestId(c, "game-setting-choosePage"));
+
+        expect(settingsOf(page)).toEqual({ goToPageWhenFinished: "page-7" });
+    });
+
+    test("the number and text boxes have names for a screen reader", () => {
+        const c = renderOpen(makePage());
+        const tries = byTestId(c, "game-setting-allowTriesPerTask");
+        const score = byTestId(c, "game-setting-addScoreTo");
+
+        expect(tries.getAttribute("aria-label")).toBeTruthy();
+        expect(score.getAttribute("aria-label")).toBeTruthy();
+        expect(tries.getAttribute("aria-label")).not.toBe(
+            score.getAttribute("aria-label"),
+        );
+    });
+
+    test("show the settings that the page has", () => {
+        const page = makePage({
+            allowTriesPerTask: 3,
+            offerShowAnswer: false,
+            addScoreTo: "quiz",
+        });
+        const c = renderOpen(page);
+
+        expect(
+            (byTestId(c, "game-setting-allowTriesPerTask") as HTMLInputElement)
+                .value,
+        ).toBe("3");
+        expect(checkboxOf(c, "offerShowAnswer").checked).toBe(false);
+        expect(
+            (byTestId(c, "game-setting-addScoreTo") as HTMLInputElement).value,
+        ).toBe("quiz");
+    });
+});
+
+describe("setGamePageSetting", () => {
+    test("keeps settings that the Game tool does not write", () => {
+        const page = makePage({ showCheckButton: false });
+
+        setGamePageSetting(page, "allowTriesPerTask", 2);
+        setGamePageSetting(page, "allowTriesPerTask", undefined);
+
+        expect(settingsOf(page)).toEqual({ showCheckButton: false });
+    });
+});
+
+describe("setGamePageSetting on a page with a value that cannot be read", () => {
+    test("drops that value, so the page's other settings take effect", () => {
+        const page = makePage({ allowTriesPerTask: 0, showCheckButton: false });
+
+        setGamePageSetting(page, "tryAgainKeepsPlayersWork", true);
+
+        expect(settingsOf(page)).toEqual({
+            tryAgainKeepsPlayersWork: true,
+            showCheckButton: false,
+        });
+    });
+});
+
+describe("the Advanced controls on a page with a value that cannot be read", () => {
+    test("show the page's other settings once a change has dropped that value", () => {
+        const page = makePage({ allowTriesPerTask: 0, offerShowAnswer: false });
+        const c = renderOpen(page);
+        expect(
+            checkboxOf(c, "offerShowAnswer").checked,
+            "test setup: an unreadable page shows the defaults",
+        ).toBe(true);
+
+        typeInto(
+            byTestId(c, "game-setting-allowTriesPerTask") as HTMLInputElement,
+            "2",
+        );
+
+        expect(settingsOf(page)).toEqual({
+            allowTriesPerTask: 2,
+            offerShowAnswer: false,
+        });
+        expect(checkboxOf(c, "offerShowAnswer").checked).toBe(false);
+    });
+});
+
+describe("getPageIdOfLink", () => {
+    test("takes a page of this book, and nothing else", () => {
+        expect(getPageIdOfLink("#abc")).toBe("abc");
+        expect(getPageIdOfLink("#cover")).toBeUndefined();
+        expect(getPageIdOfLink("/book/123#abc")).toBeUndefined();
+        expect(getPageIdOfLink("https://example.com")).toBeUndefined();
+        expect(getPageIdOfLink("")).toBeUndefined();
+    });
+});

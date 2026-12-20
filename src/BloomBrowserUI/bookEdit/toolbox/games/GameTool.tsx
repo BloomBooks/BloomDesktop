@@ -85,6 +85,8 @@ import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils";
 import { ThemeChooser } from "./ThemeChooser";
+import { GamePageAdvancedSettings } from "./GamePageAdvancedSettings";
+import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
 import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
@@ -1239,6 +1241,7 @@ const DragActivityControls: React.FunctionComponent<{
     const showImageDraggable = activityType !== "drag-letter-to-target";
     const showVideoDraggable = true;
     const showSoundDraggable = activityType !== "drag-letter-to-target";
+    const pageForAdvancedSettings = getBloomPageElement();
     const legacyGame =
         activityType === "simple-dom-choice" ||
         activityType === "simple-checkbox-quiz";
@@ -1482,6 +1485,19 @@ const DragActivityControls: React.FunctionComponent<{
                                 </div>
                             </BloomTooltip>
                         </div>
+                    )}
+                    {(anyFixedInPlace || isMultipleChoice) && (
+                        <GamePageAdvancedSettings
+                            // Each page has its own settings.
+                            key={pageForAdvancedSettings?.id}
+                            page={pageForAdvancedSettings!}
+                            choosePage={(currentLink, onChosen) =>
+                                getWorkspaceBundleExports().showLinkTargetChooserDialog(
+                                    currentLink,
+                                    onChosen,
+                                )
+                            }
+                        />
                     )}
                 </div>
             )}
@@ -2160,7 +2176,11 @@ export function setActiveDragActivityTab(tab: number) {
         canvasElementManager!.suspendCanvasElementEditing("forGamePlayMode");
         // Enhance: perhaps the next/prev page buttons could do something even here?
         // If so, would we want them to work only in TryIt mode, or always?
-        if (preparePageForPlay(page)) {
+        if (
+            preparePageForPlay(page, () =>
+                setActiveDragActivityTab(startTabIndex),
+            )
+        ) {
             setUpPlayOnPreparedPage(page);
         }
         //Slider: wrapper?.removeEventListener("click", designTimeClickOnSlider);

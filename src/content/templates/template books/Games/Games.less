@@ -256,6 +256,44 @@
     }
 }
 
+// Game pages whose settings (data-game-settings) change their buttons; bloom-player's
+// gamePagePlay.ts adds these classes and the Next and Play again buttons. bloom-player's own
+// stylesheet has the same rules, for books that carry an older Games.css.
+.drag-activity-play.game-page-finished {
+    // A finished page offers Next and Play again in place of Try Again and Show Answer.
+    .try-again-button,
+    .show-correct-button {
+        display: none;
+    }
+    // Next and Play again sit side by side in a row where Check was (its inline position).
+    .game-finished-buttons {
+        position: absolute;
+        z-index: 1006; // as game-button
+        display: flex;
+        // Every game-button is dim, unclickable and placed on its own until it is in use, and only
+        // as wide as an icon. Next and Play again exist only while they are in use, and they show
+        // words.
+        .game-button {
+            display: block;
+            position: static;
+            .activeButton;
+            cursor: pointer;
+            width: auto;
+            min-width: 50px;
+            padding: 0 8px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        .game-button + .game-button {
+            margin-left: 8px;
+        }
+    }
+}
+// A page whose settings do not offer Show Answer.
+.drag-activity-play.game-page-hides-show-answer .show-correct-button {
+    display: none;
+}
+
 [data-target-of] {
     position: absolute;
     // above canvas element canvas so we can drag it when the canvas is active

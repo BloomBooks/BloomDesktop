@@ -2364,6 +2364,35 @@ namespace BloomTests.Book
             );
         }
 
+        // An older Bloom would drop a game page's settings when it saves the page, so a book with them
+        // says which Bloom it needs; Bloom Player is asked for no version that it lacks, since an older
+        // one plays the page without its settings.
+        [TestCase("data-game-settings='{\"allowTriesPerTask\":2}'", true)]
+        [TestCase("", false)]
+        public void GetRequiredVersions_GamePageSettings_RequiresOnlyANewerBloom(
+            string settingsAttribute,
+            bool expected
+        )
+        {
+            var storage = GetInitialStorageWithCustomHtml(
+                @"<html><head><link rel='stylesheet' href='Basic Book.css' type='text/css' /></head>
+			<body><div class='bloom-page' data-activity='drag-image-to-target' "
+                    + settingsAttribute
+                    + @"></div></body></html>"
+            );
+            var requirement = BookStorage
+                .GetRequiredVersions(storage.Dom)
+                .Where(r => r.FeatureId == "gamePageSettings")
+                .ToArray();
+
+            Assert.That(requirement.Length, Is.EqualTo(expected ? 1 : 0));
+            if (expected)
+            {
+                Assert.That(requirement[0].BloomDesktopMinVersion, Is.EqualTo("6.6"));
+                Assert.That(requirement[0].BloomPlayerMinVersion, Is.EqualTo("1.0"));
+            }
+        }
+
         // A book with one translation group, whose data-default-languages is `roles`.
         private BookStorage StorageWithOneGroupShowing(string roles)
         {

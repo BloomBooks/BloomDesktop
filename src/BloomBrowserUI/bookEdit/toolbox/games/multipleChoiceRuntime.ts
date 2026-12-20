@@ -16,6 +16,10 @@
 // - during play a selected choice has game-choice-selected. Play adds it; undoPrepareMultipleChoice
 //   removes it, and it must never be saved.
 //
+// The page's settings (data-game-settings: a limit on tries, whether Try Again keeps the player's
+// selection, whether Show Answer is offered, Next and Play again on the finished page) work as on the
+// drag games, through the same bloom-player functions (gamePagePlay.ts there).
+//
 // The host calls bloom-player's prepareActivity(page) first and then prepareMultipleChoice(page);
 // to end play, undoPrepareMultipleChoice(page) and then undoPrepareActivity(page).
 // prepareActivity wires the Check button to the drag games' performCheck, which calls a page with
@@ -26,9 +30,14 @@
 import {
     classSetter,
     getAudioSentencesOfVisibleEditables,
+    getSettingsOfPlayingPage,
     playAllAudio,
     playAllVideo,
     playCorrectOrWrongSound,
+    recordRightAnswer,
+    recordShowAnswer,
+    recordWrongAnswer,
+    startPlayingGamePage,
     stopPlayAllVideoPlayback,
 } from "bloom-player";
 
@@ -112,17 +121,39 @@ export function clearSelection(page: HTMLElement): void {
 export function checkMultipleChoice(page: HTMLElement): boolean {
     const correct = isSelectionCorrect(page);
     showCorrectOrWrongItems(page, correct);
+    if (correct) {
+        recordRightAnswer(page);
+    } else {
+        recordWrongAnswer(page);
+    }
     reportScore(1, correct ? 1 : 0);
     return correct;
 }
 
-/** What the Try Again button does: back to playing, with nothing selected. */
+/**
+ * What the Try Again button does: back to playing, with nothing selected, or, when the page's
+ * settings keep the player's work, with the selection as the player left it.
+ */
 export function tryAgainMultipleChoice(page: HTMLElement): void {
+    removeResultScreen(page);
+    if (!getSettingsOfPlayingPage(page).tryAgainKeepsPlayersWork) {
+        clearSelection(page);
+    }
+    // If a 'wrong' video is still playing, stop it.
+    stopPlayAllVideoPlayback();
+}
+
+// Takes away the Correct or Wrong screen, or the shown answer.
+function removeResultScreen(page: HTMLElement): void {
     classSetter(page, "drag-activity-correct", false);
     classSetter(page, "drag-activity-wrong", false);
     classSetter(page, "drag-activity-solution", false);
+}
+
+// What Play again on the finished page does: the page as at the start, with nothing selected.
+function putMultipleChoiceBackAsAtStart(page: HTMLElement): void {
+    removeResultScreen(page);
     clearSelection(page);
-    // If a 'wrong' video is still playing, stop it.
     stopPlayAllVideoPlayback();
 }
 
@@ -139,6 +170,7 @@ export function showMultipleChoiceAnswer(page: HTMLElement): void {
     );
     classSetter(page, "drag-activity-wrong", false);
     classSetter(page, "drag-activity-solution", true);
+    recordShowAnswer(page);
     const videos: HTMLVideoElement[] = [];
     getChoices(page)
         .filter((choice) => choice.classList.contains(kCorrectChoiceClass))
@@ -163,6 +195,9 @@ export function prepareMultipleChoice(page: HTMLElement): void {
     }
     preparedPage = page;
     clearSelection(page);
+    // prepareActivity started the page's tries with the drag games' way of putting a page back;
+    // Play again on a multiple-choice page clears the selection instead.
+    startPlayingGamePage(page, () => putMultipleChoiceBackAsAtStart(page));
     page.addEventListener("click", handleGameButtonClick, { capture: true });
     getChoices(page).forEach((choice) => {
         choice.addEventListener("pointerdown", handleChoicePointerDown);

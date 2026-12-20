@@ -356,6 +356,66 @@
         <source xml:lang="en">Show drag targets during Play</source>
         <note>ID: EditTab.Toolbox.DragActivity.ShowTargetsPlay</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.NextButton" translate="no">
+        <source xml:lang="en">Next</source>
+        <note>ID: EditTab.Toolbox.DragActivity.NextButton</note>
+        <note>The button on a finished game page that goes on to the next page (or to the page that the game names). In the editor's Play tab it ends play.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.PlayAgainButton" translate="no">
+        <source xml:lang="en">Play again</source>
+        <note>ID: EditTab.Toolbox.DragActivity.PlayAgainButton</note>
+        <note>The button on a finished game page that starts the game on that page again.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AllowTriesPerTask" translate="no">
+        <source xml:lang="en">Tries allowed (empty for no limit)</source>
+        <note>ID: EditTab.Toolbox.DragActivity.AllowTriesPerTask</note>
+        <note>Label of a number box: how many wrong answers the game page allows before it counts the answer as wrong and offers Next.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.TryAgainKeepsPlayersWork" translate="no">
+        <source xml:lang="en">Try Again keeps the player's work</source>
+        <note>ID: EditTab.Toolbox.DragActivity.TryAgainKeepsPlayersWork</note>
+        <note>Checkbox: when on, Try Again leaves the pieces (or choices) where the player left them, instead of starting afresh.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.OfferShowAnswer" translate="no">
+        <source xml:lang="en">Offer Show Answer</source>
+        <note>ID: EditTab.Toolbox.DragActivity.OfferShowAnswer</note>
+        <note>Checkbox: whether the Wrong screen offers a Show Answer button.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.KeepPlayerOnPageUntilFinished" translate="no">
+        <source xml:lang="en">Keep the player on this page until it is finished</source>
+        <note>ID: EditTab.Toolbox.DragActivity.KeepPlayerOnPageUntilFinished</note>
+        <note>Checkbox: when on, the reader cannot turn away from the game page until it is answered.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AddScoreTo" translate="no">
+        <source xml:lang="en">Add the score to (pages with the same name share one score)</source>
+        <note>ID: EditTab.Toolbox.DragActivity.AddScoreTo</note>
+        <note>Label of a text box: the name of a score that several game pages add to.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.NextGoesTo" translate="no">
+        <source xml:lang="en">Next goes to</source>
+        <note>ID: EditTab.Toolbox.DragActivity.NextGoesTo</note>
+        <note>Label: where the Next button of a finished game page goes.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.NextGoesToNextPage" translate="no">
+        <source xml:lang="en">the next page</source>
+        <note>ID: EditTab.Toolbox.DragActivity.NextGoesToNextPage</note>
+        <note>Follows "Next goes to".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.NextGoesToChosenPage" translate="no">
+        <source xml:lang="en">the page you chose</source>
+        <note>ID: EditTab.Toolbox.DragActivity.NextGoesToChosenPage</note>
+        <note>Follows "Next goes to".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.ChoosePage" translate="no">
+        <source xml:lang="en">Choose page...</source>
+        <note>ID: EditTab.Toolbox.DragActivity.ChoosePage</note>
+        <note>Button that opens a dialog to choose the page that Next goes to.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.UseNextPage" translate="no">
+        <source xml:lang="en">Use the next page</source>
+        <note>ID: EditTab.Toolbox.DragActivity.UseNextPage</note>
+        <note>Button that makes Next go to the next page again.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ShowAnswersInTargets">
         <source xml:lang="en">Show Answer even during Play</source>
         <note>ID: EditTab.Toolbox.DragActivity.ShowAnswersInTargets</note>
