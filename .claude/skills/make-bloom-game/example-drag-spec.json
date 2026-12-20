@@ -1,0 +1,138 @@
+{
+    "collectionFile": "D:\\bloom-game-experiments\\Games from AI\\Games from AI.bloomCollection",
+    "bookId": "7a419033-4675-48e8-96d3-2463d07d703a",
+    "bookHtm": "D:/bloom-game-experiments/Games from AI/A House for Mouse/A House for Mouse.htm",
+    "insertAfterPageId": "7a60d292-aaeb-499b-b239-b0aeb084cac0",
+    "zoom": 110,
+    "shotsDir": "C:/Users/hatto/AppData/Roaming/orca/chat-scratch/62e46e6e097f07cad78beab20588204b/game-shots/round4/mouse-drag",
+    "pages": [
+        {
+            "template": "Drag Images to Targets (portrait)",
+            "prompt": "Drag each dream to where Mouse slept.",
+            "pageId": "b9abee3f-f289-4684-891c-e5a463063302",
+            "pictures": [
+                {
+                    "image": "ASP_108_a_house_for_mouse_1_Page_04_Image_0001.jpg",
+                    "left": 39,
+                    "top": 72,
+                    "width": 100,
+                    "height": 150,
+                    "crop": {
+                        "x": 0.5,
+                        "y": 0.22,
+                        "w": 0.42,
+                        "h": 0.63
+                    }
+                },
+                {
+                    "image": "ASP_108_a_house_for_mouse_1_Page_06_Image_0001.jpg",
+                    "left": 198,
+                    "top": 72,
+                    "width": 110,
+                    "height": 150,
+                    "crop": {
+                        "x": 0.48,
+                        "y": 0.1,
+                        "w": 0.44,
+                        "h": 0.6
+                    }
+                },
+                {
+                    "image": "ASP_108_a_house_for_mouse_1_Page_08_Image_0001.jpg",
+                    "left": 14,
+                    "top": 462,
+                    "width": 150,
+                    "height": 94,
+                    "crop": {
+                        "x": 0.4,
+                        "y": 0.15,
+                        "w": 0.56,
+                        "h": 0.35
+                    }
+                },
+                {
+                    "image": "ASP_108_a_house_for_mouse_1_Page_12_Image_0001.jpg",
+                    "left": 178,
+                    "top": 406,
+                    "width": 150,
+                    "height": 150
+                }
+            ],
+            "pieces": [
+                {
+                    "image": "ASP_108_a_house_for_mouse_1_Page_05_Image_0001.jpg",
+                    "left": 390,
+                    "top": 392,
+                    "width": 150,
+                    "height": 150,
+                    "targetLeft": 14,
+                    "targetTop": 226
+                },
+                {
+                    "image": "ASP_108_a_house_for_mouse_1_Page_07_Image_0001.jpg",
+                    "left": 390,
+                    "top": 72,
+                    "width": 150,
+                    "height": 150,
+                    "targetLeft": 178,
+                    "targetTop": 226
+                },
+                {
+                    "image": "ASP_108_a_house_for_mouse_1_Page_09_Image_0001.jpg",
+                    "left": 390,
+                    "top": 552,
+                    "width": 150,
+                    "height": 150,
+                    "targetLeft": 14,
+                    "targetTop": 560
+                },
+                {
+                    "image": "ASP_108_a_house_for_mouse_1_Page_13_Image_0001.jpg",
+                    "left": 390,
+                    "top": 232,
+                    "width": 150,
+                    "height": 150,
+                    "targetLeft": 178,
+                    "targetTop": 560
+                }
+            ],
+            "results": {
+                "correct": [
+                    {
+                        "left": 362,
+                        "top": 232,
+                        "width": 190,
+                        "height": 300
+                    },
+                    {
+                        "left": 372,
+                        "top": 300,
+                        "width": 170,
+                        "height": 163
+                    }
+                ],
+                "wrong": [
+                    {
+                        "left": 362,
+                        "top": 232,
+                        "width": 190,
+                        "height": 300
+                    },
+                    {
+                        "left": 382,
+                        "top": 307,
+                        "width": 150,
+                        "height": 150
+                    }
+                ]
+            },
+            "wrongText": {
+                "text": "Not yet. Try again.",
+                "left": 350,
+                "top": 540,
+                "width": 200,
+                "height": 80
+            }
+        }
+    ]
+}

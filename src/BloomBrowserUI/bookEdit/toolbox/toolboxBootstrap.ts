@@ -17,6 +17,7 @@ import { ToolBox } from "./toolbox";
 import TalkingBookTool from "./talkingBook/talkingBookTool";
 import "errorHandler";
 import { isGamePageInPlay, setActiveDragActivityTab } from "./games/GameTool";
+import { withScriptedGameChangesUndone } from "./games/gamePlayMode";
 import { registerAllToolboxTools } from "./registerAllToolboxTools";
 // Explicit imports needed so that these symbols are in local scope for the window.toolboxBundle object
 import {
@@ -88,6 +89,10 @@ export interface IToolboxFrameExports {
 
     removeToolboxMarkup(): void;
     removeToolMarkupFromPageClone(pageClone: HTMLElement): void;
+    withScriptedGameChangesUndone<T extends Node>(
+        livePage: HTMLElement,
+        action: () => T,
+    ): T;
     setActiveDragActivityTab(tab: number): void;
     isGamePageInPlay(): boolean;
     stopToolPlayback(): void;
@@ -201,6 +206,7 @@ const toolboxBundle: ToolboxBundleApi = {
     applyToolboxStateToPage,
     removeToolboxMarkup,
     removeToolMarkupFromPageClone,
+    withScriptedGameChangesUndone,
     showSetupDialog,
     initializeReaderSetupDialog,
     closeSetupDialog,

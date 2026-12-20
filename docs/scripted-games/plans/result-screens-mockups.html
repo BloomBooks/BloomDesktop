@@ -1,0 +1,1334 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>
+            Result screens: on every page, or a page of their own (mockups)
+        </title>
+        <style>
+            body {
+                margin: 0;
+                padding: 24px 28px 60px;
+                font:
+                    15px/1.5 system-ui,
+                    "Segoe UI",
+                    Roboto,
+                    sans-serif;
+                color: var(--foreground, #171717);
+                background: var(--background, #ffffff);
+            }
+            h1 {
+                font-size: 22px;
+                margin: 0 0 6px;
+            }
+            h2 {
+                font-size: 18px;
+                margin: 0 0 4px;
+            }
+            p {
+                margin: 6px 0;
+                max-width: 980px;
+            }
+            .lead {
+                color: var(--muted-foreground, #525252);
+                max-width: 980px;
+            }
+            .panel {
+                border: 1px solid var(--border, #d4d4d4);
+                background: var(--card, #f5f5f5);
+                border-radius: 8px;
+                padding: 16px 18px 18px;
+                margin: 22px 0;
+            }
+            .caption {
+                margin-top: 10px;
+                max-width: 980px;
+            }
+            .controls {
+                margin: 8px 0;
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                align-items: center;
+            }
+            .controls button {
+                font: inherit;
+                font-size: 13px;
+                padding: 3px 10px;
+                border-radius: 4px;
+                cursor: pointer;
+                border: 1px solid var(--border, #d4d4d4);
+                background: var(--background, #ffffff);
+                color: var(--foreground, #171717);
+            }
+            .controls button.on {
+                background: #1d94a4;
+                color: #ffffff;
+                border-color: #1d94a4;
+            }
+            .note {
+                font-size: 13px;
+                color: var(--muted-foreground, #525252);
+            }
+            table.summary {
+                border-collapse: collapse;
+                margin-top: 10px;
+                font-size: 14px;
+            }
+            table.summary th,
+            table.summary td {
+                border: 1px solid var(--border, #d4d4d4);
+                padding: 6px 9px;
+                text-align: left;
+                vertical-align: top;
+            }
+            table.summary th {
+                background: var(--background, #ffffff);
+            }
+
+            /* ---- A sketch of Bloom's Edit tab. Bloom looks the same in either theme, so these
+               colors are fixed and chosen to read on their own. ---- */
+            .bloom {
+                display: grid;
+                grid-template-columns: 124px 1fr 240px;
+                grid-template-rows: 26px auto;
+                background: #3c3c3c;
+                color: #e6e6e6;
+                border-radius: 6px;
+                overflow: hidden;
+                font:
+                    12px/1.35 Roboto,
+                    "Segoe UI",
+                    sans-serif;
+                max-width: 1060px;
+            }
+            .bloom .appbar {
+                grid-column: 1 / 4;
+                background: #1a1a1a;
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                padding: 0 10px;
+                color: #bdbdbd;
+            }
+            .bloom .appbar .cur {
+                color: #ffffff;
+                border-bottom: 2px solid #1d94a4;
+            }
+            .bloom .thumbs {
+                background: #2b2b2b;
+                padding: 8px 6px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                max-height: 470px;
+                overflow-y: auto;
+            }
+            .thumb {
+                text-align: center;
+                color: #cfcfcf;
+                font-size: 11px;
+                cursor: pointer;
+            }
+            .mini {
+                position: relative;
+                width: 100px;
+                height: 56px;
+                margin: 0 auto 2px;
+                background: #ffffff;
+                outline: 2px solid transparent;
+                overflow: hidden;
+            }
+            .mini > .page {
+                transform: scale(0.1736);
+                transform-origin: 0 0;
+                box-shadow: none;
+            }
+            .thumb.sel .mini {
+                outline-color: #1d94a4;
+            }
+            .thumb.notread .mini {
+                outline: 2px dashed #f3aa18;
+            }
+            .thumb.notread.sel .mini {
+                outline: 2px solid #1d94a4;
+            }
+            .notreadmark {
+                display: inline-block;
+                margin-top: 1px;
+                background: #f3aa18;
+                color: #1a1a1a;
+                border-radius: 3px;
+                padding: 0 4px;
+                font-size: 10px;
+            }
+            .bloom .center {
+                padding: 0 14px 14px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+            }
+            .tabbar {
+                width: 100%;
+                height: 30px;
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 4px;
+                color: #d3d3d3;
+                font-size: 11.5px;
+            }
+            .tabbar .label {
+                margin-right: 12px;
+                white-space: nowrap;
+            }
+            .tabbar .tab {
+                padding: 3px 7px;
+                background: #1a1a1a;
+                color: #d3d3d3;
+                border-radius: 2px;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            .tabbar .tab.on {
+                background: #1d94a4;
+                color: #ffffff;
+            }
+            .bloom .tool {
+                background: #2b2b2b;
+            }
+            .tool .acc {
+                background: #1d94a4;
+                color: #ffffff;
+                padding: 5px 10px;
+                font-weight: 600;
+            }
+            .tool .body {
+                padding: 10px;
+                color: #e6e6e6;
+            }
+            .tool .body h4 {
+                margin: 10px 0 4px;
+                font-size: 12px;
+                color: #ffffff;
+            }
+            .tool .muted {
+                color: #b5b5b5;
+            }
+            .tool .tbtn {
+                display: inline-block;
+                margin: 4px 4px 0 0;
+                padding: 3px 8px;
+                border-radius: 3px;
+                background: #1d94a4;
+                color: #ffffff;
+                cursor: pointer;
+            }
+            .tool .tbtn.off {
+                background: #4a4a4a;
+                color: #9a9a9a;
+                cursor: default;
+            }
+            .choice {
+                display: inline-flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 2px;
+                width: 64px;
+                margin: 0 4px 6px 0;
+                padding: 4px;
+                border-radius: 4px;
+                border: 1px solid #555555;
+                cursor: pointer;
+                font-size: 10.5px;
+                text-align: center;
+            }
+            .choice.on {
+                border-color: #1d94a4;
+                background: #24464b;
+            }
+            .choice .face {
+                font-size: 20px;
+                line-height: 1.1;
+            }
+
+            /* ---- The page ---- */
+            .page {
+                position: relative;
+                width: 576px;
+                height: 324px;
+                background: #ffffff;
+                color: #1b1b1b;
+                box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+                flex: none;
+                overflow: hidden;
+            }
+            .page.bluebg {
+                background: linear-gradient(160deg, #d9ecfb, #9cc8ee);
+            }
+            .page.chalk {
+                background: #2f4a3a;
+            }
+            .el {
+                position: absolute;
+                box-sizing: border-box;
+                overflow: hidden;
+                font-size: 13px;
+                line-height: 1.25;
+                padding: 4px 6px;
+                border: 1px dashed #9a9a9a;
+                background: #ffffff;
+            }
+            .el.plain {
+                border-color: transparent;
+                background: transparent;
+                font-weight: 600;
+                font-size: 15px;
+            }
+            .el.pic {
+                background: #e3eef2;
+                border: 1px solid #9fbfca;
+                color: #33515c;
+                font-size: 11.5px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+            }
+            .el.video {
+                background: #2f3640;
+                color: #e8e8e8;
+                border: 1px solid #2f3640;
+                font-size: 11.5px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+            }
+            .el.video::before {
+                content: "\25B6";
+                margin-right: 6px;
+            }
+            .el.opt {
+                border: 1px solid #b9b9b9;
+                border-radius: 4px;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                cursor: default;
+            }
+            .el.opt.pico {
+                background: #eef3e6;
+                border-color: #b8c9a2;
+                color: #3d4d2a;
+                font-size: 11.5px;
+            }
+            .el.opt.big {
+                font-size: 26px;
+                justify-content: center;
+            }
+            .el.opt .radio {
+                flex: none;
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                border: 2px solid #555555;
+                box-sizing: border-box;
+                background: #ffffff;
+            }
+            .el.opt.chosen {
+                outline: 3px solid #1d94a4;
+            }
+            .el.opt.chosen .radio {
+                background: #1d94a4;
+                border-color: #1d94a4;
+            }
+            .el.opt.isright {
+                outline: 3px solid #2e9e44;
+            }
+            .playing .el.opt {
+                cursor: pointer;
+            }
+            .el.tile {
+                background: #fff3d6;
+                border: 1px solid #c79a2c;
+                border-radius: 4px;
+                font-size: 20px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .el.target {
+                background: transparent;
+                border: 2px dashed #7a7a7a;
+            }
+            .page.chalk .el.target {
+                border-color: #d8d8d8;
+            }
+            .el.bigletter {
+                font-size: 90px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border-style: solid;
+                border-color: #c7c7c7;
+            }
+            /* Result elements */
+            .el.rback {
+                border: none;
+                border-radius: 10px;
+            }
+            .el.rback.c {
+                background: #fff6cf;
+            }
+            .el.rback.w {
+                background: #e9e3f5;
+            }
+            .el.rface {
+                border: none;
+                background: transparent;
+                font-size: 62px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .el.rword {
+                border: none;
+                background: transparent;
+                font-size: 24px;
+                font-weight: 700;
+                text-align: center;
+            }
+            .resultlayer.borrowed .el {
+                opacity: 0.5;
+            }
+            .el.edit {
+                outline: 2px solid #1d94a4;
+                outline-offset: 1px;
+            }
+            .underlay {
+                opacity: 0.22;
+            }
+            .gbtn {
+                position: absolute;
+                bottom: 8px;
+                width: 34px;
+                height: 34px;
+                border-radius: 50%;
+                background: #1d94a4;
+                color: #ffffff;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 17px;
+                z-index: 20;
+            }
+            .gbtn.check {
+                right: 8px;
+            }
+            .gbtn.show {
+                right: 48px;
+                font-size: 13px;
+            }
+            .gbtn.again {
+                right: 88px;
+            }
+            .gbtn.next {
+                right: 8px;
+                font-size: 15px;
+            }
+            .gbtn.act {
+                cursor: pointer;
+            }
+            .gbtn.dim {
+                opacity: 0.4;
+            }
+            .banner {
+                position: absolute;
+                left: 6px;
+                bottom: 6px;
+                z-index: 30;
+                background: #fff3cd;
+                color: #5a4300;
+                border: 1px solid #e6c65c;
+                font-size: 11.5px;
+                padding: 3px 7px;
+                border-radius: 3px;
+                max-width: 330px;
+            }
+            .banner .lnk {
+                color: #0d6b78;
+                text-decoration: underline;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            .stamp {
+                position: absolute;
+                right: 6px;
+                top: 6px;
+                z-index: 30;
+                background: #1a1a1a;
+                color: #ffffff;
+                font-size: 11px;
+                padding: 2px 6px;
+                border-radius: 3px;
+            }
+
+            /* ---- Grid of the 29 pages (panels 2 and 3) ---- */
+            .grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+                gap: 10px 8px;
+                background: #2b2b2b;
+                padding: 10px;
+                border-radius: 6px;
+                max-width: 1060px;
+            }
+            .gcell {
+                color: #cfcfcf;
+                font-size: 11px;
+                text-align: center;
+                cursor: pointer;
+                border-radius: 4px;
+                padding: 3px 0;
+            }
+            .gcell .chips {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 3px;
+                justify-content: center;
+                margin-top: 2px;
+            }
+            .chip {
+                font-size: 9.5px;
+                padding: 0 3px;
+                border-radius: 3px;
+                background: #fff6cf;
+                color: #4d3d00;
+                white-space: nowrap;
+            }
+            .chip.w {
+                background: #e9e3f5;
+                color: #3a2a5c;
+            }
+            .gcell.done .chip.w {
+                background: #c8f0d0;
+                color: #154d22;
+            }
+            .gcell.flash {
+                animation: flash 1.2s ease-out;
+            }
+            @keyframes flash {
+                0% {
+                    background: #1d94a4;
+                }
+                100% {
+                    background: transparent;
+                }
+            }
+            .counter {
+                font-weight: 600;
+            }
+        </style>
+    </head>
+    <body>
+        <h1>Result screens: on every page, or a page of their own</h1>
+        <p class="lead">
+            Sketches for John to react to, drawn to look like Bloom's Edit tab.
+            None of this is built, and the sketches are not evidence of how a
+            built version would look. The content is real: "Las vocales" by
+            FUDIPES as 29 game pages (25 vowel questions, four review
+            questions), with its Correct screen (the emoji raising both hands
+            and "Correcto") and its Wrong screen (the face and "Incorrecto"),
+            from <code>match-audio-and-word.md</code>. The courses are argued in
+            <code>result-screens.md</code>.
+        </p>
+
+        <!-- 1 -->
+        <div class="panel" id="p1">
+            <h2>1. What a result screen is today</h2>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                Click the tabs above the page. The Correct and Wrong tabs are
+                the same page with a few more elements on top (here a colored
+                panel, the emoji and a word), which Bloom hides in the other
+                tabs. The rest of the page is still there and takes no clicks.
+                On the Play tab, choose a picture and press the check button:
+                the screen comes up over your answer, and Try Again takes it
+                away.
+            </p>
+        </div>
+
+        <!-- 2 -->
+        <div class="panel" id="p2">
+            <h2>2. The problem: 29 copies of the same two screens</h2>
+            <div class="controls">
+                <span class="counter" id="p2count"></span>
+                <button id="p2rest">Change the rest</button>
+                <button id="p2reset">Start again</button>
+            </div>
+            <div class="grid" id="p2grid"></div>
+            <p class="caption">
+                Each game page carries its own copy of the Correct and Wrong
+                screens (the two chips under each page; Bloom's page list itself
+                shows only the Start state). Suppose FUDIPES wants the Wrong
+                screen to say "No es correcto" instead of "Incorrecto". Click a
+                page to open its Wrong tab and change it there: the author does
+                that 29 times, and a translator translates and records the word
+                29 times in each language.
+            </p>
+        </div>
+
+        <!-- 3 -->
+        <div class="panel" id="p3">
+            <h2>
+                3. Course b: Bloom copies an edit to every page of the score
+            </h2>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                On page a1's Wrong tab, change the word in the Game tool, then
+                leave the page. Bloom copies the Wrong screen to the 28 other
+                pages of the score; the pages at the left flash as they change.
+                Every page still has its own copy, so old Bloom Readers keep
+                working, but Bloom has rewritten 28 pages that the author did
+                not open.
+            </p>
+        </div>
+
+        <!-- 4 -->
+        <div class="panel" id="p4">
+            <h2>4. Course c: a result page that the reader never turns to</h2>
+            <div class="controls">
+                <span>Show the result:</span>
+                <button data-mode="over" class="on">over the game page</button>
+                <button data-mode="inplace">in place of the game page</button>
+            </div>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                The book has one result page (orange outline, at the end of the
+                page list: scroll the list, or use "Go there" on a game page's
+                Wrong tab), marked as not part of the reading order:
+                bloom-player never turns to it, and the PDF leaves it out. Click
+                it to edit the Correct and Wrong screens once, for every game
+                page. On a game page, the Correct and Wrong tabs show the result
+                page's elements greyed, with a link to it. On the Play tab,
+                choose a wrong picture and check: the result page's Wrong screen
+                comes up over your answer, and Try Again on the game page takes
+                it away. Switch to "in place of the game page" to see why I
+                would not offer that: the player loses sight of their answer.
+                The score page after the result page is optional: an ordinary
+                page in the reading order, which bloom-player fills with the
+                score.
+            </p>
+        </div>
+
+        <!-- 5 -->
+        <div class="panel" id="p5">
+            <h2>
+                5. With it: result screens without words, chosen once for the
+                book
+            </h2>
+            <div class="bloomhost"></div>
+            <p class="caption">
+                The Games template's own result screens are a picture and a
+                sound, with no words. A choice in the Game tool, made once for
+                the book, would give every game page that has neither its own
+                screens nor a result page the chosen pair. Nothing needs
+                translating. It cannot carry "Correcto" or a sign video, so for
+                "Las vocales" it is the fallback under course c, not a course of
+                its own.
+            </p>
+        </div>
+
+        <div class="panel">
+            <h2>What each needs</h2>
+            <table class="summary">
+                <tr>
+                    <th>Course</th>
+                    <th>What Bloom and bloom-player must build</th>
+                    <th>To change the Wrong screen, an author</th>
+                    <th>A translator</th>
+                </tr>
+                <tr>
+                    <td>a. As today</td>
+                    <td>Nothing</td>
+                    <td>Opens the Wrong tab of each of the 29 pages</td>
+                    <td>Translates and records the words on all 29 pages</td>
+                </tr>
+                <tr>
+                    <td>b. Bloom copies an edit</td>
+                    <td>
+                        Bloom: copy a changed result tab to the other pages of
+                        the score, leaving out elements for one wrong answer.
+                        bloom-player: nothing
+                    </td>
+                    <td>Changes it on one page; Bloom rewrites the other 28</td>
+                    <td>Translates once; Bloom copies it</td>
+                </tr>
+                <tr>
+                    <td>c. A result page (recommended)</td>
+                    <td>
+                        Bloom: the page type; the mark "not in the reading
+                        order" in the page list, page numbers, PDF and ePUB;
+                        which result page a game page uses; the greyed view on a
+                        game page's tabs. bloom-player: keep the page out of the
+                        slides; draw its elements over the game page while a
+                        result shows
+                    </td>
+                    <td>Changes it once, on the result page</td>
+                    <td>Translates and records once, on a page they page to</td>
+                </tr>
+                <tr>
+                    <td>With c: a word-free pair chosen for the book</td>
+                    <td>
+                        Bloom: a book setting in the Game tool and its pictures
+                    </td>
+                    <td>Picks another pair in the Game tool</td>
+                    <td>Nothing</td>
+                </tr>
+            </table>
+        </div>
+
+        <script>
+            // ---------- content ----------
+            // The 25 vowel questions of "Las vocales", one page each (match-audio-and-word.md, 1.3), and
+            // the four review questions (1.4). r: the index of the right option.
+            const VOWELS = [
+                [
+                    "a",
+                    [
+                        ["sign", "abeja", ["iglesia", "abeja", "estrella"], 1],
+                        ["hand", "A", ["u", "a", "e"], 1],
+                        ["sign", "agua", ["agua", "isla", "imán"], 0],
+                        ["letter", "a", ["E", "I", "A"], 2],
+                        ["sign", "aguacate", ["oso", "uña", "aguacate"], 2],
+                    ],
+                ],
+                [
+                    "e",
+                    [
+                        ["sign", "escuela", ["ocho", "escuela", "agua"], 1],
+                        ["hand", "E", ["u", "a", "e"], 2],
+                        [
+                            "sign",
+                            "estrella",
+                            ["estrella", "elefante", "iglesia"],
+                            0,
+                        ],
+                        ["letter", "e", ["E", "I", "A"], 0],
+                        ["sign", "elefante", ["uno", "uña", "elefante"], 2],
+                    ],
+                ],
+                [
+                    "i",
+                    [
+                        ["sign", "imán", ["abeja", "imán", "agua"], 1],
+                        ["hand", "I", ["i", "o", "a"], 0],
+                        [
+                            "sign",
+                            "iglesia",
+                            ["estrella", "elefante", "iglesia"],
+                            2,
+                        ],
+                        ["letter", "i", ["E", "I", "A"], 1],
+                        ["sign", "isla", ["abeja", "imán", "isla"], 2],
+                    ],
+                ],
+                [
+                    "o",
+                    [
+                        ["sign", "ocho", ["ocho", "oso", "estrella"], 0],
+                        ["hand", "O", ["u", "o", "e"], 1],
+                        ["sign", "oreja", ["iglesia", "elefante", "oreja"], 2],
+                        ["letter", "o", ["E", "I", "O"], 2],
+                        ["sign", "oso", ["oso", "elefante", "ocho"], 0],
+                    ],
+                ],
+                [
+                    "u",
+                    [
+                        ["sign", "uno", ["estrella", "oreja", "uno"], 2],
+                        ["hand", "U", ["u", "o", "e"], 0],
+                        ["sign", "uña", ["uña", "elefante", "oso"], 0],
+                        ["letter", "u", ["A", "U", "E"], 1],
+                        ["sign", "uva", ["escuela", "uva", "abeja"], 1],
+                    ],
+                ],
+            ];
+            const GAME = [];
+            VOWELS.forEach(([v, qs]) =>
+                qs.forEach(([kind, prompt, opts, r], i) =>
+                    GAME.push({
+                        id: v + (i + 1),
+                        label: v + (i + 1),
+                        kind,
+                        prompt,
+                        opts,
+                        r,
+                    }),
+                ),
+            );
+            GAME.push({ id: "R1", label: "R1 puzzle", kind: "puzzle" });
+            GAME.push({ id: "R2", label: "R2 missing", kind: "missing" });
+            GAME.push({ id: "R3", label: "R3 order", kind: "order" });
+            GAME.push({ id: "R4", label: "R4 hands", kind: "hands" });
+
+            const INSTR = "¿Cuál es la seña correcta de la imagen?";
+
+            // ---------- drawing ----------
+            function el(cls, x, y, w, h, html, extra) {
+                return `<div class="el ${cls}" ${extra || ""} style="left:${x}%;top:${y}%;width:${w}%;height:${h}%">${html}</div>`;
+            }
+            function optHtml(p, i, st) {
+                const cls = ["opt"];
+                if (p.kind === "sign" || p.kind === "letter") cls.push("pico");
+                else cls.push("big");
+                if (st.chosen === i) cls.push("chosen");
+                if (st.solution && i === p.r) cls.push("isright");
+                const label =
+                    p.kind === "sign"
+                        ? "picture: " + p.opts[i]
+                        : p.kind === "letter"
+                          ? "handshape " + p.opts[i]
+                          : p.opts[i];
+                return el(
+                    cls.join(" "),
+                    56,
+                    18 + i * 22,
+                    34,
+                    18,
+                    `<span class="radio"></span><span>${label}</span>`,
+                    `data-opt="${i}"`,
+                );
+            }
+            // The game page's own elements, without results.
+            function gameEls(p, st) {
+                let h = "";
+                if (p.kind === "sign") {
+                    h += el("plain", 3, 3, 90, 11, INSTR);
+                    h += el("video", 3, 18, 46, 62, "sign video: " + p.prompt);
+                } else if (p.kind === "hand") {
+                    h += el("pic", 8, 16, 36, 64, "handshape " + p.prompt);
+                } else if (p.kind === "letter") {
+                    h += el("bigletter", 8, 16, 36, 64, p.prompt);
+                }
+                if (p.opts) {
+                    p.opts.forEach((o, i) => (h += optHtml(p, i, st)));
+                    return h;
+                }
+                if (p.kind === "puzzle") {
+                    "AEIOU"
+                        .split("")
+                        .forEach(
+                            (c, i) =>
+                                (h += el(
+                                    "pic",
+                                    6 + i * 18,
+                                    10,
+                                    14,
+                                    26,
+                                    "puzzle top, hand " + c,
+                                )),
+                        );
+                    "AEIOU"
+                        .split("")
+                        .forEach(
+                            (c, i) =>
+                                (h += el("target", 6 + i * 18, 40, 14, 18, "")),
+                        );
+                    "aeiou"
+                        .split("")
+                        .forEach(
+                            (c, i) =>
+                                (h += el("tile", 6 + i * 18, 64, 14, 18, c)),
+                        );
+                } else if (p.kind === "missing") {
+                    h += el(
+                        "plain",
+                        3,
+                        3,
+                        90,
+                        11,
+                        "Ordenar las siguientes vocales",
+                    );
+                    "AEIO"
+                        .split("")
+                        .forEach(
+                            (c, i) =>
+                                (h += el(
+                                    "pic",
+                                    8 + i * 16,
+                                    18,
+                                    13,
+                                    26,
+                                    "hand " + c,
+                                )),
+                        );
+                    h += el("target", 72, 18, 13, 26, "?");
+                    "IAEOU"
+                        .split("")
+                        .forEach(
+                            (c, i) =>
+                                (h += el("tile", 8 + i * 16, 58, 13, 22, c)),
+                        );
+                } else if (p.kind === "order") {
+                    h += el("video", 3, 8, 46, 70, "sign video (7.8 s)");
+                    "AEIOU"
+                        .split("")
+                        .forEach(
+                            (c, i) =>
+                                (h += el(
+                                    "tile",
+                                    54 + (i % 3) * 14,
+                                    16 + Math.floor(i / 3) * 26,
+                                    12,
+                                    20,
+                                    c,
+                                )),
+                        );
+                } else if (p.kind === "hands") {
+                    ["a", "o", "u"].forEach(
+                        (c, i) =>
+                            (h += el("opt big", 6, 8 + i * 22, 12, 17, c)),
+                    );
+                    ["i", "e"].forEach(
+                        (c, i) =>
+                            (h += el("opt big", 52, 18 + i * 22, 12, 17, c)),
+                    );
+                    [0, 1, 2].forEach(
+                        (i) => (h += el("target", 20, 8 + i * 22, 13, 17, "")),
+                    );
+                    [0, 1].forEach(
+                        (i) => (h += el("target", 66, 18 + i * 22, 13, 17, "")),
+                    );
+                    "AUOEI"
+                        .split("")
+                        .forEach(
+                            (c, i) =>
+                                (h += el(
+                                    "pic",
+                                    6 + i * 15,
+                                    76,
+                                    12,
+                                    18,
+                                    "hand " + c,
+                                )),
+                        );
+                }
+                return h;
+            }
+            function resultEls(kind, word) {
+                if (kind === "correct")
+                    return (
+                        el("rback c", 4, 17, 44, 64, "") +
+                        el("rface", 8, 19, 36, 40, "🙌") +
+                        el("rword", 6, 61, 40, 15, word || "Correcto")
+                    );
+                return (
+                    el("rback w", 4, 17, 44, 64, "") +
+                    el("rface", 8, 19, 36, 40, "☹") +
+                    el("rword", 6, 61, 40, 15, word || "Incorrecto")
+                );
+            }
+            function bg(p) {
+                if (p.kind === "sign") return "bluebg";
+                if (p.kind === "puzzle") return "chalk";
+                return "";
+            }
+            // st: { tab: start|correct|wrong|play, chosen, answered: right|wrong, solution, wrongWord,
+            //       borrowed (result elements come from the result page), banner, buttons }
+            function pageHtml(p, st) {
+                let h = gameEls(p, st);
+                let res = "";
+                if (
+                    st.tab === "correct" ||
+                    (st.tab === "play" && st.answered === "right")
+                )
+                    res = resultEls("correct", st.correctWord);
+                if (
+                    st.tab === "wrong" ||
+                    (st.tab === "play" && st.answered === "wrong")
+                )
+                    res = resultEls("wrong", st.wrongWord);
+                if (res)
+                    h += `<div class="resultlayer ${st.borrowed && st.tab !== "play" ? "borrowed" : ""}">${res}</div>`;
+                if (st.buttons) {
+                    if (st.tab === "play" && st.answered === "wrong") {
+                        h += `<div class="gbtn again act" data-act="again" title="Try Again">↺</div>`;
+                        h += `<div class="gbtn show act" data-act="show" title="Show Answer">👁</div>`;
+                    } else if (
+                        st.tab === "play" &&
+                        (st.answered === "right" || st.solution)
+                    ) {
+                        // nothing: the player turns the page
+                    } else {
+                        const can =
+                            st.tab === "play" && st.chosen !== undefined;
+                        h += `<div class="gbtn check ${can ? "act" : "dim"}" data-act="check" title="Check">✓</div>`;
+                    }
+                }
+                if (st.banner) h += `<div class="banner">${st.banner}</div>`;
+                if (st.stamp) h += `<div class="stamp">${st.stamp}</div>`;
+                return `<div class="page ${bg(p)} ${st.tab === "play" ? "playing" : ""}">${h}</div>`;
+            }
+            function miniHtml(p, st) {
+                return `<div class="mini">${pageHtml(p, Object.assign({ tab: "start" }, st || {}))}</div>`;
+            }
+            function shell(thumbs, tabs, page, tool) {
+                return `<div class="bloom">
+                    <div class="appbar"><span>Collection</span><span class="cur">Edit</span><span>Publish</span></div>
+                    <div class="thumbs">${thumbs}</div>
+                    <div class="center"><div class="tabbar">${tabs}</div>${page}</div>
+                    <div class="tool">${tool}</div></div>`;
+            }
+            function tabsHtml(list, cur) {
+                return (
+                    `<span class="label">Game:</span>` +
+                    list
+                        .map(
+                            (t) =>
+                                `<span class="tab ${t === cur ? "on" : ""}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</span>`,
+                        )
+                        .join("")
+                );
+            }
+            const byId = (id) => GAME.find((g) => g.id === id);
+
+            // ---------- panel 1: today ----------
+            const s1 = {
+                tab: "start",
+                chosen: undefined,
+                answered: undefined,
+                solution: false,
+            };
+            function draw1() {
+                const p = byId("a1");
+                const host = document.querySelector("#p1 .bloomhost");
+                const thumbs = ["a1", "a2", "a3", "a4"]
+                    .map(
+                        (id) =>
+                            `<div class="thumb ${id === "a1" ? "sel" : ""}">${miniHtml(byId(id))}${id}</div>`,
+                    )
+                    .join("");
+                let tool = `<div class="acc">Game</div><div class="body">`;
+                if (s1.tab === "start")
+                    tool += `<div class="muted">Multiple Choice with Pictures.</div><h4>Choices</h4><div class="muted">Choose one; the answer is marked right.</div>`;
+                if (s1.tab === "correct")
+                    tool += `<h4>When the answer is right</h4><div class="muted">Anything you add while this tab is chosen shows only when the answer is right.</div><h4>Sound</h4><div class="muted">none</div>`;
+                if (s1.tab === "wrong")
+                    tool += `<h4>When the answer is wrong</h4><div class="muted">Anything you add while this tab is chosen shows only when the answer is wrong.</div><h4>Sound</h4><div class="muted">none</div>`;
+                if (s1.tab === "play")
+                    tool += `<div class="muted">Try the game as a player would.</div>`;
+                tool += `</div>`;
+                host.innerHTML = shell(
+                    thumbs,
+                    tabsHtml(["start", "correct", "wrong", "play"], s1.tab),
+                    pageHtml(p, Object.assign({ buttons: true }, s1)),
+                    tool,
+                );
+            }
+            document.querySelector("#p1").addEventListener("click", (e) => {
+                const t = e.target.closest("[data-tab],[data-opt],[data-act]");
+                if (!t) return;
+                if (t.dataset.tab) {
+                    s1.tab = t.dataset.tab;
+                    s1.chosen = undefined;
+                    s1.answered = undefined;
+                    s1.solution = false;
+                } else if (
+                    s1.tab === "play" &&
+                    t.dataset.opt !== undefined &&
+                    !s1.answered &&
+                    !s1.solution
+                ) {
+                    s1.chosen = Number(t.dataset.opt);
+                } else if (
+                    t.dataset.act === "check" &&
+                    s1.tab === "play" &&
+                    s1.chosen !== undefined
+                ) {
+                    s1.answered =
+                        s1.chosen === byId("a1").r ? "right" : "wrong";
+                } else if (t.dataset.act === "again") {
+                    s1.answered = undefined;
+                    s1.chosen = undefined;
+                } else if (t.dataset.act === "show") {
+                    s1.answered = undefined;
+                    s1.solution = true;
+                    s1.chosen = undefined;
+                }
+                draw1();
+            });
+
+            // ---------- panel 2: the problem ----------
+            const done2 = new Set();
+            function draw2() {
+                const g = document.getElementById("p2grid");
+                g.innerHTML = GAME.map(
+                    (
+                        p,
+                    ) => `<div class="gcell ${done2.has(p.id) ? "done" : ""}" data-id="${p.id}">${miniHtml(p)}${p.label}
+                        <div class="chips"><span class="chip">🙌 Correcto</span><span class="chip w">☹ ${done2.has(p.id) ? "No es correcto" : "Incorrecto"}</span></div></div>`,
+                ).join("");
+                document.getElementById("p2count").textContent =
+                    `Changed on ${done2.size} of 29 pages`;
+            }
+            document.getElementById("p2grid").addEventListener("click", (e) => {
+                const c = e.target.closest(".gcell");
+                if (!c) return;
+                done2.add(c.dataset.id);
+                draw2();
+            });
+            document.getElementById("p2rest").addEventListener("click", () => {
+                GAME.forEach((p) => done2.add(p.id));
+                draw2();
+            });
+            document.getElementById("p2reset").addEventListener("click", () => {
+                done2.clear();
+                draw2();
+            });
+
+            // ---------- panel 3: course b ----------
+            const s3 = { word: "Incorrecto", edited: false, left: false };
+            function draw3(flash) {
+                const host = document.querySelector("#p3 .bloomhost");
+                const thumbs = GAME.map((p) => {
+                    const w =
+                        s3.left || (p.id === "a1" && s3.edited)
+                            ? "No es correcto"
+                            : "Incorrecto";
+                    return `<div class="thumb ${p.id === "a1" ? "sel" : ""}"><div class="gcell ${flash && p.id !== "a1" ? "flash" : ""}" style="cursor:default">${miniHtml(p)}${p.label}<div class="chips"><span class="chip w">☹ ${w}</span></div></div></div>`;
+                }).join("");
+                let tool = `<div class="acc">Game</div><div class="body"><h4>When the answer is wrong</h4>
+                    <div class="muted">This Wrong screen is shared by the 29 pages of the score <b>las-vocales</b>. A change here is copied to the other pages when you leave this page.</div>
+                    <h4>The word on it</h4><div>${s3.edited ? "No es correcto" : "Incorrecto"}</div>
+                    <span class="tbtn ${s3.edited ? "off" : ""}" data-act="edit">Change it to "No es correcto"</span>
+                    <span class="tbtn ${s3.edited && !s3.left ? "" : "off"}" data-act="leave">Leave the page</span>
+                    <span class="tbtn" data-act="reset3">Start again</span>`;
+                if (s3.left)
+                    tool += `<h4>Done</h4><div class="muted">Bloom changed 28 other pages. Each is now a change in the book's history and, in a Team Collection, a page that must be checked out.</div>`;
+                tool += `</div>`;
+                const page = pageHtml(byId("a1"), {
+                    tab: "wrong",
+                    wrongWord: s3.edited ? "No es correcto" : "Incorrecto",
+                });
+                host.innerHTML = shell(
+                    thumbs,
+                    tabsHtml(["start", "correct", "wrong", "play"], "wrong"),
+                    page,
+                    tool,
+                );
+            }
+            document.querySelector("#p3").addEventListener("click", (e) => {
+                const t = e.target.closest("[data-act]");
+                if (!t) return;
+                if (t.dataset.act === "edit" && !s3.edited) {
+                    s3.edited = true;
+                    draw3();
+                } else if (t.dataset.act === "leave" && s3.edited && !s3.left) {
+                    s3.left = true;
+                    draw3(true);
+                } else if (t.dataset.act === "reset3") {
+                    s3.edited = false;
+                    s3.left = false;
+                    draw3();
+                }
+            });
+
+            // ---------- panel 4: course c ----------
+            const RESULT = { id: "RES", label: "Result page", kind: "result" };
+            const SCORE = { id: "SCORE", label: "Score page", kind: "score" };
+            const s4 = {
+                cur: "a1",
+                tab: "play",
+                chosen: undefined,
+                answered: undefined,
+                solution: false,
+                mode: "over",
+                rtab: "wrong",
+            };
+            function resultPageHtml(tab) {
+                const under = `<div class="underlay">${gameEls(byId("a1"), {})}</div>`;
+                return `<div class="page bluebg">${under}${resultEls(tab)}<div class="stamp">Result page: not in the reading order, not printed</div></div>`;
+            }
+            function scorePageHtml() {
+                return `<div class="page">${el("plain", 6, 6, 88, 14, "Repaso de las vocales")}${el("", 20, 30, 60, 16, "Correcto: <b>[tasks right]</b> de <b>[tasks played]</b>")}${el("", 20, 52, 60, 16, "Puntuación: <b>[points]</b>")}<div class="gbtn next act" style="width:auto;padding:0 10px;border-radius:17px">Play again</div></div>`;
+            }
+            function draw4() {
+                const host = document.querySelector("#p4 .bloomhost");
+                const list = GAME.concat([RESULT, SCORE]);
+                const thumbs = list
+                    .map((p) => {
+                        let mini;
+                        if (p.kind === "result")
+                            mini = `<div class="mini"><div class="page bluebg" style="transform:scale(0.1736);transform-origin:0 0">${resultEls("wrong")}</div></div>`;
+                        else if (p.kind === "score")
+                            mini = `<div class="mini"><div class="page" style="transform:scale(0.1736);transform-origin:0 0">${el("plain", 6, 6, 88, 14, "Repaso de las vocales")}${el("", 20, 30, 60, 16, "Correcto: [ ] de [ ]")}</div></div>`;
+                        else mini = miniHtml(p);
+                        const mark =
+                            p.kind === "result"
+                                ? `<br><span class="notreadmark">not read</span>`
+                                : "";
+                        return `<div class="thumb ${p.kind === "result" ? "notread" : ""} ${p.id === s4.cur ? "sel" : ""}" data-page="${p.id}">${mini}${p.label}${mark}</div>`;
+                    })
+                    .join("");
+                let tabs, page, tool;
+                if (s4.cur === "RES") {
+                    tabs = tabsHtml(["correct", "wrong"], s4.rtab);
+                    page = resultPageHtml(s4.rtab);
+                    tool = `<div class="acc">Game</div><div class="body"><div class="muted">Result page. Used by the 29 game pages of the score <b>las-vocales</b> that have no screens of their own.</div>
+                        <h4>${s4.rtab === "correct" ? "When the answer is right" : "When the answer is wrong"}</h4><div class="muted">What you add here shows over the game page. The faint page underneath is a game page of the book, for placing things only.</div>
+                        <h4>Sound</h4><div class="muted">none</div>
+                        <h4>Reading order</h4><div class="muted">bloom-player never turns to this page, and it is left out of the PDF and ePUB.</div></div>`;
+                } else if (s4.cur === "SCORE") {
+                    tabs = "";
+                    page = scorePageHtml();
+                    tool = `<div class="acc">Game</div><div class="body"><div class="muted">Score page for <b>las-vocales</b>, an ordinary page that the player turns to after the last game page. bloom-player fills the brackets. Offered only if John wants a report; not part of the recommendation.</div></div>`;
+                } else {
+                    const p = byId(s4.cur);
+                    tabs = tabsHtml(
+                        ["start", "correct", "wrong", "play"],
+                        s4.tab,
+                    );
+                    if (
+                        s4.tab === "play" &&
+                        s4.answered &&
+                        s4.mode === "inplace"
+                    ) {
+                        page = `<div class="page bluebg">${resultEls(s4.answered === "right" ? "correct" : "wrong")}${s4.answered === "wrong" ? `<div class="gbtn again act" data-act="again" title="Try Again">↺</div>` : ""}<div class="stamp">The result page, shown instead of ${p.id}</div></div>`;
+                    } else {
+                        const banner =
+                            s4.tab === "correct" || s4.tab === "wrong"
+                                ? `From the result page (after R4). <span class="lnk" data-act="goto">Go there</span> · <span class="lnk">Give this page its own</span>`
+                                : "";
+                        page = pageHtml(
+                            p,
+                            Object.assign(
+                                { buttons: true, borrowed: true, banner },
+                                s4,
+                            ),
+                        );
+                    }
+                    tool = `<div class="acc">Game</div><div class="body">`;
+                    if (s4.tab === "play")
+                        tool += `<div class="muted">Try the game as a player would. Choose a wrong picture and check.</div>`;
+                    else if (s4.tab === "start")
+                        tool += `<div class="muted">${{ puzzle: "Drag Images to Targets", missing: "Drag Images to Targets", order: "Order Words", hands: "Drag Sound to Word" }[p.kind] || "Multiple Choice with Pictures"}.</div><h4>Result screens</h4><div class="muted">From the result page of the score <b>las-vocales</b>.</div>`;
+                    else
+                        tool += `<div class="muted">This page has no ${s4.tab === "correct" ? "Correct" : "Wrong"} screen of its own, so it shows the result page's. Anything you add here is this page's own and shows on top, such as a response to one wrong choice.</div>`;
+                    tool += `</div>`;
+                }
+                host.innerHTML = shell(thumbs, tabs, page, tool);
+                const list4 = host.querySelector(".thumbs");
+                const sel4 = host.querySelector(".thumb.sel");
+                list4.scrollTop = Math.max(
+                    0,
+                    sel4.offsetTop - list4.offsetTop - 60,
+                );
+            }
+            document.querySelector("#p4").addEventListener("click", (e) => {
+                const m = e.target.closest("[data-mode]");
+                if (m) {
+                    s4.mode = m.dataset.mode;
+                    document
+                        .querySelectorAll("#p4 [data-mode]")
+                        .forEach((b) => b.classList.toggle("on", b === m));
+                    draw4();
+                    return;
+                }
+                const t = e.target.closest(
+                    "[data-page],[data-tab],[data-opt],[data-act]",
+                );
+                if (!t) return;
+                const reset = () => {
+                    s4.chosen = undefined;
+                    s4.answered = undefined;
+                    s4.solution = false;
+                };
+                if (t.dataset.page) {
+                    s4.cur = t.dataset.page;
+                    reset();
+                    const p = byId(s4.cur);
+                    if (p && !p.opts) s4.tab = "start";
+                } else if (t.dataset.tab) {
+                    if (s4.cur === "RES") s4.rtab = t.dataset.tab;
+                    else s4.tab = t.dataset.tab;
+                    reset();
+                } else if (t.dataset.act === "goto") {
+                    s4.cur = "RES";
+                    s4.rtab = s4.tab === "correct" ? "correct" : "wrong";
+                } else if (
+                    s4.tab === "play" &&
+                    t.dataset.opt !== undefined &&
+                    !s4.answered &&
+                    !s4.solution
+                ) {
+                    s4.chosen = Number(t.dataset.opt);
+                } else if (
+                    t.dataset.act === "check" &&
+                    s4.chosen !== undefined
+                ) {
+                    const p = byId(s4.cur);
+                    s4.answered =
+                        p.opts && s4.chosen === p.r ? "right" : "wrong";
+                } else if (t.dataset.act === "again") {
+                    reset();
+                } else if (t.dataset.act === "show") {
+                    s4.answered = undefined;
+                    s4.chosen = undefined;
+                    s4.solution = true;
+                }
+                draw4();
+            });
+
+            // ---------- panel 5: a word-free pair for the book ----------
+            const PAIRS = [
+                ["🌼", "☹", "Flowers and sad face (the template's)"],
+                ["⭐", "☁", "Star and cloud"],
+                ["👍", "✋", "Thumb up and open hand"],
+            ];
+            let s5 = 0;
+            function draw5() {
+                const host = document.querySelector("#p5 .bloomhost");
+                const p = byId("R4");
+                const [c, w] = PAIRS[s5];
+                const res =
+                    el("rback c", 2, 12, 30, 60, "") +
+                    el("rface", 4, 16, 26, 50, c) +
+                    el("rback w", 68, 12, 30, 60, "") +
+                    el("rface", 70, 16, 26, 50, w);
+                const page = `<div class="page"><div class="underlay">${gameEls(p, {})}</div>${res}<div class="stamp">Right (left) and wrong (right), as every game page of the book would show them</div></div>`;
+                const thumbs = ["R3", "R4"]
+                    .map(
+                        (id) =>
+                            `<div class="thumb ${id === "R4" ? "sel" : ""}">${miniHtml(byId(id))}${byId(id).label}</div>`,
+                    )
+                    .join("");
+                let tool = `<div class="acc">Game</div><div class="body"><h4>Result screens for this book</h4><div class="muted">Used by every game page that has no screens of its own and no result page.</div><div style="margin-top:6px">`;
+                tool += PAIRS.map(
+                    (pr, i) =>
+                        `<span class="choice ${i === s5 ? "on" : ""}" data-pair="${i}"><span class="face">${pr[0]} ${pr[1]}</span>${pr[2]}</span>`,
+                ).join("");
+                tool += `</div><h4>Sounds</h4><div class="muted">Bloom's right and wrong sounds</div></div>`;
+                host.innerHTML = shell(
+                    thumbs,
+                    tabsHtml(["start", "correct", "wrong", "play"], "start"),
+                    page,
+                    tool,
+                );
+            }
+            document.querySelector("#p5").addEventListener("click", (e) => {
+                const t = e.target.closest("[data-pair]");
+                if (!t) return;
+                s5 = Number(t.dataset.pair);
+                draw5();
+            });
+
+            draw1();
+            draw2();
+            draw3();
+            draw4();
+            draw5();
+        </script>
+    </body>
+</html>

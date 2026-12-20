@@ -1617,8 +1617,17 @@ function getPageHtmlForSave() {
     // Only the page element is saved (C# keeps nothing else), so only it is copied and cleaned.
     // Everything the editor puts outside it -- CKEditor's toolbars, qTip's bubbles, menus, scratch
     // elements -- never reaches C# at all.
-    const clonedPage = livePage.cloneNode(true) as HTMLElement;
-    cleanCloneOfPageForSave(livePage, clonedPage);
+    // A game script playing on the page (gamePlayMode.ts) may have changed it in any way; the copy
+    // is made and cleaned while the live page is briefly back as the author made it.
+    const makeCleanClone = () => {
+        const clone = livePage.cloneNode(true) as HTMLElement;
+        cleanCloneOfPageForSave(livePage, clone);
+        return clone;
+    };
+    const toolbox = getToolboxBundleExports();
+    const clonedPage = toolbox
+        ? toolbox.withScriptedGameChangesUndone(livePage, makeCleanClone)
+        : makeCleanClone();
 
     if (hadOrigamiWhenWeLoadedThePage && !hasOrigami(clonedPage)) {
         throw new Error(

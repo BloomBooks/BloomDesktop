@@ -287,8 +287,12 @@ function getPageOf(choice: HTMLElement): HTMLElement {
 }
 
 // Show the Correct or Wrong state, play its sound, and then play the narration and videos of the
-// items that state shows. dragActivityRuntime has the same function, but does not export it.
-function showCorrectOrWrongItems(page: HTMLElement, correct: boolean): void {
+// items that state shows. dragActivityRuntime has the same function, but does not export it. A
+// game script shows the Correct and Wrong screens with this too (gamePlayMode.ts).
+export function showCorrectOrWrongItems(
+    page: HTMLElement,
+    correct: boolean,
+): void {
     const stateClass = correct
         ? "drag-activity-correct"
         : "drag-activity-wrong";

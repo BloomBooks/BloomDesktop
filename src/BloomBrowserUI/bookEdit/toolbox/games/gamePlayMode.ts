@@ -1,4 +1,5 @@
 import {
+    classSetter,
     prepareActivity,
     setDefaultSoundUrls,
     setPlayerUrlPrefixFromWindowLocationHref,
@@ -7,6 +8,7 @@ import {
 import {
     kSelectedChoiceClass,
     prepareMultipleChoice,
+    showCorrectOrWrongItems,
     undoPrepareMultipleChoice,
 } from "./multipleChoiceRuntime";
 import { kMultipleChoiceActivity } from "./GameInfo";
@@ -69,7 +71,257 @@ export function preparePageForPlay(page: HTMLElement): boolean {
         prepareMultipleChoice(page);
     }
     pagePreparedForPlay = page;
+    if (page.hasAttribute(kGameScriptAttribute)) {
+        startGameScript(page);
+    }
     return true;
+}
+
+// A game page whose play comes from a script names the script here: an ES module in the book's
+// folder that exports startGame(page, host), which returns a ScriptedGame.
+export const kGameScriptAttribute = "data-game-script";
+
+// What a game script's startGame() returns. Bloom keeps the Check, Try Again and Show Answer
+// buttons and the Correct and Wrong screens; it calls these to do the part that depends on the game.
+type ScriptedGame = {
+    // Bloom calls this when the player presses Check. It answers whether the player's answer is
+    // right. It may return a promise, so the game can show its working first (the bean game counts
+    // the beans one by one); Bloom then shows the Correct or Wrong screen. A game without it has no
+    // Check button: it judges each move as the player makes it and calls host.playerAnsweredRight()
+    // or host.playerAnsweredWrong().
+    isPlayersAnswerRight?: () => boolean | Promise<boolean>;
+    // Bloom calls this when the player presses Try Again, after taking the Wrong screen away. The
+    // game puts itself back so the player can change their answer.
+    letPlayerTryAgain?: () => void;
+    // Bloom calls this when the player presses Show Answer. The game shows the right answer.
+    showRightAnswer?: () => void;
+    // Bloom calls this when play ends. The game clears its timers and listeners; Bloom then puts
+    // the page back as the author made it.
+    stopGame?: () => void;
+};
+
+// The only things a game script gets from Bloom besides the page itself.
+type GameScriptHost = {
+    // For a game without isPlayersAnswerRight(): the player has just answered. Bloom shows the
+    // author's Correct or Wrong screen, with its sound.
+    playerAnsweredRight: () => void;
+    playerAnsweredWrong: () => void;
+    // The URL of a file in the book's folder, e.g. urlOfBookFile("audio/tick.mp3").
+    urlOfBookFile: (fileName: string) => string;
+};
+
+// The page a game script is playing, and what undoes the script's changes to it.
+let scriptedGame:
+    | {
+          page: HTMLElement;
+          // Puts the page back as it was just before startGame() ran (see recordDomState).
+          restoreAuthoredState: () => void;
+          game: ScriptedGame;
+          // True while the game's isPlayersAnswerRight() is working out its answer.
+          checking: boolean;
+          // The copy of the page for saving, made once per play (withScriptedGameChangesUndone).
+          copyForSave?: Node;
+      }
+    | undefined;
+
+// Import the page's game script from the book's folder and start it. The import is asynchronous,
+// so the script starts only if the page is still in play mode when it arrives. The page's state at
+// that moment is recorded first: everything the script then does to the page is undone when play
+// ends, and kept out of every save (withScriptedGameChangesUndone).
+function startGameScript(page: HTMLElement): void {
+    const doc = page.ownerDocument;
+    const scriptUrl = new URL(
+        page.getAttribute(kGameScriptAttribute)!,
+        doc.baseURI,
+    );
+    // The browser keeps every module it has imported for the life of the frame, so without a
+    // fresh query an edited script would not run until Bloom restarts.
+    scriptUrl.searchParams.set("v", String(Date.now()));
+    import(/* @vite-ignore */ scriptUrl.href).then(
+        (module: {
+            startGame: (
+                page: HTMLElement,
+                host: GameScriptHost,
+            ) => ScriptedGame | void;
+        }) => {
+            if (pagePreparedForPlay !== page || scriptedGame) {
+                return;
+            }
+            const restoreAuthoredState = recordDomState(page);
+            const host: GameScriptHost = {
+                playerAnsweredRight: () => showCorrectOrWrongItems(page, true),
+                playerAnsweredWrong: () => showCorrectOrWrongItems(page, false),
+                urlOfBookFile: (fileName) =>
+                    new URL(fileName, page.ownerDocument.baseURI).href,
+            };
+            const game = module.startGame(page, host) ?? {};
+            scriptedGame = {
+                page,
+                restoreAuthoredState,
+                game,
+                checking: false,
+            };
+            if (!game.isPlayersAnswerRight) {
+                page.querySelectorAll<HTMLElement>(".check-button").forEach(
+                    (button) => (button.style.display = "none"),
+                );
+            }
+            page.addEventListener("click", handleScriptedGameButtonClick, {
+                capture: true,
+            });
+        },
+    );
+}
+
+// The Check, Try Again and Show Answer buttons of a page a game script is playing. Like
+// handleGameButtonClick in multipleChoiceRuntime.ts, this listens in the capture phase on the
+// page and stops the event, so that the drag games' listeners that prepareActivity put on the
+// buttons never run.
+function handleScriptedGameButtonClick(e: MouseEvent): void {
+    const button = (e.target as Element).closest(
+        ".check-button, .try-again-button, .show-correct-button",
+    );
+    if (!button) {
+        return;
+    }
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    const playing = scriptedGame;
+    if (!playing || playing.page !== e.currentTarget || playing.checking) {
+        return;
+    }
+    const page = playing.page;
+    if (button.classList.contains("check-button")) {
+        if (!playing.game.isPlayersAnswerRight) {
+            return;
+        }
+        playing.checking = true;
+        Promise.resolve(playing.game.isPlayersAnswerRight()).then((correct) => {
+            playing.checking = false;
+            // The tester may have left Play while the game was working out its answer.
+            if (scriptedGame === playing) {
+                showCorrectOrWrongItems(page, correct);
+            }
+        });
+    } else if (button.classList.contains("try-again-button")) {
+        classSetter(page, "drag-activity-correct", false);
+        classSetter(page, "drag-activity-wrong", false);
+        classSetter(page, "drag-activity-solution", false);
+        playing.game.letPlayerTryAgain?.();
+    } else {
+        classSetter(page, "drag-activity-wrong", false);
+        classSetter(page, "drag-activity-solution", true);
+        playing.game.showRightAnswer?.();
+    }
+}
+
+// Stop the game script playing on `page`, if one is, and undo what it did to the page.
+function stopGameScript(page: HTMLElement): void {
+    if (scriptedGame?.page !== page) {
+        return;
+    }
+    const playing = scriptedGame;
+    scriptedGame = undefined;
+    page.removeEventListener("click", handleScriptedGameButtonClick, {
+        capture: true,
+    });
+    playing.game.stopGame?.();
+    classSetter(page, "drag-activity-correct", false);
+    classSetter(page, "drag-activity-wrong", false);
+    classSetter(page, "drag-activity-solution", false);
+    playing.restoreAuthoredState();
+}
+
+// Run `action` (which makes the copy of the page that is saved) with the live page as it was before
+// the game script playing on it changed anything, then put the script's changes back. All of this is
+// synchronous, so nothing draws or runs in between, and the script's own references to the page's
+// elements stay good. On a page with no script running, this just runs `action`.
+//
+// This happens once per play: every later call gets a copy of that first result. The author cannot
+// change the page during play, so the result stays right, and it must not be made again, because
+// undoing and redoing the script's changes takes the page's contents out of the document and puts
+// them back. Bloom asks for the copy after every change to the page (pageSnapshot.ts), and undoing
+// and redoing are themselves changes, so making it each time never stops; and a button that leaves
+// the document between the mouse going down and coming up gets no click.
+export function withScriptedGameChangesUndone<T extends Node>(
+    livePage: HTMLElement,
+    action: () => T,
+): T {
+    if (scriptedGame?.page !== livePage) {
+        return action();
+    }
+    if (!scriptedGame.copyForSave) {
+        const restorePlayState = recordDomState(livePage);
+        scriptedGame.restoreAuthoredState();
+        try {
+            scriptedGame.copyForSave = action();
+        } finally {
+            restorePlayState();
+        }
+    }
+    return scriptedGame.copyForSave.cloneNode(true) as T;
+}
+
+// Record every node under `root`: each element's attributes and players, and each text node's text.
+// Returns a function that puts all of them back in place, so that elements the script added are
+// removed, elements it removed or moved return, and changed attributes and text revert, while every
+// recorded node keeps its identity (CKEditor and the canvas element code hold references to them).
+// Uses nodeType, not instanceof, because the page is in another frame.
+function recordDomState(root: HTMLElement): () => void {
+    const records: {
+        node: Node;
+        attributes?: [string, string][];
+        players?: Node[];
+        text?: string;
+    }[] = [];
+    const walk = (node: Node) => {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+            const element = node as Element;
+            records.push({
+                node,
+                attributes: Array.from(element.attributes).map((a) => [
+                    a.name,
+                    a.value,
+                ]),
+                players: Array.from(node.playerNodes),
+            });
+        } else if (
+            node.nodeType === Node.TEXT_NODE ||
+            node.nodeType === Node.COMMENT_NODE
+        ) {
+            records.push({ node, text: node.nodeValue ?? "" });
+        }
+        node.playerNodes.forEach(walk);
+    };
+    walk(root);
+    return () => {
+        for (const record of records) {
+            if (record.text !== undefined) {
+                if (record.node.nodeValue !== record.text) {
+                    record.node.nodeValue = record.text;
+                }
+                continue;
+            }
+            const element = record.node as Element;
+            const wanted = new Map(record.attributes);
+            Array.from(element.attributes)
+                .filter((a) => !wanted.has(a.name))
+                .forEach((a) => element.removeAttribute(a.name));
+            wanted.forEach((value, name) => {
+                if (element.getAttribute(name) !== value) {
+                    element.setAttribute(name, value);
+                }
+            });
+            const players = record.players!;
+            const current = element.playerNodes;
+            if (
+                current.length !== players.length ||
+                players.some((player, i) => current[i] !== player)
+            ) {
+                element.replaceChildren(...players);
+            }
+        }
+    };
 }
 
 // True for a multiple-choice game page, whose play needs multipleChoiceRuntime.ts on top of
@@ -83,6 +335,7 @@ function isMultipleChoicePage(page: HTMLElement): boolean {
 // in their targets, which those tabs need. On a multiple-choice page it first runs
 // undoPrepareMultipleChoice(), the reverse of the order in which preparePageForPlay() set them up.
 export function takePageOutOfPlayMode(page: HTMLElement): void {
+    stopGameScript(page);
     if (isMultipleChoicePage(page)) {
         undoPrepareMultipleChoice(page);
     }

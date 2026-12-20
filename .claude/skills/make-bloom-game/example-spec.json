@@ -1,0 +1,129 @@
+{
+    "collectionFile": "D:\\bloom-game-experiments\\Games from AI\\Games from AI.bloomCollection",
+    "bookId": "a7d9191c-25f3-453b-8490-439d96149b64",
+    "bookHtm": "D:/bloom-game-experiments/Games from AI/Jobs/Jobs.htm",
+    "insertAfterPageId": "8483ef84-06cc-4f02-b23e-eac64d646c07",
+    "shotsDir": "C:/Users/hatto/AppData/Roaming/orca/chat-scratch/62e46e6e097f07cad78beab20588204b/game-shots/jobs",
+    "pages": [
+        {
+            "template": "Multiple Choice with Pictures (landscape)",
+            "pageId": "caf0ef43-9b38-4dd6-8ff1-71545a374d50",
+            "prompt": "Who fixes things? Tap every one.",
+            "mode": "multiple",
+            "choices": [
+                {
+                    "image": "Page 18.jpg",
+                    "correct": true,
+                    "left": 53,
+                    "top": 46,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 24.jpg",
+                    "correct": false,
+                    "left": 213,
+                    "top": 46,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 8.jpg",
+                    "correct": false,
+                    "left": 53,
+                    "top": 211,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 22.jpg",
+                    "correct": true,
+                    "left": 213,
+                    "top": 211,
+                    "width": 144,
+                    "height": 155
+                }
+            ]
+        },
+        {
+            "template": "Multiple Choice with Pictures (landscape)",
+            "pageId": "b6845eda-1741-4d3e-9e5c-8c3b0bc27eb0",
+            "prompt": "Who grows things? Tap every one.",
+            "mode": "multiple",
+            "choices": [
+                {
+                    "image": "Page 4.jpg",
+                    "correct": false,
+                    "left": 53,
+                    "top": 46,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 24.jpg",
+                    "correct": true,
+                    "left": 213,
+                    "top": 46,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 26.jpg",
+                    "correct": true,
+                    "left": 53,
+                    "top": 211,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 12.jpg",
+                    "correct": false,
+                    "left": 213,
+                    "top": 211,
+                    "width": 144,
+                    "height": 155
+                }
+            ]
+        },
+        {
+            "template": "Multiple Choice with Pictures (landscape)",
+            "pageId": "35e02b81-a66e-40b1-a779-487e13ed373c",
+            "prompt": "Who makes things? Tap every one.",
+            "mode": "multiple",
+            "choices": [
+                {
+                    "image": "Page 28.jpg",
+                    "correct": true,
+                    "left": 53,
+                    "top": 46,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 15.jpg",
+                    "correct": false,
+                    "left": 213,
+                    "top": 46,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 30.jpg",
+                    "correct": true,
+                    "left": 53,
+                    "top": 211,
+                    "width": 144,
+                    "height": 155
+                },
+                {
+                    "image": "Page 32.jpg",
+                    "correct": true,
+                    "left": 213,
+                    "top": 211,
+                    "width": 144,
+                    "height": 155
+                }
+            ]
+        }
+    ]
+}

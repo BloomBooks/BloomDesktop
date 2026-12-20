@@ -305,7 +305,12 @@ it is dropped on one of several places.
    (`allowTriesPerTask`, `tryAgainKeepsPlayersWork`, `addScoreTo`, `keepPlayerOnPageUntilFinished`,
    `goToPageWhenFinished`, `offerShowAnswer`) applies to the Game tool's own pages too, its drag
    pages and its Multiple Choice pages, with a control in the Game tool. The controls sit in a new
-   "Advanced" part of the Game tool that is collapsed until the author opens it. A drag question that today's page types can play then needs no script.
+   "Advanced" part of the Game tool that is collapsed until the author opens it. [Decided by John
+   again on the form of four questions (`requirements.md`, "Five more plans"): one set of page
+   settings serves every game page of the Game tool, with or without a script, and a game page of a
+   book that exists today, which sets none of them, keeps playing as it does today. The project is
+   therefore a design for the Game tool, in which a script is one part.] A drag question that
+   today's page types can play then needs no script.
    The additions in 3 below are marked elements and settings, so that they too need no script.
 2. **On a scripted page, Bloom's dragging runs as on any drag game page.** [Decided by John] The script's pieces and
    targets carry `data-draggable-id` and `data-target-of`, and Bloom drags, snaps, sends back,
@@ -328,7 +333,8 @@ it is dropped on one of several places.
      a drop or a count itself.
 3. **What Bloom's code does not do today, as marked elements.** [Decided by John] Each is an
    attribute that the Game tool sets from a control, so it needs no script; a script may set it
-   too. The controls sit in the collapsed "Advanced" part of the Game tool (item 1). [Open: John
+   too, and bloom-player's drag code carries it out. [Decided by John again on the form of four
+   questions.] The controls sit in the collapsed "Advanced" part of the Game tool (item 1). [Open: John
    may decide to hide these controls altogether, leaving the attributes for scripts to set.]
    - *A target that holds several pieces:* `data-target-holds="<n>"` (or `any`). A piece dropped
      on it goes to the next free place inside it, in rows, and sends no earlier piece back.
@@ -852,7 +858,9 @@ type SavedScoreProgress = {
     one page of the score and leaves the page, Bloom copies that tab's elements and the page's
     result sounds to every other page of the score, so a translator translates "Correct!" once.
     [Alternative: the result screens live on one page of the score, or on a page of shared data
-    (`cat-and-dog-hats.md` §6.5), and the other pages show them.]
+    (`cat-and-dog-hats.md` §6.5), and the other pages show them.] [Open: John asked to discuss this
+    first, with a mockup, and to consider whether a result screen is a page of its own in Bloom.
+    `plans/result-screens.md` and `plans/result-screens-mockups.html` work through the courses.]
   - Text that several pages show, such as an instruction, carries one `data-book` key on every
     page, so that Bloom keeps the copies the same as it does for the book's title. [To check:
     whether `data-book` works for a key that a game page invents.]
@@ -991,9 +999,10 @@ in the heap (§4.10), and starts row 2: "6". After row 3, the page is finished (
 
 ## 6. The common kinds of question as Game tool pages
 
-[In scope by John's decision ("ready-made scripts for the common kinds of question"); the design is
-proposed. Following the first principle, it proposes page types and settings of the Game tool
-that a person sets up by hand, and no script that ships with Bloom.] Counts of books are from the
+[Decided by John, 19 December 2026, on the form of four questions (`requirements.md`, "Five more
+plans"): the common kinds of question (drag to targets, choose one, true or false, put in order,
+tap the spot) are page types and settings of the Game tool with no script, and shuffling the
+options is a page setting. The table below and its details are proposed.] Counts of books are from the
 ActivePresenter survey (`activepresenter-features.md`).
 
 | Kind (books) | What the Game tool does today | What it lacks |

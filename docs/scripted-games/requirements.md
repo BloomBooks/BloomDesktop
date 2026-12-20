@@ -550,6 +550,30 @@ showed.
     - Under that proposal, 4 of the 8 planned games need no script at all ("Mayor que, menor
       que", "Las vocales", "Unscramble the Sentence", "Cat and Dog and the Hats"), and none of
       the 8 needs dragging code of its own.
+  - **Decided by John on 19 December 2026, from a form of four questions:**
+    - **One set of page settings for every game page of the Game tool, with or without a
+      script.** An existing book's game pages must keep playing as they do today when they set
+      none of them. The project is therefore a design for the Game tool, in which a script is
+      one part.
+    - **What Bloom's drag code lacks becomes marks on elements** that the Game tool sets and
+      bloom-player's drag code carries out: a target that holds several pieces, a count of
+      pieces as the answer, the pieces that a target accepts, and a piece that stays where it
+      is dropped.
+    - **The common kinds of question are page types and settings of the Game tool with no
+      script:** drag to targets, choose one, true or false, put in order, and tap the spot.
+      Shuffling the options is a page setting.
+    - **Open: how the result screens and settings stay the same on the pages of a score.** John
+      asked for a mockup, and raised an idea to consider: "whether a results screen is a new
+      page in Bloom." `plans/result-screens.md` compares the courses, and
+      `plans/result-screens-mockups.html` shows them. Found: neither Bloom nor bloom-player has
+      a page outside the reading order today. bloom-player makes every `.bloom-page` a slide;
+      Bloom can only leave a page out of a publication (`bloom-noreader`, `bloom-nonprinting`).
+      Recommended by the worker and Claude, not decided: one result page per score or book,
+      with Correct and Wrong tabs, kept out of the reading order and off paper, whose elements
+      bloom-player draws over the game page; a game page with result elements of its own keeps
+      them, so existing books do not change; elements for one particular wrong answer and the
+      buttons stay on the game page; a page that shows the score is an ordinary page in the
+      reading order.
   - `design.md` also has, all proposed: section 0 with John's first principle and a table of
     what the design gives a script; 4.20 statistics (bloom-player today sends one event per
     category of activity page, with `possiblePoints`, `actualPoints` and `percentRight`, once

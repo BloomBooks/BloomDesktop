@@ -2400,6 +2400,8 @@ namespace Bloom.Book
                 // The options of a multiple-choice game page (multipleChoiceAuthoring.ts).
                 "data-choice-mode",
                 "data-show-choice-markers",
+                // The game script (an ES module in the book's folder) that plays a game page.
+                "data-game-script",
             };
             foreach (var attr in attrsToCopy)
             {
