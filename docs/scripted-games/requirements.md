@@ -661,6 +661,11 @@ What follows is what Alpha Tiles teaches for games that draw on a book.
 
 ## Where the project stands (19 December 2026)
 
+- **20 December 2026:** at John's request everything was committed and pushed as commit
+  9f44f73b86 on branch `games-from-ai`, and the card
+  [BL-17588](https://issues.bloomlibrary.org/youtrack/issue/BL-17588) asks a Greenhouse worker
+  to build the decided part of the design as seven pull requests. Its description is
+  `implementation-card.md`. The bullets below describe the state before that commit.
 - The hook is uncommitted on branch `games-from-ai`, in `gamePlayMode.ts`, `bloomEditing.ts`,
   `toolboxBootstrap.ts`, `multipleChoiceRuntime.ts` and `HtmlDom.cs`. It still has the API from
   before this design conversation, including `letPlayerTryAgain`. No design in this file has been
