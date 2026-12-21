@@ -109,6 +109,10 @@ export interface IBloomApp extends IBloomAppBase {
      *
      * A restart invalidates the `page` fixture and the old ports. Take the page this returns, or
      * read bloomApp.page afterwards; the old Page object throws once its target is gone.
+     *
+     * It returns once the shell page is there, before Bloom has listed the collection and
+     * restored the book that was selected when it last closed. Call waitForCollectionReady
+     * before reading or changing the selection.
      */
     restart: (
         betweenStopAndStart?: () => void | Promise<void>,
