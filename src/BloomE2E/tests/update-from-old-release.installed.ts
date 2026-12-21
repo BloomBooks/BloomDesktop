@@ -129,10 +129,15 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
             );
             console.log(`After the update: ${JSON.stringify(newBloom)}`);
             expect(newBloom.version).toBe(newest);
-            expect(
-                isRunning(oldPid),
-                `Bloom ${kOldRelease} should have quit for the update`,
-            ).toBe(false);
+            // Bloom 6.2.8 starts Velopack's Update.exe and then calls Environment.Exit, which
+            // can take a few seconds to end the process; Update.exe may meanwhile start the
+            // newest release, whose window can therefore show before the old process is gone.
+            await expect
+                .poll(() => isRunning(oldPid), {
+                    timeout: slowed(60000),
+                    message: `Bloom ${kOldRelease} should have quit for the update`,
+                })
+                .toBe(false);
             return newBloom;
         });
 
