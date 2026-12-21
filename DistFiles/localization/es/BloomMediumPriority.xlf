@@ -2606,7 +2606,7 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-3.Description">
         <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It can make a background truly transparent.</source>
-        <target xml:lang="es-ES" state="needs-translation">Good for changing an image. It leaves alone the parts you did not ask it to change. It can make a background truly transparent.</target>
+        <target xml:lang="es-ES" state="translated">Ideal para editar una imagen. Deja intactas las partes que no le pediste que cambie. Puede hacer que el fondo sea realmente transparente.</target>
         <note>ID: AiImageEditor.Model.google-gemini-nano-banana-3.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
@@ -2621,7 +2621,7 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description">
         <source xml:lang="en">Makes animated GIFs itself. Good with small details.</source>
-        <target xml:lang="es-ES" state="needs-translation">Makes animated GIFs itself. Good with small details.</target>
+        <target xml:lang="es-ES" state="translated">Genera GIF animados. Bueno con pequeños detalles.</target>
         <note>ID: AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.AccountLink">
