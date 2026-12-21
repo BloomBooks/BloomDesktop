@@ -2471,7 +2471,7 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.ArtStyle.print-black-and-white.Name">
         <source xml:lang="en">Black &amp; White for Printing</source>
-        <target xml:lang="es-ES" state="needs-translation">Black &amp; White for Printing</target>
+        <target xml:lang="es-ES" state="translated">Para impresión en blanco y negro</target>
         <note>ID: AiImageEditor.ArtStyle.print-black-and-white.Name</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.ArtStyle.realistic-illustration.Name">
