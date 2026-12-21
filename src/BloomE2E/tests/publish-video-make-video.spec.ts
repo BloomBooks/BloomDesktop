@@ -54,7 +54,6 @@ import { fileURLToPath } from "node:url";
 import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { launchWithDontDisturb } from "../fixtures/launchBloom";
-import { getUiString } from "../helpers/api";
 import {
     audioVideoScreenButton,
     getAudioVideoSettings,
@@ -90,6 +89,7 @@ import { setPageSize } from "../helpers/pageSize";
 import {
     closeWindowAsItsCloseButtonDoes,
     findRecordingWindow,
+    getRecordingWindowTitles,
     getWindowFrame,
 } from "../helpers/recordingWindow";
 import {
@@ -407,23 +407,21 @@ test("a book records as a video, of only the pages chosen, in landscape with mot
             await expect(record, "Record is not enabled").toBeEnabled({
                 timeout: slowed(60000),
             });
+            // The book is portrait, so on a landscape screen too short for it (as on CI) Bloom
+            // records it sideways, under the window's other title.
+            const titles = await getRecordingWindowTitles(page);
             await record.click();
-            const title = await getUiString(
-                page,
-                "PublishTab.RecordVideo.RecordingInProgress",
-                "Recording in Progress...",
-            );
             let hwnd = 0;
             await expect
                 .poll(
                     async () =>
                         (hwnd = await findRecordingWindow(
                             bloomApp.bloomPid,
-                            title,
+                            titles,
                         )),
                     {
                         timeout: slowed(60000),
-                        message: `Record did not open a window titled "${title}"`,
+                        message: `Record did not open a window titled "${titles.join('" or "')}"`,
                     },
                 )
                 .not.toBe(0);
@@ -437,7 +435,7 @@ test("a book records as a video, of only the pages chosen, in landscape with mot
             ).toBeDisabled();
             await closeWindowAsItsCloseButtonDoes(hwnd);
             await expect
-                .poll(() => findRecordingWindow(bloomApp.bloomPid, title), {
+                .poll(() => findRecordingWindow(bloomApp.bloomPid, titles), {
                     timeout: slowed(30000),
                     message: "The recording window did not close",
                 })
