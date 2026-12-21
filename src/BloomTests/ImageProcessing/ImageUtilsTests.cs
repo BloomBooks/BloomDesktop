@@ -191,7 +191,7 @@ namespace BloomTests.ImageProcessing
                 // The point of converting is that System.Drawing can then read the image.
                 using (var image = BloomImage.FromFileRobustly(convertedPath))
                 {
-                    Assert.That(image.Image.Width, Is.GreaterThan(0));
+                    Assert.That(image.Width, Is.GreaterThan(0));
                 }
             }
         }
@@ -1210,7 +1210,7 @@ namespace BloomTests.ImageProcessing
                 using (var image = BloomImage.FromFileRobustly(sourcePath))
                 {
                     Assert.That(
-                        image.Image.Width,
+                        image.Width,
                         Is.EqualTo(kDylanWidth),
                         "setup: the source image should be oversized"
                     );

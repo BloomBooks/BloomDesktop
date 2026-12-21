@@ -87,6 +87,92 @@ namespace Bloom.ImageProcessing
         /// </summary>
         public string FileName => Path.GetFileName(OriginalFilePath);
 
+        private string _currentFilePath;
+
+        /// <summary>
+        /// The file that holds this picture as it now stands: OriginalFilePath until processing
+        /// writes the picture to another file (a resized copy, say), and then that file. Setting
+        /// it to null goes back to OriginalFilePath. It is null for a picture that came from
+        /// somewhere other than a file and has not been written to one.
+        /// </summary>
+        public string CurrentFilePath
+        {
+            get => _currentFilePath ?? OriginalFilePath;
+            set => _currentFilePath = value;
+        }
+
+        /// <summary>The picture's width in pixels.</summary>
+        public int Width => Image.Width;
+
+        /// <summary>The picture's height in pixels.</summary>
+        public int Height => Image.Height;
+
+        /// <summary>The picture's width and height in pixels.</summary>
+        public Size Size => Image.Size;
+
+        // The System.Drawing format that stands for each file format we decode and save.
+        private static readonly (ImageFileFormat format, ImageFormat gdiFormat)[] s_gdiFormats =
+        {
+            (ImageFileFormat.Jpeg, ImageFormat.Jpeg),
+            (ImageFileFormat.Png, ImageFormat.Png),
+            (ImageFileFormat.Gif, ImageFormat.Gif),
+            (ImageFileFormat.Bmp, ImageFormat.Bmp),
+            (ImageFileFormat.Tiff, ImageFormat.Tiff),
+        };
+
+        /// <summary>
+        /// The format the picture was decoded from, or Unknown for one that was not decoded
+        /// from a file in a format we recognize (such as a picture from the clipboard).
+        /// </summary>
+        public ImageFileFormat Format
+        {
+            get
+            {
+                var rawFormat = Image.RawFormat.Guid;
+                foreach (var (format, gdiFormat) in s_gdiFormats)
+                {
+                    if (gdiFormat.Guid == rawFormat)
+                        return format;
+                }
+                return ImageFileFormat.Unknown;
+            }
+        }
+
+        /// <summary>
+        /// True if the picture's pixels are indexes into a palette of colors, rather than colors.
+        /// </summary>
+        public bool IsIndexed => (Image.PixelFormat & PixelFormat.Indexed) == PixelFormat.Indexed;
+
+        /// <summary>
+        /// True if the picture is indexed and every color in its palette is fully opaque. False
+        /// for a picture that is not indexed, because finding out would mean reading every pixel.
+        /// </summary>
+        public bool IsIndexedAndOpaque => IsIndexed && !HasTransparency();
+
+        /// <summary>
+        /// Whether any of the picture is see-through. See ImageUtils.HasTransparency for what
+        /// samplePixels trades away.
+        /// </summary>
+        public bool HasTransparency(bool samplePixels = true) =>
+            ImageUtils.HasTransparency(Image, samplePixels);
+
+        /// <summary>
+        /// Save the picture to path in the given format, trying again if the file is briefly
+        /// locked. Unlike Save, this does not write Metadata into the file.
+        /// </summary>
+        public void SaveAs(string path, ImageFileFormat format) =>
+            RobustImageIO.SaveImage(Image, path, GetImageFormat(format));
+
+        private static ImageFormat GetImageFormat(ImageFileFormat format)
+        {
+            foreach (var (fileFormat, gdiFormat) in s_gdiFormats)
+            {
+                if (fileFormat == format)
+                    return gdiFormat;
+            }
+            throw new ArgumentException($"Bloom cannot save a picture as {format}.");
+        }
+
         /// <summary>
         /// Save an image to the given path, with the metadata embedded.
         /// Use the file extension of path to determine to format to save.

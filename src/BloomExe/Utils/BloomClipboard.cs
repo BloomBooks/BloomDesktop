@@ -194,7 +194,7 @@ namespace Bloom.Utils
                 return;
             }
             var temp = TempFile.WithExtension(".png");
-            image.Image.Save(temp.Path, System.Drawing.Imaging.ImageFormat.Png);
+            image.SaveAs(temp.Path, ImageFileFormat.Png);
             lock (s_lock)
                 s_e2eTempPictures.Add(temp);
             SetE2eContents(new E2eContents { PicturePath = temp.Path });

@@ -923,7 +923,7 @@ namespace Bloom.Edit
         /// </summary>
         internal static BloomImage MakePngVersion(BloomImage image, string pngPath)
         {
-            SIL.IO.RobustImageIO.SaveImage(image.Image, pngPath, ImageFormat.Png);
+            image.SaveAs(pngPath, ImageFileFormat.Png);
             var pngVersion = BloomImage.FromFileRobustly(pngPath);
             pngVersion.Metadata = image.Metadata;
             return pngVersion;

@@ -70,36 +70,33 @@ namespace Bloom.ImageProcessing
         public const double MaxImageAspectPortrait = 3840.0 / 2800.0;
         public const double MaxImageAspectLandscape = 2800.0 / 3840.0;
 
-        public static bool AppearsToBeJpeg(BloomImage imageInfo)
+        /// <summary>
+        /// Whether the picture is a JPEG: decoded from one, or last written to a JPEG file.
+        /// </summary>
+        public static bool AppearsToBeJpeg(BloomImage imageInfo) =>
+            AppearsToBe(imageInfo, ImageFileFormat.Jpeg);
+
+        /// <summary>
+        /// Whether the picture is a PNG: decoded from one, or last written to a PNG file.
+        /// </summary>
+        public static bool AppearsToBePng(BloomImage imageInfo) =>
+            AppearsToBe(imageInfo, ImageFileFormat.Png);
+
+        private static bool AppearsToBe(BloomImage imageInfo, ImageFileFormat format)
         {
             // A user experienced a crash due to a null object in this section of the code.
-            // I've added a couple of checks to prevent that kind of crash here.
-            if (imageInfo == null || imageInfo.Image == null)
+            if (imageInfo == null)
                 return false;
-            /*
-             * Note, each guid is VERY SIMILAR. The difference is only in the last 2 digits of the 1st group.
-               Undefined  B96B3CA9
-                MemoryBMP  B96B3CAA
-                BMP    B96B3CAB
-                EMF    B96B3CAC
-                WMF    B96B3CAD
-                JPEG    B96B3CAE
-                PNG    B96B3CAF
-                GIF    B96B3CB0
-                TIFF    B96B3CB1
-                EXIF    B96B3CB2
-                Icon    B96B3CB5
-             */
-            if (ImageFormat.Jpeg.Guid == imageInfo.Image.RawFormat.Guid)
+            if (imageInfo.Format == format)
                 return true;
 
-            // If it's been saved with a current path assigned, it may have been saved as a JPEG file,
+            // If it's been saved with a current path assigned, it may have been saved in this format,
             // and the caller will be using the current file, not the in-memory Image.
-            var currentPath = imageInfo.GetCurrentFilePath();
+            var currentPath = imageInfo.CurrentFilePath;
             if (!String.IsNullOrEmpty(currentPath))
-                return IsJpegFile(currentPath);
+                return RobustFile.Exists(currentPath) && GetImageFileFormat(currentPath) == format;
 
-            // Don't trust the filename extension if the RawFormat and current file don't tell us.
+            // Don't trust the filename extension if the decoded format and current file don't tell us.
             return false;
         }
 
@@ -142,7 +139,7 @@ namespace Bloom.ImageProcessing
             if (!appearsToBePng && !appearsToBeJpeg)
                 return false;
 
-            if ((imageInfo.Image.PixelFormat & PixelFormat.Indexed) == PixelFormat.Indexed)
+            if (imageInfo.IsIndexed)
             {
                 var palette = imageInfo.Image.Palette;
                 if (palette != null && palette.Entries != null)
@@ -153,7 +150,7 @@ namespace Bloom.ImageProcessing
                 return false;
 
             // If the image already has any even partially transparent pixels, leave it alone.
-            if (HasTransparency(bitmapImage))
+            if (imageInfo.HasTransparency())
                 return false;
 
             // Summarize the image as a handful of dominant colors and check whether they
@@ -689,23 +686,6 @@ namespace Bloom.ImageProcessing
             return Path.GetFileName(filename)?.ToLowerInvariant() == "placeholder.png";
         }
 
-        public static bool AppearsToBePng(BloomImage imageInfo)
-        {
-            if (imageInfo == null || imageInfo.Image == null)
-                return false;
-            if (ImageFormat.Png.Guid == imageInfo.Image.RawFormat.Guid)
-                return true;
-
-            // If it's been saved with a current path assigned, it may have been saved as a PNG file,
-            // and the caller will be using the current file, not the in-memory Image.
-            var currentPath = imageInfo.GetCurrentFilePath();
-            if (!String.IsNullOrEmpty(currentPath))
-                return IsPngFile(currentPath);
-
-            // Don't trust the original filename extension if the RawFormat and current file don't tell us.
-            return false;
-        }
-
         /// <summary>
         /// Check whether the file's content (not its name) is a PNG image.
         /// </summary>
@@ -948,7 +928,7 @@ namespace Bloom.ImageProcessing
         /// <param name="took">How long processing and saving the picture took.</param>
         internal static string DescribePictureSaved(
             string chosenFile,
-            Size? chosenPixels,
+            Size chosenPixels,
             string savedPath,
             TimeSpan took
         )
@@ -956,10 +936,7 @@ namespace Bloom.ImageProcessing
             var source = string.IsNullOrEmpty(chosenFile)
                 ? "a picture with no source file"
                 : $"{Path.GetFileName(chosenFile)} ({DescribeFileSize(chosenFile)})";
-            var pixels =
-                chosenPixels == null
-                    ? "unknown size"
-                    : $"{chosenPixels.Value.Width}x{chosenPixels.Value.Height} pixels";
+            var pixels = $"{chosenPixels.Width}x{chosenPixels.Height} pixels";
             return $"Picture saved into book: {source}, {pixels}, saved as {Path.GetFileName(savedPath)} "
                 + $"({DescribeFileSize(savedPath)}) in {took.TotalMilliseconds:F0} ms";
         }
@@ -1009,7 +986,7 @@ namespace Bloom.ImageProcessing
                 throw new DirectoryNotFoundException(bookFolderPath + " does not exist");
             // Read before processing, which replaces a picture over the import limit with a smaller copy.
             var chosenFile = imageInfo.OriginalFilePath;
-            var chosenPixels = imageInfo.Image?.Size;
+            var chosenPixels = imageInfo.Size;
             var processing = Stopwatch.StartNew();
             bool isEncodedAsJpeg = false;
             try
@@ -1019,6 +996,7 @@ namespace Bloom.ImageProcessing
                 var isWebFormat = isEncodedAsJpeg || isPng;
                 // Non-web formats get saved as PNG so browsers can display them
                 var saveAsJpeg = isEncodedAsJpeg;
+                var saveFormat = saveAsJpeg ? ImageFileFormat.Jpeg : ImageFileFormat.Png;
 
                 string imageFileName;
                 if (isSameFile)
@@ -1040,7 +1018,7 @@ namespace Bloom.ImageProcessing
                         saveAsJpeg
                     );
 
-                var sourcePath = imageInfo.GetCurrentFilePath();
+                var sourcePath = imageInfo.CurrentFilePath;
                 var destinationPath = Path.Combine(bookFolderPath, imageFileName);
                 var reusingSameFilename =
                     isSameFile
@@ -1057,20 +1035,17 @@ namespace Bloom.ImageProcessing
                     if (resizeFileIfNeeded)
                     {
                         // Resize if the image is larger than our limit.
-                        var importSize = GetDesiredImageSize(
-                            imageInfo.Image.Width,
-                            imageInfo.Image.Height
-                        );
+                        var importSize = GetDesiredImageSize(imageInfo.Width, imageInfo.Height);
                         if (
-                            importSize.Width < imageInfo.Image.Width
-                            || importSize.Height < imageInfo.Image.Height
+                            importSize.Width < imageInfo.Width
+                            || importSize.Height < imageInfo.Height
                         )
                         {
                             var resized = TryResizeImageWithGraphicsMagick(imageInfo, importSize);
                             if (resized != null)
                             {
                                 imageInfo.Image = resized;
-                                sourcePath = imageInfo.GetCurrentFilePath();
+                                sourcePath = imageInfo.CurrentFilePath;
                             }
                         }
                     }
@@ -1084,10 +1059,7 @@ namespace Bloom.ImageProcessing
                                 destinationPath
                             )
                         )
-                            imageInfo.Image.Save(
-                                destinationPath,
-                                saveAsJpeg ? ImageFormat.Jpeg : ImageFormat.Png
-                            );
+                            imageInfo.SaveAs(destinationPath, saveFormat);
                     }
                     else if (sourcePath != null && isWebFormat)
                     {
@@ -1097,10 +1069,7 @@ namespace Bloom.ImageProcessing
                     else
                     {
                         // Clipboard paste (no source file) or non-web format: save from image data
-                        imageInfo.Image.Save(
-                            destinationPath,
-                            saveAsJpeg ? ImageFormat.Jpeg : ImageFormat.Png
-                        );
+                        imageInfo.SaveAs(destinationPath, saveFormat);
                     }
                 }
                 if (_createdTempImageFile != null)
@@ -1334,16 +1303,16 @@ namespace Bloom.ImageProcessing
                 var size =
                     maxShortSide > 0 && maxLongSide > 0
                         ? GetDesiredImageSize(
-                            imageInfo.Image.Width,
-                            imageInfo.Image.Height,
+                            imageInfo.Width,
+                            imageInfo.Height,
                             maxShortSide,
                             maxLongSide
                         )
-                        : GetDesiredImageSize(imageInfo.Image.Width, imageInfo.Image.Height);
+                        : GetDesiredImageSize(imageInfo.Width, imageInfo.Height);
                 // When transparencyOnly, we must not resize — we only want to apply transparency.
                 var needsResize =
                     !transparencyOnly
-                    && (size.Width < imageInfo.Image.Width || size.Height < imageInfo.Image.Height);
+                    && (size.Width < imageInfo.Width || size.Height < imageInfo.Height);
                 var isJpeg = AppearsToBeJpeg(imageInfo);
                 var isPng = AppearsToBePng(imageInfo);
                 var isWebFormat = isJpeg || isPng;
@@ -1366,7 +1335,7 @@ namespace Bloom.ImageProcessing
                     // to the smaller JPEG format.  The random sampling is fine grained enough to almost
                     // always encounter any major patch of transparency.  (This code has been used for
                     // some time without any user complaints.)
-                    && !HasTransparency(imageInfo.Image);
+                    && !imageInfo.HasTransparency();
 
                 // When transparencyOnly, skip all processing for images that don't need transparency.
                 // The null return causes GetPathToAdjustedImage to cache this as a no-op, so
@@ -1413,9 +1382,12 @@ namespace Bloom.ImageProcessing
                         return jpegPath;
                 }
 
-                var ext = saveAsJpeg ? ".jpg" : ".png";
-                var destPath = Path.Combine(destDir, Path.GetRandomFileName() + ext);
-                imageInfo.Image.Save(destPath, saveAsJpeg ? ImageFormat.Jpeg : ImageFormat.Png);
+                var saveFormat = saveAsJpeg ? ImageFileFormat.Jpeg : ImageFileFormat.Png;
+                var destPath = Path.Combine(
+                    destDir,
+                    Path.GetRandomFileName() + GetExtensionForImageFileFormat(saveFormat)
+                );
+                imageInfo.SaveAs(destPath, saveFormat);
 
                 if (shouldMakeTransparent)
                     ApplyBloomTransparencyToFile(destPath);
@@ -1481,25 +1453,23 @@ namespace Bloom.ImageProcessing
         public static void StripMetadataFromImageFile(BloomImage imageInfo)
         {
             using (
-                var tempFile = TempFile.WithExtension(
-                    Path.GetExtension(imageInfo.GetCurrentFilePath())
-                )
+                var tempFile = TempFile.WithExtension(Path.GetExtension(imageInfo.CurrentFilePath))
             )
             {
                 if (
                     !TryStripMetadataWithGraphicsMagick(
                         imageInfo,
-                        imageInfo.GetCurrentFilePath(),
+                        imageInfo.CurrentFilePath,
                         tempFile.Path
                     )
                 )
                 {
-                    imageInfo.Image.Save(
+                    imageInfo.SaveAs(
                         tempFile.Path,
-                        AppearsToBeJpeg(imageInfo) ? ImageFormat.Jpeg : ImageFormat.Png
+                        AppearsToBeJpeg(imageInfo) ? ImageFileFormat.Jpeg : ImageFileFormat.Png
                     );
                 }
-                RobustFile.Copy(tempFile.Path, imageInfo.GetCurrentFilePath(), true);
+                RobustFile.Copy(tempFile.Path, imageInfo.CurrentFilePath, true);
             }
         }
 
@@ -1928,7 +1898,7 @@ namespace Bloom.ImageProcessing
                     // them alone.  See https://issues.bloomlibrary.org/youtrack/issue/BL-8700.
                     if (
                         !AppearsToBeJpeg(pi)
-                        && !IsIndexedAndOpaque(pi.Image)
+                        && !pi.IsIndexedAndOpaque
                         && Path.GetFileName(path).ToLowerInvariant() != "thumbnail.png"
                         && !IsPlaceholderImageFilename(path)
                     )
@@ -2212,34 +2182,12 @@ namespace Bloom.ImageProcessing
         private static void RemoveTransparency(BloomImage original, string path, IProgress progress)
         {
             progress.WriteStatus("RemovingTransparency from image: " + Path.GetFileName(path));
-            using (var b = new Bitmap(original.Image.Width, original.Image.Height))
+            using (var b = new Bitmap(original.Width, original.Height))
             {
                 DrawImageWithWhiteBackground(original.Image, b);
                 original.Image = b;
                 BloomImage.SaveImageRobustly(original, path); // BL-4148: this method preserves existing metadata
             }
-        }
-
-        /// <summary>
-        /// Check whether this image has an indexed format, and if so, whether all of its colors are totally opaque.
-        /// (If so, we won't need to create a copy of the image without any transparency.
-        /// </summary>
-        /// <remarks>
-        /// It's too hard/expensive to check all the pixels in a non-indexed image to see if they're all opaque.
-        /// </remarks>
-        public static bool IsIndexedAndOpaque(Image image)
-        {
-            if ((image.PixelFormat & PixelFormat.Indexed) == PixelFormat.Indexed)
-            {
-                foreach (var color in image.Palette.Entries)
-                {
-                    if (color.A != 255)
-                        return false; // 255 == opaque, other values varying amount of transparency
-                }
-                return true;
-            }
-            // Too hard / expensive to determine transparency/opacity
-            return false;
         }
 
         /// <summary>
@@ -2383,10 +2331,8 @@ namespace Bloom.ImageProcessing
             bool makeOpaque = false
         )
         {
-            var sourcePath = imageInfo.GetCurrentFilePath();
-            var indexedPNG =
-                (imageInfo.Image.RawFormat.Guid == ImageFormat.Png.Guid)
-                && (imageInfo.Image.PixelFormat & PixelFormat.Indexed) == PixelFormat.Indexed;
+            var sourcePath = imageInfo.CurrentFilePath;
+            var indexedPNG = imageInfo.Format == ImageFileFormat.Png && imageInfo.IsIndexed;
             // pixel information is not preserved loading from clipboard, so check the file itself.
             if (!indexedPNG && !string.IsNullOrEmpty(sourcePath))
                 indexedPNG = IsIndexedColorPngFile(sourcePath);
@@ -2398,8 +2344,7 @@ namespace Bloom.ImageProcessing
                 // We compare the raw image sizes based on dimensions and pixel size.  These estimates are very
                 // approximate, and may overestimate the size of the indexed PNGs (which may have 1, 2, 4, or 8
                 // bits per pixel), but it should be good enough to avoid most unnecessary conversions.
-                var currentArea =
-                    (long)imageInfo.Image.Size.Height * (long)imageInfo.Image.Size.Width; // 1 byte per pixel for indexed PNGs
+                var currentArea = (long)imageInfo.Width * imageInfo.Height; // 1 byte per pixel for indexed PNGs
                 var newArea = (long)size.Height * (long)size.Width * 4; // 4 bytes per pixel for non-indexed PNGs (assume alpha channel)
                 if (currentArea <= newArea)
                     return null; // don't bother trying to shrink the image: it probably isn't worth the effort.
@@ -2436,11 +2381,11 @@ namespace Bloom.ImageProcessing
                         {
                             // The new file is actually larger (BL-11441) so bail out
                             Debug.WriteLine(
-                                $"New file for {Path.GetFileName(sourcePath)} at {size} is larger than original at {imageInfo.Image.Size}."
+                                $"New file for {Path.GetFileName(sourcePath)} at {size} is larger than original at {imageInfo.Size}."
                             );
                             return null;
                         }
-                        imageInfo.SetCurrentFilePath(destPath);
+                        imageInfo.CurrentFilePath = destPath;
                         return RobustImageIO.GetImageFromFile(destPath);
                     }
                     else
@@ -2460,7 +2405,7 @@ namespace Bloom.ImageProcessing
                         // Only delete sourcePath if WE created it via CreateSourceFileForImage.
                         // Pre-existing book images must not be deleted even if they live under
                         // GetTempPath() (export staging folders live there too).
-                        if (weCreatedSourceFile && sourcePath != imageInfo.GetCurrentFilePath())
+                        if (weCreatedSourceFile && sourcePath != imageInfo.CurrentFilePath)
                             RobustFile.Delete(sourcePath);
                     }
                     catch (Exception e)
@@ -2489,17 +2434,10 @@ namespace Bloom.ImageProcessing
             // This must be from a paste instead of the ImageChooser dialog.
             var sourcePath = Path.GetTempFileName();
             RobustFile.Delete(sourcePath);
-            if (isJpegImage)
-            {
-                sourcePath += ".jpg";
-                imageInfo.Image.Save(sourcePath, ImageFormat.Jpeg);
-            }
-            else
-            {
-                sourcePath += ".png";
-                imageInfo.Image.Save(sourcePath, ImageFormat.Png);
-            }
-            imageInfo.SetCurrentFilePath(sourcePath);
+            var format = isJpegImage ? ImageFileFormat.Jpeg : ImageFileFormat.Png;
+            sourcePath += GetExtensionForImageFileFormat(format);
+            imageInfo.SaveAs(sourcePath, format);
+            imageInfo.CurrentFilePath = sourcePath;
             if (_createdTempImageFile != null)
             {
                 if (RobustFile.Exists(_createdTempImageFile))
@@ -2838,7 +2776,7 @@ namespace Bloom.ImageProcessing
                 var graphicsMagickPath = GetGraphicsMagickPath();
                 if (RobustFile.Exists(graphicsMagickPath))
                 {
-                    var path = image.GetCurrentFilePath();
+                    var path = image.CurrentFilePath;
                     if (path == null || !RobustFile.Exists(path))
                         path = CreateSourceFileForImage(image, false); // already know it's not jpeg
                     var options = new GraphicsMagickOptions
@@ -2879,7 +2817,7 @@ namespace Bloom.ImageProcessing
             {
                 // Don't bother reporting this to the user, but log it in case it might be relevant for a real bug.
                 Logger.WriteError(
-                    $"ImageUtils.TryChangeFormatToJpegIfHelpful({image.GetCurrentFilePath() ?? _createdTempImageFile}) caught an exception.",
+                    $"ImageUtils.TryChangeFormatToJpegIfHelpful({image.CurrentFilePath ?? _createdTempImageFile}) caught an exception.",
                     e
                 );
                 return false;
@@ -3097,44 +3035,6 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Store the current file paths for BloomImage objects.
-        /// </summary>
-        static Dictionary<string, string> _currentFilePaths = new Dictionary<string, string>();
-
-        /// <summary>
-        /// Extend BloomImage to store a "current file path" for the image.
-        /// </summary>
-        public static void SetCurrentFilePath(this BloomImage image, string filePath)
-        {
-            var key = image.GetFileKey();
-            if (filePath == null)
-                _currentFilePaths.Remove(key);
-            else
-                _currentFilePaths[key] = filePath;
-        }
-
-        /// <summary>
-        /// Extend BloomImage to retrieve a "current file path" for the image.
-        /// </summary>
-        public static string GetCurrentFilePath(this BloomImage image)
-        {
-            var key = image.GetFileKey();
-            if (_currentFilePaths.TryGetValue(key, out string filePath))
-                return filePath;
-            return image.OriginalFilePath;
-        }
-
-        /// <summary>
-        /// Get the key for storing the current file path for a BloomImage object.
-        /// </summary>
-        private static string GetFileKey(this BloomImage image)
-        {
-            return image.OriginalFilePath == null
-                ? image.GetHashCode().ToString()
-                : image.OriginalFilePath;
-        }
-
-        /// <summary>
         /// Save the Image data to path as a PNG image, or delete the file if image is null.
         /// </summary>
         public static void SaveOrDeletePngImageToPath(System.Drawing.Image image, string imagePath)
@@ -3280,7 +3180,7 @@ namespace Bloom.ImageProcessing
                         // We must have bad metadata in the original file.
                         // The metadata is corrupt in a way that prevents writing it back to the file.
                         // Try to remove the old, corrupt metadata from the file and write the new metadata.
-                        imageInfo.SetCurrentFilePath(imagePath);
+                        imageInfo.CurrentFilePath = imagePath;
                         ImageUtils.StripMetadataFromImageFile(imageInfo);
                         imageInfo.Metadata.Write(imagePath);
                     }
@@ -4396,7 +4296,7 @@ namespace Bloom.ImageProcessing
             {
                 using (var imageInfo = BloomImage.FromFileRobustly(sourcePath))
                 {
-                    RobustImageIO.SaveImage(imageInfo.Image, destinationPath, ImageFormat.Png);
+                    imageInfo.SaveAs(destinationPath, ImageFileFormat.Png);
                 }
             }
             ApplyBloomTransparencyToFile(destinationPath);

@@ -172,12 +172,15 @@ System.Drawing types, so it needs replacing too.
 
 A suggested way through it:
 
-1. **Use Magick.NET for all image work.** It also replaces `gm.exe`. See "Library choice" below for
+1. **Stop callers from using `BloomImage.Image`** to ask about the picture or to save it. This comes
+   before the library change, and ships on its own because System.Drawing stays inside.
+   `BloomImage` has its own `Width`, `Height`, `Size`, `Format`, `IsIndexed`, `IsIndexedAndOpaque`,
+   `HasTransparency()`, `SaveAs()` and `CurrentFilePath` members, and callers use them. The uses of
+   `Image` that remain draw, resize, recolor or clone the pixels (in `ImageUtils`,
+   `RuntimeImageProcessor`, `BookThumbNailer` and `BookCompressor`), or hand the picture to Windows
+   (`BloomClipboard`, `JpegWarningDialog`). Item 3 replaces those.
+2. **Use Magick.NET for all image work.** It also replaces `gm.exe`. See "Library choice" below for
    the test that led to this.
-2. **Stop callers from using `BloomImage.Image`.** Give `BloomImage` its own width, height, format,
-   transparency and save members, and move callers to them. System.Drawing stays inside, so this can
-   ship on its own. Bloom's copy can also hold the current file path, which `ImageUtils` now keeps in
-   a separate table (`SetCurrentFilePath`, `GetCurrentFilePath`).
 3. **Change what is inside `BloomImage` and `ImageUtils`**, then the other files. When
    `BloomImage`'s loading is reworked, it should identify a file's format with
    `ImageUtils.GetImageFileFormat` rather than trusting its extension or its own header check, and
@@ -240,9 +243,6 @@ anything. Not tested yet: memory use, 16-bit PNGs, photos with embedded color pr
   only, which is fine because Intel Macs are not a target.
 
 The roadmap card is [Cross-platform image handling](https://app.notion.com/p/Cross-platform-image-handling-2ff4bb19df12803e8a5fc9ae5b2aed0c).
-
-**Before starting:** PR #8340 (exact sizes for resized images, BL-16829) is open and changes the same
-resizing code in `ImageUtils.cs`. Merge or close it first.
 
 ### SIL.Media: needs a replacement, not a port
 

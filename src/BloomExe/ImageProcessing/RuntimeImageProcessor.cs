@@ -293,14 +293,13 @@ namespace Bloom.ImageProcessing
         {
             using (var originalImage = BloomImage.FromFileRobustly(originalPath))
             {
-                if (originalImage.Image.Width <= newWidth)
+                if (originalImage.Width <= newWidth)
                     return false;
 
                 var newW = newWidth;
                 // allow for proper rounding from the division
                 var newH =
-                    (newW * originalImage.Image.Height + (originalImage.Image.Width / 2))
-                    / originalImage.Image.Width;
+                    (newW * originalImage.Height + (originalImage.Width / 2)) / originalImage.Width;
 
                 using (var thumbnail = new Bitmap(newW, newH))
                 using (var g = Graphics.FromImage(thumbnail))
@@ -308,7 +307,7 @@ namespace Bloom.ImageProcessing
                     g.DrawImage(
                         originalImage.Image,
                         new Rectangle(0, 0, newW, newH),
-                        new Rectangle(0, 0, originalImage.Image.Width, originalImage.Image.Height),
+                        new Rectangle(0, 0, originalImage.Width, originalImage.Height),
                         GraphicsUnit.Pixel
                     );
                     RobustImageIO.SaveImage(thumbnail, pathToProcessedImage);
@@ -335,8 +334,8 @@ namespace Bloom.ImageProcessing
             }
             using (var coverImage = BloomImage.FromFileRobustly(coverImagePath))
             {
-                var coverImageWidth = coverImage.Image.Width;
-                var coverImageHeight = coverImage.Image.Height;
+                var coverImageWidth = coverImage.Width;
+                var coverImageHeight = coverImage.Height;
 
                 // We want to see a small border of background color, even if the image is a photo.
                 const int kborder = 1;
@@ -348,7 +347,7 @@ namespace Bloom.ImageProcessing
                 var targetImageWidth =
                     (coverImageWidth > availableThumbnailWidth)
                         ? availableThumbnailWidth
-                        : coverImage.Image.Width;
+                        : coverImage.Width;
                 var targetImageHeight = targetImageWidth * coverImageHeight / coverImageWidth;
 
                 // if actually the height is the limiting factor, maximize height and re-compute the width
@@ -462,7 +461,7 @@ namespace Bloom.ImageProcessing
 
         public static Image MakePngBackgroundTransparent(BloomImage originalImage)
         {
-            if (ImageUtils.HasTransparency(originalImage.Image))
+            if (originalImage.HasTransparency())
                 return originalImage.Image.Clone() as Image;
 
             // If the image is indexed and opaque, convert the palette to have a transparent background.  This produces
@@ -470,18 +469,15 @@ namespace Bloom.ImageProcessing
             // process always produces a 32-bit RGBA format image.  Changing the palette should also be faster than
             // redrawing in a new size and format.
             // libgdiplus on Linux doesn't handle Alpha (transparency) information for indexed format images.
-            if (
-                SIL.PlatformUtilities.Platform.IsWindows
-                && ImageUtils.IsIndexedAndOpaque(originalImage.Image)
-            )
+            if (SIL.PlatformUtilities.Platform.IsWindows && originalImage.IsIndexedAndOpaque)
             {
                 var revisedBitmap = originalImage.Image.Clone() as Image;
                 revisedBitmap.Palette = GivePaletteTransparentBackground(revisedBitmap);
                 return revisedBitmap;
             }
             // Keep full resolution for alpha extraction so line-art edges are not softened by pre-scaling.
-            var destinationWidth = originalImage.Image.Width;
-            var destinationHeight = originalImage.Image.Height;
+            var destinationWidth = originalImage.Width;
+            var destinationHeight = originalImage.Height;
             using (
                 var scaledSource = new Bitmap(
                     destinationWidth,
