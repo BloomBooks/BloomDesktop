@@ -155,7 +155,9 @@ test("the newest alpha makes an ePUB about as quickly as an alpha a week older, 
             quickestNew - quickestOld,
             `The newest alpha took too much longer to make the ePUB than the older one: ${times}`,
         ).toBeLessThan(
-            slowed(Math.max(kMoreTimeMs, quickestOld * kMoreTimeShare)),
+            // The older time was measured on the same machine, so only the fixed allowance stretches
+            // under BLOOM_E2E_SLOW.
+            Math.max(slowed(kMoreTimeMs), quickestOld * kMoreTimeShare),
         );
     } finally {
         removeProfiles(installed);
