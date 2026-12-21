@@ -541,7 +541,8 @@ const kTableChromeBandHeight = 28;
 
 /**
  * How much room the active canvas element's own contents claim below it, which the canvas
- * element's toolbar has to clear. Only a table claims any.
+ * element's toolbar has to clear. Only a table claims any. The tables around an element in a
+ * table's cell claim room too: see getTopClearOfEnclosingTablesChrome.
  */
 function getTableChromeBandHeight(
     activeElement: HTMLElement | undefined,
@@ -587,6 +588,32 @@ function getToolbarTopBelowFrame(
     }
     // A table puts its own controls in the same band, so the toolbar has to start below them.
     return top + getTableChromeBandHeight(activeElement);
+}
+
+/**
+ * Where a toolbar that would start at `top` has to start instead, so that it is not under the
+ * controls that each table around the active element draws in the band below its bottom edge
+ * (a picture in a bottom-row cell, for example). Those controls are drawn above everything on
+ * the page, so a toolbar button under one of them takes no press. A toolbar that would overlap
+ * that band goes below it, as the toolbar of the table itself does. Tables are checked from the
+ * innermost out, so that a table nested in a bottom-row cell of another table clears both bands.
+ */
+function getTopClearOfEnclosingTablesChrome(
+    top: number,
+    activeElement: HTMLElement | undefined,
+    toolbarHeight: number,
+): number {
+    let table =
+        activeElement?.parentElement?.closest<HTMLElement>(".bloom-table");
+    while (table) {
+        const tableBottom = table.getBoundingClientRect().bottom;
+        const bandBottom = tableBottom + kTableChromeBandHeight;
+        if (top < bandBottom && top + toolbarHeight > tableBottom) {
+            top = bandBottom + kToolbarGap;
+        }
+        table = table.parentElement?.closest<HTMLElement>(".bloom-table");
+    }
+    return top;
 }
 
 /**
@@ -662,18 +689,22 @@ function placeContextControl(
         controlFrame,
         controlFrameRect,
     );
+    const toolbarIsMeasured = contextControlRect.height > 0;
+    const toolbarHeight = toolbarIsMeasured
+        ? contextControlRect.height
+        : kEstimatedToolbarHeight * scale;
     const topBelowFrame = getToolbarTopBelowFrame(
         controlFrameRect,
         activeElement,
     );
     const prefersAbove = !!activeElement && tailPointsBelow(activeElement);
-    const topIfBelow = prefersAbove
-        ? getToolbarTopBelowTails(topBelowFrame, activeElement)
-        : topBelowFrame;
-    const toolbarIsMeasured = contextControlRect.height > 0;
-    const toolbarHeight = toolbarIsMeasured
-        ? contextControlRect.height
-        : kEstimatedToolbarHeight * scale;
+    const topIfBelow = getTopClearOfEnclosingTablesChrome(
+        prefersAbove
+            ? getToolbarTopBelowTails(topBelowFrame, activeElement)
+            : topBelowFrame,
+        activeElement,
+        toolbarHeight,
+    );
     const topAboveFrame = topOfFrameAndHandles - kToolbarGap - toolbarHeight;
     // A table's toolbar stays below, the one place known to clear the table's own controls (see
     // getTableChromeBandHeight). During a move the toolbar is hidden, so stopMoving decides.
