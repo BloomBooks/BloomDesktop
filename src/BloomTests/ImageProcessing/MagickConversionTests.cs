@@ -263,6 +263,126 @@ namespace BloomTests.ImageProcessing
             Assert.That(GetSize(destPath), Is.EqualTo(new Size(100, 80)));
         }
 
+        [TestCase("credited.png")]
+        [TestCase("credited.jpg")]
+        public void ResizeImageFileWithOptionalTransparency_WithCredits_KeepsEachCreditOnce(
+            string fileName
+        )
+        {
+            var path = _folder.Combine(fileName);
+            using (var image = new MagickImage(MagickColors.Blue, 800, 600))
+                image.Write(path);
+            const string creator = "Credited Artist BLXV";
+            const string copyright = "Copyright 2026 Credit Test BLXV";
+            new SIL.Core.ClearShare.MetadataCore
+            {
+                Creator = creator,
+                CopyrightNotice = copyright,
+            }.Write(path);
+            var creatorCount = CountOccurrences(path, creator);
+            var copyrightCount = CountOccurrences(path, copyright);
+            Assert.That(
+                creatorCount,
+                Is.GreaterThan(0),
+                "setup: the file should carry the creator"
+            );
+            Assert.That(
+                copyrightCount,
+                Is.GreaterThan(0),
+                "setup: the file should carry the copyright"
+            );
+
+            Assert.That(ResizeFile(path, new Size(400, 300), false), Is.True);
+
+            Assert.That(
+                GetSize(path),
+                Is.EqualTo(new Size(400, 300)),
+                "the file should be resized"
+            );
+            Assert.That(CountOccurrences(path, creator), Is.EqualTo(creatorCount), "creator");
+            Assert.That(CountOccurrences(path, copyright), Is.EqualTo(copyrightCount), "copyright");
+        }
+
+        private static int CountOccurrences(string path, string text)
+        {
+            return Encoding.Latin1.GetString(RobustFile.ReadAllBytes(path)).Split(text).Length - 1;
+        }
+
+        [Test]
+        public void TryGetImageSize_GifWhoseFirstFrameIsSmallerThanItsCanvas_ReturnsTheCanvasSize()
+        {
+            var path = _folder.Combine("partial-first-frame.gif");
+            using (var frames = new MagickImageCollection())
+            {
+                var small = new MagickImage(MagickColors.Red, 100, 50);
+                small.Page = new MagickGeometry(10, 10, 400, 300);
+                frames.Add(small);
+                var whole = new MagickImage(MagickColors.Blue, 400, 300);
+                whole.Page = new MagickGeometry(0, 0, 400, 300);
+                frames.Add(whole);
+                frames.Write(path, MagickFormat.Gif);
+            }
+            using (var check = new MagickImageCollection(path))
+            {
+                Assert.That(
+                    check[0].Width,
+                    Is.EqualTo(100),
+                    "setup: the first frame should be small"
+                );
+                Assert.That(
+                    check[0].Page.Width,
+                    Is.EqualTo(400),
+                    "setup: the canvas should be wide"
+                );
+            }
+
+            Assert.That(ImageUtils.TryGetImageSize(path, out var size), Is.True);
+
+            Assert.That(size, Is.EqualTo(new Size(400, 300)));
+        }
+
+        [Test]
+        public void TransformAndCropImage_GifWhoseFrameIsSmallerThanItsCanvas_CropsInCanvasCoordinates()
+        {
+            var sourcePath = _folder.Combine("partial-frame.gif");
+            using (var frames = new MagickImageCollection())
+            {
+                var small = new MagickImage(MagickColors.Red, 100, 50);
+                small.Page = new MagickGeometry(60, 40, 400, 300);
+                frames.Add(small);
+                frames.Write(sourcePath, MagickFormat.Gif);
+            }
+            using (var check = new MagickImageCollection(sourcePath))
+            {
+                Assert.That(check[0].Width, Is.EqualTo(100), "setup: the frame should be small");
+                Assert.That(check[0].Page.X, Is.EqualTo(60), "setup: the frame should be offset");
+            }
+            var destPath = _folder.Combine("partial-frame-cropped.png");
+
+            Assert.That(Crop(sourcePath, destPath, new Rectangle(60, 40, 100, 50)), Is.True);
+
+            using (var result = new MagickImage(destPath))
+            {
+                Assert.That(result.Width, Is.EqualTo(100));
+                Assert.That(result.Height, Is.EqualTo(50));
+                using var pixels = result.GetPixels();
+                Assert.That(pixels.GetPixel(0, 0).ToColor(), Is.EqualTo(MagickColors.Red));
+                Assert.That(pixels.GetPixel(99, 49).ToColor(), Is.EqualTo(MagickColors.Red));
+            }
+        }
+
+        [Test]
+        public void TryGetImageSize_Png_ReturnsItsPixelSize()
+        {
+            var path = _folder.Combine("plain.png");
+            using (var image = new MagickImage(MagickColors.Blue, 320, 240))
+                image.Write(path);
+
+            Assert.That(ImageUtils.TryGetImageSize(path, out var size), Is.True);
+
+            Assert.That(size, Is.EqualTo(new Size(320, 240)));
+        }
+
         [Test]
         public void TryGetImageSize_NotAPicture_ReturnsFalse()
         {

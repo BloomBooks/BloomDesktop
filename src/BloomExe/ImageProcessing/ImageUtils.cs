@@ -2067,6 +2067,11 @@ namespace Bloom.ImageProcessing
                             )
                         )
                         {
+                            // The new file may already carry this field (a conversion can keep
+                            // the XMP), so replace it rather than add a second copy.
+                            var existing = newTag.NodeTree.GetChild(node.Namespace, node.Name);
+                            if (existing != null)
+                                newTag.NodeTree.RemoveChild(existing);
                             newTag.NodeTree.AddChild(node);
                         }
                     }
@@ -2407,6 +2412,8 @@ namespace Bloom.ImageProcessing
 
         /// <summary>
         /// Get the pixel size of the picture at path, reading only as much of the file as that needs.
+        /// For a GIF this is the size of its canvas, which is what a browser shows, even when its
+        /// first frame covers only part of it.
         /// </summary>
         /// <returns>false, having logged why, if the file cannot be read as a picture</returns>
         public static bool TryGetImageSize(string path, out Size size)
@@ -2414,8 +2421,16 @@ namespace Bloom.ImageProcessing
             try
             {
                 using var stream = RobustFile.OpenRead(path);
-                var info = new MagickImageInfo(stream);
-                size = new Size((int)info.Width, (int)info.Height);
+                using var image = new MagickImage();
+                image.Ping(stream);
+                if (
+                    image.Format == MagickFormat.Gif
+                    && image.Page.Width > 0
+                    && image.Page.Height > 0
+                )
+                    size = new Size((int)image.Page.Width, (int)image.Page.Height);
+                else
+                    size = new Size((int)image.Width, (int)image.Height);
                 return true;
             }
             catch (Exception e)
@@ -2473,37 +2488,40 @@ namespace Bloom.ImageProcessing
             try
             {
                 MagickImageCollection frames;
+                MagickFormat sourceFormat;
+                MagickFormat destFormat;
                 using (var stream = RobustFile.OpenRead(sourcePath))
                 {
-                    var sourceInfo = new MagickImageInfo(stream); // reads only the header
-                    if (s_vectorFormats.Contains(sourceInfo.Format))
+                    sourceFormat = new MagickImageInfo(stream).Format; // reads only the header
+                    if (s_vectorFormats.Contains(sourceFormat))
                     {
                         Logger.WriteEvent(
-                            $"Bloom left {sourcePath} as it is: converting its {sourceInfo.Format} drawing would turn it into pixels."
+                            $"Bloom left {sourcePath} as it is: converting its {sourceFormat} drawing would turn it into pixels."
                         );
                         return false;
                     }
+                    destFormat = GetMagickFormatForPath(destPath, sourceFormat);
                     stream.Position = 0;
-                    frames = new MagickImageCollection(stream);
+                    // Written in another format, an animation keeps only its first frame, so
+                    // don't decode the rest.
+                    frames =
+                        destFormat == sourceFormat
+                            ? new MagickImageCollection(stream)
+                            : new MagickImageCollection(
+                                stream,
+                                new MagickReadSettings { FrameIndex = 0, FrameCount = 1 }
+                            );
                 }
                 using (frames)
                 {
-                    var sourceFormat = frames[0].Format;
-                    var destFormat = GetMagickFormatForPath(destPath, sourceFormat);
-                    var keepAllFrames = frames.Count > 1 && destFormat == sourceFormat;
-                    if (keepAllFrames)
-                    {
-                        // Make each frame a whole picture, so that every frame crops and turns alike.
+                    // A GIF frame may cover only part of the GIF's canvas. Make each frame a
+                    // whole canvas-sized picture, so that every frame crops and turns alike, in
+                    // the canvas coordinates that TryGetImageSize reports.
+                    if (frames.Count > 1 || sourceFormat == MagickFormat.Gif)
                         frames.Coalesce();
-                        foreach (var frame in frames)
-                            ApplyConversionOptions(frame, options, sourceFormat, destFormat);
-                        RobustFile.WriteAllBytes(destPath, frames.ToByteArray(destFormat));
-                    }
-                    else
-                    {
-                        ApplyConversionOptions(frames[0], options, sourceFormat, destFormat);
-                        RobustFile.WriteAllBytes(destPath, frames[0].ToByteArray(destFormat));
-                    }
+                    foreach (var frame in frames)
+                        ApplyConversionOptions(frame, options, sourceFormat, destFormat);
+                    RobustFile.WriteAllBytes(destPath, frames.ToByteArray(destFormat));
                 }
                 return true;
             }
