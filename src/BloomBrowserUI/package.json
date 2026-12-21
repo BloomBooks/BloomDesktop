@@ -149,7 +149,7 @@
         "axios": "0.21.1",
         "bloom-ai-image-tools": "github:BloomBooks/bloom-ai-image-tools#dist-v0.2.18",
         "bloom-image-gallery": "github:BloomBooks/bloom-image-gallery",
-        "bloom-player": "alpha",
+        "bloom-player": "games-2027",
         "bloom-table": "github:BloomBooks/bloom-table#dist-v0.1.13",
         "calculate-aspect-ratio": "0.1.3",
         "clsx": "1.2.1",
