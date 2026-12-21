@@ -54,7 +54,7 @@ namespace BloomTests.Utils
                 {
                     // There is no working BloomImage.Equals(), so just try a few properties
                     Assert.AreEqual(image.FileName, resultingImage.FileName);
-                    Assert.AreEqual(image.Image.Size, resultingImage.Image.Size);
+                    Assert.AreEqual(image.Size, resultingImage.Size);
                     Assert.AreEqual(image.Image.Flags, resultingImage.Image.Flags);
                 }
             }
@@ -71,7 +71,7 @@ namespace BloomTests.Utils
                 {
                     // There is no working BloomImage.Equals(), so just try a few properties
                     Assert.AreEqual(image.FileName, resultingImage.FileName);
-                    Assert.AreEqual(image.Image.Size, resultingImage.Image.Size);
+                    Assert.AreEqual(image.Size, resultingImage.Size);
                     Assert.AreEqual(image.Image.Flags, resultingImage.Image.Flags);
                 }
             }
@@ -123,7 +123,7 @@ namespace BloomTests.Utils
             using (var resultingImage = BloomClipboard.GetImageFromClipboard())
             {
                 Assert.That(resultingImage, Is.Not.Null);
-                Assert.That(resultingImage.Image.Width, Is.GreaterThan(0));
+                Assert.That(resultingImage.Width, Is.GreaterThan(0));
                 Assert.That(
                     resultingImage.Metadata.IsMinimallyComplete,
                     Is.True,

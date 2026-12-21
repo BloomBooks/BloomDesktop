@@ -314,10 +314,7 @@ namespace Bloom
                     imageSrc = transparentImageFile;
                 using (var coverImage = BloomImage.FromFileRobustly(imageSrc))
                 {
-                    if (
-                        imageSrc == transparentImageFile
-                        || ImageUtils.HasTransparency(coverImage.Image)
-                    )
+                    if (imageSrc == transparentImageFile || coverImage.HasTransparency())
                         coverImage.Image = MakeImageOpaque(coverImage.Image, book.GetCoverColor());
                     var shouldAddDashedBorder =
                         options.BorderStyle == HtmlThumbNailer.ThumbnailOptions.BorderStyles.Dashed;

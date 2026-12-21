@@ -460,8 +460,8 @@ namespace Bloom.Book
             using (var originalImage = BloomImage.FromFileRobustly(filePath))
             {
                 var image = originalImage.Image;
-                int originalWidth = image.Width;
-                int originalHeight = image.Height;
+                int originalWidth = originalImage.Width;
+                int originalHeight = originalImage.Height;
                 // Adjust maxWidth and maxHeight to match the orientation of the original image. (BL-15710)
                 if (originalWidth < originalHeight && maxWidth > maxHeight)
                 {
@@ -542,8 +542,8 @@ namespace Bloom.Book
                                     destRect,
                                     0,
                                     0,
-                                    image.Width,
-                                    image.Height,
+                                    originalWidth,
+                                    originalHeight,
                                     GraphicsUnit.Pixel,
                                     imageAttributes
                                 );

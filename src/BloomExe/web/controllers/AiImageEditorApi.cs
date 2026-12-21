@@ -2283,7 +2283,7 @@ namespace Bloom.web.controllers
                     // why we scan every pixel here, while the same conversion in
                     // ImageUtils.AdjustImageForDisplay settles for a sample: there the original
                     // survives, so a missed patch costs a display copy rather than the picture.
-                    if (ImageUtils.HasTransparency(image.Image, samplePixels: false))
+                    if (image.HasTransparency(samplePixels: false))
                         return newFileName;
                     keepTheJpeg = ImageUtils.TryChangeFormatToJpegIfHelpful(image, jpegPath);
                 }

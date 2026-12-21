@@ -94,7 +94,7 @@ namespace BloomTests.Utils
                     "libpalaso puts the file's path beside the picture as text."
                 );
                 using (var pasted = BloomClipboard.GetImageFromClipboardWithExceptions())
-                    Assert.That(pasted.Image.Size, Is.EqualTo(new Size(3, 2)));
+                    Assert.That(pasted.Size, Is.EqualTo(new Size(3, 2)));
             }
         }
 
@@ -111,7 +111,7 @@ namespace BloomTests.Utils
                 Assert.That(BloomClipboard.CanGetImage(), Is.True);
                 Assert.That(BloomClipboard.ContainsText(), Is.False);
                 using (var pasted = BloomClipboard.GetImageFromClipboardWithExceptions())
-                    Assert.That(pasted.Image.Size, Is.EqualTo(new Size(5, 4)));
+                    Assert.That(pasted.Size, Is.EqualTo(new Size(5, 4)));
             }
         }
 
