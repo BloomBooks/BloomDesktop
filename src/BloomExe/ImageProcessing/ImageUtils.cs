@@ -17,12 +17,11 @@ using Bloom.SafeXml;
 using Bloom.ToPalaso;
 using Bloom.Utils;
 using BloomTemp;
+using ImageMagick;
 using L10NSharp;
 using SIL.Code;
-using SIL.CommandLineProcessing;
 using SIL.Core.ClearShare;
 using SIL.IO;
-using SIL.PlatformUtilities;
 using SIL.Progress;
 using TagLib;
 using TagLib.Png;
@@ -817,7 +816,7 @@ namespace Bloom.ImageProcessing
         /// <summary>
         /// System.Drawing (and therefore BloomImage) cannot read some image formats that web
         /// sites commonly serve, currently WebP. If the file at sourcePath is in one of these
-        /// formats (judging by its content, not its name), use GraphicsMagick to convert it to a
+        /// formats (judging by its content, not its name), use Magick.NET to convert it to a
         /// JPEG (for an opaque lossy image, typically a photo) or else a PNG. The new file goes
         /// in destFolder with the same base name as the source. Returns the new file's path, or
         /// null if the file needs no conversion. Throws if the conversion fails.
@@ -835,21 +834,10 @@ namespace Bloom.ImageProcessing
                 destFolder,
                 Path.GetFileNameWithoutExtension(sourcePath) + extension
             );
-            var options = new GraphicsMagickOptions
+            if (!TryConvertImageFile(sourcePath, destPath, new ImageConversionOptions()))
             {
-                Size = new Size(0, 0), // preserve current size (no scaling)
-                MakeOpaque = false,
-                // Set explicitly because a source named "*.jpg" would otherwise ask
-                // GraphicsMagick to preserve JPEG settings that a WebP file does not have.
-                JpegQuality = 90,
-                ProfilesToStrip = null,
-            };
-            var result = RunGraphicsMagick(sourcePath, destPath, options);
-            if (result.ExitCode != 0)
-            {
-                LogGraphicsMagickFailure(result);
                 throw new ApplicationException(
-                    $"Bloom could not convert the WebP image {Path.GetFileName(sourcePath)} to {extension}: {result.StandardError}"
+                    $"Bloom could not convert the WebP image {Path.GetFileName(sourcePath)} to {extension}."
                 );
             }
             return destPath;
@@ -1041,7 +1029,7 @@ namespace Bloom.ImageProcessing
                             || importSize.Height < imageInfo.Height
                         )
                         {
-                            var resized = TryResizeImageWithGraphicsMagick(imageInfo, importSize);
+                            var resized = TryResizeImageFile(imageInfo, importSize);
                             if (resized != null)
                             {
                                 imageInfo.Image = resized;
@@ -1052,13 +1040,7 @@ namespace Bloom.ImageProcessing
 
                     if (needToStripMetadata)
                     {
-                        if (
-                            !TryStripMetadataWithGraphicsMagick(
-                                imageInfo,
-                                sourcePath,
-                                destinationPath
-                            )
-                        )
+                        if (!TryStripMetadata(imageInfo, sourcePath, destinationPath))
                             imageInfo.SaveAs(destinationPath, saveFormat);
                     }
                     else if (sourcePath != null && isWebFormat)
@@ -1285,7 +1267,7 @@ namespace Bloom.ImageProcessing
         /// <remarks>
         /// Care must be taken that any processing here that duplicates what is done at import time does not
         /// slow down the UI.  For example, if the image is already a web format and small enough, we should
-        /// use it as-is.  Methods that may process the image with GraphicsMagick should avoid processing if
+        /// use it as-is.  Methods that may process the image with Magick.NET should avoid processing if
         /// the result would be the same as the original. (BL-16424)
         /// </remarks>
         public static string AdjustImageForDisplay(
@@ -1363,7 +1345,7 @@ namespace Bloom.ImageProcessing
                 // Resize if needed, or convert from non-web format (BMP, TIFF, …)
                 if (needsResize || !isWebFormat)
                 {
-                    var resized = TryResizeImageWithGraphicsMagick(imageInfo, size);
+                    var resized = TryResizeImageFile(imageInfo, size);
                     if (resized != null)
                         imageInfo.Image = resized;
                 }
@@ -1401,68 +1383,44 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Try to strip the metadata from the image using GraphicsMagick.
+        /// Write a copy of the picture at sourcePath to destinationPath without the metadata that
+        /// made reading it fail: without its IPTC data when that is what failed, otherwise without
+        /// any metadata but its color profile.
         /// </summary>
-        /// <returns>true if successful, false if an error occurs or GraphicsMagick can't be found</returns>
-        private static bool TryStripMetadataWithGraphicsMagick(
+        /// <returns>true if successful, false if an error occurs</returns>
+        private static bool TryStripMetadata(
             BloomImage imageInfo,
             string sourcePath,
             string destinationPath
         )
         {
-            var graphicsMagickPath = GetGraphicsMagickPath();
-            if (RobustFile.Exists(graphicsMagickPath))
+            var options = new ImageConversionOptions
             {
-                // http://www.graphicsmagick.org/GraphicsMagick.html#details-profile states:
-                // Use +profile profile_name to remove the respective profile.
-                // For example, +profile '!icm,*' strips all profiles except for the ICM profile.
-                var profiles = "!icm,*"; // strip all metadata except color profile
-                if (
-                    imageInfo.Metadata?.ExceptionCaughtWhileLoading?.StackTrace != null
-                    && imageInfo.Metadata.ExceptionCaughtWhileLoading.StackTrace.Contains(
-                        "ReadAPP13Segment"
-                    )
+                StripProfiles = ProfileStripping.AllButColorProfile,
+            };
+            if (
+                imageInfo.Metadata?.ExceptionCaughtWhileLoading?.StackTrace != null
+                && imageInfo.Metadata.ExceptionCaughtWhileLoading.StackTrace.Contains(
+                    "ReadAPP13Segment"
                 )
-                {
-                    profiles = "iptc"; // We know taglib-sharp doesn't handle IPTC profiles very well.
-                }
-                var options = new GraphicsMagickOptions
-                {
-                    Size = new Size(0, 0),
-                    MakeOpaque = false,
-                    JpegQuality = 0,
-                    ProfilesToStrip = profiles,
-                };
-                var result = RunGraphicsMagick(sourcePath, destinationPath, options);
-                var resultExitCode = result.ExitCode;
-                if (resultExitCode != 0)
-                {
-                    Logger.WriteEvent(
-                        $"Failed to strip image metadata from {sourcePath}. ExitCode = {resultExitCode}. StandardError = {result.StandardError}"
-                    );
-                }
-                return resultExitCode == 0;
+            )
+            {
+                options.StripProfiles = ProfileStripping.Iptc; // We know taglib-sharp doesn't handle IPTC profiles very well.
             }
-
-            Logger.WriteEvent(
-                $"Failed to strip image metadata from {sourcePath}. Could not find GraphicsMagick. graphicsMagickPath = {graphicsMagickPath}."
-            );
-            return false;
+            return TryConvertImageFile(sourcePath, destinationPath, options);
         }
 
+        /// <summary>
+        /// Rewrite the picture's file without its metadata (keeping its color profile), for when
+        /// the metadata is too corrupt for TagLib to write over.
+        /// </summary>
         public static void StripMetadataFromImageFile(BloomImage imageInfo)
         {
             using (
                 var tempFile = TempFile.WithExtension(Path.GetExtension(imageInfo.CurrentFilePath))
             )
             {
-                if (
-                    !TryStripMetadataWithGraphicsMagick(
-                        imageInfo,
-                        imageInfo.CurrentFilePath,
-                        tempFile.Path
-                    )
-                )
+                if (!TryStripMetadata(imageInfo, imageInfo.CurrentFilePath, tempFile.Path))
                 {
                     imageInfo.SaveAs(
                         tempFile.Path,
@@ -1485,9 +1443,8 @@ namespace Bloom.ImageProcessing
         /// <summary>
         /// Determine the largest image size that either matches the original width and height or
         /// fits within the given maximums.  The aspect ratio of the original image is preserved
-        /// as closely as whole pixels allow: the non-binding dimension is rounded, not truncated.
-        /// (Truncating made GraphicsMagick's fit-inside-the-box -scale treat the truncated dimension
-        /// as the tighter constraint and shave a pixel off the other one, BL-16829.)
+        /// as closely as whole pixels allow: the non-binding dimension is rounded, not truncated
+        /// (BL-16829).
         /// </summary>
         /// <param name="width">original width (unknown orientation)</param>
         /// <param name="height">original height (unknown orientation)</param>
@@ -1978,10 +1935,10 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Use GraphicsMagick to replace a PNG (or JPEG) file with one of the given size optionally
+        /// Use Magick.NET to replace a PNG (or JPEG) file with one of the given size optionally
         /// having an opaque or transparent background.
         /// </summary>
-        /// <returns>true if successful, false if GraphicsMagick doesn't exist or didn't work</returns>
+        /// <returns>true if successful, false if Magick.NET could not do it</returns>
         internal static bool ResizeImageFileWithOptionalTransparency(
             string path,
             Size size,
@@ -2001,9 +1958,6 @@ namespace Bloom.ImageProcessing
                 var msg = string.Format(msgFmt, Path.GetFileName(path));
                 progress.WriteStatus(msg);
             }
-            var exeGraphicsMagick = GetGraphicsMagickPath();
-            if (!RobustFile.Exists(exeGraphicsMagick))
-                return false;
             var tempCopy = TempFileUtils.GetTempFilepathWithExtension(Path.GetExtension(path));
 
             bool makeTransparent = false;
@@ -2027,20 +1981,14 @@ namespace Bloom.ImageProcessing
             }
             try
             {
-                var options = new GraphicsMagickOptions
-                {
-                    Size = size,
-                    MakeOpaque = makeOpaque,
-                    JpegQuality = 0,
-                    ProfilesToStrip = null,
-                };
-                var result = RunGraphicsMagick(path, tempCopy, options);
-                if (result.ExitCode == 0)
+                var options = new ImageConversionOptions { Size = size, MakeOpaque = makeOpaque };
+                if (TryConvertImageFile(path, tempCopy, options))
                 {
                     RobustFile.Copy(tempCopy, path, true);
                     if (makeTransparent)
                         ApplyBloomTransparencyToFile(path);
-                    // Copy metadata from older file to the new one.  GraphicsMagick does a poor job on metadata.
+                    // Copy the credits from the older file to the new one, so that they do not
+                    // depend on which tags the conversion keeps.
                     // We just rewrote the file, so something may still have it open. (BL-17093)
                     RobustFileIO.RetryOnceIfFileInUse(
                         path,
@@ -2056,10 +2004,6 @@ namespace Bloom.ImageProcessing
                     if (progress != null)
                         Application.DoEvents(); // allow progress report to work
                     return true;
-                }
-                else
-                {
-                    LogGraphicsMagickFailure(result);
                 }
             }
             catch (Exception e)
@@ -2123,6 +2067,11 @@ namespace Bloom.ImageProcessing
                             )
                         )
                         {
+                            // The new file may already carry this field (a conversion can keep
+                            // the XMP), so replace it rather than add a second copy.
+                            var existing = newTag.NodeTree.GetChild(node.Namespace, node.Name);
+                            if (existing != null)
+                                newTag.NodeTree.RemoveChild(existing);
                             newTag.NodeTree.AddChild(node);
                         }
                     }
@@ -2210,7 +2159,7 @@ namespace Bloom.ImageProcessing
         /// <para>
         /// The exhaustive mode reads every pixel's alpha byte, so a "false" is definite. It costs
         /// about 10ms on an image at Bloom's maximum size, which is nothing beside the
-        /// GraphicsMagick call its callers are deciding whether to make.
+        /// Magick.NET conversion its callers are deciding whether to make.
         /// </para>
         /// So a caller that does something irreversible on a "false" — the AI image editor deletes
         /// the original once it is told a picture is opaque — should pass samplePixels: false.
@@ -2271,7 +2220,7 @@ namespace Bloom.ImageProcessing
                     // makes that cheap enough not to matter: measured at 10ms for a fully opaque
                     // image at MaxLength x MaxBreadth, which is both the largest we keep and the
                     // worst case, since an opaque image never lets the scan stop early. Set that
-                    // against the hundreds of milliseconds of the GraphicsMagick call the callers
+                    // against the hundreds of milliseconds of the Magick.NET conversion the callers
                     // are deciding whether to make. (Per-pixel GetPixel would be orders of
                     // magnitude slower, because each call locks and unlocks its own one-pixel
                     // region.)
@@ -2316,16 +2265,16 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// If GraphicsMagick exists, use it to resize the image, optionally making it opaque in the process.
-        /// If GraphicsMagick cannot be found, use the C# .Net code for the desired operation.
+        /// Use Magick.NET to resize the image's file, optionally making it opaque in the process.
+        /// If Magick.NET fails, draw the resized image with System.Drawing instead.
         /// </summary>
         /// <remarks>
-        /// The reason for using GraphicsMagick is that some images are just too big to handle without getting
-        /// an "out of memory" error.
+        /// The reason for resizing the file rather than the image in memory is that some images are
+        /// just too big to handle without getting an "out of memory" error.
         /// </remarks>
         /// <returns>Returns null if the resize wouldn't make the file smaller,
         /// else the new image.</returns>
-        private static Image TryResizeImageWithGraphicsMagick(
+        private static Image TryResizeImageFile(
             BloomImage imageInfo,
             Size size,
             bool makeOpaque = false
@@ -2340,7 +2289,8 @@ namespace Bloom.ImageProcessing
             {
                 // Don't try to resize indexed PNGs unless we're making them opaque, or unless the shrinkage
                 // looks like it will be worthwhile. (BL-16424)
-                // GraphicsMagick will convert indexed PNGs to non-indexed PNGs, which can make the file bigger.
+                // Scaling blends neighboring pixels into new colors, so the result is often no longer indexed,
+                // which can make the file bigger.
                 // We compare the raw image sizes based on dimensions and pixel size.  These estimates are very
                 // approximate, and may overestimate the size of the indexed PNGs (which may have 1, 2, 4, or 8
                 // bits per pixel), but it should be good enough to avoid most unnecessary conversions.
@@ -2349,73 +2299,58 @@ namespace Bloom.ImageProcessing
                 if (currentArea <= newArea)
                     return null; // don't bother trying to shrink the image: it probably isn't worth the effort.
             }
-            var graphicsMagickPath = GetGraphicsMagickPath();
-            if (RobustFile.Exists(graphicsMagickPath))
+            var isJpegImage = AppearsToBeJpeg(imageInfo);
+            // Track whether we created sourcePath ourselves so we know it's safe to delete.
+            // Pre-existing book images (including those in export staging folders under GetTempPath)
+            // must never be deleted here.
+            var weCreatedSourceFile = false;
+            if (String.IsNullOrEmpty(sourcePath) || !RobustFile.Exists(sourcePath))
             {
-                var isJpegImage = AppearsToBeJpeg(imageInfo);
-                // Track whether we created sourcePath ourselves so we know it's safe to delete.
-                // Pre-existing book images (including those in export staging folders under GetTempPath)
-                // must never be deleted here.
-                var weCreatedSourceFile = false;
-                if (String.IsNullOrEmpty(sourcePath) || !RobustFile.Exists(sourcePath))
+                sourcePath = CreateSourceFileForImage(imageInfo, isJpegImage);
+                weCreatedSourceFile = true;
+            }
+            var destPath = TempFileUtils.GetTempFilepathWithExtension(
+                isJpegImage ? ".jpg" : ".png"
+            );
+            try
+            {
+                var options = new ImageConversionOptions { Size = size, MakeOpaque = makeOpaque };
+                if (TryConvertImageFile(sourcePath, destPath, options))
                 {
-                    sourcePath = CreateSourceFileForImage(imageInfo, isJpegImage);
-                    weCreatedSourceFile = true;
+                    if (new FileInfo(destPath).Length > new FileInfo(sourcePath).Length)
+                    {
+                        // The new file is actually larger (BL-11441) so bail out
+                        Debug.WriteLine(
+                            $"New file for {Path.GetFileName(sourcePath)} at {size} is larger than original at {imageInfo.Size}."
+                        );
+                        return null;
+                    }
+                    imageInfo.CurrentFilePath = destPath;
+                    return RobustImageIO.GetImageFromFile(destPath);
                 }
-                var destPath = TempFileUtils.GetTempFilepathWithExtension(
-                    isJpegImage ? ".jpg" : ".png"
-                );
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+            }
+            finally
+            {
+                // Ignore any errors deleting temp files.  If we leak, we leak...
                 try
                 {
-                    var options = new GraphicsMagickOptions
-                    {
-                        Size = size,
-                        MakeOpaque = makeOpaque,
-                        JpegQuality = 0,
-                        ProfilesToStrip = null,
-                    };
-                    var result = RunGraphicsMagick(sourcePath, destPath, options);
-                    if (result.ExitCode == 0)
-                    {
-                        if (new FileInfo(destPath).Length > new FileInfo(sourcePath).Length)
-                        {
-                            // The new file is actually larger (BL-11441) so bail out
-                            Debug.WriteLine(
-                                $"New file for {Path.GetFileName(sourcePath)} at {size} is larger than original at {imageInfo.Size}."
-                            );
-                            return null;
-                        }
-                        imageInfo.CurrentFilePath = destPath;
-                        return RobustImageIO.GetImageFromFile(destPath);
-                    }
-                    else
-                    {
-                        LogGraphicsMagickFailure(result);
-                    }
+                    // Only delete sourcePath if WE created it via CreateSourceFileForImage.
+                    // Pre-existing book images must not be deleted even if they live under
+                    // GetTempPath() (export staging folders live there too).
+                    if (weCreatedSourceFile && sourcePath != imageInfo.CurrentFilePath)
+                        RobustFile.Delete(sourcePath);
                 }
                 catch (Exception e)
                 {
-                    Console.WriteLine(e);
-                }
-                finally
-                {
-                    // Ignore any errors deleting temp files.  If we leak, we leak...
-                    try
-                    {
-                        // Only delete sourcePath if WE created it via CreateSourceFileForImage.
-                        // Pre-existing book images must not be deleted even if they live under
-                        // GetTempPath() (export staging folders live there too).
-                        if (weCreatedSourceFile && sourcePath != imageInfo.CurrentFilePath)
-                            RobustFile.Delete(sourcePath);
-                    }
-                    catch (Exception e)
-                    {
-                        // log and ignore
-                        Bloom.Utils.MiscUtils.SuppressUnusedExceptionVarWarning(e);
-                    }
+                    // log and ignore
+                    Bloom.Utils.MiscUtils.SuppressUnusedExceptionVarWarning(e);
                 }
             }
-            // GraphicsMagick is not working (or doesn't exist).  Try the old way with System.Drawing operations.
+            // Magick.NET could not do it.  Try the old way with System.Drawing operations.
             var bm = new Bitmap(size.Width, size.Height);
             var rect = new Rectangle(Point.Empty, size);
             using (var g = Graphics.FromImage(bm))
@@ -2447,105 +2382,63 @@ namespace Bloom.ImageProcessing
             return sourcePath;
         }
 
-        private static void LogGraphicsMagickFailure(ExecutionResult result)
+        /// <summary>
+        /// Which of a picture's metadata profiles <see cref="TryConvertImageFile"/> leaves out.
+        /// </summary>
+        private enum ProfileStripping
         {
-            var standardOutput = result.StandardOutput;
-            var standardError = result.StandardError;
-            var msgBldr = new StringBuilder();
-            msgBldr.AppendLine("GraphicsMagick failed to convert an image file.");
-            msgBldr.AppendFormat("{0} {1}", result.ExePath, result.Arguments);
-            msgBldr.AppendLine();
-            msgBldr.AppendFormat("GraphicsMagick exit code = {0}", result.ExitCode);
-            msgBldr.AppendLine();
-            msgBldr.AppendLine("stderr =");
-            msgBldr.AppendLine(standardError);
-            msgBldr.AppendLine("stdout =");
-            msgBldr.AppendLine(standardOutput);
-            Logger.WriteEvent(msgBldr.ToString());
-            Console.Write(msgBldr.ToString());
+            None,
+            AllButColorProfile,
+            Iptc,
         }
 
-        private struct GraphicsMagickOptions
+        /// <summary>
+        /// What <see cref="TryConvertImageFile"/> does to a picture. The defaults leave it alone.
+        /// </summary>
+        private struct ImageConversionOptions
         {
             internal Size Size; // if (0,0), don't resize
             internal bool MakeOpaque;
-            internal int JpegQuality; // 0 means use input jpeg's quality
-            internal string ProfilesToStrip; // null means don't strip any profiles
-            internal Rectangle cropRectangle;
+
+            // 0 keeps the quality of a JPEG source, and uses 90 for any other source.
+            internal int JpegQuality;
+            internal ProfileStripping StripProfiles;
+            internal Rectangle CropRectangle;
 
             // Applied before any crop, so the crop rectangle is in the coordinates of the
             // mirrored and rotated image. Default (all zero/false) leaves the pixels alone.
             internal PictureTransform Transform;
         }
 
+        /// <summary>
+        /// Get the pixel size of the picture at path, reading only as much of the file as that needs.
+        /// For a GIF this is the size of its canvas, which is what a browser shows, even when its
+        /// first frame covers only part of it.
+        /// </summary>
+        /// <returns>false, having logged why, if the file cannot be read as a picture</returns>
         public static bool TryGetImageSize(string path, out Size size)
         {
-            size = new Size(0, 0);
-            var calculatedSize = new Size(0, 0);
-
-            var result = WithSafeFilePath(
-                path,
-                safePath =>
-                {
-                    try
-                    {
-                        var arguments = "identify -format %P \"" + safePath + "\"";
-                        var result = CommandLineRunner.Run(
-                            GetGraphicsMagickPath(),
-                            arguments,
-                            "",
-                            600,
-                            new NullProgress()
-                        );
-                        if (result.ExitCode == 0)
-                        {
-                            var parts = result.StandardOutput.Split('x');
-                            if (parts.Length == 2)
-                            {
-                                calculatedSize.Width = int.Parse(parts[0]);
-                                calculatedSize.Height = int.Parse(parts[1]);
-                                return true;
-                            }
-                        }
-
-                        return false;
-                    }
-                    catch (Exception e)
-                    {
-                        Console.WriteLine(e);
-                        return false;
-                    }
-                }
-            );
-
-            if (result)
-                size = calculatedSize;
-
-            return result;
-        }
-
-        public static ExecutionResult CropImage(
-            string sourcePath,
-            string destPath,
-            Rectangle cropRectangle
-        )
-        {
-            var options = new GraphicsMagickOptions
+            try
             {
-                Size = new Size(0, 0), // preserve current size (no scaling)
-                MakeOpaque = false,
-                JpegQuality = 0, // same as input
-                ProfilesToStrip = null,
-                cropRectangle = cropRectangle,
-            };
-            var result = RunGraphicsMagick(sourcePath, destPath, options);
-            if (result.ExitCode != 0)
-            {
-                LogGraphicsMagickFailure(result);
-                return result;
+                using var stream = RobustFile.OpenRead(path);
+                using var image = new MagickImage();
+                image.Ping(stream);
+                if (
+                    image.Format == MagickFormat.Gif
+                    && image.Page.Width > 0
+                    && image.Page.Height > 0
+                )
+                    size = new Size((int)image.Page.Width, (int)image.Page.Height);
+                else
+                    size = new Size((int)image.Width, (int)image.Height);
+                return true;
             }
-            CopyCoreMetadata(sourcePath, destPath);
-            return result;
+            catch (Exception e)
+            {
+                Logger.WriteError($"Could not read the size of the picture {path}.", e);
+                size = new Size(0, 0);
+                return false;
+            }
         }
 
         /// <summary>
@@ -2554,146 +2447,223 @@ namespace Bloom.ImageProcessing
         /// image; Rectangle.Empty means no crop). The output needs no transform to look as the
         /// original did with the transform applied.
         /// </summary>
-        public static ExecutionResult TransformAndCropImage(
+        /// <returns>true if successful, false (having logged why) if not</returns>
+        public static bool TransformAndCropImage(
             string sourcePath,
             string destPath,
             PictureTransform transform,
             Rectangle cropRectangle
         )
         {
-            var options = new GraphicsMagickOptions
+            var options = new ImageConversionOptions
             {
-                Size = new Size(0, 0), // preserve current size (no scaling)
-                MakeOpaque = false,
-                JpegQuality = 0, // same as input
-                ProfilesToStrip = null,
-                cropRectangle = cropRectangle,
+                CropRectangle = cropRectangle,
                 Transform = transform,
             };
-            var result = RunGraphicsMagick(sourcePath, destPath, options);
-            if (result.ExitCode != 0)
-            {
-                LogGraphicsMagickFailure(result);
-                return result;
-            }
+            if (!TryConvertImageFile(sourcePath, destPath, options))
+                return false;
             CopyCoreMetadata(sourcePath, destPath);
-            return result;
+            return true;
         }
 
-        private static ExecutionResult RunGraphicsMagick(
+        /// <summary>
+        /// Read the picture at sourcePath, change it as <paramref name="options"/> says, and write
+        /// it to destPath in the format that destPath's extension names (PNG or JPEG; any other
+        /// extension keeps the source's format). The pixels and the metadata that the options do
+        /// not mention stay as they were.
+        /// </summary>
+        /// <remarks>
+        /// A picture with several frames (an animated GIF) keeps them all when it is written in
+        /// its own format, each frame changed alike; written in another format, it keeps only its
+        /// first frame. A vector picture (an SVG) is refused, so that its caller leaves the file
+        /// as it is rather than turn its drawing into pixels at a fixed size.
+        /// </remarks>
+        /// <returns>true if successful, false (having logged why) if Magick.NET could not do it</returns>
+        private static bool TryConvertImageFile(
             string sourcePath,
             string destPath,
-            GraphicsMagickOptions options
+            ImageConversionOptions options
         )
         {
-            return WithSafeFilePath(
-                sourcePath,
-                safeSourcePath =>
+            try
+            {
+                MagickImageCollection frames;
+                MagickFormat sourceFormat;
+                MagickFormat destFormat;
+                using (var stream = RobustFile.OpenRead(sourcePath))
                 {
-                    return WithSafeFilePath(
-                        destPath,
-                        safeDestPath =>
-                        {
-                            var argsBldr = new StringBuilder();
-                            argsBldr.AppendFormat("convert \"{0}\"", safeSourcePath);
-                            if (options.MakeOpaque)
-                                argsBldr.Append(" -background white -extent 0x0 +matte");
-                            // GraphicsMagick applies these in the order given, which is the order
-                            // CSS applies `rotate(...) scale(...)`: mirror first, then rotate.
-                            if (options.Transform.FlipX)
-                                argsBldr.Append(" -flop");
-                            if (options.Transform.FlipY)
-                                argsBldr.Append(" -flip");
-                            if (options.Transform.QuarterRotations != 0)
-                                argsBldr.AppendFormat(
-                                    " -rotate {0}",
-                                    options.Transform.QuarterRotations * 90
-                                );
-                            // Rotation can leave a page offset that -crop would measure from.
-                            if (!options.Transform.IsIdentity)
-                                argsBldr.Append(" +repage");
-                            if (options.cropRectangle != Rectangle.Empty)
-                            {
-                                argsBldr.AppendFormat(
-                                    " -crop {0}x{1}+{2}+{3}",
-                                    options.cropRectangle.Width,
-                                    options.cropRectangle.Height,
-                                    options.cropRectangle.X,
-                                    options.cropRectangle.Y
-                                );
-                                // The crop leaves its offset in the page geometry, which PNG then
-                                // stores. Output that must need no transform must carry no offset
-                                // either. Untransformed crops keep their existing output.
-                                if (!options.Transform.IsIdentity)
-                                    argsBldr.Append(" +repage");
-                            }
-
-                            // http://www.graphicsmagick.org/GraphicsMagick.html#details-profile states:
-                            // Use +profile profile_name to remove the respective profile.
-                            // For example, +profile '!icm,*' strips all profiles except for the ICM profile.
-                            if (!String.IsNullOrEmpty(options.ProfilesToStrip))
-                                argsBldr.AppendFormat(" +profile \"{0}\"", options.ProfilesToStrip);
-
-                            // GraphicsMagick quality numbers: http://www.graphicsmagick.org/GraphicsMagick.html#details-quality
-                            // For PNG files, "quality" really means "compression".  75 is the default value used in GraphicsMagick
-                            // for .png files, and tests out as having a good balance between speed and resulting file size.
-                            // See https://issues.bloomlibrary.org/youtrack/issue/BL-11441 for an extensive discussion of this.
-                            if (
-                                destPath.EndsWith(
-                                    ".png",
-                                    StringComparison.InvariantCultureIgnoreCase
-                                )
-                            )
-                                argsBldr.Append(" -quality 75"); // no lossage in output, use adaptive filter in changing image dimensions
-                            else if (
-                                destPath.EndsWith(
-                                    ".jpg",
-                                    StringComparison.InvariantCultureIgnoreCase
-                                )
-                            )
-                            {
-                                if (
-                                    options.JpegQuality == 0
-                                    && sourcePath.EndsWith(".jpg", StringComparison.Ordinal)
-                                )
-                                    argsBldr.Append(" -define jpeg:preserve-settings"); // preserve input quality and sampling factor
-                                else if (options.JpegQuality > 0)
-                                    argsBldr.AppendFormat(" -quality {0}", options.JpegQuality);
-                                else
-                                    argsBldr.Append(" -quality 90"); // high quality (but not extreme) if we don't know any better
-                            }
-                            argsBldr.Append(" -density 96"); // GraphicsMagick defaults to 72 dpi, which is rather low
-                            if (options.Size.Height > 0 && options.Size.Width > 0)
-                                // -resize would do a better job than -scale, but it can be much (~10x) slower on large images.
-                                // The trailing "!" makes GraphicsMagick produce exactly this size. Without it the
-                                // geometry is a box to fit inside while preserving the aspect ratio, and because our
-                                // size is already aspect-preserving to the nearest pixel, that "fit" could only lose
-                                // a pixel (3840x2156 came out 3839x2156, BL-16829). The distortion forced by "!" is
-                                // under half a pixel.
-                                argsBldr.AppendFormat(
-                                    " -scale {0}x{1}!",
-                                    options.Size.Width,
-                                    options.Size.Height
-                                );
-                            argsBldr.AppendFormat(" \"{0}\"", safeDestPath);
-                            var arguments = argsBldr.ToString();
-
-                            var result = CommandLineRunner.Run(
-                                GetGraphicsMagickPath(),
-                                arguments,
-                                "",
-                                600,
-                                new NullProgress()
+                    sourceFormat = new MagickImageInfo(stream).Format; // reads only the header
+                    if (s_vectorFormats.Contains(sourceFormat))
+                    {
+                        Logger.WriteEvent(
+                            $"Bloom left {sourcePath} as it is: converting its {sourceFormat} drawing would turn it into pixels."
+                        );
+                        return false;
+                    }
+                    destFormat = GetMagickFormatForPath(destPath, sourceFormat);
+                    stream.Position = 0;
+                    // Written in another format, an animation keeps only its first frame, so
+                    // don't decode the rest.
+                    frames =
+                        destFormat == sourceFormat
+                            ? new MagickImageCollection(stream)
+                            : new MagickImageCollection(
+                                stream,
+                                new MagickReadSettings { FrameIndex = 0, FrameCount = 1 }
                             );
-
-                            if (result.ExitCode == 0 && destPath != safeDestPath)
-                                RobustFile.Copy(safeDestPath, destPath, true);
-                            return result;
-                        },
-                        makeCopyIfNeeded: false
-                    );
                 }
-            );
+                using (frames)
+                {
+                    // A GIF frame may cover only part of the GIF's canvas. Make each frame a
+                    // whole canvas-sized picture, so that every frame crops and turns alike, in
+                    // the canvas coordinates that TryGetImageSize reports.
+                    if (frames.Count > 1 || sourceFormat == MagickFormat.Gif)
+                    {
+                        // Canvas that a frame does not cover is see-through, as a browser shows
+                        // it, so such a frame needs an alpha channel before it is filled out.
+                        foreach (var frame in frames)
+                            if (!CoversItsCanvas(frame))
+                                frame.Alpha(AlphaAction.Set);
+                        frames.Coalesce();
+                    }
+                    foreach (var frame in frames)
+                        ApplyConversionOptions(frame, options, sourceFormat, destFormat);
+                    RobustFile.WriteAllBytes(destPath, frames.ToByteArray(destFormat));
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                Logger.WriteError($"Magick.NET could not convert {sourcePath} to {destPath}.", e);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Whether a frame fills the whole canvas (page) that it is drawn on.
+        /// </summary>
+        private static bool CoversItsCanvas(IMagickImage<byte> frame)
+        {
+            var page = frame.Page;
+            return page.X == 0
+                && page.Y == 0
+                && (page.Width == 0 || page.Width == frame.Width)
+                && (page.Height == 0 || page.Height == frame.Height);
+        }
+
+        /// <summary>
+        /// Change one picture (or one frame of an animated one) as <paramref name="options"/> says,
+        /// and set how it is to be encoded as <paramref name="destFormat"/>.
+        /// </summary>
+        private static void ApplyConversionOptions(
+            IMagickImage<byte> image,
+            ImageConversionOptions options,
+            MagickFormat sourceFormat,
+            MagickFormat destFormat
+        )
+        {
+            if (options.MakeOpaque)
+            {
+                image.BackgroundColor = MagickColors.White;
+                image.Alpha(AlphaAction.Remove);
+            }
+            // Mirror first, then rotate: the order CSS applies `rotate(...) scale(...)`.
+            if (options.Transform.FlipX)
+                image.Flop();
+            if (options.Transform.FlipY)
+                image.Flip();
+            if (options.Transform.QuarterRotations != 0)
+                image.Rotate(options.Transform.QuarterRotations * 90);
+            // Rotating can leave a page offset that the crop would measure from.
+            image.ResetPage();
+            if (options.CropRectangle != Rectangle.Empty)
+            {
+                image.Crop(
+                    new MagickGeometry(
+                        options.CropRectangle.X,
+                        options.CropRectangle.Y,
+                        (uint)options.CropRectangle.Width,
+                        (uint)options.CropRectangle.Height
+                    )
+                );
+                // The crop leaves its offset in the page geometry, which a PNG would store,
+                // and the output must need no offset to look right.
+                image.ResetPage();
+            }
+
+            switch (options.StripProfiles)
+            {
+                case ProfileStripping.AllButColorProfile:
+                    foreach (var name in image.ProfileNames.ToList())
+                    {
+                        if (name != "icc" && name != "icm")
+                            image.RemoveProfile(name);
+                    }
+                    break;
+                case ProfileStripping.Iptc:
+                    // A JPEG keeps its IPTC data inside the Photoshop (8BIM) APP13 segment,
+                    // the one taglib-sharp fails to read.
+                    image.RemoveProfile("iptc");
+                    image.RemoveProfile("8bim");
+                    break;
+            }
+
+            if (destFormat == MagickFormat.Png)
+            {
+                // For PNG files, "quality" really means "compression".  75 is ImageMagick's default for
+                // .png files, and tests out as having a good balance between speed and resulting file size.
+                // See https://issues.bloomlibrary.org/youtrack/issue/BL-11441 for an extensive discussion of this.
+                image.Quality = 75;
+                // Leave out the creation and modification times that ImageMagick otherwise writes
+                // into a PNG, so that the same picture always makes the same file.
+                image.Settings.SetDefine(MagickFormat.Png, "exclude-chunk", "date,time");
+            }
+            else if (destFormat == MagickFormat.Jpeg)
+            {
+                // A JPEG source keeps its own quality and sampling unless we ask for a quality.
+                if (options.JpegQuality > 0)
+                    image.Quality = (uint)options.JpegQuality;
+                else if (sourceFormat != MagickFormat.Jpeg)
+                    image.Quality = 90; // high quality (but not extreme) if we don't know any better
+            }
+            image.Density = new Density(96, 96, DensityUnit.PixelsPerInch); // 72 dpi, the default, is rather low
+            if (options.Size.Height > 0 && options.Size.Width > 0)
+            {
+                // Resize would do a better job than Scale, but it can be much (~10x) slower on large images.
+                // Our size is already aspect-preserving to the nearest pixel, so ask for exactly that
+                // size. Fitting inside it instead could lose a pixel (3840x2156 came out 3839x2156,
+                // BL-16829). The distortion that the exact size forces is under half a pixel.
+                image.Scale(
+                    new MagickGeometry((uint)options.Size.Width, (uint)options.Size.Height)
+                    {
+                        IgnoreAspectRatio = true,
+                    }
+                );
+            }
+        }
+
+        /// <summary>
+        /// Formats that hold a drawing rather than pixels, which a conversion would rasterize.
+        /// </summary>
+        private static readonly HashSet<MagickFormat> s_vectorFormats = new HashSet<MagickFormat>
+        {
+            MagickFormat.Svg,
+            MagickFormat.Svgz,
+            MagickFormat.Msvg,
+            MagickFormat.Rsvg,
+        };
+
+        /// <summary>
+        /// The format that a picture written to path should have, judging by its extension:
+        /// PNG or JPEG, or <paramref name="sourceFormat"/> for any other extension.
+        /// </summary>
+        private static MagickFormat GetMagickFormatForPath(string path, MagickFormat sourceFormat)
+        {
+            if (HasJpegExtension(path))
+                return MagickFormat.Jpeg;
+            if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
+                return MagickFormat.Png;
+            return sourceFormat;
         }
 
         private static void ApplyBloomTransparencyToFile(string imagePath)
@@ -2709,35 +2679,6 @@ namespace Bloom.ImageProcessing
             {
                 RobustImageIO.SaveImage(transparentImage, tempFile.Path, ImageFormat.Png);
                 RobustFile.Copy(tempFile.Path, imagePath, true);
-            }
-        }
-
-        /// <summary>
-        /// Check whether the give file path contains any non-ASCII characters.  We don't know what
-        /// the user's default codepage is, and when we spawn a process to run an external program,
-        /// the filename characters may not be representable in that codepage.  We have to assume
-        /// that ASCII is a subset of every codepage.  (Too much would break if that weren't true!)
-        /// </summary>
-        private static bool IsAsciiFilepath(string path)
-        {
-            for (int i = 0; i < path.Length; ++i)
-            {
-                if (path[i] < 0x20 || path[i] > 0x7E)
-                    return false;
-            }
-            return true;
-        }
-
-        private static string GetGraphicsMagickPath()
-        {
-            if (Platform.IsLinux)
-            {
-                return "/usr/bin/gm";
-            }
-            else
-            {
-                var codeBaseDir = BloomFileLocator.GetCodeBaseFolder();
-                return Path.Combine(codeBaseDir, "gm", "gm.exe");
             }
         }
 
@@ -2765,51 +2706,34 @@ namespace Bloom.ImageProcessing
         /// jpeg file at the indicated path if so.
         /// Note that even at 100%, we're still going to lose some quality. So this method is only going to return true
         /// with the file existing at the given path if the file size would be at least 50% smaller as a jpeg.
-        /// WARNING: a previously existing file at the given path may cause this method to fail with a GraphicsMagick
-        /// failure.  If the process works, but the decision is to not use jpeg, any file at the given path will be
-        /// deleted.
+        /// A previously existing file at the given path is overwritten.  If the process works, but the decision is to
+        /// not use jpeg, any file at the given path will be deleted.
         /// </summary>
         public static bool TryChangeFormatToJpegIfHelpful(BloomImage image, string jpegFilePath)
         {
             try
             {
-                var graphicsMagickPath = GetGraphicsMagickPath();
-                if (RobustFile.Exists(graphicsMagickPath))
+                var path = image.CurrentFilePath;
+                if (path == null || !RobustFile.Exists(path))
+                    path = CreateSourceFileForImage(image, false); // already know it's not jpeg
+                var options = new ImageConversionOptions { JpegQuality = 92 }; // High quality (but not extreme)
+                if (TryConvertImageFile(path, jpegFilePath, options))
                 {
-                    var path = image.CurrentFilePath;
-                    if (path == null || !RobustFile.Exists(path))
-                        path = CreateSourceFileForImage(image, false); // already know it's not jpeg
-                    var options = new GraphicsMagickOptions
-                    {
-                        Size = new Size(0, 0), // preserve current size (no scaling)
-                        MakeOpaque = false,
-                        JpegQuality = 92, // High quality (but not extreme)
-                        ProfilesToStrip = null,
-                    };
-
-                    var result = RunGraphicsMagick(path, jpegFilePath, options);
-                    if (result.ExitCode == 0)
-                    {
-                        var pngInfo = new FileInfo(path);
-                        var jpegInfo = new FileInfo(jpegFilePath);
-                        // this is just our heuristic.
-                        const double fractionOfTheOriginalThatWouldWarrantChangingToJpeg = .5;
-                        if (
-                            jpegInfo.Length
-                            < (
-                                pngInfo.Length
-                                * (1.0 - fractionOfTheOriginalThatWouldWarrantChangingToJpeg)
-                            )
+                    var pngInfo = new FileInfo(path);
+                    var jpegInfo = new FileInfo(jpegFilePath);
+                    // this is just our heuristic.
+                    const double fractionOfTheOriginalThatWouldWarrantChangingToJpeg = .5;
+                    if (
+                        jpegInfo.Length
+                        < (
+                            pngInfo.Length
+                            * (1.0 - fractionOfTheOriginalThatWouldWarrantChangingToJpeg)
                         )
-                        {
-                            return true;
-                        }
-                        RobustFile.Delete(jpegFilePath); // don't need it after all.
-                    }
-                    else
+                    )
                     {
-                        LogGraphicsMagickFailure(result);
+                        return true;
                     }
+                    RobustFile.Delete(jpegFilePath); // don't need it after all.
                 }
                 return false;
             }
@@ -3189,51 +3113,6 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Executes an action with a file path that is guaranteed to be ASCII-only, creating a temporary
-        /// copy if needed. This ensures GraphicsMagick and other external processes can handle the path.
-        /// </summary>
-        /// <param name="originalPath">The original file path that might contain non-ASCII characters</param>
-        /// <param name="action">The action to execute with the safe path</param>
-        /// <typeparam name="T">The return type of the action</typeparam>
-        /// <returns>The result of the action</returns>
-        private static T WithSafeFilePath<T>(
-            string originalPath,
-            Func<string, T> action,
-            bool makeCopyIfNeeded = true
-        )
-        {
-            var safePath = originalPath;
-
-            try
-            {
-                if (!IsAsciiFilepath(originalPath))
-                {
-                    safePath = TempFileUtils.GetTempFilepathWithExtension(
-                        Path.GetExtension(originalPath)
-                    );
-                    if (makeCopyIfNeeded)
-                        RobustFile.Copy(originalPath, safePath);
-                }
-
-                return action(safePath);
-            }
-            finally
-            {
-                if (originalPath != safePath)
-                {
-                    try
-                    {
-                        RobustFile.Delete(safePath);
-                    }
-                    catch (Exception e)
-                    {
-                        MiscUtils.SuppressUnusedExceptionVarWarning(e);
-                    }
-                }
-            }
-        }
-
-        /// <summary>
         /// Permanently remove the cropped areas from all image files, saving any cropped images to the given folder.
         /// Source and destination folders CAN be the same (in which case the original images can be overwritten, if
         /// there is any cropping to do). When folders are the same, original image files that are no longer referenced
@@ -3533,8 +3412,7 @@ namespace Bloom.ImageProcessing
         /// Copy the handful of intellectual-property and collection fields Bloom cares about from
         /// one image file onto another, discarding everything else the source carried. Used both
         /// when trimming an image on its way into a publication and to carry an image's credits
-        /// across a re-encode that would otherwise lose them — GraphicsMagick does not preserve
-        /// them when it rewrites a PNG as a JPEG (BL-16645).
+        /// across a re-encode that might lose them, such as rewriting a PNG as a JPEG (BL-16645).
         /// </summary>
         /// <remarks>
         /// Never throws: whatever goes wrong is logged, because losing the credits is bad but
@@ -3886,40 +3764,20 @@ namespace Bloom.ImageProcessing
                 return null;
 
             if (!ImageUtils.TryGetImageSize(srcPath, out Size size))
-            {
-                Logger.WriteEvent(
-                    "Unable to calculate image size for cropping during publication: " + srcPath
-                );
                 return null; // can't crop the image if we can't get its size.
-            }
 
             var ext = Path.GetExtension(srcPath).ToLowerInvariant();
             var tempPath = Path.ChangeExtension(
                 Path.Combine(imageDestFolder, Guid.NewGuid().ToString()),
                 ext
             );
-            ExecutionResult result;
-            if (transform.IsIdentity)
-            {
-                var cropRectangle = ComputeCropRectangle(cropMetadata, size);
-                result = ImageUtils.CropImage(srcPath, tempPath, cropRectangle);
-            }
-            else
-            {
-                var cropRectangle =
-                    cropMetadata == null
-                        ? Rectangle.Empty
-                        : ComputeShownCropRectangle(cropMetadata, size, transform);
-                result = ImageUtils.TransformAndCropImage(
-                    srcPath,
-                    tempPath,
-                    transform,
-                    cropRectangle
-                );
-            }
-            if (result.ExitCode == 0)
-                return tempPath;
-            return null;
+            var cropRectangle =
+                cropMetadata == null
+                    ? Rectangle.Empty
+                    : ComputeShownCropRectangle(cropMetadata, size, transform);
+            return ImageUtils.TransformAndCropImage(srcPath, tempPath, transform, cropRectangle)
+                ? tempPath
+                : null;
         }
 
         /// <summary>

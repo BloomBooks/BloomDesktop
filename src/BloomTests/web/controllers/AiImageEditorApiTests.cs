@@ -348,10 +348,8 @@ namespace BloomTests.web.controllers
         [Test]
         public void ImportImageIntoBookFolder_OversizedCreditedImage_KeepsItsCredits()
         {
-            // An uploaded result big enough to need resizing is rewritten by GraphicsMagick on the
-            // way in, and that drops the iTXt/XMP chunk libpalaso keeps IP metadata in (measured:
-            // a plain gm resize loses it, and asking it not to strip profiles doesn't help). The
-            // ordinary import path is safe because PageEditingModel.ChangePicture re-writes the
+            // An uploaded result big enough to need resizing is rewritten on the way in, and that
+            // can drop the iTXt/XMP chunk libpalaso keeps IP metadata in. The ordinary import path is safe because PageEditingModel.ChangePicture re-writes the
             // metadata straight after ProcessAndSaveImageIntoFolder; this path has to do the same,
             // or an uploaded photo quietly loses its copyright (BL-16645).
             var source = MakeSourcePng("credited-huge.png", 4200, 1000);
@@ -673,7 +671,7 @@ namespace BloomTests.web.controllers
         public void ConvertPngToJpeg_ConversionDeclined_LeavesNoStrayJpegInTheBookFolder()
         {
             // bird.png is line art: converting it gains little, so the conversion is declined
-            // after a name has already been reserved and GraphicsMagick has run. Whatever the
+            // after a name has already been reserved and the conversion has run. Whatever the
             // reason for declining, nothing unreferenced may be left behind — a stray file
             // would sit in the very folder this method exists to keep small.
             var oldSrc = MakeSmallJpegInBookFolder("old-tiny.jpg");
@@ -747,7 +745,7 @@ namespace BloomTests.web.controllers
         [Test]
         public void ConvertPngToJpeg_Converted_CarriesTheCreditsOntoTheJpeg()
         {
-            // GraphicsMagick does not preserve credits when it rewrites a PNG as a JPEG, and an
+            // Rewriting a PNG as a JPEG need not preserve its credits, and an
             // uploaded result can arrive with the user's own credits embedded in it. Nothing
             // downstream would put them back — EmbedCreditsInNewImageFile writes only the credits
             // the AI image editor explicitly sent — so losing them here would quietly strip a

@@ -139,7 +139,8 @@
 		<IccFiles Include="..\..\DistFiles\ColorProfiles\CMYK\USWebCoatedSWOP.icc" />
 		<IccFiles Include="..\..\DistFiles\ColorProfiles\RGB\AdobeRGB1998.icc" />
 		<MeddlerFiles Include="..\..\lib\dotnet\meddle.exe" />
-		<GmFiles Include="..\..\lib\gm\**" />
+		<!-- ImageMagick's license asks us to ship this notice with its library. -->
+		<MagickNoticeFile Include="$(PkgMagick_NET-Q8-AnyCPU)\Notice.txt" />
 	</ItemGroup>
 	<ItemGroup>
 		<None Remove="**/*.orig" />
@@ -188,7 +189,7 @@
 		<Copy SourceFiles="@(RemoteDebugFiles)" DestinationFolder="$(OutDir)/remoteDebugging" Condition="'$(Configuration)' == 'Debug'" />
 		<Copy SourceFiles="@(IccFiles)" DestinationFolder="$(OutDir)/ColorProfiles" />
 		<Copy SourceFiles="@(MeddlerFiles)" DestinationFolder="$(OutDir)" />
-		<Copy SourceFiles="@(GmFiles)" DestinationFolder="$(OutDir)gm\%(RecursiveDir)" />
+		<Copy SourceFiles="@(MagickNoticeFile)" DestinationFiles="$(OutDir)Magick.NET-Notice.txt" />
 		<Message Text="CopySomeFiles target completed." Importance="high" />
 	</Target>
 
@@ -256,6 +257,7 @@
 		<!-- We call LocalizationManagerWinforms directly; libpalaso alone would bring an older one than L10NSharp above. -->
 		<PackageReference Include="L10NSharp.Windows.Forms" Version="12.0.0-beta0006" />
 		<PackageReference Include="LargeAddressAware" Version="1.0.5" />
+		<PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.2" GeneratePathProperty="true" />
 		<PackageReference Include="Markdig.Signed" Version="1.4.0" />
 		<PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
 		<PackageReference Include="Microsoft.Extensions.DependencyModel" Version="10.0.9" />

@@ -222,7 +222,7 @@ can open a throwaway test collection without touching the developer's settings.
 Diagnosing the ExportEpubTests `visual` accessMode failures needed one epub test run in a
 brand-new worktree (`Version6.4-2`). Two things blocked that, neither documented:
 
-- **`lib/dotnet`, `lib/ffmpeg`, `lib/gm`, `lib/lame` are gitignored** and absent, so
+- **`lib/dotnet`, `lib/ffmpeg`, `lib/lame` are gitignored** and absent, so
   `dotnet build src/BloomTests/BloomTests.csproj` dies with `CS0246 PodcastUtilities` and
   then `MSB3030 ... lib\ffmpeg\x64\ffmpeg.exe`. I copied them from the sibling checkout;
   the supported route is presumably `./init.sh` / the getDependencies script, but nothing

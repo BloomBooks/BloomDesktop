@@ -2,8 +2,8 @@
 // running Bloom out of memory, and the book keeps it shrunk to the largest size Bloom keeps:
 // 3840 pixels on its long side and 2800 on its short side, whichever limit the picture's shape
 // reaches first (ImageUtils.MaxLength, MaxBreadth, GetDesiredImageSize). Bloom shrinks it with
-// GraphicsMagick as it copies it into the book (ImageUtils.ProcessAndSaveImageIntoFolder,
-// TryResizeImageWithGraphicsMagick). Before that, the Image Chooser previews it from a smaller
+// Magick.NET as it copies it into the book (ImageUtils.ProcessAndSaveImageIntoFolder,
+// TryResizeImageFile). Before that, the Image Chooser previews it from a smaller
 // stand-in, and its "Dimensions" line gives the size of the file that was chosen
 // (ImageGalleryApi's imageGallery/pickLocalImageFile and localFilePreview).
 //
@@ -123,10 +123,8 @@ const PICTURES: ILargePicture[] = [
  * Check that `saved`, the size of the file the book holds for `picture`, is the picture shrunk to
  * Bloom's limits: within both, at the limit its shape reaches first, and in its own proportions.
  *
- * Each of the last two holds to within a pixel. Bloom asks GraphicsMagick for a box whose other
- * side it has rounded down (GetDesiredImageSize), and GraphicsMagick fits the picture inside that
- * box, so the side at the limit can come out a pixel short of it: 9000 × 7127 is asked for at
- * 3535 × 2800 and comes out 3535 × 2799.
+ * Each of the last two holds to within a pixel, because GetDesiredImageSize rounds the side that
+ * is not at the limit to a whole number of pixels.
  */
 function expectShrunkToLimits(picture: ILargePicture, saved: IPixelSize): void {
     const what = `${picture.name} (${picture.width} × ${picture.height})`;

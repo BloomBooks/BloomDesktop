@@ -560,7 +560,7 @@ copy_wget() {
 #     URL: https://build.palaso.org/buildConfiguration/bt396?mode=builds
 #     clean: false
 #     revision: latest.lastSuccessful
-#     paths: {"ghostscript-win32.zip!**"=>"DistFiles/ghostscript", "connections.dll"=>"DistFiles", "MSBuild.Community.Tasks.dll"=>"build", "MSBuild.Community.Tasks.Targets"=>"build", "Lame.zip!**"=>"lib/lame", "gm64.zip!**"=>"lib", "meddle.exe"=>"lib/dotnet", "ffmpeg.zip!**"=>"lib"}
+#     paths: {"ghostscript-win32.zip!**"=>"DistFiles/ghostscript", "connections.dll"=>"DistFiles", "MSBuild.Community.Tasks.dll"=>"build", "MSBuild.Community.Tasks.Targets"=>"build", "Lame.zip!**"=>"lib/lame", "meddle.exe"=>"lib/dotnet", "ffmpeg.zip!**"=>"lib"}
 # [1] build: PortableDevices (from PodcastUtilities) (Bloom_PortableDevicesFromPodcastUtitlies)
 #     project: Bloom
 #     URL: https://build.palaso.org/buildConfiguration/Bloom_PortableDevicesFromPodcastUtitlies?mode=builds
@@ -606,7 +606,6 @@ copy_auto https://build.palaso.org/guestAuth/repository/download/bt396/latest.la
 copy_auto https://build.palaso.org/guestAuth/repository/download/bt396/latest.lastSuccessful/MSBuild.Community.Tasks.dll ../build/MSBuild.Community.Tasks.dll
 copy_auto https://build.palaso.org/guestAuth/repository/download/bt396/latest.lastSuccessful/MSBuild.Community.Tasks.Targets ../build/MSBuild.Community.Tasks.Targets
 copy_auto https://build.palaso.org/guestAuth/repository/download/bt396/latest.lastSuccessful/Lame.zip ../Downloads/Lame.zip
-copy_auto https://build.palaso.org/guestAuth/repository/download/bt396/latest.lastSuccessful/gm64.zip ../Downloads/gm64.zip
 copy_auto https://build.palaso.org/guestAuth/repository/download/bt396/latest.lastSuccessful/meddle.exe ../lib/dotnet/meddle.exe
 copy_auto https://build.palaso.org/guestAuth/repository/download/bt396/latest.lastSuccessful/ffmpeg.zip ../Downloads/ffmpeg.zip
 copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableDevicesFromPodcastUtitlies/latest.lastSuccessful/PodcastUtilities.PortableDevices.dll ../lib/dotnet/PodcastUtilities.PortableDevices.dll
@@ -682,7 +681,6 @@ fi
 # extract downloaded zip files
 extract_zip ../Downloads/ghostscript-win32.zip "../DistFiles/ghostscript"
 extract_zip ../Downloads/Lame.zip "../lib/lame"
-extract_zip ../Downloads/gm64.zip "../lib"
 extract_zip ../Downloads/ffmpeg.zip "../lib"
 
 if [ ${#restored[@]} -ne 0 ]

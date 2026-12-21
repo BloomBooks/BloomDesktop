@@ -1142,9 +1142,8 @@ namespace BloomTests.ImageProcessing
 
         // The "Dylan" photo from the "4K Image BloomPUB Resolutions" manual test: 3992x2242, a little
         // wider than 16:9. Scaling it to Bloom's 3840-pixel maximum width makes the height 2156.6.
-        // Before BL-16829, GetDesiredImageSize truncated that to 2156, and GraphicsMagick's -scale
-        // (with no "!" flag) then fitted the image *inside* 3840x2156, so the truncated height became
-        // the binding constraint and the width came out as 3839.
+        // GetDesiredImageSize must round that to 2157, and the resize must then produce exactly
+        // 3840x2157 rather than fitting the image inside the box and losing a pixel of width.
         private const int kDylanWidth = 3992;
         private const int kDylanHeight = 2242;
         private const int kDylanExpectedWidth = 3840;
@@ -1182,7 +1181,7 @@ namespace BloomTests.ImageProcessing
                 Assert.That(
                     resized,
                     Is.True,
-                    "GraphicsMagick (the 'gm' folder beside the test assembly) is missing or failed to run."
+                    "Magick.NET (and its native library beside the test assembly) is missing or failed."
                 );
 
                 Assert.That(
