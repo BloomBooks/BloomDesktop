@@ -304,12 +304,13 @@ export const AboutDialog: React.FunctionComponent<{
                         </li>
                         <li>
                             <a
-                                href="http://www.graphicsmagick.org/"
+                                href="https://imagemagick.org/"
                                 target="_blank"
                                 rel="noreferrer"
                             >
-                                GraphicsMagick
+                                ImageMagick
                             </a>
+                            : ImageMagick Studio LLC
                         </li>
                         <li>
                             <a
@@ -346,6 +347,16 @@ export const AboutDialog: React.FunctionComponent<{
                             >
                                 LongPress
                             </a>
+                        </li>
+                        <li>
+                            <a
+                                href="https://github.com/dlemstra/Magick.NET"
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                Magick.NET
+                            </a>
+                            : Dirk Lemstra
                         </li>
                         <li>
                             <a

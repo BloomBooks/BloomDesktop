@@ -179,8 +179,11 @@ A suggested way through it:
    `Image` that remain draw, resize, recolor or clone the pixels (in `ImageUtils`,
    `RuntimeImageProcessor`, `BookThumbNailer` and `BookCompressor`), or hand the picture to Windows
    (`BloomClipboard`, `JpegWarningDialog`). Item 3 replaces those.
-2. **Use Magick.NET for all image work.** It also replaces `gm.exe`. See "Library choice" below for
-   the test that led to this.
+2. **Use Magick.NET for all image work.** See "Library choice" below for the test that led to this.
+   It has replaced `gm.exe`: `ImageUtils.TryConvertImageFile` does the resizing, cropping, mirroring
+   and rotating, metadata stripping and JPEG conversion in Bloom's own process, and
+   `TryGetImageSize` reads a file's size with it. The pixel work that still goes through
+   `BloomImage.Image` and GDI+ moves to Magick.NET in item 3.
 3. **Change what is inside `BloomImage` and `ImageUtils`**, then the other files. When
    `BloomImage`'s loading is reworked, it should identify a file's format with
    `ImageUtils.GetImageFileFormat` rather than trusting its extension or its own header check, and
@@ -232,15 +235,16 @@ anything. Not tested yet: memory use, 16-bit PNGs, photos with embedded color pr
   - SkiaSharp 4.159.0: MIT, and the libraries inside it can all be used under permissive terms. We ship
     its notices file.
   - Magick.NET 15.1.2: Apache 2.0, but its native DLL has ImageMagick and about 40 other libraries
-    inside. Eleven are LGPL, including libheif, libraw, librsvg, pango and glib. We ship its
-    `Notice.txt`, say that LGPL code is used, keep the native DLL as a separate file that a user can
-    replace, and make the LGPL libraries' source for that version available.
+    inside. Eleven are LGPL, including libheif, libraw, librsvg, pango and glib. Bloom ships its
+    `Notice.txt` as `Magick.NET-Notice.txt`, and `DistFiles/license.md` says that LGPL code is used,
+    that the native DLL is a separate file that a user can replace, and where each LGPL library's
+    source is.
   - ImageSharp 4.1.4: free under Apache 2.0 for open source software and for nonprofits. Release
     builds fail without a license key, which is free to us but expires and has to be renewed. A
     company that builds a closed-source product from Bloom's code may have to buy its own license.
-- **GraphicsMagick.** We run `gm.exe` today for resizing, cropping and stripping metadata. Magick.NET
-  takes over those jobs, so `lib/gm` (8 MB) can go. Magick.NET's Mac packages are for Apple silicon
-  only, which is fine because Intel Macs are not a target.
+- **GraphicsMagick.** Magick.NET does the jobs `gm.exe` did (resizing, cropping, stripping metadata),
+  so Bloom no longer ships `lib/gm`. Magick.NET's Mac packages are for Apple silicon only, which is
+  fine because Intel Macs are not a target.
 
 The roadmap card is [Cross-platform image handling](https://app.notion.com/p/Cross-platform-image-handling-2ff4bb19df12803e8a5fc9ae5b2aed0c).
 

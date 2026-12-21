@@ -689,9 +689,8 @@ export async function makeJpegFile(
             context.fillStyle = gradient;
             context.fillRect(0, 0, width, height);
             // Soft blobs, as in a photo, not hard edges. Bloom keeps a picture at its own size when
-            // shrinking it would make the file larger (BL-11441, ImageUtils
-            // .TryResizeImageWithGraphicsMagick), and a picture full of hard edges does grow when
-            // GraphicsMagick scales it down and re-encodes it.
+            // shrinking it would make the file larger (BL-11441, ImageUtils.TryResizeImageFile),
+            // and a picture full of hard edges does grow when it is scaled down and re-encoded.
             const blobSize = Math.max(width, height) / 12;
             for (let i = 0; i < 160; i++) {
                 const x = (i * 7919) % width;

@@ -1453,15 +1453,14 @@ namespace Bloom.web.controllers
             if (element.Name != "img")
                 return null;
             // An empty slot's placeholder is never cropped, only hidden (BL-15201), so don't
-            // put GraphicsMagick to work deciding that.
+            // open the image file deciding that.
             var src = HtmlDom.GetImageElementUrl(element).PathOnly.NotEncoded;
             if (string.IsNullOrEmpty(src) || ImageUtils.IsPlaceholderImageFilename(src))
                 return null;
 
             // Ask whether the reader is actually seeing less than the file holds before doing
             // any real work, cheapest question first. Most images are not cropped at all, and
-            // this one reads only the DOM; everything past it opens the image file, which costs
-            // a GraphicsMagick subprocess per slot.
+            // this one reads only the DOM; everything past it opens the image file, once per slot.
             // A rotated or mirrored picture is always rendered, upright, because the page shows
             // it that way and committing a replacement removes the transform.
             var isTransformed = !ImageUtils
@@ -1551,8 +1550,8 @@ namespace Bloom.web.controllers
         /// Internal for testing.
         /// </remarks>
         /// <param name="getNewImageSize">reads the replacement file's pixel size; called only
-        /// in the one case that needs it, because reading it costs a GraphicsMagick
-        /// subprocess. An empty size skips the re-fit.</param>
+        /// in the one case that needs it, because reading it opens the file. An empty size skips
+        /// the re-fit.</param>
         internal static void RefitSlotImageForNewPicture(
             SafeXmlElement element,
             Func<Size> getNewImageSize
@@ -1996,7 +1995,7 @@ namespace Bloom.web.controllers
                 element,
                 UrlPathString.CreateFromUnencodedString(newFileName)
             );
-            // Reading the size costs a GraphicsMagick subprocess and only the cover-fit case
+            // Reading the size opens the file and only the cover-fit case
             // needs it, so this is a function rather than a value, shared by the slot and by any
             // Bloom Games target copies of it below.
             Func<Size> getNewImageSize = () =>
@@ -2069,10 +2068,9 @@ namespace Bloom.web.controllers
                 // Only a freshly generated/uploaded result needs resizing: a reused book image was
                 // already import-processed on its own way in, so shrinking it again would gain
                 // nothing and would cost it a generation of quality.
-                // This used to cite credits as the reason too — resizing rewrites the file through
-                // GraphicsMagick, which drops the XMP packet the licence lives in. That no longer
-                // applies: ImportImageIntoBookFolder now re-attaches the metadata after processing,
-                // whichever path it took. So scope is the whole justification for this argument.
+                // Credits are no reason to skip it: ImportImageIntoBookFolder re-attaches the
+                // metadata after processing, whichever path it took. So scope is the whole
+                // justification for this argument.
                 resizeIfNeeded: isGeneratedResult
             );
             // A generated result can arrive as a PNG for a slot the book held as a JPEG,
@@ -2159,10 +2157,10 @@ namespace Bloom.web.controllers
                         {
                             // Put the credits back on whatever was just written, exactly as
                             // PageEditingModel.ChangePicture does after the same call — and for the
-                            // same reason. Processing can rewrite the bytes (a GraphicsMagick
+                            // same reason. Processing can rewrite the bytes (a Magick.NET
                             // resize, or a save through GDI+ for a non-web format), and libpalaso
-                            // keeps the licence only in the XMP packet, which a GraphicsMagick
-                            // rewrite drops. Creator and copyright happen to survive, because they
+                            // keeps the licence only in the XMP packet, which a rewrite can
+                            // drop. Creator and copyright happen to survive, because they
                             // are also written as PNG tEXt keys, so the symptom is narrow and easy
                             // to miss: an uploaded photo keeps its copyright line but arrives with
                             // no licence at all (BL-16645).
@@ -2214,7 +2212,7 @@ namespace Bloom.web.controllers
         }
 
         // How much bigger than the JPEG it supersedes a new PNG has to be before we spend a
-        // GraphicsMagick run (and some lossy re-encoding) trying to shrink it. A PNG merely the
+        // Magick.NET conversion (and some lossy re-encoding) trying to shrink it. A PNG merely the
         // same size as the JPEG it replaces isn't the blow-up BL-16645 is about.
         private const double PngBloatRatioWorthReencoding = 1.5;
 
@@ -2267,8 +2265,7 @@ namespace Bloom.web.controllers
             // ImportImageIntoBookFolder only reserved the ".png" name, and GetUnusedFilename
             // checks just that one name — so the same base name with a ".jpg" extension may
             // well be another slot's live image. Reserve a genuinely unused .jpg name instead
-            // of writing over it; TryChangeFormatToJpegIfHelpful also warns that a
-            // pre-existing destination file can make GraphicsMagick fail outright.
+            // of writing over it.
             var jpegFileName = ImageUtils.GetUnusedFilename(bookFolderPath, "ai-image", ".jpg");
             var jpegPath = Path.Combine(bookFolderPath, jpegFileName);
             bool keepTheJpeg;
@@ -2300,7 +2297,7 @@ namespace Bloom.web.controllers
                     $"AiImageEditorApi: could not consider re-encoding {newPath} as a JPEG",
                     ex
                 );
-                // GraphicsMagick may already have written the JPEG before we got here — the throw
+                // Magick.NET may already have written the JPEG before we got here — the throw
                 // can come from disposing the BloomImage, after the conversion itself succeeded —
                 // and we are about to walk away from it, so clean it up like the declined case
                 // below rather than leaving it unreferenced in the book folder.
@@ -2321,7 +2318,7 @@ namespace Bloom.web.controllers
             if (!keepTheJpeg)
             {
                 // TryChangeFormatToJpegIfHelpful removes a JPEG it merely decided against, but
-                // not one left behind by a GraphicsMagick run that failed partway. Unlike its
+                // not one left behind by a conversion that failed partway. Unlike its
                 // other callers, our destination is the book folder itself, so a leftover would
                 // sit unreferenced in the very place this method exists to keep small.
                 // Guarded for the same reason as the delete below, and even more plainly: this is
@@ -2341,9 +2338,8 @@ namespace Bloom.web.controllers
                 }
                 return newFileName;
             }
-            // Carry the credits across before the PNG goes away. GraphicsMagick does not preserve
-            // them when it rewrites a PNG as a JPEG — measured, not assumed: creator, copyright and
-            // licence all come back empty. That matters because an UPLOADED result can arrive with
+            // Carry the credits across before the PNG goes away, because rewriting a PNG as a JPEG
+            // need not preserve them. That matters because an UPLOADED result can arrive with
             // the user's own credits embedded in it, and nothing downstream would put them back:
             // EmbedCreditsInNewImageFile writes only the credits the AI Image Editor explicitly sent, and
             // only when it sent any. So without this, uploading a credited photo and having it

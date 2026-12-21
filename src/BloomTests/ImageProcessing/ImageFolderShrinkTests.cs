@@ -14,13 +14,13 @@ namespace BloomTests.ImageProcessing
     /// <summary>
     /// Tests for the folder-wide image shrinking that protects Bloom from oversized images:
     /// ImageUtils.NeedToShrinkImages (the cheap TagLib header scan) and
-    /// ImageUtils.FixSizeAndTransparencyOfImagesInFolder (the in-place GraphicsMagick resize).
+    /// ImageUtils.FixSizeAndTransparencyOfImagesInFolder (the in-place Magick.NET resize).
     /// This path runs both from the old-book migration (BookStorage.MigrateToMediaLevel1ShrinkLargeImages)
     /// and, since BL-16627, from BookProcessor.ProcessBook on every book with oversized images.
     /// </summary>
     /// <remarks>
-    /// These tests exercise the real GraphicsMagick executable that ships in the "gm" folder
-    /// beside Bloom, just as other tests in this folder (e.g. the format-conversion tests) do.
+    /// These tests exercise the real Magick.NET library that ships with Bloom, just as other tests
+    /// in this folder (e.g. the format-conversion tests) do.
     /// The images are generated programmatically rather than committed as binaries, both to keep
     /// the repository small and because a multi-megapixel image is what makes the test meaningful.
     /// </remarks>
@@ -320,7 +320,7 @@ namespace BloomTests.ImageProcessing
                 WriteIntellectualPropertyMetadata(jpgPath, "Susanna Krüger");
 
                 // Sanity check: the metadata really is in the files before we shrink them.
-                // (GraphicsMagick loses TagLib metadata, so the resize code has to copy it back;
+                // (The resize code copies TagLib metadata back onto the resized file;
                 // if it were never there to begin with, the real assertions below would pass
                 // for the wrong reason.)
                 AssertHasIntellectualPropertyMetadata(pngPath, "Bilha Amos", "before shrinking");
@@ -435,14 +435,14 @@ namespace BloomTests.ImageProcessing
             );
 
             var newSize = GetImageDimensions(path);
-            // An untouched file is the signature of GraphicsMagick being missing or failing:
+            // An untouched file is the signature of Magick.NET failing:
             // ResizeImageFileWithOptionalTransparency bails out and leaves the image oversized.
             // Say so, rather than leaving a bare dimension mismatch for someone to decode.
             Assert.That(
                 newSize,
                 Is.Not.EqualTo(originalSize),
-                $"{label} was left at its original size. The usual cause is that GraphicsMagick "
-                    + "(the 'gm' folder beside the test assembly) is missing or failed to run."
+                $"{label} was left at its original size. The usual cause is that Magick.NET "
+                    + "(and its native library beside the test assembly) is missing or failed."
             );
             Assert.That(
                 Math.Max(newSize.Width, newSize.Height),
@@ -454,8 +454,8 @@ namespace BloomTests.ImageProcessing
                 Is.LessThanOrEqualTo(ImageUtils.MaxBreadth),
                 $"{label}: short dimension should now fit within the maximum."
             );
-            // Since BL-16829 the resize asks GraphicsMagick for exactly this size (the "!" flag on
-            // -scale), so the result must match to the pixel; it used to land a pixel short.
+            // The resize asks for exactly this size, so the result must match to the pixel
+            // (BL-16829).
             Assert.That(
                 newSize.Width,
                 Is.EqualTo(expectedSize.Width),
