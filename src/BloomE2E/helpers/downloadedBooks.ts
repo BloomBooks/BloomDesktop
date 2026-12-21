@@ -12,7 +12,11 @@ import {
     folderNameOfUploadedBook,
     getLatestUploadBaseUrl,
 } from "./bloomLibraryServer";
-import type { IBookInfo, ICollectionInfo } from "./collection";
+import {
+    waitForCollectionReady,
+    type IBookInfo,
+    type ICollectionInfo,
+} from "./collection";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import {
     prepareDownloadsWhileBloomRuns,
@@ -180,6 +184,10 @@ export async function withBloomOpenForDownloads(
         ),
     );
     const page = await bloomApp.restart(undefined, { environment });
+    // As it starts, Bloom restores the book that was selected when it last closed, which may be
+    // one that an earlier test in the collection made. Until then the selection is empty, so a
+    // body that reads the selection first would see it change under it.
+    await waitForCollectionReady(page);
     expect(
         fs.existsSync(downloadFolder),
         `Sanity check: Bloom should have made ${downloadFolder} as it started.`,
