@@ -45,8 +45,11 @@ function setUpSelectedElement(options: {
     isTable?: boolean;
     // For a speech bubble: how far below the top of the canvas the tip of each of its tails is.
     tailTips?: number[];
+    // For an element in a table's cell: the rectangle of each table around it, innermost first.
+    enclosingTables?: IRect[];
 }): { controlFrame: HTMLElement; element: HTMLElement; toolbar: HTMLElement } {
-    document.body.innerHTML = `
+    const tables = options.enclosingTables ?? [];
+    const canvas = `
         <div class="bloom-canvas">
             <div class="bloom-canvas-element">
                 ${options.isTable ? '<div class="bloom-table"></div>' : ""}
@@ -54,8 +57,18 @@ function setUpSelectedElement(options: {
             <div id="canvas-element-control-frame">
                 <div class="bloom-ui-canvas-element-rotate-handle"></div>
             </div>
-        </div>
+        </div>`;
+    const wrapped = tables.reduce(
+        (inner, _rect, index) =>
+            `<div class="bloom-table" data-test-table="${index}"><div class="bloom-cell">${inner}</div></div>`,
+        canvas,
+    );
+    document.body.innerHTML = `
+        ${wrapped}
         <div id="canvas-element-context-controls"></div>`;
+    tables.forEach((rect, index) =>
+        setRect(document.querySelector(`[data-test-table="${index}"]`)!, rect),
+    );
     Object.defineProperty(document.documentElement, "clientHeight", {
         value: kViewportHeight,
         configurable: true,
@@ -214,5 +227,53 @@ describe("adjustContextControlPosition", () => {
         adjustContextControlPosition(controlFrame, element);
         // 28 is the band the table's own controls take below it.
         expect(toolbarTop(toolbar)).toBe(980 + 11 + 28);
+    });
+
+    it("puts the toolbar of a picture in a table's bottom row below the table's own controls", () => {
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
+            frame: { top: 400, height: 100 },
+            enclosingTables: [{ top: 300, height: 200 }],
+        });
+        adjustContextControlPosition(controlFrame, element);
+        // Just below the picture (500 + 11) would be under the table's controls, which take
+        // the 28 pixels below the table's bottom edge at 500.
+        expect(toolbarTop(toolbar)).toBe(500 + 11 + 28);
+    });
+
+    it("leaves the toolbar of a picture in a table's top row just below the picture", () => {
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
+            frame: { top: 300, height: 100 },
+            enclosingTables: [{ top: 300, height: 200 }],
+        });
+        adjustContextControlPosition(controlFrame, element);
+        // The toolbar ends at 400 + 11 + 26, well above the table's controls below 500.
+        expect(toolbarTop(toolbar)).toBe(400 + 11);
+    });
+
+    it("puts the toolbar of a picture in a nested table's bottom row below both tables' controls", () => {
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
+            frame: { top: 400, height: 100 },
+            // The inner table fills the outer table's bottom-row cell, so their bottoms meet.
+            enclosingTables: [
+                { top: 350, height: 150 },
+                { top: 200, height: 300 },
+            ],
+        });
+        adjustContextControlPosition(controlFrame, element);
+        expect(toolbarTop(toolbar)).toBe(500 + 11 + 28);
+    });
+
+    it("puts the toolbar below an outer table's controls when it clears only the inner table's", () => {
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
+            frame: { top: 400, height: 100 },
+            // The inner table sits in a cell of the outer table's next-to-last row, so the
+            // toolbar that clears the inner table's controls lands on the outer table's.
+            enclosingTables: [
+                { top: 350, height: 150 },
+                { top: 200, height: 340 },
+            ],
+        });
+        adjustContextControlPosition(controlFrame, element);
+        expect(toolbarTop(toolbar)).toBe(540 + 11 + 28);
     });
 });
