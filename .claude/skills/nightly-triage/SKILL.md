@@ -73,6 +73,14 @@ Failure (POST `{"id":"104-289"}` to `/issues/<id>/tags`), add the `**Test:**` li
 description after the attribution line if it has none, and go on with it as below.
 Without the tag, the card stays out of the Greenhouse's fix order.
 
+When the card that covers the failure was resolved as a duplicate of another card (a
+"duplicates" link, read with `links(direction,linkType(name),issues(idReadable,resolved))`, or a
+comment saying so), the failure counts against the card that it duplicates. When that card is
+unresolved, tag it Nightly Failure and add the `**Test:**` line if it has none, as for an untagged
+card above, and comment there rather than on the duplicate. When that card is resolved too, go on
+with it as with any closed card below. Either way, the summary (step 5) names both cards, such as
+"BL-17215 (BL-17564 was closed as its duplicate)".
+
 Then decide which of these it is. When the card is Closed, or its fix has merged and it is in Ready
 For Testing, Waiting for build or Waiting for publish, it is one of the last three:
 
