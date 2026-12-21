@@ -342,6 +342,95 @@ describe("keepTypingWhenCkEditorLoads", () => {
         expect(markerLeft()).toBe(false);
     });
 
+    /** Select from offset `startOffset` of `startNode` to offset `endOffset` of `endNode`. */
+    function selectRange(
+        startNode: Node,
+        startOffset: number,
+        endNode: Node,
+        endOffset: number,
+    ) {
+        const range = document.createRange();
+        range.setStart(startNode, startOffset);
+        range.setEnd(endNode, endOffset);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+    }
+
+    it("keeps a stretch of selected text", () => {
+        const box = makeBox("<p>a</p>");
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        box.innerHTML = "<p>first</p><p>second</p>";
+        selectRange(
+            box.childNodes[0].firstChild!,
+            2,
+            box.childNodes[1].firstChild!,
+            3,
+        );
+        editor.fire("loaded");
+        expect(box.innerHTML, "no marker left, text joined again").toBe(
+            "<p>first</p><p>second</p>",
+        );
+        const selection = window.getSelection()!;
+        expect(selection.rangeCount).toBe(1);
+        expect(selection.toString()).toBe("rstsec");
+        expect(selection.anchorNode).toBe(box.childNodes[0].firstChild);
+        expect(selection.focusNode).toBe(box.childNodes[1].firstChild);
+    });
+
+    it("keeps a stretch of selected text within one text node", () => {
+        const box = makeBox("<p>a</p>");
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        box.innerHTML = "<p>kingfisher</p>";
+        const text = box.firstChild!.firstChild!;
+        selectRange(text, 4, text, 8);
+        editor.fire("loaded");
+        expect(box.innerHTML).toBe("<p>kingfisher</p>");
+        expect(box.firstChild!.childNodes.length).toBe(1);
+        expect(window.getSelection()!.toString()).toBe("fish");
+        expect(markerLeft()).toBe(false);
+    });
+
+    const picture =
+        '<div class="bloom-inlineImage" contenteditable="false"><img src="bird.png"></div>';
+
+    // Bloom's Ctrl+A in a box that holds a picture selects the box's paragraphs and leaves the
+    // picture out, so both ends of the selection sit directly in the box (onSelectAllKeyDown in
+    // inlineImageInteractions.ts). If the rewrite dropped such a selection, the browser would put
+    // the caret before the picture, where nothing a person types goes in (BL-17593).
+    it("keeps Bloom's Ctrl+A selection in a box that holds a picture, inside its paragraph", () => {
+        const box = makeBox(`${picture}<p></p>`);
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        selectRange(box, 1, box, 2);
+        editor.fire("loaded");
+        expect(box.innerHTML, "no marker left").toBe(`${picture}<p></p>`);
+        const selection = window.getSelection()!;
+        expect(selection.rangeCount).toBe(1);
+        expect(
+            selection.anchorNode,
+            "the selection should start in the paragraph, after the picture",
+        ).toBe(box.childNodes[1]);
+        expect(selection.focusNode).toBe(box.childNodes[1]);
+    });
+
+    it("keeps Bloom's Ctrl+A selection of the text beside a picture", () => {
+        const box = makeBox(`${picture}<p>one</p><p>two</p>`);
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        selectRange(box, 1, box, 3);
+        editor.fire("loaded");
+        expect(box.innerHTML).toBe(`${picture}<p>one</p><p>two</p>`);
+        const selection = window.getSelection()!;
+        expect(selection.toString()).toBe("onetwo");
+        expect(
+            selection.anchorNode,
+            "the selection should start in the first paragraph's text, after the picture",
+        ).toBe(box.childNodes[1].firstChild);
+        expect(selection.focusNode).toBe(box.childNodes[2].firstChild);
+    });
+
     it("leaves the selection alone when the caret was not in the box", () => {
         const box = makeBox("<p>a</p>");
         const elsewhere = makeBox("<p>elsewhere</p>");
