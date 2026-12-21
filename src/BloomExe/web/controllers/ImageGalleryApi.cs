@@ -970,28 +970,28 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Returns the list of Art of Reading image collections installed on this machine,
-        /// together with the keyword-search languages they support.
+        /// Returns the list of image collections (such as Art of Reading) installed on this machine.
         /// </summary>
         private void HandleLocalCollections(ApiRequest request)
         {
-            var baseFolder = LocalCollectionsBaseFolder;
-            if (!Directory.Exists(baseFolder))
-            {
-                request.ReplyWithJson(
-                    new { collections = Array.Empty<object>(), languages = new[] { "en" } }
-                );
-                return;
-            }
+            request.ReplyWithJson(
+                new { collections = GetLocalCollections(LocalCollectionsBaseFolder) }
+            );
+        }
 
-            var collectionNames = Directory
+        /// <summary>
+        /// Describes each image collection in the folder: its name, license URL, credits, and the
+        /// languages its keywords can be searched in, which differ from one collection to another.
+        /// </summary>
+        internal static object[] GetLocalCollections(string baseFolder)
+        {
+            if (!Directory.Exists(baseFolder))
+                return Array.Empty<object>();
+
+            return Directory
                 .GetDirectories(baseFolder)
                 .Select(Path.GetFileName)
                 .Where(n => !string.IsNullOrEmpty(n))
-                .ToArray();
-
-            var languages = GetLocalCollectionsLanguages(baseFolder, collectionNames);
-            var collections = collectionNames
                 .Select(name =>
                 {
                     var (licenseUrl, credits) = GetCollectionMetadata(name, baseFolder);
@@ -1001,10 +1001,10 @@ namespace Bloom.web.controllers
                             name,
                             licenseUrl,
                             credits,
+                            languages = GetCollectionLanguages(Path.Combine(baseFolder, name)),
                         };
                 })
                 .ToArray();
-            request.ReplyWithJson(new { collections, languages });
         }
 
         /// <summary>
@@ -1090,28 +1090,22 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Reads the first available index.txt header to discover which keyword-language
-        /// columns the collection provides (e.g. "en", "es").
+        /// Reads a collection's index.txt header to discover which keyword-language columns it
+        /// provides (e.g. "en", "es"). Returns just English if it has none.
         /// </summary>
-        private static string[] GetLocalCollectionsLanguages(
-            string baseFolder,
-            string[] collections
-        )
+        private static string[] GetCollectionLanguages(string collectionFolder)
         {
-            foreach (var collection in collections)
-            {
-                var indexPath = Path.Combine(baseFolder, collection, "index.txt");
-                if (!RobustFile.Exists(indexPath))
-                    continue;
-                var firstLine = RobustFile.ReadAllLines(indexPath).FirstOrDefault();
-                if (firstLine == null)
-                    continue;
-                // Language-code columns are exactly 2 characters; skip "filename", "subfolder", "country"
-                var langCodes = firstLine.Split('\t').Where(col => col.Length == 2).ToArray();
-                if (langCodes.Length > 0)
-                    return langCodes;
-            }
-            return new[] { "en" };
+            var indexPath = Path.Combine(collectionFolder, "index.txt");
+            if (!RobustFile.Exists(indexPath))
+                return new[] { "en" };
+            // The rest of the file can be several megabytes, so read only the header.
+            using var reader = RobustFile.OpenText(indexPath);
+            var header = reader.ReadLine() ?? "";
+            // Language columns are headed by an ISO 639 code, of 2 or 3 letters. The instructions
+            // for making a collection (https://github.com/sillsdev/image-collection-starter)
+            // promise that columns with longer headings, such as "artist", are ignored.
+            var languages = header.Split('\t').Where(col => col.Length is 2 or 3).ToArray();
+            return languages.Length > 0 ? languages : new[] { "en" };
         }
 
         /// <summary>

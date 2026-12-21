@@ -101,8 +101,7 @@ export async function getWordsInReaderHighlight(
 /**
  * Wait until one of the reader tools' highlights covers exactly these pieces of text, in any
  * order, with runs of white space read as one space. The page may still be reloading when this
- * starts (a reader tool's change of stage or level can reload it), so a read that meets a page
- * being replaced just counts as not there yet.
+ * starts, so a read that meets a page being replaced just counts as not there yet.
  */
 export async function expectReaderHighlight(
     page: Page,

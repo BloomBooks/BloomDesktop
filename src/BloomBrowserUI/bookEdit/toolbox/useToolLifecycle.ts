@@ -25,11 +25,8 @@
 //    render-driven cleanup and remains an explicit call.
 import * as React from "react";
 import { postString } from "../../utils/bloomApi";
-import {
-    getSavedToolboxSettings,
-    ITool,
-    runTasksForClosingTool,
-} from "./toolbox";
+import { ITool, runTasksForClosingTool } from "./toolbox";
+import { getSavedToolboxSettings } from "./toolboxSettings";
 
 // How long after telling a tool the page is ready we tell it again.
 // The toolbox has always done this to get around a race we never tracked down, in which

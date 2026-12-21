@@ -49,6 +49,7 @@ import {
     DialogResult,
 } from "../../../react_components/confirmDialog";
 import {
+    getEditablePageBundleExports,
     getWorkspaceBundleExports,
     getToolboxBundleExports,
 } from "../../js/workspaceFrames";
@@ -154,6 +155,11 @@ export function getAudioRecorder(): IAudioRecorder {
 // Active: See "actively focused."
 // Focused: See "actively focused."
 // Selected: Means that the element is selected, e.g. it will be highlighted during the next stable state. However, it might not be currently highlighted YET.
+
+// How far apart two lengths of the same recording may be and still count as the same length
+// (AudioRecording.noteDuration). Bloom's C# and the browser measured the same .mp3 files 0.024 s
+// to 0.051 s apart; an mp3 frame at 44.1 kHz lasts 0.026 s.
+const kDurationToleranceSeconds = 0.06;
 
 // A sentence that was marked up for audio before a text box is split into sentences again:
 // its span's id and recording checksum, and where the span's text starts and ends in the box's text.
@@ -420,6 +426,10 @@ export default class AudioRecording implements IAudioRecorder {
         textBoxDiv: Element | null,
     ): RecordingMode {
         if (textBoxDiv) {
+            if (this.mustTreatAsSentenceMode(textBoxDiv)) {
+                return RecordingMode.Sentence;
+            }
+
             // First, attempt to determine it from the text box's explicitly specified value if possible.
             const audioRecordingModeStr = textBoxDiv.getAttribute(
                 "data-audiorecordingmode",
@@ -466,6 +476,24 @@ export default class AudioRecording implements IAudioRecorder {
         // So, check what the collection default has to say
         // Precondition: Assumes this class is the only writer, and doesn't bother attempting to retrieve from API or pull in the changes for next time
         return this.cachedCollectionDefaultRecordingMode;
+    }
+
+    // True for a text box that is marked up by sentence, whatever its saved mode, when the
+    // subscription does not allow recording by whole text box.
+    private mustTreatAsSentenceMode(textBox: Element): boolean {
+        return (
+            this.isWholeTextBoxRecordingDisabled() &&
+            !textBox.classList.contains(kAudioSentence) &&
+            !!textBox.querySelector("span." + kAudioSentence)
+        );
+    }
+
+    // True for a text box that mustTreatAsSentenceMode, but whose saved mode is TextBox.
+    private isSentenceBoxSavedAsTextBox(textBox: Element): boolean {
+        return (
+            textBox.getAttribute("data-audiorecordingmode") ===
+                RecordingMode.TextBox && this.mustTreatAsSentenceMode(textBox)
+        );
     }
 
     // Typecast from string to AudioRecordingMode.
@@ -1566,12 +1594,39 @@ export default class AudioRecording implements IAudioRecorder {
     // However, for older documents that don't have this, just playing them all will add the new info...
     // or even just stepping through with Next.
     private durationChanged(): void {
+        const isNewRecording = this.awaitingNewRecording;
         this.awaitingNewRecording = false;
 
         const current = this.getCurrentAudioSentence();
         if (current) {
             const player = this.getMediaPlayer();
-            current.setAttribute("data-duration", player.duration.toString());
+            if (isNewRecording) {
+                this.writeDuration(current, player.duration);
+            } else {
+                this.noteDuration(current, player.duration);
+            }
+        }
+    }
+
+    // Writes the length of an element's recording (data-duration), unless the element already has
+    // a length within kDurationToleranceSeconds of it. Bloom's C# fills in a missing length when it
+    // saves the page (Book.AddMissingAudioDurations), and it measures an .mp3 a few hundredths of a
+    // second longer than the browser does, because it counts the encoder's delay and padding.
+    // Writing the browser's length over the C# one would change the page, so that Bloom saves it
+    // again with nothing visible changed.
+    private noteDuration(element: HTMLElement, duration: number): void {
+        const existing = Number(element.getAttribute("data-duration") ?? NaN);
+        if (Math.abs(existing - duration) < kDurationToleranceSeconds) {
+            return;
+        }
+        this.writeDuration(element, duration);
+    }
+
+    private writeDuration(element: HTMLElement, duration: number): void {
+        const value = duration.toString();
+        // Writing the same value again would still make the page send a new snapshot to Bloom.
+        if (element.getAttribute("data-duration") !== value) {
+            element.setAttribute("data-duration", value);
         }
     }
 
@@ -1597,11 +1652,7 @@ export default class AudioRecording implements IAudioRecorder {
         ) {
             return;
         }
-        const duration = player.duration.toString();
-        // Writing the same value again would still make the page send a new snapshot to Bloom.
-        if (current.getAttribute("data-duration") !== duration) {
-            current.setAttribute("data-duration", duration);
-        }
+        this.noteDuration(current, player.duration);
     }
 
     // Returns the audio-sentence corresponding to audio-current
@@ -2016,8 +2067,14 @@ export default class AudioRecording implements IAudioRecorder {
 
     // 'Listen' is shorthand for playing all the sentences on the page in sequence.
     // Returns a promise that is fulfilled when the play has been STARTED (not completed).
-    public async listenAsync(canvasToExclude?: HTMLElement): Promise<void> {
+    // onFinished, if given, is called once the last sentence has finished playing (at once if
+    // there is nothing to play), but not when stopListen() cuts the listen short.
+    public async listenAsync(
+        canvasToExclude?: HTMLElement,
+        onFinished?: () => void,
+    ): Promise<void> {
         this.resetAudioIfPaused();
+        this.listenFinishedCallback = onFinished;
 
         this.elementsToPlayConsecutivelyStack = jQuery
             .makeArray(this.sortByTabindex(this.getAudioElements(false)))
@@ -2033,6 +2090,7 @@ export default class AudioRecording implements IAudioRecorder {
 
         const stackSize = this.elementsToPlayConsecutivelyStack.length;
         if (stackSize === 0) {
+            this.notifyListenFinished();
             return;
         }
         const firstElementToPlay =
@@ -2053,6 +2111,15 @@ export default class AudioRecording implements IAudioRecorder {
         return this.playCurrentInternalAsync();
     }
     private listening = false;
+    private listenFinishedCallback: (() => void) | undefined;
+
+    // Calls the onFinished callback of the listen in progress, if it has one, and forgets it, so
+    // that it is called only once.
+    private notifyListenFinished(): void {
+        const callback = this.listenFinishedCallback;
+        this.listenFinishedCallback = undefined;
+        callback?.();
+    }
 
     /** True while Play, Check or Listen to the Whole Page is playing. */
     public isPlaying(): boolean {
@@ -2064,6 +2131,7 @@ export default class AudioRecording implements IAudioRecorder {
     // such as setting the current state of controls. See stopPlaybackAsync().
     public stopListen(): void {
         this.listening = false;
+        this.listenFinishedCallback = undefined;
         this.clearSubElementHighlightTimeout();
         this.getMediaPlayer().pause();
     }
@@ -2139,6 +2207,7 @@ export default class AudioRecording implements IAudioRecorder {
             this.elementsToPlayConsecutivelyStack = [];
             this.subElementsWithTimings = [];
             this.listening = false;
+            this.notifyListenFinished();
             return;
         }
 
@@ -2187,6 +2256,9 @@ export default class AudioRecording implements IAudioRecorder {
                 }
 
                 this.refreshAudioTextHighlights();
+                // Last, after we have finished with the page's elements, because the caller may
+                // remove the elements that it had us play (a Motion preview's copies) once told.
+                this.notifyListenFinished();
 
                 // For Play (Check) in sentence mode, no need to adjust the current highlight. Just leave it on whatever it was on before.
                 //  (Assumption: Record by Sentence, Play by Text Box mode combination is not allowed)
@@ -2380,8 +2452,7 @@ export default class AudioRecording implements IAudioRecorder {
         await Promise.all(promisesToAwait);
 
         if (
-            this.wholeTextBoxAudioFeatureStatus &&
-            !this.wholeTextBoxAudioFeatureStatus.enabled &&
+            this.isWholeTextBoxRecordingDisabled() &&
             this.recordingMode === RecordingMode.TextBox
         ) {
             await this.setRecordingModeAsync(RecordingMode.Sentence);
@@ -2667,7 +2738,7 @@ export default class AudioRecording implements IAudioRecorder {
     ): Promise<void> {
         // Which branch we take below depends on the mode the current text box is in *before*
         // this switch. Use this.recordingMode, which is re-derived from the current box/page
-        // (initializeAudioRecordingMode / updateDisplay). We must NOT use a remembered
+        // (initializeAudioRecordingMode). We must NOT use a remembered
         // "previous mode" field here: this is a session-long singleton and such a field is not
         // reset when the page or current box changes, so a stale value sends us down the wrong
         // branch and skips the textbox->sentence markup conversion. That was BL-15300: after
@@ -2745,6 +2816,12 @@ export default class AudioRecording implements IAudioRecorder {
             recordingMode !== RecordingMode.Unknown,
             "AudioRecordingMode should not be set to Unknown",
         );
+        if (this.isSentenceBoxSavedAsTextBox(element)) {
+            // Keep the saved mode. When Bloom 4.5 split a whole-text-box recording into one per
+            // sentence, it kept the original, which Bloom deletes as unused once the saved mode is
+            // not TextBox.
+            return;
+        }
         element.setAttribute("data-audiorecordingmode", recordingMode);
 
         // This only set the RECORDING mode. Don't touch the audio-sentence markup, which represents the PLAYBACK mode.
@@ -3387,14 +3464,29 @@ export default class AudioRecording implements IAudioRecorder {
         // this code running again.
         const recordables = this.getRecordableDivs(true, true, false);
 
-        const asyncTasks: Promise<() => void>[] = recordables.map(
-            async (elem) => {
-                await new Recordable(elem).setMd5IfMissingAsync();
-                return this.tryGetUpdateMarkupForTextBoxActionAsync(elem);
-            },
+        // Changing the mode of a box is a change that gets saved, so a save must wait for it.
+        const mayChangeModes = recordables.some(
+            (elem) =>
+                this.isInDisallowedTextBoxMode(elem) ||
+                this.isSentenceBoxSavedAsTextBox(elem),
         );
-        const updateFuncs = await Promise.all(asyncTasks);
-        updateFuncs.forEach((x) => x());
+        const pageToHoldSavesOf = mayChangeModes
+            ? getEditablePageBundleExports()
+            : null;
+        const delayId = "changeTextBoxesToSentenceMode";
+        pageToHoldSavesOf?.addRequestPageContentDelay(delayId);
+        try {
+            const asyncTasks: Promise<() => void>[] = recordables.map(
+                async (elem) => {
+                    await new Recordable(elem).setMd5IfMissingAsync();
+                    return this.tryGetUpdateMarkupForTextBoxActionAsync(elem);
+                },
+            );
+            const updateFuncs = await Promise.all(asyncTasks);
+            updateFuncs.forEach((x) => x());
+        } finally {
+            pageToHoldSavesOf?.removeRequestPageContentDelay(delayId);
+        }
 
         // seting the current audio element right now is optional - we could also just wait around
         // for the first thing that calls getCurrentTextbox.
@@ -3606,10 +3698,30 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     // Asynchronously works out how to update the markup on the specified text box, but only if the operation is currently allowed.
-    // Returns a function which will actually do the update (but should only be executed if no further edits happened in the meantime).
+    // Returns a function which will actually do the update. A caller may drop it if further edits happened in the meantime;
+    // run late, it marks up the text as it is then.
+    // Exception: it corrects a wrong saved recording mode at once, since that does not affect the markup.
     private async tryGetUpdateMarkupForTextBoxActionAsync(
         textBox: HTMLElement,
     ): Promise<() => void> {
+        const mustSplit = this.isInDisallowedTextBoxMode(textBox);
+        // If the box has a whole-text-box recording, we leave its saved mode alone, because
+        // changing it would orphan the recording.
+        if (
+            (mustSplit || this.isSentenceBoxSavedAsTextBox(textBox)) &&
+            !(textBox.id && (await Recordable.isSentenceRecordedAsync(textBox)))
+        ) {
+            if (mustSplit) {
+                return () => this.changeTextBoxToSentenceMode(textBox);
+            }
+            // The sentences may have recordings, so only the saved mode changes. Duplicating and
+            // pasting go by it when they copy recordings.
+            textBox.setAttribute(
+                "data-audiorecordingmode",
+                RecordingMode.Sentence,
+            );
+        }
+
         const recordable = new Recordable(textBox);
 
         const shouldUpdateMarkup = await recordable.shouldUpdateMarkupAsync();
@@ -3628,6 +3740,42 @@ export default class AudioRecording implements IAudioRecorder {
                 // No notification right now, which I think in many cases would be fine
                 // But if you want to add some notification UI, it can go here.
             };
+        }
+    }
+
+    // True if the collection's subscription does not allow recording by whole text box.
+    // (False if we don't know yet.)
+    private isWholeTextBoxRecordingDisabled(): boolean {
+        return this.wholeTextBoxAudioFeatureStatus?.enabled === false;
+    }
+
+    // True if the text box is set up for recording by whole text box, which the subscription
+    // does not allow.
+    private isInDisallowedTextBoxMode(textBox: HTMLElement): boolean {
+        return (
+            this.isWholeTextBoxRecordingDisabled() &&
+            this.getRecordingModeOfTextBox(textBox) === RecordingMode.TextBox
+        );
+    }
+
+    // Changes a text box that is set up for a single recording of the whole box, but doesn't have one,
+    // so that it can be recorded by sentence. Needed when a book that was set up by someone whose
+    // subscription allows recording by whole text box is edited in a collection whose subscription
+    // doesn't (BL-17522).
+    private changeTextBoxToSentenceMode(textBox: HTMLElement): void {
+        // These describe a recording of the whole box, which this box doesn't have.
+        // (They can be copied from the box that this one's text came from.)
+        this.removeAudioSplitMarkup(textBox);
+        textBox.removeAttribute("recordingmd5");
+
+        this.updateMarkupForTextBox(
+            textBox,
+            RecordingMode.Sentence,
+            RecordingMode.Sentence,
+        );
+        // Callers go on to choose what to highlight according to this.recordingMode.
+        if (this.getCurrentTextBoxSync() === textBox) {
+            this.recordingMode = RecordingMode.Sentence;
         }
     }
 
@@ -3952,8 +4100,8 @@ export default class AudioRecording implements IAudioRecorder {
     // special cases); this root method scans down and does it for each such child
     // in a root (possibly the root itself, if it has no children).
     // To facilitate dynamic updates during typing, this doesn't usually change the elements itself.
-    // Rather, it returns a function which, if no further keystrokes have been received or we
-    // are not responding to typing, should be executed immediately to make the change.
+    // Rather, it returns a function which makes the change. Typing drops it if another keystroke
+    // came first; run late, it marks up the text as it is then.
     // A few kinds of change that don't happen during typing are made immediately.
     public getActionToMakeAudioSentenceElements(
         rootElementList: JQuery,
@@ -4111,8 +4259,12 @@ export default class AudioRecording implements IAudioRecorder {
     // We also attempt to use any sentence IDs specified by this.sentenceToIdListMap.
     // N.B. If Bloom comes in here with spans that have no audio-sentence class, we may end up wrapping spans in spans.
     // public to allow unit testing.
-    // Returns an action to actually make the change, if it is not obsolete by then.
+    // Returns an action to actually make the change. If elt's content has changed by the time the
+    // action runs, the action works the markup out again from the content as it is then.
     public getActionToMakeAudioSentenceElementsLeaf(elt: JQuery): () => void {
+        // Another pass (typing, say) may mark elt up before the action runs, and its ids may
+        // already name recordings; markup worked out from older content would replace them.
+        const htmlWhenCopied = elt.html();
         const copy = elt.clone(); // don't modify elt except in the function we return
         // When all text is deleted, we get in a temporary state with no paragraph elements, so the root editable div
         // may be processed...and if this happens during editing, transient UI elements (marked with the bloom-ui
@@ -4233,9 +4385,11 @@ export default class AudioRecording implements IAudioRecorder {
         }
 
         return () => {
-            // set the html (if this function gets called, that is, if there hasn't already been another keystroke)
-            //
-            // But only if it actually differs from what is already there. newPageReady fires
+            if (elt.html() !== htmlWhenCopied) {
+                this.getActionToMakeAudioSentenceElementsLeaf(elt)();
+                return;
+            }
+            // Set the html, but only if it actually differs from what is already there. newPageReady fires
             // twice for each page change (a known toolbox behavior), so this action typically
             // runs a second time with markup identical to what the first run just produced.
             // Unconditionally re-setting innerHTML re-creates the audio-sentence spans, which
@@ -5082,13 +5236,17 @@ export default class AudioRecording implements IAudioRecorder {
     private clearAudioSplit() {
         const currentTextBox = this.getCurrentTextBox();
         if (currentTextBox) {
-            currentTextBox.classList.remove("bloom-postAudioSplit");
-            currentTextBox.removeAttribute("data-audioRecordingEndTimes");
+            this.removeAudioSplitMarkup(currentTextBox);
         }
 
         this.audioHighlightManager.clearSplitHighlights(
             currentTextBox ?? undefined,
         );
+    }
+
+    private removeAudioSplitMarkup(textBox: HTMLElement) {
+        textBox.classList.remove("bloom-postAudioSplit");
+        textBox.removeAttribute(kEndTimeAttributeName);
     }
 
     private getElementsToUpdateForCursor(): (Element | null)[] {
@@ -5190,19 +5348,20 @@ export default class AudioRecording implements IAudioRecorder {
         // enabled only while there is a current box, which always has something to record.
         // Clicking in an empty box leaves no current box, however much text other boxes have.
         const cursorIsInRecordableBox = !!currentTextBox;
-        let haveACurrentTextboxModeRecording =
+        const haveACurrentTextboxModeRecording =
             this.haveAudio && currentPlaybackMode === RecordingMode.TextBox;
+        // Only what we show. this.recordingMode must go on matching the current text box, because
+        // this can run before we know whether the box has audio, and clearing a whole-text-box
+        // recording later depends on it.
+        let recordingModeToShow = this.recordingMode;
         if (
-            this.wholeTextBoxAudioFeatureStatus &&
-            !this.wholeTextBoxAudioFeatureStatus.enabled &&
-            this.recordingMode === RecordingMode.TextBox
+            this.isWholeTextBoxRecordingDisabled() &&
+            this.recordingMode === RecordingMode.TextBox &&
+            (!haveACurrentTextboxModeRecording || !hasRecordableDivs)
         ) {
             // If the feature is disabled, we can't record in TextBox mode, but can still play back.
-            // If we don't have any audio, we should switch to Sentence mode.
-            if (!haveACurrentTextboxModeRecording || !hasRecordableDivs) {
-                this.recordingMode = RecordingMode.Sentence;
-                haveACurrentTextboxModeRecording = false;
-            }
+            // If we don't have any audio, we should show Sentence mode.
+            recordingModeToShow = RecordingMode.Sentence;
         }
 
         // update uiState and rerender the React talking book tool controls
@@ -5211,7 +5370,7 @@ export default class AudioRecording implements IAudioRecorder {
         this.uiState.cursorIsInRecordableBox = cursorIsInRecordableBox;
         this.uiState.inShowPlaybackOrderMode = this.inShowPlaybackOrderMode;
         this.uiState.showingImageDescriptions = this.showingImageDescriptions;
-        this.uiState.recordingMode = this.recordingMode;
+        this.uiState.recordingMode = recordingModeToShow;
         this.notifyStateChanged();
     }
 

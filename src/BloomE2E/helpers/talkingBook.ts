@@ -57,12 +57,14 @@ export interface INarrationSentence {
 
 /**
  * Open the Edit tab's toolbox, the way a person clicks the hamburger at its top right, and wait
- * until the Talking Book tool has marked the page's sentences.
+ * until the Talking Book tool has marked at least one sentence on the page.
  *
  * The toolbox starts closed for a new book, and its first tool is Talking Book, already expanded;
  * so opening the panel is all it takes to put that tool to work. Marking the sentences is a side
- * effect of the tool becoming active, and it is the state every caller here is really waiting for.
- * Does nothing if the toolbox is already open.
+ * effect of the tool becoming active. The tool may mark one text box a moment before another, so
+ * this can return while some boxes are still unmarked: a caller that needs the sentences of a
+ * particular box waits for them with waitForSentencesMarked. Does nothing if the toolbox is
+ * already open.
  */
 export async function openToolboxWithTalkingBook(page: Page): Promise<void> {
     if (!(await toolboxToggle(page).isChecked())) {
@@ -116,20 +118,26 @@ export async function waitForSentencesMarked(
  * Every sentence the Talking Book tool has marked on the page being shown, in document order.
  * Empty until the toolbox has been opened on this page -- the marking is the tool's work, not the
  * page's.
+ *
+ * The sentences are found and read in one script, so that the tool cannot mark the box again in
+ * between. A locator's evaluateAll finds the elements in one call into the page and runs its
+ * function in another; when the tool rewrites the box's markup between the two (it marks a page
+ * again a moment after it opens), the function reads spans that are no longer in the page, which
+ * keep their ids and text but have no box, and so no language, around them.
  */
 export async function getNarrationSentences(
     page: Page,
 ): Promise<INarrationSentence[]> {
-    return editablePageFrame(page)
-        .locator(".audio-sentence[id]")
-        .evaluateAll((elements) =>
-            elements.map((element) => ({
+    return editablePageFrame(page).evaluate(() =>
+        Array.from(document.querySelectorAll(".audio-sentence[id]")).map(
+            (element) => ({
                 id: element.id,
                 languageTag:
                     element.closest("[lang]")?.getAttribute("lang") ?? "",
                 text: element.textContent ?? "",
-            })),
-        );
+            }),
+        ),
+    );
 }
 
 /**
@@ -345,17 +353,32 @@ export async function importNarration(
     groupIndex = 0,
     afterPressingImport?: () => void,
 ): Promise<void> {
+    await clickInGroup(page, groupSelector, languageTag, groupIndex);
+    await importNarrationIntoCurrentBox(
+        page,
+        bookFolder,
+        mp3Path,
+        afterPressingImport,
+    );
+}
+
+/**
+ * Import `mp3Path` as the narration of the box that the Talking Book tool has current, as
+ * importNarration does after clicking in a box: switch to whole-text-box recording mode, open the
+ * Advanced section, and import. For a box that a test makes current some other way, such as a
+ * canvas element's, whose text Bloom does not give the focus on a click while the tool is open.
+ * `afterPressingImport` runs straight after the button is pressed, before the import is waited for.
+ */
+export async function importNarrationIntoCurrentBox(
+    page: Page,
+    bookFolder: string,
+    mp3Path: string,
+    afterPressingImport?: () => void,
+): Promise<void> {
     const audioFolder = Path.join(bookFolder, "audio");
     const before = new Set(narrationFilesIn(audioFolder));
 
-    await clickImportRecording(
-        page,
-        groupSelector,
-        languageTag,
-        mp3Path,
-        groupIndex,
-        afterPressingImport,
-    );
+    await pressImportRecording(page, mp3Path, afterPressingImport);
 
     // The import is several round trips -- choose the file, find the book's audio folder, copy,
     // then write the markup -- so wait for its RESULT: a new narration file on disk that holds
@@ -497,6 +520,19 @@ export async function clickImportRecording(
     afterPressingImport?: () => void,
 ): Promise<void> {
     await clickInGroup(page, groupSelector, languageTag, groupIndex);
+    await pressImportRecording(page, mp3Path, afterPressingImport);
+}
+
+/**
+ * Put the tool in whole-text-box mode for the box it has current, and press its Import Recording
+ * button with the native file chooser pre-answered by `mp3Path`. Returns without waiting for the
+ * import. `afterPressingImport` runs straight after the press.
+ */
+async function pressImportRecording(
+    page: Page,
+    mp3Path: string,
+    afterPressingImport?: () => void,
+): Promise<void> {
     await setRecordingMode(page, "By Whole Text Box");
     await openAdvancedSection(page);
 
@@ -692,18 +728,73 @@ export async function expectRecordingModeTooltip(
     expected: string,
     message: string,
 ): Promise<void> {
+    await expectAdvancedControlTooltip(page, mode, expected, message);
+}
+
+/**
+ * The controls in the Talking Book tool's Advanced section, by their English labels (each is found
+ * by something that is not localized, or by its label in the UI language).
+ */
+export type TalkingBookAdvancedControl =
+    | "Insert Segment Marker"
+    | "By Sentence"
+    | "By Whole Text Box"
+    | "Import Recording"
+    | TalkingBookSwitch;
+
+export const talkingBookAdvancedControls: TalkingBookAdvancedControl[] = [
+    "Insert Segment Marker",
+    "By Sentence",
+    "By Whole Text Box",
+    "Import Recording",
+    "Show Playback Order",
+    "Show Image Descriptions",
+];
+
+/**
+ * Whether each control in the Talking Book tool's Advanced section is enabled now. Opens the
+ * section.
+ */
+export async function getAdvancedControlsEnabled(
+    page: Page,
+): Promise<Record<TalkingBookAdvancedControl, boolean>> {
+    await openAdvancedSection(page);
+    const enabled = {} as Record<TalkingBookAdvancedControl, boolean>;
+    for (const control of talkingBookAdvancedControls)
+        enabled[control] = await (
+            await advancedControlInput(page, control)
+        ).isEnabled();
+    return enabled;
+}
+
+/**
+ * Assert that resting the pointer on one control of the Talking Book tool's Advanced section shows
+ * a tooltip reading `expected`. Moves the pointer onto what the tooltip is wrapped around (BloomTooltip
+ * adds a span so that it shows even over a disabled control) and waits for the tooltip to appear
+ * with that text (Bloom's tooltips open after a short hover delay, and fetch their localized text
+ * after they appear), then moves the pointer away again so the tooltip does not cover later
+ * clicks. Opens the Advanced section.
+ */
+export async function expectAdvancedControlTooltip(
+    page: Page,
+    control: TalkingBookAdvancedControl,
+    expected: string,
+    message: string,
+): Promise<void> {
     await openAdvancedSection(page);
     const frame = toolboxFrame(page);
-    // The radio sits in a label; the tooltip is wrapped around that label (BloomTooltip adds a
-    // span so it shows even over a disabled control), so hovering the label shows it.
-    const label = frame.locator("label").filter({
-        has: recordingModeRadio(page, mode),
-    });
-    await label.hover();
+    const input = await advancedControlInput(page, control);
+    // A button sits directly in the tooltip's span; a radio or a switch sits in a label, and the
+    // label in the span.
+    const target =
+        control === "Insert Segment Marker" || control === "Import Recording"
+            ? input.locator("xpath=..")
+            : input.locator("xpath=ancestor::label[1]");
+    await target.hover();
     const tooltip = frame.getByRole("tooltip");
     await expect(
         tooltip,
-        `Resting the pointer on the "${mode}" radio showed no tooltip.`,
+        `Resting the pointer on "${control}" showed no tooltip.`,
     ).toBeVisible({ timeout: slowed(30000) });
     await expect(tooltip, message).toHaveText(expected, {
         timeout: slowed(30000),
@@ -711,6 +802,57 @@ export async function expectRecordingModeTooltip(
     // Move the pointer off the toolbox and let the tooltip go.
     await page.mouse.move(0, 0);
     await expect(tooltip).toBeHidden({ timeout: slowed(30000) });
+}
+
+/** The two switches at the bottom of the Talking Book tool's Advanced section. */
+export type TalkingBookSwitch =
+    | "Show Playback Order"
+    | "Show Image Descriptions";
+
+/**
+ * The check box behind one of the Talking Book tool's switches. The switches have no id; each is
+ * the check box in the label that shows its localized name.
+ */
+export async function talkingBookSwitch(
+    page: Page,
+    which: TalkingBookSwitch,
+): Promise<Locator> {
+    const name =
+        which === "Show Playback Order"
+            ? await getUiString(
+                  page,
+                  "EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder",
+                  "Show playback order buttons",
+              )
+            : await getUiString(
+                  page,
+                  "EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions",
+                  "Show image descriptions",
+              );
+    return toolboxFrame(page)
+        .locator("label")
+        .filter({ hasText: name })
+        .locator('input[type="checkbox"]');
+}
+
+/** The button, radio or switch input of one control in the Talking Book tool's Advanced section. */
+async function advancedControlInput(
+    page: Page,
+    control: TalkingBookAdvancedControl,
+): Promise<Locator> {
+    const frame = toolboxFrame(page);
+    switch (control) {
+        case "Insert Segment Marker":
+            return frame.locator("#insert-segment-marker-button");
+        case "Import Recording":
+            return frame.locator("#import-recording-button");
+        case "By Sentence":
+        case "By Whole Text Box":
+            return recordingModeRadio(page, control);
+        case "Show Playback Order":
+        case "Show Image Descriptions":
+            return talkingBookSwitch(page, control);
+    }
 }
 
 /**
@@ -1475,21 +1617,15 @@ export async function getTalkingBookControlStates(
         states[name] = await button.isEnabled();
     }
     await openAdvancedSection(page);
-    const frame = toolboxFrame(page);
-    states["Insert Segment Marker"] = await frame
-        .locator("#insert-segment-marker-button")
-        .isEnabled();
-    states["By Sentence"] = await recordingModeRadio(
-        page,
+    for (const name of [
+        "Insert Segment Marker",
         "By Sentence",
-    ).isEnabled();
-    states["By Whole Text Box"] = await recordingModeRadio(
-        page,
         "By Whole Text Box",
-    ).isEnabled();
-    states["Import Recording"] = await frame
-        .locator("#import-recording-button")
-        .isEnabled();
+        "Import Recording",
+    ] as const)
+        states[name] = await (
+            await advancedControlInput(page, name)
+        ).isEnabled();
     return states;
 }
 

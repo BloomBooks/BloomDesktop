@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { adjustContextControlPosition } from "./CanvasElementSelectionUi";
 
+// Enough of comicaljs to read a bubble's tails: specs live in data-bubble, as in the real thing.
+vi.mock("comicaljs", () => ({
+    Bubble: {
+        getBubbleSpec: (element: HTMLElement) =>
+            JSON.parse(element.getAttribute("data-bubble") ?? '{"tails":[]}'),
+    },
+}));
+
 // The window is this many pixels tall in every test.
 const kViewportHeight = 1000;
 // How tall the toolbar measures once it is drawn.
@@ -28,12 +36,15 @@ function setRect(element: Element, rect: IRect): void {
         }) as DOMRect;
 }
 
-// A picture on a canvas, selected, with its control frame and toolbar. The canvas reaches to the
-// bottom of the picture, as when the picture fills it. The frame is given the rectangle `frame`.
-function setUpSelectedPicture(options: {
+// A selected canvas element (a picture, a table or a speech bubble), with its control frame and
+// toolbar. The canvas and the control frame are both given the rectangle `frame`, as when the
+// element fills the canvas.
+function setUpSelectedElement(options: {
     frame: IRect;
     rotateHandle?: IRect;
     isTable?: boolean;
+    // For a speech bubble: how far below the top of the canvas the tip of each of its tails is.
+    tailTips?: number[];
 }): { controlFrame: HTMLElement; element: HTMLElement; toolbar: HTMLElement } {
     document.body.innerHTML = `
         <div class="bloom-canvas">
@@ -56,6 +67,14 @@ function setUpSelectedPicture(options: {
         ".bloom-canvas-element",
     ) as HTMLElement;
     const toolbar = document.getElementById("canvas-element-context-controls")!;
+    if (options.tailTips) {
+        element.setAttribute(
+            "data-bubble",
+            JSON.stringify({
+                tails: options.tailTips.map((tipY) => ({ tipY })),
+            }),
+        );
+    }
     setRect(controlFrame, options.frame);
     setRect(document.querySelector(".bloom-canvas")!, options.frame);
     setRect(toolbar, { top: 0, height: kToolbarHeight });
@@ -82,42 +101,42 @@ describe("adjustContextControlPosition", () => {
     });
 
     it("puts the toolbar below the picture when there is room", () => {
-        const { controlFrame, element, toolbar } = setUpSelectedPicture({
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
             frame: { top: 300, height: 200 },
         });
-        adjustContextControlPosition(controlFrame, false, element);
+        adjustContextControlPosition(controlFrame, element);
         expect(toolbarTop(toolbar)).toBe(500 + 11);
     });
 
     it("puts the toolbar above the picture when below would run off the bottom of the window", () => {
-        const { controlFrame, element, toolbar } = setUpSelectedPicture({
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
             frame: { top: 780, height: 200 },
         });
         // Sanity check: below, the toolbar would end past the bottom of the window.
         expect(980 + 11 + kToolbarHeight).toBeGreaterThan(kViewportHeight);
-        adjustContextControlPosition(controlFrame, false, element);
+        adjustContextControlPosition(controlFrame, element);
         expect(toolbarTop(toolbar)).toBe(780 - 11 - kToolbarHeight);
     });
 
     it("keeps the toolbar above clear of the rotate handle", () => {
-        const { controlFrame, element, toolbar } = setUpSelectedPicture({
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
             frame: { top: 780, height: 200 },
             rotateHandle: { top: 742, height: 18 },
         });
-        adjustContextControlPosition(controlFrame, false, element);
+        adjustContextControlPosition(controlFrame, element);
         expect(toolbarTop(toolbar)).toBe(742 - 11 - kToolbarHeight);
     });
 
     it("leaves the toolbar below when it fits neither below nor above", () => {
-        const { controlFrame, element, toolbar } = setUpSelectedPicture({
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
             frame: { top: 20, height: 970 },
         });
-        adjustContextControlPosition(controlFrame, false, element);
+        adjustContextControlPosition(controlFrame, element);
         expect(toolbarTop(toolbar)).toBe(990 + 11);
     });
 
     it("does not move the toolbar above while the element is being dragged", () => {
-        const { controlFrame, element, toolbar } = setUpSelectedPicture({
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
             frame: { top: 780, height: 200 },
         });
         // During a drag the toolbar is hidden, so it measures nothing.
@@ -125,7 +144,7 @@ describe("adjustContextControlPosition", () => {
         setRect(toolbar, { top: 0, height: 0 });
         vi.useFakeTimers();
         try {
-            adjustContextControlPosition(controlFrame, false, element);
+            adjustContextControlPosition(controlFrame, element);
             expect(toolbarTop(toolbar)).toBe(980 + 11);
             // Placing it above with no height to measure would schedule a retry to measure it,
             // which during a drag would repeat on every mouse move.
@@ -136,14 +155,14 @@ describe("adjustContextControlPosition", () => {
     });
 
     it("measures a toolbar that has not been drawn only once more", () => {
-        const { controlFrame, element, toolbar } = setUpSelectedPicture({
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
             frame: { top: 780, height: 200 },
         });
         // A toolbar that never measures any height, so every measurement finds nothing.
         setRect(toolbar, { top: 0, height: 0 });
         vi.useFakeTimers();
         try {
-            adjustContextControlPosition(controlFrame, false, element);
+            adjustContextControlPosition(controlFrame, element);
             // Sanity check: with no height, it goes above (on the estimate) and waits to measure.
             expect(vi.getTimerCount()).toBe(1);
             vi.runOnlyPendingTimers();
@@ -155,12 +174,44 @@ describe("adjustContextControlPosition", () => {
         }
     });
 
+    it("puts the toolbar above a bubble whose tail points down when there is room", () => {
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
+            frame: { top: 300, height: 200 },
+            tailTips: [260],
+        });
+        adjustContextControlPosition(controlFrame, element);
+        expect(toolbarTop(toolbar)).toBe(300 - 11 - kToolbarHeight);
+    });
+
+    it("puts the toolbar below the lowest tail when there is no room above the bubble", () => {
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
+            frame: { top: 20, height: 200 },
+            tailTips: [240, 290],
+        });
+        // Sanity check: above, the toolbar would start past the top of the window.
+        expect(20 - 11 - kToolbarHeight).toBeLessThan(0);
+        adjustContextControlPosition(controlFrame, element);
+        // The canvas starts at 20 too, so the tip of the lower tail is at 310.
+        expect(toolbarTop(toolbar)).toBe(310 + 11);
+    });
+
+    it("leaves the toolbar above when it fits neither above the bubble nor below its tail", () => {
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
+            frame: { top: 20, height: 200 },
+            tailTips: [950],
+        });
+        // Sanity check: below the tail, the toolbar would end past the bottom of the window.
+        expect(20 + 950 + 11 + kToolbarHeight).toBeGreaterThan(kViewportHeight);
+        adjustContextControlPosition(controlFrame, element);
+        expect(toolbarTop(toolbar)).toBe(20 - 11 - kToolbarHeight);
+    });
+
     it("leaves a table's toolbar below, where it clears the table's own controls", () => {
-        const { controlFrame, element, toolbar } = setUpSelectedPicture({
+        const { controlFrame, element, toolbar } = setUpSelectedElement({
             frame: { top: 780, height: 200 },
             isTable: true,
         });
-        adjustContextControlPosition(controlFrame, false, element);
+        adjustContextControlPosition(controlFrame, element);
         // 28 is the band the table's own controls take below it.
         expect(toolbarTop(toolbar)).toBe(980 + 11 + 28);
     });

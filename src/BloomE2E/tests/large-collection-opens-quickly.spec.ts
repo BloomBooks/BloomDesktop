@@ -1,13 +1,15 @@
 // A collection of many long books opens about as quickly as a collection of one, and in it a book
 // previews, opens for editing and duplicates without delay. Bloom once read every book's whole
 // HTML while it drew the collection's tiles, so a collection of a few picture dictionaries kept
-// the splash screen up for half a minute (BL-8376). The manual case used the team's "very large
-// collection" (English Bible Stories); the test makes its own collection of long books instead,
-// from one book copied on disk, each copy with a title and id of its own.
+// the splash screen up for half a minute (BL-8376). The manual cases used the team's "very large
+// collection" (English Bible Stories, kept in Google Drive); the test makes its own collection of
+// long books instead, from one book copied on disk, each copy with a title and id of its own.
 //
-// Automates "Open Very Large Collection" (Test Case ID 672).
+// Automates "Open Very Large Collection" (Test Case ID 672) and "Very Large Collection
+// Performance" (Test Case ID 677). Test Case ID 677 also names BL-12437 (the preview shows another
+// book's cover when two books' cover pictures share a file name), a separate fault that this test
+// does not check.
 
-import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
@@ -26,6 +28,7 @@ import {
     bookPaneEditButton,
     chooseFromSelectedBookMenuByTestId,
     clickBookTile,
+    copyBookWithNewTitle,
     expectBookInPreview,
     listEditableBooks,
     readBookId,
@@ -36,7 +39,6 @@ import {
 import { duplicateCurrentPage } from "../helpers/pageList";
 import { realClick } from "../helpers/realClick";
 import { switchTab, waitForActiveTab } from "../helpers/workspace";
-import { copyFolder } from "../helpers/folders";
 
 test.use({
     collectionSpec: { name: "large-collection", languages: ["en"] },
@@ -68,35 +70,6 @@ const kActionMs = 10000;
 /** The title of copy `n` of the book. */
 function copyTitle(n: number): string {
     return `${kTitle} ${n}`;
-}
-
-/**
- * Copy the book in `bookFolder` into the same collection as `title`: a folder of that name, its
- * HTML file renamed to match, every mention of the original title changed to `title`, and a new
- * bookInstanceId, so that Bloom takes it for a different book. Returns the copy's folder.
- */
-function copyBook(bookFolder: string, title: string): string {
-    const copy = Path.join(Path.dirname(bookFolder), title);
-    copyFolder(bookFolder, copy);
-    const oldName = Path.basename(bookFolder);
-    for (const file of fs.readdirSync(copy)) {
-        const path = Path.join(copy, file);
-        if (file === `${oldName}.htm`) {
-            const html = fs.readFileSync(path, "utf8");
-            fs.rmSync(path);
-            fs.writeFileSync(
-                Path.join(copy, `${title}.htm`),
-                html.split(kTitle).join(title),
-            );
-        }
-    }
-    const metaPath = Path.join(copy, "meta.json");
-    const meta = JSON.parse(
-        fs.readFileSync(metaPath, "utf8").split(kTitle).join(title),
-    ) as Record<string, unknown>;
-    meta.bookInstanceId = randomUUID();
-    fs.writeFileSync(metaPath, JSON.stringify(meta));
-    return copy;
 }
 
 /**
@@ -185,7 +158,7 @@ async function waitForEditTabShowing(page: Page, title: string) {
     await waitForEditablePage(page);
 }
 
-test("a collection of many long books opens, previews, edits and duplicates books without delay [Test Case ID 672]", async ({
+test("a collection of many long books opens, previews, edits and duplicates books without delay [Test Case ID 672] [Test Case ID 677]", async ({
     page,
     bloomApp,
     step,
@@ -242,7 +215,7 @@ test("a collection of many long books opens, previews, edits and duplicates book
         async () => {
             many = await reopenAndTime(bloomApp, kBookCount, kTitle, () => {
                 for (let n = 2; n <= kBookCount; n++)
-                    copyBook(bookFolder, copyTitle(n));
+                    copyBookWithNewTitle(bookFolder, kTitle, copyTitle(n));
                 expect(
                     new Set(
                         fs

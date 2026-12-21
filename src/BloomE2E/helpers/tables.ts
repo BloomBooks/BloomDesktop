@@ -63,6 +63,7 @@ import {
     showFormatDialogTab,
 } from "./formatDialog";
 import { realClick } from "./realClick";
+import type { VerticalAlignment } from "./textBoxScrollBars";
 import { makeAllTextBold } from "./selectionToolbar";
 import { undo } from "./undo";
 import { slowed } from "../fixtures/slowMode";
@@ -1437,6 +1438,46 @@ export async function setCellContentType(
         `Choosing the "${type}" content type did not change what the cell at row ${row}, ` +
             `column ${column} holds.`,
     ).toHaveAttribute("data-content-type", type, { timeout: kTableWaitMs });
+    await closeAnyMenu(page);
+}
+
+/**
+ * Choose Top, Middle or Bottom for a cell in its Cell menu, and wait until the cell records it.
+ *
+ * The buttons carry `data-valign`, so this names no English label.
+ */
+export async function setCellVerticalAlignment(
+    page: Page,
+    row: number,
+    column: number,
+    alignment: VerticalAlignment,
+    tableIndex = 0,
+): Promise<void> {
+    const menus = await rightClickCell(page, row, column, tableIndex);
+    expect(
+        menus.cell,
+        `Right-clicking the cell at row ${row}, column ${column} did not open its Cell menu.`,
+    ).toBe(true);
+    const menu = editablePageFrame(page).locator('[data-btable-menu="cell"]');
+    const choice = menu.locator(`[data-valign="${alignment}"]`);
+    if ((await choice.count()) === 0) {
+        const offered = await menu
+            .locator("[data-valign]")
+            .evaluateAll((buttons) =>
+                buttons.map((b) => b.getAttribute("data-valign") ?? ""),
+            );
+        throw new Error(
+            `The Cell menu offers no "${alignment}" vertical alignment. It offers: ` +
+                `${offered.join(", ") || "(nothing)"}.`,
+        );
+    }
+    await choice.click();
+    const target = await cell(page, row, column, tableIndex);
+    await expect(
+        target,
+        `Choosing "${alignment}" did not set the vertical alignment of the cell at row ${row}, ` +
+            `column ${column}.`,
+    ).toHaveAttribute("data-valign", alignment, { timeout: kTableWaitMs });
     await closeAnyMenu(page);
 }
 
@@ -2997,6 +3038,12 @@ export interface ITableUiText {
     text: string;
     /** Where it was read: the element, and whether it is its text, tooltip or accessible name. */
     where: string;
+    /**
+     * True for wording that bloom-table shows in English in every UI language on purpose, because
+     * it belongs to an experiment for the team to try. The library marks such an element with
+     * data-untranslated="experiment".
+     */
+    deliberatelyUntranslated: boolean;
 }
 
 /**
@@ -3012,7 +3059,7 @@ export interface ITableUiText {
  */
 export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
     return editablePageFrame(page).evaluate(() => {
-        const found: { text: string; where: string }[] = [];
+        const found: ITableUiText[] = [];
         const describe = (element: Element) => {
             const hints = [
                 "role",
@@ -3043,6 +3090,9 @@ export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
                     continue;
                 // A drawing has no wording of its own.
                 if (element.closest("svg")) continue;
+                const deliberatelyUntranslated = !!element.closest(
+                    '[data-untranslated="experiment"]',
+                );
                 const names: string[] = [];
                 for (const attribute of [
                     "aria-label",
@@ -3055,6 +3105,7 @@ export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
                         found.push({
                             text: value,
                             where: `${attribute} of ${describe(element)}`,
+                            deliberatelyUntranslated,
                         });
                     }
                 }
@@ -3067,6 +3118,7 @@ export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
                         found.push({
                             text,
                             where: `text of ${describe(element)}`,
+                            deliberatelyUntranslated,
                         });
                 }
                 const isControl = element.matches(
@@ -3077,7 +3129,11 @@ export async function getTableUiTexts(page: Page): Promise<ITableUiText[]> {
                     names.length === 0 &&
                     !(element.textContent ?? "").trim()
                 )
-                    found.push({ text: "", where: describe(element) });
+                    found.push({
+                        text: "",
+                        where: describe(element),
+                        deliberatelyUntranslated,
+                    });
             }
         }
         return found;

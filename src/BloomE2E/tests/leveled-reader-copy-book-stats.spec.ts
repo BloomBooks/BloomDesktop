@@ -77,8 +77,8 @@ test("COPY BOOK STATS puts the book's leveled reader statistics on the clipboard
         "test setup: a new leveled book should start at level 1",
     ).toBe(1);
     await setReaderPhase(page, "leveledReader", LEVEL);
-    // In a leveled book, Bloom saves the new level on the book's body and reloads the page
-    // (EditingModel.EnsureLevelAttrCorrect); text pasted before that reload would be lost.
+    // In a leveled book, Bloom saves the new level on the book's body
+    // (EditingModel.EnsureLevelAttrCorrect). Let that save finish before pasting.
     await waitForLevelToBeRecordedInTheBook(page, bookFolder);
     await pasteTextInGroup(page, GROUP, LANG, FIRST_PAGE_TEXT);
 

@@ -260,6 +260,21 @@ export async function markEditablePage(page: Page): Promise<void> {
 }
 
 /**
+ * Whether the document showing in the Edit tab is still the one that markEditablePage() marked,
+ * that is, Bloom has not reloaded the page since.
+ */
+export async function isEditablePageStillMarked(page: Page): Promise<boolean> {
+    return page.evaluate((marker) => {
+        const document_ = (
+            document.querySelector("#page") as HTMLIFrameElement | null
+        )?.contentDocument;
+        return !!(
+            document_ as unknown as Record<string, boolean> | undefined
+        )?.[marker];
+    }, RELOAD_MARKER);
+}
+
+/**
  * Wait out the page reload that follows a command which makes Bloom rebuild the page, and for
  * the reloaded page to finish loading. An ordinary save does not reload the page, but a change
  * Bloom has to show by rebuilding it does: changing the book's content languages, for one.

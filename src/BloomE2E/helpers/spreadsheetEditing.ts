@@ -216,3 +216,44 @@ export function deleteSpreadsheetPageRows(
     fs.writeFileSync(savePath, writeZip(entries));
     return deletedSoFar;
 }
+
+/**
+ * Change the text of cells of the spreadsheet at `xlsxPath`, as a person does by typing over a
+ * cell in their spreadsheet program: every cell whose whole text is a key of `newTexts` gets that
+ * key's value instead. The result is saved as `savePath`, which should be in the same folder so
+ * that the spreadsheet's pictures are still beside it, and may be `xlsxPath` itself. Throws when a
+ * key is in no cell, so a test cannot go on with a spreadsheet it did not change.
+ *
+ * Bloom writes the text of an export's cells as shared strings, one per distinct text, so this
+ * changes those; a text with formatting runs is not matched.
+ */
+export function changeSpreadsheetTexts(
+    xlsxPath: string,
+    newTexts: Record<string, string>,
+    savePath: string,
+): void {
+    const entries = readZip(fs.readFileSync(xlsxPath));
+    const part = entries.find((e) => e.name === "xl/sharedStrings.xml");
+    if (!part) throw new Error(`${xlsxPath} has no xl/sharedStrings.xml.`);
+    const encode = (text: string) =>
+        text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const xml = part.data.toString("utf8");
+    const replacements = new Map(
+        Object.entries(newTexts).map(([oldText, newText]) => [
+            `<si><t>${encode(oldText)}</t></si>`,
+            `<si><t>${encode(newText)}</t></si>`,
+        ]),
+    );
+    for (const [oldText] of Object.entries(newTexts))
+        if (!xml.includes(`<si><t>${encode(oldText)}</t></si>`))
+            throw new Error(`${xlsxPath} has no cell that reads "${oldText}".`);
+    // One pass over the original text, so a new text that is also an old one is not changed again.
+    part.data = Buffer.from(
+        xml.replace(
+            /<si><t>[^<]*<\/t><\/si>/g,
+            (item) => replacements.get(item) ?? item,
+        ),
+        "utf8",
+    );
+    fs.writeFileSync(savePath, writeZip(entries));
+}
