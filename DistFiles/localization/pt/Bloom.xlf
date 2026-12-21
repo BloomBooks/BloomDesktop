@@ -6230,29 +6230,29 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="final">O Dropbox parece não estar em execução. Por favor, consulte [Resolução de problemas do Dropbox](https://docs.bloomlibrary.org/dropbox-trouble).</target>
         <note>ID: TeamCollection.NeedDropboxRunning</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Intro" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Intro" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Bloom's Team Collection system helps your team collaborate as you create, translate, and edit books. See how it works [here](%0).</source>
-        <target xml:lang="pt-PT" state="translated">O sistema de Coleção de Equipe do Bloom ajuda a sua equipe a colaborar na criação, tradução e edição de livros. Veja como funciona [aqui](%0).</target>
+        <target xml:lang="pt-PT" state="final">O sistema de Coleção de Equipe do Bloom ajuda a equipe a colaborar ao criar, traduzir e editar livros. Veja como funciona [aqui](%0).</target>
         <note>ID: TeamCollection.Intro</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Join" sil:dynamic="true">
         <source xml:lang="en">Join</source>
-        <target xml:lang="pt-PT" state="translated">Juntar-se</target>
+        <target xml:lang="pt-PT" state="translated">Participar</target>
         <note>ID: TeamCollection.Join</note>
       </trans-unit>
       <trans-unit id="TeamCollection.JoinAndMerge" sil:dynamic="true">
         <source xml:lang="en">Join and Merge</source>
-        <target xml:lang="pt-PT" state="translated">Juntar-se e combinar</target>
+        <target xml:lang="pt-PT" state="translated">Participar e unir</target>
         <note>ID: TeamCollection.JoinAndMerge</note>
       </trans-unit>
       <trans-unit id="TeamCollection.JoinHeading" sil:dynamic="true">
         <source xml:lang="en">Join the Bloom Team Collection "%0"</source>
-        <target xml:lang="pt-PT" state="translated">Juntar-se à Coleção de Equipe do Bloom "%0"</target>
+        <target xml:lang="pt-PT" state="translated">Participar da Coleção de Equipe do Bloom "%0"</target>
         <note>ID: TeamCollection.JoinHeading</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Joining" sil:dynamic="true">
         <source xml:lang="en">How to join an existing Team Collection</source>
-        <target xml:lang="pt-PT" state="translated">Como se juntar a uma Coleção de Equipe existente</target>
+        <target xml:lang="pt-PT" state="translated">Como participar de uma Coleção de Equipe já existente</target>
         <note>ID: TeamCollection.Joining</note>
       </trans-unit>
       <trans-unit id="TeamCollection.JoiningHelp" sil:dynamic="true">
