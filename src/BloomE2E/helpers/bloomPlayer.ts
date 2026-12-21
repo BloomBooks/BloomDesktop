@@ -17,6 +17,7 @@ import {
     type FrameLocator,
     type Locator,
     type Page,
+    type Route,
 } from "@playwright/test";
 import { getPages } from "./bookMaking";
 import type { IRect } from "./geometry";
@@ -188,6 +189,57 @@ export async function followPreviewLink(
         .not.toBe(before);
     await waitForPreviewTurnToFinish(player);
     return getActivePreviewPageId(player);
+}
+
+/**
+ * Click the link to the web address `address` on the page Bloom Player is showing, as a reader
+ * taps it, and return the address that the window it opened went to. Bloom Player opens such a
+ * link with window.open, and Bloom's WebView2 shows it in a window of its own, which Playwright
+ * sees as a popup of `page`. The website is never reached: while the link is followed, a request
+ * for `address` gets a stand-in page, and the window is closed afterwards. Fails when the click
+ * opens no window, when the window never asks for `address`, or when Bloom Player leaves its page.
+ */
+export async function followPreviewWebLink(
+    page: Page,
+    player: Frame,
+    address: string,
+): Promise<string> {
+    const before = await getActivePreviewPageId(player);
+    const context = page.context();
+    const asked: string[] = [];
+    const standIn = async (route: Route) => {
+        asked.push(route.request().url());
+        await route.fulfill({
+            contentType: "text/html",
+            body: "<html><body>A stand-in for the website</body></html>",
+        });
+    };
+    await context.route(address, standIn);
+    try {
+        const [popup] = await Promise.all([
+            page.waitForEvent("popup", { timeout: slowed(30000) }),
+            previewLink(player, address).click(),
+        ]);
+        await expect
+            .poll(() => popup.url(), {
+                timeout: slowed(15000),
+                message: `The window that the link to ${address} opened never went to a web address.`,
+            })
+            .toMatch(/^https?:/);
+        const opened = popup.url();
+        await popup.close();
+        expect(
+            asked,
+            `The window that the link opened should have asked for ${address}.`,
+        ).toContain(address);
+        expect(
+            await getActivePreviewPageId(player),
+            "A link to a web address should leave Bloom Player on its page.",
+        ).toBe(before);
+        return opened;
+    } finally {
+        await context.unroute(address, standIn);
+    }
 }
 
 /**
@@ -626,6 +678,90 @@ export async function expectPreviewSoundsPlayed(
         ),
         `${message}, and the browser should have started each sound`,
     ).toEqual(expected.map((name) => `${name}: playing`));
+}
+
+/** One button of a book grid (helpers/linkGrid.ts) on the page Bloom Player is showing. */
+export interface IPreviewBookLink {
+    /** The bookInstanceId of the book the button opens. */
+    bookId: string;
+    /** The title the button shows under its picture, or "" when the title is not drawn. */
+    label: string;
+    /** Whether the button's picture of the book's cover is drawn: it has a size, is not hidden, and its file loads and decodes. */
+    pictureShown: boolean;
+}
+
+/** The book grid buttons on the page Bloom Player is showing, in the order the reader sees them. */
+export async function getPreviewBookLinks(
+    player: Frame,
+): Promise<IPreviewBookLink[]> {
+    return activePreviewPage(player)
+        .locator(".bloom-bookButton")
+        .evaluateAll(async (buttons) =>
+            Promise.all(
+                buttons.map(async (button) => {
+                    // An element counts as shown only when it is drawn: it has a size, and
+                    // neither it nor anything around it is hidden or fully transparent.
+                    const drawn = (el: Element | null): el is Element => {
+                        if (!el) return false;
+                        const box = el.getBoundingClientRect();
+                        return (
+                            box.width > 0 &&
+                            box.height > 0 &&
+                            el.checkVisibility({
+                                checkOpacity: true,
+                                checkVisibilityCSS: true,
+                            })
+                        );
+                    };
+                    const img = button.querySelector("img");
+                    const pictureShown =
+                        !!img?.getAttribute("src") &&
+                        drawn(img) &&
+                        (await img.decode().then(
+                            () => img.naturalWidth > 0,
+                            () => false,
+                        ));
+                    const title = button.querySelector("p");
+                    return {
+                        bookId: button.getAttribute("data-bloom-book-id") ?? "",
+                        label: drawn(title)
+                            ? (title.textContent?.trim() ?? "")
+                            : "",
+                        pictureShown,
+                    };
+                }),
+            ),
+        );
+}
+
+/**
+ * Tap the book grid button for the book `bookId` on the page Bloom Player is showing, as a reader
+ * does to open that book, and return once Bloom Player has left the page. Bloom Player loads the
+ * other book in place (navigate in bloom-player-core.tsx), from "/book/<bookId>/index.htm", which
+ * Bloom's server sends to the book's folder in the collection (ServerHandlerForBloomPlayer.cs).
+ */
+export async function clickPreviewBookLink(
+    player: Frame,
+    bookId: string,
+): Promise<void> {
+    await waitForPreviewToSettle(player);
+    await dismissBigPlayButton(player);
+    const button = activePreviewPage(player).locator(
+        `.bloom-bookButton[data-bloom-book-id="${bookId}"]`,
+    );
+    if ((await button.count()) === 0)
+        throw new Error(
+            `The page Bloom Player is showing has no book grid button for "${bookId}". It has: ` +
+                `${(await getPreviewBookLinks(player)).map((l) => l.bookId).join(", ") || "(none)"}.`,
+        );
+    const before = await getActivePreviewPageId(player);
+    await button.click();
+    await expect
+        .poll(() => getActivePreviewPageId(player), {
+            timeout: slowed(60000),
+            message: `Tapping the book grid button for "${bookId}" did not leave the page.`,
+        })
+        .not.toBe(before);
 }
 
 /** Every video on the page Bloom Player is showing. */

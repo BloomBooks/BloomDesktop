@@ -242,7 +242,7 @@ export const RegistrationContents: React.FunctionComponent<
                             label={
                                 mayChangeEmail
                                     ? "Email Address"
-                                    : "Check in to change email"
+                                    : "Check in your books first"
                             }
                             l10nKey={
                                 mayChangeEmail

@@ -26,10 +26,6 @@ export const AvatarDialog: React.FunctionComponent<{
     const title = useL10n(
         "Your Team Collection Avatar & Name",
         "TeamCollection.AvatarAndName",
-        undefined,
-        undefined,
-        undefined,
-        true,
     );
     const avatar = (
         <BloomAvatar email={props.currentUser} name={props.currentUserName} />
@@ -43,10 +39,7 @@ export const AvatarDialog: React.FunctionComponent<{
                     margin-bottom: 10px;
                 `}
             >
-                <Div
-                    l10nKey="TeamCollection.AvatarName"
-                    temporarilyDisableI18nWarning={true}
-                >
+                <Div l10nKey="TeamCollection.AvatarName">
                     The following avatar and name appear on books that you check
                     out:
                 </Div>
@@ -70,7 +63,6 @@ export const AvatarDialog: React.FunctionComponent<{
                 <TextWithEmbeddedLink
                     l10nKey="TeamCollection.HeadToGravatar"
                     href="https://Gravatar.com"
-                    temporarilyDisableI18nWarning={true}
                 >
                     If you don't see an image, head on over to [Gravatar.com]
                     and upload one to go with your email address. You can also
@@ -84,7 +76,6 @@ export const AvatarDialog: React.FunctionComponent<{
                         variant="text"
                         enabled={true}
                         l10nKey="Common.Registration"
-                        temporarilyDisableI18nWarning={true}
                         onClick={() => {
                             props.close();
                             showRegistrationDialog({});

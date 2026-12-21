@@ -32,7 +32,6 @@ import {
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as Path from "node:path";
 import {
     describeProblems,
@@ -73,6 +72,11 @@ interface IBloomAppBase {
      * worker started, across restarts.
      */
     takeWouldBeDialogProblems: () => string[];
+    /**
+     * The log files of this test's Blooms so far, oldest first, and of no other Bloom
+     * (ILaunchedBloom.logPaths): one for each Bloom, so a restart adds one.
+     */
+    logPaths: () => string[];
 }
 
 /**
@@ -105,6 +109,10 @@ export interface IBloomApp extends IBloomAppBase {
      *
      * A restart invalidates the `page` fixture and the old ports. Take the page this returns, or
      * read bloomApp.page afterwards; the old Page object throws once its target is gone.
+     *
+     * It returns once the shell page is there, before Bloom has listed the collection and
+     * restored the book that was selected when it last closed. Call waitForCollectionReady
+     * before reading or changing the selection.
      */
     restart: (
         betweenStopAndStart?: () => void | Promise<void>,
@@ -270,17 +278,6 @@ interface IBloomTestFixtures {
 }
 
 /**
- * Where the Bloom under test writes its log. Bloom logs to %TEMP%\SIL\Bloom\Log.txt whatever
- * folder its settings are in, so this is the developer's or the runner's temp folder, and a run's
- * successive Blooms overwrite one another there: what is there when a test fails is the log of the
- * Bloom that was running. A Bloom given a temp folder of its own (tempFolderName) logs there.
- */
-function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
-    const tempDir = (app.mode === "collection" && app.tempDir) || os.tmpdir();
-    return Path.join(tempDir, "SIL", "Bloom", "Log.txt");
-}
-
-/**
  * The failure message for `problems` that Bloom reported and that a person would have seen as
  * dialogs. `when` says when Bloom reported them ("While Bloom started"); `advice` says what to do.
  */
@@ -391,10 +388,15 @@ export async function connectOverCdpWithRetry(
  *
  * `bloom` is the Bloom being waited on: its HTTP port tells its documents from another Bloom's,
  * and the error of a wait that gives up says what it was doing (describeBloomProcess).
+ *
+ * `askBloom` false skips the hook, for a Bloom started without --e2e
+ * (IRelaunchChanges.withoutE2e): such a Bloom has no e2e/ endpoints, and reports each request for
+ * one as a problem, in a dialog. The first page that carries the marker is then the shell.
  */
 export async function findShellPage(
     browser: Browser,
     bloom: IBloomProcessRef,
+    askBloom = true,
 ): Promise<Page> {
     const deadline = Date.now() + SHELL_READY_TIMEOUT_MS;
     let lastUrls: string[] = [];
@@ -422,6 +424,7 @@ export async function findShellPage(
                 )
                 .catch(() => false);
             if (!hasTopBar) continue;
+            if (!askBloom) return page;
             if (!markerOnlyMatch) markerOnlyMatch = page;
             // Asked from inside the candidate page, not with helpers/api.ts. Asked from Node at this
             // point, the test's worker process crashed (exit code 0xC0000409) just after a launch in
@@ -579,6 +582,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         cdpPort: launched.cdpPort,
                         bloomPid: launched.bloomPid,
                         takeWouldBeDialogProblems,
+                        logPaths: launched.logPaths,
                         collectionToOpen: launched.collectionToOpen,
                         userSettingsDir: launched.userSettingsDir,
                         reattachToChooser: async () => {
@@ -618,6 +622,12 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     tempFolderName,
                     environment: bloomEnvironment,
                 });
+                // Whether the Bloom running now was started without --e2e, which a restart may
+                // change (IRelaunchChanges.withoutE2e). findShellPage must not ask such a Bloom
+                // which document it drives.
+                let withoutE2e = false;
+                const findShell = (b: Browser) =>
+                    findShellPage(b, launched!, !withoutE2e);
                 const app: IBloomApp = {
                     mode: "collection",
                     page: await reconnectAndFind(launched.cdpPort, (b) =>
@@ -626,6 +636,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     httpPort: launched.httpPort,
                     cdpPort: launched.cdpPort,
                     bloomPid: launched.bloomPid,
+                    logPaths: launched.logPaths,
                     collectionDir: launched.collectionDir,
                     userSettingsDir: launched.userSettingsDir,
                     tempDir: launched.tempDir,
@@ -638,11 +649,13 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await browser?.close();
                         browser = undefined;
                         await launched!.restart(betweenStopAndStart, changes);
+                        if (changes?.withoutE2e !== undefined)
+                            withoutE2e = changes.withoutE2e;
                         // Resolve the shell again: the restarted Bloom has a new shell document,
                         // and the old page object points at a dead target.
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!),
+                            findShell,
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -657,7 +670,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await launched!.quitAndRestart(timeoutMs);
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!),
+                            findShell,
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -667,7 +680,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     reattachToShell: async () => {
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!),
+                            findShell,
                         );
                         return app.page;
                     },
@@ -678,7 +691,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await launched!.followRelaunch(newCollectionDir);
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!),
+                            findShell,
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -818,20 +831,28 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // copy filter really opens each file, because on Windows accessSync checks attributes,
             // not whether another process has the file locked.
             //
-            // The log is copied to test-results/<test>/bloom-log.txt and attached by path, because
-            // an attachment's body is reachable only inside the HTML report's embedded data.
-            try {
-                const logPath = bloomLogPath(_launchedApp);
-                if (fs.existsSync(logPath)) {
-                    const keptLogPath = testInfo.outputPath("bloom-log.txt");
+            // One log per Bloom the test ran, oldest first: "bloom-log" when there was one,
+            // "bloom-log-1", "bloom-log-2" and so on when a restart made more. Each is copied to
+            // test-results/<test>/<name>.txt and attached by path, because an attachment's body is
+            // reachable only inside the HTML report's embedded data.
+            const logPaths = _launchedApp.logPaths();
+            for (const [index, logPath] of logPaths.entries()) {
+                const name =
+                    logPaths.length === 1
+                        ? "bloom-log"
+                        : `bloom-log-${index + 1}`;
+                try {
+                    const keptLogPath = testInfo.outputPath(`${name}.txt`);
                     fs.copyFileSync(logPath, keptLogPath);
-                    await testInfo.attach("bloom-log", {
+                    await testInfo.attach(name, {
                         path: keptLogPath,
                         contentType: "text/plain",
                     });
+                } catch (error) {
+                    console.warn(
+                        `Could not keep Bloom's log ${logPath}: ${error}`,
+                    );
                 }
-            } catch (error) {
-                console.warn(`Could not keep Bloom's log: ${error}`);
             }
             try {
                 const collectionDir =

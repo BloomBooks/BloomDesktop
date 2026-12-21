@@ -5,6 +5,25 @@
 // from Windows without disturbing the window.
 
 import { execFile } from "node:child_process";
+import type { Page } from "@playwright/test";
+
+/**
+ * The private memory of Bloom and the processes it started, read once the page's JavaScript has
+ * had its garbage collected. Without the collection, what the browser has not yet freed swings
+ * the reading by 50 MB or more from one reading to the next, which hides how much was kept.
+ */
+export async function getMegabytesAfterGarbageCollection(
+    page: Page,
+    bloomPid: number,
+): Promise<number> {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+        await cdp.send("HeapProfiler.collectGarbage");
+    } finally {
+        await cdp.detach();
+    }
+    return getProcessTreePrivateMegabytes(bloomPid);
+}
 
 /**
  * The private bytes, in megabytes, of the process `pid` and all its descendants, as Windows reports

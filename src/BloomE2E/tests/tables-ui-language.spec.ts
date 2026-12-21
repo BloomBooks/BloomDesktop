@@ -42,11 +42,7 @@ import {
     restartWithCollectionSettings,
 } from "../helpers/collectionSettings";
 import { addTableInChangeLayout } from "../helpers/origami";
-import {
-    getPublishingBlockedNoticeText,
-    isPublishingBlockedNoticeShowing,
-    openPublishTab,
-} from "../helpers/publish";
+import { openPublishTab, publishingBlockedNotice } from "../helpers/publish";
 import {
     chooseBorderScope,
     clickTableMenuControl,
@@ -120,7 +116,8 @@ function describeTexts(texts: ITableUiText[]): string[] {
 
 /**
  * Read the table UI that is showing and assert that every word of it went through Bloom's
- * localization, and that no control is nameless. `what` says which part of the UI is showing.
+ * localization, and that no control is nameless. Wording that bloom-table marks as deliberately
+ * untranslated (see ITableUiText) may be in English. `what` says which part of the UI is showing.
  * Returns what it read, for the assertions particular to one test.
  */
 async function expectTableUiIsPseudoEnglish(
@@ -140,7 +137,11 @@ async function expectTableUiIsPseudoEnglish(
         `${what} has controls with no name at all.`,
     ).toEqual([]);
     expect(
-        describeTexts(texts.filter((t) => !isPseudoEnglish(t.text))),
+        describeTexts(
+            texts.filter(
+                (t) => !t.deliberatelyUntranslated && !isPseudoEnglish(t.text),
+            ),
+        ),
         `${what} shows wording that did not come from Bloom's localization: in Pseudo-English ` +
             `every localized string is in square brackets, and these are not.`,
     ).toEqual([]);
@@ -635,15 +636,20 @@ test.describe("a table's own UI, in the user's UI language", () => {
             },
         );
         await step("Check the notice names the feature", async () => {
-            expect(
-                await isPublishingBlockedNoticeShowing(page),
+            await expect(
+                publishingBlockedNotice(page),
                 "The Publish tab should say this book uses a feature the subscription does " +
                     "not include.",
-            ).toBe(true);
-            expect(
-                await getPublishingBlockedNoticeText(page),
+            ).toBeVisible();
+            // The notice shows its English wording, with its {0} and {1} not yet filled in,
+            // until Bloom's localization answers its lookups (useL10n2), so this waits for the
+            // localized text to arrive.
+            await expect(
+                publishingBlockedNotice(page),
                 "The notice should name the Table feature in the UI language.",
-            ).toContain(strings["Feature.Table"]);
+            ).toContainText(strings["Feature.Table"], {
+                timeout: slowed(15000),
+            });
         });
     });
 });

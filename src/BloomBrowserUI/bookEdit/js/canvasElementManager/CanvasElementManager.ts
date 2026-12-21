@@ -94,7 +94,6 @@ import { CanvasElementDuplication } from "./CanvasElementDuplication";
 import {
     alignControlFrameWithActiveElement as alignCanvasElementControlFrameWithActiveElement,
     adjustMoveCropHandleVisibility,
-    adjustContextControlPosition as adjustCanvasElementContextControlPosition,
     checkActiveElementIsVisible as ensureActiveCanvasElementIsVisible,
     removeControlFrame as removeCanvasElementControlFrame,
     repositionContextControl,
@@ -347,6 +346,7 @@ export class CanvasElementManager {
                 startMoving: this.startMoving.bind(this),
                 stopMoving: this.stopMoving.bind(this),
                 checkOverflowAfterMove: this.checkOverflowAfterMove.bind(this),
+                repositionToolbar: this.repositionToolbar.bind(this),
                 setLastMoveContainer: (container) => {
                     this.lastMoveContainer = container;
                 },
@@ -1989,21 +1989,11 @@ export class CanvasElementManager {
 
     /**
      * Places the active element's toolbar again, if there is an active element, after the page
-     * has moved within the document or the window has scrolled. See selectionToolbars.ts.
+     * has moved within the document or the window has scrolled (see selectionToolbars.ts), or its
+     * tail has changed.
      */
     public repositionToolbar() {
         repositionContextControl(this.activeElement);
-    }
-
-    adjustContextControlPosition(
-        controlFrame: HTMLElement | null,
-        controlsAbove: boolean,
-    ) {
-        adjustCanvasElementContextControlPosition(
-            controlFrame,
-            controlsAbove,
-            this.activeElement,
-        );
     }
 
     public doNotifyChange() {
@@ -2764,6 +2754,9 @@ export class CanvasElementManager {
         // we re-activate the current comical element.
         Comical.activateElement(this.activeElement);
 
+        // The new properties may add, remove or move a tail, and where the toolbar goes depends on it.
+        this.repositionToolbar();
+
         return bubble.getBubbleSpec();
     }
 
@@ -3167,7 +3160,8 @@ export class CanvasElementManager {
      * drag runs on its panes: convert a legacy background image to a canvas element if
      * needed, then rescale every canvas element to the size the bloom-canvas has now.
      * Table editing calls this when a cell changes size, because a cell's picture must
-     * follow the cell the way an origami image follows its pane.
+     * follow the cell the way an origami image follows its pane. OverflowChecker calls it
+     * when the padding it gives a title changes how much room the front cover's picture has.
      *
      * The rescale only touches canvas elements that already have a position. A background
      * image whose bloom-canvas had no size when it was created never got one (see the

@@ -69,8 +69,11 @@ export interface ITeammate {
     collectionDir: string;
     /** The process id of the teammate's Bloom, for driving its native windows. */
     readonly bloomPid: number;
-    /** The teammate's Bloom log, which a failing test can keep as evidence. */
-    logPath: string;
+    /**
+     * The log files of the teammate's Blooms so far, oldest first (ILaunchedBloom.logPaths),
+     * which a failing test can keep as evidence.
+     */
+    logPaths: () => string[];
     /**
      * Find the teammate's shell page again after Bloom rebuilt it in the same process, as
      * reloading the collection does (helpers/teamCollection.ts clickAndFollowReload). Updates
@@ -181,7 +184,7 @@ export async function startTeammate(
             get bloomPid() {
                 return launched!.bloomPid;
             },
-            logPath: Path.join(launched.tempDir!, "SIL", "Bloom", "Log.txt"),
+            logPaths: launched.logPaths,
             reattachToShell: async () => {
                 teammate.page = await attach();
                 return teammate.page;
@@ -192,10 +195,11 @@ export async function startTeammate(
                 watcher.stop();
                 await browser?.close();
                 if (evidenceDir) {
-                    copyWhatCanBeRead(
-                        teammate.logPath,
-                        Path.join(evidenceDir, "Log.txt"),
-                    );
+                    for (const logPath of teammate.logPaths())
+                        copyWhatCanBeRead(
+                            logPath,
+                            Path.join(evidenceDir, Path.basename(logPath)),
+                        );
                     copyWhatCanBeRead(
                         teammate.collectionDir,
                         Path.join(evidenceDir, "collection"),

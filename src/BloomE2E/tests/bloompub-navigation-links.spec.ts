@@ -6,14 +6,15 @@
 // 832). Its Bloom Library parts (READ on a harvested book) are BloomLibrary2's
 // e2e/readViewLinks.e2e.ts.
 //
-// The case's links to web addresses are made here and checked to reach the publication with their
-// address, but not clicked in the preview: Bloom Player opens such a link with window.open, and
-// Bloom's WebView2 has no NewWindowRequested handler (WebView2Browser.cs), so the click would open
-// a WebView2 popup that nothing records, rather than hand the address to the system browser.
+// The case's links to web addresses are clicked in the preview too. Bloom Player opens such a link
+// with window.open, and Bloom's WebView2 shows that in a window of its own, which Playwright sees
+// as a popup; the test checks that the window goes to the link's address, and answers for the
+// website itself so that the test needs no network.
 
 import { expect, test } from "../fixtures/bloomTest";
 import {
     followPreviewLink,
+    followPreviewWebLink,
     getActivePreviewPageId,
     goToPreviewPage,
     previewLink,
@@ -193,12 +194,19 @@ test("hyperlinks, a Book Grid Page and navigation buttons go where they say in t
             )
         ).map((p) => p.id);
 
-    await step("Follow the text hyperlink to the last page", async () => {
+    await step("Follow the text hyperlink to a web address", async () => {
         await goToPreviewPage(page, player, pages.text);
         await expect(
             previewLink(player, PASTED_ADDRESS),
             "The hyperlink to a web address should reach the BloomPUB with its address.",
         ).toHaveText(WEB_LINK_WORDS);
+        expect(
+            await followPreviewWebLink(page, player, PASTED_ADDRESS),
+            "The text hyperlink should open its web address.",
+        ).toBe(PASTED_ADDRESS);
+    });
+
+    await step("Follow the text hyperlink to the last page", async () => {
         const link = previewLink(player, `#${pages.last}`);
         await expect(link).toHaveText(PAGE_LINK_WORDS);
         expect(
@@ -236,6 +244,10 @@ test("hyperlinks, a Book Grid Page and navigation buttons go where they say in t
                 previewLink(player, TYPED_ADDRESS),
                 "The navigation button to a web address should reach the BloomPUB with its address.",
             ).toHaveCount(1);
+            expect(
+                await followPreviewWebLink(page, player, TYPED_ADDRESS),
+                "The navigation button should open its web address.",
+            ).toBe(TYPED_ADDRESS);
             expect(
                 await followPreviewLink(
                     player,

@@ -12,7 +12,11 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { apiGetJson, apiPost } from "./api";
-import { editablePageFrame, waitForEditablePage } from "./bookMaking";
+import {
+    editablePageFrame,
+    waitForEditablePage,
+    waitForAnyPageLayoutUpdate,
+} from "./bookMaking";
 import { chooseInList } from "./collectionSettings";
 import { realClick, waitForClickToSettle } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
@@ -94,6 +98,8 @@ export async function setBookAppearance(
         })
         .toBe(false);
     await waitForEditablePage(page);
+    // A change that moves things on the pages makes Bloom bring every page up to date next.
+    await waitForAnyPageLayoutUpdate(page);
     const now = await getBookAppearance(page);
     for (const [key, value] of Object.entries(changes))
         expect(
@@ -390,6 +396,8 @@ export async function okBookSettings(
         })
         .toBe(false);
     await waitForEditablePage(page);
+    // A change that moves things on the pages makes Bloom bring every page up to date next.
+    await waitForAnyPageLayoutUpdate(page);
 }
 
 /** Close Book and Page Settings with Cancel, so nothing changed in it is saved. */

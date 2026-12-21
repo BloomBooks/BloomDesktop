@@ -382,7 +382,7 @@ const PublishAudioVideoInternalInternal: React.FunctionComponent<{
                                     // which would not otherwise happen because it's not part of the props
                                     key={avSettings.motion.toString()}
                                     // since we're setting canRotate false, this determines orientation absolutely.
-                                    defaultLandscape={
+                                    landscape={
                                         props.defaultLandscape ||
                                         avSettings.motion
                                     }

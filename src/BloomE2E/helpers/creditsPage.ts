@@ -23,6 +23,7 @@ import {
     waitForEditablePage,
 } from "./bookMaking";
 import { waitForCopyrightDialog } from "./copyrightAndLicense";
+import { getDrawnInFront, type IDrawnInFront } from "./games";
 import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
 
@@ -282,6 +283,64 @@ export async function typeInOriginalCopyrightSentence(
     text: string,
 ): Promise<void> {
     await typeInGroup(page, UNLOCKED_SENTENCE_GROUP, "*", text);
+}
+
+/**
+ * The box for this version's acknowledgments, just above the sentence about the original book. It is
+ * where Bloom puts the caret when it shows the credits page.
+ */
+function versionAcknowledgmentsBox(page: Page): Locator {
+    return editablePageFrame(page)
+        .locator(".bloom-editable.versionAcknowledgments:visible")
+        .first();
+}
+
+/**
+ * Click in another text box of the credits page and then in the one for this version's
+ * acknowledgments, as a person moving about the page does, so that the box gets the focus while its
+ * hint bubble is showing. Returns once Bloom has the bubble marked as the focused box's.
+ */
+export async function moveToVersionAcknowledgments(page: Page): Promise<void> {
+    await waitForEditablePage(page);
+    const box = versionAcknowledgmentsBox(page);
+    await expect(
+        box,
+        "The box for this version's acknowledgments has no hint bubble.",
+    ).toHaveAttribute("aria-describedby", /qtip/, { timeout: slowed(15000) });
+    await editablePageFrame(page)
+        .locator(
+            ".bloom-page .bloom-editable[contenteditable=true]:visible:not(.versionAcknowledgments)",
+        )
+        .first()
+        .click();
+    await expect(box).not.toBeFocused({ timeout: slowed(15000) });
+    await box.click();
+    await expect(box).toBeFocused({ timeout: slowed(15000) });
+    const bubbleId = await box.getAttribute("aria-describedby");
+    await expect(
+        editablePageFrame(page).locator(`#${bubbleId}`),
+        "Bloom did not mark the hint bubble of the box with the focus.",
+    ).toHaveClass(/active-tooltip/, { timeout: slowed(15000) });
+}
+
+/** Point at the box for this version's acknowledgments. */
+export async function hoverVersionAcknowledgments(page: Page): Promise<void> {
+    await versionAcknowledgmentsBox(page).hover();
+}
+
+/**
+ * Whether the sentence's padlock (`itemInFront`) or the hint bubble of the box for this version's
+ * acknowledgments is in front where the two overlap.
+ */
+export async function getPadlockDrawnInFront(
+    page: Page,
+): Promise<IDrawnInFront> {
+    const acknowledgmentsBubbleId =
+        await versionAcknowledgmentsBox(page).getAttribute("aria-describedby");
+    return getDrawnInFront(
+        originalCopyrightHintBubble(page).locator("a.hintBubbleIcon"),
+        editablePageFrame(page).locator(`#${acknowledgmentsBubbleId}`),
+    );
 }
 
 /**

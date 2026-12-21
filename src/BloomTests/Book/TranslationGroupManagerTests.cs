@@ -1456,6 +1456,74 @@ namespace BloomTests.Book
                 .HasSpecifiedNumberOfMatchesForXpath("//div[@id='n1']/div[@lang='xyz']", 0);
         }
 
+        // A table made in one collection keeps its cells' roles when the book is translated in
+        // another, as a derivative is: a cell set to L1 shows the new collection's L1, and one set to
+        // L1 and L2 shows the new collection's L1 and L2, though the cells only had boxes in the old
+        // collection's languages (here English and German).
+        [Test]
+        public void PrepareElementsInPageOrDocument_CellRolesFromAnotherCollection_ShowThisCollectionsLanguages()
+        {
+            var contents =
+                @"<html><body><div class='bloom-page'>
+					<div class='bloom-translationGroup' id='l1' data-default-languages='CL1'>
+						<div class='bloom-editable' lang='en'><p>Apple</p></div>
+					</div>
+					<div class='bloom-translationGroup' id='l1l2' data-default-languages='CL1,N1'>
+						<div class='bloom-editable' lang='en'><p>Pear</p></div>
+						<div class='bloom-editable' lang='de'><p>Birne</p></div>
+					</div>
+				</div></body></html>";
+            var dom = new HtmlDom(contents);
+            var bookData = new BookData(dom, _collectionSettings, null);
+            bookData.SetMultilingualContentLanguages("xyz");
+            // sanity check: the cells have no box in this collection's languages yet
+            Assert.That(
+                dom.SafeSelectNodes("//div[@lang='xyz' or @lang='fr']").Length,
+                Is.EqualTo(0)
+            );
+            var pageDiv = (SafeXmlElement)
+                dom.SafeSelectNodes("//div[contains(@class,'bloom-page')]")[0];
+
+            TranslationGroupManager.PrepareElementsInPageOrDocument(pageDiv, bookData);
+            TranslationGroupManager.UpdateContentLanguageClasses(
+                pageDiv,
+                bookData,
+                LegacyAppearanceSettings,
+                "xyz",
+                "",
+                ""
+            );
+
+            Assert.That(
+                ShownLanguagesOf(dom, "l1"),
+                Is.EqualTo(new[] { "xyz" }),
+                "A cell set to L1 should show this collection's L1"
+            );
+            Assert.That(
+                ShownLanguagesOf(dom, "l1l2"),
+                Is.EquivalentTo(new[] { "xyz", "fr" }),
+                "A cell set to L1 and L2 should show this collection's L1 and L2"
+            );
+            // The old collection's text is kept, hidden, for a book that goes back there.
+            AssertThatXmlIn
+                .Dom(dom.RawDom)
+                .HasSpecifiedNumberOfMatchesForXpath(
+                    "//div[@id='l1l2']/div[@lang='de' and not(contains(@class, 'bloom-visibility-code-on'))]/p[text()='Birne']",
+                    1
+                );
+        }
+
+        // The languages of the boxes that a translation group shows, in document order.
+        private static string[] ShownLanguagesOf(HtmlDom dom, string groupId)
+        {
+            return dom.SafeSelectNodes(
+                    $"//div[@id='{groupId}']/div[contains(@class, 'bloom-visibility-code-on')]"
+                )
+                .Cast<SafeXmlElement>()
+                .Select(box => box.GetAttribute("lang"))
+                .ToArray();
+        }
+
         [Test]
         public void ShouldNormallyShowEditable_SituationsWhereNumberedLanguagesShouldBeShown()
         {

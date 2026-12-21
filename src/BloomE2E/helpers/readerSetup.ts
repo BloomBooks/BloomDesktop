@@ -21,6 +21,7 @@ import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson, apiPost, getUiString } from "./api";
 import { makeBookFromTemplate, waitForEditablePage } from "./bookMaking";
+import { cssPxToPt } from "./cssValues";
 import { expandTool, toolboxFrame } from "./toolbox";
 import { switchTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
@@ -504,6 +505,49 @@ export async function getStageSightWords(page: Page): Promise<string> {
         .inputValue();
 }
 
+/** What a person sees of the Decodable Stages tab without scrolling. */
+export interface IStagesTabView {
+    /** The font sizes of the letters in the letter grid, in points. One, when all is well. */
+    letterFontSizes: number[];
+    /** The letters of the grid whose button is partly or wholly cut off or covered. */
+    hiddenLetters: string[];
+    /** The numbers (from 1) of the stages whose row in the stage list is cut off or covered. */
+    hiddenStages: number[];
+}
+
+/**
+ * Which of the letter grid's letters and the stage list's rows a person sees whole without
+ * scrolling, and the size of the letters. The caller must be on the Decodable Stages tab.
+ */
+export async function readStagesTabView(page: Page): Promise<IStagesTabView> {
+    // Runs in the page: whether the element is what a person would touch just inside each corner.
+    // (3px in, to be clear of a rounded corner.)
+    const areHidden = (elements: Element[]) =>
+        elements.map((element) => {
+            const box = element.getBoundingClientRect();
+            return [box.left + 3, box.right - 3].some((x) =>
+                [box.top + 3, box.bottom - 3].some((y) => {
+                    const hit = document.elementFromPoint(x, y);
+                    return !hit || !element.contains(hit);
+                }),
+            );
+        });
+    const letters = page.locator('[data-testid^="reader-setup-letter-"]');
+    const names = await letters.allInnerTexts();
+    const hiddenLetters = await letters.evaluateAll(areHidden);
+    const hiddenRows = await page.locator(PHASE_ROW).evaluateAll(areHidden);
+    const sizes = await letters.evaluateAll((buttons) =>
+        buttons.map((button) => getComputedStyle(button).fontSize),
+    );
+    return {
+        letterFontSizes: [...new Set(sizes.map(cssPxToPt))],
+        hiddenLetters: names.filter((_, i) => hiddenLetters[i]),
+        hiddenStages: hiddenRows.flatMap((hidden, i) =>
+            hidden ? [i + 1] : [],
+        ),
+    };
+}
+
 /**
  * Add `letter` to the selected stage by clicking it in the letter grid, the way a person does.
  * The letters on offer are the collection's alphabet, so the Letters tab has to have been given
@@ -863,6 +907,23 @@ export async function setLevelMaximum(
 }
 
 /**
+ * Tick one unticked maximum of the selected level again without typing anything, in the Reader
+ * Levels tab of the legacy Leveled Reader setup dialog: the number left in its box when it was
+ * unticked becomes the level's maximum again.
+ */
+export async function retickLevelMaximum(
+    page: Page,
+    maximum: LevelMaximum,
+): Promise<void> {
+    const frame = page.frameLocator(LEGACY_SETUP_DIALOG);
+    await frame.locator(`#use-${maximum}`).check();
+    await expect(
+        frame.locator(`#max-${maximum}`),
+        `Ticking "${maximum}" again did not enable its box.`,
+    ).toBeEnabled();
+}
+
+/**
  * Delete the number in one ticked maximum's text box with the keyboard, leaving the box ticked, in
  * the Reader Levels tab of the legacy Leveled Reader setup dialog.
  */
@@ -930,6 +991,53 @@ export async function getLevelListMaximums(
         shown[maximum] = text === "-" ? "" : text;
     }
     return shown;
+}
+
+/**
+ * The text of each maximum's cell in one level's row (the first is 0) of the level list down the
+ * left of the Reader Levels tab, keyed by the maximum the cell leads with, read all at once, with
+ * runs of white space made one space. A cell shows its main maximum ("-" for none) and, when set,
+ * the one beside it in parentheses: "7 (5)", "7", "- (5)" or "-".
+ */
+export async function getLevelListCellTexts(
+    page: Page,
+    levelIndex: number,
+): Promise<Partial<Record<LevelMaximum, string>>> {
+    const row = page
+        .frameLocator(LEGACY_SETUP_DIALOG)
+        .locator("#levels-table tbody tr")
+        .nth(levelIndex);
+    return row.evaluate((tr: HTMLTableRowElement) => {
+        const cells: Record<string, string> = {};
+        for (const td of Array.from(tr.cells)) {
+            const main = td.querySelector("span");
+            if (main) {
+                cells[main.className] = (td.textContent ?? "")
+                    .replace(/\s+/g, " ")
+                    .trim();
+            }
+        }
+        return cells;
+    });
+}
+
+/**
+ * Click one level (the first is 0) in the level list down the left of the Reader Levels tab, and
+ * wait until it is the selected one, whose maximums the check boxes and text boxes show.
+ */
+export async function selectLevelInList(
+    page: Page,
+    levelIndex: number,
+): Promise<void> {
+    const row = page
+        .frameLocator(LEGACY_SETUP_DIALOG)
+        .locator("#levels-table tbody tr")
+        .nth(levelIndex);
+    await row.locator("td").first().click();
+    await expect(
+        row,
+        `Clicking level ${levelIndex + 1} in the level list did not select it.`,
+    ).toHaveClass(/\bselected\b/, { timeout: 30000 });
 }
 
 /**

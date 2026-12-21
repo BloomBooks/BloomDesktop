@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, readFileSync } from "fs";
+import { mkdirSync, writeFileSync, readFileSync, renameSync } from "fs";
 import { dirname } from "path";
 
 // This file implements the package.json command build:pageSizes, which creates
@@ -187,7 +187,11 @@ function main(): void {
     // Output 2: mm lookup used by C# runtime page-size code.
     const lookup = buildLookupFile(configuredSizes);
     mkdirSync(dirname(lookupOutputPath), { recursive: true });
-    writeFileSync(lookupOutputPath, JSON.stringify(lookup, null, 4) + "\n");
+    // Several launchers and test runs may write it at once while a Bloom reads it, so write a
+    // file of this process's own and rename it into place: a reader never sees half a file.
+    const partialPath = `${lookupOutputPath}.${process.pid}.tmp`;
+    writeFileSync(partialPath, JSON.stringify(lookup, null, 4) + "\n");
+    renameSync(partialPath, lookupOutputPath);
 }
 
 main();

@@ -70,6 +70,11 @@ request just to see whether an endpoint exists: an unknown endpoint raises a mod
 Endpoint" dialog on the developer's screen. Before calling any endpoint, find where it is
 registered (grep `src/BloomExe`, not just `web/`, for `Register\w*EndpointHandler`) and copy the
 name from there, including any prefix constant it is built from (e.g. `kApiUrlPart + "books"`).
+While Bloom reopens a collection (after the Collection Settings dialog's Restart, for one), it has
+taken every collection endpoint off, so asking one then (`collection/settings`, for one) raises
+the same box, and the box keeps Bloom from reopening until someone closes it. Wait for the new main
+window over CDP instead (`connectToBloom`, or `saveCollectionSettings`, which does), or ask only
+`common/instanceInfo` or the launcher's `--status`, which stay.
 
 If a **"Bloom had a problem"** dialog appears, never leave it or click past it:
 `node .claude/skills/run-bloom/dismissProblemDialog.mjs --http-port <httpPort> --json` gathers the
