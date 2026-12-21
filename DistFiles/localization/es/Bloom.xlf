@@ -398,14 +398,14 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <target xml:lang="es-ES" state="translated">Actualizar Bloom</target>
         <note>ID: Collection.UpgradeBloom</note>
       </trans-unit>
-      <trans-unit id="CollectionChooser.BookCountSingular">
+      <trans-unit id="CollectionChooser.BookCountSingular" approved="yes">
         <source xml:lang="en">{0} book</source>
-        <target xml:lang="es-ES" state="translated">{0} libro</target>
+        <target xml:lang="es-ES" state="final">{0} libro</target>
         <note>ID: CollectionChooser.BookCountSingular</note>
       </trans-unit>
-      <trans-unit id="CollectionChooser.BookCountPlural">
+      <trans-unit id="CollectionChooser.BookCountPlural" approved="yes">
         <source xml:lang="en">{0} books</source>
-        <target xml:lang="es-ES" state="translated">{0} libros</target>
+        <target xml:lang="es-ES" state="final">{0} libros</target>
         <note>ID: CollectionChooser.BookCountPlural</note>
       </trans-unit>
       <trans-unit id="CollectionChooser.CheckedOutCount">
@@ -778,9 +778,9 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <target xml:lang="es-ES" state="final">Cambiar...</target>
         <note>ID: CollectionSettingsDialog.LanguageTab.ChangeLanguageLink</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.LanguageTab.ChooseLanguage">
+      <trans-unit id="CollectionSettingsDialog.LanguageTab.ChooseLanguage" approved="yes">
         <source xml:lang="en">Choose Language</source>
-        <target xml:lang="es-ES" state="translated">Elija el idioma</target>
+        <target xml:lang="es-ES" state="final">Elija el idioma</target>
         <note>ID: CollectionSettingsDialog.LanguageTab.ChooseLanguage</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.LanguageTab.LanguageTabLabel" approved="yes">
@@ -1063,9 +1063,9 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <target xml:lang="es-ES" state="final">Plantillas</target>
         <note>ID: CollectionTab.Templates</note>
       </trans-unit>
-      <trans-unit id="CollectionTab.Specialized Templates" sil:dynamic="true">
+      <trans-unit id="CollectionTab.Specialized Templates" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Specialized Templates</source>
-        <target xml:lang="es-ES" state="translated">Plantillas especializadas</target>
+        <target xml:lang="es-ES" state="final">Plantillas especializadas</target>
         <note>ID: CollectionTab.Specialized Templates</note>
       </trans-unit>
       <trans-unit id="CollectionTab.TitleMissing" approved="yes">
@@ -1162,9 +1162,9 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <note>ID: Common.CancelButton</note>
         <target xml:lang="es-ES" state="final">&amp;Cancelar</target>
       </trans-unit>
-      <trans-unit id="Common.ChooseFolder" sil:dynamic="true">
+      <trans-unit id="Common.ChooseFolder" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Choose Folder</source>
-        <target xml:lang="es-ES" state="translated">Elegir carpeta</target>
+        <target xml:lang="es-ES" state="final">Elegir carpeta</target>
         <note>ID: Common.ChooseFolder</note>
       </trans-unit>
       <trans-unit id="Common.Close" approved="yes">
@@ -1202,9 +1202,9 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <target xml:lang="es-ES" state="final">Derechos de autor</target>
         <note>ID: Common.Copyright</note>
       </trans-unit>
-      <trans-unit id="Common.Default">
+      <trans-unit id="Common.Default" approved="yes">
         <source xml:lang="en">Default</source>
-        <target xml:lang="es-ES" state="translated">Por defecto</target>
+        <target xml:lang="es-ES" state="final">Por defecto</target>
         <note>ID: Common.Default</note>
       </trans-unit>
       <trans-unit id="Common.Delete" approved="yes">
