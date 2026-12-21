@@ -15,10 +15,7 @@ import {
     makeBookFromTemplate,
 } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
-import {
-    getFormatDialogPlacement,
-    openFormatDialog,
-} from "../helpers/formatDialog";
+import { openFormatDialog } from "../helpers/formatDialog";
 import { addTableInChangeLayout } from "../helpers/origami";
 import { clickCellText } from "../helpers/tables";
 import { slowed } from "../fixtures/slowMode";
@@ -41,61 +38,57 @@ interface IControlOverDialog {
 }
 
 /**
- * The table library's controls that a person sees on top of the open Format dialog. A control
- * counts when it is drawn (not hidden, with a size and some opacity), it overlaps the dialog, and
- * at the middle of that overlap it, not the dialog, is the topmost thing drawn. Many of the
- * controls let the mouse through (pointer-events: none), which would hide them from
- * elementFromPoint, so for the measurement every control takes the mouse.
+ * Whether the Format dialog covers part of the table, and the table library's controls that a
+ * person sees on top of the open dialog. A control counts when it is drawn (not hidden, with some
+ * opacity), it overlaps the dialog, and at the middle of that overlap it, not the dialog, is the
+ * topmost thing drawn. Many of the controls let the mouse through (pointer-events: none), which
+ * would hide them from elementFromPoint, so for the measurement every control takes the mouse.
  */
 async function getTableControlsOverFormatDialog(
     page: Page,
-): Promise<{ overlapping: number; onTop: IControlOverDialog[] }> {
+): Promise<{ dialogCoversTable: boolean; onTop: IControlOverDialog[] }> {
     return editablePageFrame(page).evaluate(() => {
         const dialog = document.getElementById("format-toolbar");
         if (!dialog) throw new Error("The Format dialog is not on the page.");
+        const table = document.querySelector(".bloom-table");
+        if (!table) throw new Error("The table is not on the page.");
         const d = dialog.getBoundingClientRect();
+        const overlapWithDialog = (r: DOMRect) => {
+            const left = Math.max(r.left, d.left);
+            const right = Math.min(r.right, d.right);
+            const top = Math.max(r.top, d.top);
+            const bottom = Math.min(r.bottom, d.bottom);
+            return right - left < 1 || bottom - top < 1
+                ? undefined
+                : { x: (left + right) / 2, y: (top + bottom) / 2 };
+        };
+        const dialogCoversTable = !!overlapWithDialog(
+            table.getBoundingClientRect(),
+        );
         const probe = document.createElement("style");
         probe.textContent =
             "[data-table-overlay], [data-table-overlay] * { pointer-events: auto !important; }";
         document.head.appendChild(probe);
         try {
-            const isDrawn = (element: Element): boolean => {
-                for (
-                    let e: Element | null = element;
-                    e && e !== document.body;
-                    e = e.parentElement
-                ) {
-                    const style = getComputedStyle(e);
-                    if (
-                        style.display === "none" ||
-                        style.visibility === "hidden" ||
-                        Number(style.opacity) === 0
-                    )
-                        return false;
-                }
-                return true;
-            };
-            let overlapping = 0;
-            const onTop: { kind: string; element: string }[] = [];
+            const onTop: IControlOverDialog[] = [];
             const reported: Element[] = [];
             const candidates = Array.from(
                 document.querySelectorAll("body > [data-table-overlay]"),
             ).flatMap((e) => [e, ...Array.from(e.querySelectorAll("*"))]);
             for (const element of candidates) {
-                if (element.tagName === "STYLE" || !isDrawn(element)) continue;
-                const r = element.getBoundingClientRect();
-                const left = Math.max(r.left, d.left);
-                const right = Math.min(r.right, d.right);
-                const top = Math.max(r.top, d.top);
-                const bottom = Math.min(r.bottom, d.bottom);
-                if (right - left < 1 || bottom - top < 1) continue;
-                overlapping++;
-                const hit = document.elementFromPoint(
-                    (left + right) / 2,
-                    (top + bottom) / 2,
+                const middle = overlapWithDialog(
+                    element.getBoundingClientRect(),
                 );
-                if (!hit || dialog.contains(hit) || !element.contains(hit))
+                if (
+                    !middle ||
+                    !element.checkVisibility({
+                        opacityProperty: true,
+                        visibilityProperty: true,
+                    })
+                )
                     continue;
+                const hit = document.elementFromPoint(middle.x, middle.y);
+                if (!element.contains(hit)) continue;
                 // A control is listed once, by its outermost element on top of the dialog, and
                 // not again for each icon or path inside it.
                 if (reported.some((r) => r.contains(element))) continue;
@@ -108,7 +101,7 @@ async function getTableControlsOverFormatDialog(
                     element: `${element.tagName.toLowerCase()}.${Array.from(element.classList).join(".")}`,
                 });
             }
-            return { overlapping, onTop };
+            return { dialogCoversTable, onTop };
         } finally {
             probe.remove();
         }
@@ -127,27 +120,22 @@ test("no control of a table shows on top of the Format dialog opened from one of
 
     await clickCellText(page, 0, 0, "en");
     await openFormatDialog(page);
-    const { dialog } = await getFormatDialogPlacement(page);
-    if (!dialog) throw new Error("The Format dialog did not open.");
     // A person reads the dialog with the mouse over it, which is also over the table: the table
-    // library shows its buttons more strongly the nearer the mouse comes.
-    const frameBox = await (
-        await editablePageFrame(page).frameElement()
-    ).boundingBox();
-    if (!frameBox) throw new Error("The page frame has no box on the screen.");
-    await page.mouse.move(
-        frameBox.x + dialog.left + dialog.width / 2,
-        frameBox.y + dialog.top + dialog.height / 2,
-    );
+    // library shows its buttons more strongly the nearer the mouse comes. The table's controls may
+    // cover the dialog's middle, so the hover is forced.
+    await editablePageFrame(page)
+        .locator("#format-toolbar")
+        .hover({ force: true });
 
     // The table library places and fades its controls on animation frames after the mouse moves.
     // A poll for "nothing on top" could pass before they arrive, so the test waits and measures once.
     await page.waitForTimeout(slowed(1000));
-    const { overlapping, onTop } = await getTableControlsOverFormatDialog(page);
-    test.info().annotations.push({
-        type: "table controls overlapping the Format dialog",
-        description: String(overlapping),
-    });
+    const { dialogCoversTable, onTop } =
+        await getTableControlsOverFormatDialog(page);
+    expect(
+        dialogCoversTable,
+        "The Format dialog covers part of the table, so the table's controls could show over it",
+    ).toBe(true);
     expect(
         onTop,
         "The table's controls (data-table-overlay) that are drawn on top of the Format dialog",

@@ -29,3 +29,11 @@
 body:has(.origami-layout-mode) [data-table-overlay] {
     display: none !important;
 }
+
+// The library gives those controls the largest z-index there is, so they would be
+// drawn on top of the Format dialog (#format-toolbar, which StyleEditor puts on the
+// body while it is open). Nothing of the table is to be clicked while that dialog is
+// open, so its controls are hidden until the dialog closes.
+body:has(> #format-toolbar) [data-table-overlay] {
+    display: none !important;
+}
