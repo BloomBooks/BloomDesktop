@@ -685,6 +685,8 @@
     &::before {
         @rules();
     }
+    // The :has() is needed although the child combinator below implies it: it is what makes a
+    // browser without :has() drop this rule, so that a text choice there has one marker, not two.
     &:has(> .bloom-translationGroup)
         > .bloom-translationGroup
         > .bloom-editable.bloom-visibility-code-on:not(

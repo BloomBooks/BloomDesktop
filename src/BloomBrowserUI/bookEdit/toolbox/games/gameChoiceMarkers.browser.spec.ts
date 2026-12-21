@@ -66,7 +66,6 @@ function showsMarker(element: Element): boolean {
     return (
         before.content !== "none" &&
         before.display !== "none" &&
-        before.width !== "auto" &&
         parseFloat(before.width) > 0
     );
 }
