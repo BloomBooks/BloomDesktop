@@ -21,11 +21,10 @@ vi.mock("./toolbox", () => {
             makeFakeTool("game"),
             makeFakeTool("settings"),
         ],
-        // Each tool's lifecycle hook wants these (see useToolLifecycle.ts). No tool runs in
+        // Each tool's lifecycle hook wants this (see useToolLifecycle.ts). No tool runs in
         // these tests -- they expand tools, but never set toolboxVisible, and running takes
-        // both -- so these are never actually called; they are here so that this mock stays
-        // a complete stand-in.
-        getSavedToolboxSettings: () => ({}),
+        // both -- so it is never actually called; it is here so that this mock stays a
+        // complete stand-in.
         runTasksForClosingTool: () => undefined,
     };
 });

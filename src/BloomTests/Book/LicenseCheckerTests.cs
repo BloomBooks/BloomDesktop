@@ -371,7 +371,7 @@ namespace BloomTests.Book
             }
         }
 
-        private static HtmlDom MakeDomWithLicenseMeta()
+        internal static HtmlDom MakeDomWithLicenseMeta()
         {
             // The really critical thing about this DOM is that the head (second argument) contains the bloom-licensed-content-id metadata.
             // The LicenseChecker doesn't pay any attention to the book content. However, we don't usually expect to ask about languages

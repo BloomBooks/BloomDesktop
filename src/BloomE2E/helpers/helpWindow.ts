@@ -6,6 +6,10 @@
 // its URL names the help file and the topic, as "mk:@MSITStore:<folder>\Bloom.chm::/<topic>",
 // and its title is the topic's own title.
 //
+// Some other windows of Bloom's show HTML in the same Internet Explorer control inside a WinForms
+// window, such as Help > Training Videos (ShowReleaseNotesDialog). listHtmlWindowsTitled and
+// closeHtmlWindowsTitled read and close those, found by their title.
+//
 // Opening help takes the foreground, so a test that uses this skips under launchWithDontDisturb().
 
 import { execFile } from "node:child_process";
@@ -23,6 +27,8 @@ export interface IHelpWindow {
     url: string;
     /** The topic's title, as the help file gives it in the page's <title>. */
     title: string;
+    /** How many links (<a href>) the document has, or 0 while it has none. */
+    linkCount: number;
     /** Why the document could not be read (no document yet, a property that failed), or "". */
     problem: string;
 }
@@ -60,32 +66,43 @@ public static class BloomHelpWindows {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
   [DllImport("oleacc.dll")] static extern int ObjectFromLresult(IntPtr lresult, ref Guid iid, IntPtr w, out IntPtr o);
   static string ClassOf(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
-  // The help windows (class "HH Parent") of the process pid.
-  public static List<IntPtr> Find(int pid) {
+  static string TitleOf(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+  // The top-level windows of the process pid that have the title "title", or, when it is empty,
+  // its help windows (class "HH Parent").
+  public static List<IntPtr> Find(int pid, string title) {
     var found = new List<IntPtr>();
     EnumWindows((h, l) => {
       int p; GetWindowThreadProcessId(h, out p);
-      if (p == pid && ClassOf(h) == "HH Parent") found.Add(h);
+      if (p == pid && (string.IsNullOrEmpty(title) ? ClassOf(h) == "HH Parent" : TitleOf(h) == title)) found.Add(h);
       return true;
     }, IntPtr.Zero);
     return found;
   }
   public static bool IsVisible(IntPtr h) { return IsWindowVisible(h); }
-  // What a help window shows: its document's readyState, URL and title, and why the document
-  // could not be read ("" when it could).
+  // What a help window shows: its document's readyState, URL, title and number of links, and why
+  // the document could not be read ("" when it could).
   public static string[] Read(IntPtr h) {
     string problem;
     var document = Document(h, out problem);
-    if (document == null) return new[] { "", "", "", problem };
+    if (document == null) return new[] { "", "", "", "0", problem };
     try {
       var readyState = Property(document, "readyState", ref problem);
       var url = Property(document, "url", ref problem);
       var title = Property(document, "title", ref problem);
-      return new[] { readyState, url, title, problem };
+      var linkCount = "0";
+      object links;
+      var hr = Get(document, "links", out links);
+      if (hr == 0 && links is IBloomDispatch) {
+        try { linkCount = Property((IBloomDispatch)links, "length", ref problem); }
+        finally { Marshal.ReleaseComObject(links); }
+      }
+      else problem += (problem.Length > 0 ? "; " : "") + "could not read links, 0x" + hr.ToString("X8");
+      return new[] { readyState, url, title, linkCount, problem };
     } finally { Marshal.ReleaseComObject(document); }
   }
   // The document a help window shows, or null (and why) while it has none.
@@ -106,17 +123,21 @@ public static class BloomHelpWindows {
     try { problem = ""; return (IBloomDispatch)Marshal.GetObjectForIUnknown(pointer); }
     finally { Marshal.Release(pointer); }
   }
-  // A property of the document, read through its IDispatch, or "" (and why) when it cannot be read.
-  static string Property(IBloomDispatch document, string name, ref string problem) {
+  // A property of an object of the document, read through its IDispatch; returns the HRESULT.
+  static int Get(IBloomDispatch target, string name, out object value) {
+    value = null;
     var none = Guid.Empty;
     var ids = new int[1];
-    var hr = document.GetIDsOfNames(ref none, new[] { name }, 1, 0, ids);
-    if (hr == 0) {
-      var noArguments = new DISPPARAMS();
-      object value;
-      hr = document.Invoke(ids[0], ref none, 0, 2 /* DISPATCH_PROPERTYGET */, ref noArguments, out value, IntPtr.Zero, IntPtr.Zero);
-      if (hr == 0) return value == null ? "" : value.ToString();
-    }
+    var hr = target.GetIDsOfNames(ref none, new[] { name }, 1, 0, ids);
+    if (hr != 0) return hr;
+    var noArguments = new DISPPARAMS();
+    return target.Invoke(ids[0], ref none, 0, 2 /* DISPATCH_PROPERTYGET */, ref noArguments, out value, IntPtr.Zero, IntPtr.Zero);
+  }
+  // A property of an object of the document as text, or "" (and why) when it cannot be read.
+  static string Property(IBloomDispatch target, string name, ref string problem) {
+    object value;
+    var hr = Get(target, name, out value);
+    if (hr == 0) return value == null ? "" : value.ToString();
     problem += (problem.Length > 0 ? "; " : "") + "could not read " + name + ", 0x" + hr.ToString("X8");
     return "";
   }
@@ -126,7 +147,7 @@ public static class BloomHelpWindows {
 '@
 $pid_ = [int]$env:BLOOM_E2E_PID
 $found = @()
-foreach ($h in [BloomHelpWindows]::Find($pid_)) {
+foreach ($h in [BloomHelpWindows]::Find($pid_, $env:BLOOM_E2E_TITLE)) {
   if ($env:BLOOM_E2E_CLOSE -eq '1') { [BloomHelpWindows]::Close($h); continue }
   $shown = [BloomHelpWindows]::Read($h)
   $found += [pscustomobject]@{
@@ -135,7 +156,8 @@ foreach ($h in [BloomHelpWindows]::Find($pid_)) {
     readyState = $shown[0]
     url = $shown[1]
     title = $shown[2]
-    problem = $shown[3]
+    linkCount = [int]$shown[3]
+    problem = $shown[4]
   }
 }
 ConvertTo-Json -Compress -InputObject @($found)
@@ -161,9 +183,44 @@ function runPowerShell(env: Record<string, string>): Promise<string> {
 }
 
 /** Every help window of the process `pid`, with what each shows. */
-export async function listHelpWindows(pid: number): Promise<IHelpWindow[]> {
-    const output = await runPowerShell({ BLOOM_E2E_PID: String(pid) });
+export function listHelpWindows(pid: number): Promise<IHelpWindow[]> {
+    return listHtmlWindowsTitled(pid, "");
+}
+
+/**
+ * Every top-level window of the process `pid` whose title is `title`, with what the Internet
+ * Explorer document in it shows (an empty `title` lists the help windows instead).
+ */
+export async function listHtmlWindowsTitled(
+    pid: number,
+    title: string,
+): Promise<IHelpWindow[]> {
+    const output = await runPowerShell({
+        BLOOM_E2E_PID: String(pid),
+        BLOOM_E2E_TITLE: title,
+    });
     return JSON.parse(output) as IHelpWindow[];
+}
+
+/**
+ * Close every top-level window of the process `pid` whose title is `title`, as a person does with
+ * its close box, and wait until none is left.
+ */
+export async function closeHtmlWindowsTitled(
+    pid: number,
+    title: string,
+): Promise<void> {
+    await runPowerShell({
+        BLOOM_E2E_PID: String(pid),
+        BLOOM_E2E_TITLE: title,
+        BLOOM_E2E_CLOSE: "1",
+    });
+    await expect
+        .poll(async () => (await listHtmlWindowsTitled(pid, title)).length, {
+            message: `Bloom's "${title}" window did not close when asked to`,
+            timeout: slowed(30000),
+        })
+        .toBe(0);
 }
 
 /**
@@ -185,7 +242,11 @@ export function parseHelpUrl(
  * until none is left.
  */
 export async function closeHelpWindows(pid: number): Promise<void> {
-    await runPowerShell({ BLOOM_E2E_PID: String(pid), BLOOM_E2E_CLOSE: "1" });
+    await runPowerShell({
+        BLOOM_E2E_PID: String(pid),
+        BLOOM_E2E_TITLE: "",
+        BLOOM_E2E_CLOSE: "1",
+    });
     await expect
         .poll(async () => (await listHelpWindows(pid)).length, {
             message: "Bloom's help window did not close when asked to",

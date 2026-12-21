@@ -515,6 +515,85 @@ describe("audio recording tests", () => {
         });
     });
 
+    // The Motion tool's Preview ends only when the narration has finished (BL-17319), and it
+    // learns that from listenAsync's onFinished.
+    describe("- listenAsync() onFinished", () => {
+        const twoSentences =
+            "<div class='bloom-translationGroup'><div id='box1' class='bloom-editable bloom-visibility-code-on' data-audiorecordingmode='Sentence'><p><span id='sent1' class='audio-sentence'>Sentence 1.</span> <span id='sent2' class='audio-sentence'>Sentence 2.</span></p></div></div>";
+
+        // Makes a recording that plays audio as the Talking Book tool does, ready to listen.
+        function makeListeningRecording(): AudioRecording {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(twoSentences);
+            const recording = new AudioRecording();
+            recording.recordingMode = RecordingMode.Sentence;
+            // Simulate the tool running so doesEffectiveToolPlayAudio() returns true.
+            (
+                recording as unknown as { isTalkingBookToolRunning: boolean }
+            ).isTalkingBookToolRunning = true;
+            recording.setupForListen();
+            return recording;
+        }
+
+        // Tells the recording that the sentence it is playing has ended, as #player would,
+        // and waits until it has moved on.
+        async function endCurrentRecording(recording: AudioRecording) {
+            const playEnded = vi.spyOn(
+                recording as unknown as { playEndedAsync: () => Promise<void> },
+                "playEndedAsync",
+            );
+            document
+                .getElementById("player")!
+                .dispatchEvent(new Event("ended"));
+            expect(playEnded, "test setup problem").toHaveBeenCalledTimes(1);
+            await playEnded.mock.results[0].value;
+            playEnded.mockRestore();
+        }
+
+        it("calls onFinished once, after the last sentence has ended", async () => {
+            const recording = makeListeningRecording();
+            const onFinished = vi.fn();
+            await recording.listenAsync(undefined, onFinished);
+            expect(recording.playingAudio(), "test setup problem").toBe(true);
+
+            await endCurrentRecording(recording);
+            expect(
+                onFinished,
+                "the first of two sentences has ended",
+            ).not.toHaveBeenCalled();
+
+            await endCurrentRecording(recording);
+            expect(onFinished).toHaveBeenCalledTimes(1);
+
+            // A stray 'ended' after the listen is over does not report it again.
+            await endCurrentRecording(recording);
+            expect(onFinished).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not call onFinished when stopListen cuts the listen short", async () => {
+            const recording = makeListeningRecording();
+            const onFinished = vi.fn();
+            await recording.listenAsync(undefined, onFinished);
+            await endCurrentRecording(recording);
+
+            recording.stopListen();
+            await endCurrentRecording(recording);
+
+            expect(onFinished).not.toHaveBeenCalled();
+        });
+
+        it("calls onFinished at once when there is nothing to play", async () => {
+            const recording = makeListeningRecording();
+            const box = getFrameElementById("page", "box1")!;
+            const onFinished = vi.fn();
+
+            // Leaving out the only text box leaves nothing to play.
+            await recording.listenAsync(box.parentElement!, onFinished);
+
+            expect(onFinished).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe("- MakeAudioSentenceElements()", () => {
         it("inserts sentence spans with ids and class when none exist", () => {
             const div = $("<div>This is a sentence. This is another</div>");
@@ -2400,6 +2479,304 @@ describe("audio recording tests", () => {
         });
     });
 
+    // Without a subscription, the user can only record by sentence. A book that someone with a
+    // subscription recorded by whole text box still has boxes in TextBox mode (BL-17522).
+    describe("- recording by whole text box is disabled", () => {
+        const twoSentences = "<p>First one. Second one.</p>";
+
+        // Makes a recorder for a collection whose subscription does not allow recording by whole text box.
+        // recordedIds are the ids that have an audio file.
+        function setupWithoutWholeTextBoxFeature(
+            textBoxes: string,
+            recordedIds: string[] = [],
+        ): AudioRecording {
+            vi.spyOn(axios, "get").mockImplementation((url: string) => {
+                const ids = url.split("=").pop()!.split(",");
+                const isRecorded = (id: string) => recordedIds.includes(id);
+                if (url.includes(kAnyRecordingApiUrl)) {
+                    return Promise.resolve({ data: ids.some(isRecorded) });
+                }
+                if (url.includes("checkForAllRecording")) {
+                    return Promise.resolve({ data: ids.every(isRecorded) });
+                }
+                return Promise.reject("Fake 404 error 8.");
+            });
+            SetupIFrameFromHtml(
+                `<div class='bloom-translationGroup'>${textBoxes}</div>`,
+            );
+            const recording = new AudioRecording();
+            return Object.assign(recording, {
+                wholeTextBoxAudioFeatureStatus: { enabled: false },
+                // Simulate the tool running; otherwise it makes no changes and shows no highlight.
+                isTalkingBookToolRunning: true,
+            });
+        }
+
+        function makeTextBoxModeBox(
+            id: string,
+            content = twoSentences,
+            extraClasses = "audio-sentence",
+            extraAttributes = "",
+        ) {
+            return `<div id='${id}' data-audiorecordingmode='TextBox' class='bloom-editable bloom-visibility-code-on ${extraClasses}' lang='en' tabindex='-1' ${extraAttributes}>${content}</div>`;
+        }
+
+        // The same two sentences in a box that is already marked up by sentence.
+        const twoSentencesMarkedUp =
+            "<p><span id='s1' class='audio-sentence'>First one.</span> <span id='s2' class='audio-sentence'>Second one.</span></p>";
+
+        function getSentenceIds(box: HTMLElement) {
+            return Array.from(box.querySelectorAll("span.audio-sentence")).map(
+                (span) => span.id,
+            );
+        }
+
+        function getSentenceTexts(box: HTMLElement) {
+            return Array.from(box.querySelectorAll("span.audio-sentence")).map(
+                (span) => span.textContent,
+            );
+        }
+
+        it("splits every box that has no recording into sentences and highlights the first sentence", async () => {
+            // box2 is like the boxes in the book on the card: its text was copied from a recorded
+            // box, with the checksum and the split of a recording that this box does not have.
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("box1") +
+                    makeTextBoxModeBox(
+                        "box2",
+                        twoSentences,
+                        "audio-sentence bloom-postAudioSplit",
+                        "recordingmd5='staleMd5' data-audiorecordingendtimes='1.0 2.0'",
+                    ),
+            );
+
+            await recording.handleNewPageReady();
+
+            for (const id of ["box1", "box2"]) {
+                const box = getFrameElementById("page", id)!;
+                expect(box).toHaveAttribute(
+                    "data-audiorecordingmode",
+                    "Sentence",
+                );
+                expect(box).not.toHaveClass("audio-sentence");
+                expect(box).not.toHaveClass("bloom-postAudioSplit");
+                expect(box).not.toHaveAttribute("recordingmd5");
+                expect(box).not.toHaveAttribute("data-audiorecordingendtimes");
+                expect(getSentenceTexts(box)).toEqual([
+                    "First one.",
+                    "Second one.",
+                ]);
+            }
+            expect(recording.recordingMode).toBe(RecordingMode.Sentence);
+            expect(recording.getCurrentHighlight()!.textContent).toBe(
+                "First one.",
+            );
+        });
+
+        it("makes a save of the page wait until the boxes are split", async () => {
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("box1"),
+            );
+            const box = getFrameElementById("page", "box1")!;
+            const modesWhenDelayChanged: string[] = [];
+            const noteMode = (change: string) =>
+                modesWhenDelayChanged.push(
+                    `${change}: ${box.getAttribute("data-audiorecordingmode")}`,
+                );
+            const pageWindow = box.ownerDocument.defaultView!;
+            Object.assign(pageWindow, {
+                editablePageBundle: {
+                    getTheOneCanvasElementManager: () => undefined,
+                    addRequestPageContentDelay: () => noteMode("start"),
+                    removeRequestPageContentDelay: () => noteMode("end"),
+                },
+            });
+
+            try {
+                await recording.handleNewPageReady();
+            } finally {
+                // Other tests expect a page without a bundle.
+                Reflect.deleteProperty(pageWindow, "editablePageBundle");
+            }
+
+            expect(modesWhenDelayChanged).toEqual([
+                "start: TextBox",
+                "end: Sentence",
+            ]);
+        });
+
+        it("leaves a box that has a whole-text-box recording alone", async () => {
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("recordedBox") +
+                    makeTextBoxModeBox("unrecordedBox"),
+                ["recordedBox"],
+            );
+
+            await recording.handleNewPageReady();
+
+            const recordedBox = getFrameElementById("page", "recordedBox")!;
+            expect(recordedBox).toHaveAttribute(
+                "data-audiorecordingmode",
+                "TextBox",
+            );
+            expect(recordedBox).toHaveClass("audio-sentence");
+            expect(getSentenceTexts(recordedBox)).toEqual([]);
+            expect(recording.getCurrentHighlight()).toBe(recordedBox);
+            expect(recording.recordingMode).toBe(RecordingMode.TextBox);
+            expect(recording.uiState.recordingMode).toBe(RecordingMode.TextBox);
+            // The other box shows that the recorder did look for boxes to split.
+            expect(
+                getSentenceTexts(getFrameElementById("page", "unrecordedBox")!),
+            ).toEqual(["First one.", "Second one."]);
+        });
+
+        it("splits a box into sentences when the user clears its whole-text-box recording", async () => {
+            const recordedIds = ["recordedBox"];
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("recordedBox"),
+                recordedIds,
+            );
+            vi.spyOn(axios, "post").mockImplementation((url: string) => {
+                if (url.includes("deleteSegment?id=recordedBox")) {
+                    recordedIds.length = 0;
+                }
+                return Promise.resolve({ data: "" });
+            });
+            await recording.handleNewPageReady();
+            // While a page is being set up, Bloom reads the mode of the current box before it knows
+            // whether that box has a recording.
+            (recording as unknown as { haveAudio: boolean }).haveAudio = false;
+            recording.initializeAudioRecordingMode();
+
+            await recording.clearRecordingAsync();
+
+            const box = getFrameElementById("page", "recordedBox")!;
+            expect(recordedIds).toEqual([]);
+            expect(box).toHaveAttribute("data-audiorecordingmode", "Sentence");
+            expect(getSentenceTexts(box)).toEqual([
+                "First one.",
+                "Second one.",
+            ]);
+            expect(recording.getCurrentHighlight()!.textContent).toBe(
+                "First one.",
+            );
+        });
+
+        // A box gets recordings of its sentences in TextBox mode when the user switches to that mode
+        // after recording by sentence. When Bloom 4.5 split a recording into one per sentence, the box
+        // also kept the original, which Bloom deletes unless the saved mode is TextBox. Without an
+        // original, the saved mode becomes Sentence, so that copies of the box get its recordings.
+        it.each([
+            ["its sentences", ["s1", "s2"], "Sentence"],
+            [
+                "its sentences and the whole text box",
+                ["box1", "s1", "s2"],
+                "TextBox",
+            ],
+        ])(
+            "treats a TextBox mode box that has recordings of %s as Sentence mode, and keeps the recordings",
+            async (_description, recordedIds, expectedSavedMode) => {
+                const recording = setupWithoutWholeTextBoxFeature(
+                    makeTextBoxModeBox("box1", twoSentencesMarkedUp, ""),
+                    recordedIds,
+                );
+                const deletedUrls: string[] = [];
+                vi.spyOn(axios, "post").mockImplementation((url: string) => {
+                    if (url.includes("deleteSegment")) deletedUrls.push(url);
+                    return Promise.resolve({ data: "" });
+                });
+
+                await recording.handleNewPageReady();
+
+                const box = getFrameElementById("page", "box1")!;
+                expect(recording.recordingMode).toBe(RecordingMode.Sentence);
+                expect(recording.uiState.recordingMode).toBe(
+                    RecordingMode.Sentence,
+                );
+                expect(recording.getCurrentHighlight()!.id).toBe("s1");
+                expect(getSentenceIds(box)).toEqual(["s1", "s2"]);
+
+                await recording.clearRecordingAsync();
+
+                expect(deletedUrls).toEqual([
+                    expect.stringContaining("deleteSegment?id=s1"),
+                ]);
+                expect(box).toHaveAttribute(
+                    "data-audiorecordingmode",
+                    expectedSavedMode,
+                );
+            },
+        );
+
+        it("keeps the saved mode of a box that has recordings of its sentences when the user adds a sentence", async () => {
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("box1", twoSentencesMarkedUp, ""),
+                ["box1", "s1", "s2"],
+            );
+            await recording.handleNewPageReady();
+            const box = getFrameElementById("page", "box1")!;
+            box.querySelector("p")!.append(" Third one.");
+            box.focus();
+
+            const updateMarkup = await recording.getUpdateMarkupAction(box);
+            await updateMarkup();
+
+            expect(getSentenceTexts(box)).toEqual([
+                "First one.",
+                "Second one.",
+                "Third one.",
+            ]);
+            expect(getSentenceIds(box).slice(0, 2)).toEqual(["s1", "s2"]);
+            expect(box).toHaveAttribute("data-audiorecordingmode", "TextBox");
+        });
+
+        it("does not split again a fully recorded box that has no saved mode, on a page with a TextBox mode box", async () => {
+            // Bloom 4.3 and earlier saved no mode. The recorded span holds two sentences, so
+            // splitting the box again would lose its recording.
+            const recordedSpan =
+                "<p><span id='s1' class='audio-sentence'>First one. Second one.</span></p>";
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("box1") +
+                    makeTextBoxModeBox("oldBox", recordedSpan, "").replace(
+                        "data-audiorecordingmode='TextBox'",
+                        "",
+                    ),
+                ["box1", "s1"],
+            );
+
+            await recording.handleNewPageReady();
+
+            const oldBox = getFrameElementById("page", "oldBox")!;
+            expect(getSentenceIds(oldBox)).toEqual(["s1"]);
+        });
+
+        it("splits a box that the user types in after being in a box with a whole-text-box recording", async () => {
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("recordedBox") +
+                    makeTextBoxModeBox("emptyBox", "<p></p>"),
+                ["recordedBox"],
+            );
+            await recording.handleNewPageReady();
+            expect(recording.getCurrentHighlight()!.id).toBe("recordedBox");
+
+            const typedInBox = getFrameElementById("page", "emptyBox")!;
+            typedInBox.innerHTML = twoSentences;
+            typedInBox.focus();
+            const updateMarkup =
+                await recording.getUpdateMarkupAction(typedInBox);
+            await updateMarkup();
+
+            expect(getSentenceTexts(typedInBox)).toEqual([
+                "First one.",
+                "Second one.",
+            ]);
+            expect(recording.recordingMode).toBe(RecordingMode.Sentence);
+            expect(recording.getCurrentHighlight()!.textContent).toBe(
+                "First one.",
+            );
+        });
+    });
+
     it("isRecordableDiv works", () => {
         setupDefaultApiResponses();
         const recording = new AudioRecording();
@@ -2849,6 +3226,51 @@ describe("audio recording tests", () => {
                 .html()
                 .endsWith('" class="audio-sentence">This is a test!</span>'),
         ).toBe(true);
+    });
+
+    // BL-17516: the sentence may already be recorded under the id that another pass gave it.
+    it("an action to make audio sentences keeps the ids that another pass gave the box after it was worked out", () => {
+        const recording = new AudioRecording();
+        const elt = $($.parseHTML("<p>This is a car image.</p>"));
+        expect(
+            elt.find(".audio-sentence").length,
+            "test setup: the box should start with no sentence marked",
+        ).toBe(0);
+
+        const slowerPass =
+            recording.getActionToMakeAudioSentenceElementsLeaf(elt);
+        recording.makeAudioSentenceElementsLeafTest(elt);
+        const recordedId = elt.find(".audio-sentence").attr("id");
+        expect(
+            recordedId,
+            "test setup: the other pass should have marked the sentence",
+        ).toBeTruthy();
+
+        slowerPass();
+
+        const sentences = elt.find(".audio-sentence");
+        expect(sentences.length).toBe(1);
+        expect(sentences.text()).toBe("This is a car image.");
+        expect(
+            sentences.attr("id"),
+            "the slower pass replaced the id that the other pass gave the sentence",
+        ).toBe(recordedId);
+    });
+
+    it("an action to make audio sentences marks up the text the box has when it runs", () => {
+        const recording = new AudioRecording();
+        const elt = $($.parseHTML("<p>One.</p>"));
+        const pending = recording.getActionToMakeAudioSentenceElementsLeaf(elt);
+        elt.html("One. Two.");
+
+        pending();
+
+        expect(
+            elt
+                .find(".audio-sentence")
+                .toArray()
+                .map((e) => e.textContent),
+        ).toEqual(["One.", "Two."]);
     });
 
     it("makeAudioSentenceElementsLeaf preserves color markup", () => {
@@ -3527,6 +3949,119 @@ describe("audio recording tests", () => {
             expect(getHighlightTexts(currentHighlightName)).toEqual([
                 "First sentence.",
             ]);
+        });
+    });
+
+    // Bloom's C# (NAudio) and the browser measure the same .mp3 a few hundredths of a second
+    // apart: for sentence i9aaa8369 of the reference book "Ang Akong Manok", 7.4971428 and
+    // 7.460091 (BL-17437).
+    describe("- noting a recording's length", () => {
+        const kBrowserLength = 7.460091;
+
+        // The private members of AudioRecording that these tests reach.
+        type RecordingInternals = {
+            getMediaPlayer(): HTMLMediaElement;
+            durationChanged(): void;
+            noteDurationOfLoadedRecording(player: HTMLMediaElement): void;
+            awaitingNewRecording: boolean;
+        };
+
+        // Sets up a page whose one sentence is the current one, with the given data-duration, and
+        // a player that has loaded that sentence's recording and reports kBrowserLength.
+        function setUpSentenceAndPlayer(existingDuration: string | undefined): {
+            recording: RecordingInternals;
+            sentence: HTMLElement;
+            player: HTMLMediaElement;
+        } {
+            const durationAttribute =
+                existingDuration === undefined
+                    ? ""
+                    : ` data-duration="${existingDuration}"`;
+            SetupIFrameFromHtml(
+                `<div id='page1'><div class='bloom-editable' data-audiorecordingmode='Sentence'><p><span id='i9aaa8369' class='audio-sentence' data-test-preselect='true'${durationAttribute}>Sentence 1.</span></p></div></div>`,
+            );
+            const audioRecording = new AudioRecording();
+            setHighlightedElementFromDom(audioRecording);
+            audioRecording.recordingMode = RecordingMode.Sentence;
+            audioRecording.setCurrentAudioId("i9aaa8369");
+            const recording = audioRecording as unknown as RecordingInternals;
+            const player = recording.getMediaPlayer();
+            Object.defineProperty(player, "duration", {
+                configurable: true,
+                get: () => kBrowserLength,
+            });
+            Object.defineProperty(player, "readyState", {
+                configurable: true,
+                get: () => HTMLMediaElement.HAVE_METADATA,
+            });
+            const sentence = audioRecording.getCurrentAudioSentence()!;
+            expect(sentence.id).toBe("i9aaa8369");
+            return { recording, sentence, player };
+        }
+
+        // The two ways the Talking Book tool notes a length: when the player loads a recording
+        // (durationChanged), and when Listen or Check plays one that it had loaded already
+        // (noteDurationOfLoadedRecording).
+        const noteWays: [
+            string,
+            (recording: RecordingInternals, player: HTMLMediaElement) => void,
+        ][] = [
+            ["loading the recording", (r) => r.durationChanged()],
+            [
+                "playing a recording that was loaded already",
+                (r, player) => r.noteDurationOfLoadedRecording(player),
+            ],
+        ];
+
+        it.each(noteWays)(
+            "%s keeps a length that Bloom's C# measured for the same recording",
+            (_name, note) => {
+                const { recording, sentence, player } =
+                    setUpSentenceAndPlayer("7.4971428");
+
+                note(recording, player);
+
+                expect(sentence.getAttribute("data-duration")).toBe(
+                    "7.4971428",
+                );
+            },
+        );
+
+        // An element with no length, and one with the length of an earlier, different recording.
+        const startingLengths: [string, string | undefined][] = [
+            ["has no length", undefined],
+            ["has a different recording's length", "5.2244"],
+        ];
+        it.each(
+            noteWays.flatMap(([way, note]) =>
+                startingLengths.map(
+                    ([state, existing]) =>
+                        [way, state, note, existing] as const,
+                ),
+            ),
+        )(
+            "%s notes the player's length when the element %s",
+            (_way, _state, note, existing) => {
+                const { recording, sentence, player } =
+                    setUpSentenceAndPlayer(existing);
+
+                note(recording, player);
+
+                expect(sentence.getAttribute("data-duration")).toBe(
+                    kBrowserLength.toString(),
+                );
+            },
+        );
+
+        it("loading a new recording notes its length even when it is close to the old one", () => {
+            const { recording, sentence } = setUpSentenceAndPlayer("7.4971428");
+            recording.awaitingNewRecording = true;
+
+            recording.durationChanged();
+
+            expect(sentence.getAttribute("data-duration")).toBe(
+                kBrowserLength.toString(),
+            );
         });
     });
 });

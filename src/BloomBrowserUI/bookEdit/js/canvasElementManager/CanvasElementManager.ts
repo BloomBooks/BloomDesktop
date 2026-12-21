@@ -94,7 +94,6 @@ import { CanvasElementDuplication } from "./CanvasElementDuplication";
 import {
     alignControlFrameWithActiveElement as alignCanvasElementControlFrameWithActiveElement,
     adjustMoveCropHandleVisibility,
-    adjustContextControlPosition as adjustCanvasElementContextControlPosition,
     checkActiveElementIsVisible as ensureActiveCanvasElementIsVisible,
     removeControlFrame as removeCanvasElementControlFrame,
     repositionContextControl,
@@ -347,6 +346,7 @@ export class CanvasElementManager {
                 startMoving: this.startMoving.bind(this),
                 stopMoving: this.stopMoving.bind(this),
                 checkOverflowAfterMove: this.checkOverflowAfterMove.bind(this),
+                repositionToolbar: this.repositionToolbar.bind(this),
                 setLastMoveContainer: (container) => {
                     this.lastMoveContainer = container;
                 },
@@ -1989,21 +1989,11 @@ export class CanvasElementManager {
 
     /**
      * Places the active element's toolbar again, if there is an active element, after the page
-     * has moved within the document or the window has scrolled. See selectionToolbars.ts.
+     * has moved within the document or the window has scrolled (see selectionToolbars.ts), or its
+     * tail has changed.
      */
     public repositionToolbar() {
         repositionContextControl(this.activeElement);
-    }
-
-    adjustContextControlPosition(
-        controlFrame: HTMLElement | null,
-        controlsAbove: boolean,
-    ) {
-        adjustCanvasElementContextControlPosition(
-            controlFrame,
-            controlsAbove,
-            this.activeElement,
-        );
     }
 
     public doNotifyChange() {
@@ -2763,6 +2753,9 @@ export class CanvasElementManager {
         // BL-9548: Interaction with the toolbox panel makes the canvas element lose focus, which requires
         // we re-activate the current comical element.
         Comical.activateElement(this.activeElement);
+
+        // The new properties may add, remove or move a tail, and where the toolbar goes depends on it.
+        this.repositionToolbar();
 
         return bubble.getBubbleSpec();
     }

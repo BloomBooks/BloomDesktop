@@ -5,6 +5,7 @@
 // subject IS the collection grid clicks the book tile instead, with helpers/realClick.ts, because
 // the tiles ignore a synthetic click.
 
+import { randomUUID } from "node:crypto";
 import * as fs from "fs";
 import * as Path from "path";
 import {
@@ -19,6 +20,7 @@ import {
     type ICollectionSpec,
 } from "../fixtures/launchBloom";
 import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
+import { copyFolder } from "./folders";
 import { FIRST_IMAGE } from "./images";
 import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
@@ -114,6 +116,11 @@ export async function listEditableBooks(page: Page): Promise<IBookInfo[]> {
     );
 }
 
+/** The ids of the books in the collection Bloom has open, sorted. */
+export async function listEditableBookIds(page: Page): Promise<string[]> {
+    return (await listEditableBooks(page)).map((b) => b.id).sort();
+}
+
 /** The two ways a person opens the selected book's menu on the Collections tab. */
 export type BookMenuOpener = "right-click" | "triangle";
 
@@ -126,8 +133,12 @@ const kShowingBookMenuEntries = '[role="menuitem"]:visible';
 /** The tile of every book on the Collections tab, in any of its collections. */
 const kBookTiles = ".book-button[data-book-id]";
 
-/** What the Collections tab draws in place of a book's tile until the tile scrolls into view. */
-const kBookTilePlaceholders = ".book-wrapper .placeholder";
+/**
+ * What the Collections tab draws in place of a book's tile until the tile scrolls into view, and in
+ * place of a whole source collection until that does.
+ */
+const kBookTilePlaceholders =
+    ".book-wrapper .placeholder, .lazyload-placeholder";
 
 /**
  * Scroll the Collections tab, which must be showing, until it has drawn book `bookId`'s tile, and
@@ -163,6 +174,11 @@ export async function scrollToBookTile(
         )
         .toBe(true);
     return page.locator(tileSelector);
+}
+
+/** The words under the tile of the book with id `bookId` on the Collections tab. */
+export function bookTileLabel(page: Page, bookId: string): Locator {
+    return page.locator(`.book-button[data-book-id="${bookId}"] .bookButton`);
 }
 
 /**
@@ -849,6 +865,36 @@ export function setBookId(bookFolder: string, newId: string): void {
         htmPath,
         fs.readFileSync(htmPath, "utf8").split(oldId).join(newId),
     );
+}
+
+/**
+ * Copy the book in `bookFolder` into the same collection under the title `newTitle`: a folder of
+ * that name, its HTML file renamed to match, every mention of `oldTitle` in the HTML file and in
+ * meta.json changed to `newTitle`, and a new bookInstanceId, so that Bloom takes the copy for a
+ * different book. For a test that needs a collection of many books without making each one in
+ * Bloom. Bloom must not be running. Returns the copy's folder.
+ */
+export function copyBookWithNewTitle(
+    bookFolder: string,
+    oldTitle: string,
+    newTitle: string,
+): string {
+    const copy = Path.join(Path.dirname(bookFolder), newTitle);
+    copyFolder(bookFolder, copy);
+    const oldHtmPath = Path.join(copy, `${Path.basename(bookFolder)}.htm`);
+    const html = fs.readFileSync(oldHtmPath, "utf8");
+    fs.rmSync(oldHtmPath);
+    fs.writeFileSync(
+        Path.join(copy, `${newTitle}.htm`),
+        html.split(oldTitle).join(newTitle),
+    );
+    const metaPath = Path.join(copy, "meta.json");
+    fs.writeFileSync(
+        metaPath,
+        fs.readFileSync(metaPath, "utf8").split(oldTitle).join(newTitle),
+    );
+    setBookId(copy, randomUUID());
+    return copy;
 }
 
 /**
