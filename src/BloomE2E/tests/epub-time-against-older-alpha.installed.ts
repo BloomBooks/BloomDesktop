@@ -61,11 +61,16 @@ const kVersionsBack = 100;
 const kRuns = 2;
 /**
  * How much longer than the older alpha the newest may take, at least: an ePUB of this book takes
- * about 3.5 seconds on a developer's machine. BL-9023's slowdown was half a minute.
+ * about 3.5 seconds on a developer's machine and 6 to 11 seconds on the runner. BL-9023's slowdown
+ * was half a minute.
  */
 const kMoreTimeMs = 4000;
-/** How much longer than the older alpha the newest may take, as a share of the older's time. */
-const kMoreTimeShare = 0.5;
+/**
+ * How much longer than the older alpha the newest may take, as a share of the older's time. On the
+ * runner, one alpha's two ePUBs took 6.4 and 9.5 seconds in the same run, and the newest's quickest
+ * once took 1.6 times as long as the older's; BL-9023 made an ePUB take 5 times as long.
+ */
+const kMoreTimeShare = 1;
 
 // The bloomApp fixture starts the installed Bloom before the test's body runs, so the older alpha
 // is installed here.
