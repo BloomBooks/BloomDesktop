@@ -6235,39 +6235,39 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="final">O sistema de Coleção de Equipe do Bloom ajuda a equipe a colaborar ao criar, traduzir e editar livros. Veja como funciona [aqui](%0).</target>
         <note>ID: TeamCollection.Intro</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Join" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Join" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Join</source>
-        <target xml:lang="pt-PT" state="translated">Participar</target>
+        <target xml:lang="pt-PT" state="final">Participar</target>
         <note>ID: TeamCollection.Join</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.JoinAndMerge" sil:dynamic="true">
+      <trans-unit id="TeamCollection.JoinAndMerge" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Join and Merge</source>
-        <target xml:lang="pt-PT" state="translated">Participar e unir</target>
+        <target xml:lang="pt-PT" state="final">Participar e unir</target>
         <note>ID: TeamCollection.JoinAndMerge</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.JoinHeading" sil:dynamic="true">
+      <trans-unit id="TeamCollection.JoinHeading" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Join the Bloom Team Collection "%0"</source>
-        <target xml:lang="pt-PT" state="translated">Participar da Coleção de Equipe do Bloom "%0"</target>
+        <target xml:lang="pt-PT" state="final">Participar da Coleção de Equipe do Bloom "%0"</target>
         <note>ID: TeamCollection.JoinHeading</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Joining" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Joining" sil:dynamic="true" approved="yes">
         <source xml:lang="en">How to join an existing Team Collection</source>
-        <target xml:lang="pt-PT" state="translated">Como participar de uma Coleção de Equipe já existente</target>
+        <target xml:lang="pt-PT" state="final">Como participar de uma Coleção de Equipe já existente</target>
         <note>ID: TeamCollection.Joining</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.JoiningHelp" sil:dynamic="true">
+      <trans-unit id="TeamCollection.JoiningHelp" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Has someone in your team already created a Team Collection for your Team?</source>
-        <target xml:lang="pt-PT" state="translated">Alguém da sua equipe já criou uma Coleção de Equipe para a sua equipe?</target>
+        <target xml:lang="pt-PT" state="final">Alguém da sua equipe já criou uma Coleção de Equipe para a sua equipe?</target>
         <note>ID: TeamCollection.JoiningHelp</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Merging" sil:dynamic="true">
+      <trans-unit id="TeamCollection.Merging" sil:dynamic="true" approved="yes">
         <source xml:lang="en">You already have a collection with this same name. If you continue, Bloom will merge your existing "%0" collection with the Team Collection that you are joining.</source>
-        <target xml:lang="pt-PT" state="translated">Já tem uma coleção com este mesmo nome. Se continuar, o Bloom combinará a sua coleção "%0" existente com a Coleção de Equipe a que está se juntando.</target>
+        <target xml:lang="pt-PT" state="final">Você já tem uma coleção com este mesmo nome. Se continuar, o Bloom irá mesclar a coleção "%0" existente com a Coleção de Equipe de que vai participar.</target>
         <note>ID: TeamCollection.Merging</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.SelectFolder" sil:dynamic="true">
+      <trans-unit id="TeamCollection.SelectFolder" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Select or create the folder where this collection will be shared</source>
-        <target xml:lang="pt-PT" state="translated">Selecione ou crie a pasta onde esta coleção será compartilhada</target>
+        <target xml:lang="pt-PT" state="final">Selecione ou crie a pasta onde esta coleção será compartilhada</target>
         <note>ID: TeamCollection.SelectFolder</note>
       </trans-unit>
       <trans-unit id="TeamCollection.ErrorCheckingBookIn" approved="yes">
@@ -6280,19 +6280,19 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="final">Erro ao criar a Coleção de Equipe {0}: {1}</target>
         <note>ID: TeamCollection.ErrorCreating</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ErrorJoining">
+      <trans-unit id="TeamCollection.ErrorJoining" approved="yes">
         <source xml:lang="en">Could not join Team Collection</source>
-        <target xml:lang="pt-PT" state="translated">Não foi possível se juntar à Coleção de Equipe</target>
+        <target xml:lang="pt-PT" state="final">Não foi possível participar da Coleção de Equipe</target>
         <note>ID: TeamCollection.ErrorJoining</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckoutError">
+      <trans-unit id="TeamCollection.CheckoutError" approved="yes">
         <source xml:lang="en">Bloom was not able to check out "{0}".</source>
-        <target xml:lang="pt-PT" state="translated">O Bloom não conseguiu reservar "{0}".</target>
+        <target xml:lang="pt-PT" state="final">O Bloom não conseguiu reservar "{0}".</target>
         <note>ID: TeamCollection.CheckoutError</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CheckoutRequiredExplanation" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CheckoutRequiredExplanation" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Please check out this book from the Team Collection before publishing it.</source>
-        <target xml:lang="pt-PT" state="translated">Por favor, reserve este livro na Coleção de Equipe antes de publicá-lo.</target>
+        <target xml:lang="pt-PT" state="final">Por favor, reserve este livro na Coleção de Equipe antes de publicá-lo.</target>
         <note>ID: TeamCollection.CheckoutRequiredExplanation</note>
       </trans-unit>
       <trans-unit id="TeamCollection.History" sil:dynamic="true" approved="yes">
@@ -6305,9 +6305,9 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="final">Status</target>
         <note>ID: TeamCollection.Status</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.checkInAll" sil:dynamic="true">
+      <trans-unit id="TeamCollection.checkInAll" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Check In All Books</source>
-        <target xml:lang="pt-PT" state="translated">Devolver todos os livros</target>
+        <target xml:lang="pt-PT" state="final">Devolver todos os livros</target>
         <note>ID: TeamCollection.checkInAll</note>
       </trans-unit>
       <trans-unit id="TeamCollection.AboutAvatar" sil:dynamic="true" approved="yes">
@@ -6315,59 +6315,59 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="final">Sobre o meu avatar...</target>
         <note>ID: TeamCollection.AboutAvatar</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.AvatarAndName" sil:dynamic="true">
+      <trans-unit id="TeamCollection.AvatarAndName" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Your Team Collection Avatar &amp; Name</source>
-        <target xml:lang="pt-PT" state="translated">O seu avatar e nome na Coleção de Equipe</target>
+        <target xml:lang="pt-PT" state="final">Teu avatar &amp; nome na Coleção de Equipe</target>
         <note>ID: TeamCollection.AvatarAndName</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.AvatarName" sil:dynamic="true">
+      <trans-unit id="TeamCollection.AvatarName" sil:dynamic="true" approved="yes">
         <source xml:lang="en">The following avatar and name appear on books that you check out:</source>
-        <target xml:lang="pt-PT" state="translated">O avatar e o nome a seguir aparecem nos livros que reservar:</target>
+        <target xml:lang="pt-PT" state="final">O avatar e o nome a seguir aparecem nos livros reservados por você:</target>
         <note>ID: TeamCollection.AvatarName</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.HeadToGravatar" sil:dynamic="true">
+      <trans-unit id="TeamCollection.HeadToGravatar" sil:dynamic="true" approved="yes">
         <source xml:lang="en">If you don't see an image, head on over to [Gravatar.com] and upload one to go with your email address. You can also update your name &amp; email address in your Bloom registration.</source>
-        <target xml:lang="pt-PT" state="translated">Se não vir uma imagem, visite [Gravatar.com] e carregue uma para associar ao seu endereço de e-mail. Também pode atualizar o seu nome e endereço de e-mail na sua inscrição no Bloom.</target>
+        <target xml:lang="pt-PT" state="final">Se não aparecer nenhuma imagem, acesse [Gravatar.com] e carregue uma para associar ao seu endereço de e-mail. Também é possível atualizar o seu nome &amp; endereço de e-mail no registro do Bloom.</target>
         <note>ID: TeamCollection.HeadToGravatar</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CreateTeamCollection.Intro" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CreateTeamCollection.Intro" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Team Collections work by sharing files between team members using Dropbox or a LAN server. Read [this note] about other file sync services.</source>
-        <target xml:lang="pt-PT" state="translated">As Coleções de Equipe funcionam através do compartilhamento de arquivos entre os membros da equipe, usando o Dropbox ou um servidor de rede local (LAN). Leia [esta nota] sobre outros serviços de sincronização de arquivos.</target>
+        <target xml:lang="pt-PT" state="final">As Coleções de Equipe funcionam compartilhando arquivos entre os membros da equipe usando o Dropbox ou um servidor de rede local (LAN). Leia [esta nota] sobre outros serviços de sincronização de arquivos.</target>
         <note>ID: TeamCollection.CreateTeamCollection.Intro</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.StorageFolderLabel" sil:dynamic="true">
+      <trans-unit id="TeamCollection.StorageFolderLabel" sil:dynamic="true" approved="yes">
         <source xml:lang="en">LAN or Dropbox Folder:</source>
-        <target xml:lang="pt-PT" state="translated">Pasta da rede local (LAN) ou do Dropbox:</target>
+        <target xml:lang="pt-PT" state="final">Pasta da rede local (LAN) ou do Dropbox:</target>
         <note>ID: TeamCollection.StorageFolderLabel</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ChecklistIntro" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ChecklistIntro" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Please read and check each of these items:</source>
-        <target xml:lang="pt-PT" state="translated">Por favor, leia e marque cada um destes itens:</target>
+        <target xml:lang="pt-PT" state="final">Por favor, leia e marque cada um destes itens:</target>
         <note>ID: TeamCollection.ChecklistIntro</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.NameWillWork" sil:dynamic="true">
+      <trans-unit id="TeamCollection.NameWillWork" sil:dynamic="true" approved="yes">
         <source xml:lang="en">I think the name, "%0", will be a good one for the whole team, and will not be confused with other collections. I understand that I will not be able to change this name once this becomes a Team Collection.</source>
-        <target xml:lang="pt-PT" state="translated">Acho que o nome "%0" será bom para toda a equipe e não será confundido com outras coleções. Compreendo que não poderei mudar este nome depois que esta se tornar uma Coleção de Equipe.</target>
+        <target xml:lang="pt-PT" state="final">Acho que o nome "%0" será bom para toda a equipe e não será confundido com outras coleções. Entendo que não poderei alterar este nome depois que esta se tornar uma Coleção de Equipe.</target>
         <note>ID: TeamCollection.NameWillWork</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.OnlyOneCreator" sil:dynamic="true">
+      <trans-unit id="TeamCollection.OnlyOneCreator" sil:dynamic="true" approved="yes">
         <source xml:lang="en">I am the only person on the team creating this Team Collection. The rest of the team will join it.</source>
-        <target xml:lang="pt-PT" state="translated">Sou a única pessoa da equipe que está criando esta Coleção de Equipe. O resto da equipe vai se juntar a ela.</target>
+        <target xml:lang="pt-PT" state="final">Sou a única pessoa da equipe criando esta Coleção de Equipe. O restante da equipe participará dela.</target>
         <note>ID: TeamCollection.OnlyOneCreator</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.OnlyCreatorCanChangeSettings" sil:dynamic="true">
+      <trans-unit id="TeamCollection.OnlyCreatorCanChangeSettings" sil:dynamic="true" approved="yes">
         <source xml:lang="en">I understand that as the creator of the project, I will be the only person who can change Collection Settings.</source>
-        <target xml:lang="pt-PT" state="translated">Compreendo que, por ter criado o projeto, serei a única pessoa que poderá alterar as Configurações da coleção.</target>
+        <target xml:lang="pt-PT" state="final">Entendo que, como criador do projeto, serei a única pessoa que poderá alterar as Configurações da Coleção.</target>
         <note>ID: TeamCollection.OnlyCreatorCanChangeSettings</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.CreateAndRestart" sil:dynamic="true">
+      <trans-unit id="TeamCollection.CreateAndRestart" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Create &amp; Restart</source>
-        <target xml:lang="pt-PT" state="translated">Criar e reiniciar</target>
+        <target xml:lang="pt-PT" state="final">Criar &amp; reiniciar</target>
         <note>ID: TeamCollection.CreateAndRestart</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.MatchingLocal" sil:dynamic="true">
+      <trans-unit id="TeamCollection.MatchingLocal" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Matching local collection:</source>
-        <target xml:lang="pt-PT" state="translated">Coleção local correspondente:</target>
+        <target xml:lang="pt-PT" state="final">Coleção local correspondente:</target>
         <note>ID: TeamCollection.MatchingLocal</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Open" sil:dynamic="true" approved="yes">
@@ -6390,14 +6390,14 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">O Bloom encontrou outra coleção com este mesmo nome que já está conectada a uma Coleção de Equipe diferente. Clique em REPORTAR para obter ajuda da equipe do Bloom.</target>
         <note>ID: TeamCollection.ConflictingCollection</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.ConflictingCollectionFolder" sil:dynamic="true">
+      <trans-unit id="TeamCollection.ConflictingCollectionFolder" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Conflicting Team collection:</source>
-        <target xml:lang="pt-PT" state="translated">Coleção de Equipe em conflito com:</target>
+        <target xml:lang="pt-PT" state="final">Coleção de Equipe em conflito:</target>
         <note>ID: TeamCollection.ConflictingCollectionFolder</note>
       </trans-unit>
       <trans-unit id="TeamCollection.WillSetYouUp" sil:dynamic="true">
         <source xml:lang="en">Bloom will set you up to work together with your team on this collection of books.</source>
-        <target xml:lang="pt-PT" state="translated">O Bloom vai preparar tudo para que possa trabalhar em conjunto com a sua equipe nesta coleção de livros.</target>
+        <target xml:lang="pt-PT" state="translated">O Bloom preparará tudo para que trabalhe em conjunto com a sua equipe nesta coleção de livros.</target>
         <note>ID: TeamCollection.WillSetYouUp</note>
       </trans-unit>
       <trans-unit id="TeamCollection.NotValidTeamCollection" sil:dynamic="true">
@@ -6555,14 +6555,14 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="translated">Estamos simplificando a forma como as equipes trabalham em conjunto no Bloom. Por enquanto, nada muda na sua coleção, mas, se entrar agora, ficará tudo pronto.</target>
         <note>ID: SignInInvitationDialog.Message</note>
       </trans-unit>
-      <trans-unit id="SignInInvitationDialog.LearnAboutCollaboration">
+      <trans-unit id="SignInInvitationDialog.LearnAboutCollaboration" approved="yes">
         <source xml:lang="en">Learn about Bloom Collaboration</source>
-        <target xml:lang="pt-PT" state="translated">Saiba mais sobre o Bloom Collaboration</target>
+        <target xml:lang="pt-PT" state="final">Saiba mais sobre o Bloom Collaboration</target>
         <note>ID: SignInInvitationDialog.LearnAboutCollaboration</note>
       </trans-unit>
       <trans-unit id="SignInInvitationDialog.NotAbleYet">
         <source xml:lang="en">I'm not able to yet</source>
-        <target xml:lang="pt-PT" state="translated">Ainda não posso</target>
+        <target xml:lang="pt-PT" state="translated">Ainda não consigo</target>
         <note>ID: SignInInvitationDialog.NotAbleYet</note>
       </trans-unit>
       <trans-unit id="SignInInvitationDialog.SignIn" approved="yes">
