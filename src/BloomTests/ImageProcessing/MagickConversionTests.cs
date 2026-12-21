@@ -303,6 +303,21 @@ namespace BloomTests.ImageProcessing
             Assert.That(CountOccurrences(path, copyright), Is.EqualTo(copyrightCount), "copyright");
         }
 
+        /// <summary>
+        /// Write a one-frame GIF whose red 100x50 frame sits at (60,40) on a 400x300 canvas,
+        /// covering only part of it.
+        /// </summary>
+        private string WriteGifWithSmallOffsetFrame(string fileName)
+        {
+            var path = _folder.Combine(fileName);
+            using var frames = new MagickImageCollection();
+            var small = new MagickImage(MagickColors.Red, 100, 50);
+            small.Page = new MagickGeometry(60, 40, 400, 300);
+            frames.Add(small);
+            frames.Write(path, MagickFormat.Gif);
+            return path;
+        }
+
         private static int CountOccurrences(string path, string text)
         {
             return Encoding.Latin1.GetString(RobustFile.ReadAllBytes(path)).Split(text).Length - 1;
@@ -344,14 +359,7 @@ namespace BloomTests.ImageProcessing
         [Test]
         public void TransformAndCropImage_GifWhoseFrameIsSmallerThanItsCanvas_CropsInCanvasCoordinates()
         {
-            var sourcePath = _folder.Combine("partial-frame.gif");
-            using (var frames = new MagickImageCollection())
-            {
-                var small = new MagickImage(MagickColors.Red, 100, 50);
-                small.Page = new MagickGeometry(60, 40, 400, 300);
-                frames.Add(small);
-                frames.Write(sourcePath, MagickFormat.Gif);
-            }
+            var sourcePath = WriteGifWithSmallOffsetFrame("partial-frame.gif");
             using (var check = new MagickImageCollection(sourcePath))
             {
                 Assert.That(check[0].Width, Is.EqualTo(100), "setup: the frame should be small");
@@ -369,6 +377,25 @@ namespace BloomTests.ImageProcessing
                 Assert.That(pixels.GetPixel(0, 0).ToColor(), Is.EqualTo(MagickColors.Red));
                 Assert.That(pixels.GetPixel(99, 49).ToColor(), Is.EqualTo(MagickColors.Red));
             }
+        }
+
+        [Test]
+        public void TransformAndCropImage_GifWhoseFrameIsSmallerThanItsCanvas_LeavesTheRestSeeThrough()
+        {
+            var sourcePath = WriteGifWithSmallOffsetFrame("partial-opaque-frame.gif");
+            using (var check = new MagickImage(sourcePath))
+                Assert.That(check.HasAlpha, Is.False, "setup: the frame itself should be opaque");
+            var destPath = _folder.Combine("partial-opaque-frame-cropped.png");
+
+            // Take in some of the canvas that the frame does not cover.
+            Assert.That(Crop(sourcePath, destPath, new Rectangle(0, 0, 200, 100)), Is.True);
+
+            Assert.That(
+                ReadPixel(destPath, 10, 10).A,
+                Is.EqualTo(0),
+                "canvas outside the frame should stay see-through"
+            );
+            Assert.That(ReadPixel(destPath, 100, 60), Is.EqualTo(MagickColors.Red));
         }
 
         [Test]

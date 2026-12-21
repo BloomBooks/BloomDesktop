@@ -2518,7 +2518,14 @@ namespace Bloom.ImageProcessing
                     // whole canvas-sized picture, so that every frame crops and turns alike, in
                     // the canvas coordinates that TryGetImageSize reports.
                     if (frames.Count > 1 || sourceFormat == MagickFormat.Gif)
+                    {
+                        // Canvas that a frame does not cover is see-through, as a browser shows
+                        // it, so such a frame needs an alpha channel before it is filled out.
+                        foreach (var frame in frames)
+                            if (!CoversItsCanvas(frame))
+                                frame.Alpha(AlphaAction.Set);
                         frames.Coalesce();
+                    }
                     foreach (var frame in frames)
                         ApplyConversionOptions(frame, options, sourceFormat, destFormat);
                     RobustFile.WriteAllBytes(destPath, frames.ToByteArray(destFormat));
@@ -2530,6 +2537,18 @@ namespace Bloom.ImageProcessing
                 Logger.WriteError($"Magick.NET could not convert {sourcePath} to {destPath}.", e);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Whether a frame fills the whole canvas (page) that it is drawn on.
+        /// </summary>
+        private static bool CoversItsCanvas(IMagickImage<byte> frame)
+        {
+            var page = frame.Page;
+            return page.X == 0
+                && page.Y == 0
+                && (page.Width == 0 || page.Width == frame.Width)
+                && (page.Height == 0 || page.Height == frame.Height);
         }
 
         /// <summary>
