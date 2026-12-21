@@ -260,6 +260,12 @@ namespace Bloom.web.controllers
 
         [RequiresRestart]
         public bool IsRightToLeft;
+
+        /// <summary>
+        /// Goes into defaultLangStyles.css, which Bloom writes only when it loads a book, so the
+        /// book open for editing would keep the old spacing without a restart (BL-17575).
+        /// </summary>
+        [RequiresRestart]
         public decimal LineHeight;
         public bool BreaksLinesOnlyAtSpaces;
         public int BaseUIFontSizeInPoints;

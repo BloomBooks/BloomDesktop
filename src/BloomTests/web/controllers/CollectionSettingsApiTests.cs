@@ -134,6 +134,7 @@ namespace BloomTests.web.controllers
                 Has.Member("frontBackMatter.xmatter")
                     .And.Member("subscription.code")
                     .And.Member("languages.language3.fontName")
+                    .And.Member("languages.language1.lineHeight") // BL-17575
                     .And.Member("languages.signLanguage.tag")
                     .And.Member("languages.pageNumberStyle")
                     .And.Member("readerTools.letters")
