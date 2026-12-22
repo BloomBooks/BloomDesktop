@@ -666,8 +666,8 @@ jobs:
                   # one folder, where files of one name would overwrite each other.
                   PLAYWRIGHT_JUNIT_OUTPUT_NAME: ../../output/Tests/e2e-junit-shard-${{ matrix.shard }}.xml
                   # The junit reporter writes a test that passed on its retry as a plain pass; the
-                  # json reporter marks it "flaky" (scripts/retriedTests.mjs reads it). Named for the
-                  # shard, as the junit file is.
+                  # json reporter records each try, which scripts/retriedTests.mjs reads. Named for
+                  # the shard, as the junit file is.
                   PLAYWRIGHT_JSON_OUTPUT_NAME: ../../output/Tests/e2e-results-shard-${{ matrix.shard }}.json
                   # The html reporter would otherwise try to serve the report at the end of a
                   # failing run, which on a runner means a step that never returns.

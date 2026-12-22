@@ -38,9 +38,11 @@ fails both times. A test that failed and then passed on its retry leaves the run
 failed without a code change to explain it, so it is flaky, and the no-flaky-tests rule in the root
 `AGENTS.md` applies. Record it on a Nightly Failure card exactly as a failure (steps 3 and 4). The
 nightly's Slack report says "passed only on a retry" in its headline and lists each such test with
-its shard under "Passed only on a retry:". Without the report, read each shard's
-`e2e-retried-shard-<n>.txt` in its `e2e-junit-shard-<n>` artifact, which lists them, one line per
-test; the shard's Playwright json report, `e2e-results-shard-<n>.json`, is beside it.
+its shard under "Passed only on a retry:". Each line ends with what each try did, such as "failed,
+then passed". Every line is a failure to record, and the try to read is the one that did not do
+what it expected (a "failed as marked" try expected to fail). Without the report, read each
+shard's `e2e-retried-shard-<n>.txt` in its `e2e-junit-shard-<n>` artifact, which lists them, one line
+per test; the shard's Playwright json report, `e2e-results-shard-<n>.json`, is beside it.
 
 ## 2. For each failed run, name what failed
 
