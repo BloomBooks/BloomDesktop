@@ -84,6 +84,7 @@ export type ControlId =
     | "togglePartOfRightAnswer"
     | "toggleGameChoice"
     | "toggleGameChoiceCorrect"
+    | "togglePlayerCanMove"
     | "chooseAudio"
     | "removeAudio"
     | "playCurrentAudio"
@@ -175,6 +176,9 @@ export interface IControlContext {
     isGameChoice: boolean;
     // True when the element is an answer choice marked as a right answer (game-choice-correct).
     isCorrectGameChoice: boolean;
+    // True when the element is a text, picture or video on a multiple-choice page, which the author may
+    // let the player move freely, such as a ruler to measure with.
+    canLetPlayerMove: boolean;
     canChooseAudioForElement: boolean;
     hasCurrentImageSound: boolean;
     currentImageSoundLabel: string | undefined;

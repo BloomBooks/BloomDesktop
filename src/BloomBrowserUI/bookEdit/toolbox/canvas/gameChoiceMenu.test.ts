@@ -359,3 +359,61 @@ describe("a target that several pieces share", () => {
         expect(piece.getAttribute("data-draggable-id")).not.toBe("bean");
     });
 });
+
+describe("The player can move this", () => {
+    const run = (element: HTMLElement) => {
+        const command =
+            controlRegistry.togglePlayerCanMove as ICommandControlDefinition;
+        void command.action(
+            buildCanvasElementControlRegistryContext(element),
+            {} as IControlRuntime,
+        );
+    };
+
+    test.each<[Kind, string, boolean]>([
+        ["image", "multiple-choice", true],
+        ["text", "multiple-choice", true],
+        ["video", "multiple-choice", true],
+        ["gif", "multiple-choice", false],
+        ["rectangle", "multiple-choice", false],
+        ["backgroundImage", "multiple-choice", false],
+        ["image", "drag-image-to-target", false],
+        ["image", "", false],
+    ])("for a %s on a page of activity '%s': %s", (kind, activity, offered) => {
+        expect(
+            menuIdsFor(makeCanvasElement(kind, activity)).includes(
+                "togglePlayerCanMove",
+            ),
+        ).toBe(offered);
+    });
+
+    test("makes an answer choice a piece that stays where it is dropped, and no longer an answer", () => {
+        const element = makeCanvasElement("image", "multiple-choice", [
+            "game-choice",
+            "game-choice-correct",
+        ]);
+
+        run(element);
+
+        expect(element.getAttribute("data-draggable-id")).toBeTruthy();
+        expect(element.hasAttribute("data-drop-anywhere")).toBe(true);
+        expect(element.classList.contains("game-choice")).toBe(false);
+        expect(element.classList.contains("game-choice-correct")).toBe(false);
+        expect(
+            element.parentElement!.querySelector("[data-target-of]"),
+        ).toBeNull();
+        const ids = menuIdsFor(element);
+        expect(ids).toContain("togglePlayerCanMove");
+        expect(ids).not.toContain("toggleGameChoice");
+        expect(ids).not.toContain("togglePartOfRightAnswer");
+    });
+
+    test("puts it back as it was when unchecked", () => {
+        const element = makeCanvasElement("image", "multiple-choice");
+        run(element);
+        run(element);
+        expect(element.hasAttribute("data-draggable-id")).toBe(false);
+        expect(element.hasAttribute("data-drop-anywhere")).toBe(false);
+        expect(menuIdsFor(element)).toContain("toggleGameChoice");
+    });
+});

@@ -33,6 +33,7 @@ import {
     doesAnotherPieceHaveSameId,
     doesAnotherPieceShareTarget,
     keepTargetCountWithinPieces,
+    setPieceStaysWhereDropped,
 } from "../games/gameMarks";
 import * as React from "react";
 import { SvgIconProps } from "@mui/material";
@@ -413,6 +414,22 @@ const togglePartOfRightAnswer = (ctx: IControlContext): void => {
     }
 
     makeTargetForDraggable(ctx.canvasElement);
+};
+
+// On a multiple-choice page, lets the player move the element freely, such as a ruler to measure with,
+// or keeps it in its place again. For bloom-player it is a piece with no target that stays where it is
+// dropped. It is no answer, so an answer choice stops being one.
+const togglePlayerCanMove = (ctx: IControlContext): void => {
+    if (isDraggable(ctx.canvasElement)) {
+        ctx.canvasElement.removeAttribute(kDraggableIdAttribute);
+        clearPieceMarks(ctx.canvasElement);
+        return;
+    }
+    if (ctx.isGameChoice) {
+        toggleGameChoice(ctx.canvasElement);
+    }
+    setGeneratedDraggableId(ctx.canvasElement);
+    setPieceStaysWhereDropped(ctx.canvasElement, true);
 };
 
 const makeChooseAudioMenuItemForText = (
@@ -1569,6 +1586,32 @@ export const controlRegistry: Record<TopLevelControlId, IControlDefinition> = {
             toggleGameChoiceCorrect(ctx.canvasElement);
         },
     },
+    togglePlayerCanMove: {
+        kind: "command",
+        id: "togglePlayerCanMove",
+        l10nId: "EditTab.Toolbox.GameTool.PlayerCanMove",
+        englishLabel: "The player can move this",
+        icon: CheckIcon,
+        menu: {
+            buildMenuItem: (ctx, runtime) =>
+                buildDynamicMenuItemFromControl(
+                    "togglePlayerCanMove",
+                    runtime,
+                    {
+                        icon: React.createElement(CheckIcon, {
+                            style: {
+                                visibility: ctx.hasDraggableId
+                                    ? "visible"
+                                    : "hidden",
+                            },
+                        }),
+                    },
+                ),
+        },
+        action: (ctx) => {
+            togglePlayerCanMove(ctx);
+        },
+    },
     chooseAudio: {
         kind: "command",
         id: "chooseAudio",
@@ -1598,7 +1641,11 @@ export const controlSections: Record<SectionId, IControlSection> = {
     gameChoice: {
         id: "gameChoice",
         controlsBySurface: {
-            menu: ["toggleGameChoice", "toggleGameChoiceCorrect"],
+            menu: [
+                "toggleGameChoice",
+                "toggleGameChoiceCorrect",
+                "togglePlayerCanMove",
+            ],
         },
     },
     formatTarget: {

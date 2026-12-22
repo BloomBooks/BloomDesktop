@@ -688,6 +688,11 @@
         <note>ID: EditTab.Toolbox.GameTool.CorrectAnswer</note>
         <note>Command in the menu of an answer choice on a multiple-choice game page. A check mark shows when the choice is a right answer.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.PlayerCanMove" translate="no">
+        <source xml:lang="en">The player can move this</source>
+        <note>ID: EditTab.Toolbox.GameTool.PlayerCanMove</note>
+        <note>Command in the menu of an item on a multiple-choice game page. A check mark shows when the player can drag the item anywhere on the page, such as a ruler to measure with. The item is not an answer.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseImageFromWordHeading">
         <source xml:lang="en">Choose Image from Word</source>
         <note>ID: EditTab.Toolbox.GameTool.ChooseImageFromWordHeading</note>

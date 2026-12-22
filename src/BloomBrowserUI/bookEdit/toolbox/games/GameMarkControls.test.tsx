@@ -2,7 +2,7 @@ import { act } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 import { GameMarkControls } from "./GameMarkControls";
-import { sizeTargetToHold } from "./gameMarks";
+import { keepTargetLargeEnough, sizeTargetToHold } from "./gameMarks";
 
 // The Game tool's controls for the marks on the selected piece of a drag page and on its target:
 // each sets and clears its attribute, which bloom-player's drag code carries out.
@@ -236,10 +236,11 @@ describe("a target that holds several pieces", () => {
         target.style.height = "30px";
         const c = render(piece);
 
+        // With no number, there is room for two to begin with.
         clickCheckbox(c, "targetHoldsSeveral");
         expect([target.style.width, target.style.height]).toEqual([
-            "80px",
-            "90px",
+            "40px",
+            "30px",
         ]);
         typeInto(byTestId(c, "game-mark-targetHolds"), "6");
         expect([target.style.width, target.style.height]).toEqual([
@@ -337,6 +338,91 @@ describe("sizeTargetToHold", () => {
             "160px",
             "60px",
         ]);
+    });
+});
+
+describe("a target that holds any number of pieces", () => {
+    // A page with a target at the top left, `count` pieces of 40 by 30 for it at the bottom, and
+    // something else at the place given.
+    function makePage(count: number, otherPlace: string) {
+        const pieces = Array.from(
+            { length: count },
+            (_, i) => `<div class="bloom-canvas-element"
+            data-draggable-id="bean" style="left: ${i * 50}px; top: 500px; width: 40px; height: 30px"></div>`,
+        );
+        document.body.innerHTML = `<div class="bloom-page"><div class="bloom-canvas">${pieces.join("")}
+            <div class="bloom-canvas-element" style="${otherPlace}"></div>
+            <div id="target" data-target-of="bean" data-target-holds="any"
+                style="left: 10px; top: 10px; width: 40px; height: 30px"></div></div></div>`;
+        const target = document.getElementById("target")!;
+        return {
+            target,
+            piece: document.querySelector<HTMLElement>("[data-draggable-id]")!,
+            size: () => [target.style.width, target.style.height],
+        };
+    }
+    const outOfTheWay = "left: 400px; top: 400px; width: 50px; height: 50px";
+    const toTheRight = "left: 100px; top: 0px; width: 50px; height: 50px";
+    const below = "left: 60px; top: 50px; width: 50px; height: 50px";
+
+    test.each([
+        ["one row, when there is room", 3, outOfTheWay, ["120px", "30px"]],
+        ["rows of four at most", 5, outOfTheWay, ["160px", "60px"]],
+        ["at least two places", 1, outOfTheWay, ["80px", "30px"]],
+        ["narrower, beside something", 3, toTheRight, ["80px", "60px"]],
+        ["one row, above something", 3, below, ["120px", "30px"]],
+        [
+            "one column, close beside something",
+            3,
+            "left: 55px; top: 0px; width: 50px; height: 50px",
+            ["40px", "90px"],
+        ],
+    ])(
+        "is sized for the pieces it has: %s",
+        (_name, count, place, expected) => {
+            const { target, piece, size } = makePage(count, place);
+            sizeTargetToHold(target, piece);
+            expect(size()).toEqual(expected);
+        },
+    );
+
+    test("has the size of one piece when any other shape would cover something", () => {
+        const { target, piece, size } = makePage(2, toTheRight);
+        const under = document.createElement("div");
+        under.classList.add("bloom-canvas-element");
+        under.style.cssText = "left: 0px; top: 45px; width: 80px; height: 20px";
+        target.before(under);
+        const beside = piece.cloneNode() as HTMLElement;
+        beside.removeAttribute("data-draggable-id");
+        beside.style.cssText = "left: 55px; top: 0px; width: 9px; height: 9px";
+        beside.style.height = "20px";
+        target.before(beside);
+
+        sizeTargetToHold(target, piece);
+
+        expect(size()).toEqual(["40px", "30px"]);
+    });
+
+    test("covers a picture that it lies on, and nothing else", () => {
+        const { target, piece, size } = makePage(
+            2,
+            "left: 0px; top: 0px; width: 300px; height: 200px",
+        );
+        sizeTargetToHold(target, piece);
+        expect(size()).toEqual(["80px", "30px"]);
+    });
+
+    test("keeps a larger size that it was given, and grows only when it is too small", () => {
+        const { target, piece, size } = makePage(3, outOfTheWay);
+        target.style.width = "440px";
+        target.style.height = "192px";
+        keepTargetLargeEnough(target, piece);
+        expect(size()).toEqual(["440px", "192px"]);
+
+        target.style.width = "80px";
+        target.style.height = "30px";
+        keepTargetLargeEnough(target, piece);
+        expect(size()).toEqual(["120px", "30px"]);
     });
 });
 

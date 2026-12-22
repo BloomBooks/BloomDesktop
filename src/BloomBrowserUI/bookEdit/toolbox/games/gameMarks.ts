@@ -74,10 +74,9 @@ export function setPieceStaysWhereDropped(
 // Makes the target hold several pieces ("any", or at most a number of them), or only one again,
 // which also takes away a count, since only a target that holds several can count.
 //
-// The target is sized to hold that many pieces of `piece`'s size, since an author cannot resize a
-// target and the Game tool otherwise keeps it the size of one piece: in rows of up to four, or four
-// across and three down for "any". Holding one again, it is the size of one piece. A count above
-// the new number comes down to it.
+// The target is sized to hold them (sizeTargetToHold), since an author cannot resize a target and the
+// Game tool otherwise keeps it the size of one piece. Holding one again, it is the size of one piece.
+// A count above the new number comes down to it.
 export function setTargetHolds(
     target: HTMLElement | undefined,
     holds: "any" | number | undefined,
@@ -95,10 +94,10 @@ export function setTargetHolds(
     sizeTargetToHold(target, piece);
 }
 
-// Gives the target room for as many pieces of `piece`'s size as it holds: rows of up to four, or
-// four across and three down for "any"; a target that holds one is the size of one piece. An
-// author cannot resize a target, so the Game tool calls this again when the piece changes size
-// (adjustTarget).
+// Gives the target room for as many pieces of `piece`'s size as it holds, in rows of up to four; a
+// target that holds one is the size of one piece. A target that holds any number has room for the
+// pieces that it has now, and for two at least, in a shape that covers nothing else on the page (see
+// findShapeForAnyNumber).
 export function sizeTargetToHold(
     target: HTMLElement,
     piece: HTMLElement,
@@ -121,20 +120,93 @@ export function sizeTargetToHold(
     const pieceHeight = Math.max(
         ...pieces.map((p) => parseFloat(p.style.height) || p.offsetHeight),
     );
-    const places = countPlacesOf(target);
-    const columns = Math.min(places, 4);
-    const rows = Math.ceil(places / columns);
+    const holds = readTargetHolds(target);
+    const { columns, rows } =
+        holds === "any"
+            ? findShapeForAnyNumber(
+                  target,
+                  Math.max(pieces.length, 2),
+                  pieceWidth,
+                  pieceHeight,
+              )
+            : shapeWithColumns(holds ?? 1, Math.min(holds ?? 1, 4));
     target.style.width = `${columns * pieceWidth}px`;
     target.style.height = `${rows * pieceHeight}px`;
 }
 
-// How many pieces the target is sized to hold.
-function countPlacesOf(target: HTMLElement): number {
-    const holds = readTargetHolds(target);
-    if (holds === undefined) {
-        return 1;
+// As sizeTargetToHold, for a piece that the author has selected, moved or resized (adjustTarget). A
+// target that holds any number and already has room for its pieces keeps its size: it may have been
+// made large on purpose, such as a table to put money on.
+export function keepTargetLargeEnough(
+    target: HTMLElement,
+    piece: HTMLElement,
+): void {
+    if (readTargetHolds(target) === "any") {
+        const width = parseFloat(target.style.width);
+        const height = parseFloat(target.style.height);
+        const id = piece.getAttribute("data-draggable-id");
+        const pieces = getOtherPiecesWithSameId(piece).concat(piece);
+        const inOneRow = Math.floor(
+            width / Math.max(...pieces.map((p) => parseFloat(p.style.width))),
+        );
+        const rows = Math.floor(
+            height / Math.max(...pieces.map((p) => parseFloat(p.style.height))),
+        );
+        if (id && inOneRow * rows >= pieces.length) {
+            return;
+        }
     }
-    return holds === "any" ? 12 : holds;
+    sizeTargetToHold(target, piece);
+}
+
+type TargetShape = { columns: number; rows: number };
+
+function shapeWithColumns(places: number, columns: number): TargetShape {
+    return { columns, rows: Math.ceil(places / columns) };
+}
+
+// The widest shape of up to four columns with this many places that stays on the page and covers no
+// other target or canvas element, except those that one piece on the target would cover too, such as a
+// picture that the target lies on. When none fits, the size of one piece: the pieces after the first
+// then go below it.
+function findShapeForAnyNumber(
+    target: HTMLElement,
+    places: number,
+    pieceWidth: number,
+    pieceHeight: number,
+): TargetShape {
+    const canvas = target.parentElement;
+    const left = parseFloat(target.style.left) || 0;
+    const top = parseFloat(target.style.top) || 0;
+    const others = Array.from(
+        canvas?.querySelectorAll<HTMLElement>(
+            ":scope > .bloom-canvas-element, :scope > [data-target-of]",
+        ) ?? [],
+    ).filter((other) => other !== target);
+    const covers = (shape: TargetShape, other: HTMLElement) => {
+        const otherLeft = parseFloat(other.style.left) || 0;
+        const otherTop = parseFloat(other.style.top) || 0;
+        return (
+            left < otherLeft + (parseFloat(other.style.width) || 0) &&
+            otherLeft < left + shape.columns * pieceWidth &&
+            top < otherTop + (parseFloat(other.style.height) || 0) &&
+            otherTop < top + shape.rows * pieceHeight
+        );
+    };
+    const onePiece = { columns: 1, rows: 1 };
+    const inTheWay = others.filter((other) => !covers(onePiece, other));
+    for (let columns = Math.min(places, 4); columns >= 1; columns--) {
+        const shape = shapeWithColumns(places, columns);
+        const isOnPage =
+            // (A canvas that is not laid out has no size.)
+            !canvas?.clientWidth ||
+            (left + shape.columns * pieceWidth <= canvas.clientWidth &&
+                top + shape.rows * pieceHeight <= canvas.clientHeight);
+        if (isOnPage && !inTheWay.some((other) => covers(shape, other))) {
+            return shape;
+        }
+    }
+    return onePiece;
 }
 
 // Brings the target's count down to no more than the number it holds. Called when the author has
