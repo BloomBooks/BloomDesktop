@@ -8,7 +8,7 @@
 // that names any setting in data-game-settings also gets, when it is finished, the buttons Next and
 // Play again (gamePagePlay.ts in bloom-player).
 
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "fs";
 import { bookHtmlPath } from "./bookHtml";
 import { editablePageFrame } from "./bookMaking";
@@ -265,23 +265,27 @@ export async function readPlayMarkupInSavedPage(
 }
 
 /**
- * Wait until the strip above the page being played shows this score: how many of the pages that
- * share it were answered right, and how many have been finished (gameScoreDisplay.ts in
- * bloom-player). Only a page whose settings name a score (addScoreTo) shows one.
+ * Wait until the strip above the game page being played shows this score: how many of the pages
+ * that share it were answered right, and how many have been finished (gameScoreDisplay.ts in
+ * bloom-player). Only a page whose settings name a score (addScoreTo) shows one. `playedIn` is the
+ * shell page, for the Play tab, or Bloom Player's frame, for the BloomPUB preview.
  */
 export async function expectGameScore(
-    page: Page,
+    playedIn: Page | Frame,
     score: { right: number; played: number },
     message: string,
 ): Promise<void> {
+    // Bloom Player keeps the pages beside the one showing in the document too.
+    const numbers =
+        "mainFrame" in playedIn
+            ? editablePageFrame(playedIn).locator(".game-score-numbers")
+            : playedIn.locator(".swiper-slide-active .game-score-numbers");
     await expect
         .poll(
             async () =>
-                (
-                    await editablePageFrame(page)
-                        .locator(".game-score .game-score-numbers")
-                        .allTextContents()
-                ).map((text) => text.replace(/\s/g, "")),
+                (await numbers.allTextContents()).map((text) =>
+                    text.replace(/\s/g, ""),
+                ),
             { timeout: slowed(15000), message },
         )
         .toEqual([`${score.right}/${score.played}`]);

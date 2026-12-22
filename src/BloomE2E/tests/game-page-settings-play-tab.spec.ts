@@ -317,32 +317,37 @@ test("A page that keeps the player lets the author leave the Play tab, keeps the
         .toBe(book.gamePageId);
 });
 
-test("Two pages that name the same score show one score in Play, which Play again and leaving Play start afresh", async ({
+/** Why the tests of the score cannot run yet. */
+const kNoScoreDisplay =
+    "Bloom shows no score until it installs a bloom-player with the score display (2.23.0-games-2027.4 or later), which branch BL-17588-play-tab-from-player does. Both tests passed on that branch.";
+
+test("A page that adds to a score shows it in Play, and Play again and leaving Play start it afresh", async ({
     page,
 }) => {
-    test.fixme(
-        true,
-        "The Play tab shows no score until it installs a bloom-player with the score display (2.23.0-games-2027.4 or later); branch BL-17588-play-tab-from-player does that.",
-    );
-    const settings = { addScoreTo: "quiz", allowTriesPerTask: 1 };
-    const book = await makeBookWithMultipleChoicePage(
-        page,
-        "Multiple Choice with Text",
-    );
-    await setGamePageSettings(page, settings);
-    const secondPageId = await addPageAndGetId(
-        page,
-        "Multiple Choice with Text",
-    );
-    await goToGamePage(page, secondPageId);
-    await setGamePageSettings(page, settings);
-    await goToGamePage(page, book.gamePageId);
-
+    test.fixme(true, kNoScoreDisplay);
+    await makeBookWithMultipleChoicePage(page, "Multiple Choice with Text");
+    await setGamePageSettings(page, {
+        addScoreTo: "quiz",
+        allowTriesPerTask: 1,
+    });
     await clickGameTab(page, "Play");
     await expectGameScore(
         page,
         { right: 0, played: 0 },
         "The score should start at nothing right of nothing played",
+    );
+    await tapChoice(page, 1);
+    await pressGameButton(page, "Check");
+    await expectGameScore(
+        page,
+        { right: 0, played: 1 },
+        "A wrong answer that uses up the tries should count as played, and not as right",
+    );
+    await pressGameButton(page, "Play again");
+    await expectGameScore(
+        page,
+        { right: 0, played: 0 },
+        "Play again should start the score afresh",
     );
     // The template marks its first answer right.
     await tapChoice(page, 0);
@@ -352,38 +357,57 @@ test("Two pages that name the same score show one score in Play, which Play agai
         { right: 1, played: 1 },
         "A right answer should add to both numbers",
     );
-    // Going to another page in Play shows that page in Play.
-    await goToPage(page, secondPageId);
-    await expectGameScore(
-        page,
-        { right: 1, played: 1 },
-        "The second page should show the score that the first one earned",
-    );
-    await tapChoice(page, 1);
-    await pressGameButton(page, "Check");
-    await expectGameScore(
-        page,
-        { right: 1, played: 2 },
-        "A wrong answer that uses up the tries should count as played, and not as right",
-    );
-    await pressGameButton(page, "Play again");
-    await expectGameScore(
-        page,
-        { right: 0, played: 0 },
-        "Play again should start the score of both pages afresh",
-    );
-    await tapChoice(page, 0);
-    await pressGameButton(page, "Check");
-    await expectGameScore(
-        page,
-        { right: 1, played: 1 },
-        "Sanity check: there should be a score to forget",
-    );
     await clickGameTab(page, "Start");
     await clickGameTab(page, "Play");
     await expectGameScore(
         page,
         { right: 0, played: 0 },
         "An author who leaves Play and comes back should start with no score",
+    );
+});
+
+test("Two pages that name the same score show the reader of the BloomPUB one score for both", async ({
+    page,
+}) => {
+    test.fixme(true, kNoScoreDisplay);
+    // The Play tab cannot show this: Bloom ends play when the author goes to another page.
+    const settings = { addScoreTo: "quiz", allowTriesPerTask: 1 };
+    const book = await makeBookWithMultipleChoicePage(
+        page,
+        "Multiple Choice with Text",
+    );
+    await typeChoiceTexts(page, ["bird", "dog", "fish", "cow"]);
+    await setGamePageSettings(page, settings);
+    const secondPageId = await addPageAndGetId(
+        page,
+        "Multiple Choice with Text",
+    );
+    await goToGamePage(page, secondPageId);
+    await typeChoiceTexts(page, ["one", "two", "three", "four"]);
+    await setGamePageSettings(page, settings);
+
+    await openPublishDestination(page, "BloomPUB");
+    const player = await showBloomPubPreview(page);
+    const shown = activePreviewPage(player);
+    await goToPreviewPage(page, player, book.gamePageId);
+    await shown.locator(".game-choice").nth(0).click();
+    await shown.locator(".check-button").click();
+    await expectGameScore(
+        player,
+        { right: 1, played: 1 },
+        "The first page should show its own right answer",
+    );
+    await goToPreviewPage(page, player, secondPageId);
+    await expectGameScore(
+        player,
+        { right: 1, played: 1 },
+        "The second page should show the score that the first one earned",
+    );
+    await shown.locator(".game-choice").nth(1).click();
+    await shown.locator(".check-button").click();
+    await expectGameScore(
+        player,
+        { right: 1, played: 2 },
+        "The wrong answer on the second page should add to the same score",
     );
 });
