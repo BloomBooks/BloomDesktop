@@ -1,4 +1,3 @@
-using System.Windows.Forms;
 using Bloom;
 using Microsoft.Web.WebView2.Core;
 using NUnit.Framework;
@@ -27,18 +26,6 @@ namespace BloomTests
         )
         {
             Assert.That(WebView2Browser.LeavesBrowserDead(kind), Is.EqualTo(expected));
-        }
-
-        /// <summary>
-        /// The death of a browser that makes thumbnails or checks pages must not close Bloom.
-        /// </summary>
-        [Test]
-        public void IsInVisibleWindow_ControlWithoutParent_False()
-        {
-            using var control = new UserControl();
-            Assert.That(control.Visible, Is.True, "Sanity check: what WinForms says of it");
-
-            Assert.That(WebView2Browser.IsInVisibleWindow(control), Is.False);
         }
 
         /// <summary>

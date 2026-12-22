@@ -130,6 +130,7 @@ namespace Bloom.web
             // rectangle in the upper left corner...
             //_browser = new GeckoFxBrowser
             _browser = BrowserMaker.MakeBrowser();
+            _browser.BrowserDied += (unused, details) => ReportDeadBrowserAndQuit(details);
             BrowserCreated?.Invoke(this, EventArgs.Empty);
             if (ReplaceContextMenu != null)
                 _browser.ReplaceContextMenu = ReplaceContextMenu;
@@ -195,6 +196,45 @@ namespace Bloom.web
                 _browser.ActivateFocussed();
             };
             _browser.NavigateToTempFileThenRemoveIt(tempFile.Path);
+        }
+
+        // Set once a dead browser has been reported, since browsers can share the process that died.
+        private static bool _reportedDeadBrowser;
+
+        /// <summary>
+        /// Report that the browser has died, as a fatal problem, and quit. Nothing in this control can
+        /// work again, although Bloom's window still answers Windows and looks healthy, and most
+        /// dialogs made of this control have no other way to be closed. When no person is using this
+        /// Bloom, a dialog would only come up over the work of whoever is at the screen, so say it to
+        /// the script instead: a line on standard error, and an exit code that is not zero.
+        /// </summary>
+        private void ReportDeadBrowserAndQuit(string details)
+        {
+            // When Windows shuts down, it closes the browser's processes and Bloom together.
+            var isClosing =
+                Disposing || IsDisposed || FindForm() is Shell { AppIsShuttingDown: true };
+            if (isClosing || _reportedDeadBrowser)
+                return;
+            _reportedDeadBrowser = true;
+            // Later, because the dialog must not open inside the browser's own event.
+            BeginInvoke(
+                new Action(() =>
+                {
+                    if (Program.IsUsedByNoPerson)
+                    {
+                        Console.Error.WriteLine("BLOOM_BROWSER_DIED " + details);
+                        Program.ReleaseBloomToken();
+                        Environment.Exit(1);
+                    }
+                    Application.OnThreadException(
+                        new ApplicationException(
+                            "The part of Bloom that shows its pages has stopped working. " + details
+                        )
+                    );
+                    // Before a collection is open, FatalExceptionHandler reports but does not quit.
+                    ProgramExit.Exit();
+                })
+            );
         }
 
         protected override void OnClientSizeChanged(EventArgs e)
