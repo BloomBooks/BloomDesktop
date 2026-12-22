@@ -25,14 +25,14 @@
         <target xml:lang="es-ES" state="final">Recopilando…</target>
         <note>ID: Common.Gathering</note>
       </trans-unit>
-      <trans-unit id="CopyrightAndLicense.CopyToAllImages">
+      <trans-unit id="CopyrightAndLicense.CopyToAllImages" approved="yes">
         <source xml:lang="en">Add this info to all images in this book</source>
-        <target xml:lang="es-ES" state="translated">Agregar esta información a todas las imágenes de este libro</target>
+        <target xml:lang="es-ES" state="final">Agregar esta información a todas las imágenes de este libro</target>
         <note>ID: CopyrightAndLicense.CopyToAllImages</note>
       </trans-unit>
-      <trans-unit id="Common.Working">
+      <trans-unit id="Common.Working" approved="yes">
         <source xml:lang="en">Working…</source>
-        <target xml:lang="es-ES" state="translated">Procesando…</target>
+        <target xml:lang="es-ES" state="final">Procesando…</target>
         <note>ID: Common.Working</note>
       </trans-unit>
       <trans-unit id="Common.ClickHereForHelp" translate="no">
@@ -125,9 +125,9 @@
         <target xml:lang="es-ES" state="needs-translation">Example: regional language</target>
         <note>ID: CollectionSettingsDialog.LanguagesPage.WrittenLanguage3.Description</note>
       </trans-unit>
-      <trans-unit id="Feature.AiImageEditing">
+      <trans-unit id="Feature.AiImageEditing" approved="yes">
         <source xml:lang="en">Edit Images with AI</source>
-        <target xml:lang="es-ES" state="translated">Editar imágenes con IA</target>
+        <target xml:lang="es-ES" state="final">Editar imágenes con IA</target>
         <note>ID: Feature.AiImageEditing</note>
       </trans-unit>
       <trans-unit id="EditTab.CopyrightThisDerivedVersion" translate="no">
@@ -175,9 +175,9 @@
         <target xml:lang="es-ES" state="needs-translation">Rotate</target>
         <note>ID: EditTab.Toolbox.ComicTool.Handle.Rotate</note>
       </trans-unit>
-      <trans-unit id="EditTab.Image.EditWithAI">
+      <trans-unit id="EditTab.Image.EditWithAI" approved="yes">
         <source xml:lang="en">Edit with AI...</source>
-        <target xml:lang="es-ES" state="translated">Editar con IA...</target>
+        <target xml:lang="es-ES" state="final">Editar con IA...</target>
         <note>ID: EditTab.Image.EditWithAI</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.SlotLabel.CanvasBackground">
@@ -190,9 +190,9 @@
         <target xml:lang="es-ES" state="needs-translation">Unlock to edit</target>
         <note>ID: EditTab.FrontMatter.UnlockOriginalCopyrightAndLicenseTooltip</note>
       </trans-unit>
-      <trans-unit id="EditTab.TextContextMenu.NoIndent">
+      <trans-unit id="EditTab.TextContextMenu.NoIndent" approved="yes">
         <source xml:lang="en">Do Not Indent This Paragraph</source>
-        <target xml:lang="es-ES" state="translated">No aplicar sangría a este párrafo</target>
+        <target xml:lang="es-ES" state="final">No aplicar sangría a este párrafo</target>
         <note>ID: EditTab.TextContextMenu.NoIndent</note>
       </trans-unit>
       <trans-unit id="EditTab.PageView.OnePage.Tooltip" translate="no">
@@ -221,44 +221,44 @@
         <note>ID: EditTab.InlineImage.InsertImage</note>
       </trans-unit>
       <!-- Drag Activity Tool -->
-      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound">
+      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound" approved="yes">
         <source xml:lang="en">Choose...</source>
-        <target xml:lang="es-ES" state="translated">Elegir...</target>
+        <target xml:lang="es-ES" state="final">Elegir...</target>
         <note>ID: EditTab.Toolbox.DragActivity.ChooseSound</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound.Help">
+      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound.Help" approved="yes">
         <source xml:lang="en">You can use elevenlabs.io to create sound effects if your book is non-commercial. Make sure to give credit to “elevenlabs.io”.</source>
-        <target xml:lang="es-ES" state="translated">Puede usar elevenlabs.io para crear efectos de sonido si su libro no es comercial. Asegúrese de dar crédito a “elevenlabs.io”.</target>
+        <target xml:lang="es-ES" state="final">Puede usar elevenlabs.io para crear efectos de sonido si su libro no es comercial. Asegúrese de dar crédito a “elevenlabs.io”.</target>
         <note>ID: EditTab.Toolbox.DragActivity.ChooseSound.Help</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSoundFile">
+      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSoundFile" approved="yes">
         <source xml:lang="en">Choose Sound File</source>
-        <target xml:lang="es-ES" state="translated">Elegir archivo de sonido</target>
+        <target xml:lang="es-ES" state="final">Elegir archivo de sonido</target>
         <note>ID: EditTab.Toolbox.DragActivity.ChooseSoundFile</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.Correct">
+      <trans-unit id="EditTab.Toolbox.DragActivity.Correct" approved="yes">
         <source xml:lang="en">Correct</source>
-        <target xml:lang="es-ES" state="translated">Correcto</target>
+        <target xml:lang="es-ES" state="final">Correcto</target>
         <note>ID: EditTab.Toolbox.DragActivity.Correct</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.CorrectInstructions">
+      <trans-unit id="EditTab.Toolbox.DragActivity.CorrectInstructions" approved="yes">
         <source xml:lang="en">Add items that will show when the learner gets the correct answer. For example, you might add a text that says “Correct!” with a GIF of a dancing chicken.</source>
-        <target xml:lang="es-ES" state="translated">Añadir elementos que se mostrarán cuando el estudiante reciba la respuesta correcta. Por ejemplo, puedes añadir un texto que dice “Correcto!” con un GIF de un pollo bailando.</target>
+        <target xml:lang="es-ES" state="final">Añadir elementos que se mostrarán cuando el estudiante reciba la respuesta correcta. Por ejemplo, puedes añadir un texto que dice “Correcto!” con un GIF de un pollo bailando.</target>
         <note>ID: EditTab.Toolbox.DragActivity.CorrectInstructions</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.ObjectsToDrag">
+      <trans-unit id="EditTab.Toolbox.DragActivity.ObjectsToDrag" approved="yes">
         <source xml:lang="en">Objects to Drag</source>
-        <target xml:lang="es-ES" state="translated">Objetos para arrastrar</target>
+        <target xml:lang="es-ES" state="final">Objetos para arrastrar</target>
         <note>ID: EditTab.Toolbox.DragActivity.ObjectsToDrag</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.Draggability">
+      <trans-unit id="EditTab.Toolbox.DragActivity.Draggability" approved="yes">
         <source xml:lang="en">Draggable</source>
-        <target xml:lang="es-ES" state="translated">Arrastrable</target>
+        <target xml:lang="es-ES" state="final">Arrastrable</target>
         <note>ID: EditTab.Toolbox.DragActivity.Draggability</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.DraggabilityMore">
+      <trans-unit id="EditTab.Toolbox.DragActivity.DraggabilityMore" approved="yes">
         <source xml:lang="en">During game play, this item can be moved around.</source>
-        <target xml:lang="es-ES" state="translated">Durante el juego, este elemento se puede mover.</target>
+        <target xml:lang="es-ES" state="final">Durante el juego, este elemento se puede mover.</target>
         <note>ID: EditTab.Toolbox.DragActivity.DraggabilityMore</note>
       </trans-unit>
       <!-- <trans-unit id="EditTab.Toolbox.DragActivity.DragImageHeading">
@@ -277,24 +277,24 @@
         <source xml:lang="en">Place the images anywhere on the scene, and the targets where the student should put them.</source>
         <note>ID: EditTab.Toolbox.DragActivity.DragImageInstructions</note>
       </trans-unit> -->
-      <trans-unit id="EditTab.Toolbox.DragActivity.DraggableTarget">
+      <trans-unit id="EditTab.Toolbox.DragActivity.DraggableTarget" approved="yes">
         <source xml:lang="en">Draggable Target</source>
-        <target xml:lang="es-ES" state="translated">Objetivo arrastrable</target>
+        <target xml:lang="es-ES" state="final">Objetivo arrastrable</target>
         <note>ID: EditTab.Toolbox.DragActivity.DraggableTarget</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.FixedInPlace">
+      <trans-unit id="EditTab.Toolbox.DragActivity.FixedInPlace" approved="yes">
         <source xml:lang="en">Objects that do not Move</source>
-        <target xml:lang="es-ES" state="translated">Objetos que no se mueven</target>
+        <target xml:lang="es-ES" state="final">Objetos que no se mueven</target>
         <note>ID: EditTab.Toolbox.DragActivity.FixedInPlace</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.EditWordToSpell">
+      <trans-unit id="EditTab.Toolbox.DragActivity.EditWordToSpell" approved="yes">
         <source xml:lang="en">Edit Word to Spell</source>
-        <target xml:lang="es-ES" state="translated">Editar palabra para escribir</target>
+        <target xml:lang="es-ES" state="final">Editar palabra para escribir</target>
         <note>ID: EditTab.Toolbox.DragActivity.EditWordToSpell</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.Text">
+      <trans-unit id="EditTab.Toolbox.DragActivity.Text" approved="yes">
         <source xml:lang="en">Text</source>
-        <target xml:lang="es-ES" state="translated">Texto</target>
+        <target xml:lang="es-ES" state="final">Texto</target>
         <note>ID: EditTab.Toolbox.DragActivity.Text</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.Letter" approved="yes">
@@ -302,9 +302,9 @@
         <target xml:lang="es-ES" state="final">M</target>
         <note>ID: EditTab.Toolbox.DragActivity.Letter</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.None">
+      <trans-unit id="EditTab.Toolbox.DragActivity.None" approved="yes">
         <source xml:lang="en">None</source>
-        <target xml:lang="es-ES" state="translated">Ninguno</target>
+        <target xml:lang="es-ES" state="final">Ninguno</target>
         <note>ID: EditTab.Toolbox.DragActivity.None</note>
       </trans-unit>
       <!-- <trans-unit id="EditTab.Toolbox.DragActivity.OrderSentenceHeading">
@@ -315,9 +315,9 @@
         <source xml:lang="en">Type a sentence. Bloom will shuffle the words for the student to fix.</source>
         <note>ID: EditTab.Toolbox.DragActivity.OrderSentenceInstructions</note>
       </trans-unit> -->
-      <trans-unit id="EditTab.Toolbox.DragActivity.Options">
+      <trans-unit id="EditTab.Toolbox.DragActivity.Options" approved="yes">
         <source xml:lang="en">Options</source>
-        <target xml:lang="es-ES" state="translated">Opciones</target>
+        <target xml:lang="es-ES" state="final">Opciones</target>
         <note>ID: EditTab.Toolbox.DragActivity.Options</note>
       </trans-unit>
       <!-- <trans-unit id="EditTab.Toolbox.DragActivity.OrderCircle">
@@ -328,9 +328,9 @@
         <source xml:lang="en">Put the Order Circles in the correct order. Bloom will shuffle them when it is time to play.</source>
         <note>ID: EditTab.Toolbox.DragActivity.OrderCircleInstructions</note>
       </trans-unit> -->
-      <trans-unit id="EditTab.Toolbox.DragActivity.PartOfRightAnswer">
+      <trans-unit id="EditTab.Toolbox.DragActivity.PartOfRightAnswer" approved="yes">
         <source xml:lang="en">Part of the right answer</source>
-        <target xml:lang="es-ES" state="translated">Parte de la respuesta correcta</target>
+        <target xml:lang="es-ES" state="final">Parte de la respuesta correcta</target>
         <note>ID: EditTab.Toolbox.DragActivity.PartOfRightAnswer</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.PartOfRightAnswerMore.v2">
@@ -975,9 +975,9 @@
         <target xml:lang="es-ES" state="translated">Dejar de copiar el formato (Esc)</target>
         <note>ID: EditTab.Table.PaintFormat.EndWithShortcut</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Label">
+      <trans-unit id="EditTab.Table.Size.Label" approved="yes">
         <source xml:lang="en">Size</source>
-        <target xml:lang="es-ES" state="translated">Tamaño</target>
+        <target xml:lang="es-ES" state="final">Tamaño</target>
         <note>ID: EditTab.Table.Size.Label</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Size.Expand" translate="no">
@@ -1010,139 +1010,139 @@
         <target xml:lang="es-ES" state="needs-translation">Drag the divider to change the size</target>
         <note>ID: EditTab.Table.Size.DragToSize.Tooltip</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Units.Pixels">
+      <trans-unit id="EditTab.Table.Units.Pixels" approved="yes">
         <source xml:lang="en">{0}px</source>
-        <target xml:lang="es-ES" state="translated">{0} px</target>
+        <target xml:lang="es-ES" state="final">{0} px</target>
         <note>ID: EditTab.Table.Units.Pixels</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Units.Millimetres">
+      <trans-unit id="EditTab.Table.Units.Millimetres" approved="yes">
         <source xml:lang="en">{0}mm</source>
-        <target xml:lang="es-ES" state="translated">{0} mm</target>
+        <target xml:lang="es-ES" state="final">{0} mm</target>
         <note>ID: EditTab.Table.Units.Millimetres</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Label">
+      <trans-unit id="EditTab.Table.ContentType.Label" approved="yes">
         <source xml:lang="en">Content Type</source>
-        <target xml:lang="es-ES" state="translated">Tipo de contenido</target>
+        <target xml:lang="es-ES" state="final">Tipo de contenido</target>
         <note>ID: EditTab.Table.ContentType.Label</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Text">
+      <trans-unit id="EditTab.Table.ContentType.Text" approved="yes">
         <source xml:lang="en">Text</source>
-        <target xml:lang="es-ES" state="translated">Texto</target>
+        <target xml:lang="es-ES" state="final">Texto</target>
         <note>ID: EditTab.Table.ContentType.Text</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Table">
+      <trans-unit id="EditTab.Table.ContentType.Table" approved="yes">
         <source xml:lang="en">Table</source>
-        <target xml:lang="es-ES" state="translated">Tabla</target>
+        <target xml:lang="es-ES" state="final">Tabla</target>
         <note>ID: EditTab.Table.ContentType.Table</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Image">
+      <trans-unit id="EditTab.Table.ContentType.Image" approved="yes">
         <source xml:lang="en">Image</source>
-        <target xml:lang="es-ES" state="translated">Imagen</target>
+        <target xml:lang="es-ES" state="final">Imagen</target>
         <note>ID: EditTab.Table.ContentType.Image</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Video">
+      <trans-unit id="EditTab.Table.ContentType.Video" approved="yes">
         <source xml:lang="en">Video</source>
-        <target xml:lang="es-ES" state="translated">Video</target>
+        <target xml:lang="es-ES" state="final">Video</target>
         <note>ID: EditTab.Table.ContentType.Video</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Heading">
+      <trans-unit id="EditTab.Table.Format.Heading" approved="yes">
         <source xml:lang="en">Format</source>
-        <target xml:lang="es-ES" state="translated">Formato</target>
+        <target xml:lang="es-ES" state="final">Formato</target>
         <note>ID: EditTab.Table.Format.Heading</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Alignment">
+      <trans-unit id="EditTab.Table.Format.Alignment" approved="yes">
         <source xml:lang="en">Alignment</source>
-        <target xml:lang="es-ES" state="translated">Alineación</target>
+        <target xml:lang="es-ES" state="final">Alineación</target>
         <note>ID: EditTab.Table.Format.Alignment</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Align.Left">
+      <trans-unit id="EditTab.Table.Format.Align.Left" approved="yes">
         <source xml:lang="en">Left</source>
-        <target xml:lang="es-ES" state="translated">Izquierda</target>
+        <target xml:lang="es-ES" state="final">Izquierda</target>
         <note>ID: EditTab.Table.Format.Align.Left</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Align.Center">
+      <trans-unit id="EditTab.Table.Format.Align.Center" approved="yes">
         <source xml:lang="en">Center</source>
-        <target xml:lang="es-ES" state="translated">Centro</target>
+        <target xml:lang="es-ES" state="final">Centro</target>
         <note>ID: EditTab.Table.Format.Align.Center</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Align.Right">
+      <trans-unit id="EditTab.Table.Format.Align.Right" approved="yes">
         <source xml:lang="en">Right</source>
-        <target xml:lang="es-ES" state="translated">Derecha</target>
+        <target xml:lang="es-ES" state="final">Derecha</target>
         <note>ID: EditTab.Table.Format.Align.Right</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.VAlign.Top">
+      <trans-unit id="EditTab.Table.Format.VAlign.Top" approved="yes">
         <source xml:lang="en">Top</source>
-        <target xml:lang="es-ES" state="translated">Arriba</target>
+        <target xml:lang="es-ES" state="final">Arriba</target>
         <note>ID: EditTab.Table.Format.VAlign.Top</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.VAlign.Middle">
+      <trans-unit id="EditTab.Table.Format.VAlign.Middle" approved="yes">
         <source xml:lang="en">Middle</source>
-        <target xml:lang="es-ES" state="translated">Medio</target>
+        <target xml:lang="es-ES" state="final">Medio</target>
         <note>ID: EditTab.Table.Format.VAlign.Middle</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.VAlign.Bottom">
+      <trans-unit id="EditTab.Table.Format.VAlign.Bottom" approved="yes">
         <source xml:lang="en">Bottom</source>
-        <target xml:lang="es-ES" state="translated">Abajo</target>
+        <target xml:lang="es-ES" state="final">Abajo</target>
         <note>ID: EditTab.Table.Format.VAlign.Bottom</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Text">
+      <trans-unit id="EditTab.Table.Format.Padding.Text" approved="yes">
         <source xml:lang="en">Padding between border and text</source>
-        <target xml:lang="es-ES" state="translated">Margen entre el borde y el texto</target>
+        <target xml:lang="es-ES" state="final">Margen entre el borde y el texto</target>
         <note>ID: EditTab.Table.Format.Padding.Text</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Image">
+      <trans-unit id="EditTab.Table.Format.Padding.Image" approved="yes">
         <source xml:lang="en">Padding between border and image</source>
-        <target xml:lang="es-ES" state="translated">Margen entre el borde y la imagen</target>
+        <target xml:lang="es-ES" state="final">Margen entre el borde y la imagen</target>
         <note>ID: EditTab.Table.Format.Padding.Image</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Video">
+      <trans-unit id="EditTab.Table.Format.Padding.Video" approved="yes">
         <source xml:lang="en">Padding between border and video</source>
-        <target xml:lang="es-ES" state="translated">Margen entre el borde y el video</target>
+        <target xml:lang="es-ES" state="final">Margen entre el borde y el video</target>
         <note>ID: EditTab.Table.Format.Padding.Video</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Table">
+      <trans-unit id="EditTab.Table.Format.Padding.Table" approved="yes">
         <source xml:lang="en">Padding between border and table</source>
-        <target xml:lang="es-ES" state="translated">Margen entre el borde y la tabla</target>
+        <target xml:lang="es-ES" state="final">Margen entre el borde y la tabla</target>
         <note>ID: EditTab.Table.Format.Padding.Table</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Cell">
+      <trans-unit id="EditTab.Table.Format.Padding.Cell" approved="yes">
         <source xml:lang="en">Padding inside the cell</source>
-        <target xml:lang="es-ES" state="translated">Margen interior de la celda</target>
+        <target xml:lang="es-ES" state="final">Margen interior de la celda</target>
         <note>ID: EditTab.Table.Format.Padding.Cell</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Fill">
+      <trans-unit id="EditTab.Table.Format.Fill" approved="yes">
         <source xml:lang="en">Fill</source>
-        <target xml:lang="es-ES" state="translated">Relleno</target>
+        <target xml:lang="es-ES" state="final">Relleno</target>
         <note>ID: EditTab.Table.Format.Fill</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Corners">
+      <trans-unit id="EditTab.Table.Format.Corners" approved="yes">
         <source xml:lang="en">Corners</source>
-        <target xml:lang="es-ES" state="translated">Esquinas</target>
+        <target xml:lang="es-ES" state="final">Esquinas</target>
         <note>ID: EditTab.Table.Format.Corners</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.CornerRadius">
+      <trans-unit id="EditTab.Table.Format.CornerRadius" approved="yes">
         <source xml:lang="en">Corner radius {0}</source>
-        <target xml:lang="es-ES" state="translated">Radio de las esquinas {0}</target>
+        <target xml:lang="es-ES" state="final">Radio de las esquinas {0}</target>
         <note>ID: EditTab.Table.Format.CornerRadius</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.ScopeTabs">
+      <trans-unit id="EditTab.Table.Border.ScopeTabs" approved="yes">
         <source xml:lang="en">Which borders to change</source>
-        <target xml:lang="es-ES" state="translated">Bordes que se van a cambiar</target>
+        <target xml:lang="es-ES" state="final">Bordes que se van a cambiar</target>
         <note>ID: EditTab.Table.Border.ScopeTabs</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Scope.All">
+      <trans-unit id="EditTab.Table.Border.Scope.All" approved="yes">
         <source xml:lang="en">All</source>
-        <target xml:lang="es-ES" state="translated">Todos</target>
+        <target xml:lang="es-ES" state="final">Todos</target>
         <note>ID: EditTab.Table.Border.Scope.All</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Scope.Outer">
+      <trans-unit id="EditTab.Table.Border.Scope.Outer" approved="yes">
         <source xml:lang="en">Outer</source>
-        <target xml:lang="es-ES" state="translated">Exteriores</target>
+        <target xml:lang="es-ES" state="final">Exteriores</target>
         <note>ID: EditTab.Table.Border.Scope.Outer</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Scope.Inner">
+      <trans-unit id="EditTab.Table.Border.Scope.Inner" approved="yes">
         <source xml:lang="en">Inner</source>
-        <target xml:lang="es-ES" state="translated">Interiores</target>
+        <target xml:lang="es-ES" state="final">Interiores</target>
         <note>ID: EditTab.Table.Border.Scope.Inner</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Border.Scope.Brush">
@@ -1220,24 +1220,24 @@
         <target xml:lang="es-ES" state="translated">Estilo del borde</target>
         <note>ID: EditTab.Table.Border.Style.Label</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Style.None">
+      <trans-unit id="EditTab.Table.Border.Style.None" approved="yes">
         <source xml:lang="en">None</source>
-        <target xml:lang="es-ES" state="translated">Ninguno</target>
+        <target xml:lang="es-ES" state="final">Ninguno</target>
         <note>ID: EditTab.Table.Border.Style.None</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Style.Solid">
+      <trans-unit id="EditTab.Table.Border.Style.Solid" approved="yes">
         <source xml:lang="en">Solid</source>
-        <target xml:lang="es-ES" state="translated">Continuo</target>
+        <target xml:lang="es-ES" state="final">Continuo</target>
         <note>ID: EditTab.Table.Border.Style.Solid</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Style.Dashed">
+      <trans-unit id="EditTab.Table.Border.Style.Dashed" approved="yes">
         <source xml:lang="en">Dashed</source>
-        <target xml:lang="es-ES" state="translated">Discontinuo</target>
+        <target xml:lang="es-ES" state="final">Discontinuo</target>
         <note>ID: EditTab.Table.Border.Style.Dashed</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Style.Dotted">
+      <trans-unit id="EditTab.Table.Border.Style.Dotted" approved="yes">
         <source xml:lang="en">Dotted</source>
-        <target xml:lang="es-ES" state="translated">Punteado</target>
+        <target xml:lang="es-ES" state="final">Punteado</target>
         <note>ID: EditTab.Table.Border.Style.Dotted</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Border.Style.Double">
