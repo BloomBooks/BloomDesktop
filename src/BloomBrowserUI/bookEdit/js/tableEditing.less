@@ -29,3 +29,11 @@
 body:has(.origami-layout-mode) [data-table-overlay] {
     display: none !important;
 }
+
+// The library draws its controls with the highest z-index there is, so they would
+// show on top of an MUI menu or popover that Bloom opens on the page, such as the
+// "..." menu of a canvas element in a cell. MUI keeps a closed menu's root on the
+// body with MuiModal-hidden, so only an open one hides the controls.
+body:has(> .MuiPopover-root:not(.MuiModal-hidden)) [data-table-overlay] {
+    display: none !important;
+}
