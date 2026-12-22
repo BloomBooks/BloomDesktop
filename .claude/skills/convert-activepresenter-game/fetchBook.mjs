@@ -1,10 +1,12 @@
-// Download a book of Bloom Library that is over the 300 MB limit of the bloom-services `book` command.
+// Download a book of Bloom Library, of any size, with every widget complete.
 //
-//   node fetchLargeBook.mjs <book id> <new folder>
+//   node fetchBook.mjs <book id> <new folder> [--code]
 //
-// John lifted the limit for conversions. It puts the book in <new folder>/<title>, 12 files at a time, and
-// checks the size of every file. Run it again after a failure: it fetches only what is missing. It reads
-// public files, and needs no sign-in.
+// It puts the book in <new folder>/<title>, 12 files at a time, and checks the size of every file. Run it again
+// after a failure: it fetches only what is missing. With --code it fetches only the book's .htm and the rlprez.js of
+// each widget, which is enough to decode them: use it to look at a book, or at a whole series, before you choose.
+// It reads public files, and needs no sign-in. The `book` command of bloom-services stops at 300 MB; John lifted
+// that limit for conversions.
 import {
     existsSync,
     mkdirSync,
@@ -16,9 +18,9 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [id, out] = process.argv.slice(2);
+const [id, out, option] = process.argv.slice(2);
 if (!/^\w+$/.test(id ?? "") || !out)
-    throw new Error("usage: fetchLargeBook.mjs <book id> <new folder>");
+    throw new Error("usage: fetchBook.mjs <book id> <new folder> [--code]");
 
 const sources = path.join(
     homedir(),
@@ -62,6 +64,11 @@ for (let token, more = true; more; more = !!token) {
 const folder = path.resolve(out, bookFolderName(book.title));
 const todo = files
     .filter((f) => f.key.startsWith(prefix) && !f.key.endsWith("/"))
+    .filter(
+        (f) =>
+            option !== "--code" ||
+            /\/rlprez\.js$|^[^/]*\.htm$/.test(f.key.slice(prefix.length)),
+    )
     .map((f) => ({
         ...f,
         to: path.resolve(folder, f.key.slice(prefix.length)),

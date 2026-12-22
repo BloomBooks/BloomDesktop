@@ -32,7 +32,8 @@ for (const [i, tag] of tags.entries()) {
     const id = tag.match(/\sid="([^"]*)"/)[1];
     if (only.length ? !only.includes(id) : !/data-tool-id="game"/.test(tag))
         continue;
-    const n = String(i).padStart(2, "0");
+    // The id keeps two pages apart when pages were added between two runs.
+    const n = `${String(i).padStart(2, "0")}-${id.slice(0, 8)}`;
     const shot = async (_p, _page, name) => {
         await b.page.mouse.move(5, 700); // off the page and the tabs, which show a hover
         await page().screenshot({ path: path.join(out, `${n}-${name}.png`) });

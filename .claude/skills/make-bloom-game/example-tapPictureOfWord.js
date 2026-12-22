@@ -4,11 +4,14 @@
 // data-game-role:
 //   word-n       the word, a text box. If it has a recording, the word is spoken when it comes, and again
 //                when the player taps the word box
-//   scene-n      the thing in its place in the scene, a picture
+//   scene-n      the thing in its place in the scene, a picture. A word can lack it
 //   sentence-n   what is said when it is there, a text box that can have a recording. A page can lack it
 // and these once:
 //   word-box     the text box that shows the word. At the start it says how to begin
 //   play         the picture that starts the game. Its data-sound also plays whenever a word comes
+//   sentence-box a rectangle: the place where every sentence shows during play. A page can lack it, and then
+//                each sentence shows where it is. With it, the Correct tab can hold the words and sentences
+//                as a list, in the order in which they are played
 // Every picture to tap has the role "choice". Its data-game-value is the number of its word, or 0 when it
 // belongs to none.
 //
@@ -64,7 +67,10 @@ export function startGame(page, host, task) {
             .filter((c) => Number(c.getAttribute("data-game-value")) === word)
             .forEach((c) => c.setAttribute("data-tap-done", ""));
     kept.inScene.forEach((word) => {
-        show(byRole("scene-" + word));
+        const thing = byRole("scene-" + word);
+        if (thing) {
+            show(thing);
+        }
         markDone(word);
     });
 
@@ -112,14 +118,30 @@ export function startGame(page, host, task) {
         kept.inScene.push(task.word);
         markDone(task.word);
         const thing = byRole("scene-" + task.word);
-        thing.setAttribute("data-tap-arrives", "");
-        show(thing);
-        thing.getBoundingClientRect();
-        thing.setAttribute("data-tap-fades", "");
-        thing.removeAttribute("data-tap-arrives");
+        if (thing) {
+            thing.setAttribute("data-tap-arrives", "");
+            show(thing);
+            thing.getBoundingClientRect();
+            thing.setAttribute("data-tap-fades", "");
+            thing.removeAttribute("data-tap-arrives");
+        }
         const sentence = byRole("sentence-" + task.word);
         if (sentence) {
+            const place = byRole("sentence-box");
+            if (place) {
+                ["left", "top", "width", "height"].forEach(
+                    (side) => (sentence.style[side] = place.style[side]),
+                );
+            }
             show(sentence);
+            const text = sentence.querySelector(".bloom-visibility-code-on");
+            if (place && text) {
+                // No higher than its words need.
+                const words = Array.from(text.children);
+                const needed = words.reduce((h, p) => h + p.offsetHeight, 8);
+                const most = parseFloat(place.style.height);
+                sentence.style.height = Math.min(most, needed) + "px";
+            }
             // After the sound for a right answer.
             later(() => host.playRecordingOf(sentence), 1100);
         }

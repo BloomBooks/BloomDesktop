@@ -6,7 +6,7 @@
 // `pnpm build:standalone`, or `package/dist` of an unpacked `npm pack bloom-player@games-2027`.
 // The book's .htm is the one in a book folder, or index.htm of an unzipped .bloompub.
 //
-// It saves <n>-1-start.png for every page of the book, or for the pages with these ids. It plays each game
+// It saves <n>-<start of the page's id>-1-start.png for every page of the book, or for the pages with these ids. It plays each game
 // page wrong, up to the last try, and right, saves a screenshot of each state (playGamePage.mjs), and prints
 // what the page showed. It says "NOT PLAYED" for a page with a script and for the older choice and quiz pages.
 // Play those with a script of your own that imports openBook from this file: example-playMoneyGame.mjs is one.
@@ -90,7 +90,8 @@ async function main([playerDist, bookHtm, out, ...only]) {
         ([, id]) => !only.length || only.includes(id),
     );
     const playPage = async (i, id) => {
-        const n = String(i).padStart(2, "0");
+        // The id keeps two pages apart when pages were added between two runs.
+        const n = `${String(i).padStart(2, "0")}-${id.slice(0, 8)}`;
         const opened = [];
         const open = async () => {
             const p = await book.show(id);

@@ -19,30 +19,58 @@ Nobody has played most of these books, so decode and play yours (`SKILL.md`, ste
 | 10 - Cat and Dog and the Egg | 8ItXq7Rp5s | **Converted**, all four questions, without a script. PQ1rYewzNP is the same game in Portuguese |
 | Learn to read Kachok, Unit 1 Book 2 (called "Kreung lesson 1.2" in the plans) | CRmpptrygY | **Converted**, all eight widgets, with one script that serves the other lessons too |
 | Market Game | TO6HT6Nj4A | **Converted**, both games, with one script |
-| Las vocales | zTCUQpPDna | **Converted**, all 29 questions, without a script. It is 364 MB (`fetchLargeBook.mjs`). Its new drawings are being put back to the original's |
+| Las vocales | zTCUQpPDna | **Converted**, all 29 questions, without a script. It is 364 MB |
 | Ocean Game | 6WorgM8LNG | **Converted**, both games, with the script of Market Game |
-| Transport Game, Living Room Game, Kitchen Game | UxAuyUCmzY, LZ2varSS7z, cYXCWT9ydR | begun on 22 December 2026, on the same script: a word to read, then its picture to tap |
-| (3-6) I am a Big Fish | wXn65BSrBI | begun on 22 December 2026. ActivePresenter 8.5, five questions that are judged at the first tap. Group 5 has seven books of this game |
+| Transport Game, Living Room Game, Kitchen Game | UxAuyUCmzY, LZ2varSS7z, cYXCWT9ydR | **Converted**, on the script of Market Game |
+| (3-6) I am a Big Fish | wXn65BSrBI | **Converted**, all five questions, with one script. Group 5 has six more books of this game |
+| Wild Cats, in Persian | j4FUKBY3Bv | **Converted**, its one game. lR322jIgeL is the same game in Adilabad Gondi |
+| Los números | 8dCpXFVAe7 | **Converted**, all 23 questions, without a script |
+| Medios de transporte | QwBq2iAiLn | **Converted**, all 13 questions, without a script |
+| Aunty's Eyes | eEiMue7Deo | **Converted**, two questions with answers and four open ones, without a script |
 
 ## Next to convert
 
-John's order: first a book that is written from right to left, then sign language books. After those come the books that would teach the most that the converted ones have not. Nobody has played them. The widgets were
-decoded on 22 December 2026, except those of numbers 6 and 7, whose questions were only counted. Sizes are of the whole book. AP is the version of ActivePresenter that made the widget.
+**First, the other stories in PNG Sign Language.** They come from the same widget template as Aunty's Eyes, so `signed-stories/` makes their pages (`converted.md` tells how). Every story has a signed video for each question, in English and PNG Sign Language.
+These nine fit the page places as they are:
+
+| Story | Id |
+|---|---|
+| My Job at PNG Ports | 6Yq0iREVXY |
+| First Year Teaching | 8NYaApaTQ9 |
+| Kuku's Big Adventure | bo3VBERyaE |
+| The Best Christmas Present | ftNi9qR1Bh |
+| Deaf Women in Business | LKtqIsghSt |
+| I Help Mum and Dad | TomHkDKGK2 |
+| Koko the Guide Dog | WZLqDKa01j |
+| The Last Egg | YF4kVu0U9y |
+| My Dog Buddy | YKv27dnh6T |
+
+These six need a look at one question:
+
+| Story | Id | What to look at |
+|---|---|---|
+| The Fastest Girl in our Village | c95jhqGEcg | question 1 needs two lines in the title bar |
+| Wewak Boy | EBJOErMWtg | question 1 needs two lines in the title bar |
+| John and the Talking Phone | T5KLm43Xs5 | question 2 has 94 letters, and an answer of 63 |
+| Kila the Village Hero | jhklAvjgEW | question 5 has 117 letters |
+| The Colourful Butterfly | 7KeKQD9ngf | question 1 has two videos at one place: play the original to see which one shows |
+| My Son Nehemiah | UuqnKApDxC | question 1 has two videos at one place: play the original to see which one shows |
+
+**Then the books that would teach the most that the converted ones have not.** John wants sign language books first. Nobody has played these. The widgets were decoded on 22 December 2026, except those of numbers 2 and 3, whose questions were only counted.
+Sizes are of the whole book. AP is the version of ActivePresenter that made the widget.
 
 | # | Book | Id | Language | Size | AP | Publisher | What it would prove |
 |---|---|---|---|---|---|---|---|
-| 1 | گربه های وحشی! گربه های وحشی | j4FUKBY3Bv | Persian, English | 7.6 MB | 9.1.2 | SIL International; pictures Pratham Books | Writing from right to left: four Persian words to drag to pictures. Nobody has looked at Bloom's title bar, buttons and tiles on such a page |
-| 2 | Los números | 8dCpXFVAe7 | Spanish, Salvadoran Sign Language | 37.0 MB | 9.1.5 | FUDIPES | Sign language: 16 drag questions, seven with several right answers, ten videos and one score |
-| 3 | Medios de transporte | QwBq2iAiLn | Spanish, Salvadoran Sign Language | 38.9 MB | 9.1.5 | FUDIPES | Sign language: eight drag questions, three choose-one, two with several right answers, eight videos |
-| 4 | Aunty's Eyes | eEiMue7Deo | English, PNG Sign Language | 36.9 MB | 8.5.6 | Network of Callan Services | The most common kind of book with only choose-one questions: a story with sign language and two or three questions, each with a video. 15 books are of this family, so it would show how fast a series can go |
-| 5 | Dinámica Bíblica: La caída de Satánas | ViC4Q3PI2C | Spanish, Salvadoran Sign Language | 177 MB | 9.3.0 | TBLESSA | 21 small widgets with one question each, as in the other Dinámica Bíblica books, and the only drop-down question that the count found |
-| 6 | REGIONES NATURALES EN COLOMBIA | mhFv6xgYsZ | Spanish, Colombian Sign Language | 42.4 MB | 9.1.3 | ASOCIACIÓN CRISTIANA DE MANO EN ACCIÓN | The first book in Colombian Sign Language: eight drag questions on a map and one true or false, one try each |
-| 7 | Así me cuido yo. | 7Uutk2TGKk | Spanish, Venezuelan Sign Language | 131 MB | 10.1.0 | Docente Carolina Ghersi/ Embajadores Médicos Internacional | The first in Venezuelan Sign Language: two questions with places to tap in a picture, two drag questions, eight videos |
-| 8 | Animal Spelling Game 2 | OswnF8UATC | English | 5.8 MB | 9.1.3 | SIL PNG | Slides drawn at random from a pool, which 59 books use: 13 and 4 slides in two levels, each a word to spell with letters, in one try |
-| 9 | 4: Match Audio and Word | alohaoxPSI | English | 2.0 MB | 9.3.0 | SIL PNG | Drag Sound to Word, and one of the seven Click & Learn templates that other authors copied. The smallest of these |
-| 10 | Tables of Multiplication | AGnGtNTglR | English, with some Dutch words | 5.8 MB | 10.6.1 | SIL Education for Life | The newest ActivePresenter version: a menu with a score for each level, a number pad on the page, and six pools of sums. The hardest of these |
-| 11 | Numberline game | UZxYViWlp8 | English | 8.1 MB | 10.1.1 | SIL Education for Life | Exact places on a line, with fractions and decimals as labels: 20 questions in four levels from a menu, with a score for each level |
-| 12 | ផាប ​ឆាក​ ហ្យាន់ហ៍ អាន មណឹលហ៍ កឆគ់ | inycjiUIKQ | Kachok | 12.3 MB | 9.3.0 | SIL Mainland South East Asia Group and Cambodia Linguistics Organization | A stopwatch that the reader starts, pauses and stops beside a text, with nothing to judge: a script with `judgesAnswers: false` |
+| 1 | Dinámica Bíblica: La caída de Satánas | ViC4Q3PI2C | Spanish, Salvadoran Sign Language | 177 MB | 9.3.0 | TBLESSA | 21 small widgets with one question each, as in the other Dinámica Bíblica books, and the only drop-down question that the count found |
+| 2 | REGIONES NATURALES EN COLOMBIA | mhFv6xgYsZ | Spanish, Colombian Sign Language | 42.4 MB | 9.1.3 | ASOCIACIÓN CRISTIANA DE MANO EN ACCIÓN | The first book in Colombian Sign Language: eight drag questions on a map and one true or false, one try each |
+| 3 | Así me cuido yo. | 7Uutk2TGKk | Spanish, Venezuelan Sign Language | 131 MB | 10.1.0 | Docente Carolina Ghersi/ Embajadores Médicos Internacional | The first in Venezuelan Sign Language: two questions with places to tap in a picture, two drag questions, eight videos |
+| 4 | Animal Spelling Game 2 | OswnF8UATC | English | 5.8 MB | 9.1.3 | SIL PNG | Slides drawn at random from a pool, which 59 books use: 13 and 4 slides in two levels, each a word to spell with letters, in one try |
+| 5 | 4: Match Audio and Word | alohaoxPSI | English | 2.0 MB | 9.3.0 | SIL PNG | Drag Sound to Word, and one of the seven Click & Learn templates that other authors copied. The smallest of these |
+| 6 | Tables of Multiplication | AGnGtNTglR | English, with some Dutch words | 5.8 MB | 10.6.1 | SIL Education for Life | The newest ActivePresenter version: a menu with a score for each level, a number pad on the page, and six pools of sums. The hardest of these |
+| 7 | Numberline game | UZxYViWlp8 | English | 8.1 MB | 10.1.1 | SIL Education for Life | Exact places on a line, with fractions and decimals as labels: 20 questions in four levels from a menu, with a score for each level |
+| 8 | ផាប ​ឆាក​ ហ្យាន់ហ៍ អាន មណឹលហ៍ កឆគ់ | inycjiUIKQ | Kachok | 12.3 MB | 9.3.0 | SIL Mainland South East Asia Group and Cambodia Linguistics Organization | A stopwatch that the reader starts, pauses and stops beside a text, with nothing to judge: a script with `judgesAnswers: false` |
+
+Quick ones, by their likeness to a converted book: Los colores (cRqUgLthQu), by the people of Los números; PQ1rYewzNP, the Egg in Portuguese; S1SnKh6do3, Unscramble with a sign language video; the other Kachok lessons (groups 4, 23 and 24).
 
 ## Books that have a plan
 

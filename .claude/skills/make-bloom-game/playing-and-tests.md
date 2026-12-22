@@ -13,23 +13,18 @@ that is right in one can be wrong in the other.
    ```
 
 2. **Get the book.** The book's folder works for a first look, but it lacks the fonts, so judge the size of words from the Play tab or the published book. What a reader gets is the BloomPUB, so play that
-   before you call the game finished. Make it
-   with Bloom closed, from a copy of the book's folder. It takes a few seconds, and opens no dialog:
+   before you call the game finished:
 
    ```bash
-   feedback=off output/Debug/AnyCPU/Bloom.exe createArtifacts --bookPath "<copy of the book>" --collectionPath "<.bloomCollection file>" \
-     --bloompubOutputPath "<file to write>.bloompub" --testing --noAnalytics --e2e
+   node .claude/skills/make-bloom-game/publishBook.mjs "<book folder>" "<.bloomCollection file>" <new>.bloompub <new folder to unzip it in>
    ```
 
-   **Never leave out `--e2e`.** Without it, a failed assert in a Debug build of Bloom puts a dialog on the developer's screen and waits there. With it, the assert goes to the log and Bloom goes on.
-
-   **Publish one book at a time**, with a temporary folder of its own: put `TMP="<new folder>" TEMP="<new folder>"` before the command. Two runs whose book folders have one name break each other. The run copies the whole book, so delete the
-   copy and the folder when the `.bloompub` is there.
+   It runs `Bloom.exe createArtifacts` with `--e2e`, on a copy of the book, with a temporary folder of its own. If you ever run that command yourself, never leave out `--e2e`: without it, a failed assert in a Debug build puts a dialog on the
+   developer's screen and waits. Publish one book at a time.
 
    **Before you publish, look for a black caption box:** a `fill="url(#x)"` in the `.htm` with no element that has the id `x` (`traps.md`, "A heading turned into a black box").
 
-   Give it Windows paths. A `.bloompub` is a zip: unzip it into a new empty folder, where the book is `index.htm`. Git Bash's `unzip` garbles file names in other scripts,
-   such as Khmer, and pictures then seem to be missing: use Python's `zipfile`. In it, some pictures are
+   In a published book, some pictures are
    the background of a `div` and have no `img`, so do not look for a picture by its `img`.
 
    **Look for your recordings in it.** `createArtifacts` and an upload obey `bloomLibrary.audioLangs` in the book's `publish-settings.json`. When that says
@@ -44,7 +39,7 @@ that is right in one can be wrong in the other.
 
    It saves a screenshot of every page. It plays every Multiple Choice, drag and Order Words page wrong, up to the last try, then Play again or Show Answer, and right. On a page with several right answers it also tries one of them, and all of them with a wrong one. It prints what
    each state showed:
-   `08 bda29b5f-... start: playing [check (off)]; wrong: wrong [tryAgain]; try-again: playing [check]; last-wrong: wrong [playAgain, next]; ... right: correct [playAgain, next]`.
+   `08-bda29b5f bda29b5f-... start: playing [check (off)]; wrong: wrong [tryAgain]; try-again: playing [check]; last-wrong: wrong [playAgain, next]; ... right: correct [playAgain, next]`.
    Give page ids at the end to play only those. It prints `NOT PLAYED` for scripted pages and the older choice and quiz pages.
 
 4. **Play the rest yourself**: every page it did not play, where Next goes, the score over several pages, and the menu's links. `example-playMoneyGame.mjs` does all of these for a scripted
@@ -67,11 +62,12 @@ can shuffle them. Wait for a page turn to finish before you measure or drag.
 With shuffled answers, one order in several is the author's own, so play a few times before you call it a fault. Drop a
 piece inside the visible shape of its target, since a script may judge the corner of a round bowl as outside it.
 
-To hear a recording or see a video play, open the page with `book.turnTo(id)`, which comes to it from the page before. Chrome can refuse to play one on a
+To hear a recording or see a video play, open the page with `book.turnTo(id)`, which comes to it from the page before. It cannot leave a page that keeps the player until it is finished: for a page after such a one, play a copy of the published
+`.htm` with `keepPlayerOnPageUntilFinished` taken out. Chrome can refuse to play one on a
 page that was opened directly. The tools here play in the installed Chrome, because Playwright's own Chromium cannot play H.264 videos, and their server
 (`bookServer.mjs`) sends the part of a file that Chrome asks for. A server that always sends the whole file gives "Sorry, this video cannot be played in this browser". bloom-player then covers the page with a big play button, which `show` presses.
 
-`performance.getEntriesByType("resource")` in the page lists every sound that the player has asked for. Wait for the sound itself and not for a time, because the first one of a page can take half a second. To change the reader's language, press the button that has "anguage" in its title, then the name inside
+`performance.getEntriesByType("resource")` in the page lists every sound that the player has asked for. Wait for the sound itself and not for a time, because the first one of a page can take half a second. To change the reader's language, press the button with `aria-label="Choose Language"`, then the name inside
 `.languageMenu`.
 
 By hand, any server works. The address is

@@ -16,7 +16,7 @@ y 330-370 on the landscape page, and x 410-555, y 735-790 on the portrait one.
 
 - **The lower left is the place for results** on a landscape page: a picture at (24, 270), 108 x 94, and words at (140, 276), 330 x 92. It is clear of the buttons, and only
   pieces stood there, which are hidden while a result shows.
-- **Tiles of 30 pt words** need to be 54 px high, or tails and accents touch the edge. A word of nine letters needs 220 px.
+- **Tiles of 30 pt words** need to be 54 px high, or tails and accents touch the edge. Ten letters need 224 px. Seven letters of 20 pt need 142.
 - **Text sizes.** The template's answers, sentence and dragged words are 30 pt, which suits a word or two. For more, give the text boxes a style of 16 pt:
   `GameTextSmallStart-style`, `GameTextSmallCenter-style` or `GameDragSmallCenter-style` (`setText` takes the style).
 - **Room.** Leave 4 px between a picture and its target, and about 30 px between pairs.
@@ -25,44 +25,41 @@ y 330-370 on the landscape page, and x 410-555, y 735-790 on the portrait one.
   the result can take their place.
 - **Custom Game has no title bar.** For a drag page with an instruction, start from Drag Images to Targets: the builder takes away its pieces. The builder can also put a
   text box in `GameHeader-style` at (0, 0) of a Custom Game page.
+- **Bloom makes no picture box smaller than about 30 px.** A smaller picture is drawn larger and out of place, with no message. Give it a clear margin first.
+- **One line of 16 pt** needs a box 28 high, and rows 38 apart, because the outline of a chosen answer adds 6 pixels on every side. A letter of Andika is about 9.5 pixels wide. A text one pixel too wide wraps, gets a scroll bar, and hides its
+  radio button.
+- **Results beside a signer:** `signed-stories/makePages.mjs` in `convert-activepresenter-game` has places that leave a video free.
 - **A picture or video dropped on a Multiple Choice page is an answer** until you take the class `game-choice` off it.
 - **Pieces.** Give all pieces one size, because targets take the size of the largest.
 - **Answers in a row with radio buttons.** The chosen answer gets a box round its words, which must not touch the next circle. For words like "17.5cm" in 16 pt: text boxes 74 wide, 121 from one to the next.
 - **No words under a place that takes a letter.** On the Start tab Bloom draws the letter over them, so leave out the original's "?".
 - **Words lie in front of every picture**, whatever their order on the page. A picture that must cover words needs a `z-index` in its style, such as 2000. Bloom keeps it.
-- **A box with a color:** `background-color` and `border-radius` in the style of the canvas element are kept. Write them into the text's `data-bubble-alternate` too.
+- **A box with a color,** also a tile to drag: `background-color` and `border-radius` in the style of the canvas element are kept. Write them into the text's `data-bubble-alternate` too.
 - **Emphasis.** Keep the bold and underlined words of an original. In a list, `<strong>`, `<em>` and `<u>` mark words in a text.
 - **A crop** is stored as the canvas element's box plus the `img`'s inline `width` and negative `left` and `top`. In a list, `crop: { x, y, w, h }` is the part to show, as
   fractions. The box must have the crop's shape, or the picture stretches.
 - **A gap in a sentence** is a run of no-break spaces (U+00A0), 16 for a word of 16 pt, with a target over it. `putTargetOnGap` in `bloomGame.mjs` measures the gap and puts
-  the target there. The target does not follow the words: a translator has to move it, so say so in your report.
+  the target there. Give it the width of the gap in the book's font, or it covers the word beside it. The target does not follow the words: a translator has to move it, so say so in your report.
 
 ## A style of the book's own
 
-With Bloom closed, add a rule such as `.FlashCard-style { font-size: 13pt !important; line-height: 1.3 !important; }` to the `<style title="userModifiedStyles">` of the book's `.htm`, and name it as `style` in the
-list. Bloom keeps it.
+`addTextStyles.mjs` puts styles such as `{ "FlashCard-style": "font-size: 13pt; line-height: 1.3" }` in the book, with Bloom closed, and Bloom keeps them. Name one as the `style` of a text in a list.
 
 ## An ordinary page: a closing page, a teaching page or a menu
 
-The page builder makes game pages only. Make other pages with `bloomGame.mjs`, whose comments explain each kind of item:
+`buildCanvasPages.mjs` makes these pages from a list of their own, which can name the game pages of the other list:
 
-```js
-const id = await g.addCanvasPage(b.page, lastGamePageId);
-await g.goToPage(b.page, id);
-await g.pageFrame(b.page).evaluate(g.fillCanvasPage, {
-    language: "en",
-    items: [
-        { text: "Thank you for playing.", style: "GameTextMediumCenter-style", box: [46, 90, 580, 50] },
-        { image: "again.png", box: [291, 190, 90, 90], href: firstGamePageId },
-    ],
-});
-await new Promise((r) => setTimeout(r, 2500));
-await g.goToPage(b.page, lastGamePageId);
+```json
+{ "name": "end", "after": "question 5", "background": "beach.jpg", "items": [
+    { "text": "Thank you for playing.", "style": "GameTextMediumCenter-style", "box": [46, 90, 580, 50] },
+    { "image": "again.png", "box": [291, 190, 90, 90], "href": "question 1" } ] }
 ```
 
+- The canvas has the size that the book's own style sheets give it: 652 x 328 in one book, the whole 672 x 378 in another. The places are scaled to it. Give `background` a picture of its shape.
 - A button that links to the first page of the score starts the whole game again.
 - Give the words a style that has a size, such as `GameTextMediumCenter-style`. `Title-On-Cover-style` came out small, and the book's `normal-style` can name a font that readers lack.
-- **A speech bubble, a recording, or a picture button with no white card:** `bubble`, `recording` and `plain` of an item, explained above `fillCanvasPage`. Leave room for a bubble at the page's edge.
+- **A speech bubble, a recording, or a picture button with no white card:** `bubble`, `recording` and `plain` of an item, explained above `fillCanvasPage` in `bloomGame.mjs`. Leave room for a bubble at the page's edge. Bloom draws it when the page is opened the second time, which
+  the builder does; `comical-generated` in the saved page shows that it is there.
 - **A text that is a button** has padding inside, so make its box at least 46 px high, or Bloom marks it "Overflowing". When a button is a picture with a word on it, paint the word out, and lay a text with the same `href` over it.
 
 ## Words and places that are part of a picture

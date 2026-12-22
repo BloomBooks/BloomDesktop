@@ -140,6 +140,8 @@ A target must name one piece's id in `data-target-of` even when it accepts sever
 shows a copy of that piece in the target on the Start and Correct tabs. On a page with
 `data-target-count`, that id is the one that counts.
 
+**A `border` in the style of a canvas element is saved, and no player draws it.** Use `box-shadow: <color> 0px 0px 0px 2px`.
+
 ## A recording on a text box
 
 **A recorded text of more than one line needs a style with a line height of 1.3** (`layouts.md`, "A style of the book's own"). The game styles have a line height of 1, and the yellow highlight of each line then cuts off the tails

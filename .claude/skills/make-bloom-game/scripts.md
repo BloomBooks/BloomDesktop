@@ -79,9 +79,16 @@ every special case, such as a sum that carries once.
 Words and sentences that speak when they are tapped, played in both players on 50 pages. `judgesAnswers: false` takes the buttons away. Give each text box that has a recording the role `word`. For a word that the
 learner writes down first, a picture with the role `cover` hides it and fades away at a tap. A picture that only plays a sound needs no script: `data-sound`, the author's "Play when touched", is enough.
 
-## Taps that are judged at once: `example-tapPictureOfWord.js`
+## A question whose answers are judged at the first tap: `example-tapTheAnswer.js`
 
-The player reads a word and taps its picture, and the thing appears in the scene: one task for each word. Two books play it in both players. When the text box of a word has a recording, the word is also spoken; that was
+A question with small pictures, such as empty circles, as its answers. A wrong tap marks the circle, and the Wrong tab shows for 4.5 seconds while the player can go on; a right tap finishes the page. One book plays it in both players.
+It shows how a script brings up what is on the Wrong tab after a tap that does not finish the page: it gives `.drag-item-wrong` an attribute, with `display: block !important` for that attribute. A picture beside a circle can count as
+the answer too (`area-of-<n>`): for an animal that is part of the background, lay a second copy of the same file over it, with `crop`.
+
+## Words and pictures that fill a scene: `example-tapPictureOfWord.js`
+
+The player reads a word and taps its picture, and the thing appears in the scene: one task for each word. Five books play it in both players. The comment at its top names every role. With a `sentence-box`, the sentences show at one place in play,
+and the Correct tab can hold words and sentences as a list in the order of play. When the text box of a word has a recording, the word is also spoken; that was
 tried in bloom-player only. What it shows:
 
 - **No Check button and no result screens:** `{"showCheckButton": false, "showResultScreens": false}`. Bloom then plays no sound for the answer, so the script calls `playerMovedRight()` just before
@@ -238,7 +245,7 @@ Build it with `buildPages.mjs`, as any other page. In the list:
 - The template is Custom Game, or a drag page when Bloom does the dragging and the page needs a title bar.
 - `attributes` of the page hold `data-game-script` and `data-game-tasks` (as a JSON string). `attributes` of an item hold its `data-game-role`, `data-game-value` and the like.
 - Put the script file in the `media` folder, which is copied into the book. After a change to the script, copy it into the book's folder again.
-- A result of more than one picture or text needs a step after the build: "Taps that are judged at once", above, or `mouseBedExample.mjs`, which drops each item on the Correct or Wrong tab.
+- A result of more than one picture or text needs a step after the build: "Words and pictures that fill a scene", above, or `mouseBedExample.mjs`, which drops each item on the Correct or Wrong tab.
 
 Done when the saved `.htm` has every text, every role and `data-game-script`, and nothing that you did not mean to add.
 

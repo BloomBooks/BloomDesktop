@@ -211,29 +211,36 @@ export async function showGameTool(page) {
 
 /** Click one of the Game tool's mode tabs above the page: "Start", "Correct", "Wrong", "Play". */
 export async function gameTab(page, name) {
-    await page
-        .getByText(name, { exact: true })
-        .filter({ visible: true })
-        .first()
-        .click();
+    const click = () =>
+        page
+            .getByText(name, { exact: true })
+            .filter({ visible: true })
+            .first()
+            .click();
+    await click();
     const cls = {
         Start: "drag-activity-start",
         Correct: "drag-activity-correct",
         Wrong: "drag-activity-wrong",
         Play: "drag-activity-play",
     }[name];
-    await waitFor(
-        async () =>
-            pageFrame(page).evaluate(
-                (c) =>
-                    !!document
-                        .querySelector(".bloom-page")
-                        ?.parentElement?.classList.contains(c),
-                cls,
-            ),
-        `the page never went into the ${name} tab`,
-        15000,
-    );
+    const isThere = async () =>
+        pageFrame(page).evaluate(
+            (c) =>
+                !!document
+                    .querySelector(".bloom-page")
+                    ?.parentElement?.classList.contains(c),
+            cls,
+        );
+    // A click in the first instant after a page has opened can be lost.
+    if (!(await waitFor(isThere, "", 4000).catch(() => false))) {
+        await click();
+        await waitFor(
+            isThere,
+            `the page never went into the ${name} tab`,
+            15000,
+        );
+    }
 }
 
 /**
@@ -522,6 +529,18 @@ export async function deletePage(page, pageId) {
     throw new Error(`page ${pageId} was not deleted`);
 }
 
+/** Ask Bloom to add a page. It answers 503 while it is still busy, above all in a new book: then nothing was added. */
+async function postAddPage(page, request) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await api(page, "addPage", request, "application/json");
+        } catch (e) {
+            if (attempt === 5 || !/addPage: 503/.test(e.message)) throw e;
+            await new Promise((r) => setTimeout(r, 2000));
+        }
+    }
+}
+
 /**
  * Add a page from the Games template after the page being edited, as the Add Page dialog does,
  * and return the new page's id.
@@ -530,19 +549,14 @@ export async function addGamePage(page, templatePageId) {
     // An add that comes sooner after a jump to an ordinary page can be dropped with no message.
     await new Promise((r) => setTimeout(r, 2000));
     const before = new Set(await pageIds(page));
-    await api(
-        page,
-        "addPage",
-        {
-            templateBookPath: gamesTemplatePath,
-            pageId: templatePageId,
-            numberToAdd: 1,
-            convertWholeBook: false,
-            allowDataLoss: false,
-            dataToolId: "game",
-        },
-        "application/json",
-    );
+    await postAddPage(page, {
+        templateBookPath: gamesTemplatePath,
+        pageId: templatePageId,
+        numberToAdd: 1,
+        convertWholeBook: false,
+        allowDataLoss: false,
+        dataToolId: "game",
+    });
     // A good add shows in the page list within a second. Bloom answers 200 even when it drops the
     // add (it did for the first add after jumpToPage to a freshly opened book), and a dropped add
     // has been seen to land a minute later, so never post again: wait for the page list.
@@ -566,22 +580,17 @@ export async function addCanvasPage(page, afterId) {
     // An add that comes sooner, after an ordinary page, can be dropped with no message.
     await new Promise((r) => setTimeout(r, 2000));
     const before = new Set(await pageIds(page));
-    await api(
-        page,
-        "addPage",
-        {
-            templateBookPath: path.join(
-                repoRoot,
-                "output/browser/templates/template books/Basic Book/Basic Book.html",
-            ),
-            pageId: "3d5adbdc-d42e-4b32-8032-04910cea0036",
-            numberToAdd: 1,
-            convertWholeBook: false,
-            allowDataLoss: false,
-            dataToolId: "",
-        },
-        "application/json",
-    );
+    await postAddPage(page, {
+        templateBookPath: path.join(
+            repoRoot,
+            "output/browser/templates/template books/Basic Book/Basic Book.html",
+        ),
+        pageId: "3d5adbdc-d42e-4b32-8032-04910cea0036",
+        numberToAdd: 1,
+        convertWholeBook: false,
+        allowDataLoss: false,
+        dataToolId: "",
+    });
     return waitFor(
         async () => (await pageIds(page)).find((id) => !before.has(id)),
         "Bloom did not add the Canvas page",
@@ -596,6 +605,7 @@ export async function addCanvasPage(page, afterId) {
  * `image` or `video` (file names in the book), and, if wanted:
  *   href        the id of the page that a tap on it goes to. Bloom draws such an item on a white card, unless it has
  *   plain       true: no card
+ *   look        more CSS for its box, such as "background-color: white; border-radius: 8px;"
  *   style, color    for a text
  *   bubble      { tip: [x, y], color }: a speech bubble round the text, whose tail points at that place. It is about 1.3
  *               times as wide and 1.4 times as high as the box
@@ -651,7 +661,8 @@ export function fillCanvasPage({ language, items, background }) {
             (item.color ? ` color: ${item.color};` : "") +
             (item.plain
                 ? " background-color: transparent; box-shadow: none;"
-                : "");
+                : "") +
+            (item.look ? ` ${item.look}` : "");
         element.setAttribute("style", look);
         const bubble = {
             version: "1.0",

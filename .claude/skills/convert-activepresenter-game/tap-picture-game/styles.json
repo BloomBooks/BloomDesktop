@@ -1,0 +1,5 @@
+{
+    "SpokenWords-style": "font-size: 13pt; line-height: 1.3; text-align: center; color: #1b2a5c",
+    "WordToRead-style": "font-size: 20pt; line-height: 1.3; text-align: center; font-weight: bold; color: #1b2a5c",
+    "ButtonWords-style": "font-size: 16pt; line-height: 1.3; text-align: center; font-weight: bold; color: white"
+}
