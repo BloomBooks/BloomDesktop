@@ -66,7 +66,8 @@
 .drag-activity-play.drag-activity-correct,
 .drag-activity-play.drag-activity-wrong {
     .bloom-canvas-element.bloom-draggedToTarget[data-draggable-id] {
-        display: block;
+        // As everywhere else (below), so that the words of a piece stay in the middle of it.
+        display: flex;
     }
 }
 // Prevent unwanted interaction with the background images and other items that are not

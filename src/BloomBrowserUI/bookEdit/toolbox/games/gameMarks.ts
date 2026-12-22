@@ -74,10 +74,9 @@ export function setPieceStaysWhereDropped(
 // Makes the target hold several pieces ("any", or at most a number of them), or only one again,
 // which also takes away a count, since only a target that holds several can count.
 //
-// The target is sized to hold that many pieces of `piece`'s size, since an author cannot resize a
-// target and the Game tool otherwise keeps it the size of one piece: in rows of up to four, or four
-// across and three down for "any". Holding one again, it is the size of one piece. A count above
-// the new number comes down to it.
+// The target is sized to hold them (sizeTargetToHold), since an author cannot resize a target and the
+// Game tool otherwise keeps it the size of one piece. Holding one again, it is the size of one piece.
+// A count above the new number comes down to it.
 export function setTargetHolds(
     target: HTMLElement | undefined,
     holds: "any" | number | undefined,
@@ -95,16 +94,41 @@ export function setTargetHolds(
     sizeTargetToHold(target, piece);
 }
 
-// Gives the target room for as many pieces of `piece`'s size as it holds: rows of up to four, or
-// four across and three down for "any"; a target that holds one is the size of one piece. An
-// author cannot resize a target, so the Game tool calls this again when the piece changes size
-// (adjustTarget).
+// Gives the target room for as many pieces of `piece`'s size as it holds, in rows of up to four; a
+// target that holds one is the size of one piece. A target that holds any number has room for the
+// pieces that it has now, and for two at least, in a shape that covers nothing else on the page (see
+// findShapeForAnyNumber).
 export function sizeTargetToHold(
     target: HTMLElement,
     piece: HTMLElement,
 ): void {
-    // Every piece that shares the target, so that its size does not depend on which is selected;
-    // its places are as large as the largest of them.
+    const {
+        count,
+        width: pieceWidth,
+        height: pieceHeight,
+    } = measurePiecesLike(piece);
+    const holds = readTargetHolds(target);
+    const { columns, rows } =
+        holds === "any"
+            ? findShapeForAnyNumber(
+                  target,
+                  Math.max(count, 2),
+                  pieceWidth,
+                  pieceHeight,
+              )
+            : shapeWithColumns(holds ?? 1, Math.min(holds ?? 1, 4));
+    target.style.width = `${columns * pieceWidth}px`;
+    target.style.height = `${rows * pieceHeight}px`;
+    sizesForScaling.delete(target);
+}
+
+// How many pieces share the id of this one, itself included, and the largest width and height among
+// them, so that the size of their target does not depend on which is selected.
+function measurePiecesLike(piece: HTMLElement): {
+    count: number;
+    width: number;
+    height: number;
+} {
     const id = piece.getAttribute("data-draggable-id");
     const page = piece.closest(".bloom-page");
     const pieces =
@@ -115,26 +139,144 @@ export function sizeTargetToHold(
                   ),
               )
             : [piece];
-    const pieceWidth = Math.max(
-        ...pieces.map((p) => parseFloat(p.style.width) || p.offsetWidth),
-    );
-    const pieceHeight = Math.max(
-        ...pieces.map((p) => parseFloat(p.style.height) || p.offsetHeight),
-    );
-    const places = countPlacesOf(target);
-    const columns = Math.min(places, 4);
-    const rows = Math.ceil(places / columns);
-    target.style.width = `${columns * pieceWidth}px`;
-    target.style.height = `${rows * pieceHeight}px`;
+    return {
+        count: pieces.length,
+        width: Math.max(
+            ...pieces.map((p) => parseFloat(p.style.width) || p.offsetWidth),
+        ),
+        height: Math.max(
+            ...pieces.map((p) => parseFloat(p.style.height) || p.offsetHeight),
+        ),
+    };
 }
 
-// How many pieces the target is sized to hold.
-function countPlacesOf(target: HTMLElement): number {
-    const holds = readTargetHolds(target);
-    if (holds === undefined) {
-        return 1;
+// The size of a target that holds any number, and of its largest piece, when scaleTargetWithPieces
+// first saw it at its present number of places.
+const sizesForScaling = new WeakMap<
+    HTMLElement,
+    {
+        targetWidth: number;
+        targetHeight: number;
+        pieceWidth: number;
+        pieceHeight: number;
     }
-    return holds === "any" ? 12 : holds;
+>();
+
+// Brings the target to the size of its pieces after the author has selected, moved or resized one, or
+// moved the target (adjustTarget). A target that holds any number keeps its places, and grows and
+// shrinks with its pieces. It is not sized afresh, since it may have been made large on purpose, such
+// as a table to put money on, and since this is called at every step of a drag, where the best shape
+// for each place it passes over would change its size.
+export function scaleTargetWithPieces(
+    target: HTMLElement,
+    piece: HTMLElement,
+): void {
+    if (readTargetHolds(target) !== "any") {
+        sizeTargetToHold(target, piece);
+        return;
+    }
+    const { width, height } = measurePiecesLike(piece);
+    const before = sizesForScaling.get(target);
+    if (!before) {
+        sizesForScaling.set(target, {
+            targetWidth: parseFloat(target.style.width),
+            targetHeight: parseFloat(target.style.height),
+            pieceWidth: width,
+            pieceHeight: height,
+        });
+        return;
+    }
+    target.style.width = `${(before.targetWidth * width) / before.pieceWidth}px`;
+    target.style.height = `${(before.targetHeight * height) / before.pieceHeight}px`;
+}
+
+// Gives a target that holds any number room for a piece that has just been added, if it has not got it
+// already and there is room on the page. It never loses places.
+export function makeRoomForAddedPiece(
+    target: HTMLElement,
+    piece: HTMLElement,
+): void {
+    if (readTargetHolds(target) !== "any") {
+        return;
+    }
+    const { count, width, height } = measurePiecesLike(piece);
+    const countPlaces = () =>
+        Math.floor(parseFloat(target.style.width) / width) *
+        Math.floor(parseFloat(target.style.height) / height);
+    const placesBefore = countPlaces();
+    if (placesBefore >= count) {
+        return;
+    }
+    const { width: widthBefore, height: heightBefore } = target.style;
+    sizeTargetToHold(target, piece);
+    if (countPlaces() <= placesBefore) {
+        target.style.width = widthBefore;
+        target.style.height = heightBefore;
+    }
+}
+
+type TargetShape = { columns: number; rows: number };
+
+function shapeWithColumns(places: number, columns: number): TargetShape {
+    return { columns, rows: Math.ceil(places / columns) };
+}
+
+// The widest shape of up to four columns with this many places that stays on the page and covers no
+// other target or canvas element, except those that one piece on the target would cover too, such as a
+// picture that the target lies on. The target's own pieces are not in the way, since the player moves
+// them, and nor is what shows only on the Correct or Wrong screen.
+// When none fits, the same with fewer places, down to the size of one
+// piece: the pieces that have no place then go below the others.
+function findShapeForAnyNumber(
+    target: HTMLElement,
+    places: number,
+    pieceWidth: number,
+    pieceHeight: number,
+): TargetShape {
+    const canvas = target.parentElement;
+    const left = parseFloat(target.style.left) || 0;
+    const top = parseFloat(target.style.top) || 0;
+    const others = Array.from(
+        canvas?.querySelectorAll<HTMLElement>(
+            ":scope > .bloom-canvas-element, :scope > [data-target-of]",
+        ) ?? [],
+    ).filter(
+        (other) =>
+            other !== target &&
+            other.getAttribute("data-draggable-id") !==
+                target.getAttribute("data-target-of") &&
+            !other.classList.contains("drag-item-correct") &&
+            !other.classList.contains("drag-item-wrong"),
+    );
+    const covers = (shape: TargetShape, other: HTMLElement) => {
+        const otherLeft = parseFloat(other.style.left) || 0;
+        const otherTop = parseFloat(other.style.top) || 0;
+        return (
+            left < otherLeft + (parseFloat(other.style.width) || 0) &&
+            otherLeft < left + shape.columns * pieceWidth &&
+            top < otherTop + (parseFloat(other.style.height) || 0) &&
+            otherTop < top + shape.rows * pieceHeight
+        );
+    };
+    const onePiece = { columns: 1, rows: 1 };
+    const inTheWay = others.filter((other) => !covers(onePiece, other));
+    const isOnPage = (shape: TargetShape) =>
+        // (A canvas that is not laid out has no size.)
+        !canvas?.clientWidth ||
+        (left + shape.columns * pieceWidth <= canvas.clientWidth &&
+            top + shape.rows * pieceHeight <= canvas.clientHeight);
+    for (let count = places; count > 1; count--) {
+        for (let columns = Math.min(count, 4); columns >= 1; columns--) {
+            const shape = shapeWithColumns(count, columns);
+            if (
+                isOnPage(shape) &&
+                !inTheWay.some((other) => covers(shape, other))
+            ) {
+                return shape;
+            }
+        }
+    }
+    return onePiece;
 }
 
 // Brings the target's count down to no more than the number it holds. Called when the author has

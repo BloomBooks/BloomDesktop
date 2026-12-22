@@ -221,14 +221,17 @@ export const wholeElementAvailabilityRules: AvailabilityRulesMap = {
         visible: (ctx) => ctx.canToggleDraggability,
     },
     togglePartOfRightAnswer: {
-        visible: (ctx) => ctx.hasDraggableId,
+        visible: (ctx) => ctx.hasDraggableId && ctx.isInDraggableGame,
     },
-    // The two multiple-choice commands show only on a multiple-choice page, and only for the items
-    // that may be answer choices; only a choice can be marked as a right answer.
+    // These three commands show only on a multiple-choice page. An item is an answer choice, or something
+    // that the player can move, or neither; only a choice can be marked as a right answer.
     toggleGameChoice: {
         visible: (ctx) => ctx.canBeGameChoice,
     },
     toggleGameChoiceCorrect: {
         visible: (ctx) => ctx.canBeGameChoice && ctx.isGameChoice,
+    },
+    togglePlayerCanMove: {
+        visible: (ctx) => ctx.canLetPlayerMove,
     },
 };

@@ -373,9 +373,30 @@ namespace Bloom.web
         }
 
         /// <summary>
-        /// The page's HTML as the page list and the All Pages view show it: read-only, without its
-        /// videos, and with its pictures marked to be served small (see MarkPicturesToBeServedSmall)
-        /// unless <paramref name="fullSizePictures"/> is true.
+        /// Remove the iframes that run the page's widgets (see widgetContainer in the Edit tab), so that
+        /// a thumbnail shows the picture that stands for a widget. Hiding them with CSS is not enough: a
+        /// hidden iframe still loads and runs, in a window of no size. A widget made by ActivePresenter
+        /// divides by that size and then adds to a list without end, until the renderer process that
+        /// shows Bloom's whole window runs out of memory and dies.
+        /// </summary>
+        private static void RemoveWidgetFrames(SafeXmlElement pageElement)
+        {
+            foreach (
+                var frame in pageElement
+                    .SafeSelectNodes(".//iframe")
+                    .Cast<SafeXmlElement>()
+                    .ToArray()
+            )
+            {
+                frame.ParentNode.RemoveChild(frame);
+            }
+        }
+
+        /// <summary>
+        /// The page's HTML as the page list and the All Pages view show it: read-only and without its
+        /// videos. Unless <paramref name="fullSizePictures"/> is true, it is for a thumbnail, so its
+        /// pictures are marked to be served small (see MarkPicturesToBeServedSmall) and it has no
+        /// widgets (see RemoveWidgetFrames).
         /// </summary>
         internal static string GetReadOnlyPageContent(IPage page, bool fullSizePictures)
         {
@@ -392,7 +413,10 @@ namespace Bloom.web
             }
 
             if (!fullSizePictures)
+            {
+                RemoveWidgetFrames(pageElement);
                 MarkPicturesToBeServedSmall(pageElement);
+            }
 
             var pageNeedsTransparent = HtmlDom.PageNeedsTransparentImages(pageElement);
             foreach (

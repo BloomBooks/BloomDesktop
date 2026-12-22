@@ -244,7 +244,12 @@ export const buildCanvasElementControlRegistryContext = (
             !img.getAttribute("data-copyright"),
         isInDraggableGame,
         isInCanvasGame,
-        canBeGameChoice,
+        // What the player moves is not an answer.
+        canBeGameChoice: canBeGameChoice && !hasDraggableId,
+        canLetPlayerMove:
+            canBeGameChoice &&
+            !isRectangle &&
+            !canvasElement.classList.contains("bloom-gif"),
         isGameChoice: isGameChoice(canvasElement),
         isCorrectGameChoice: isCorrectGameChoice(canvasElement),
         // A click sound ("play when touched") is offered for any image, on any page, not

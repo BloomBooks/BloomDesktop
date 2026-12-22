@@ -163,6 +163,40 @@ for (const target of severalPiecesCases) {
     });
 }
 
+test("A target that holds any number of pieces covers no other target, so every piece can be placed", async ({
+    page,
+}) => {
+    await makeBookWithGamePage(page, "Drag Images to Targets", "portrait");
+    const ids = await getPieceIds(page);
+    await markTargetOfPiece(page, ids[0], { holds: "any" });
+    await addPiecesForTarget(page, ids[0], 2);
+
+    await clickGameTab(page, "Play");
+    // The second piece lies on top of the first, so take it first.
+    for (const n of [1, 0])
+        await dragInPlay(
+            page,
+            gamePieces(page, ids[0]).nth(n),
+            gameTarget(page, ids[0]),
+        );
+    for (const id of ids.slice(1))
+        await dragInPlay(page, gamePieces(page, id), gameTarget(page, id));
+    for (const id of ids)
+        await expectPiecesOnTarget(
+            page,
+            id,
+            id,
+            id === ids[0] ? 2 : 1,
+            `Every piece ${id} should lie on its own target`,
+        );
+    await pressGameButton(page, "Check");
+    await expectGameState(
+        page,
+        { outcome: "right", buttons: [] },
+        "With every piece on its own target the answer should be right",
+    );
+});
+
 test("A piece that stays where it is dropped is still there on the Wrong screen, and an unplaced ordinary piece is not", async ({
     page,
 }) => {

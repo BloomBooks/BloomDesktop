@@ -146,6 +146,9 @@ The specs are `game-page-settings-play-tab`, `game-drag-marks-play-tab`, `game-s
 - When you stop an e2e run that is in the background, Playwright and Bloom go on without the lock. Find the `playwright test` process of your own worktree and end it with `taskkill /PID <pid> /T /F`.
 - Do not run the browser unit tests beside other heavy jobs. One that times out writes a screenshot into `src/BloomBrowserUI` (`.vitest-attachments`, `__screenshots__`), and the e2e tests then refuse the build as stale. Move those files out first.
 
+- When you stop an e2e run that is in the background, Playwright and Bloom go on without the lock. Find the `playwright test` process of your own worktree and end it with `taskkill /PID <pid> /T /F`.
+- Do not run the browser unit tests beside other heavy jobs. One that times out writes a screenshot into `src/BloomBrowserUI` (`.vitest-attachments`, `__screenshots__`), and the e2e tests then refuse the build as stale. Move those files out first.
+
 A test collection needs
 `subscriptionCode: kEnterpriseSubscriptionCode`. Only one such run may go on at a time on the machine: take the lock
 with `.claude/skills/improve-test-automation-coverage/e2e-lock.mjs`, whose header gives its commands. After a change to `Games.less`, run
