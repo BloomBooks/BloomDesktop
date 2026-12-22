@@ -1,26 +1,24 @@
 // Play a book's pages in bloom-player and save screenshots to look at.
 //
-//   node playerShots.mjs <player dist folder> <book's .htm> <output folder>
+//   node playerShots.mjs <player dist folder> <book's .htm> <output folder> [<page id> ...]
 //
 // The player dist folder holds bloomplayer.htm: `dist` of a bloom-player checkout after
 // `pnpm build:standalone`, or `package/dist` of an unpacked `npm pack bloom-player@games-2027`.
 // The book's .htm is the one in a book folder, or index.htm of an unzipped .bloompub.
 //
-// For every page of the book it saves <n>-1-start.png. On a game page that it can play it then saves
-// <n>-2-wrong.png and <n>-3-right.png (the finished page), and prints what the page showed:
-// - Multiple Choice: a wrong choice (or, when every choice is right, all but one), then exactly the
-//   right ones;
-// - Order Words: Check with no word moved, then the words in their right order;
-// - a drag page with targets and no script: Check with no piece moved, then the pieces on their own
-//   targets (as many as data-target-count or data-target-holds asks).
-// It says "NOT PLAYED" for any other game page (a script, the older choice and quiz pages). Play those
-// with a script of your own that imports openBook and dragTo from this file.
+// It saves <n>-1-start.png for every page of the book, or for the pages with these ids. It plays each game
+// page wrong, up to the last try, and right, saves a screenshot of each state (playGamePage.mjs), and prints
+// what the page showed. It says "NOT PLAYED" for a page with a script and for the older choice and quiz pages.
+// Play those with a script of your own that imports openBook from this file: example-playMoneyGame.mjs is one.
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { orderWords } from "./orderWords.mjs";
+import { playGamePage } from "./playGamePage.mjs";
+
+// What a script of your own needs beside openBook.
+export { check, describe, dragTo, press } from "./playGamePage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mimeTypes = {
@@ -127,129 +125,44 @@ export async function openBook(playerDist, bookHtm) {
     return book;
 }
 
-/** Drag the middle of one element to the middle of another with the real mouse. */
-export async function dragTo(p, from, to) {
-    const middle = async (locator) => {
-        const box = await locator.boundingBox();
-        return [box.x + box.width / 2, box.y + box.height / 2];
-    };
-    const [end, start] = [await middle(to), await middle(from)];
-    await p.mouse.move(...start);
-    await p.mouse.down();
-    await p.mouse.move(...end, { steps: 12 });
-    await p.mouse.up();
-}
-
-/** What the page shows: its result ("playing", "wrong", "correct" or "solution") and its buttons. */
-export async function describe(page) {
-    return page.evaluate((el) => {
-        const classes = el.parentElement.classList;
-        const result = ["solution", "correct", "wrong"].find((r) =>
-            classes.contains(`drag-activity-${r}`),
-        );
-        const buttons = [
-            "check-button",
-            "try-again-button",
-            "show-correct-button",
-            "game-play-again-button",
-            "game-next-button",
-        ].filter((c) => el.querySelector("." + c)?.checkVisibility());
-        return `${result ?? "playing"} [${buttons.join(", ")}]`;
-    });
-}
-
-// The two answers for a page that this script can play, as functions that make each on a fresh page.
-async function findAnswers(page) {
-    if (await page.getAttribute("data-game-script")) return undefined;
-    const activity = await page.getAttribute("data-activity");
-    if (activity === "multiple-choice") {
-        const right = page.locator(".game-choice.game-choice-correct");
-        const wrong = page.locator(".game-choice:not(.game-choice-correct)");
-        // A press near the choice's left edge, off any video in it.
-        const click = (choice) => choice.click({ position: { x: 8, y: 8 } });
-        return {
-            wrong: async () => {
-                if (await wrong.count()) return click(wrong.first());
-                for (const choice of (await right.all()).slice(1))
-                    await click(choice);
-            },
-            right: async () => {
-                for (const choice of await right.all()) await click(choice);
-            },
-        };
-    }
-    if (activity === "drag-sort-sentence")
-        return {
-            wrong: async () => {},
-            right: (p) => orderWords(p, page).arrange(),
-        };
-    const targets = page.locator("[data-target-of]");
-    if (!activity?.startsWith("drag-") || !(await targets.count()))
-        return undefined;
-    return {
-        wrong: async () => {},
-        right: async (p) => {
-            const taken = new Map();
-            for (const target of await targets.all()) {
-                const id = await target.getAttribute("data-target-of");
-                const pieces = page.locator(`[data-draggable-id="${id}"]`);
-                // Places that share an id take one piece of it each.
-                const places = page.locator(`[data-target-of="${id}"]`);
-                if ((await places.count()) > 1) {
-                    const nth = taken.get(id) ?? 0;
-                    taken.set(id, nth + 1);
-                    await dragTo(p, pieces.nth(nth), places.nth(nth));
-                    continue;
-                }
-                const wanted =
-                    (await target.getAttribute("data-target-count")) ??
-                    (await target.getAttribute("data-target-holds"));
-                const most = parseInt(wanted ?? "", 10) || Infinity;
-                // The last piece first: in a pile, it lies on top.
-                for (const piece of (await pieces.all())
-                    .reverse()
-                    .slice(0, most))
-                    await dragTo(p, piece, target);
-            }
-        },
-    };
-}
-
-async function main([playerDist, bookHtm, out]) {
+async function main([playerDist, bookHtm, out, ...only]) {
     mkdirSync(out, { recursive: true });
     const book = await openBook(playerDist, bookHtm);
-    for (const [i, id] of book.pageIds.entries()) {
+    const todo = [...book.pageIds.entries()].filter(
+        ([, id]) => !only.length || only.includes(id),
+    );
+    const playPage = async (i, id) => {
         const n = String(i).padStart(2, "0");
-        let p = await book.show(id);
-        // The player leaves out some pages, such as an empty back cover, and opens another instead.
-        if ((await book.shown(p).getAttribute("id")) !== id) {
-            console.log(n, id, "the player does not show this page");
-            await p.close();
-            continue;
+        const opened = [];
+        const open = async () => {
+            const p = await book.show(id);
+            opened.push(p);
+            return { p, page: book.shown(p) };
+        };
+        const shot = async (p, _page, name) => {
+            await p.mouse.move(2, 2);
+            await p.screenshot({ path: path.join(out, `${n}-${name}.png`) });
+        };
+        try {
+            const { p, page } = await open();
+            // The player leaves out some pages, such as an empty back cover, and opens another instead.
+            if ((await page.getAttribute("id")) !== id)
+                return console.log(n, id, "the player does not show this page");
+            if (!(await page.getAttribute("data-activity")))
+                return await shot(p, page, "1-start");
+            console.log(n, id, await playGamePage(open, shot));
+        } catch (e) {
+            console.log(n, id, "FAILED:", e.message.split("\n")[0]);
+        } finally {
+            for (const p of opened) await p.close();
         }
-        await p.screenshot({ path: path.join(out, `${n}-1-start.png`) });
-        const isGame = await book.shown(p).getAttribute("data-activity");
-        const answers = await findAnswers(book.shown(p));
-        const results = [];
-        for (const [step, name] of [
-            [2, "wrong"],
-            [3, "right"],
-        ]) {
-            if (!answers) break;
-            // A fresh page for each answer, so that one never depends on what Try Again does.
-            await p.close();
-            p = await book.show(id);
-            await (await findAnswers(book.shown(p)))[name](p);
-            await book.shown(p).locator(".check-button").click();
-            await p.waitForTimeout(500); // let the result pictures draw
-            results.push(`${name} -> ${await describe(book.shown(p))}`);
-            await p.screenshot({
-                path: path.join(out, `${n}-${step}-${name}.png`),
-            });
-        }
-        if (isGame) console.log(n, id, results.join("; ") || "NOT PLAYED");
-        await p.close();
-    }
+    };
+    // Four pages at a time.
+    await Promise.all(
+        [0, 1, 2, 3].map(async () => {
+            for (let next; (next = todo.shift()); ) await playPage(...next);
+        }),
+    );
     await book.close();
 }
 

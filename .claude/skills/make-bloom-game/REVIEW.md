@@ -26,7 +26,7 @@ would fix it. Do not soften a fault because the game plays correctly.
 5. Does each tab show what the player will see after a right or a wrong answer, where and at the
    size it will appear?
 6. When different wrong answers get different responses, can you tell on the Wrong tab which
-   response belongs to which piece?
+   response belongs to which piece? Are the words on the Wrong tab still true when no try is left?
 
 ## As a translator
 

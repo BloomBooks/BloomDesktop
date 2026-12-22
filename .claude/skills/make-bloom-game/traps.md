@@ -13,6 +13,11 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   pnpm -C src/BloomBrowserUI run bp-to-output
   ```
 
+- **Bloom crashed while it shut down** (`Invoke or BeginInvoke cannot be called on a control` in `OpenSpecificCollection`): a script had asked for
+  `workspace/openCollection` with the collection that was already open, and Bloom was stopped before it had reopened. After that request, wait for a new window
+  (`openBook` with another collection does), or do not ask. To check that the pages were saved, stop Bloom and start it again.
+- **A script drove another agent's Bloom**: its port was written down. Read it from your own launcher's status before every run.
+- **A tap on a piece moved it back**: bloom-player before 2.23.0-games-2027.8.
 - **A page was not deleted**: right after another page was deleted, Bloom answers `deletePage`
   and keeps the page. (h: `deletePage` repeats it)
 - **`pageList/pageMoved` answered OK and the page stayed put**, right after the copies were made.
