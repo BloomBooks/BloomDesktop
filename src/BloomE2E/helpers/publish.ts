@@ -758,10 +758,7 @@ export async function getLanguagesInBook(
 
 /**
  * The tooltip text shown for one row, after hovering it the way a reader would. Bloom's tooltip
- * needs a real pointer over the row; it is not in the DOM until then.
- *
- * The pointer moves off every row first, and the previous tooltip has to go, because reading the
- * tooltip while the last one is still leaving returns the last one's words.
+ * needs a real pointer over the row; it is not in the DOM until then (see hoverForTooltip).
  */
 export async function getTooltipForLanguage(
     page: Page,
@@ -776,22 +773,34 @@ export async function getTooltipForLanguage(
  * Hover `target` and return its tooltip once it shows. The pointer moves off everything first and
  * the previous tooltip has to go, because reading a tooltip while the last one is still leaving
  * returns the last one's words.
+ *
+ * The screen can still move under the pointer after Playwright hovers `target` (Publish's banner
+ * changes height when its translated text arrives), leaving the pointer on a neighbor whose
+ * tooltip then shows. So this hovers again until `target` is still under the pointer when a
+ * tooltip shows. The steps of one attempt are short enough that two attempts fit within a
+ * caller's own 30-second poll.
  */
 export async function hoverForTooltip(
     page: Page,
     target: Locator,
 ): Promise<Locator> {
     const tooltip = page.locator('[role="tooltip"]');
-    await page.mouse.move(0, 0);
-    await expect
-        .poll(async () => tooltip.count(), {
-            timeout: slowed(30000),
-            message:
-                "The tooltip from what was hovered before never went away.",
-        })
-        .toBe(0);
-    await target.hover();
-    await tooltip.first().waitFor({ state: "visible", timeout: slowed(30000) });
+    const attemptStepMs = slowed(5000);
+    await expect(async () => {
+        await page.mouse.move(0, 0);
+        await expect(
+            tooltip,
+            "The tooltip from what was hovered before never went away.",
+        ).toHaveCount(0, { timeout: attemptStepMs });
+        await target.hover({ timeout: attemptStepMs });
+        await tooltip
+            .first()
+            .waitFor({ state: "visible", timeout: attemptStepMs });
+        expect(
+            await target.evaluate((element) => element.matches(":hover")),
+            "the pointer is still over what was hovered when its tooltip shows",
+        ).toBe(true);
+    }).toPass({ timeout: slowed(30000) });
     return tooltip.first();
 }
 
@@ -806,8 +815,8 @@ export interface ISignLanguageFeature {
 
 /**
  * The Sign Language row of the Features list on the Publish screen showing (BloomPUB, Web, ...).
- * The tooltip needs a real pointer over the row, so this moves the pointer away and back, as
- * getTooltipForLanguage does, to be sure it reads this tooltip and not a previous one.
+ * The tooltip needs a real pointer over the row, so this reads it through hoverForTooltip, to be
+ * sure it reads this tooltip and not a previous one.
  */
 export async function getSignLanguageFeature(
     page: Page,
