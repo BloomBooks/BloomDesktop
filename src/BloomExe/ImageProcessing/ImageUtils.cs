@@ -1052,6 +1052,9 @@ namespace Bloom.ImageProcessing
                         // orientation turns it: save from image data, whose pixels are upright.
                         // A copy of a turned file would show the wrong way up, because the
                         // metadata the book writes into it no longer carries the orientation.
+                        // Encoding a turned JPEG again loses a little quality. We accept that, so
+                        // that every reader shows the photo the same way, whether or not it honors
+                        // an EXIF orientation.
                         imageInfo.SaveAs(destinationPath, saveFormat);
                     }
                 }
