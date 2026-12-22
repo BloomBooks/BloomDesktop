@@ -1,5 +1,5 @@
-// Take the widget pages out of the new book, with Bloom closed. Some widgets freeze Bloom's Edit tab within
-// seconds, because the page list loads them.
+// Take the widget pages out of the new book, with Bloom closed. In a Bloom without BloomDesktop PR 9431, a
+// widget page can freeze the Edit tab within seconds, because the page list runs a hidden copy of the widget.
 //
 //   node dropWidgetPages.mjs <folder of the NEW book>
 //

@@ -18,9 +18,11 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   `workspace/openCollection` with the collection that was already open, and Bloom was stopped before it had reopened. After that request, wait for a new window
   (`openBook` with another collection does), or do not ask. To check that the pages were saved, stop Bloom and start it again.
 - **A script drove another agent's Bloom**: its port was written down. Read it from your own launcher's status before every run.
-- **The Edit tab shows, then every script hangs and Bloom answers nothing, with no message**: the book has a widget page, and the page list loaded the widget. One widget froze the editor
-  within five seconds. Another ended its page process after 25: no WebView2 of that Bloom has `--type=renderer`, and Bloom's window still says that it answers. Stop Bloom, take the
-  widget page out of the new book (`dropWidgetPages.mjs` in `convert-activepresenter-game`), and never open the original in the Edit tab.
+- **The Edit tab shows, then every script hangs, and Bloom says nothing**: the book has an ActivePresenter widget page, and this Bloom was built without BloomDesktop PR 9431, as every release and `master` was on
+  22 December 2026. Its page list runs a hidden copy of the widget, which fills memory until the page process dies. Use a Bloom from `games-2027`, or take the widget page out with Bloom closed
+  (`dropWidgetPages.mjs` in `convert-activepresenter-game`).
+- **Bloom's page stops answering for another reason**: watch the memory of its `msedgewebview2` processes. To see what the page is doing, connect to its CDP port and send `Debugger.enable` and
+  `Debugger.pause`: the stack names the function. When the process dies, Bloom says "encountered an error and needs to quit" and closes.
 - **Game tool shows "This feature requires a Bloom subscription tier of at least Pro"**: the
   collection has no code. Bloom holds the `.bloomCollection` open while the collection is open
   (`sed -i` fails with "Device or resource busy"), so `--quit-bloom`, edit, `--start`.
@@ -31,6 +33,7 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   the other book's page. Going to the Collections tab and back brings the page. (h: `openBook`
   waits for a page of the new book and does this when none shows) It also happens when `openBook` is called for a book whose page already shows in the Edit tab: use `connect` then.
 - **`%TEMP%\SIL\Bloom\Log.txt` mixes several Blooms**; check the collection path in each line.
+- **"Timed out waiting for a launcher to appear"**: finished `go.sh` tabs collect in Orca, and after 14 the new ones got no shell. Close the finished `go.sh` tabs of your own worktree.
 - **Bloom did not start in 60 seconds, and the next scripts failed or went on with old pages**: allow 110 seconds, and stop when the status gives no port.
 
 ## Adding, moving and deleting pages
@@ -62,13 +65,12 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   Leave every page on Start, and do not jump to the page already showing. (h)
 - **An "English" chip with a gear shows over a choice** after typing the prompt: the header box's
   editing control, not page content. Take screenshots after leaving and returning to the page.
-- **The Game tool offers no "Draggable"**: it does so only on drag pages. On a Multiple Choice page, let the page builder write the piece.
-- **A target covers half the page after "holds several pieces" was chosen**: without a number Bloom makes it large enough for 12 pieces. Give it a number, or make it smaller.
 
 ## Filling a page
 
-- **A click on a box to type in, or on a rectangle, does nothing**: a picture lies over it, because the palette puts a new rectangle behind everything. Move the rectangle to the
-  end of the canvas.
+- **A click on a box to type in, or on a rectangle, does nothing**: a picture lies over it, because the palette puts a new rectangle behind everything. Give it `inFront: true` in the
+  list, or move it to the end of the canvas.
+- **A page that was built again keeps an old text style**: the title bar and the sentence stay from the build before, so a `style` that you took out of the list stays too. Name the style that you want.
 - **A line or thin box comes out 28 pixels high**: Bloom makes no canvas element lower. For a line, use a picture that is clear below its top edge.
 - **The prompt keeps the template's text** after typing: a canvas element was selected, so the
   click on the header only selected the header's element. (h: `typePrompt` clicks until the box
@@ -106,11 +108,13 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 - **A game script's `Audio` and `play()` belong to the toolbox frame**: Bloom imports the script
   from there. To watch what plays, wrap `HTMLMediaElement.prototype.play` in the toolbox frame;
   after the first request a sound comes from the cache, so network requests undercount.
-- **Words on dragged tiles jump to the top of the tile while a result shows**, in both players: a known fault, not in your page. They go back on Try Again.
-- **A piece that was dropped anywhere is gone while a result shows**: the book was published by a Bloom without BloomDesktop PR 9426. Publish it again.
+- **While a result shows, words jump to the top of their tiles, or a piece that was dropped anywhere is gone**: the book carries old styles. Open it in a Bloom from today's `games-2027`, and publish it again.
+- **The title bar is white for a moment after the reader changes the language** in bloom-player: a rare fault of the player. Wait 4 seconds before the screenshot.
 
 ## Saving and comparing
 
+- **A dialog about an assert in `FontFileFinder` appears while `createArtifacts` runs**: the command lacked `--e2e` (`playing-and-tests.md`, "Get the book"). The book has `<strong>` inside a style that is already bold, such as
+  in a title, so the browser computes a font weight of 900, and Bloom expects 400 or 700. The mark is harmless: leave the book as it is.
 - **A page attribute vanished on save**: Bloom keeps only the page-div attributes listed in
   `attrsToCopy` in `HtmlDom.cs`. Add a new one there (needs a Bloom restart).
 - **The Talking Book tool wraps text in `audio-sentence` spans** on pages where it is the open

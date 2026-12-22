@@ -224,5 +224,34 @@ export async function playGamePage(open, shot) {
     await answer(p, page, true);
     await check(p, page);
     await see("5-right");
+
+    // A page with several right answers must also refuse a part of them, and all of them with one more.
+    const right = page.locator(".game-choice.game-choice-correct");
+    if (
+        (await wayToAnswer(page)) === "choices" &&
+        (await page.getAttribute("data-choice-mode")) === "multiple" &&
+        (await right.count()) > 1
+    ) {
+        const tryChoices = async (name, choose) => {
+            ({ p, page } = await open());
+            await choose();
+            await check(p, page);
+            log.push(`${name}: ${await describe(page)}`);
+        };
+        const first = (selector) =>
+            page
+                .locator(selector)
+                .first()
+                .click({ position: { x: 8, y: 8 } });
+        await tryChoices("one of the right answers", () =>
+            first(".game-choice.game-choice-correct"),
+        );
+        const wrong = ".game-choice:not(.game-choice-correct)";
+        if (await page.locator(wrong).count())
+            await tryChoices("all of them and a wrong one", async () => {
+                await answer(p, page, true);
+                await first(wrong);
+            });
+    }
     return log.join("; ");
 }

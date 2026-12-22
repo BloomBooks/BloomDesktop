@@ -20,12 +20,13 @@
 //   name                      any name, once in the list
 //   template                  a key of templateIds in bloomGame.mjs
 //   title                     the words of the title bar. A template with none gets a text box for it
-//   titleRecording            { file, seconds }: a file of the audio folder that speaks the title
+//   titleRecording            speaks the title: a `recording`, as below
 //   theme                     such as "game-theme-blue-on-white"
 //   settings                  the object for data-game-settings
 //   sounds                    [right, wrong]: files of the audio folder, or "none"
 //   attributes                any others for the page div, such as { "data-game-script": "sum.js" }
-//   rectangles, pictures, videos, labels    things that do not move, back to front
+//   rectangles, pictures, videos, labels    things that do not move, back to front. A rectangle with
+//                             `inFront: true` is over the rest, as a place to type in must be
 //   pieces                    things that the player drags, each with a picture, a video or words, and an `id`
 //   targets                   { box, id, holds, count, accepts }: `id` is the id of the pieces that belong there
 //   choices                   the answers of a Multiple Choice page, each a picture, a video or words, `right` or not
@@ -36,6 +37,9 @@
 //   text     words; "\n" starts a paragraph. A plain string, or one for each language: { es: "...", en: "..." }
 //   image    a file name, with `crop` to show part of it ({ x, y, w, h } as fractions)
 //   video    a file name of the video folder
+// A text of one paragraph can have `recording`: { file, seconds }, a file of the audio folder, or one for each
+// language: { es: { file, seconds }, en: ... }. No two texts or languages can share a file, because Bloom uses
+// its name as the id of the box.
 // and, if wanted, `style` (such as "GameTextSmallStart-style"), `boldFirst` for the first paragraph, and
 // `attributes` (such as { "data-game-role": "table" }).
 import {
@@ -136,7 +140,7 @@ export function arrangePage({ page, language }) {
             height: `${height}px`,
         });
     // Give a canvas element its words in every language of `text`, each at the element's own place.
-    const say = (e, { text, style, boldFirst }) => {
+    const say = (e, { text, style, boldFirst, recording }) => {
         const words = typeof text === "string" ? { [language]: text } : text;
         const group = e.querySelector(".bloom-translationGroup");
         const boxes = () => [
@@ -173,6 +177,12 @@ export function arrangePage({ page, language }) {
                     return p;
                 }),
             );
+            const sound = recording?.file
+                ? lang === language && recording
+                : recording?.[lang];
+            // main marks the recording, when all the words are there.
+            if (sound)
+                box.setAttribute("data-build-sound", JSON.stringify(sound));
             // Bloom draws the text at the place that is kept for the language that shows.
             const kept = {
                 lang,
@@ -242,11 +252,12 @@ export function arrangePage({ page, language }) {
 
     if (page.title) {
         const bar = canvas.querySelector(".bloom-passive-element");
-        if (bar) say(bar, { text: page.title });
+        const title = { text: page.title, recording: page.titleRecording };
+        if (bar) say(bar, title);
         else
             each("title", [
                 {
-                    text: page.title,
+                    ...title,
                     style: "GameHeader-style",
                     box: [0, 0, canvas.offsetWidth, 33],
                 },
@@ -254,7 +265,12 @@ export function arrangePage({ page, language }) {
     }
     const isNoAnswer = (e) =>
         e.classList.remove("game-choice", "game-choice-correct");
-    each("rectangle", page.rectangles, isNoAnswer);
+    // Bloom puts a rectangle behind the pictures, which would then take the clicks meant for it.
+    const inFront = [];
+    each("rectangle", page.rectangles, (e, item) => {
+        isNoAnswer(e);
+        if (item.inFront) inFront.push(e);
+    });
     each("picture", page.pictures, isNoAnswer);
     each("video", page.videos, isNoAnswer);
     each("label", page.labels, isNoAnswer);
@@ -262,6 +278,7 @@ export function arrangePage({ page, language }) {
         e.classList.add("game-choice");
         e.classList.toggle("game-choice-correct", !!item.right);
     });
+    canvas.append(...inFront);
     each("piece", page.pieces, (e, item) => {
         isNoAnswer(e);
         e.setAttribute("data-draggable-id", item.id);
@@ -308,6 +325,22 @@ export function arrangePage({ page, language }) {
         .querySelectorAll("[data-build]")
         .forEach((e) => e.removeAttribute("data-build"));
     return problems;
+}
+
+/** Mark every text that arrangePage gave a recording, on the page that `frame` (or a Playwright page) shows. */
+export async function markRecordings(frame) {
+    const next = frame.locator("[data-build-sound]").first();
+    while (await next.count()) {
+        const { file, seconds } = JSON.parse(
+            await next.getAttribute("data-build-sound"),
+        );
+        // By its id, because `next` is another box as soon as this one's mark is gone.
+        const id = path.parse(file).name;
+        await g.setRecording(next, id, seconds);
+        await frame
+            .locator(`[id="${id}"]`)
+            .evaluate((e) => e.removeAttribute("data-build-sound"));
+    }
 }
 
 /** The words, pictures, sounds and settings of a page of the list that the book's file does not have. */
@@ -452,14 +485,7 @@ async function main([port, file, ...only]) {
                 page,
                 language: list.language,
             });
-            if (page.titleRecording)
-                await g.setRecording(
-                    frame().locator(
-                        `.bloom-canvas-element:is(.bloom-passive-element, :has(.GameHeader-style)) .bloom-editable[lang="${list.language}"]`,
-                    ),
-                    path.parse(page.titleRecording.file).name,
-                    page.titleRecording.seconds,
-                );
+            await markRecordings(frame());
             // Bloom drops an edit made less than about two seconds before the page is left.
             await new Promise((r) => setTimeout(r, 2500));
             await g.goToPage(b.page, list.insertAfterPageId);

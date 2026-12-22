@@ -1,6 +1,6 @@
 # The books converted so far
 
-The converted books are in John's collections, or in `Games2027-es-2` for Actividad de suma. `mapping.md` says what each proved.
+The converted books are in John's collections; Actividad de suma is in `Games2027-es-2`, and the Egg in `Games2027-en-2`. `mapping.md` says what each proved.
 
 | Book | Id | Features it used | What it taught |
 |---|---|---|---|
@@ -11,26 +11,28 @@ The converted books are in John's collections, or in `Games2027-es-2` for Activi
 | Actividad de suma de números hasta de cuatro cifras | YWNw1poRVE | Ten game pages with 14 questions, in Spanish with sign language videos: Custom Game with three scripts (`example-sumWithTiles.js`, and two with typed answers); several rows in `data-game-tasks`; `prepareDraggables`; true or false; tries of 1, 3, 5 and 6; one score that counts tasks | The first with scripts written for it and with typed answers. Its widget froze Bloom's Edit tab every time. Its videos need Chrome. |
 | Mayor que, menor que e igual que | M3Xtl85XIP | Ten pages, no script, in Spanish with sign language videos: signs into the cells of a picture; letters into the places of a word; words to pictures; True/False that shuffles; Order Words with a comma and labels of two words; tries of 1, 2 and 3; one score of 10; a closing page whose button starts the score again | By an agent new to the work. The widget ended Bloom's page process twice. Videos were stretched in their files, and one picture was mirrored on its slide. The book's language tag was not the collection's. |
 | Measure the Object | Dj9xlsCT7H | Four Multiple Choice pages with a ruler that moves freely (`data-drop-anywhere`); two tries; `shuffleOptions`; one score; a closing page with a restart button | The ruler and the objects must keep one scale: check each length on the finished page. The ruler stays in sight with the result only in a book that was published by a Bloom with BloomDesktop PR 9426. |
+| Conozcamos figuras y cuerpos geométricos | sDapAJgVy4 | 13 question pages, five teaching pages and a closing page, in Spanish with sign language videos: places to tap in a picture; several right answers; Multiple Choice with Pictures; typed answers with `example-typedAnswers.js`; one score of 13 | A rectangle cannot be a choice over a picture: use cut-outs. Words printed in the pictures had to be painted out. Drawings on a dark background lost their white until they had `bloom-opaque`. |
+| 10 - Cat and Dog and the Egg | 8ItXq7Rp5s | Four game pages and an End page, no script, in English and Tok Pisin: pictures to put in order; one place and four pieces; True/False; recordings on title bars, questions and answers; one score | The first to follow the steps in their present order: no crash, and one round of corrections to the first three pages. Numbers between two rows were read as labels of the wrong row. |
 
-Two books were stopped before anything was built: Market Game, for its licence, and Las vocales, for its size (`books.md`).
+Las vocales was stopped before anything was built, for its size (`books.md`).
 
 ## Where the time went
 
 Minutes, from the clock times in the reports, and for Measure the Object from the times of its files. Steps overlapped, so read them as rough. The Ethiopian Money Game was not timed.
 
-| | Unscramble | Cat and Dog | Mayúsculas | Actividad de suma | Mayor que | Measure |
-|---|---|---|---|---|---|---|
-| Game pages | 1 | 5 | 17 | 10, with three scripts | 10 | 4 |
-| Decoding and playing the original, planning | 1 | 7 | 9 | 10 | 6 | about 8 |
-| Making the new book, and trouble with Bloom | 5 | 4, with pictures and sounds | under 1 | 8, a frozen editor | 14, a crashed editor | under 1 |
-| Building the pages | 7 | 8 | 5, then three rebuilds of 3 to 4 | 14 | 2 | about 2 |
-| Playing, looking, fixing, comparing, reporting | 7 | 15 | 40 | 24 | about 30 | about 15 |
-| **Whole conversion** | **17** | **32** | **about an hour** | **52** | **about 52** | **about 25** |
+| | Unscramble | Cat and Dog | Mayúsculas | Actividad de suma | Mayor que | Measure | Figuras | Egg |
+|---|---|---|---|---|---|---|---|---|
+| Game pages | 1 | 5 | 17 | 10, with three scripts | 10 | 4 | 13, with one script | 4 |
+| Decoding and playing the original, planning | 1 | 7 | 9 | 10 | 6 | about 8 | 8 | 8, with the download |
+| Making the new book, and trouble with Bloom | 5 | 4, with pictures and sounds | under 1 | 8, a frozen editor | 14, a crashed editor | under 1 | 6, with pictures and videos | 3 |
+| Building the pages | 7 | 8 | 5, then three rebuilds of 3 to 4 | 14 | 2 | about 2 | 6 | 8, with the first playing |
+| Playing, looking, fixing, comparing, reporting | 7 | 15 | 40 | 24 | about 30 | about 15 | 45, 5 of them on the launcher | 9 |
+| **Whole conversion** | **17** | **32** | **about an hour** | **52** | **about 52** | **about 25** | **about 70**, 5 of them to choose the book | **29** |
 
 The setup of a new worktree took 12 to 16 minutes more, beside the first steps.
 
 What cost the most, and what to do about it:
 
 1. **Fixing the look after all the pages were built.** Text sizes, tile heights and centering were wrong on every page of a kind at once. Finish and play one page of each kind in both players, then build the rest.
-2. **Bloom not working before the building began**: stale packages, a first page that was never added, a widget that froze or crashed the editor. Check the packages before the first start, and take the widget pages out at once.
+2. **Bloom not working before the building began**: stale packages, a first page that was never added, a widget that froze or crashed the editor (fixed in `games-2027`), a launcher that did not start. Check the packages before the first start.
 3. **Faults found only while playing or by the second reader**: a picture over the places to type in, videos that would not play or were stretched, recordings missing from the published book. When something does not answer, search `make-bloom-game`'s `traps.md` first.

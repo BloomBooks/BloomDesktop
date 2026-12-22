@@ -20,7 +20,7 @@ This skill gives only what a conversion adds. The six timed conversions took bet
 | `unscramble.md`: a whole conversion of one question, with its script for playing the original, its plan and its differences | when a step here is not clear |
 | `converted.md`: the books converted so far, what each used and taught, and where the time went | before you start, for a book like yours |
 
-Steps 1 to 3 need no Bloom. If the worktree is new, let its setup run beside them.
+Steps 1 to 3 need no Bloom. Let what is slow run beside them: the setup of a new worktree, the start of Bloom, and the making of the pictures and sounds, as soon as you know which you need.
 
 ## 1. Get the book, and check that it may be converted
 
@@ -37,17 +37,24 @@ Steps 1 to 3 need no Bloom. If the worktree is new, let its setup run beside the
    - the pictures that its pages name: `grep -o 'data-license="[^"]*"' <book>.htm | sort | uniq -c`
    - each picture file: `grep -a -o 'cc:license[^>]*' <picture>`
    - a widget's own pictures state no licence, so compare them by eye with the book's pictures
+   - who holds the copyright of each: `copyright` in `meta.json`, `data-copyright` in the `.htm`
 
    | Licence | What it means here |
    |---|---|
    | `cc0`, `cc-by` | Convert it. Keep the credit. |
    | contains `sa` | Convert it. The new book must have the same licence. |
    | contains `nc` | Convert it, for non-commercial use only. The new book must keep that condition. |
-   | contains `nd` | Stop and report it. This licence forbids sharing an adapted copy, and a conversion is one. |
-   | none, `ask` or `custom` | Stop and report it. Nobody has given permission. |
+   | contains `nd`, on the book or a picture | It forbids sharing an adapted copy, and a conversion is one. What to do depends on who holds the copyright: see below. |
+   | a book with none, `ask` or `custom` | Stop and report it. Nobody has given permission. |
 
-   One picture with `nd` that the game uses, or that shows the same art, stops the conversion too. Market Game says CC BY-NC-SA, but its cover, which
-   shows the same art as the game, says CC BY-NC-ND.
+   John's rule for a book or a picture with `nd`, and for a picture with no licence:
+
+   - **SIL, SIL PNG (SIL Papua New Guinea) or SIL Education for Life holds the copyright.** That is John's own organisation, so convert it. Keep every credit and licence mark as the original has it.
+     Market Game's cover and logo are such pictures.
+   - **Someone else holds the copyright of a picture.** Do not use it. Make a new picture in its place, drawn with code or generated (`make-bloom-game`'s `pictures.md`), credit the new one as that file says, and list the
+     replacement in your report.
+   - **Nothing says who made a widget's own picture.** Treat it as the book's, and list it in your report.
+   - **Someone else holds the copyright of a whole book with `nd`.** Stop and report it.
 
 Done when you have the original in a folder of its own, and know the licence of the book and of its pictures.
 
@@ -81,7 +88,7 @@ py -I -B         $D/qprops.py rlprez.json "<part of an object's name>" "<slide n
 In a question's raw data, `e` holds: `a`, the tries; `m`, the points; `f`, flags, where 16 means shuffled; `v`, the
 right answer (on a choice question, the right button; on a drop target, the pieces that belong there). On a drop
 target, `dd` holds, counting from 0: item 5, how many pieces it takes (-1 for any number); item 7, whether it takes any
-piece; item 8, the pieces it takes. Several targets whose `v` holds the same pieces are places that any of those pieces may fill. A slide with
+piece; item 8, the pieces it takes. A hotspot question is `k=25`: `tl` is the most marks that the player can place, and its spots are `k=11`. Several targets whose `v` holds the same pieces are places that any of those pieces may fill. A slide with
 `lp` and `rd: true` is drawn at random from a pool.
 
 ### Play
@@ -100,6 +107,7 @@ This saves the first screen and prints the names of the objects on it. Then writ
 - After each step wait about 2.5 seconds before the screenshot, because a slide fades its objects in.
 - Close a pop-up with `dismiss("Try Again")`, not `click`: its button bounces while it appears, and the pop-up takes
   every click until it has faded. The pop-up for an empty answer can have a button of its own, such as "Continuar".
+- For a pool of a few slides, try seeds 1 to 8 and note which question each opens with. Then each question can be the first, and several scripts can play at once.
 - Play from the start at least once. A slide that you jump to can lack what earlier slides set, and a slide of a random
   pool cannot be jumped to: come to it with `playUntil`.
 
@@ -110,7 +118,7 @@ For every question, save a screenshot of each of these, and write down what happ
 - the check button with nothing done: does it use a try?
 - the check button with only some places filled: does that count as an answer?
 - two pieces of the same kind, each in the other's place: is that right too?
-- a second piece dropped on a place that already holds one: does it stack, or send the first back?
+- a second piece dropped on a place that already holds one: does it stack, or send the first back? In a sequence, do two pieces change places, or do the others move along?
 - a wrong answer, and what Try Again leaves in place;
 - the last wrong answer, when the tries are limited;
 - the right answer, and where Continue goes;
@@ -148,8 +156,8 @@ a difference.
    - *To add a language* while no Bloom has the collection open: in the `.bloomCollection` file, copy the block
      `<Language L2="true">` as `<Language L3="true">` with the new name and code, and fill in `Language3Name` and
      `Language3Iso639Code`. As Language 3 it leaves the title pages of the collection's other books alone.
-   - *A new collection* can start from the book's own `collectionFiles/book.uploadCollectionSettings`, which has the right languages, sign language and front matter.
-     In that copy, give a new `CollectionId`, set `BrandingProjectName` to `Default`, add the test `SubscriptionCode`, and take out `DefaultBookTags`.
+   - *A new collection* can start from the book's own `collectionFiles/book.uploadCollectionSettings`, which has the right languages, sign language, front matter and font. In that copy, give a new
+     `CollectionId`, set `BrandingProjectName` to `Default` and `IsSourceCollection` to `False`, add the test `SubscriptionCode`, and take out `DefaultBookTags`, `Administrators` and `BulkPublishBloomPubSettings`.
 2. **Make the book**, with a running Bloom:
 
    ```bash
@@ -160,17 +168,18 @@ a difference.
    It opens the collection, copies the original into it, and makes the new book there, with an id of its own, the original in its lineage, and the original's copyright on its credits page. Keep
    the folder and id that it prints: Bloom can rename the copied original after its title, and the two then look alike. The new book's pages have new ids, and can be in
    another order.
-3. **Shut your Bloom down at once, and take the widget pages out of the new book:**
+3. **Shut Bloom down once, and do in the new book's folder what needs it closed:**
+   - **Take the widget pages out.** This prints the id of the page before each one, which is where the first game page goes.
 
-   ```bash
-   node .claude/skills/convert-activepresenter-game/dropWidgetPages.mjs "<new book's folder>"
-   ```
+     ```bash
+     node .claude/skills/convert-activepresenter-game/dropWidgetPages.mjs "<new book's folder>"
+     ```
 
-   A widget can freeze Bloom's editor, or end its page process, within half a minute and with no message. This happened with two of the six books. The original keeps its widget, so **never open the
-   original in the Edit tab**. The command prints the id of the page before each widget page, which is where the first game page goes.
-4. **Check the language tags**, still with Bloom closed. When the book's tag is `es-SV` and the collection's is `es`, Bloom shows none of the book's text. In John's collections, change
-   `lang="es-SV"` to `lang="es"` in the new book's `.htm`. In a collection of the book's own, use its exact tag.
-5. **Start Bloom, and read the title page and the credits page.** Is every person of the original there, in the language that shows? The credits can be tagged with the sign language, and a shorter copy with another
+     In a Bloom from `master` or a release, a widget page can freeze the editor within half a minute, so there do this at once, and never open the original in the Edit tab. A Bloom from
+     `games-2027` with BloomDesktop PR 9431 can show both.
+   - **Check the language tags.** When the book's tag is `es-SV` and the collection's is `es`, Bloom shows none of the book's text. In John's collections, change `lang="es-SV"` to `lang="es"` in the
+     `.htm`. In a collection of the book's own, use its exact tag.
+4. **Start Bloom, and read the title page and the credits page.** Is every person of the original there, in the language that shows? The credits can be tagged with the sign language, and a shorter copy with another
    one. When the sentence about the adaptation names no title, add `<div data-book="originalTitle" lang="*"><title></div>` to the `bloomDataDiv`.
 
 Done when the new book opens in Bloom without its widget pages, and its credits page names the original's title, copyright, licence and people.
@@ -183,7 +192,8 @@ Follow `make-bloom-game` from its step 4, in the new book. A conversion adds:
   is larger than the widget's copy, and has its credit. Mirror a picture that the slide mirrors: `magick in.png -flop out.png`, and for a GIF
   `magick in.gif -coalesce -flop -layers optimize out.gif`.
 - **Credit.** A widget's pictures carry no copyright. When the same picture is elsewhere in the book, above all on the
-  cover, give yours that credit with `copyPictureCredit.mjs`. Otherwise write the book's own copyright and licence into the files with `writePictureCredit.ps1`, unless the
+  cover, give yours that credit with `copyPictureCredit.mjs`. When it stops because the picture "already has XMP", read that XMP: if it names no copyright or licence, take it out with
+  `magick in.jpg -strip out.jpg`. Otherwise write the book's own copyright and licence into the files with `writePictureCredit.ps1`, unless the
   credits page names another source. Give no invented copyright to stock faces and icons. There is no known way to write a credit into a GIF. List both kinds in your report.
 - **Sounds.** Turn `.m4a` into `.mp3` for the book's `audio` folder: `ffmpeg -i res_139.m4a correct.mp3`. A recorded
   instruction goes on the text box that shows its words (`page-html.md`, "A recording on a text box"). The new book inherits the original's publishing settings, which can drop
@@ -199,7 +209,8 @@ Follow `make-bloom-game` from its step 4, in the new book. A conversion adds:
 - **The book's own pages** stay. Look at each one in the new book too: its newer layout and the collection's font can cut off a caption. To give the caption more
   room, change the three equal percentages of the page's split, with Bloom closed. Delete or rewrite a page that is only about ActivePresenter, and say so in your report.
 - **Text about the widget.** Rewrite `summary` in `meta.json`, with Bloom closed. Bloom empties this version's
-  acknowledgments when it makes the new book: read the original's in every language, and write back whoever they credit.
+  acknowledgments when it makes the new book: read the original's in every language, and write back whoever they credit, in the
+  language that the credits page shows, which can be Language 2.
   Report a cover that pictures the old game.
 - **Licence and copyright.** Leave the licence that Bloom gave the new book. Fill in its own copyright only when whoever
   gave you the work says whose it is.

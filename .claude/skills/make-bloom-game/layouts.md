@@ -9,6 +9,9 @@ y 330-370 on the landscape page, and x 410-555, y 735-790 on the portrait one.
 | Multiple Choice with Text and a picture, landscape | answers at x 52, 290 x 32, 42 apart from y 82, in `GameTextSmallStart-style`; picture 312 wide at (352, 78); result picture 110 high at x 14-24, y 258; result words at (95, 268), 380 x 90 |
 | Order Words of seven words and a picture, landscape | picture 360 x 222 at (80, 46); sentence at (80, 276), 360 wide, in `GameDragSmallCenter-style`; result picture about 140 x 134 at (486, 52); result words 208 x 110 at (452, 198) |
 | Words dragged into the gaps of three sentences, landscape | sentences at x 24, 644 x 30, 40 apart from y 54, in `GameTextSmallStart-style`; words 80 x 28 at x 372 and 492, y 190 and 238; picture 300 x 162 at (10, 182) |
+| A question of 60 letters under the title bar, landscape | 636 wide, 50 high for two lines of 16 pt, at y 38 |
+| Four pictures to put in order, landscape | numbers at y 76, 32 high, **above** the places; places 96 x 96 at y 119; pieces at y 232; all at x 56, 206, 356, 506; result picture at (36, 226) and words at (150, 236) |
+| One place and a column of four pieces, landscape | pieces 84 x 69 at x 536, y 40, 72 apart. Their column takes the result |
 | Four pictures and their pieces, 150 x 150, portrait | header 0-35, with room to 72 for a second line; picture over target in two columns, x 14 and 178 (picture top 72, target 226; picture 406, target 560); pieces in a column at x 390; results in that column at y 232-532, and the Wrong line at y 540 |
 
 - **The lower left is the place for results** on a landscape page: a picture at (24, 270), 108 x 94, and words at (140, 276), 330 x 92. It is clear of the buttons, and only
@@ -31,24 +34,30 @@ y 330-370 on the landscape page, and x 410-555, y 735-790 on the portrait one.
 - **A gap in a sentence** is a run of no-break spaces (U+00A0), 16 for a word of 16 pt, with a target over it. `putTargetOnGap` in `bloomGame.mjs` measures the gap and puts
   the target there. The target does not follow the words: a translator has to move it, so say so in your report.
 
-## An ordinary page: a closing page, or a menu
+## An ordinary page: a closing page, a teaching page or a menu
 
-The page builder makes game pages only. For the author's closing words, a restart button or a menu, add a Canvas page of the Basic Book template with `bloomGame.mjs`:
+The page builder makes game pages only. Make other pages with `bloomGame.mjs`, whose comments explain each kind of item:
 
 ```js
-await g.goToPage(b.page, lastGamePageId); // the new page goes after it
-await new Promise((r) => setTimeout(r, 2000)); // sooner, the page can fail to come, with no message
-const before = new Set(await g.pageIds(b.page));
-await g.api(b.page, "addPage", {
-    templateBookPath: path.join(g.repoRoot, "output/browser/templates/template books/Basic Book/Basic Book.html"),
-    pageId: "3d5adbdc-d42e-4b32-8032-04910cea0036", // Canvas
-    numberToAdd: 1, convertWholeBook: false, allowDataLoss: false, dataToolId: "",
-}, "application/json");
-const id = await g.waitFor(async () => (await g.pageIds(b.page)).find((x) => !before.has(x)), "no page came", 60000);
+const id = await g.addCanvasPage(b.page, lastGamePageId);
+await g.goToPage(b.page, id);
+await g.pageFrame(b.page).evaluate(g.fillCanvasPage, {
+    language: "en",
+    items: [
+        { text: "Thank you for playing.", style: "GameTextMediumCenter-style", box: [46, 90, 580, 50] },
+        { image: "again.png", box: [291, 190, 90, 90], href: firstGamePageId },
+    ],
+});
+await new Promise((r) => setTimeout(r, 2500));
+await g.goToPage(b.page, lastGamePageId);
 ```
-
-Then add its elements to the `.bloom-canvas` of the live page, as "A menu page" in `page-html.md` shows them.
 
 - A button that links to the first page of the score starts the whole game again.
 - Give the words a style that has a size, such as `GameTextMediumCenter-style`. `Title-On-Cover-style` came out small, and the book's `normal-style` can name a font that readers lack.
-- The canvas can be smaller than a game page's: see "A picture behind the whole page" in `page-html.md`.
+
+## Words and places that are part of a picture
+
+- **Words printed in a picture** cannot be translated. Paint them out, and put text boxes there. A no-break space keeps a short label such as "c. ángulo" on one line. Ten letters of 16 pt need 94 px.
+- **Places to tap in a picture** (its corners, the animals in it) are a Multiple Choice with Pictures page. Show the whole picture, and make each choice a cut-out of it, laid exactly over its own place, with
+  `data-show-choice-markers="false"`. Make a choice of every spot that a player might tap, so that nothing is given away. Tint the cut-outs (`magick ... -compose multiply`), or nobody sees that they can be
+  tapped. A rectangle does not work as such a choice, because Bloom draws every choice on a white card.

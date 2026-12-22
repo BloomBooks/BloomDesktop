@@ -43,7 +43,7 @@ A JSON object. The Game tool writes the settings of this table from "Advanced", 
 | `addScoreTo` | none | A name. Pages with the same name share one score while the book is open. Each page counts once, or once for each row of `data-game-tasks`, and is right if its finishing answer was right, whatever try that was. Play again on one page sets the score to 0 / 0 and starts the group's pages again, but the player stays on that page. |
 | `keepPlayerOnPageUntilFinished` | `false` | bloom-player hides its page arrows and ignores swipes and links until the page is finished. So a "menu" link on such a page does nothing until then. Bloom's editor always lets the author leave. |
 | `goToPageWhenFinished` | the next page | The `id` of the page that Next goes to, with no `#`. In the Play tab Next always ends play instead. |
-| `shuffleOptions` | `false` | `true` puts the choices of a Multiple Choice page, or the starting places of a drag page's pieces, in a random order: when the page starts, on Play again, and on a Try Again that is a fresh start. With `tryAgainKeepsPlayersWork`, Try Again keeps the order. Needs bloom-player 2.23.0-games-2027.6. |
+| `shuffleOptions` | `false` | `true` puts the choices of a Multiple Choice page, or the starting places of a drag page's pieces, in a random order: when the page starts, on Play again, and on a Try Again that is a fresh start. With `tryAgainKeepsPlayersWork`, Try Again keeps the order. The new order can be the right one by chance (1 time in 24 for four pictures). Needs bloom-player 2.23.0-games-2027.6. |
 
 - **A finished page shows Next and Play again only if it names at least one of these seven settings.** A
   page that names none plays as game pages did before the settings existed. To get the buttons and
@@ -114,7 +114,7 @@ A piece carries `data-draggable-id`, and its target carries `data-target-of` wit
   left over may stay unused. There must be at least as many pieces of the id as places, or the page can never be right. Give wrong pieces
   another id, and do not add `data-target-accepts`, which would keep a wrong piece from landing at all. Needs bloom-player
   2.23.0-games-2027.7. The Game tool pairs the nth piece of an id with its nth place, in document order, so write both in the same order.
-- The author's way to make both is "Draggable" in the element's menu, which the Game tool offers only on drag pages. On a Multiple Choice page the page builder has to write the mark. "Part of the right answer" takes the
+- The author's way to make both is "Draggable" in the element's menu, on a drag page. "Part of the right answer" takes the
   target away.
 
 | Mark | Goes on | What it does |
@@ -122,10 +122,10 @@ A piece carries `data-draggable-id`, and its target carries `data-target-of` wit
 | `data-target-holds="<n>"` or `"any"` | a target | Takes a piece whose middle is over it, and lays its pieces out in rows from its top left, touching each other. When it already holds n, its last piece goes back. With no count, Check asks that every piece with the target's id is on it. |
 | `data-target-count="<n>"` | a target that has `data-target-holds` | Check asks that exactly n pieces with the target's own id are on it. Pieces with other ids do not count, and do not make the answer wrong. To make them count against the player, let `data-target-holds` be the same n: a wrong piece then takes a place that a right one needs. |
 | `data-target-accepts="<id> <id>"` | a target | Only pieces with these ids can land on it. |
-| `data-drop-anywhere` (no value) | a piece | Let go away from every target, it stays there, also through Try Again, and goes back to its place on Play again. On a drag page and on a Multiple Choice page, where it is no answer. Give a tool such as a ruler this mark and a `data-draggable-id`, and no target. It stays in sight while a result shows, so keep the results clear of where players will leave it. |
+| `data-drop-anywhere` (no value) | a piece | Let go away from every target, it stays there, also through Try Again, and goes back to its place on Play again. On a drag page and on a Multiple Choice page, where it is no answer. Give a tool such as a ruler this mark and a `data-draggable-id`, and no target. The author's way on a Multiple Choice page is "The player can move this" in the item's menu. It stays in sight while a result shows, so keep the results clear of where players will leave it. |
 
-**Give `data-target-holds` a number when you can.** With `any`, the Game tool's control makes the target large enough for 12 pieces, 4 across and 3 down, which can cover the other
-targets and their pieces. Then make it smaller or move the others.
+**With `any`, the Game tool sizes the target for the pieces that it has**, two at least, in up to four columns. So add all the pieces first, then look at the target's size. Give a number when you want that
+many places.
 
 **To show the places inside a target that holds several**, put a plain rectangle behind each place, as wide as a piece, and set
 `data-show-targets-during-play="false"` on the page, which takes away the target's own dashed outline.
@@ -150,7 +150,7 @@ Put `<id>.mp3` in the book's `audio` folder, and mark the `.bloom-editable` that
   <p><span class="bloom-highlightSegment">Put the words in the correct order.</span></p></div>
 ```
 
-Both players speak a page's recordings when the page opens, except those of pieces, of an Order Words sentence, and of the Correct and Wrong
+Both players speak a page's recordings when the page opens, and an answer of a Multiple Choice page again when it is chosen. They leave out the recordings of pieces, of an Order Words sentence, and of the Correct and Wrong
 tabs, which wait for the answer. A page with a script speaks only what its script asks for. Look for the `.mp3` in the published book:
 "Get the book" in `playing-and-tests.md` says how a recording is dropped.
 
@@ -191,7 +191,10 @@ while a result shows.
 ## A picture behind the whole page
 
 The page's `.bloom-backgroundImage` holds it. A game page's canvas is 672 x 378 in landscape. On an ordinary page of a theme with margins the canvas is smaller, so read its `offsetWidth` and
-`offsetHeight`, scale your places by them, and give the picture the canvas's shape.
+`offsetHeight` (652 x 328 on a Canvas page), scale your places by them, and give the picture the canvas's shape. `fillCanvasPage` in `bloomGame.mjs` does this.
+
+**Bloom makes the white of line art transparent** when it publishes a page that has a background picture, in a JPEG too. A black drawing then nearly disappears on a dark background. Put the class
+`bloom-opaque` on the `img` of each drawing that needs its white.
 
 ## A menu page
 
