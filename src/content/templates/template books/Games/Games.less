@@ -676,9 +676,19 @@
 // For text it is the ::before of the first paragraph of the first language showing, so that it is
 // centred on the first line of the text, whatever the size of the box or of the text's font. (The
 // text is at the top of its box, so a marker centred on the box would sit below a short text.)
+// A browser without :has() (Chrome and Android WebView before 105, iOS before 15.4) drops a whole
+// rule whose selector list has :has() in it, so the two never share a rule: the choice's own
+// ::before works everywhere, and the paragraph's, with the rule that hides the choice's own on a
+// text choice, only where :has() does. An old WebView thus centres a text choice's marker on the
+// box, and still shows one on every choice.
 .choice-marker(@rules) {
-    &:not(:has(> .bloom-translationGroup))::before,
-    > .bloom-translationGroup
+    &::before {
+        @rules();
+    }
+    // The :has() is needed although the child combinator below implies it: it is what makes a
+    // browser without :has() drop this rule, so that a text choice there has one marker, not two.
+    &:has(> .bloom-translationGroup)
+        > .bloom-translationGroup
         > .bloom-editable.bloom-visibility-code-on:not(
             .bloom-visibility-code-on ~ *
         )
@@ -725,8 +735,12 @@
             background: transparent;
             z-index: 1;
         });
-        &:not(:has(> .bloom-translationGroup))::before {
+        &::before {
             top: calc(50% - @choice-marker-size / 2);
+        }
+        // Where :has() works, a text choice's marker is its first paragraph's (see .choice-marker).
+        &:has(> .bloom-translationGroup)::before {
+            display: none;
         }
         // The paragraph is the marker's containing block, and 1lh is the height of its first line.
         // (A browser that does not know lh puts the marker at the top of the line instead.)
