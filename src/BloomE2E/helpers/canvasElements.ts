@@ -1488,6 +1488,23 @@ export async function waitForCanvasElementScrollBar(
 }
 
 /**
+ * Start editing the text of the selected canvas element, as a person does: click in its text once
+ * the element is selected. Bloom then marks the element as the one whose text is being edited.
+ */
+export async function startEditingSelectedCanvasElementText(
+    page: Page,
+): Promise<void> {
+    const element = activeCanvasElement(page);
+    await realClick(shownTextBoxOfActiveElement(page));
+    await expect(
+        element,
+        "Clicking in the selected canvas element's text should start editing it.",
+    ).toHaveClass(/\bbloom-focusedCanvasElement\b/, {
+        timeout: slowed(15000),
+    });
+}
+
+/**
  * When the text of the canvas element about to be dragged (`element`, or else the selected one) is
  * being edited, take the element out of text editing the way a person does: click the page outside
  * the canvas, then click the element once, which selects it without placing the caret. A press on
