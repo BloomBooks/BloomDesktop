@@ -24,8 +24,31 @@ y 330-370 on the landscape page, and x 410-555, y 735-790 on the portrait one.
   text box in `GameHeader-style` at (0, 0) of a Custom Game page.
 - **A picture or video dropped on a Multiple Choice page is an answer** until you take the class `game-choice` off it.
 - **Pieces.** Give all pieces one size, because targets take the size of the largest.
+- **Answers in a row with radio buttons.** The chosen answer gets a box round its words, which must not touch the next circle. For words like "17.5cm" in 16 pt: text boxes 74 wide, 121 from one to the next.
+- **No words under a place that takes a letter.** On the Start tab Bloom draws the letter over them, so leave out the original's "?".
 - **A crop** is stored as the canvas element's box plus the `img`'s inline `width` and negative `left` and `top`. In a list, `crop: { x, y, w, h }` is the part to show, as
   fractions. The box must have the crop's shape, or the picture stretches.
 - **A gap in a sentence** is a run of no-break spaces (U+00A0), 16 for a word of 16 pt, with a target over it. `putTargetOnGap` in `bloomGame.mjs` measures the gap and puts
   the target there. The target does not follow the words: a translator has to move it, so say so in your report.
-- **A canvas button on an ordinary page** needs a style whose font every reader has. The book's `normal-style` can name one that they lack.
+
+## An ordinary page: a closing page, or a menu
+
+The page builder makes game pages only. For the author's closing words, a restart button or a menu, add a Canvas page of the Basic Book template with `bloomGame.mjs`:
+
+```js
+await g.goToPage(b.page, lastGamePageId); // the new page goes after it
+await new Promise((r) => setTimeout(r, 2000)); // sooner, the page can fail to come, with no message
+const before = new Set(await g.pageIds(b.page));
+await g.api(b.page, "addPage", {
+    templateBookPath: path.join(g.repoRoot, "output/browser/templates/template books/Basic Book/Basic Book.html"),
+    pageId: "3d5adbdc-d42e-4b32-8032-04910cea0036", // Canvas
+    numberToAdd: 1, convertWholeBook: false, allowDataLoss: false, dataToolId: "",
+}, "application/json");
+const id = await g.waitFor(async () => (await g.pageIds(b.page)).find((x) => !before.has(x)), "no page came", 60000);
+```
+
+Then add its elements to the `.bloom-canvas` of the live page, as "A menu page" in `page-html.md` shows them.
+
+- A button that links to the first page of the score starts the whole game again.
+- Give the words a style that has a size, such as `GameTextMediumCenter-style`. `Title-On-Cover-style` came out small, and the book's `normal-style` can name a font that readers lack.
+- The canvas can be smaller than a game page's: see "A picture behind the whole page" in `page-html.md`.

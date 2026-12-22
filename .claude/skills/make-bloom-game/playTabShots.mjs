@@ -11,6 +11,10 @@ import * as g from "./bloomGame.mjs";
 import { playGamePage } from "./playGamePage.mjs";
 
 const [port, collectionFile, bookId, out, ...only] = process.argv.slice(2);
+if (!Number(port))
+    throw new Error(
+        `"${port}" is no port. Is your Bloom running? See launcherControl.mjs --status --json`,
+    );
 mkdirSync(out, { recursive: true });
 const b = await g.openBook(Number(port), collectionFile, bookId);
 const folder = await g.findBookFolder(b.page, bookId);

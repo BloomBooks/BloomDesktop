@@ -16,7 +16,7 @@
 //           from the canvas's title tooltip), the toolbox shows the page's answer mode, and a
 //           corner check still marks a choice right and unmarks it again
 //
-// The spec (see SKILL.md for an example):
+// The spec (example-spec.json and example-drag-spec.json are examples):
 //   { collectionFile, bookId, bookHtm, insertAfterPageId, shotsDir, zoom (optional: the editor
 //     zoom to play at, so the whole page shows; play puts the old zoom back),
 //     pages: [{ template, prompt, mode, choices: [{ image, correct, left, top, width, height }] }] }

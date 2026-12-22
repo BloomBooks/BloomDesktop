@@ -14,12 +14,12 @@ The order starts small, does pages without scripts first, and picks books that u
 | 2 | 04 - Cat and Dog and the Hats | rtOOF9ET1T | by-nc-sa | **Converted.** Groups 6 to 12, 14, 15 and 17 are other Cat and Dog stories with the same kinds of question |
 | 3 | Mayúsculas y minúsculas | eY3pGsdxXV | by | **Converted**, all 17 questions that a player can reach. Two more are hidden and cannot be answered |
 | 4 | Las vocales | zTCUQpPDna | by | **Stopped.** The book is 364 MB, over the downloader's limit of 300 MB. When John settles that: 29 questions without a script, 25 of them Multiple Choice, a menu and videos |
-| 5 | Mayor que, menor que e igual que | M3Xtl85XIP | by-nc | Ten pages with no script, 1, 2 or 3 tries, a video on half of them, one score of 10 |
+| 5 | Mayor que, menor que e igual que | M3Xtl85XIP | by-nc | **Converted**, all ten questions, without a script |
 | 6 | Actividad de suma | YWNw1poRVE | by | **Converted**, all 14 questions, with three scripts |
 | 7 | Market Game | TO6HT6Nj4A | book by-nc-sa, art by-nc-nd | **Stopped.** The cover, which shows the same art as the game, is CC BY-NC-ND. Its owner or John must settle the licence first |
-| 8 | Measure the Object | Dj9xlsCT7H | by | Four choose-one pages with a piece that moves freely, which a Multiple Choice page cannot do yet |
+| 8 | Measure the Object | Dj9xlsCT7H | by | **Converted**, all four questions, without a script |
 
-After those: Kreung lesson 1.2 (CRmpptrygY), which judges nothing; Los colores (cRqUgLthQu), several right answers; Tables of
+Next: Kreung lesson 1.2 (CRmpptrygY), which judges nothing; Los colores (cRqUgLthQu), several right answers; Tables of
 Multiplication (AGnGtNTglR), a menu with a score for each level and questions drawn from pools.
 
 ## Books that have a plan
@@ -29,7 +29,7 @@ The plans are in `docs/scripted-games/plans/`. The last column says how many of 
 | Book | Id | Plan | No script |
 |---|---|---|---|
 | Ethiopian Money Game (**converted**) | ZVv1PUGcT5 | `currency.md` | Level 1 |
-| Mayor que, menor que e igual que | M3Xtl85XIP | `mayor-menor.md` | 10 of 10 |
+| Mayor que, menor que e igual que (**converted**) | M3Xtl85XIP | `mayor-menor.md` | 10 of 10 |
 | Actividad de suma (**converted**) | YWNw1poRVE | `suma.md` | 0 of 9: every page draws its sum from numbers |
 | Kreung lessons 1.2 and 1.3 | CRmpptrygY, wVnst3Tzrp | `kreung-read-decodable-words.md` | 1 of 2 |
 | 4: Match Audio and Word, and Las vocales (**stopped**: see above) | alohaoxPSI, zTCUQpPDna | `match-audio-and-word.md` | 29 of 29 |
