@@ -65,9 +65,25 @@ the box is dismissed.
 The New Collection wizard is WinForms. Its buttons and its name page are driven over UI Automation
 (`helpers/newCollectionWizard.ts`), but its language page is a language chooser in a WebView2 that
 CDP does not reach, so the helper gives the language through `newCollection/selectLanguage`, the
-call that chooser makes, and no test picks a language in the wizard. Fix direction: move the
-wizard to the web UI.
+call that chooser makes, and no test picks a language in the wizard. UI Automation reads what the
+chooser shows (`helpers/webPageOverUia.ts`, as `first-install-wizard-language.spec.ts` does), but
+typing into it and picking a result that way is untried. Fix direction: move the wizard to the web
+UI.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
+
+## Without `--e2e`, only one of Bloom's browsers answers CDP
+
+Under `--e2e` every browser that Bloom makes on its UI thread shares one WebView2 environment, so
+one browser process answers CDP for all of them (`WebView2Browser.InitWebView`). Without `--e2e`,
+which a test of what `--e2e` hides needs (the license, the question about new versions), each
+browser makes an environment of its own, and each asks for the same debugging port. Only the
+process that starts while the port is free answers: after the Choose Collection dialog changed
+its UI language and opened again, the new dialog answered CDP in 1 run of 4. So such a test uses
+CDP only for Bloom's first browser, and reads and presses the later pages over UI Automation
+(`helpers/webPageOverUia.ts`), which matches elements by their accessible names, not by test ids.
+Fix direction: share the environment whenever Bloom runs with `--automation`, not only under
+`--e2e`.
+(Found 2026-12-19 while automating Test Case ID 647, `first-install-wizard-language.spec.ts`.)
 
 ## The New Collection wizard has no folder of its own under `--e2e`
 
@@ -181,7 +197,7 @@ the result to `external/login`, the endpoint the website posts a browser login b
 keeps it in the run's own settings folder. What stays out of reach is the button itself: Sign in
 opens the system browser on bloomlibrary.org's login page, and Playwright drives only Bloom's
 WebView2, so the click, the browser round trip, and the hand-back to Bloom are never exercised.
-Sign out is a plain button and could be, but no test does yet. Cost: the manual cases about the
+Sign out is a plain menu item, which `team-collection-sign-in-invitation.spec.ts` drives. Cost: the manual cases about the
 sign-in and sign-out buttons stay manual; every case that merely needs to be signed in (the upload
 cases) can run. Fix direction: none cheap. A Bloom-hosted login page under `--e2e` would test a
 different flow from the one users have.
@@ -693,19 +709,21 @@ that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 61
 ## A collection that fails to load quits an `--e2e` Bloom before its notice
 
 When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` normally shows a
-WinForms notice, "Bloom had a problem loading the ... collection", with a Report button that
-sends a problem report. Under `--e2e` it writes the cause to stderr and calls
-`Environment.Exit(1)` instead, because no one is there to dismiss the notice. So a test can check
-that a corrupt collection fails to load, but not what the user is told, and not what the Report
-button sends. Cost: Test Case IDs 48 ("Handle Corrupt Collection File") and 757 ("Failed
-Collection Load Report") stay manual. Fix direction: under `--e2e`, show the notice and let a test
+WinForms notice, "Bloom had a problem loading the ... collection", with a Report button that sends a
+problem report. Under `--e2e` it writes the cause to stderr and calls `Environment.Exit(1)` instead,
+because no one is there to dismiss the notice. So a test can check that a corrupt collection fails
+to load, but not what the user is told, and not what the Report button sends.
+`launchBloomIntoChooser`'s `startOnUnloadableCollection` starts a Bloom without `--e2e` to read the
+notice (`collection-corrupt-file.spec.ts`, Test Case ID 48), but its windows take the foreground, so
+that test runs only on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Cost: Test Case ID 757 ("Failed
+Collection Load Report") stays manual. Fix direction: under `--e2e`, show the notice and let a test
 close it, or press its Report button, the way `fake-error-reports.spec.ts` does with the fake
-problems' notices (`helpers/problemDialogs.ts`), and keep the stderr line for runs that do
-not ask for the notice. A report that Report sends would also need somewhere other than the real
-issue tracker to go (see the host override in "Bloom Library's book status always comes from the
-real api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a
-dialog that `--e2e` hides shown again; one startup option that names the hidden dialogs to show
-would serve both, and every later gap of that kind.
+problems' notices (`helpers/problemDialogs.ts`), and keep the stderr line for runs that do not ask
+for the notice. A report that Report sends would also need somewhere other than the real issue
+tracker to go (see the host override in "Bloom Library's book status always comes from the real
+api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a dialog
+that `--e2e` hides shown again; one startup option that names the hidden dialogs to show would serve
+both, and every later gap of that kind.
 (Found 2026-12-09 while evaluating Test Case IDs 48 and 757.)
 
 ## Bloom Library's book status always comes from the real api.bloomlibrary.org
@@ -801,20 +819,3 @@ Fix direction: check that nothing else stores the folders, then remember the fol
 too, and have the armed answer record the chooser's `InitialDirectory`, readable over
 `E2eTestingApi`.
 (Found 2026-12-09 while evaluating Test Case ID 745.)
-
-## A test cannot give the Image Chooser an image collection of its own
-
-The Image Chooser lists and searches the image collections installed on the machine, such as Art of
-Reading, under "This Computer". It reads them only from `ImageGalleryApi.LocalCollectionsBaseFolder`,
-which is always `%ProgramData%\SIL\ImageCollections`, and nothing under `--e2e` points it
-elsewhere. A CI runner has no collection there, and on a developer's machine the results depend on
-what is installed. Writing a fixture into that folder would change what every Bloom on the machine
-sees. So no test can search a small known collection, pick a picture from it and check what lands
-on the page. Cost: Test Case ID 801 ("Image Chooser") stays manual. Fix direction: under `--e2e`,
-give the machine-wide `%ProgramData%\SIL` folder a stand-in of the run's own, so a test can put a
-small collection (an `index.txt` and an `images` folder) in its `ImageCollections` before Bloom
-starts. Bloom builds two paths from that folder, `LocalCollectionsBaseFolder` and
-`ProjectContext.GetBloomCommonDataFolder()` (the machine's xMatter packs), so one override covers
-both. The fix in "Installed collections go in the machine's shared folder, not one of the run's
-own" redirects only the per-user `ProjectContext.AppDataPath`, which does not reach this folder.
-(Found 2026-12-09 while evaluating Test Case ID 801.)

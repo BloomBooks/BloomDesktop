@@ -7,10 +7,11 @@ declare global {
     interface ToolboxBundleApi {
         getTheOneToolbox: unknown;
         scheduleMarkupUpdateAfterPaste: unknown;
-        updateMarkupAfterUndoOrRedo: unknown;
+        updateMarkupAfterEditorAction: unknown;
         applyToolboxStateToPage: unknown;
         removeToolboxMarkup: unknown;
         removeToolMarkupFromPageClone: unknown;
+        withScriptedGameChangesUndone: unknown;
         showSetupDialog: unknown;
         initializeReaderSetupDialog: unknown;
         closeSetupDialog: unknown;

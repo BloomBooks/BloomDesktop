@@ -101,6 +101,33 @@ export async function updateToastStrings(page: Page) {
 }
 
 /**
+ * Wait for the toast that says an update is downloaded and ready, and return the version that it
+ * names, such as "6.6.1809". For a test of the real update server, where which version there is
+ * to update to is for Bloom to say.
+ */
+export async function waitForUpdateReady(
+    page: Page,
+    timeoutMs: number,
+): Promise<string> {
+    const [beforeVersion] = (
+        await getUiString(
+            page,
+            "CollectionTab.UpdateInstalled",
+            "Update for {0} is ready",
+        )
+    ).split("{0}");
+    const ready = page.getByText(beforeVersion).first();
+    await expect(
+        ready,
+        "Bloom should say that the update is ready",
+    ).toBeVisible({ timeout: timeoutMs });
+    const text = await ready.innerText();
+    const version = /\d+\.\d+\.\d+/.exec(text)?.[0];
+    if (!version) throw new Error(`"${text}" names no version.`);
+    return version;
+}
+
+/**
  * Turn "Automatically Update Bloom" on the Advanced page of Collection Settings on or off, as a
  * person does, and wait until Bloom has saved it. It is a user setting, which Bloom reads when it
  * finds an update. The user settings folder outlives a test, so a test that depends on the

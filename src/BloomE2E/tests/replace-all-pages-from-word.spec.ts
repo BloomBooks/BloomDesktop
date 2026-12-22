@@ -31,7 +31,7 @@ import {
 } from "../helpers/bookMaking";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import { copyToClipboard, pasteFromClipboard } from "../helpers/clipboard";
-import { getProcessTreePrivateMegabytes } from "../helpers/processMemory";
+import { getMegabytesAfterGarbageCollection } from "../helpers/processMemory";
 import * as fs from "node:fs";
 
 test.use({
@@ -254,24 +254,6 @@ async function readSavedTexts(
         },
         { source: html, ids: pageIds, group: GROUP, lang: L1 },
     );
-}
-
-/**
- * The private memory of Bloom and the processes it started, read once the page's JavaScript has
- * had its garbage collected. Without the collection, what the browser has not yet freed swings
- * the reading by 50 MB or more from one pass to the next, which hides how much each pass kept.
- */
-async function getMegabytesAfterGarbageCollection(
-    page: Page,
-    bloomPid: number,
-): Promise<number> {
-    const cdp = await page.context().newCDPSession(page);
-    try {
-        await cdp.send("HeapProfiler.collectGarbage");
-    } finally {
-        await cdp.detach();
-    }
-    return getProcessTreePrivateMegabytes(bloomPid);
 }
 
 function average(values: number[]): number {

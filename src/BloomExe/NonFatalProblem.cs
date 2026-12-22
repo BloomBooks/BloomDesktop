@@ -132,22 +132,14 @@ namespace Bloom
                     // already logged above. Write it to stderr instead, where the e2e fixture
                     // (launchBloom.ts) reads it, then return without showing any UI. The marker
                     // says whether a person on this channel would have seen a dialog, and the
-                    // fixture fails a test that leaves such a problem untaken. So that the failure
-                    // says what went wrong without anyone digging out Bloom's log, that line
-                    // carries the details too, joined onto the one line that the fixture reads.
-                    if (WouldShowDialog(modalThreshold, channel))
-                        Console.Error.WriteLine(
-                            kE2eDialogMarker
-                                + string.Join(
-                                    " | ",
-                                    fullDetailedMessage.Split(
-                                        new[] { '\r', '\n' },
-                                        StringSplitOptions.RemoveEmptyEntries
-                                    )
-                                )
-                        );
-                    else
-                        Console.Error.WriteLine(kE2eMarker + fullDetailedMessage);
+                    // fixture fails a test that leaves such a problem untaken.
+                    Console.Error.WriteLine(
+                        E2eProblemLine(
+                            WouldShowDialog(modalThreshold, channel),
+                            fullDetailedMessage,
+                            originalException
+                        )
+                    );
                     return;
                 }
 
@@ -471,6 +463,25 @@ namespace Bloom
         /// take such a problem itself.
         /// </summary>
         internal const string kE2eDialogMarker = "Nonfatal problem (e2e, would show a dialog): ";
+
+        /// <summary>
+        /// The one line that Report writes to stderr under --e2e: the marker, then the message and
+        /// its details, then the exception that Report was given (its type, message and stack
+        /// trace, with any inner exceptions), each of their lines joined to the next by " | ".
+        /// The fixture reads only the marker's line, so everything that says what went wrong must
+        /// be on it: otherwise a failure in a nightly run cannot say what threw.
+        /// </summary>
+        internal static string E2eProblemLine(
+            bool wouldShowDialog,
+            string fullDetailedMessage,
+            Exception exception
+        )
+        {
+            var text =
+                exception == null ? fullDetailedMessage : fullDetailedMessage + "\n" + exception;
+            var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            return (wouldShowDialog ? kE2eDialogMarker : kE2eMarker) + string.Join(" | ", lines);
+        }
 
         /// <summary>
         /// Whether a problem reported with this modal threshold shows a dialog on the named channel

@@ -17,6 +17,12 @@
 #   the one global -p: this script appends, and apphost policy lives in that same props
 #   file because it has to vary per project).
 #
+#   One terminal can also run two commands at once (a test run in the background and a
+#   build), and a test host locks the assemblies that it loaded. So each command claims
+#   its tree first, through agent-dotnet-tree.ps1: a command that finds the terminal's
+#   tree in use builds in output/agent/<key>-2 (or -3, ...) and says so, and a test host
+#   left running by a stopped command is stopped. See that script for the details.
+#
 #   For `test` it does one more thing: it judges the run itself and prints a verdict as
 #   its LAST line. See "Judging a test run" below.
 #
@@ -39,13 +45,44 @@ KEY="${CLAUDE_CODE_SESSION_ID:-shell-$PPID}"
 # The Windows dotnet/MSBuild need a Windows-style path; cygpath -m yields D:/foo form
 # (drive letter, forward slashes) which MSBuild accepts and which avoids backslash
 # escaping headaches in this script.
+OWNER_FILE=""
 if command -v cygpath >/dev/null 2>&1; then
-    SCRATCH="$(cygpath -m "$REPO_ROOT")/output/agent/$KEY"
+    BASE="$(cygpath -m "$REPO_ROOT")/output/agent/$KEY"
+    # Claim a tree that no other command uses (see agent-dotnet-tree.ps1). The claim is
+    # made for this shell's Windows process id. That process stays alive until dotnet is
+    # done, even when this script exec's dotnet: Git Bash keeps it waiting for the program.
+    OWNER_PID="$(cat /proc/$$/winpid)"
+    CLAIMED="$(powershell.exe -NoProfile -ExecutionPolicy Bypass \
+        -File "$(cygpath -w "$SCRIPT_DIR/agent-dotnet-tree.ps1")" \
+        -BaseDir "$BASE" -OwnerPid "$OWNER_PID" | tr -d '\r')"
+    # Only the claimed tree's suffix ("" or "-2" ...) is taken from the helper's output:
+    # PowerShell writes it in the console's code page, which can mangle any character of
+    # the checkout's path outside that code page. The key itself is ASCII.
+    SCRATCH="$BASE${CLAIMED##*/"$KEY"}"
+    OWNER_FILE="$SCRATCH/agent-dotnet.owner"
 else
     SCRATCH="$REPO_ROOT/output/agent/$KEY"
 fi
 
+CLEANUP_FILES=()
+cleanup() {
+    # Only while the claim is still ours: a later command may have taken the tree over.
+    if [ -n "$OWNER_FILE" ] && [ "$(cat "$OWNER_FILE" 2>/dev/null)" = "$OWNER_PID" ]; then
+        rm -f "$OWNER_FILE"
+    fi
+    if [ ${#CLEANUP_FILES[@]} -gt 0 ]; then
+        rm -f "${CLEANUP_FILES[@]}"
+    fi
+}
+trap cleanup EXIT
+
 echo "[agent-dotnet] isolated build dir: $SCRATCH" >&2
+
+# C# tests that touch page sizes read output/browser/pageSizesLookup.json, which only the
+# front-end build writes, so write it here when it is missing or stale. A build needs no such
+# file, so a failure here only warns.
+node "$REPO_ROOT/scripts/ensurePageSizesLookup.mjs" >&2 ||
+    echo "[agent-dotnet] WARNING: could not write output/browser/pageSizesLookup.json; tests that read page sizes will fail." >&2
 
 # OutDir must be a global -p: (see Directory.Build.props). Apphost suppression used to
 # be a global here too, but it has to vary per project — WebView2PdfMaker's apphost is
@@ -53,7 +90,9 @@ echo "[agent-dotnet] isolated build dir: $SCRATCH" >&2
 # Directory.Build.props, which a global property would have overridden.
 
 # For everything except `test`, dotnet's own exit code is the whole story, so get out of
-# the way entirely and let it have this process.
+# the way entirely and let it have this process, which is also what a caller that stops
+# this command stops. The cleanup trap does not run after exec, so the owner file stays
+# behind; it names a process that has exited, and the next command takes the tree over.
 if [ "${1:-}" != "test" ]; then
     BLOOM_AGENT_BUILD_DIR="$SCRATCH" exec dotnet "$@" \
         -p:OutDir="$SCRATCH/bin/"
@@ -85,7 +124,7 @@ fi
 
 LOG="$(mktemp -t agent-dotnet-test-XXXXXX)"
 TRIMMED="$LOG.trimmed"
-trap 'rm -f "$LOG" "$TRIMMED"' EXIT
+CLEANUP_FILES=("$LOG" "$TRIMMED")
 
 # stderr is merged in because that is where the runtime prints the crash banners we are
 # looking for. PIPESTATUS[0] rather than $? because $? here would be tee's.

@@ -48,6 +48,7 @@ export interface ICanvasElementPointerInteractionsHost {
     startMoving: () => void;
     stopMoving: () => void;
     checkOverflowAfterMove: (canvasElement: HTMLElement) => void;
+    repositionToolbar: () => void;
 
     setLastMoveContainer: (container: HTMLElement) => void;
 
@@ -478,7 +479,14 @@ export class CanvasElementPointerInteractions {
             )
         ) {
             // If we're starting to drag something, typically a tail handle, in Comical,
-            // don't do any other mouse activity.
+            // don't do any other mouse activity. But where the toolbar goes depends on where the
+            // tail is, so place it again once the drag is over. Comical saves the tail on each
+            // mouse move, so by then its position is current.
+            document.addEventListener(
+                "mouseup",
+                () => this.host.repositionToolbar(),
+                { once: true, capture: true },
+            );
             return;
         }
 

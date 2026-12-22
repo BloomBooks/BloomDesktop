@@ -12,6 +12,7 @@ using System.Text;
 using System.Windows.Forms;
 using Bloom.Book;
 using Bloom.ErrorReporter;
+using Bloom.FreezeDoctor;
 using Bloom.SafeXml;
 using Bloom.ToPalaso;
 using Bloom.Utils;
@@ -938,6 +939,47 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
+        /// The log line for a picture saved into a book: where it came from, how big it is, what it became
+        /// and how long that took. Bloom's log is often the only record of what happened just before a
+        /// freeze, and without these the reader cannot tell a ten-megapixel photo from a small drawing.
+        /// </summary>
+        /// <param name="chosenFile">The file the picture came from, or null for a picture with none.</param>
+        /// <param name="chosenPixels">The picture's size as chosen, before any shrinking on import.</param>
+        /// <param name="savedPath">The file the picture became in the book's folder.</param>
+        /// <param name="took">How long processing and saving the picture took.</param>
+        internal static string DescribePictureSaved(
+            string chosenFile,
+            Size? chosenPixels,
+            string savedPath,
+            TimeSpan took
+        )
+        {
+            var source = string.IsNullOrEmpty(chosenFile)
+                ? "a picture with no source file"
+                : $"{Path.GetFileName(chosenFile)} ({DescribeFileSize(chosenFile)})";
+            var pixels =
+                chosenPixels == null
+                    ? "unknown size"
+                    : $"{chosenPixels.Value.Width}x{chosenPixels.Value.Height} pixels";
+            return $"Picture saved into book: {source}, {pixels}, saved as {Path.GetFileName(savedPath)} "
+                + $"({DescribeFileSize(savedPath)}) in {took.TotalMilliseconds:F0} ms";
+        }
+
+        /// <summary>A file's size for the log, or why it could not be read.</summary>
+        private static string DescribeFileSize(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                return file.Exists ? $"{file.Length} bytes" : "file not found";
+            }
+            catch (Exception e)
+            {
+                return $"size unreadable: {e.Message}";
+            }
+        }
+
+        /// <summary>
         /// Save a copy of the image into the book's folder with minimal processing.
         /// Non-web formats (BMP, TIFF, etc.) are converted to PNG so browsers can display them;
         /// very high-resolution images are downscaled..
@@ -966,6 +1008,10 @@ namespace Bloom.ImageProcessing
             }
             if (!Directory.Exists(bookFolderPath))
                 throw new DirectoryNotFoundException(bookFolderPath + " does not exist");
+            // Read before processing, which replaces a picture over the import limit with a smaller copy.
+            var chosenFile = imageInfo.OriginalFilePath;
+            var chosenPixels = imageInfo.Image?.Size;
+            var processing = Stopwatch.StartNew();
             bool isEncodedAsJpeg = false;
             try
             {
@@ -1064,6 +1110,16 @@ namespace Bloom.ImageProcessing
                         RobustFile.Delete(_createdTempImageFile);
                     _createdTempImageFile = null;
                 }
+                // The caller opened FreezeDoctorSupport.WorkingOnPicture where the user chose the picture.
+                FreezeDoctorSupport.NotePictureSavedAs(destinationPath);
+                Logger.WriteEvent(
+                    DescribePictureSaved(
+                        chosenFile,
+                        chosenPixels,
+                        destinationPath,
+                        processing.Elapsed
+                    )
+                );
                 return imageFileName;
             }
             catch (IOException)
@@ -1100,6 +1156,25 @@ namespace Bloom.ImageProcessing
                     error
                 );
             }
+        }
+
+        /// <summary>
+        /// Copies a GIF into the book's folder byte for byte, since processing it as a picture would
+        /// strip its animation frames, and records the copy for the Freeze Doctor.
+        /// </summary>
+        /// <returns>The name of the copy, now in the book's folder.</returns>
+        public static string CopyGifIntoBookFolder(string sourcePath, string bookFolderPath)
+        {
+            var destName = GetUnusedFilename(
+                bookFolderPath,
+                Path.GetFileNameWithoutExtension(sourcePath),
+                ".gif",
+                "gif"
+            );
+            var destPath = Path.Combine(bookFolderPath, destName);
+            RobustFile.Copy(sourcePath, destPath);
+            FreezeDoctorSupport.NotePictureSavedAs(destPath);
+            return destName;
         }
 
         /// <summary>
@@ -1440,7 +1515,10 @@ namespace Bloom.ImageProcessing
 
         /// <summary>
         /// Determine the largest image size that either matches the original width and height or
-        /// fits within the given maximums.  The aspect ratio of the original image is preserved.
+        /// fits within the given maximums.  The aspect ratio of the original image is preserved
+        /// as closely as whole pixels allow: the non-binding dimension is rounded, not truncated.
+        /// (Truncating made GraphicsMagick's fit-inside-the-box -scale treat the truncated dimension
+        /// as the tighter constraint and shave a pixel off the other one, BL-16829.)
         /// </summary>
         /// <param name="width">original width (unknown orientation)</param>
         /// <param name="height">original height (unknown orientation)</param>
@@ -1463,10 +1541,13 @@ namespace Bloom.ImageProcessing
                 {
                     if (aspect <= portraitAspect)
                         // closer to square than a standard page, the size is limited by the smaller dimension, the width of a portrait page
-                        return new Size(maxShortSide, (int)(aspect * (double)maxShortSide));
+                        return new Size(
+                            maxShortSide,
+                            (int)Math.Round(aspect * (double)maxShortSide)
+                        );
                     else
                         // Tall, skinny picture's size is limited by the larger dimension, the height of a portrait page
-                        return new Size((int)((double)maxLongSide / aspect), maxLongSide);
+                        return new Size((int)Math.Round((double)maxLongSide / aspect), maxLongSide);
                 }
             }
             else if (width > height)
@@ -1477,10 +1558,13 @@ namespace Bloom.ImageProcessing
                 {
                     if (aspect > landscapeAspect)
                         // Closer to square than the page, the size is limited by the smaller dimension of the page, which is the height in landscape
-                        return new Size((int)((double)maxShortSide / aspect), maxShortSide);
+                        return new Size(
+                            (int)Math.Round((double)maxShortSide / aspect),
+                            maxShortSide
+                        );
                     else
                         // Low, wide picture, the size is limited by the larger page dimension, which is the width in landscape.
-                        return new Size(maxLongSide, (int)(aspect * (double)maxLongSide));
+                        return new Size(maxLongSide, (int)Math.Round(aspect * (double)maxLongSide));
                 }
             }
             else
@@ -2648,8 +2732,13 @@ namespace Bloom.ImageProcessing
                             argsBldr.Append(" -density 96"); // GraphicsMagick defaults to 72 dpi, which is rather low
                             if (options.Size.Height > 0 && options.Size.Width > 0)
                                 // -resize would do a better job than -scale, but it can be much (~10x) slower on large images.
+                                // The trailing "!" makes GraphicsMagick produce exactly this size. Without it the
+                                // geometry is a box to fit inside while preserving the aspect ratio, and because our
+                                // size is already aspect-preserving to the nearest pixel, that "fit" could only lose
+                                // a pixel (3840x2156 came out 3839x2156, BL-16829). The distortion forced by "!" is
+                                // under half a pixel.
                                 argsBldr.AppendFormat(
-                                    " -scale {0}x{1}",
+                                    " -scale {0}x{1}!",
                                     options.Size.Width,
                                     options.Size.Height
                                 );

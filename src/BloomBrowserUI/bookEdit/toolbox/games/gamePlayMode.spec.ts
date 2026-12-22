@@ -323,6 +323,34 @@ describe("a multiple-choice page", () => {
         return { page, choice, correctChoice };
     }
 
+    // bloom-player's prepareActivity() plays a multiple-choice page by itself, so the Play tab
+    // needs no code of its own for these pages.
+    it("in Play, a tap selects a choice and Check marks the right one right", () => {
+        const { page, correctChoice } = makeMultipleChoicePage();
+        const pageParent = document.createElement("div");
+        document.body.appendChild(pageParent);
+        pageParent.appendChild(page);
+        const checkButton = document.createElement("button");
+        checkButton.classList.add("check-button");
+        page.appendChild(checkButton);
+        preparePageForPlay(page, noEndPlay);
+
+        correctChoice.click();
+        checkButton.click();
+
+        expect(correctChoice.classList.contains("game-choice-selected")).toBe(
+            true,
+        );
+        expect(pageParent.classList.contains("drag-activity-correct")).toBe(
+            true,
+        );
+        takePageOutOfPlayMode(page);
+        expect(
+            correctChoice.classList.contains("game-choice-selected"),
+            "leaving Play clears the selection",
+        ).toBe(false);
+    });
+
     it("a save while playing does not record which choices the reader selected", () => {
         const { page, choice } = makeMultipleChoicePage();
         expect(preparePageForPlay(page, noEndPlay)).toBe(true);

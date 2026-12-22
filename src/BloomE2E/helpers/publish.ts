@@ -99,7 +99,7 @@ const kPublishDestinationTestIds: Record<PublishDestination, string> = {
  * resting on the destination just clicked, for one) MUI names the destination after the tooltip's
  * text instead, so a lookup by name stops finding it.
  */
-function publishDestinationTab(
+export function publishDestinationTab(
     page: Page,
     destination: PublishDestination,
 ): Locator {
@@ -137,32 +137,62 @@ export function publishScreenBannerTitle(page: Page): Locator {
  * "progress-box-log" test id.
  */
 export function publishProgressMessages(page: Page): Locator {
-    return page.locator(".MuiDialog-root.progress-dialog .progress-messages");
+    return publishProgressDialog(page).dialog.locator(".progress-messages");
 }
 
 /**
- * Close the progress dialog that the ePUB and BloomPUB screens show while they save, once it offers
- * its Close button (PublishProgressDialogInner.tsx), if it has not gone by itself. Its Close button
- * is its only filled button; its label is localized, so it is found by how it is drawn.
+ * The progress dialog that the ePUB, BloomPUB and Audio or Video screens show while they make or
+ * save a book (PublishProgressDialogInner.tsx), and its Close button, which is its only filled
+ * button; the button's label is localized, so it is found by how it is drawn.
  */
-export async function closePublishProgressDialog(
-    page: Page,
-    destination: PublishDestination,
-): Promise<void> {
+export function publishProgressDialog(page: Page): {
+    dialog: Locator;
+    close: Locator;
+} {
     const dialog = page.locator(".MuiDialog-root.progress-dialog");
-    const close = dialog.locator(
-        ".MuiDialogActions-root button.MuiButton-contained",
-    );
+    return {
+        dialog,
+        close: dialog.locator(
+            ".MuiDialogActions-root button.MuiButton-contained",
+        ),
+    };
+}
+
+/**
+ * Wait until the publish progress dialog is done: gone, or offering its Close button. Bloom closes
+ * it by itself when the work is done, unless the work gave a note, a warning or an error; then it
+ * stays open, offering Close, so that a person can read it. `name` names the dialog in the
+ * failure message. Returns the dialog and its Close button.
+ */
+export async function waitForPublishProgressDialogToFinish(
+    page: Page,
+    name = "The publish progress dialog",
+): Promise<{ dialog: Locator; close: Locator }> {
+    const { dialog, close } = publishProgressDialog(page);
     await expect
         .poll(
             async () =>
                 (await dialog.count()) === 0 || (await close.isVisible()),
             {
                 timeout: slowed(60000),
-                message: `The ${destination} progress dialog neither went away nor offered its Close button.`,
+                message: `${name} neither went away nor offered its Close button.`,
             },
         )
         .toBe(true);
+    return { dialog, close };
+}
+
+/**
+ * Close the publish progress dialog once it offers its Close button, if it has not gone by itself.
+ */
+export async function closePublishProgressDialog(
+    page: Page,
+    destination: PublishDestination,
+): Promise<void> {
+    const { dialog, close } = await waitForPublishProgressDialogToFinish(
+        page,
+        `The ${destination} progress dialog`,
+    );
     if ((await dialog.count()) > 0) await close.click();
     await expect(
         dialog,
@@ -415,7 +445,14 @@ export async function expectTalkingBookFeature(
 }
 
 /**
- * Click PREVIEW on the BloomPUB screen and wait for bloom-player to show the book.
+ * Click PREVIEW on the BloomPUB screen and wait for bloom-player to show the book, and for Bloom's
+ * progress dialog to be done with it.
+ *
+ * Bloom hands bloom-player the book while its "Creating Digital Book" progress dialog is still
+ * open, so the book can be showing while the dialog still covers it, and a click on the preview
+ * then lands on the dialog instead (BL-17473). The dialog closes by itself, unless making the
+ * preview gave a note, a warning or an error; then it stays open, offering Close, and the caller
+ * reads it or closes it (closePublishProgressDialog) before it clicks in the preview.
  *
  * The preview is the publication itself, so it is where a test can see whether clearing a
  * language's check box really kept that language out.
@@ -444,15 +481,16 @@ export async function showBloomPubPreview(page: Page): Promise<Frame> {
             },
         )
         .toBeGreaterThan(0);
+    await waitForPublishProgressDialogToFinish(page);
     return player!;
 }
 
 /**
  * Turn the BloomPUB preview's device sideways with its landscape orientation button, as a person
  * does to see a Motion Book move, and wait until the device frame is drawn in landscape. The
- * buttons show only for a book that can rotate (subscriptionFeatures.ts getMotionPreviewOffered),
- * and the screen sets the orientation back to its default each time it redraws the preview, so
- * call this after showBloomPubPreview.
+ * buttons show only once the screen knows that the book can rotate (subscriptionFeatures.ts
+ * getMotionPreviewOffered), so call this after showBloomPubPreview. The screen keeps the chosen
+ * orientation when it rebuilds the preview.
  */
 export async function turnBloomPubPreviewToLandscape(
     page: Page,
@@ -468,9 +506,10 @@ export async function turnBloomPubPreviewToLandscape(
 
 /**
  * Click the BloomPUB screen's refresh button again, as a person does to rebuild the preview, and
- * return bloom-player's frame once it is showing the rebuilt book. `player` is the frame the preview
- * showed before; the rebuilt book is recognized by being a different document, so nothing read
- * from the old one is mistaken for the new.
+ * return bloom-player's frame once it is showing the rebuilt book and Bloom's progress dialog is
+ * done with it, as in showBloomPubPreview. `player` is the frame the preview showed
+ * before; the rebuilt book is recognized by being a different document, so nothing read from the
+ * old one is mistaken for the new.
  */
 export async function refreshBloomPubPreview(
     page: Page,
@@ -512,6 +551,7 @@ export async function refreshBloomPubPreview(
             },
         )
         .toBe(true);
+    await waitForPublishProgressDialogToFinish(page);
     return rebuilt!;
 }
 
@@ -572,13 +612,31 @@ export function getPreviewTextBox(previewPage: Locator, text: string): Locator {
 }
 
 /**
+ * Open bloom-player's "Languages in this book:" menu with its Choose Language button.
+ *
+ * bloom-player opens the menu in the middle of its screen. In a short window, such as the
+ * nightly's, that is below the bottom of the publish screen's scrolling panel, and Playwright's own
+ * scrolling does not move that panel for an element inside the preview's scaled iframe, so a click
+ * in the menu times out or misses. The whole iframe fits in the panel, so this scrolls the iframe
+ * into view first, which brings the menu into view with it.
+ */
+export async function openPreviewLanguageMenu(player: Frame): Promise<void> {
+    await (
+        await player.frameElement()
+    ).evaluate((iframe) =>
+        (iframe as Element).scrollIntoView({ block: "nearest" }),
+    );
+    await player.locator('[aria-label="Choose Language"]').click();
+}
+
+/**
  * The languages bloom-player offers in its "Languages in this book:" menu, in the order shown.
  * Each is the name the language calls itself, which is not the name the check box list shows.
  *
  * The menu is closed again, so the preview is left as it was found.
  */
 export async function getPreviewLanguages(player: Frame): Promise<string[]> {
-    await player.locator('[aria-label="Choose Language"]').click();
+    await openPreviewLanguageMenu(player);
     const options = player.locator('[aria-label="languages"] label');
     await options.first().waitFor({ state: "visible", timeout: slowed(30000) });
     const names = (await options.allInnerTexts()).map((t) => t.trim());
@@ -591,7 +649,7 @@ export async function getPreviewLanguages(player: Frame): Promise<string[]> {
  * The menu is closed again, so the preview is left as it was found.
  */
 export async function getPreviewLanguageTags(player: Frame): Promise<string[]> {
-    await player.locator('[aria-label="Choose Language"]').click();
+    await openPreviewLanguageMenu(player);
     const options = player.locator(
         '[aria-label="languages"] input[type="radio"]',
     );
@@ -613,7 +671,7 @@ export async function choosePreviewLanguage(
     player: Frame,
     languageTag: string,
 ): Promise<void> {
-    await player.locator('[aria-label="Choose Language"]').click();
+    await openPreviewLanguageMenu(player);
     const menu = player.locator('[aria-label="languages"]');
     await menu
         .locator(`input[type="radio"][value="${languageTag}"]`)

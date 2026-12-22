@@ -15,9 +15,9 @@ import {
     prepareDraggables,
     readGamePageSettings,
     setReportPieceDropped,
+    showCorrectOrWrongItems,
     shuffle,
 } from "bloom-player";
-import { showCorrectOrWrongItems } from "./multipleChoiceRuntime";
 
 // Playing a game page whose play comes from a script (data-game-script), in the editor's Play tab,
 // by the API of design.md §3 and the states of play of §4, limited to what is decided. Scripts run

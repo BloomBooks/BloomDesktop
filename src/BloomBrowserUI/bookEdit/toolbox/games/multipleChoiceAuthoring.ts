@@ -1,7 +1,8 @@
 // What the author does to a multiple-choice game page: which canvas elements are answer choices,
 // which choices are right, whether the reader may choose one answer or several, and whether the
 // choices show a radio button or checkbox. Everything here only changes classes and attributes in
-// the page's DOM, so it can be tested without the UI. (multipleChoiceRuntime.ts is the play side.)
+// the page's DOM, so it can be tested without the UI. (multipleChoiceRuntime.ts in bloom-player is
+// the play side.)
 //
 // The markup:
 // - The page's data-choice-mode is "single" or "multiple"; absent means single.
