@@ -1,11 +1,12 @@
+using System;
 using Bloom;
 using NUnit.Framework;
 
 namespace BloomTests
 {
     /// <summary>
-    /// Tests of how Bloom turns the display scaling that an e2e test asks for
-    /// (BLOOM_E2E_DEVICE_SCALE_FACTOR) into its browser's --force-device-scale-factor switch.
+    /// Tests of how Bloom turns what an e2e run asks for into its browser's switches: the display
+    /// scaling (BLOOM_E2E_DEVICE_SCALE_FACTOR) and whether to mute it (BLOOM_E2E_MUTE_AUDIO).
     /// </summary>
     [TestFixture]
     public class WebView2BrowserTests
@@ -53,6 +54,37 @@ namespace BloomTests
                 WebView2Browser.DeviceScaleFactorSwitch("1.25"),
                 Is.EqualTo("--force-device-scale-factor=1.25")
             );
+        }
+
+        /// <summary>
+        /// The browser is muted in an e2e run that does not ask to be heard, and never otherwise,
+        /// so that nothing in a user's environment can silence Bloom.
+        /// </summary>
+        [TestCase(true, null, true)]
+        [TestCase(true, "1", true)]
+        [TestCase(true, "0", false)]
+        [TestCase(false, null, false)]
+        [TestCase(false, "1", false)]
+        public void MuteAudioForE2eTests_OnlyInAnE2eRunThatDoesNotAskToBeHeard(
+            bool runningE2eTests,
+            string variable,
+            bool expected
+        )
+        {
+            var originalRunningE2eTests = Program.RunningE2eTests;
+            var originalVariable = Environment.GetEnvironmentVariable("BLOOM_E2E_MUTE_AUDIO");
+            try
+            {
+                Program.RunningE2eTests = runningE2eTests;
+                Environment.SetEnvironmentVariable("BLOOM_E2E_MUTE_AUDIO", variable);
+
+                Assert.That(WebView2Browser.MuteAudioForE2eTests, Is.EqualTo(expected));
+            }
+            finally
+            {
+                Program.RunningE2eTests = originalRunningE2eTests;
+                Environment.SetEnvironmentVariable("BLOOM_E2E_MUTE_AUDIO", originalVariable);
+            }
         }
     }
 }
