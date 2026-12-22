@@ -11,7 +11,7 @@ The order starts small, does pages without scripts first, and picks books that u
 | # | Book | Id | Licence | Why |
 |---|---|---|---|---|
 | 1 | 6: Unscramble the Sentence | yIIwnVLnbE | cc0 | **Converted.** "7: Sign language Example" (S1SnKh6do3, cc0) is the same game with other words |
-| 2 | 04 - Cat and Dog and the Hats | rtOOF9ET1T | by-nc-sa | Five pages with no script, inside a real story: `data-target-accepts`, Multiple Choice, dragging words, a different number of tries on each page, one score |
+| 2 | 04 - Cat and Dog and the Hats | rtOOF9ET1T | by-nc-sa | **Converted.** Groups 6 to 12, 14, 15 and 17 are other Cat and Dog stories with the same kinds of question |
 | 3 | Mayúsculas y minúsculas | eY3pGsdxXV | by | The only good match found for `data-target-holds` with `data-target-count`. 19 questions and a score. It has no plan. Convert a few slides, with "Selecciona las letras mayúsculas" among them |
 | 4 | Las vocales | zTCUQpPDna | by | Multiple Choice with Pictures and sign language videos, a menu, a long shared score. Start with one vowel (5 pages) and the review (4), not all 29 |
 | 5 | Mayor que, menor que e igual que | M3Xtl85XIP | by-nc | Ten pages with no script, 1, 2 or 3 tries, a video on half of them, one score of 10 |
@@ -34,7 +34,7 @@ The plans are in `docs/scripted-games/plans/`. The last column says how many of 
 | Kreung lessons 1.2 and 1.3 | CRmpptrygY, wVnst3Tzrp | `kreung-read-decodable-words.md` | 1 of 2 |
 | 4: Match Audio and Word, and Las vocales | alohaoxPSI, zTCUQpPDna | `match-audio-and-word.md` | 29 of 29 |
 | 6: Unscramble the Sentence (**converted**) | yIIwnVLnbE | `unscramble-the-sentence.md`; use `unscramble.md` here instead | all |
-| 04 - Cat and Dog and the Hats, and in Adzera | rtOOF9ET1T, 3lrWWWsDAQ | `cat-and-dog-hats.md` | 5 of 5 |
+| 04 - Cat and Dog and the Hats (**converted**), and in Adzera | rtOOF9ET1T, 3lrWWWsDAQ | `cat-and-dog-hats.md` | 5 of 5 |
 | Market Game | TO6HT6Nj4A | `market-game.md` | 10 of 10 as one page for each word |
 
 The 15 currency books (group 1) come from one template, so the Ethiopian conversion should carry over to the others with other notes, amounts and

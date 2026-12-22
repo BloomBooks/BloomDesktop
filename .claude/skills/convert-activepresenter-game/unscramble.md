@@ -31,7 +31,7 @@ await w.click("START");
 await look("question");
 await w.click("READY"); // with nothing moved
 await look("first-wrong");
-await w.click("Try Again");
+await w.dismiss("Try Again");
 await w.drag("children", "The"); // onto the tile whose place it should take
 await look("moved");
 console.log(await w.heard());

@@ -72,9 +72,18 @@ export async function openWidget(widgetFolder, { seed = 1 } = {}) {
         };
         window.heardSounds = [];
         window.sentMessages = [];
+        const asked = new WeakSet();
         const play = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function () {
-            window.heardSounds.push(this.currentSrc || this.src);
+            // The widget can call play before it gives the sound its file, so name it once it plays.
+            if (!asked.has(this)) {
+                asked.add(this);
+                const note = () => {
+                    asked.delete(this);
+                    window.heardSounds.push(this.currentSrc);
+                };
+                this.addEventListener("playing", note, { once: true });
+            }
             return play.call(this);
         };
         // The widget's own arrows ask the program around it to turn the page.
@@ -104,40 +113,88 @@ export async function openWidget(widgetFolder, { seed = 1 } = {}) {
                 })
                 .filter((o) => o.width > 0 && o.height > 0),
         );
-    // The middle of the object on top among those whose label or text is `name`.
+    // The object on top among those whose label or text is `name`, or undefined.
+    const find = async (name) =>
+        (await objects())
+            .filter((o) => o.label === name || o.text === name)
+            .pop();
+    // The middle of the object named `name`, once it stands still: a pop-up's button bounces while it
+    // appears, and a press that misses it does nothing.
     const middleOf = async (name) => {
-        const found = (await objects()).filter(
-            (o) => o.label === name || o.text === name,
+        let before;
+        for (let look = 0; look < 30; look++) {
+            const now = await find(name);
+            const place = now && [now.left, now.top, now.width, now.height];
+            if (place && String(place) === String(before))
+                return [now.left + now.width / 2, now.top + now.height / 2];
+            before = place;
+            await page.waitForTimeout(150);
+        }
+        throw new Error(
+            before
+                ? `"${name}" never stood still`
+                : `Nothing shows named "${name}"`,
         );
-        if (!found.length) throw new Error(`Nothing shows named "${name}"`);
-        const o = found[found.length - 1];
-        return [o.left + o.width / 2, o.top + o.height / 2];
     };
+    const click = async (name) =>
+        page.mouse.click(...(await middleOf(name)), { delay: 100 });
     return {
         page,
         objects,
-        click: async (name) => {
-            await page.mouse.click(...(await middleOf(name)), { delay: 100 });
+        click,
+        /** Press a pop-up's button, such as "Try Again", until the pop-up has gone. */
+        dismiss: async (button) => {
+            for (let press = 0; press < 8; press++) {
+                await click(button);
+                // The pop-up fades, and until it has gone it takes every click.
+                await page.waitForTimeout(1200);
+                if (!(await find(button))) return;
+            }
+            throw new Error(`"${button}" still shows after 8 presses`);
         },
-        /** Drag one object onto another with the real mouse. */
+        /** Drag an object with the real mouse onto another, given by name, or to a point [x, y]. */
         drag: async (name, onto) => {
-            const [from, to] = [await middleOf(name), await middleOf(onto)];
+            const from = await middleOf(name);
+            const to = Array.isArray(onto) ? onto : await middleOf(onto);
             await page.mouse.move(...from);
             await page.mouse.down();
             await page.mouse.move(...to, { steps: 15 });
             await page.mouse.up();
         },
-        /** Jump to a slide by its id: the number after # in the decoded text ("SLIDE Slide 2 (#813)"). */
-        goToSlide: (id) =>
-            page.evaluate((id) => {
+        /**
+         * Jump to a slide by its id: the number after # in the decoded text ("SLIDE Slide 2 (#813)").
+         * Throws for a slide of a random pool, which cannot be jumped to: use playUntil.
+         */
+        goToSlide: async (id) => {
+            const shown = await page.evaluate(async (id) => {
                 const [prez] = Object.values(window.AtomiAP.presentations);
                 prez.showSlideById(id);
-            }, id),
-        /** The files played since the widget opened, and the messages it sent to bloom-player. */
+                await new Promise((r) => setTimeout(r, 1000));
+                return prez.slideId(prez.slideIndex);
+            }, id);
+            if (shown !== id)
+                throw new Error(`Slide ${id} did not open; ${shown} shows`);
+        },
+        /**
+         * Go on as a player does until an object named `name` shows: call `goOn`, which answers the
+         * slide that shows and leaves it, up to `most` times. For a slide that is drawn at random.
+         */
+        playUntil: async (name, goOn, most = 20) => {
+            for (let slide = 0; slide <= most; slide++) {
+                await page.waitForTimeout(1500);
+                if (await find(name)) return;
+                if (slide < most) await goOn();
+            }
+            throw new Error(`"${name}" never showed`);
+        },
+        /** The names of the sound files that have played since the widget opened, in order. */
         heard: () =>
             page.evaluate(() =>
-                window.heardSounds.map((s) => s.split("/").pop()),
+                window.heardSounds.map((s) =>
+                    decodeURIComponent(s.split("/").pop()),
+                ),
             ),
+        /** The messages that the widget sent to bloom-player. */
         sent: () => page.evaluate(() => window.sentMessages),
         close: async () => {
             await browser.close();
