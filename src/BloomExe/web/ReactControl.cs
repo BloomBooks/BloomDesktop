@@ -221,18 +221,17 @@ namespace Bloom.web
                 new Action(() =>
                 {
                     if (Program.IsUsedByNoPerson)
-                    {
                         Console.Error.WriteLine("BLOOM_BROWSER_DIED " + details);
-                        Program.ReleaseBloomToken();
-                        Environment.Exit(1);
-                    }
-                    Application.OnThreadException(
-                        new ApplicationException(
-                            "The part of Bloom that shows its pages has stopped working. " + details
-                        )
-                    );
-                    // Before a collection is open, FatalExceptionHandler reports but does not quit.
-                    ProgramExit.Exit();
+                    else
+                        Application.OnThreadException(
+                            new ApplicationException(
+                                "The part of Bloom that shows its pages has stopped working. "
+                                    + details
+                            )
+                        );
+                    // Closing the usual way saves the last snapshot of the page being edited.
+                    // (FatalExceptionHandler does not quit before a collection is open.)
+                    ProgramExit.Exit(1);
                 })
             );
         }

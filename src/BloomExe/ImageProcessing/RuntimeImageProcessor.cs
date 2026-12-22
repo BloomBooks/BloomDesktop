@@ -8,6 +8,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Bloom.Publish;
+using BloomTemp;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.Windows.Forms.ImageToolbox;
@@ -30,15 +32,19 @@ namespace Bloom.ImageProcessing
         // using a ConcurrentDictionary because there isn't a thread-safe List in .Net 4.0
         private ConcurrentDictionary<string, bool> _imageFilesToReturnUnprocessed;
 
-        private string _cacheFolder;
+        // The folder of this processor's cached files, made when the first one is. It must be this
+        // processor's own: several Blooms can run at once, sharing the temp folder, and each deletes its
+        // cache when it closes. PublishStaging gives each user of a folder a new one, and has Bloom
+        // delete, as it exits, those that a killed Bloom left behind.
+        private readonly Lazy<TemporaryFolder> _cacheFolder = new Lazy<TemporaryFolder>(
+            PublishStaging.CreateFolder
+        );
 
         public RuntimeImageProcessor(BookRenamedEvent bookRenamedEvent)
         {
             _bookRenamedEvent = bookRenamedEvent;
             _originalPathToProcessedVersionPath = new ConcurrentDictionary<string, string>();
             _imageFilesToReturnUnprocessed = new ConcurrentDictionary<string, bool>();
-            // Use a dedicated subfolder so we can safely delete the whole folder on cleanup.
-            _cacheFolder = Path.Combine(Path.GetTempPath(), "Bloom", "ImageCache");
             _bookRenamedEvent.Subscribe(OnBookRenamed);
         }
 
@@ -67,16 +73,13 @@ namespace Bloom.ImageProcessing
             TryToDeleteCachedImages();
             _originalPathToProcessedVersionPath = null;
 
-            // Try to delete the entire cache folder (catches files from previous sessions
-            // that weren't tracked in _originalPathToProcessedVersionPath).
-            // This might be redundant. Bloom seems to normally delete the whole %temp%/Bloom folder on exit.
-            if (Directory.Exists(_cacheFolder))
-                RobustFileIO.TryDeleteDirectory(_cacheFolder, recursive: true);
+            if (_cacheFolder.IsValueCreated)
+                _cacheFolder.Value.Dispose();
 
             GC.SuppressFinalize(this);
         }
 
-        // This might be redundant. Bloom seems to normally delete the whole %temp%/Bloom folder on exit.
+        // Deletes the files that this processor has made, but not the folder, which it goes on using.
         private void TryToDeleteCachedImages()
         {
             lock (this)
@@ -177,7 +180,7 @@ namespace Bloom.ImageProcessing
             // Step 2: process OUTSIDE the lock — different images run concurrently.
             var processedPath = ImageUtils.AdjustImageForDisplay(
                 originalPath,
-                _cacheFolder,
+                _cacheFolder.Value.FolderPath,
                 transparencyMode,
                 transparencyOnly: transparencyOnly
             );
@@ -236,11 +239,9 @@ namespace Bloom.ImageProcessing
             // Always use .png so the thumbnail file can carry an alpha channel; JPEG cannot.
             // ApplyBloomTransparencyToFile (called below) also requires a .png path.
             var pathToProcessedImage = Path.Combine(
-                _cacheFolder,
+                _cacheFolder.Value.FolderPath,
                 Path.GetRandomFileName() + ".png"
             );
-            if (!Directory.Exists(Path.GetDirectoryName(pathToProcessedImage)))
-                Directory.CreateDirectory(Path.GetDirectoryName(pathToProcessedImage));
 
             if (!GenerateThumbnail(originalPath, pathToProcessedImage, 80))
             {

@@ -143,7 +143,10 @@ namespace Bloom
                     return;
                 }
 
-                if (Program.RunningInConsoleMode)
+                // A Bloom that is quitting because its browser died still saves, which can find a
+                // problem; with no person using it, nobody would close the dialog.
+                var isQuittingUnwatched = Program.IsUsedByNoPerson && ProgramExit.ExitCode != 0;
+                if (Program.RunningInConsoleMode || isQuittingUnwatched)
                 {
                     // This is "nonfatal", so report as best we can (standard error) and keep going...
                     Console.Error.WriteLine($"Nonfatal problem: {fullDetailedMessage}");
