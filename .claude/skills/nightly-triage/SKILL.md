@@ -37,10 +37,12 @@ as step 7 says, and stop.
 fails both times. A test that failed and then passed on its retry leaves the run green, but it
 failed without a code change to explain it, so it is flaky, and the no-flaky-tests rule in the root
 `AGENTS.md` applies. Record it on a Nightly Failure card exactly as a failure (steps 3 and 4). The
-nightly's Slack report says "passed only on a retry" in its headline and lists each such test with
-its shard under "Passed only on a retry:". Each line ends with what each try did, such as "failed,
+nightly's Slack report says "needed a retry" in its headline and lists each such test with its
+shard under "Passed only on a retry:". Each line ends with what each try did, such as "failed,
 then passed". Every line is a failure to record, and the try to read is the one that did not do
-what it expected (a "failed as marked" try expected to fail). Without the report, read each
+what it expected (a "failed as marked" try expected to fail). A line can also read "passed, then
+failed": the test was in a serial group that Playwright retried because another of its tests
+failed, and this test broke on the group's retry. That is a failure on the retry, not a pass. Without the report, read each
 shard's `e2e-retried-shard-<n>.txt` in its `e2e-junit-shard-<n>` artifact, which lists them, one line
 per test; the shard's Playwright json report, `e2e-results-shard-<n>.json`, is beside it.
 
@@ -198,9 +200,10 @@ Failed again in the 2026-11-14 nightly ([run 43210987654](https://github.com/Blo
 ```
 
 Add a sentence when the symptom is new, or when the first look found something that the card does
-not say yet. Don't repeat what the card already says. For a test that passed only on its retry, say
-that instead of "failed", for example "Failed in the 2026-11-14 nightly (run …) and passed on its
-retry".
+not say yet. Don't repeat what the card already says. For a test that needed a retry, say what its
+tries did instead of only "failed", for example "Failed in the 2026-11-14 nightly (run …) and passed
+on its retry", or "Passed in the 2026-11-14 nightly (run …), then failed when its serial group was
+retried".
 
 **A new card:**
 - Summary: `Nightly: ` and then what fails, in a few plain words (`Nightly: the Leveled Reader
@@ -236,13 +239,14 @@ Also look at any open PR that a card links, and say on the card when its state h
 A triage that found something ends with a very short summary, which goes in the thread of the
 nightly's own report in Slack's #bloom-team-developers, so the team sees that the night was
 looked at. When a Greenhouse Worker runs this skill, the Greenhouse posts the summary there. When a developer
-runs it, put the summary in your report so the developer can post it. If the run passed, write no
-summary: the nightly's own report already says it passed.
+runs it, put the summary in your report so the developer can post it. If the run passed and no test
+needed a retry, write no summary: the nightly's own report already says it passed.
 
 Keep it to a few lines: `[Claude triage]` on a line of its own, then which run was covered, then
 one line per failure saying whether it is new, seen again, failed again after its fix, or failed in a
-run that did not have its fix yet, with a short name and its card. A test that passed only on a retry
-gets a line like a failure, which says that it passed on its retry. When step 7 leaves cards to the
+run that did not have its fix yet, with a short name and its card. A test that needed a retry gets a
+line like a failure, which says what its tries did ("passed on its retry", or "failed on its group's
+retry"). When step 7 leaves cards to the
 testers, one last line names them. For example:
 
 ```

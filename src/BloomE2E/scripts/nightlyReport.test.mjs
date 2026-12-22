@@ -131,10 +131,10 @@ test("a night whose only blemish is retried tests says so in the headline, its l
     const lines = message.split("\n");
     assert.equal(
         lines[0],
-        "⚠️ **Nightly run passed, but 2 test(s) passed only on a retry** on master",
+        "⚠️ **Nightly run passed, but 2 test(s) needed a retry** on master",
     );
     assert.ok(
-        lines.includes("* ⚠️ BloomE2E tests - 2 passed (2 only on a retry)"),
+        lines.includes("* ⚠️ BloomE2E tests - 2 passed (2 needed a retry)"),
         message,
     );
     const list = lines.indexOf("Passed only on a retry:");
@@ -153,6 +153,7 @@ test("a night with no retried test passes plainly, with no list", () => {
     });
     assert.equal(message.split("\n")[0], "✅ **Nightly run passed** on master");
     assert.ok(message.includes("* ✅ BloomE2E tests - 2 passed\n"), message);
+    assert.ok(!message.includes("needed a retry"), message);
     assert.ok(!message.includes("only on a retry"), message);
 });
 
@@ -165,7 +166,7 @@ test("a failed night still lists its retried tests", () => {
     assert.equal(message.split("\n")[0], "❌ **Nightly run failed** on master");
     assert.ok(
         message.includes(
-            "* ❌ BloomE2E tests - 1 failed, 1 passed (1 only on a retry)",
+            "* ❌ BloomE2E tests - 1 failed, 1 passed (1 needed a retry)",
         ),
         message,
     );

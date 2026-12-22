@@ -1263,7 +1263,7 @@ jobs:
                   # result that only the publish step objected to -- where the numbers alone would
                   # look like a pass, so say plainly what happened.
                   #
-                  # $retried is how many of the suite's tests passed only on a retry. A suite that
+                  # $retried is how many of the suite's tests needed a retry. A suite that
                   # passed with any gets the "retried" glyph rather than a plain green one.
                   function Format-Suite([string] $label, [string] $outcome, [string] $resultsPath, $seconds, [int] $retried = 0) {
                       # No timing for a suite that never ran: GitHub reports a skipped step as
@@ -1281,7 +1281,7 @@ jobs:
                       $parts = @()
                       if ($counts.Failed -gt 0) { $parts += "$($counts.Failed) failed" }
                       $parts += "$($counts.Passed) passed"
-                      if ($retried -gt 0) { $parts[-1] += " ($retried only on a retry)" }
+                      if ($retried -gt 0) { $parts[-1] += " ($retried needed a retry)" }
                       if ($counts.Skipped -gt 0) { $parts += "$($counts.Skipped) skipped" }
                       if ($outcome -eq "failure" -and $counts.Failed -eq 0) {
                           $parts += "reported failure with no failing test"
@@ -1344,7 +1344,7 @@ jobs:
                       $headline = "🚫 **Nightly run cancelled**"
                   } elseif ($env:BUILD_AND_TEST_RESULT -eq "success" -and $optionalJobsFine -and -not $anyLineFailed) {
                       if ($retried.Count -gt 0) {
-                          $headline = "$($glyphs["retried"]) **Nightly run passed, but $($retried.Count) test(s) passed only on a retry**"
+                          $headline = "$($glyphs["retried"]) **Nightly run passed, but $($retried.Count) test(s) needed a retry**"
                       } else {
                           $headline = "✅ **Nightly run passed**"
                       }
