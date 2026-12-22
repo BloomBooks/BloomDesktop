@@ -1,15 +1,10 @@
 import {
+    clearSelection,
     prepareActivity,
     setDefaultSoundUrls,
     setPlayerUrlPrefixFromWindowLocationHref,
     undoPrepareActivity,
 } from "bloom-player";
-import {
-    kSelectedChoiceClass,
-    prepareMultipleChoice,
-    undoPrepareMultipleChoice,
-} from "./multipleChoiceRuntime";
-import { kMultipleChoiceActivity } from "./GameInfo";
 
 // Putting a game page into the Play tab's play mode, and taking it, or a copy of it, out again.
 //
@@ -19,10 +14,11 @@ import { kMultipleChoiceActivity } from "./GameInfo";
 // page it saves (removePlayModeMarkupFromClone), and ends play mode when the page is unloaded
 // (endPlayModeAsPageUnloads), whichever tool is open.
 //
-// Taking a page or a copy out of play mode is bloom-player's undoPrepareActivity(): it puts the
-// draggables back where the author put them and removes everything playing added to the page, on
-// whichever element it is given (bloom-player's tests, and undoPrepareActivityContract.spec.ts here,
-// pin that down).
+// Putting a page into play mode is bloom-player's prepareActivity(), for every kind of game page,
+// Multiple Choice too. Taking a page or a copy out of play mode is bloom-player's
+// undoPrepareActivity(): it puts the draggables back where the author put them and removes
+// everything playing added to the page, on whichever element it is given (bloom-player's tests, and
+// undoPrepareActivityContract.spec.ts here, pin that down).
 //
 // Like the rest of the game tab handling, this must run in the toolbox bundle: bloom-player's
 // runtime keeps its play state (including where the author put each draggable) in module variables,
@@ -62,30 +58,14 @@ export function preparePageForPlay(page: HTMLElement): boolean {
     prepareActivity(page, (_next) => {
         /* nothing to do */
     });
-    // On a multiple-choice page, bloom-player's prepareActivity() sets up the parts every game
-    // shares (sounds, the Check / Try Again / Show Answer buttons), and prepareMultipleChoice() then
-    // makes the choices selectable and takes over those buttons.
-    if (isMultipleChoicePage(page)) {
-        prepareMultipleChoice(page);
-    }
     pagePreparedForPlay = page;
     return true;
 }
 
-// True for a multiple-choice game page, whose play needs multipleChoiceRuntime.ts on top of
-// bloom-player's prepareActivity().
-function isMultipleChoicePage(page: HTMLElement): boolean {
-    return page.getAttribute("data-activity") === kMultipleChoiceActivity;
-}
-
 // Put the live page into the state the tabs other than Play want. This runs undoPrepareActivity()
 // whether or not the page was in play mode, because that is also what shows the draggables' content
-// in their targets, which those tabs need. On a multiple-choice page it first runs
-// undoPrepareMultipleChoice(), the reverse of the order in which preparePageForPlay() set them up.
+// in their targets, which those tabs need.
 export function takePageOutOfPlayMode(page: HTMLElement): void {
-    if (isMultipleChoicePage(page)) {
-        undoPrepareMultipleChoice(page);
-    }
     undoPrepareActivity(page);
     if (page === pagePreparedForPlay) {
         pagePreparedForPlay = undefined;
@@ -98,13 +78,8 @@ export function takePageOutOfPlayMode(page: HTMLElement): void {
 export function removePlayModeMarkupFromClone(pageClone: HTMLElement): void {
     // A selected choice is play state, never part of the book. This runs whether or not the page
     // is in play mode, so that a selection left behind by any route never reaches the file.
-    pageClone
-        .querySelectorAll("." + kSelectedChoiceClass)
-        .forEach((choice) => choice.classList.remove(kSelectedChoiceClass));
+    clearSelection(pageClone);
     if (pagePreparedForPlay) {
-        if (isMultipleChoicePage(pageClone)) {
-            undoPrepareMultipleChoice(pageClone);
-        }
         undoPrepareActivity(pageClone);
         // Play makes the page's text uneditable (CanvasElementEditingSuspension); the book records
         // it as editable, as it is in every other tab. (No text box is ever "false" otherwise: a
