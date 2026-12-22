@@ -109,6 +109,36 @@ namespace BloomTests.RuntimeImageProcessing
             Assert.That(topFolder, Does.Not.StartWith("bloom").IgnoreCase);
         }
 
+        /// <summary>
+        /// When the cache folder cannot be made, such as on a full disk, Bloom shows the original
+        /// picture, and caches again once the folder can be made.
+        /// </summary>
+        [Test]
+        public void GetPathToAdjustedImage_CacheFolderCannotBeMade_GivesOriginalUntilItCan()
+        {
+            using var file = MakeTempPNGImage(200, 80);
+            using var cache = new RuntimeImageProcessor(new BookRenamedEvent());
+            var tempBefore = System.Environment.GetEnvironmentVariable("TMP");
+            try
+            {
+                // No folder can be made inside a file.
+                System.Environment.SetEnvironmentVariable("TMP", file.Path);
+                Assert.That(
+                    cache.GetPathToAdjustedImage(file.Path, getThumbnail: true),
+                    Is.EqualTo(file.Path)
+                );
+            }
+            finally
+            {
+                System.Environment.SetEnvironmentVariable("TMP", tempBefore);
+            }
+
+            var cached = cache.GetPathToAdjustedImage(file.Path, getThumbnail: true);
+
+            Assert.That(cached, Is.Not.EqualTo(file.Path));
+            Assert.That(cached, Does.Exist);
+        }
+
         [Test]
         public void GetTinyImage_DoesNotChangeSize()
         {
