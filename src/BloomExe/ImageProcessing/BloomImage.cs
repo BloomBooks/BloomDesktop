@@ -346,7 +346,25 @@ namespace Bloom.ImageProcessing
             var profile = picture.GetColorProfile();
             var isCmyk = picture.ColorSpace == ColorSpace.CMYK;
             if (profile != null && (isCmyk || IsOtherRgbSpace(profile)))
+            {
+                var paletteSize = picture.ClassType == ClassType.Pseudo ? picture.ColormapSize : 0;
                 picture.TransformColorSpace(ColorProfiles.SRGB);
+                // The transform converts each pixel, so a palette picture comes out in full color,
+                // though with no more colors than its palette had. Put them back in a palette:
+                // Bloom treats a palette picture differently, making its background see-through
+                // in the palette and writing its PNGs with a palette.
+                if (paletteSize > 0)
+                    picture.Quantize(
+                        new QuantizeSettings
+                        {
+                            Colors = (uint)paletteSize,
+                            DitherMethod = DitherMethod.No,
+                            // The full depth keeps every color exactly, rather than averaging
+                            // colors that share their high bits.
+                            TreeDepth = 8,
+                        }
+                    );
+            }
             else if (isCmyk)
                 picture.ColorSpace = ColorSpace.sRGB;
         }

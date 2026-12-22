@@ -623,6 +623,19 @@ namespace BloomTests.ImageProcessing
         }
 
         [Test]
+        public void BloomImage_FromFile_AdobeRgbPalettePicture_KeepsItsPaletteInSrgb()
+        {
+            var path = WriteAdobeRgbGreen("drawing.png", MagickFormat.Png8, 20, 20);
+            using (var stored = new MagickImage(path))
+                Assert.That(stored.ClassType, Is.EqualTo(ClassType.Pseudo), "setup: a palette PNG");
+
+            using var picture = BloomImage.FromFile(path);
+
+            Assert.That(picture.IsIndexed, Is.True, "the picture should keep its palette");
+            AssertIsSrgbGreen(picture.Picture);
+        }
+
+        [Test]
         public void ProcessAndSaveImageIntoFolder_OversizedAdobeRgbPhoto_KeepsItsColorsInSrgb()
         {
             var path = WriteAdobeRgbGreen("big.jpg", MagickFormat.Jpeg, 6000, 40);
