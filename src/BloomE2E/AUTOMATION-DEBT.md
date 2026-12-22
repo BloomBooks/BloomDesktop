@@ -819,3 +819,32 @@ Fix direction: check that nothing else stores the folders, then remember the fol
 too, and have the armed answer record the chooser's `InitialDirectory`, readable over
 `E2eTestingApi`.
 (Found 2026-12-09 while evaluating Test Case ID 745.)
+
+## An e2e Bloom cannot be given a regional format
+
+Bloom runs in the invariant culture and keeps the user's regional format in `UserCulture.Current`,
+which `UserCulture.UseInvariantCulture` reads from `CultureInfo.CurrentCulture` once, first thing
+in `Main` (BL-16981). On Windows, .NET takes that culture from the Windows user's regional format,
+so a Bloom started by the e2e fixture always runs in the format of whoever runs the suite, and
+nothing in `fixtures/launchBloom.ts` or under `--e2e` can choose another. The only way that the
+suite has to change it is `setWindowsCulture` in `helpers/installedBloom.ts`, which runs
+`Set-Culture` for the runner's own Windows user, and which therefore refuses to run anywhere but on
+CI. So no e2e test can check what a user with a comma-decimal format (such as English (Sweden))
+sees in a running Bloom: numbers and dates that Bloom shows or reads, sorted lists, the license
+dialog. The C# side is tested: `src/BloomTests/CommaDecimalUserTests.cs` sets `UserCulture` to
+sv-SE, and `.github/workflows/culture-sweep.yml` runs the whole C# suite weekly under fr-FR, tr-TR,
+th-TH and ar-SA. Cost: the running-Bloom part of Test Case ID 68 ("Comma Decimal Number Parsing")
+stays manual, and number-parsing bugs that only show in the UI go unseen until a user reports one.
+Fix direction, either of:
+
+- **A culture variant of an e2e run on CI**, as `culture-sweep.yml` is for the C# suite: a job that
+  runs `Set-Culture sv-SE` (or `fr-FR`) for its runner's user before Playwright starts, so that
+  every Bloom that the fixture starts has that format. This changes only test infrastructure, but
+  the suite would also need to know the format it runs in, for any test that reads a number or a
+  date off the screen.
+- **A test-only startup option**, such as `--user-culture sv-SE` that `--e2e` honours, read in
+  `UserCulture.UseInvariantCulture` in place of the Windows format, with a matching option on
+  `bloomApp.restart`. This is a product change, but it lets one spec, on any machine, check a
+  chosen format.
+
+(Found 2026-12-21 while evaluating Test Case ID 68 again.)

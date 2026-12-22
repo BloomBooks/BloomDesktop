@@ -11,14 +11,16 @@
 // ask (https://support.google.com/youtube/answer/1722171 and
 // https://www.facebook.com/help/1041366099316573/): an MP4 whose video is H.264 with 4:2:0
 // chroma at 8 bits (yuv420p), whose width and height are even, whose aspect ratio lies between
-// 9:16 and 16:9, and which shows 30 frames a second, each frame lasting a whole number of those;
-// and whose sound is AAC LC. Bloom's own ffmpeg also decodes the whole file without an error.
+// 9:16 and 16:9, and which has a constant frame rate of 30 a second, each frame lasting exactly
+// one of those (YouTube asks for the frame rate at which the video was recorded); and whose sound
+// is AAC LC. Bloom's own ffmpeg also decodes the whole file without an error.
 //
 // Not checked, because Bloom does not follow them yet (BL-17553): the moov box at the front of
-// the file, no edit lists, stereo sound at 48 kHz and 128 kb/s, and no frame dropped while
-// recording (a constant frame rate). Nor is a floor on the bitrate: the services' recommended
-// bitrates are for camera video, and a book's page, which mostly stands still, needs far less at
-// the same quality.
+// the file, no edit lists, and stereo sound at 48 kHz and 128 kb/s. Nor is a floor on the
+// bitrate: the services' recommended bitrates are for camera video, and a book's page, which
+// mostly stands still, needs far less at the same quality. Nor whether the capture caught every
+// frame: Bloom repeats the frame before one that the capture missed, so a missed frame lasts
+// 1/30 s like any other.
 //
 // Left to a person: how Facebook and YouTube show each video after upload, on desktop and on
 // mobile, and adding what they find to the video results spreadsheet. That needs accounts on
@@ -251,12 +253,8 @@ function expectUploadableEncoding(
         .toBeCloseTo(1 / FRAME_RATE, 4);
     expect
         .soft(
-            durations.filter(
-                (d) =>
-                    Math.abs(d * FRAME_RATE - Math.round(d * FRAME_RATE)) >
-                    0.001,
-            ),
-            `${name}: every frame should last a whole number of frames at ${FRAME_RATE} a second`,
+            durations.filter((d) => Math.abs(d * FRAME_RATE - 1) > 0.001),
+            `${name}: every frame should last exactly 1/${FRAME_RATE} s (a constant frame rate)`,
         )
         .toEqual([]);
     expect
