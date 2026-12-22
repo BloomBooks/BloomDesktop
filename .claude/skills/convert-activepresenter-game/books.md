@@ -4,23 +4,40 @@ All 247 books of https://bloomlibrary.org/activities/books-with-widgets as they 
 book's id; do not read the table through. The question types and tries were counted from the books' files on 22 December 2026.
 Nobody has played most of these books, so decode and play yours (`SKILL.md`, step 2).
 
-## Which to convert next
+## Converted, stopped or being converted
 
-The order starts small, does pages without scripts first, and picks books that use features no conversion has used yet.
+| Book | Id | State |
+|---|---|---|
+| Ethiopian Money Game | ZVv1PUGcT5 | **Converted** |
+| 6: Unscramble the Sentence | yIIwnVLnbE | **Converted.** "7: Sign language Example" (S1SnKh6do3, cc0) is the same game with other words |
+| 04 - Cat and Dog and the Hats | rtOOF9ET1T | **Converted.** Groups 6 to 12, 14, 15 and 17 are other Cat and Dog stories with the same kinds of question |
+| Mayúsculas y minúsculas | eY3pGsdxXV | **Converted**, all 17 questions that a player can reach. Two more are hidden and cannot be answered |
+| Actividad de suma | YWNw1poRVE | **Converted**, all 14 questions, with three scripts |
+| Mayor que, menor que e igual que | M3Xtl85XIP | **Converted**, all ten questions, without a script |
+| Measure the Object | Dj9xlsCT7H | **Converted**, all four questions, without a script |
+| Conozcamos figuras y cuerpos geométricos | sDapAJgVy4 | **Converted**, all 13 questions, with one script for the two pages that are typed |
+| 10 - Cat and Dog and the Egg | 8ItXq7Rp5s | **Converted**, all four questions, without a script. PQ1rYewzNP is the same game in Portuguese |
+| Kreung lesson 1.2 | CRmpptrygY | being converted on 22 December 2026 |
+| Market Game | TO6HT6Nj4A | being converted on 22 December 2026. Its cover and logo are by-nc-nd, and © SIL Education for Life |
+| Las vocales | zTCUQpPDna | **Stopped.** The book is 364 MB, over the downloader's limit of 300 MB. When John settles that: 29 questions without a script, 25 of them Multiple Choice, a menu and videos |
 
-| # | Book | Id | Licence | Why |
-|---|---|---|---|---|
-| 1 | 6: Unscramble the Sentence | yIIwnVLnbE | cc0 | **Converted.** "7: Sign language Example" (S1SnKh6do3, cc0) is the same game with other words |
-| 2 | 04 - Cat and Dog and the Hats | rtOOF9ET1T | by-nc-sa | **Converted.** Groups 6 to 12, 14, 15 and 17 are other Cat and Dog stories with the same kinds of question |
-| 3 | Mayúsculas y minúsculas | eY3pGsdxXV | by | **Converted**, all 17 questions that a player can reach. Two more are hidden and cannot be answered |
-| 4 | Las vocales | zTCUQpPDna | by | **Stopped.** The book is 364 MB, over the downloader's limit of 300 MB. When John settles that: 29 questions without a script, 25 of them Multiple Choice, a menu and videos |
-| 5 | Mayor que, menor que e igual que | M3Xtl85XIP | by-nc | **Converted**, all ten questions, without a script |
-| 6 | Actividad de suma | YWNw1poRVE | by | **Converted**, all 14 questions, with three scripts |
-| 7 | Market Game | TO6HT6Nj4A | book by-nc-sa, art by-nc-nd | **Stopped.** The cover, which shows the same art as the game, is CC BY-NC-ND. Its owner or John must settle the licence first |
-| 8 | Measure the Object | Dj9xlsCT7H | by | **Converted**, all four questions, without a script |
+## Next to convert
 
-Next: Kreung lesson 1.2 (CRmpptrygY), which judges nothing; Los colores (cRqUgLthQu), several right answers; Tables of
-Multiplication (AGnGtNTglR), a menu with a score for each level and questions drawn from pools.
+The ten books that would teach the most that the converted ones have not, the most useful first. Their widgets were decoded on 22 December 2026, and nobody has played them. "Licence" is the book's, then what its pictures say where that
+differs. Sizes are of the whole book. AP is the version of ActivePresenter that made the widget. Check every licence again (`SKILL.md`, step 1).
+
+| # | Book | Id | Language | Size | AP | Licence and copyright | What it would prove |
+|---|---|---|---|---|---|---|---|
+| 1 | Ocean Game | 6WorgM8LNG | English | 5.9 MB | 9.3.0 | by-nc-sa; the logo by-nc-nd. SIL Education for Life | A game made of the author's own logic: hear the name of a sea creature, then tap its place. 55 of the 247 books have no question object. Kitchen (cYXCWT9ydR), Living Room (LZ2varSS7z) and Transport Game (UxAuyUCmzY) are built alike |
+| 2 | (3-6) I am a Big Fish | wXn65BSrBI | English, Tok Pisin, PNG Sign Language | 11.3 MB | 8.5.0 | by-nc-sa. SIL PNG | The oldest ActivePresenter version so far, and five questions that are judged at the first tap, with no Check button. Group 5 has seven books of this game |
+| 3 | گربه های وحشی! گربه های وحشی | j4FUKBY3Bv | Persian, English | 7.6 MB | 9.1.2 | by. SIL International; pictures Pratham Books | Writing from right to left: four Persian words to drag to pictures. Nobody has looked at Bloom's title bar, buttons and tiles on such a page |
+| 4 | Animal Spelling Game 2 | OswnF8UATC | English | 5.8 MB | 9.1.3 | by-nc-sa. SIL PNG | Slides drawn at random from a pool, which 59 books use: 13 and 4 slides in two levels, each a word to spell with letters, in one try |
+| 5 | 4: Match Audio and Word | alohaoxPSI | English | 2.0 MB | 9.3.0 | cc0; pictures by-nc-sa. SIL PNG | Drag Sound to Word, and one of the seven Click & Learn templates that other authors copied. The smallest of the ten |
+| 6 | Dinámica Bíblica: La caída de Satánas | ViC4Q3PI2C | Spanish, Salvadoran Sign Language | 177 MB | 9.3.0 | by. TBLESSA | 21 small widgets with one question each, as in the other Dinámica Bíblica books, and the only drop-down question that the count found |
+| 7 | Tables of Multiplication | AGnGtNTglR | English, with some Dutch words | 5.8 MB | 10.6.1 | by-sa; the logo by-nc-nd. SIL Education for Life | The newest ActivePresenter version: a menu with a score for each level, a number pad on the page, and six pools of sums. The hardest of the ten |
+| 8 | Numberline game | UZxYViWlp8 | English | 8.1 MB | 10.1.1 | by-nc-sa; the logo by-nc-nd. SIL Education for Life | Exact places on a line, with fractions and decimals as labels: 20 questions in four levels from a menu, with a score for each level |
+| 9 | ផាប ​ឆាក​ ហ្យាន់ហ៍ អាន មណឹលហ៍ កឆគ់ | inycjiUIKQ | Kreung | 12.3 MB | 9.3.0 | by-nc-sa; pictures by-nc. SIL Mainland South East Asia Group and Cambodia Linguistics Organization | A stopwatch that the reader starts, pauses and stops beside a text, with nothing to judge: a script with `judgesAnswers: false` |
+| 10 | Aunty's Eyes | eEiMue7Deo | English, PNG Sign Language | 36.9 MB | 8.5.6 | by; pictures by-nc-sa. Network of Callan Services | The most common kind of book with only choose-one questions: a story with sign language and two or three questions, each with a video. 15 books are of this family, so it would show how fast a series can go |
 
 ## Books that have a plan
 
@@ -35,7 +52,7 @@ The plans are in `docs/scripted-games/plans/`. The last column says how many of 
 | 4: Match Audio and Word, and Las vocales (**stopped**: see above) | alohaoxPSI, zTCUQpPDna | `match-audio-and-word.md` | 29 of 29 |
 | 6: Unscramble the Sentence (**converted**) | yIIwnVLnbE | `unscramble-the-sentence.md`; use `unscramble.md` here instead | all |
 | 04 - Cat and Dog and the Hats (**converted**), and in Adzera | rtOOF9ET1T, 3lrWWWsDAQ | `cat-and-dog-hats.md` | 5 of 5 |
-| Market Game (**stopped**: see above) | TO6HT6Nj4A | `market-game.md` | 10 of 10 as one page for each word. The plan assumes that all seven pictures show; in the original they are in a row that scrolls sideways |
+| Market Game (**being converted**) | TO6HT6Nj4A | `market-game.md` | 10 of 10 as one page for each word. The plan assumes that all seven pictures show; in the original they are in a row that scrolls sideways |
 
 The 15 currency books (group 1) come from one template, so the Ethiopian conversion should carry over to the others with other notes, amounts and
 languages. Ghana, Fiji and Papua New Guinea have decimal amounts. Five translations of Cat and Dog and the Hats (SD1m3FG2lz, 5ejne9WRSY,
@@ -48,8 +65,9 @@ YANcdDginK, g0LQm08xyD, RgjqIGEAH8) hold the English widget unchanged, so their 
   the currency books, or that the widget asks nothing.
 - **Tries**: `2×3` is three questions that allow two tries.
 - **Also**: "accept list" is a target that takes only some of the pieces, and "random draw" is slides drawn from a pool.
-- **Licence**: the Creative Commons code found most often in the book. Check it in the book. A licence with `nd` forbids a conversion. The table has the book's
-  licence only: check every picture too, as Market Game shows.
+- **Licence**: the Creative Commons code found most often in the book. Check it in the book. The table has the book's
+  licence only: check every picture too. `nd` allows a conversion only when SIL, SIL PNG or SIL Education for Life holds the copyright. That is so for five of the six books with `nd`: My Counting Game, Animal
+  Spelling Game 1, My PNG Flags, Identifying and Using Letters, and Shapes and Patterns. The sixth, Manuel pour lire et écrire le ndút, is © SIL Sénégal: ask John.
 
 | Group | Title | Id | Questions | Tries | Also | Licence |
 |---|---|---|---|---|---|---|

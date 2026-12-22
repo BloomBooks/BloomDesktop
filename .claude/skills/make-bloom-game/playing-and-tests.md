@@ -12,13 +12,16 @@ that is right in one can be wrong in the other.
    npm pack bloom-player@games-2027 && tar xzf bloom-player-*.tgz    # the player is in package/dist
    ```
 
-2. **Get the book.** The book's folder works as it is. What a reader gets is the BloomPUB, so play that before you call the game finished. Make it
+2. **Get the book.** The book's folder works for a first look, but it lacks the fonts, so judge the size of words from the Play tab or the published book. What a reader gets is the BloomPUB, so play that
+   before you call the game finished. Make it
    with Bloom closed, from a copy of the book's folder. It takes a few seconds, and opens no dialog:
 
    ```bash
    feedback=off output/Debug/AnyCPU/Bloom.exe createArtifacts --bookPath "<copy of the book>" --collectionPath "<.bloomCollection file>" \
-     --bloompubOutputPath "<file to write>.bloompub" --testing --noAnalytics
+     --bloompubOutputPath "<file to write>.bloompub" --testing --noAnalytics --e2e
    ```
+
+   **Never leave out `--e2e`.** Without it, a failed assert in a Debug build of Bloom puts a dialog on the developer's screen and waits there. With it, the assert goes to the log and Bloom goes on.
 
    Give it Windows paths. A `.bloompub` is a zip: unzip it into a new empty folder, where the book is `index.htm`. In it, some pictures are
    the background of a `div` and have no `img`, so do not look for a picture by its `img`.
@@ -33,7 +36,7 @@ that is right in one can be wrong in the other.
    node .claude/skills/make-bloom-game/playerShots.mjs <player dist> "<the book's .htm>" <output folder>
    ```
 
-   It saves a screenshot of every page. It plays every Multiple Choice, drag and Order Words page wrong, up to the last try, then Play again or Show Answer, and right. It prints what
+   It saves a screenshot of every page. It plays every Multiple Choice, drag and Order Words page wrong, up to the last try, then Play again or Show Answer, and right. On a page with several right answers it also tries one of them, and all of them with a wrong one. It prints what
    each state showed:
    `08 bda29b5f-... start: playing [check (off)]; wrong: wrong [tryAgain]; try-again: playing [check]; last-wrong: wrong [playAgain, next]; ... right: correct [playAgain, next]`.
    Give page ids at the end to play only those. It prints `NOT PLAYED` for scripted pages and the older choice and quiz pages.
@@ -61,6 +64,9 @@ piece inside the visible shape of its target, since a script may judge the corne
 To hear a recording or see a video play, open the page with `book.turnTo(id)`, which comes to it from the page before. Chrome can refuse to play one on a
 page that was opened directly. The tools here play in the installed Chrome, because Playwright's own Chromium cannot play H.264 videos, and their server
 (`bookServer.mjs`) sends the part of a file that Chrome asks for. A server that always sends the whole file gives "Sorry, this video cannot be played in this browser". bloom-player then covers the page with a big play button, which `show` presses.
+
+`performance.getEntriesByType("resource")` in the page lists every sound that the player has asked for. To change the reader's language, press the button that has "anguage" in its title, then the name inside
+`.languageMenu`.
 
 By hand, any server works. The address is
 `bloomplayer.htm?url=<path of the .htm, then # and the page id, all URL-encoded>`. A `#` that is not encoded
@@ -134,7 +140,8 @@ The specs are `game-page-settings-play-tab`, `game-drag-marks-play-tab`, `game-s
 - `scriptedGames.ts` uses `example-fillTheBowl.js` and `example-findMouseABed.js` of this skill. Do not rename or move them, and run its spec after a change to either.
 - Changing page ends play in the Play tab and clears the score, so test a shared score in the BloomPUB preview. There, wait for each page turn with
   `waitForPreviewTurnToFinish` (`bloomPlayer.ts`) before a click. A page that keeps the player also blocks the way back: use the preview's refresh button.
-- Give a target that holds several a number (`page-html.md`), and drag the last piece of a pile first.
+- Drag the last piece of a pile first.
+- A shuffled page can start in the right order by chance. Set the order, or give a wrong answer on purpose.
 
 - When you stop an e2e run that is in the background, Playwright and Bloom go on without the lock. Find the `playwright test` process of your own worktree and end it with `taskkill /PID <pid> /T /F`.
 - Do not run the browser unit tests beside other heavy jobs. One that times out writes a screenshot into `src/BloomBrowserUI` (`.vitest-attachments`, `__screenshots__`), and the e2e tests then refuse the build as stale. Move those files out first.

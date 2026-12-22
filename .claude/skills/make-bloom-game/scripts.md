@@ -76,33 +76,17 @@ every special case, such as a sum that carries once.
 
 ## Typed answers
 
-The player can type in an `input` that a script adds, in both players. The author puts a rectangle on the page for each answer, with a `data-game-role`, and the script
-puts the input in it:
+The player can type in an `input` that a script adds, in both players. The author puts a rectangle on the page for each answer, and the script puts the input in it.
+`example-typedAnswers.js` does this for any page: give each rectangle `data-game-role="answer"` and the right word or number as `data-game-value`. It ignores capitals, accents, spaces at the ends and zeros
+in front. The page is a drag page with no pieces. For your own script, copy its `addInput`, and note:
 
-```js
-function addInput(place, onInput) {
-    const input = place.ownerDocument.createElement("input");
-    input.type = "text";
-    input.setAttribute("inputmode", "numeric"); // the number keyboard on a phone
-    input.setAttribute("autocomplete", "off");
-    input.style.cssText =
-        "position:absolute;left:0;top:0;width:100%;height:100%;box-sizing:border-box;margin:0;padding:0;border:0;" +
-        "background:transparent;color:inherit;text-align:center;font-family:inherit;font-size:" +
-        Math.round(place.offsetHeight * 0.62) + "px";
-    input.addEventListener("input", onInput);
-    // The arrow keys move in the box, and do not turn the page.
-    input.addEventListener("keydown", (e) => e.stopPropagation());
-    place.appendChild(input);
-    return input;
-}
-```
-
-- Enable Check when every input is filled: `host.enableCheckButton(inputs.every((i) => i.value !== ""))`.
+- The input stops `keydown`, or an arrow key would turn the page.
+- Check is enabled when every input is filled.
 - In `isPlayersAnswerRight`, call `blur()` on every input first. Accept each way of writing a right answer, such as "8" and "8,".
 - Return an empty `removeWhatCheckShowed`, or Try Again wipes what the player typed.
-- **The rectangles must be in front.** The palette and `buildPages.mjs` put a rectangle behind every picture, and a picture over it takes the clicks. On the live page, move the rectangles
-  to the end of the `.bloom-canvas`, in reading order, which is also the order of the Tab key.
-- An answer that belongs to one place and not to a task can be the rectangle's `data-game-value`. The page then needs no `data-game-tasks`.
+- **The rectangles must be in front**, because a picture over one takes the clicks. Give them `inFront: true` in the page builder's list, in reading order, which is also the order of the Tab key. The Game tool puts
+  them behind.
+- The Game tool does not show `data-game-value`, so say in your report where the right answers are.
 
 ## What the page holds for its script
 

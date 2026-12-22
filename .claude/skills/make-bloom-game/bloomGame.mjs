@@ -548,6 +548,140 @@ export async function addGamePage(page, templatePageId) {
     return added[0];
 }
 
+/**
+ * Add an ordinary Canvas page of the Basic Book template after the page `afterId`, for closing words, teaching
+ * or a menu, and return its id. Fill it with fillCanvasPage.
+ */
+export async function addCanvasPage(page, afterId) {
+    await goToPage(page, afterId);
+    // An add that comes sooner, after an ordinary page, can be dropped with no message.
+    await new Promise((r) => setTimeout(r, 2000));
+    const before = new Set(await pageIds(page));
+    await api(
+        page,
+        "addPage",
+        {
+            templateBookPath: path.join(
+                repoRoot,
+                "output/browser/templates/template books/Basic Book/Basic Book.html",
+            ),
+            pageId: "3d5adbdc-d42e-4b32-8032-04910cea0036",
+            numberToAdd: 1,
+            convertWholeBook: false,
+            allowDataLoss: false,
+            dataToolId: "",
+        },
+        "application/json",
+    );
+    return waitFor(
+        async () => (await pageIds(page)).find((id) => !before.has(id)),
+        "Bloom did not add the Canvas page",
+        60000,
+    );
+}
+
+/**
+ * Runs in the frame of a Canvas page (frame.evaluate(fillCanvasPage, {...})): takes away what is on the canvas, and puts these items on it,
+ * back to front. `background` is a picture for the whole canvas, if wanted. An item is { box: [left, top, width, height] }
+ * for a page of 672 x 378, with `text` ("\n" starts a paragraph; a plain string in `language`, or one for each language),
+ * `image` or `video` (file names in the book), and, if wanted, `style` for a text, `color` for a text, and `href`, the id
+ * of the page that a tap on it goes to. Wait 2.5 seconds before you leave the page, or Bloom drops the change.
+ */
+export function fillCanvasPage({ language, items, background }) {
+    const canvas = document.querySelector(".bloom-canvas");
+    canvas.classList.add("bloom-has-canvas-element");
+    canvas
+        .querySelectorAll(".bloom-canvas-element:not(.bloom-backgroundImage)")
+        .forEach((e) => e.remove());
+    // The canvas of an ordinary page is smaller than the page, by its margins. Without the size that the places
+    // are for, Bloom moves everything the next time that it opens the page.
+    const [width, height] = [canvas.offsetWidth, canvas.offsetHeight];
+    canvas.setAttribute("data-imgsizebasedon", `${width},${height}`);
+    const scale = width / 672;
+    const back = canvas.querySelector(".bloom-backgroundImage");
+    if (background) {
+        const img = back.querySelector("img");
+        img.setAttribute("src", encodeURIComponent(background));
+        img.removeAttribute("style");
+        Object.assign(back.style, {
+            left: "0px",
+            top: "0px",
+            width: `${width}px`,
+            height: `${height}px`,
+        });
+    }
+    const make = (parent, className, tag = "div") => {
+        const e = document.createElement(tag);
+        if (className) e.className = className;
+        parent.append(e);
+        return e;
+    };
+    items.forEach((item, i) => {
+        const [left, top, w, h] = item.box.map((n) => Math.round(n * scale));
+        const place = `left: ${left}px; top: ${top}px; width: ${w}px; height: ${h}px;`;
+        const element = make(
+            canvas,
+            `bloom-canvas-element bloom-noAutoHeight${item.href ? " bloom-canvas-button" : ""}`,
+        );
+        const look = place + (item.color ? ` color: ${item.color};` : "");
+        element.setAttribute("style", look);
+        element.setAttribute(
+            "data-bubble",
+            `{\`version\`:\`1.0\`,\`style\`:\`none\`,\`tails\`:[],\`level\`:${i + 2},\`backgroundColors\`:[\`transparent\`],\`shadowOffset\`:0}`,
+        );
+        if (item.href) element.setAttribute("data-href", `#${item.href}`);
+        if (item.text) {
+            const group = make(
+                element,
+                "bloom-translationGroup bloom-leadingElement",
+            );
+            group.setAttribute("data-default-languages", "V");
+            const words =
+                typeof item.text === "string"
+                    ? { [language]: item.text }
+                    : item.text;
+            for (const [lang, text] of Object.entries(words)) {
+                const shows =
+                    lang === language
+                        ? " bloom-visibility-code-on bloom-content1"
+                        : "";
+                const box = make(
+                    group,
+                    `bloom-editable ${item.style ?? "GameTextSmallCenter-style"}${shows}`,
+                );
+                box.lang = lang;
+                box.setAttribute("contenteditable", "true");
+                box.setAttribute(
+                    "data-bubble-alternate",
+                    `{\`lang\`:\`${lang}\`,\`style\`:\`${look}\`,\`tails\`:[]}`,
+                );
+                for (const line of text.split("\n"))
+                    make(box, "", "p").textContent = line;
+            }
+        } else if (item.video) {
+            const container = make(
+                element,
+                "bloom-videoContainer bloom-leadingElement",
+            );
+            const source = document.createElement("source");
+            source.setAttribute(
+                "src",
+                `video/${encodeURIComponent(item.video)}`,
+            );
+            make(container, "", "video").append(source);
+        } else {
+            const container = make(
+                element,
+                "bloom-imageContainer bloom-leadingElement",
+            );
+            // Without this class, publishing makes the white of a drawing transparent.
+            const img = make(container, "bloom-opaque", "img");
+            img.setAttribute("src", encodeURIComponent(item.image));
+            img.alt = "";
+        }
+    });
+}
+
 /** Click into the game page's header box (a translation group) and type `text`, as an author does. */
 export async function typePrompt(page, text) {
     const header = pageFrame(page)

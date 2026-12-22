@@ -88,7 +88,7 @@ When the game lacks a picture, `genImage.mjs` makes one in the style of the book
 1. **Check the packages.** The version in `src/BloomBrowserUI/node_modules/bloom-player/package.json` must be the one in
    `src/BloomBrowserUI/pnpm-lock.yaml`. Starting Bloom does not install packages, so after a branch switch or a merge they can differ. When they do, see
    "The front end's packages are stale" in `traps.md`.
-2. **Start Bloom** with the `run-bloom` skill. Allow it 110 seconds.
+2. **Start Bloom** with the `run-bloom` skill. Allow it 110 seconds. It can start while you still plan or prepare pictures and sounds.
 3. **Read `httpPort` from your own `launcherControl.mjs --status --json` before every script**, never write the number down, and stop when there is none.
    When a Bloom stops, another worktree's Bloom can have its port within seconds, and your script would then drive that one.
 4. **Open your own collection before anything else.** Bloom starts with the collection that was last open on the machine, which can be another agent's. The tools
@@ -115,11 +115,11 @@ To change the language in a copy of a collection that Bloom has opened, change i
    with your screenshots, outside the repository: it is the source of the pages, and every later change is a change to it.
 2. **Build the first page of each kind:** `node buildPages.mjs <httpPort> <list> [<page name> ...]`. It adds and fills the pages in the running Bloom, at about 10 seconds a page, copies
    the pictures, sounds and videos in, and says what is missing from the saved book. Run it again with a page's name to make that page again. Its top explains every key of the list.
-3. **Play and look at those pages** (steps 5 and 6), and correct the list. One conversion built 17 pages first and then rebuilt them all three
+3. **Play and look at those pages** in the Play tab (steps 5 and 6), and correct the list. The published book comes later, when all pages are built. One conversion built 17 pages first and then rebuilt them all three
    times, for tiles that were too low and words that were off center.
 4. **Build the rest.**
-5. **Do by hand what the list cannot say**, with the helpers for a running Bloom in `bloomGame.mjs`: a target over a gap in a sentence (`putTargetOnGap`), a closing page or a menu
-   (`layouts.md`, "An ordinary page"). Pages that link need the ids of the game pages, which are in `<list>.ids.json`, so make them last.
+5. **Do by hand what the list cannot say**, with the helpers for a running Bloom in `bloomGame.mjs`: a target over a gap in a sentence (`putTargetOnGap`), and a closing page, a teaching page or a
+   menu (`addCanvasPage` and `fillCanvasPage`; `layouts.md`, "An ordinary page"). Pages that link need the ids of the game pages, which are in `<list>.ids.json`, so make them last.
 6. **Check every language.** `languagePlaces.mjs` lists the words of a saved book that are out of place in one of its languages, and can put them right.
 
 Bloom deletes every picture that no page uses when it opens a book, and every sound that no page or element
@@ -130,6 +130,7 @@ what the editor has no way to do, and only with Bloom closed.
 
 | Script | What it shows |
 |---|---|
+| `example-typedAnswers.js` | words and numbers that the player types. It serves any page as it is |
 | `example-sumWithTiles.js` | several tasks on a page, and pieces that the script adds |
 | `example-fillTheBowl.js`, on pages built by `bowlGameExample.mjs` | counting pieces one by one, with sounds |
 | `example-findMouseABed.js`, on a page built by `mouseBedExample.mjs` | judging each drop with no Check button, and an answer of its own for each wrong place |
@@ -211,6 +212,7 @@ You need these only when you write or repair a tool.
 
 The first agent to meet one of these settles it and reports.
 
+- **`addCanvasPage`, `fillCanvasPage`, and the `recording` of a text in a list**, in a running Bloom. Each is made from a script that worked there, and was tried only outside Bloom.
 - **`data-game-script` in a list for the page builder.** The scripted pages so far were built by scripts of their own.
 - **The older builder's `verify` on Multiple Choice pages**, and the two builders of scripted pages, against today's `games-2027`.
 - **`copyTextToLanguage` and `putTargetOnGap`** in a running Bloom. Each is made from the steps of a build that worked, and was tried only outside Bloom.

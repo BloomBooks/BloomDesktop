@@ -2,7 +2,7 @@
 
 `node genImage.mjs <out.png> "<prompt>" [ref ...]` sends the prompt and the reference pictures
 (for the style) to OpenRouter, model `google/gemini-nano-banana-3` (about 4 US cents a picture).
-It reads the key `OPENROUTER_IMAGES` from the Windows User environment through PowerShell and never
+John permits this key, and his Codex subscription, for new pictures. Nobody has yet worked out how to make pictures with Codex. It reads the key `OPENROUTER_IMAGES` from the Windows User environment through PowerShell and never
 prints it. Give one of the book's illustrations as the reference, say "same illustration style as
 the attached picture", ask for a plain white background and no text, and pick colours that
 contrast with what will sit on it. Look at the result and regenerate when it is poor. Then cut the

@@ -15,17 +15,20 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | the same, where one place takes several pieces | not counted | add `data-target-holds`. When any n of them are right, set it and `data-target-count` to the same n, so that a wrong piece takes a place | **proven** (currency, Mayúsculas) |
 | Drag to make an amount (the author's own logic, no question object) | 15 currency books | Custom Game, `data-target-holds="any"`, a script that adds up | **proven** (currency) |
 | Words into the gaps of a sentence | not counted | Custom Game, with a target over each gap (`layouts.md`) | **proven** (Cat and Dog) |
-| Multiple Choice, one right answer | 97 | Multiple Choice with Text, or with Pictures | **proven** with text (currency, Cat and Dog, Measure). Pictures: planned |
+| Multiple Choice, one right answer | 97 | Multiple Choice with Text, or with Pictures | **proven** with text (currency, Cat and Dog, Measure) and with pictures (Figuras) |
 | the same, with a tool to move, such as a ruler | not counted | add a piece with `data-drop-anywhere` and no target | **proven** (Measure) |
 | True/False | 72 | Multiple Choice with Text, two choices | **proven** (Cat and Dog, suma, Mayor que) |
 | Sequence, words of one sentence | 44 for all sequences | Order Words | **proven** (Unscramble) |
 | Sequence, letters or syllables | in the 44 | Order Words, typed with spaces between them | **proven** (Mayúsculas) |
 | Sequence, labels of two words, or punctuation as a label | in the 44 | Order Words, with a no-break space (U+00A0) inside a label and an ordinary space on each side of a comma | **proven** (Mayor que) |
-| Sequence, pictures | in the 44 | a drag page with a row of targets | planned |
-| Hotspot (tap a place in a picture) | 15 | Multiple Choice with rectangles over the picture as choices. The rectangles show, which gives the places away | planned |
-| Multiple Response, several right answers | 11 | Multiple Choice with `data-choice-mode="multiple"` | planned |
-| Typed answers, blanks to fill by typing | 6 | Custom Game with a script that puts an `input` on the page (`make-bloom-game`'s `scripts.md`, "Typed answers") | **proven** (suma) |
+| Sequence, pictures | in the 44 | a drag page: a row of targets with the numbers **above** them, and the pieces in a row below (`layouts.md`). Numbers between the rows read as labels of the loose pieces. The original's row is always full, and a drop moves the others along; here a place can be empty, and Check then uses a try | **proven** (Egg) |
+| Hotspot (tap a place in a picture) | 15 | Multiple Choice with Pictures, each choice a cut-out of the picture over its own place (`layouts.md`, "Words and places that are part of a picture"); over printed words, Multiple Choice with Text. In the original a second tap takes a mark away, and no more marks go on than `tl`: list the missing limit as a difference | **proven** (Figuras) |
+| Multiple Response, several right answers | 11 | Multiple Choice with `data-choice-mode="multiple"` | **proven** (Figuras) |
+| Typed answers, blanks to fill by typing | 6 | a drag page with no pieces and `example-typedAnswers.js` (`make-bloom-game`'s `scripts.md`, "Typed answers") | **proven** (suma, Figuras) |
+| Choosing from a drop-down list (`k=32`) | 1, or 2 with the list inside a sentence | none yet. Try one Multiple Choice page for each list, or words dragged into gaps | planned |
+| Answers that speak when they are chosen | not counted | a recording on each answer. bloom-player also speaks all of them after the question when the page opens | **proven** in bloom-player (Egg) |
 | A sum to finish with number tiles, drawn from the author's own numbers | not counted | Custom Game with `example-sumWithTiles.js`, one row for each sum | **proven** (suma) |
+| A stopwatch that the player starts and stops (`k=23`) | some Kreung lessons | a script with `judgesAnswers: false` | planned |
 | Cards or words that speak and judge nothing | the Kreung lessons | a script with `judgesAnswers: false` | planned |
 | A menu of levels | not counted | an ordinary page with canvas buttons | **proven** (currency) |
 
@@ -37,12 +40,13 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | Try Again only hides the pop-up, so the player's work stays (every game read so far) | `tryAgainKeepsPlayersWork: true` | **proven** |
 | no Show Answer (every game read so far) | `offerShowAnswer: false` | **proven** |
 | the player cannot leave before the end | `keepPlayerOnPageUntilFinished: true`. Leave it out when an X or a menu button lets the player leave | **proven** |
-| one score or report over several questions | the same `addScoreTo` on each page. A page with several tasks counts each task | **proven** (Cat and Dog, suma) |
+| one score or report over several questions | the same `addScoreTo` on each page. A page with several tasks counts each task | **proven** in seven books |
 | Continue goes back to a menu | `goToPageWhenFinished` | **proven** (currency) |
-| shuffled answers or pieces (flag 16 in `e.f`; 152 books) | `shuffleOptions: true`, on Multiple Choice and drag pages. Order Words always shuffles | **proven** (Cat and Dog, Mayúsculas, Mayor que, Measure) |
+| shuffled answers or pieces (flag 16 in `e.f`; 152 books) | `shuffleOptions: true`, on Multiple Choice and drag pages. Order Words always shuffles | **proven** in six books |
 | restart, for one question | Play again, which a finished page offers | **proven** |
-| restart, for the whole game | a canvas button that links to the first page of the score | **proven** (Mayor que, Measure, Cat and Dog, suma) |
-| a video that shows a question | a video on the page | **proven** (Mayúsculas) |
+| restart, for the whole game | a canvas button that links to the first page of the score | **proven** in six books |
+| a video that shows a question | a video on the page | **proven** (Mayúsculas, suma, Mayor que, Figuras) |
+| a teaching slide, with no question | an ordinary Canvas page | **proven** (suma, Figuras) |
 | result sounds on the pop-ups | `data-correct-sound`, `data-wrong-sound`. For a question that is silent in the original, set both to `none` | **proven** |
 
 ## What a conversion loses
