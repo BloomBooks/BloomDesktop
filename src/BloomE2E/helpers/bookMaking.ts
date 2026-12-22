@@ -936,13 +936,18 @@ function isTemplatePageForOrientation(
     return !match || match[1] === orientation;
 }
 
-/** Add one content page with this template label, as addPage does, and return the new page's id. */
+/**
+ * Add one content page with this template label, as addPage does (which says what the last two
+ * parameters are for), and return the new page's id.
+ */
 export async function addPageAndGetId(
     page: Page,
     templatePageLabel: string,
+    templateBookTitle?: string,
+    orientation?: "portrait" | "landscape",
 ): Promise<string> {
     const before = new Set((await getContentPages(page)).map((p) => p.id));
-    await addPage(page, templatePageLabel);
+    await addPage(page, templatePageLabel, 1, templateBookTitle, orientation);
     const added = (await getContentPages(page)).filter(
         (p) => !before.has(p.id),
     );

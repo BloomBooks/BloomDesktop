@@ -39,7 +39,7 @@ export async function getActivePreviewPageId(player: Frame): Promise<string> {
 
 /**
  * Move Bloom Player to the page with this id by clicking its Next and Previous arrows, the way a
- * reader does, and return once it is showing that page.
+ * reader does, and return once it is showing that page and has stopped sliding.
  *
  * Bloom Player puts only the page showing and its two neighbours in the document (the rest are
  * empty slides until the reader comes near them), so which way to go is worked out from the
@@ -63,7 +63,12 @@ export async function goToPreviewPage(
     for (let turns = 0; turns <= order.length; turns++) {
         await dismissBigPlayButton(player);
         const shown = await getActivePreviewPageId(player);
-        if (shown === pageId) return;
+        if (shown === pageId) {
+            // Playwright scrolls what it clicks into view. While the page still slides in, that
+            // scrolls the player itself, and leaves the page cut off at one side.
+            await waitForPreviewTurnToFinish(player);
+            return;
+        }
         const forward = order.indexOf(shown) < target;
         await player
             .locator(forward ? ".swiper-button-next" : ".swiper-button-prev")

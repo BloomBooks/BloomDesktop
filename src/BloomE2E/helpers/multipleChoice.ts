@@ -326,27 +326,6 @@ export async function tapChoice(page: Page, index: number): Promise<void> {
     await realClick(choice(page, index));
 }
 
-/** The buttons of a game page in Play. */
-export type GameButton = "Check" | "Try Again" | "Show Answer";
-
-const kGameButtonClass: Record<GameButton, string> = {
-    Check: "check-button",
-    "Try Again": "try-again-button",
-    "Show Answer": "show-correct-button",
-};
-
-/** In Play, press one of the page's game buttons with the real mouse. */
-export async function pressGameButton(
-    page: Page,
-    button: GameButton,
-): Promise<void> {
-    await realClick(
-        editablePageFrame(page).locator(
-            `.bloom-page .${kGameButtonClass[button]}`,
-        ),
-    );
-}
-
 /** What a multiple-choice page in Play shows the reader. */
 export interface IChoiceGameState {
     /** The indexes of the choices the reader has selected. */
