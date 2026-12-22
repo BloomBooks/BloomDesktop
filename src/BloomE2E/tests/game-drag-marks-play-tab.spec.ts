@@ -5,10 +5,12 @@
 //
 // The template's "Drag Images to Targets" has three pieces, each with a target of its own.
 
-import { test } from "../fixtures/bloomTest";
+import { expect, test } from "../fixtures/bloomTest";
+import { editablePageFrame } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     addPiecesForTarget,
+    markPieceStaysWhereDropped,
     markTargetOfPiece,
     type IGameTargetMarks,
 } from "../helpers/gameAdvancedControls";
@@ -160,3 +162,42 @@ for (const target of severalPiecesCases) {
         }
     });
 }
+
+test("A piece that stays where it is dropped is still there on the Wrong screen, and an unplaced ordinary piece is not", async ({
+    page,
+}) => {
+    await makeBookWithGamePage(page, "Drag Images to Targets", "portrait");
+    const [marked, ordinary] = await getPieceIds(page);
+    await markPieceStaysWhereDropped(page, marked);
+
+    await clickGameTab(page, "Play");
+    const piece = gamePieces(page, marked);
+    const start = await piece.boundingBox();
+    // The bottom left of the page, where there is no target.
+    await dragInPlay(
+        page,
+        piece,
+        editablePageFrame(page).locator(".bloom-page .bloom-canvas").first(),
+        { xFraction: 0.2, yFraction: 0.9 },
+    );
+    const dropped = await piece.boundingBox();
+    expect(
+        dropped,
+        "The marked piece should stay where it was dropped",
+    ).not.toEqual(start);
+
+    await pressGameButton(page, "Check");
+    await expectGameState(
+        page,
+        { outcome: "wrong", buttons: ["Try Again", "Show Answer"] },
+        "With no piece on its target the answer should be wrong",
+    );
+    await expect(
+        gamePieces(page, ordinary),
+        "An ordinary piece that was not placed should be hidden",
+    ).toBeHidden();
+    expect(
+        await piece.boundingBox(),
+        "The marked piece should still show where it was dropped",
+    ).toEqual(dropped);
+});
