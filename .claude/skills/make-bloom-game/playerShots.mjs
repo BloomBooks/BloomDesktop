@@ -189,9 +189,18 @@ async function findAnswers(page) {
     return {
         wrong: async () => {},
         right: async (p) => {
+            const taken = new Map();
             for (const target of await targets.all()) {
                 const id = await target.getAttribute("data-target-of");
                 const pieces = page.locator(`[data-draggable-id="${id}"]`);
+                // Places that share an id take one piece of it each.
+                const places = page.locator(`[data-target-of="${id}"]`);
+                if ((await places.count()) > 1) {
+                    const nth = taken.get(id) ?? 0;
+                    taken.set(id, nth + 1);
+                    await dragTo(p, pieces.nth(nth), places.nth(nth));
+                    continue;
+                }
                 const wanted =
                     (await target.getAttribute("data-target-count")) ??
                     (await target.getAttribute("data-target-holds"));

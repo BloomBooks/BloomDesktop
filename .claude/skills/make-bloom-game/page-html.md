@@ -32,8 +32,8 @@ https://issues.bloomlibrary.org/youtrack/issue/BL-17589, with editor-only attrib
 
 ## Page settings: `data-game-settings`
 
-A JSON object. The Game tool writes every setting of this table except `shuffleOptions` from "Advanced", at the bottom of its
-Start tab. (A checkbox for `shuffleOptions` is being added.) An agent may also set the attribute on the live `.bloom-page` in the editor, as
+A JSON object. The Game tool writes the settings of this table from "Advanced", at the bottom of its Start tab. (Its checkbox for
+`shuffleOptions` is being added.) An agent may also set the attribute on the live `.bloom-page` in the editor, as
 `bowlGameExample.mjs` does (`setTask`); Bloom saves it with the page.
 
 | Setting | Default | What it does |
@@ -44,7 +44,7 @@ Start tab. (A checkbox for `shuffleOptions` is being added.) An agent may also s
 | `addScoreTo` | none | A name. Pages with the same name share one score while the book is open. Each page counts once, right if its finishing answer was right, whatever try that was. Play again on one page resets the score and starts the group's pages again. |
 | `keepPlayerOnPageUntilFinished` | `false` | bloom-player hides its page arrows and ignores swipes and links until the page is finished. So a "menu" link on such a page does nothing until then. Bloom's editor always lets the author leave. |
 | `goToPageWhenFinished` | the next page | The `id` of the page that Next goes to, with no `#`. In the Play tab Next always ends play instead. |
-| `shuffleOptions` | `false` | `true` puts the choices of a Multiple Choice page, or the starting places of a drag page's pieces, in a random order: when the page starts, on Play again, and on a Try Again that is a fresh start. With `tryAgainKeepsPlayersWork`, Try Again keeps the order. It is in bloom-player from commit 1c1a5ef; 2.23.0-games-2027.5 does not have it. |
+| `shuffleOptions` | `false` | `true` puts the choices of a Multiple Choice page, or the starting places of a drag page's pieces, in a random order: when the page starts, on Play again, and on a Try Again that is a fresh start. With `tryAgainKeepsPlayersWork`, Try Again keeps the order. Needs bloom-player 2.23.0-games-2027.6. |
 
 - **A finished page shows Next and Play again only if it names at least one of these seven settings.** A
   page that names none plays as game pages did before the settings existed. To get the buttons and
@@ -107,6 +107,11 @@ A piece carries `data-draggable-id`, and its target carries `data-target-of` wit
   right one. Let go elsewhere, it goes back. An ordinary target holds one piece.
 - Check asks that every piece with a target sits on it. A piece whose id no target names is a
   distractor: Check ignores it.
+- **Places that any of several pieces may fill** share one id: the same `data-target-of` on each place, and that id as the
+  `data-draggable-id` of every piece that fits. Check then asks that each place holds a piece of its id, whichever it is, and pieces
+  left over may stay unused. There must be at least as many pieces of the id as places, or the page can never be right. Give wrong pieces
+  another id, and do not add `data-target-accepts`, which would keep a wrong piece from landing at all. Needs bloom-player
+  2.23.0-games-2027.7. In the Game tool, selecting the second piece may point to the first place.
 - The author's way to make both is "Draggable" in the element's menu. "Part of the right answer" takes the
   target away.
 
@@ -148,8 +153,11 @@ data-bubble-alternate="{`lang`:`en`,`style`:`left: 480px; top: 68px; width: 170p
 ```
 
 It draws the element at the place of the language that shows, and writes only that one when it saves. The other languages keep what they had,
-which in a page fresh from the template is the template's place. So write the attribute for every language of the book, each with the place that
-you chose, and look at the page in each language.
+which in a page fresh from the template is the template's place. So write the attribute for every language of the book (`copyTextToLanguage` in
+`bloomGame.mjs` copies words and place from one to another), and look at the page in each language. The Ethiopian Money Game was laid out in
+Amharic only, and in English its "Correct!" is drawn over the money.
+
+bloom-player shows nothing in a box that has no text in the language that the reader chose. So a page needs words in every language of the book.
 
 ## Order Words
 
@@ -157,10 +165,6 @@ The sentence is a text box in a canvas element with the class `drag-item-order-s
 word, in the same place and as wide.
 
 - The player drags a word to a new place in the row, and the words between move aside.
-- The template's words are 30 pt, which fits about four. For more, change `GameDragMediumCenter-style` to `GameDragSmallCenter-style` (16 pt) on
-  its text boxes.
-- Delete the template's two rectangles on the Correct and Wrong tabs, which cover the words. Their fill is the theme's color, so words in the
-  theme's color cannot be read on them.
 - It is cut at each ordinary space. Words joined by a no-break space (U+00A0) stay together on one tile.
 - Two tiles with the same word are interchangeable. Capitals and punctuation stay on their word.
 - The words never start in the right order, unless they are all the same.
@@ -170,7 +174,8 @@ word, in the same place and as wide.
 ## Correct and Wrong screens
 
 An element with the class `drag-item-correct` or `drag-item-wrong` shows only after a right or a wrong
-answer. Add it on the Correct or Wrong tab, and Bloom gives it the class.
+answer. Add it on the Correct or Wrong tab, and Bloom gives it the class. On a drag page, the pieces that the player did not move are hidden
+while a result shows.
 
 ## A menu page
 

@@ -17,21 +17,14 @@ Work from a BloomDesktop worktree on the `games-2027` branch. `master` has none 
 Multiple Choice pages or scripts. Start Bloom with the `run-bloom` skill, and take `httpPort` from
 `launcherControl.mjs --status --json` every time, because it changes when Bloom restarts.
 
-Before the first start, and after a branch switch, check that the front end's packages match the branch: the version in
-`src/BloomBrowserUI/node_modules/bloom-player/package.json` must be the one in `src/BloomBrowserUI/pnpm-lock.yaml`. Starting Bloom
-does not install them, and with stale packages its window never loads ("No Bloom main window ... after 90 s"). To put it right, with
-Bloom shut down:
-
-```bash
-rm -f src/BloomBrowserUI/node_modules/.pnpm-workspace-state-v1.json    # or pnpm can skip the install and still say OK
-pnpm -C src/BloomBrowserUI install --frozen-lockfile
-pnpm -C src/content install --frozen-lockfile
-pnpm -C src/BloomBrowserUI run bp-to-output
-```
+Before the first start, and after a branch switch, check that the version in `src/BloomBrowserUI/node_modules/bloom-player/package.json`
+is the one in `src/BloomBrowserUI/pnpm-lock.yaml`. Starting Bloom does not install packages. When they differ, do what `traps.md` says under
+"The front end's packages are stale".
 
 | Beside this file | Read it |
 |---|---|
 | `page-html.md`: every attribute and class of a game page, and what each setting really does | before you build |
+| `layouts.md`: layouts that worked, text sizes, crops, gaps in a sentence | when you place things, in step 4 |
 | `scripts.md`: a complete script, what it exports, what `host` offers, how to design its page | when step 1 says that a page needs a script |
 | `playing-and-tests.md`: bloom-player, `playerShots.mjs`, tests in both repos | at step 5 |
 | `REVIEW.md`: what to ask of the screenshots | at step 6 |
@@ -53,6 +46,7 @@ row that fits:
 |---|---|
 | chooses one answer or several, or true or false | Multiple Choice with Text, or with Pictures; Choose Word from Image; Choose Image from Word |
 | drags each thing to its place | Drag Images to Targets, Drag Images to Words, Drag Sound to Word and the like |
+| drags things that fit in any of several places | the same, with one id on all those places and on every piece that fits |
 | puts the words of one sentence in order | Order Words |
 | puts a number of things in a place ("six beans in the bowl") | a drag page or Custom Game whose target has `data-target-holds` and `data-target-count` |
 | drags with rules on what goes where, or sorts freely | the same, with `data-target-accepts` or `data-drop-anywhere` |
@@ -64,8 +58,9 @@ row that fits:
 - **Pages of one quiz or level** name the same `addScoreTo`.
 - **Levels** are a menu page with a link to each level's first page. The last page of each level names the menu
   in `goToPageWhenFinished`.
-- **Not built, so design around it:** a number or a gap inside a sentence, shuffled pages, more than one Wrong screen, typed answers, values shared between pages, and progress kept between
-  sessions. When the game is no good without one, see step 8.
+- **Not built, so design around it:** a number inside a sentence, a gap that moves with its sentence, shuffled pages, more than
+  one Wrong screen, typed answers, values shared between pages, and progress kept between sessions. When the game is no good
+  without one, see step 8.
 
 Done when you have a list of the pages in order, each with its page type, right answer, settings and words in
 every language of the book.
@@ -97,18 +92,14 @@ A game that plays correctly can still be a page that no author would understand.
 
 ## 3. Collection and book
 
-Make the book in the collection you were given. John's for this work is
-`C:\Users\hatto\OneDrive\Documents\Bloom\Games2027\Games2027.bloomCollection`. It has his Pro subscription, which the Game tool needs.
-Several agents share it: give your book its own folder, leave the books of others alone, and list the books that you added in your
-report. You may change its languages when no other Bloom has it open. It uses the Traditional front matter pack, so a book made with
-another pack gets its title and credits pages moved. Its subscription code never goes into a repository or a test.
+Make the book in the collection you were given. **Its Language 1 must be the language that you lay the book out in**, because Bloom
+keeps a place for each language's text and draws the one that shows (`page-html.md`, "A place for each language"). John's collections
+for this work are in `C:\Users\hatto\OneDrive\Documents\Bloom\`: `Games2027` for English, and `Games2027-es` for Spanish. They have his Pro
+subscription, which the Game tool needs. Its code never goes into a repository or a test.
 
-**The collection's Language 1 must be the language that you lay the book out in.** A text box keeps a place and size for each language, in
-`data-bubble-alternate` on its `.bloom-editable`, and Bloom draws the place of the language that shows. Set it for every language that the book
-contains (`page-html.md`, "A place for each language"). The Ethiopian Money Game was laid out in Amharic only, and in an English collection its
-"Correct!" is drawn over the money.
-
-Bloom renames a book's folder after its title in Language 1. Find the folder again after opening the book.
+Several agents share these collections. Give your book its own folder, leave the books of others alone, list the books that you added
+in your report, and never change the languages of a collection that another agent's Bloom has open. Bloom renames a book's folder after
+its title in Language 1, so find the folder again after opening the book.
 
 To make a collection of your own instead, write `<name>.bloomCollection` in a new folder while no Bloom has it
 open (copy `makeCollectionXml` in `src/BloomE2E/fixtures/launchBloom.ts`), with
@@ -130,10 +121,8 @@ way to do, and only with Bloom closed.
    can fail after two minutes with "Bloom did not add the page"; run it again. The page before it can be any page of the book.
 2. **Fill.** `fill` can be repeated after any change to the spec. It fills Multiple Choice with Pictures and drag
    pages. For Multiple Choice with Text, Order Words and Custom Game, write your own steps from the helpers, as
-   `bowlGameExample.mjs` does. `addItemWithRole` adds an item once, however often you run the build, and `setRecording` gives a text
-   box its recording.
-3. **Place everything yourself.** Template pages keep the template's coordinates whatever the book's page size.
-   The layouts that worked are below.
+   `bowlGameExample.mjs` does: `addItemWithRole`, `setPicture`, `setText`, `setRecording` and `putTargetOnGap` can each be run again.
+3. **Place everything yourself**, by `layouts.md`. Template pages keep the template's coordinates whatever the book's page size.
 4. **Set the settings and marks** with the Game tool's "Advanced" part, or by setting the attributes on the page in the
    editor (`page-html.md`).
 5. **Repeat a finished page** with Duplicate Page (`duplicate` in `bowlGameExample.mjs`) when several pages differ only
@@ -144,24 +133,6 @@ Done when the `.htm` on disk has every text, mark and setting that you planned, 
 `unchanged after reopen: [ true ]`. The first `verify` of a new page can print `false` only because Bloom put the page's
 classes in another order: run it again.
 
-**Layouts that worked.** An Order Words page of seven words with a picture, Device16x9Landscape: picture 360 x 222 at (80, 46); sentence at
-(80, 276), 360 wide, in `GameDragSmallCenter-style`; the Correct and Wrong pictures about 140 x 134 at (486, 52), and their words 208 x 110 at
-(452, 198). Device16x9Landscape, canvas 672 x 378: header about 35 px high; buttons at x 490-660,
-y 330-370; the Multiple Choice result pictures at x 420-642, y 62-312, so keep choices left of x 410; four
-144 x 155 choices at (53, 46), (213, 46), (53, 211), (213, 211). A5Portrait, canvas 559 x 794, pieces 150 x 150:
-header 0-35 with room to 72 for a second line; two columns of picture over target at x 14 and 178
-(picture top 72, target 226; picture 406, target 560); the pieces in a column at x 390; the results in that column
-at y 232-532, and the Wrong line at y 540. Leave 4 px between a picture and its target, and about 30 px between
-pairs.
-
-**Pieces, targets and crops.**
-- When Bloom adds a drag page it shuffles which target belongs to which piece. `fill` keeps those links, and moves
-  each piece's target to where the spec says.
-- Give all pieces one size, because targets take the size of the largest.
-- Bloom stores a crop as the canvas element's box plus the `img`'s inline `width` and negative `left` and `top`. In the
-  spec, `crop: { x, y, w, h }` is the part to show, as fractions. The box must have the crop's shape, or the
-  picture stretches.
-
 ## 5. Play every page in both players
 
 Play as a person does, with the real mouse. A click with no time between press and release has passed on a page
@@ -170,16 +141,13 @@ where every real click did nothing: use `clickCenter`, or `{ delay: g.kPressMs }
 - **Bloom's Play tab.** `gameCli.mjs ... play` plays each page of the spec wrong and right, prints `OK` or `UNEXPECTED`, and
   saves screenshots. It plays Multiple Choice and drag pages only. For Order Words use `orderWords.mjs`, whose header shows how. Next ends
   play here, because the Play tab turns no pages.
-- **bloom-player.** Follow `playing-and-tests.md`. Only here can you check the menu's links, where Next goes, the
+- **bloom-player.** Follow `playing-and-tests.md`. Only here can you check links, where Next goes, the
   score, and that the player is kept on an unfinished page. A scripted page needs a player new enough to run it: see
   "Where scripts run" in `scripts.md`.
 
 Done when each page has, in each player: a wrong answer, Try Again, a right answer, and every setting that the page
 names tried (the last try, Show Answer, Play again, Next). For a script that judges, also try an answer
 that is wrong in the way an ordinary check would call right, such as a wrong sum made of the right notes.
-
-After Check, wait until the page's parent has the class `drag-activity-correct` or `drag-activity-wrong`: a script can take seconds to
-answer. Drop a piece inside the visible shape of its target, since a script may judge the corner of a round bowl as outside it.
 
 ## 6. Look at every page
 
@@ -241,12 +209,12 @@ The first agent to meet one of these settles it and reports.
 - **`fill`, `play` and `verify` on Multiple Choice pages, and the two scripted examples, against today's `games-2027`.** On
   22 December 2026 all four `gameCli.mjs` commands worked for a drag page in a Bloom built from `master`. Its other
   parts were not run.
-- **`addItemWithRole`** in a running Bloom. It is the steps of a build that worked, put into one function.
-- **`shuffleOptions`** in a book of your own, and in the Play tab.
+- **`setText`, `copyTextToLanguage` and `putTargetOnGap`** in a running Bloom. Each is made from the steps of a build that worked, and was
+  tried only on a page outside Bloom.
 - **What a page with several rows in `data-game-tasks` looks like.** The money game has one row per page.
 - **`playRecordingAtTaskStart`, `showResultScreens`, `showAnswerWhenTriesRunOut` and `judgesAnswers: false`** in a real book. Only
   unit tests cover them.
 - **Scripts in Bloom Reader and Reading App Builder apps.** Chrome refuses to load a script's module from a `file://` address, so whether
   they run there depends on how the app opens the book.
 - **Dragging with a finger** on a phone or tablet.
-- **How a player changes language in a game** in bloom-player, and whether the pages still fit.
+- **Pages for right-to-left languages.**

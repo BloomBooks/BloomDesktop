@@ -57,6 +57,9 @@ that is right in one can be wrong in the other.
 On a pile of pieces, drag the last one: later pieces lie on top. Find choices and pieces by their text, picture or id, never by their place, since a page
 can shuffle them. Wait for a page turn to finish before you measure or drag.
 
+After Check, wait until the page's parent has the class `drag-activity-correct` or `drag-activity-wrong`: a script can take seconds to answer. Drop a
+piece inside the visible shape of its target, since a script may judge the corner of a round bowl as outside it.
+
 To hear a recording or see a video play, open the page with `book.turnTo(id)`, which comes to it from the page before. Chrome can refuse to play one on a
 page that was opened directly. bloom-player then covers the page with a big play button, which `show` presses.
 
@@ -83,6 +86,8 @@ each page that you changed: a sheet hides cut-off words and faint buttons.
    `choose`, `dragToItsTarget`, `dragToTargetOf`, `check`, `tryAgain`, `showAnswer`, `next`, `playAgain`. Check with
    `expectState`, `expectButtonsShowing`, `expectPlayerOnPage` and `expectSoundPlayed`. On every page test one
    right and one wrong answer, and each setting that the page names.
+   `targetOf` and `dragToItsTarget` expect one target for an id. Find places that share an id with `.nth()`, as
+   `e2e/interchangeable-targets.spec.ts` does.
 3. The helpers find a picture by its file name only for `.svg` files (`pictureSelector` in `games.ts`). Extend that
    function for a book with `.jpg` or `.png` pictures.
 4. To try a setting without remaking the book, use `serveBookWithChanges` in `e2e/gameBook.ts`.
