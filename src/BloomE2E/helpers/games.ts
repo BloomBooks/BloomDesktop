@@ -142,13 +142,18 @@ export interface IBookWithGamePage {
 /**
  * Make a book from Basic Book with one game page from the Games template, e.g. "Drag Images to
  * Targets", and show that page. Needs a collection whose subscription includes games.
+ *
+ * Basic Book is portrait. A game page that the template lays out once for each orientation comes in
+ * its landscape version unless `orientation` is "portrait", which picks the one the Add Page dialog
+ * offers in this book (see addPage).
  */
 export async function makeBookWithGamePage(
     page: Page,
     gamePageLabel: string,
+    orientation?: "portrait",
 ): Promise<IBookWithGamePage> {
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
-    await addPage(page, gamePageLabel, 1, "Games");
+    await addPage(page, gamePageLabel, 1, "Games", orientation);
     const contentPages = await getContentPages(page);
     const gamePageId = contentPages[contentPages.length - 1].id;
     const otherPageId = (await getPages(page)).find(

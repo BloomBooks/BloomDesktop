@@ -836,12 +836,18 @@ interface ITemplatePage {
  *
  * A book made from a template starts with front and back matter only, because every page of a
  * template book is a template page. So a test that needs a content page adds one.
+ *
+ * Some template pages come in two versions with one label, one laid out for each orientation
+ * (data-initial-page-orientation, in the Games template). The Add Page dialog offers only the one
+ * for the book's orientation (PageChooserDialog.tsx); pass `orientation` to pick the same one.
+ * Without it the first version wins.
  */
 export async function addPage(
     page: Page,
     templatePageLabel: string,
     times = 1,
     templateBookTitle?: string,
+    orientation?: "portrait" | "landscape",
 ): Promise<void> {
     const templates = await apiGetJson<ITemplatePage[]>(
         page,
@@ -853,7 +859,13 @@ export async function addPage(
     const template = templates.find(
         (t) =>
             t.label.trim() === wanted &&
-            (!templateBookTitle || t.templateBookTitle === templateBookTitle),
+            (!templateBookTitle || t.templateBookTitle === templateBookTitle) &&
+            (!orientation ||
+                isTemplatePageForOrientation(
+                    t.templateBookPath,
+                    t.id,
+                    orientation,
+                )),
     );
     if (!template)
         throw new Error(
@@ -897,6 +909,31 @@ export async function addPage(
         })
         .toBe(before + times);
     await waitForEditTabSettled(page);
+}
+
+/**
+ * Whether the Add Page dialog offers this template page in a book of this orientation: a page with
+ * no data-initial-page-orientation is offered in both (PageChooserDialog.tsx). Reads the template
+ * book's file.
+ */
+function isTemplatePageForOrientation(
+    templateBookPath: string,
+    pageId: string,
+    orientation: "portrait" | "landscape",
+): boolean {
+    const html = fs.readFileSync(templateBookPath, "utf8");
+    // The page's opening tag: from the "<div" before its id to the ">" that closes the tag.
+    const idAt = html.indexOf(`id="${pageId}"`);
+    if (idAt < 0)
+        throw new Error(
+            `The template book ${templateBookPath} has no page with id ${pageId}.`,
+        );
+    const tag = html.slice(
+        html.lastIndexOf("<div", idAt),
+        html.indexOf(">", idAt),
+    );
+    const match = /data-initial-page-orientation="([^"]*)"/.exec(tag);
+    return !match || match[1] === orientation;
 }
 
 /** Add one content page with this template label, as addPage does, and return the new page's id. */
