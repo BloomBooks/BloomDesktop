@@ -19,9 +19,11 @@ import { fileURLToPath } from "node:url";
 const markedToFail = (result) =>
     result.annotations.some((a) => a.type === "fail");
 
-/** Whether a try did what it expected: passed, or failed when marked to fail. */
+/** Whether a try did what it expected: passed, or failed when marked to fail. A try that the
+ * shard's deadline cut short ("interrupted") says nothing about the test, and is never retried. */
 const tryWasExpected = (result) =>
     result.status === "skipped" ||
+    result.status === "interrupted" ||
     result.status === (markedToFail(result) ? "failed" : "passed");
 
 /** What a try did, in words: "passed", "timed out", "failed as marked" and so on. */

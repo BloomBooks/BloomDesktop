@@ -67,6 +67,14 @@ const report = {
                     attempt("passed"),
                     attempt("failed"),
                 ]),
+                // Cut short by the shard's deadline on its first try, so never retried; Playwright
+                // calls it "skipped".
+                spec("is interrupted", "skipped", [attempt("interrupted")]),
+                // Passed, then cut short by the deadline when its serial group was retried.
+                spec("is interrupted on its group's retry", "expected", [
+                    attempt("passed"),
+                    attempt("interrupted"),
+                ]),
             ],
             suites: [
                 {
@@ -87,8 +95,8 @@ const report = {
 test("lists each test that ended without failing after a try that did not do what it expected", () => {
     assert.equal(
         report.suites[0].specs.length,
-        8,
-        "sanity: the report has eight top-level tests",
+        10,
+        "sanity: the report has ten top-level tests",
     );
     assert.deepEqual(retriedTests(report), [
         {
