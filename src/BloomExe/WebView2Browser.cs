@@ -309,6 +309,11 @@ namespace Bloom
                 //	}
                 //};
                 _webview.CoreWebView2.ContextMenuRequested += ContextMenuRequested;
+                _webview.CoreWebView2.ProcessFailed += (o, e) =>
+                    HandleProcessFailed(
+                        e.ProcessFailedKind,
+                        $"{e.Reason}, exit code 0x{e.ExitCode:x8}"
+                    );
 
                 // This is only really needed for the print tab. But it is harmless elsewhere.
                 // It removes some unwanted controls from the toolbar that WebView2 inserts when
@@ -361,6 +366,58 @@ namespace Bloom
                 SlowComputerSimulation.RegisterWebView(_webview);
                 _readyToNavigate = true;
             };
+        }
+
+        // Set once a dead browser has been reported, since every browser that shared the dead process
+        // raises the event.
+        private static bool _reportedDeadBrowser;
+
+        /// <summary>
+        /// One of the processes behind this browser has died or stopped answering. When that leaves the
+        /// browser dead (see LeavesBrowserDead), nothing that Bloom shows in it can work again, although
+        /// Bloom's window still answers Windows and looks healthy. So for a browser that the user can see,
+        /// report it as Bloom reports any other fatal problem: throw where FatalExceptionHandler catches
+        /// it, which shows the problem report dialog and then closes Bloom. A browser that works behind
+        /// the scenes is only recorded, since whatever is waiting for it has a time limit of its own.
+        /// </summary>
+        private void HandleProcessFailed(CoreWebView2ProcessFailedKind kind, string details)
+        {
+            if (Disposing || _inDisposeMethod || IsDisposed)
+                return;
+            var message =
+                $"A process of the WebView2 browser failed: {kind} ({details}), while showing {_webview?.Source}";
+            if (!LeavesBrowserDead(kind))
+            {
+                Logger.WriteEvent(message);
+                return;
+            }
+            if (!Visible)
+            {
+                NonFatalProblem.Report(ModalIf.None, PassiveIf.None, message);
+                return;
+            }
+            if (_reportedDeadBrowser)
+                return;
+            _reportedDeadBrowser = true;
+            // An exception thrown here would go to WebView2, which raised the event, so throw it from the
+            // message loop.
+            BeginInvoke(
+                new Action(() =>
+                    throw new ApplicationException(
+                        "The part of Bloom that shows its pages has stopped working. " + message
+                    )
+                )
+            );
+        }
+
+        /// <summary>
+        /// Whether the browser shows nothing any more after this kind of failure. The others are
+        /// processes that WebView2 starts again by itself, or a page that may yet answer.
+        /// </summary>
+        internal static bool LeavesBrowserDead(CoreWebView2ProcessFailedKind kind)
+        {
+            return kind == CoreWebView2ProcessFailedKind.RenderProcessExited
+                || kind == CoreWebView2ProcessFailedKind.BrowserProcessExited;
         }
 
         public override void SetBuiltInBrowserZoomEnabled(bool enabled)

@@ -63,13 +63,9 @@ body {
             // So make it as big as will fit. Visually, this is a bit bigger than we make
             // the missing-widget icon on the main page, but note that this remains even
             // once a widget is selected.
+            // (There is no iframe on top of it: PageListApi.cs takes the widget itself out of the
+            // page's HTML for a thumbnail, because a widget runs even where CSS hides it.)
             background-size: contain;
-            // Trying to display the widget itself in a page thumbnail seems likely to cause
-            // memory problems at the least; so if there's an actual iframe, typically holding
-            // a widget, we just hide it.
-            iframe {
-                display: none;
-            }
         }
         // hide placeholders to make the page look more like it will in production if an image
         // is not added. The newer bloom games are one place that it is particularly likely that

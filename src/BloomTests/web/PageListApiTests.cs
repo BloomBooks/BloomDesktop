@@ -113,10 +113,19 @@ namespace BloomTests.web
         /// </summary>
         private static string GetPageContent(bool fullSizePictures)
         {
-            var dom = SafeXmlDocument.Create();
-            dom.LoadXml(
-                "<div class='bloom-page' id='page1'><div class='marginBox' style=\"background-image:url('picture.jpg')\"><img src='picture.jpg'/></div></div>"
+            return GetPageContent(
+                "<div class='bloom-page' id='page1'><div class='marginBox' style=\"background-image:url('picture.jpg')\"><img src='picture.jpg'/></div></div>",
+                fullSizePictures
             );
+        }
+
+        /// <summary>
+        /// The content GetReadOnlyPageContent makes for a page with this HTML.
+        /// </summary>
+        private static string GetPageContent(string pageHtml, bool fullSizePictures)
+        {
+            var dom = SafeXmlDocument.Create();
+            dom.LoadXml(pageHtml);
             var page = new Mock<IPage>();
             page.Setup(p => p.GetDivNodeForThisPage()).Returns((SafeXmlElement)dom.FirstChild);
             return PageListApi.GetReadOnlyPageContent(page.Object, fullSizePictures);
@@ -129,6 +138,27 @@ namespace BloomTests.web
 
             Assert.That(content, Does.Contain("src=\"picture.jpg?thumbnail=1\""));
             Assert.That(content, Does.Contain("url('picture.jpg?thumbnail=1')"));
+        }
+
+        // A widget must not run in a thumbnail, where it has no size: some then use up all the
+        // memory of the process that shows Bloom's window. The container stays, because its
+        // background is the picture that stands for the widget.
+        [Test]
+        public void GetReadOnlyPageContent_ForThePageList_HasNoWidget()
+        {
+            const string page =
+                "<div class='bloom-page' id='page1' data-activity='iframe'><div class='bloom-widgetContainer'><iframe src='activities/game/index.html'> </iframe></div></div>";
+            Assert.That(
+                GetPageContent(page, true),
+                Does.Contain("<iframe"),
+                "Sanity check: the All Pages view shows the widget"
+            );
+
+            var content = GetPageContent(page, false);
+
+            Assert.That(content, Does.Not.Contain("iframe src"));
+            Assert.That(content, Does.Not.Contain("index.html"));
+            Assert.That(content, Does.Contain("bloom-widgetContainer"));
         }
 
         [Test]
