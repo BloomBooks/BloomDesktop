@@ -275,12 +275,15 @@ export async function startNewCollectionFromChooser(
 /**
  * Give the open New Collection wizard `languageTag`, named `languageName`, as its language, as
  * choosing it on the wizard's language page does: through newCollection/selectLanguage, the call
- * that page's language chooser makes. It enables Next on the language page.
+ * that page's language chooser makes. `isRtl` is the right-to-left setting that the chooser
+ * works out from the script chosen (languageData.ts getLanguageData). It enables Next on the
+ * language page.
  */
 export async function chooseNewCollectionLanguage(
     bloom: IWizardBloom,
     languageTag: string,
     languageName: string,
+    isRtl = false,
 ): Promise<void> {
     await apiPost(
         bloom.page,
@@ -289,7 +292,7 @@ export async function chooseNewCollectionLanguage(
             LanguageTag: languageTag,
             DesiredName: languageName,
             DefaultName: languageName,
-            IsRtl: false,
+            IsRtl: isRtl,
             Country: "",
         }),
         "application/json",
@@ -303,17 +306,18 @@ export async function chooseNewCollectionLanguage(
  * wizard must then be on it; a Bloom that has opened a collection before starts the wizard on its
  * language page (NewCollectionWizard.CreateNewCollection), and `startsOnWelcomePage` must then be
  * false. The pages after the language page are its font and its location, each left as the wizard
- * proposes.
+ * proposes. `isRtl` is passed on to chooseNewCollectionLanguage.
  */
 export async function goToNewCollectionNamePage(
     bloom: IWizardBloom,
     languageTag: string,
     languageName: string,
     startsOnWelcomePage = true,
+    isRtl = false,
 ): Promise<void> {
     const { next } = await getButtonNames(bloom.page);
     if (startsOnWelcomePage) await pressButton(bloom, next);
-    await chooseNewCollectionLanguage(bloom, languageTag, languageName);
+    await chooseNewCollectionLanguage(bloom, languageTag, languageName, isRtl);
     // Language, font, location. Each Next is handled in turn on Bloom's UI thread, and Next is
     // enabled on each of those pages once the language is chosen.
     for (let page = 1; page <= 3; page++) {
