@@ -1,6 +1,6 @@
 # Layouts that worked, and how to build them
 
-Places are in the page's own pixels: 672 x 378 for Device16x9Landscape, 559 x 794 for A5Portrait. Bloom's buttons take the bottom right corner: x 490-660,
+Read the page size of your book before you place anything. Places are in the page's own pixels: 672 x 378 for Device16x9Landscape, 559 x 794 for A5Portrait, 864 x 576 for Size6x9Landscape. Bloom's buttons take the bottom right corner: x 490-660,
 y 330-370 on the landscape page, and x 410-555, y 735-790 on the portrait one.
 
 | Page | Layout |
@@ -29,10 +29,18 @@ y 330-370 on the landscape page, and x 410-555, y 735-790 on the portrait one.
 - **Pieces.** Give all pieces one size, because targets take the size of the largest.
 - **Answers in a row with radio buttons.** The chosen answer gets a box round its words, which must not touch the next circle. For words like "17.5cm" in 16 pt: text boxes 74 wide, 121 from one to the next.
 - **No words under a place that takes a letter.** On the Start tab Bloom draws the letter over them, so leave out the original's "?".
+- **Words lie in front of every picture**, whatever their order on the page. A picture that must cover words needs a `z-index` in its style, such as 2000. Bloom keeps it.
+- **A box with a color:** `background-color` and `border-radius` in the style of the canvas element are kept. Write them into the text's `data-bubble-alternate` too.
+- **Emphasis.** Keep the bold and underlined words of an original. In a list, `<strong>`, `<em>` and `<u>` mark words in a text.
 - **A crop** is stored as the canvas element's box plus the `img`'s inline `width` and negative `left` and `top`. In a list, `crop: { x, y, w, h }` is the part to show, as
   fractions. The box must have the crop's shape, or the picture stretches.
 - **A gap in a sentence** is a run of no-break spaces (U+00A0), 16 for a word of 16 pt, with a target over it. `putTargetOnGap` in `bloomGame.mjs` measures the gap and puts
   the target there. The target does not follow the words: a translator has to move it, so say so in your report.
+
+## A style of the book's own
+
+With Bloom closed, add a rule such as `.FlashCard-style { font-size: 13pt !important; line-height: 1.3 !important; }` to the `<style title="userModifiedStyles">` of the book's `.htm`, and name it as `style` in the
+list. Bloom keeps it.
 
 ## An ordinary page: a closing page, a teaching page or a menu
 
@@ -54,10 +62,12 @@ await g.goToPage(b.page, lastGamePageId);
 
 - A button that links to the first page of the score starts the whole game again.
 - Give the words a style that has a size, such as `GameTextMediumCenter-style`. `Title-On-Cover-style` came out small, and the book's `normal-style` can name a font that readers lack.
+- **A speech bubble:** on the text's canvas element, `data-bubble` with `style` `speech`, `backgroundColors` and one tail (`tipX`, `tipY`, `midpointX`, `midpointY`, `autoCurve`). Bloom draws it when the page is
+  opened. It is about 1.3 times as wide and 1.4 times as high as its text box, so leave that room at the page's edge.
 
 ## Words and places that are part of a picture
 
-- **Words printed in a picture** cannot be translated. Paint them out, and put text boxes there. A no-break space keeps a short label such as "c. ángulo" on one line. Ten letters of 16 pt need 94 px.
+- **Words printed in a picture** cannot be translated. Paint them out, and put text boxes there. Leave the drawing itself as it is, and say in your report where a longer translation will not fit. A no-break space keeps a short label such as "c. ángulo" on one line. Ten letters of 16 pt need 94 px.
 - **Places to tap in a picture** (its corners, the animals in it) are a Multiple Choice with Pictures page. Show the whole picture, and make each choice a cut-out of it, laid exactly over its own place, with
   `data-show-choice-markers="false"`. Make a choice of every spot that a player might tap, so that nothing is given away. Tint the cut-outs (`magick ... -compose multiply`), or nobody sees that they can be
   tapped. A rectangle does not work as such a choice, because Bloom draws every choice on a white card.

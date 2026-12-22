@@ -583,11 +583,18 @@ export async function addCanvasPage(page, afterId) {
 /**
  * Runs in the frame of a Canvas page (frame.evaluate(fillCanvasPage, {...})): takes away what is on the canvas, and puts these items on it,
  * back to front. `background` is a picture for the whole canvas, if wanted. An item is { box: [left, top, width, height] }
- * for a page of 672 x 378, with `text` ("\n" starts a paragraph; a plain string in `language`, or one for each language),
+ * for a page of 672 x 378, with `text` ("\n" starts a paragraph; <strong>, <em> and <u> mark words; a plain string in `language`, or one for each language),
  * `image` or `video` (file names in the book), and, if wanted, `style` for a text, `color` for a text, and `href`, the id
  * of the page that a tap on it goes to. Wait 2.5 seconds before you leave the page, or Bloom drops the change.
  */
 export function fillCanvasPage({ language, items, background }) {
+    // The three marks that a text may have, and nothing else of HTML.
+    const toHtml = (text) =>
+        text
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replace(/&lt;(\/?(?:strong|em|u))&gt;/g, "<$1>");
     const canvas = document.querySelector(".bloom-canvas");
     canvas.classList.add("bloom-has-canvas-element");
     canvas
@@ -656,7 +663,7 @@ export function fillCanvasPage({ language, items, background }) {
                     `{\`lang\`:\`${lang}\`,\`style\`:\`${look}\`,\`tails\`:[]}`,
                 );
                 for (const line of text.split("\n"))
-                    make(box, "", "p").textContent = line;
+                    make(box, "", "p").innerHTML = toHtml(line);
             }
         } else if (item.video) {
             const container = make(

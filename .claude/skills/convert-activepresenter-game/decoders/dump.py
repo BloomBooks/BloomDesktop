@@ -44,6 +44,9 @@ def obj(o, ind):
         extra.append("dd=" + json.dumps(o["dd"]))
     if o.get("fh") or s0.get("fh"):
         extra.append("fh=1")
+    opacity = (s0.get("cla") or {}).get("op")
+    if opacity is not None:
+        extra.append(f"opacity={opacity}/255")
     font = re.search(r"font-size:(\d+)px", style or "")
     w(f"{pre}- k={o.get('k')} t={o.get('t')} {o.get('n')!r} #{o.get('i')} rect={rect}"
       + (f" text={t!r}" if t else "") + (f" im={im}" if im else "") + (f" fillim={fillim}" if fillim else "")

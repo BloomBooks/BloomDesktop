@@ -142,6 +142,11 @@ shows a copy of that piece in the target on the Start and Correct tabs. On a pag
 
 ## A recording on a text box
 
+**A recorded text of more than one line needs a style with a line height of 1.3** (`layouts.md`, "A style of the book's own"). The game styles have a line height of 1, and the yellow highlight of each line then cuts off the tails
+of g, p and y in the line above.
+
+Each id is used once in the book, so copy the `.mp3` under a new name for each text that speaks it.
+
 Put `<id>.mp3` in the book's `audio` folder, and mark the `.bloom-editable` that it speaks with `setRecording` in `bloomGame.mjs`:
 
 ```html
