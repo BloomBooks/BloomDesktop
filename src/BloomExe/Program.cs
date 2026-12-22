@@ -812,7 +812,7 @@ namespace Bloom
             }
             Settings.Default.FirstTimeRun = false;
             Settings.Default.Save();
-            return 0;
+            return ProgramExit.ExitCode;
         }
 
         /// <summary>
