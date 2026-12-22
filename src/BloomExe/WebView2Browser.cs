@@ -378,8 +378,8 @@ namespace Bloom
             var message =
                 $"A process of the WebView2 browser failed: {kind} ({details}), while showing {_webview?.Source}";
             Logger.WriteEvent(message);
-            if (LeavesBrowserDead(kind) && !RaiseBrowserDied(message))
-                NonFatalProblem.Report(ModalIf.None, PassiveIf.None, message);
+            if (LeavesBrowserDead(kind))
+                OnBrowserDied(message);
         }
 
         /// <summary>

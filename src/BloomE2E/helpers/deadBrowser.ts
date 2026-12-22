@@ -5,16 +5,7 @@
 import { expect, type Page } from "@playwright/test";
 import { slowed } from "../fixtures/slowMode";
 import { readLogLines } from "./bloomLog";
-
-/** Whether the process is still there. */
-function isRunning(pid: number): boolean {
-    try {
-        process.kill(pid, 0);
-        return true;
-    } catch {
-        return false;
-    }
-}
+import { isRunning } from "./updates";
 
 /**
  * Kill the process that shows `page`, a page of the Bloom with this process id and these logs, and
