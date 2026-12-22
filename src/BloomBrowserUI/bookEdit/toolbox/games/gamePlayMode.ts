@@ -1,22 +1,21 @@
 import {
-    classSetter,
     clearSelection,
+    forgetGameScores,
+    GameScriptHost,
+    kGameScriptAttribute,
     prepareActivity,
     setDefaultSoundUrls,
     setGameButtonWords,
+    setGameScoreWords,
     setGoToPage,
     setPlayerUrlPrefixFromWindowLocationHref,
+    setStopVideosOfPage,
+    startGameScript,
+    stopGameScript,
+    stopPlayAllVideoPlayback,
     undoPrepareActivity,
 } from "bloom-player";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
-import {
-    blockPagePlay,
-    GameScriptModule,
-    makeScriptedPagePlay,
-    ReasonToRefuse,
-    recordDomState,
-    ScriptedPagePlay,
-} from "./scriptedGamePlay";
 
 // Putting a game page into the Play tab's play mode, and taking it, or a copy of it, out again.
 //
@@ -27,7 +26,8 @@ import {
 // (endPlayModeAsPageUnloads), whichever tool is open.
 //
 // Putting a page into play mode is bloom-player's prepareActivity(), for every kind of game page,
-// Multiple Choice too. Taking a page or a copy out of play mode is bloom-player's
+// Multiple Choice too, and then its startGameScript(), for a page whose play comes from a script
+// (data-game-script). Taking a page or a copy out of play mode is bloom-player's
 // undoPrepareActivity(): it puts the draggables back where the author put them and removes
 // everything playing added to the page, on whichever element it is given (bloom-player's tests, and
 // undoPrepareActivityContract.spec.ts here, pin that down).
@@ -46,26 +46,81 @@ export const defaultWrongSoundUrl =
 // The live page that prepareActivity() has put into play mode, if any.
 let pagePreparedForPlay: HTMLElement | undefined;
 
-// The words on the Next and Play again buttons that a finished game page shows (gamePagePlay.ts in
-// bloom-player), in Bloom's interface language. They are English until the translations arrive,
-// which is long before a page is finished.
-const gameButtonWords = { next: "Next", playAgain: "Play again" };
-let gameButtonWordsAsked = false;
-function askForGameButtonWords(): void {
-    if (gameButtonWordsAsked) {
+// The words that bloom-player puts on a game page being played, in Bloom's interface language: those of
+// the Next and Play again buttons of a finished page, and the sentence that a screen reader says for
+// the score. They are English until the translations arrive, which is long before a page is finished.
+const gameWords = {
+    next: "Next",
+    playAgain: "Play again",
+    score: "Score: {0} of {1}",
+};
+let gameWordsAsked = false;
+function askForGameWords(): void {
+    if (gameWordsAsked) {
         return;
     }
-    gameButtonWordsAsked = true;
+    gameWordsAsked = true;
     theOneLocalizationManager
         .asyncGetText("EditTab.Toolbox.DragActivity.NextButton", "Next", "")
-        .then((words) => (gameButtonWords.next = words));
+        .then((words) => (gameWords.next = words));
     theOneLocalizationManager
         .asyncGetText(
             "EditTab.Toolbox.DragActivity.PlayAgainButton",
             "Play again",
             "",
         )
-        .then((words) => (gameButtonWords.playAgain = words));
+        .then((words) => (gameWords.playAgain = words));
+    theOneLocalizationManager
+        .asyncGetText(
+            "EditTab.Toolbox.DragActivity.Score",
+            "Score: {0} of {1}",
+            "",
+        )
+        .then((words) => (gameWords.score = words));
+}
+
+// What Bloom does in its own way for a page that a script plays.
+function makeGameScriptHost(endPlay: () => void): GameScriptHost {
+    return {
+        // The browser keeps every module it has imported for the life of the frame, so without a
+        // fresh query an edited script would not run until Bloom restarts.
+        importScript: (url) => {
+            const freshUrl = new URL(url, window.location.href);
+            freshUrl.searchParams.set("v", String(Date.now()));
+            return import(/* @vite-ignore */ freshUrl.href);
+        },
+        // The author sees what is wrong with the page or its script.
+        getRefusalWords: (reason) =>
+            Promise.resolve(
+                theOneLocalizationManager.asyncGetText(
+                    reason.id,
+                    reason.english,
+                    "",
+                    reason.detail ?? "",
+                ),
+            ),
+        // The Play tab turns no pages.
+        goToContentsPage: endPlay,
+    };
+}
+
+// Stops the videos that the author started on the page, and those that play by themselves when play
+// starts, so that they do not play over the result that Check shows. bloom-player calls this when a
+// button of the game is pressed. It leaves a scripted page alone, as bloom-player does: the script's
+// play starts and stops the videos there.
+function stopVideosOfPage(page: HTMLElement): void {
+    if (page.hasAttribute(kGameScriptAttribute)) {
+        return;
+    }
+    stopPlayAllVideoPlayback();
+    page.querySelectorAll("video").forEach((video) => {
+        if (!video.paused) {
+            video.pause();
+            video.currentTime = 0;
+        }
+        // bloomVideo.ts shows a video's Play button when its container is not "playing".
+        video.parentElement?.classList.remove("playing");
+    });
 }
 
 // Put the live page into play mode, unless it is already in it. Returns true if it did, so the caller
@@ -85,9 +140,14 @@ export function preparePageForPlay(
     if (page === pagePreparedForPlay) {
         return false;
     }
-    askForGameButtonWords();
-    setGameButtonWords(() => ({ ...gameButtonWords }));
+    askForGameWords();
+    setGameButtonWords(() => gameWords);
+    setGameScoreWords(() => ({
+        language: theOneLocalizationManager.getCurrentUILocale(),
+        sentence: gameWords.score,
+    }));
     setGoToPage(() => endPlay());
+    setStopVideosOfPage(stopVideosOfPage);
     // prepareActivity starts loading the right- and wrong-answer sounds, so first tell bloom-player's
     // runtime where the page's book is, which is where it finds the sounds the page names
     // (data-correct-sound and the like), and which sounds to play when the page names none. Play
@@ -100,144 +160,8 @@ export function preparePageForPlay(
         /* nothing to do */
     });
     pagePreparedForPlay = page;
-    if (page.hasAttribute(kGameScriptAttribute)) {
-        startGameScript(page, endPlay);
-    }
+    startGameScript(page, makeGameScriptHost(endPlay));
     return true;
-}
-
-// A game page whose play comes from a script names the script here: an ES module in the book's
-// folder that exports declareWhatGameNeeds() and startGame(page, host, task) (design.md §3, played
-// by scriptedGamePlay.ts).
-export const kGameScriptAttribute = "data-game-script";
-
-// The page a game script is playing, and how its play stands.
-let scriptedGame:
-    | {
-          page: HTMLElement;
-          // Puts the page back as it was just before the first task (see recordDomState).
-          restoreAuthoredState: () => void;
-          // Undefined when Bloom refused to play the page.
-          play?: ScriptedPagePlay;
-          // The message that says why Bloom refused to play the page, if it did.
-          refusal?: HTMLElement;
-          // The copy of the page for saving, made once per play (withScriptedGameChangesUndone).
-          copyForSave?: Node;
-      }
-    | undefined;
-
-// Lets the player reach the scripted page again (see blockPagePlay); set while its script loads,
-// and while Bloom refuses to play it.
-let unblockPagePlay: (() => void) | undefined;
-
-// Import the page's game script from the book's folder and start it. The import is asynchronous,
-// so the script starts only if the page is still in play mode when it arrives. The page's state at
-// that moment is recorded first: everything the script then does to the page is undone when play
-// ends, and kept out of every save (withScriptedGameChangesUndone). A page that lacks what the
-// script declares it needs is not played: it shows why, and the script does not start.
-function startGameScript(page: HTMLElement, endPlay: () => void): void {
-    const doc = page.ownerDocument;
-    const scriptUrl = new URL(
-        page.getAttribute(kGameScriptAttribute)!,
-        doc.baseURI,
-    );
-    // The browser keeps every module it has imported for the life of the frame, so without a
-    // fresh query an edited script would not run until Bloom restarts.
-    scriptUrl.searchParams.set("v", String(Date.now()));
-    // prepareActivity has already set up the page's ordinary game, which must not answer the
-    // player while the script loads, nor on a page that Bloom refuses to play.
-    unblockPagePlay = blockPagePlay(page);
-    import(/* @vite-ignore */ scriptUrl.href).then(
-        (module: GameScriptModule) => {
-            if (pagePreparedForPlay !== page || scriptedGame) {
-                return;
-            }
-            const restoreAuthoredState = recordDomState(page);
-            scriptedGame = { page, restoreAuthoredState };
-            const needs = module.declareWhatGameNeeds();
-            const playOrReason = makeScriptedPagePlay(
-                page,
-                module,
-                needs,
-                restoreAuthoredState,
-                { endPlay, getButtonWords: () => ({ ...gameButtonWords }) },
-            );
-            if (!(playOrReason instanceof ScriptedPagePlay)) {
-                scriptedGame.refusal = showRefusal(page, playOrReason);
-                return;
-            }
-            unblockPagePlay?.();
-            unblockPagePlay = undefined;
-            scriptedGame.play = playOrReason;
-            playOrReason.start();
-        },
-    );
-}
-
-// The message, on the page, that says why Bloom will not play it. It is play markup (bloom-ui), and
-// goes when play ends.
-function showRefusal(page: HTMLElement, reason: ReasonToRefuse): HTMLElement {
-    const message = page.ownerDocument.createElement("div");
-    message.classList.add("bloom-ui", "game-script-refusal");
-    message.style.cssText =
-        "position:absolute;left:5%;right:5%;top:40%;z-index:100000;padding:12px;" +
-        "background:white;color:#d65649;border:2px solid #d65649;font:16px sans-serif";
-    message.textContent = reason.english.replace("{0}", reason.detail ?? "");
-    theOneLocalizationManager
-        .asyncGetText(reason.id, reason.english, "", reason.detail ?? "")
-        .then((words: string) => (message.textContent = words));
-    page.appendChild(message);
-    return message;
-}
-
-// Stop the game script playing on `page`, if one is, and undo what it did to the page.
-function stopGameScript(page: HTMLElement): void {
-    unblockPagePlay?.();
-    unblockPagePlay = undefined;
-    if (scriptedGame?.page !== page) {
-        return;
-    }
-    const playing = scriptedGame;
-    scriptedGame = undefined;
-    playing.refusal?.remove();
-    if (playing.play) {
-        playing.play.stop();
-    } else {
-        playing.restoreAuthoredState();
-    }
-    classSetter(page, "drag-activity-correct", false);
-    classSetter(page, "drag-activity-wrong", false);
-    classSetter(page, "drag-activity-solution", false);
-}
-
-// Run `action` (which makes the copy of the page that is saved) with the live page as it was before
-// the game script playing on it changed anything, then put the script's changes back. All of this is
-// synchronous, so nothing draws or runs in between, and the script's own references to the page's
-// elements stay good. On a page with no script running, this just runs `action`.
-//
-// This happens once per play: every later call gets a copy of that first result. The author cannot
-// change the page during play, so the result stays right, and it must not be made again, because
-// undoing and redoing the script's changes takes the page's contents out of the document and puts
-// them back. Bloom asks for the copy after every change to the page (pageSnapshot.ts), and undoing
-// and redoing are themselves changes, so making it each time never stops; and a button that leaves
-// the document between the mouse going down and coming up gets no click.
-export function withScriptedGameChangesUndone<T extends Node>(
-    livePage: HTMLElement,
-    action: () => T,
-): T {
-    if (scriptedGame?.page !== livePage) {
-        return action();
-    }
-    if (!scriptedGame.copyForSave) {
-        const restorePlayState = recordDomState(livePage);
-        scriptedGame.restoreAuthoredState();
-        try {
-            scriptedGame.copyForSave = action();
-        } finally {
-            restorePlayState();
-        }
-    }
-    return scriptedGame.copyForSave.cloneNode(true) as T;
 }
 
 // Put the live page into the state the tabs other than Play want. This runs undoPrepareActivity()
@@ -246,6 +170,8 @@ export function withScriptedGameChangesUndone<T extends Node>(
 export function takePageOutOfPlayMode(page: HTMLElement): void {
     stopGameScript(page);
     undoPrepareActivity(page);
+    // The author may change the page now, so its next play starts the score afresh.
+    forgetGameScores();
     if (page === pagePreparedForPlay) {
         pagePreparedForPlay = undefined;
     }

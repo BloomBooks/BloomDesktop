@@ -430,3 +430,71 @@ describe("a finished game page in the Play tab", () => {
         takePageOutOfPlayMode(page);
     });
 });
+
+describe("the score of a page that adds to one", () => {
+    const scoreOf = (page: HTMLElement) => ({
+        numbers: page.parentElement!.querySelector(".game-score-numbers")
+            ?.textContent,
+        words: page.parentElement!.querySelector(".game-score-words")
+            ?.textContent,
+    });
+
+    it("shows while the page is played, and starts afresh after the author leaves Play", () => {
+        const { page } = makeActivityPage();
+        page.setAttribute("data-game-settings", '{"addScoreTo":"level1"}');
+        const check = document.createElement("button");
+        check.classList.add("check-button", "game-button");
+        page.appendChild(check);
+
+        preparePageForPlay(page, noEndPlay);
+        expect(scoreOf(page).numbers).toBe("0 / 0");
+        // The page's one draggable has no target, so any answer is right.
+        check.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        expect(scoreOf(page)).toEqual({
+            numbers: "1 / 1",
+            words: "Score: 1 of 1",
+        });
+
+        takePageOutOfPlayMode(page);
+        expect(scoreOf(page).numbers).toBeUndefined();
+
+        preparePageForPlay(page, noEndPlay);
+        expect(scoreOf(page).numbers).toBe("0 / 0");
+        takePageOutOfPlayMode(page);
+    });
+});
+
+describe("the videos of a game page", () => {
+    // jsdom plays no video, so this one only remembers what was asked of it.
+    function addPlayingVideo(page: HTMLElement) {
+        const container = document.createElement("div");
+        container.classList.add("bloom-videoContainer", "playing");
+        const video = document.createElement("video");
+        let isPaused = false;
+        Object.defineProperty(video, "paused", { get: () => isPaused });
+        video.pause = () => {
+            isPaused = true;
+        };
+        video.currentTime = 3;
+        container.appendChild(video);
+        page.appendChild(container);
+        return { container, video };
+    }
+
+    it("stop when Check is pressed, and can be played again from the start", () => {
+        const { page } = makeActivityPage();
+        const { container, video } = addPlayingVideo(page);
+        const check = document.createElement("button");
+        check.classList.add("check-button", "game-button");
+        page.appendChild(check);
+        preparePageForPlay(page, noEndPlay);
+        expect(video.paused, "test setup: Play leaves it playing").toBe(false);
+
+        check.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+        expect(video.paused).toBe(true);
+        expect(video.currentTime).toBe(0);
+        expect(container.classList.contains("playing")).toBe(false);
+        takePageOutOfPlayMode(page);
+    });
+});

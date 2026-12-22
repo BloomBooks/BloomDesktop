@@ -1252,6 +1252,19 @@ namespace Bloom.Book
                 BloomPlayerMinVersion = "1.0",
                 XPath = "//div[@data-game-settings]",
             },
+            new Feature()
+            {
+                FeatureId = "gameScript",
+                FeaturePhrase = "Games played by a script",
+                // An older Bloom would drop the script's name when it saves the page, and would play
+                // the page as an ordinary drag game.
+                BloomDesktopMinVersion = "6.6",
+                // Bloom Player runs scripts from 2.23. An older one also plays the page as an ordinary
+                // drag game and may judge it wrongly, but the book stays readable there (design
+                // section 9.2), so it is asked for no version.
+                BloomPlayerMinVersion = "1.0",
+                XPath = "//div[@data-game-script]",
+            },
         }
             // The marks on drag targets and pieces (kGameMarks). An older Bloom would play such a
             // page as if it had none of them, which may make it unanswerable (a target that must

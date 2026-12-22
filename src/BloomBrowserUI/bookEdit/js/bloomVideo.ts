@@ -421,6 +421,16 @@ function handleReplayClick(ev: MouseEvent) {
 }
 
 function play(video: HTMLVideoElement) {
+    // As in Bloom Player, only one video of a game page plays at a time.
+    video
+        .closest(".drag-activity-play")
+        ?.querySelectorAll("video")
+        .forEach((other) => {
+            if (other !== video && !other.paused) {
+                other.pause();
+                other.parentElement?.classList.remove("playing");
+            }
+        });
     video.play();
 }
 

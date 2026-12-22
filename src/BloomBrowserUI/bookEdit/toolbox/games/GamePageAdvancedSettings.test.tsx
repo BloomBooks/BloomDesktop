@@ -121,6 +121,40 @@ describe("the Advanced controls", () => {
         expect(settingsOf(page)).toBeUndefined();
     });
 
+    test("Shuffle the answers is written when checked, and leaves no setting when unchecked", () => {
+        const page = makePage();
+        page.setAttribute("data-activity", "multiple-choice");
+        const c = renderOpen(page);
+
+        click(checkboxOf(c, "shuffleOptions"));
+        expect(settingsOf(page)).toEqual({ shuffleOptions: true });
+
+        // Any setting that is present, even at its default, gives the finished page Next and Play
+        // again, so the key must go.
+        click(checkboxOf(c, "shuffleOptions"));
+        expect(settingsOf(page)).toBeUndefined();
+    });
+
+    test.each([
+        ["multiple-choice", true],
+        ["drag-image-to-target", true],
+        ["drag-sort-sentence", false],
+    ])(
+        "on a %s page, offers Shuffle the answers: %s",
+        (activity, isOffered) => {
+            const page = makePage();
+            page.setAttribute("data-activity", activity);
+            const c = renderOpen(page);
+            expect(
+                !!c.querySelector(
+                    '[data-testid="game-setting-shuffleOptions"]',
+                ),
+            ).toBe(isOffered);
+            // The other settings are for every kind of page.
+            expect(checkboxOf(c, "offerShowAnswer")).not.toBeNull();
+        },
+    );
+
     test("each checkbox writes its setting, and its default removes it", () => {
         const page = makePage();
         const c = renderOpen(page);
