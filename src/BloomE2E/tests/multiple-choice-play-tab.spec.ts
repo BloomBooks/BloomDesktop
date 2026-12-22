@@ -9,10 +9,16 @@
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
-import { goToPage } from "../helpers/bookMaking";
+import { editablePageFrame, goToPage } from "../helpers/bookMaking";
+import {
+    canvasElement,
+    clickCanvasElementMenuItem,
+    selectCanvasElementAt,
+} from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
-import { pressGameButton } from "../helpers/gamePlay";
-import { clickGameTab } from "../helpers/games";
+import { dragInPlay, pressGameButton } from "../helpers/gamePlay";
+import { clickGameTab, dragGamePaletteItemOntoPage } from "../helpers/games";
+import { chooseImageFile } from "../helpers/images";
 import {
     chooseChoiceMode,
     chooseChoicePictures,
@@ -275,4 +281,65 @@ test("Choose Image from Word: with a word and pictures, Play accepts the picture
         { selected: [2], outcome: "right", feedback: ["correct"] },
         "Checking the picture marked right should show the Correct feedback",
     );
+});
+
+test("A picture marked as one the player can move stays where it is dropped, and is no part of the answer", async ({
+    page,
+}) => {
+    await makeBookWithMultipleChoicePage(page, "Multiple Choice with Pictures");
+    await chooseChoicePictures(page, [BIRD, HOUSE, BIRD, HOUSE]);
+    const index = await dragGamePaletteItemOntoPage(page, "image", {
+        xFraction: 0.75,
+        yFraction: 0.6,
+    });
+    await chooseImageFile(page, SQUARE, canvasElement(page, index));
+    await expect(
+        canvasElement(page, index),
+        "Sanity check: a picture added to the page should start as an answer choice",
+    ).toHaveClass(/game-choice/);
+    await selectCanvasElementAt(canvasElement(page, index), "the new picture");
+    await clickCanvasElementMenuItem(
+        page,
+        "EditTab.Toolbox.GameTool.PlayerCanMove",
+    );
+    const movable = editablePageFrame(page).locator(
+        ".bloom-page [data-draggable-id]",
+    );
+    await expect(
+        movable,
+        '"The player can move this" should mark the picture, and only it',
+    ).toHaveCount(1);
+
+    await clickGameTab(page, "Play");
+    const start = await movable.boundingBox();
+    // The bottom left of the page, where there is nothing.
+    await dragInPlay(
+        page,
+        movable,
+        editablePageFrame(page).locator(".bloom-page .bloom-canvas").first(),
+        { xFraction: 0.25, yFraction: 0.85 },
+    );
+    const dropped = await movable.boundingBox();
+    expect(dropped, "The picture should stay where it was dropped").not.toEqual(
+        start,
+    );
+    // The template's right answer is the first choice.
+    await tapChoice(page, 0);
+    await pressGameButton(page, "Check");
+    await expectChoiceGameState(
+        page,
+        { selected: [0], outcome: "right", feedback: ["correct"] },
+        "Moving the picture should make no difference to the answer",
+    );
+    expect(
+        await movable.boundingBox(),
+        "The picture should still show where it was dropped",
+    ).toEqual(dropped);
+    await clickGameTab(page, "Start");
+    await expect
+        .poll(() => movable.boundingBox(), {
+            message:
+                "Back in Start, the picture should be where the author put it",
+        })
+        .toEqual(start);
 });

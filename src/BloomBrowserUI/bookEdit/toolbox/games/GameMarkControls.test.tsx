@@ -343,15 +343,19 @@ describe("sizeTargetToHold", () => {
 
 describe("a target that holds any number of pieces", () => {
     // A page with a target at the top left, `count` pieces of 40 by 30 for it at the bottom, and
-    // something else at the place given.
-    function makePage(count: number, otherPlace: string) {
+    // something else at each of the places given.
+    function makePage(count: number, ...otherPlaces: string[]) {
+        const others = otherPlaces.map(
+            (place) =>
+                `<div class="bloom-canvas-element" style="${place}"></div>`,
+        );
         const pieces = Array.from(
             { length: count },
             (_, i) => `<div class="bloom-canvas-element"
             data-draggable-id="bean" style="left: ${i * 50}px; top: 500px; width: 40px; height: 30px"></div>`,
         );
         document.body.innerHTML = `<div class="bloom-page"><div class="bloom-canvas">${pieces.join("")}
-            <div class="bloom-canvas-element" style="${otherPlace}"></div>
+            ${others.join("")}
             <div id="target" data-target-of="bean" data-target-holds="any"
                 style="left: 10px; top: 10px; width: 40px; height: 30px"></div></div></div>`;
         const target = document.getElementById("target")!;
@@ -363,6 +367,7 @@ describe("a target that holds any number of pieces", () => {
     }
     const outOfTheWay = "left: 400px; top: 400px; width: 50px; height: 50px";
     const toTheRight = "left: 100px; top: 0px; width: 50px; height: 50px";
+    const rightUnder = "left: 0px; top: 45px; width: 80px; height: 20px";
     const below = "left: 60px; top: 50px; width: 50px; height: 50px";
 
     test.each([
@@ -386,17 +391,21 @@ describe("a target that holds any number of pieces", () => {
         },
     );
 
+    test("has as many places as fit when there is no room for all of its pieces", () => {
+        // Five pieces need more than one row.
+        const { target, piece, size } = makePage(5, rightUnder);
+
+        sizeTargetToHold(target, piece);
+
+        expect(size()).toEqual(["160px", "30px"]);
+    });
+
     test("has the size of one piece when any other shape would cover something", () => {
-        const { target, piece, size } = makePage(2, toTheRight);
-        const under = document.createElement("div");
-        under.classList.add("bloom-canvas-element");
-        under.style.cssText = "left: 0px; top: 45px; width: 80px; height: 20px";
-        target.before(under);
-        const beside = piece.cloneNode() as HTMLElement;
-        beside.removeAttribute("data-draggable-id");
-        beside.style.cssText = "left: 55px; top: 0px; width: 9px; height: 9px";
-        beside.style.height = "20px";
-        target.before(beside);
+        const { target, piece, size } = makePage(
+            2,
+            rightUnder,
+            "left: 55px; top: 0px; width: 10px; height: 20px",
+        );
 
         sizeTargetToHold(target, piece);
 

@@ -167,8 +167,8 @@ function shapeWithColumns(places: number, columns: number): TargetShape {
 
 // The widest shape of up to four columns with this many places that stays on the page and covers no
 // other target or canvas element, except those that one piece on the target would cover too, such as a
-// picture that the target lies on. When none fits, the size of one piece: the pieces after the first
-// then go below it.
+// picture that the target lies on. When none fits, the same with fewer places, down to the size of one
+// piece: the pieces that have no place then go below the others.
 function findShapeForAnyNumber(
     target: HTMLElement,
     places: number,
@@ -195,15 +195,20 @@ function findShapeForAnyNumber(
     };
     const onePiece = { columns: 1, rows: 1 };
     const inTheWay = others.filter((other) => !covers(onePiece, other));
-    for (let columns = Math.min(places, 4); columns >= 1; columns--) {
-        const shape = shapeWithColumns(places, columns);
-        const isOnPage =
-            // (A canvas that is not laid out has no size.)
-            !canvas?.clientWidth ||
-            (left + shape.columns * pieceWidth <= canvas.clientWidth &&
-                top + shape.rows * pieceHeight <= canvas.clientHeight);
-        if (isOnPage && !inTheWay.some((other) => covers(shape, other))) {
-            return shape;
+    const isOnPage = (shape: TargetShape) =>
+        // (A canvas that is not laid out has no size.)
+        !canvas?.clientWidth ||
+        (left + shape.columns * pieceWidth <= canvas.clientWidth &&
+            top + shape.rows * pieceHeight <= canvas.clientHeight);
+    for (let count = places; count > 1; count--) {
+        for (let columns = Math.min(count, 4); columns >= 1; columns--) {
+            const shape = shapeWithColumns(count, columns);
+            if (
+                isOnPage(shape) &&
+                !inTheWay.some((other) => covers(shape, other))
+            ) {
+                return shape;
+            }
         }
     }
     return onePiece;
