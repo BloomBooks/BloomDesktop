@@ -20,6 +20,7 @@ import {
 } from "../games/multipleChoiceAuthoring";
 import StyleEditor from "../../StyleEditor/StyleEditor";
 import { kDraggableIdAttribute } from "./canvasElementDraggables";
+import { getTarget } from "bloom-player";
 import {
     kBackgroundImageClass,
     kBloomButtonClass,
@@ -263,8 +264,7 @@ export const buildCanvasElementControlRegistryContext = (
         canToggleDraggability,
         hasDraggableId,
         hasDraggableTarget:
-            !!currentDraggableId &&
-            !!page?.querySelector(`[data-target-of=\"${currentDraggableId}\"]`),
+            !!currentDraggableId && !!page && !!getTarget(canvasElement),
         canHaveChildBubbles,
         textHasAudio: false,
         hasClipboardText: false,

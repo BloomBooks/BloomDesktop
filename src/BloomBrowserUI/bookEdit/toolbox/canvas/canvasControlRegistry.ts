@@ -30,6 +30,7 @@
 
 import {
     clearPieceMarks,
+    doesAnotherPieceHaveSameId,
     doesAnotherPieceShareTarget,
     keepTargetCountWithinPieces,
 } from "../games/gameMarks";
@@ -117,6 +118,7 @@ import {
 } from "./canvasElementConstants";
 import { getCanvasElementManager } from "./canvasElementPageBridge";
 import { isDraggable, kDraggableIdAttribute } from "./canvasElementDraggables";
+import { getTarget } from "bloom-player";
 import { setGeneratedDraggableId } from "./CanvasElementItem";
 import { launchAiImageEditor } from "../../aiImageEditor/aiImageEditorPageCommands";
 import {
@@ -324,14 +326,7 @@ const modifyAllDescendantsClassNames = (
 const getCurrentDraggableTarget = (
     ctx: IControlContext,
 ): HTMLElement | undefined => {
-    const draggableId = ctx.canvasElement.getAttribute(kDraggableIdAttribute);
-    if (!draggableId || !ctx.page) {
-        return undefined;
-    }
-
-    return ctx.page.querySelector(`[data-target-of="${draggableId}"]`) as
-        | HTMLElement
-        | undefined;
+    return ctx.page ? getTarget(ctx.canvasElement) : undefined;
 };
 
 // Draggability is represented both by data attributes and by style-family class names.
@@ -409,6 +404,10 @@ const togglePartOfRightAnswer = (ctx: IControlContext): void => {
             keepTargetCountWithinPieces(currentDraggableTarget);
         } else {
             currentDraggableTarget.remove();
+            // A piece that shares its id with others would still be right in any of their targets.
+            if (doesAnotherPieceHaveSameId(ctx.canvasElement)) {
+                setGeneratedDraggableId(ctx.canvasElement);
+            }
         }
         return;
     }
