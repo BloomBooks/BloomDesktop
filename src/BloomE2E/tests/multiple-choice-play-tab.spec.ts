@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
 import { goToPage } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import { pressGameButton } from "../helpers/gamePlay";
 import { clickGameTab } from "../helpers/games";
 import {
     chooseChoiceMode,
@@ -20,7 +21,6 @@ import {
     expectChoiceGameState,
     getRightChoices,
     makeBookWithMultipleChoicePage,
-    pressGameButton,
     readSavedChoices,
     tapChoice,
     typeChoiceTexts,

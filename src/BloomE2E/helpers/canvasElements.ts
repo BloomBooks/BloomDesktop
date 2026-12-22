@@ -188,6 +188,9 @@ export function activeCanvasElement(page: Page): Locator {
  * `from` names the tool whose palette the item comes from, by a selector for its controls in the
  * toolbox, and `onto` the canvas it is dropped on, by a selector in the page. They default to the
  * Canvas tool and a Canvas page's canvas; a game page has the Game tool's palette and canvas.
+ *
+ * `occurrence` picks among several items of the same kind that the palette shows, counting from 0:
+ * the Game tool offers a picture both to drag in play and to stay in place.
  */
 export async function dispatchPaletteDrag(
     page: Page,
@@ -195,6 +198,7 @@ export async function dispatchPaletteDrag(
     at: { xFraction: number; yFraction: number },
     from: string = CANVAS_TOOL_CONTROLS,
     onto: string = CANVAS_SELECTOR,
+    occurrence = 0,
 ): Promise<void> {
     const failure = await page.evaluate(
         (what) => {
@@ -230,11 +234,12 @@ export async function dispatchPaletteDrag(
                 toolboxDocument.querySelectorAll<HTMLElement>(
                     `${what.controls} [data-testid="palette-${what.item}"]`,
                 ),
-            ).find((el) => el.getClientRects().length > 0);
+            ).filter((el) => el.getClientRects().length > 0)[what.occurrence];
             const target = pageDocument.querySelector<HTMLElement>(
                 what.canvasSelector,
             );
-            if (!source) return `The palette has no "${what.item}" item.`;
+            if (!source)
+                return `The palette has no "${what.item}" item number ${what.occurrence + 1}.`;
             if (!target) return "The page has no canvas.";
 
             const transfer = new DataTransfer();
@@ -298,6 +303,7 @@ export async function dispatchPaletteDrag(
             yFraction: at.yFraction,
             controls: from,
             canvasSelector: onto,
+            occurrence,
         },
     );
     if (failure) throw new Error(`Could not drag the ${item} item: ${failure}`);
