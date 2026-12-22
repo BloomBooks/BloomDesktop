@@ -648,6 +648,15 @@ jobs:
             # the test it is in, counts the rest as skipped and writes its reports. Set here, not in
             # playwright.config.ts, so a developer's own run has no such limit. The report job
             # finds this step by name (its E2E_TEST_STEP).
+            #
+            # --retries=1: a test that fails runs once more, in a fresh worker, so the fixture
+            # launches a fresh Bloom for it. The step fails only when a test fails both times. A test
+            # that passed only on its retry is still news (AGENTS.md: never accept a flaky test), so
+            # the json reporter records which tests those were, the evidence of both tries is
+            # uploaded, and the nightly report lists them. --trace=retain-on-failure-and-retries
+            # keeps the trace of a retry that passed too, where the config's retain-on-failure would
+            # drop it, so the failed try can be compared with the one that passed. Only the nightly
+            # retries; a developer's run and preflight keep playwright.config.ts's retries: 0.
             - name: Run BloomE2E tests
               id: e2e_tests
               working-directory: src/BloomE2E
@@ -656,6 +665,10 @@ jobs:
                   # Named for the shard, because the report job gathers every shard's file into
                   # one folder, where files of one name would overwrite each other.
                   PLAYWRIGHT_JUNIT_OUTPUT_NAME: ../../output/Tests/e2e-junit-shard-${{ matrix.shard }}.xml
+                  # The junit reporter writes a test that passed on its retry as a plain pass; the
+                  # json reporter marks it "flaky" (scripts/retriedTests.mjs reads it). Named for the
+                  # shard, as the junit file is.
+                  PLAYWRIGHT_JSON_OUTPUT_NAME: ../../output/Tests/e2e-results-shard-${{ matrix.shard }}.json
                   # The html reporter would otherwise try to serve the report at the end of a
                   # failing run, which on a runner means a step that never returns.
                   PLAYWRIGHT_HTML_OPEN: never
@@ -685,7 +698,22 @@ jobs:
               run: |
                   left=$(( DEADLINE_EPOCH - $(date +%s) ))
                   if [ "$left" -le 0 ]; then echo "Stopped at the deadline, before the tests started."; exit 1; fi
-                  pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --global-timeout=$(( left * 1000 )) --reporter=list,junit,html,./reporters/slowSteps.ts
+                  pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --global-timeout=$(( left * 1000 )) --retries=1 --trace=retain-on-failure-and-retries --reporter=list,junit,json,html,./reporters/slowSteps.ts
+
+            # This shard's tests that passed only on their retry, one line each, in
+            # e2e-retried-shard-<n>.txt for the report job, which lists them, and their number as
+            # the step output `count`, for the evidence upload below. A json report it cannot read
+            # fails this step, and so the shard, and the upload below then runs too.
+            - name: Find the tests that passed only on a retry
+              id: retried
+              if: ${{ !cancelled() && steps.e2e_tests.outcome != 'skipped' }}
+              working-directory: src/BloomE2E
+              shell: bash
+              run: |
+                  list=../../output/Tests/e2e-retried-shard-${{ matrix.shard }}.txt
+                  node scripts/retriedTests.mjs ../../output/Tests/e2e-results-shard-${{ matrix.shard }}.json > "$list"
+                  cat "$list"
+                  echo "count=$(wc -l < "$list")" >> "$GITHUB_OUTPUT"
 
             # What explains an e2e failure: Playwright's HTML report, plus the trace and failure
             # screenshot its config keeps (trace: retain-on-failure, screenshot: only-on-failure),
@@ -695,15 +723,19 @@ jobs:
             # restart made more than one), and a copy of the collection folder as Bloom left it. Not the user-settings folder: this
             # artifact is public, and user.config holds the Bloom Library login of a Bloom that
             # signed in for real.
-            # On failure only: a green run's report says nothing a green check has not already said,
-            # the same reason the visual-regression screenshots go up only on failure.
+            # On failure, and when a test passed only on its retry: then the failed first try's
+            # trace, screenshot, Bloom log and collection copy (in its own test-results folder,
+            # beside the retry's "-retry1" one) are the only record of the failure. Not on a plain
+            # green run: its report says nothing a green check has not already said, the same reason
+            # the visual-regression screenshots go up only on failure. A "Find the tests that passed
+            # only on a retry" step that failed leaves no count, which is not '0', so it uploads too.
             #
             # !cancelled() is load-bearing, not decoration. A step `if:` with no status-check
             # function in it gets an implicit `success()` AND-ed in, and success() is already false
             # once the e2e step has failed -- so `outcome == 'failure'` alone would skip this upload
             # on precisely the night we want the report, and show as "skipped" rather than red.
             - name: Upload BloomE2E report
-              if: ${{ !cancelled() && steps.e2e_tests.outcome == 'failure' }}
+              if: ${{ !cancelled() && (steps.e2e_tests.outcome == 'failure' || (steps.retried.outcome != 'skipped' && steps.retried.outputs.count != '0')) }}
               uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
               with:
                   name: e2e-report-shard-${{ matrix.shard }}
@@ -729,14 +761,18 @@ jobs:
                   retention-days: 4
                   if-no-files-found: ignore
 
-            # For the report job, which publishes all the shards' results together. Uploaded even
-            # when the step failed or was cut short, since that is when the results matter most.
+            # For the report job, which publishes all the shards' results together and lists the
+            # tests that passed only on a retry; the json report is for triage. Uploaded even when
+            # the step failed or was cut short, since that is when the results matter most.
             - name: Upload BloomE2E results
               if: ${{ always() }}
               uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
               with:
                   name: e2e-junit-shard-${{ matrix.shard }}
-                  path: output/Tests/e2e-junit-shard-${{ matrix.shard }}.xml
+                  path: |
+                      output/Tests/e2e-junit-shard-${{ matrix.shard }}.xml
+                      output/Tests/e2e-results-shard-${{ matrix.shard }}.json
+                      output/Tests/e2e-retried-shard-${{ matrix.shard }}.txt
                   retention-days: 14
                   if-no-files-found: ignore
 
@@ -783,8 +819,9 @@ jobs:
             INSTALLED_TEST_STEP: "Run the tests of an installed Bloom"
 
         steps:
-            # The shards' junit files, one per shard, gathered into one folder. None at all when
-            # BloomE2E was not run; a shard that left none gets a stand-in below.
+            # The shards' junit files, one per shard, gathered into one folder, with each shard's
+            # json report and its list of tests that passed only on a retry beside it. None at all
+            # when BloomE2E was not run; a shard that left none gets a stand-in below.
             - name: Download BloomE2E results
               continue-on-error: true
               uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1209,7 +1246,9 @@ jobs:
                   # ---- the message ---------------------------------------------------------
                   # Read at a glance in the Slack app. An outcome we did not anticipate shows as a
                   # question mark rather than as a blank.
-                  $glyphs = @{ success = "✅"; failure = "❌"; skipped = "⏭️"; cancelled = "🚫" }
+                  # "retried" marks a suite, and a night, that passed only because a test passed on
+                  # its retry.
+                  $glyphs = @{ success = "✅"; failure = "❌"; skipped = "⏭️"; cancelled = "🚫"; retried = "⚠️" }
                   function Format-Outcome([string] $label, [string] $outcome) {
                       # An empty outcome means the step's condition was never even evaluated.
                       if (-not $outcome) { $outcome = "did not run" }
@@ -1223,7 +1262,10 @@ jobs:
                   # suite that failed without any individual test failing -- an inconclusive or empty
                   # result that only the publish step objected to -- where the numbers alone would
                   # look like a pass, so say plainly what happened.
-                  function Format-Suite([string] $label, [string] $outcome, [string] $resultsPath, $seconds) {
+                  #
+                  # $retried is how many of the suite's tests passed only on a retry. A suite that
+                  # passed with any gets the "retried" glyph rather than a plain green one.
+                  function Format-Suite([string] $label, [string] $outcome, [string] $resultsPath, $seconds, [int] $retried = 0) {
                       # No timing for a suite that never ran: GitHub reports a skipped step as
                       # having started and finished at the same instant, so it would read "(0s)",
                       # which looks like a suite that ran impossibly fast rather than one that sat
@@ -1239,13 +1281,16 @@ jobs:
                       $parts = @()
                       if ($counts.Failed -gt 0) { $parts += "$($counts.Failed) failed" }
                       $parts += "$($counts.Passed) passed"
+                      if ($retried -gt 0) { $parts[-1] += " ($retried only on a retry)" }
                       if ($counts.Skipped -gt 0) { $parts += "$($counts.Skipped) skipped" }
                       if ($outcome -eq "failure" -and $counts.Failed -eq 0) {
                           $parts += "reported failure with no failing test"
                       }
                       # A failing test is a failure whatever its job's result says, such as a
                       # BloomE2E shard's stand-in, which this job wrote after the shards finished.
-                      $glyph = if ($counts.Failed -gt 0) { $glyphs["failure"] } else { $glyphs[$outcome] }
+                      $glyph = $glyphs[$outcome]
+                      if ($counts.Failed -gt 0) { $glyph = $glyphs["failure"] }
+                      elseif ($outcome -eq "success" -and $retried -gt 0) { $glyph = $glyphs["retried"] }
                       return "$glyph $label - " + ($parts -join ", ") + $time
                   }
 
@@ -1264,13 +1309,22 @@ jobs:
                   if ($env:REPORT_JOB_STATUS -eq "failure") { $lines += "$($glyphs["failure"]) A step of this report's own job failed (see the report job's log)." }
                   if ($env:DOWNLOAD_OTHER -eq "failure" -and $otherSuitesRan) { $lines += "$($glyphs["failure"]) This report could not download build-and-test's results (see the report job's log), so its suites' counts are missing." }
 
+                  # The BloomE2E tests that failed and then passed on their retry (the shards run with
+                  # --retries=1), one line each, from the lists the shards wrote from their json
+                  # reports: the junit files write such a test as a plain pass. A shard that could not
+                  # read its json report wrote no list and failed, so the night is red without it.
+                  $retried = @(Get-ChildItem -Path output/Tests/e2e/e2e-retried-shard-*.txt -File -ErrorAction SilentlyContinue |
+                      Sort-Object { [int] ($_.BaseName -replace '^.*-shard-', '') } |
+                      ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding utf8 } |
+                      Where-Object { $_ })
+
                   # Suites in the order build-and-test runs them, with BloomE2E where it ran before
                   # it got runners of its own. Paths match the five publish steps above; if you move
                   # a results file, move it in both places or this reports "no results file" for a
                   # suite that ran perfectly well.
                   $lines += Format-Suite "TypeScript unit tests" $env:FRONTEND_TESTS "output/Tests/vitest-junit.xml" $stepTimes["Run browser UI tests"]
                   $lines += Format-Suite "C# unit tests" $env:CSHARP_TESTS "output/Tests/Release/x64/TestResults.xml" $stepTimes["Run C# tests"]
-                  $lines += Format-Suite "BloomE2E tests" $env:E2E_RESULT "output/Tests/e2e/*.xml" $e2eStepSeconds
+                  $lines += Format-Suite "BloomE2E tests" $env:E2E_RESULT "output/Tests/e2e/*.xml" $e2eStepSeconds $retried.Count
                   $lines += Format-Suite "React component tests" $env:COMPONENT_TESTS "output/Tests/component-tester-junit.xml" $stepTimes["Run component-tester tests"]
                   $lines += Format-Suite "Visual regression tests" $env:VISUAL_REGRESSION "output/Tests/visual-regression-junit.xml" $stepTimes["Run visual regression tests"]
                   # Last, since it tests the published alphas rather than this run's build.
@@ -1289,7 +1343,11 @@ jobs:
                   if ((@($env:BUILD_AND_TEST_RESULT) + $optionalJobResults) -contains "cancelled") {
                       $headline = "🚫 **Nightly run cancelled**"
                   } elseif ($env:BUILD_AND_TEST_RESULT -eq "success" -and $optionalJobsFine -and -not $anyLineFailed) {
-                      $headline = "✅ **Nightly run passed**"
+                      if ($retried.Count -gt 0) {
+                          $headline = "$($glyphs["retried"]) **Nightly run passed, but $($retried.Count) test(s) passed only on a retry**"
+                      } else {
+                          $headline = "✅ **Nightly run passed**"
+                      }
                   } else {
                       $headline = "❌ **Nightly run failed**"
                   }
@@ -1309,6 +1367,11 @@ jobs:
                   # the elements is itself a piped expression, and yields a nested array.
                   $message = @("$headline on $($env:BRANCH)$elapsed", "")
                   $message += $lines | ForEach-Object { "* $_" }
+                  if ($retried.Count -gt 0) {
+                      $message += ""
+                      $message += "Passed only on a retry:"
+                      $message += $retried | ForEach-Object { "* $_" }
+                  }
 
                   # Where the rest of build-and-test's time went, as one line in job order: none of
                   # it is a suite, so none of it deserves a bullet, but these timings are the first

@@ -29,7 +29,18 @@ gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch maste
 A developer's own run of the workflow on master counts too. When it left a suite unticked, that
 suite's tests are missing from its results, so they neither fail nor pass there (step 7).
 
-If it passed, say so, close or comment on cards as step 7 says, and stop.
+If it passed and no BloomE2E test passed only on a retry (below), say so, close or comment on cards
+as step 7 says, and stop.
+
+**A test that passed only on a retry is a failure for this triage.** The nightly runs BloomE2E with
+`--retries=1`: a test that fails runs once more in a fresh Bloom, and the run goes red only when it
+fails both times. A test that failed and then passed on its retry leaves the run green, but it
+failed without a code change to explain it, so it is flaky, and the no-flaky-tests rule in the root
+`AGENTS.md` applies. Record it on a Nightly Failure card exactly as a failure (steps 3 and 4). The
+nightly's Slack report says "passed only on a retry" in its headline and lists each such test with
+its shard under "Passed only on a retry:". Without the report, read each shard's
+`e2e-retried-shard-<n>.txt` in its `e2e-junit-shard-<n>` artifact, which lists them, one line per
+test; the shard's Playwright json report, `e2e-results-shard-<n>.json`, is beside it.
 
 ## 2. For each failed run, name what failed
 
@@ -150,6 +161,10 @@ point `TEMP` at a folder of their own, which the nightly does not upload.
 A failed e2e test's own Bloom log is `test-results/<test folder>/bloom-log.txt` in
 `e2e-report-shard-<n>` (`bloom-log-1.txt`, `bloom-log-2.txt` and so on when the test restarted
 Bloom), beside the `collection/` copy, the screenshot and the trace; read that one.
+`e2e-report-shard-<n>` is uploaded both when a shard fails and when one of its tests passed only on
+a retry. The first try's evidence is in `test-results/<test folder>/`, and the retry's in
+`test-results/<test folder>-retry1/`. For a test that passed on its retry, the first try's folder
+is the one that shows the failure.
 
 The tests of an installed Bloom (`src/BloomE2E/tests/*.installed.ts`) run in the job
 "installed-bloom / Installed Bloom tests", which installs published alphas instead of testing the
@@ -181,7 +196,9 @@ Failed again in the 2026-11-14 nightly ([run 43210987654](https://github.com/Blo
 ```
 
 Add a sentence when the symptom is new, or when the first look found something that the card does
-not say yet. Don't repeat what the card already says.
+not say yet. Don't repeat what the card already says. For a test that passed only on its retry, say
+that instead of "failed", for example "Failed in the 2026-11-14 nightly (run …) and passed on its
+retry".
 
 **A new card:**
 - Summary: `Nightly: ` and then what fails, in a few plain words (`Nightly: the Leveled Reader
@@ -222,7 +239,8 @@ summary: the nightly's own report already says it passed.
 
 Keep it to a few lines: `[Claude triage]` on a line of its own, then which run was covered, then
 one line per failure saying whether it is new, seen again, failed again after its fix, or failed in a
-run that did not have its fix yet, with a short name and its card. When step 7 leaves cards to the
+run that did not have its fix yet, with a short name and its card. A test that passed only on a retry
+gets a line like a failure, which says that it passed on its retry. When step 7 leaves cards to the
 testers, one last line names them. For example:
 
 ```
@@ -261,9 +279,13 @@ A nightly passed a test only when all of these hold:
   days: `e2e-junit-shard-<n>` for each BloomE2E shard, `installed-bloom-junit` for the tests of an
   installed Bloom, and `nightly-test-results` for the C#,
   vitest, visual-regression and component tests (`TestResults.xml` and the `*-junit.xml` files).
-  The HTML report is uploaded only when a shard fails, so it is not where a pass is read. A test
-  that was skipped, left out of the run, or missing from its results did not pass, and a run that
-  succeeded does not count on its own. A nightly whose results have expired cannot show a pass.
+  The HTML report is uploaded only when a shard fails or a test passed only on its retry, so it is
+  not where a pass is read. A test that was skipped, left out of the run, or missing from its
+  results did not pass, and a run that succeeded does not count on its own. A nightly whose results
+  have expired cannot show a pass.
+- The test passed on its first try. The junit files write a BloomE2E test that passed only on its
+  retry as a plain pass, so read the shard's `e2e-retried-shard-<n>.txt` as step 1 says: a test that
+  passed only on a retry failed that night.
 - The job that ran it finished on its own: in `gh run view <id> --json jobs`, its conclusion is
   `success` or `failure`, not `cancelled` or `timed_out`, and its log does not show Playwright's
   global time limit. A shard that was cut off still uploads pass entries for the tests that

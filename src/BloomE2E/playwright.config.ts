@@ -32,8 +32,12 @@ export default defineConfig({
     workers: 1,
     fullyParallel: false,
 
-    // A retry would relaunch Bloom and hide exactly the flakiness we want to see. CI overrides
-    // nothing here: if a test is unreliable, fix the test or file automation debt.
+    // A local run never retries: a retry relaunches Bloom and hides exactly the flakiness we want
+    // to see, so a developer's run and preflight see every failure. Only the nightly retries, once,
+    // with --retries=1 on its command line (.github/workflows/nightly.yml), so that the night is red
+    // only for a test that fails both times; its report lists every test that passed only on its
+    // retry, and each one gets a "Nightly Failure" card like a failure. If a test is unreliable,
+    // fix the test or file automation debt.
     retries: 0,
 
     // Per test. The first test in a file also pays for launching Bloom.
