@@ -368,17 +368,8 @@ namespace Bloom
             };
         }
 
-        // Set once a dead browser has been reported, since every browser that shared the dead process
-        // raises the event.
-        private static bool _reportedDeadBrowser;
-
         /// <summary>
-        /// One of the processes behind this browser has died or stopped answering. When that leaves the
-        /// browser dead (see LeavesBrowserDead), nothing that Bloom shows in it can work again, although
-        /// Bloom's window still answers Windows and looks healthy. So for a browser that the user can see,
-        /// report it as Bloom reports any other fatal problem: throw where FatalExceptionHandler catches
-        /// it, which shows the problem report dialog and then closes Bloom. A browser that works behind
-        /// the scenes is only recorded, since whatever is waiting for it has a time limit of its own.
+        /// Called when one of the processes behind this browser has died or stopped answering.
         /// </summary>
         private void HandleProcessFailed(CoreWebView2ProcessFailedKind kind, string details)
         {
@@ -386,37 +377,9 @@ namespace Bloom
                 return;
             var message =
                 $"A process of the WebView2 browser failed: {kind} ({details}), while showing {_webview?.Source}";
-            if (!LeavesBrowserDead(kind))
-            {
-                Logger.WriteEvent(message);
-                return;
-            }
-            if (!IsInVisibleWindow(this))
-            {
+            Logger.WriteEvent(message);
+            if (LeavesBrowserDead(kind) && !RaiseBrowserDied(message))
                 NonFatalProblem.Report(ModalIf.None, PassiveIf.None, message);
-                return;
-            }
-            if (_reportedDeadBrowser)
-                return;
-            _reportedDeadBrowser = true;
-            // An exception thrown here would go to WebView2, which raised the event, so throw it from the
-            // message loop.
-            BeginInvoke(
-                new Action(() =>
-                    throw new ApplicationException(
-                        "The part of Bloom that shows its pages has stopped working. " + message
-                    )
-                )
-            );
-        }
-
-        /// <summary>
-        /// Whether the user can see the browser. A browser that works behind the scenes, such as one that
-        /// makes thumbnails, is in no window, and WinForms calls a control without a parent visible.
-        /// </summary>
-        internal static bool IsInVisibleWindow(Control browser)
-        {
-            return browser.FindForm() != null && browser.Visible;
         }
 
         /// <summary>

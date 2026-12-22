@@ -1,4 +1,3 @@
-using System.Windows.Forms;
 using Bloom;
 using Microsoft.Web.WebView2.Core;
 using NUnit.Framework;
@@ -6,14 +5,14 @@ using NUnit.Framework;
 namespace BloomTests
 {
     /// <summary>
-    /// Tests of how Bloom turns the display scaling that an e2e test asks for
-    /// (BLOOM_E2E_DEVICE_SCALE_FACTOR) into its browser's --force-device-scale-factor switch.
+    /// Tests of which failures of a browser's processes Bloom reports, and of how Bloom turns the
+    /// display scaling that an e2e test asks for (BLOOM_E2E_DEVICE_SCALE_FACTOR) into its browser's
+    /// --force-device-scale-factor switch.
     /// </summary>
     [TestFixture]
     public class WebView2BrowserTests
     {
         /// <summary>
-        /// Bloom reports a failed process as fatal only when the browser cannot recover from it:
         /// WebView2 starts a new GPU process by itself, and a busy page may answer again.
         /// </summary>
         [TestCase(CoreWebView2ProcessFailedKind.RenderProcessExited, true)]
@@ -27,19 +26,6 @@ namespace BloomTests
         )
         {
             Assert.That(WebView2Browser.LeavesBrowserDead(kind), Is.EqualTo(expected));
-        }
-
-        /// <summary>
-        /// The browsers that make thumbnails and check pages have no parent, and WinForms says that such
-        /// a control is visible. The death of one must not close Bloom.
-        /// </summary>
-        [Test]
-        public void IsInVisibleWindow_ControlWithoutParent_False()
-        {
-            using var control = new UserControl();
-            Assert.That(control.Visible, Is.True, "Sanity check: what WinForms says of it");
-
-            Assert.That(WebView2Browser.IsInVisibleWindow(control), Is.False);
         }
 
         /// <summary>
