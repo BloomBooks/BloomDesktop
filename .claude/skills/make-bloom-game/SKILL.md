@@ -16,7 +16,7 @@ bloom-player), and you have looked at the screenshots of both.
 Work from a BloomDesktop worktree on the `games-2027` branch, because `master` has none of the page settings, marks,
 Multiple Choice pages or scripts. The first setup of a new worktree takes over ten minutes. Start it now if you need it: steps 1 and 2 need no Bloom.
 
-These files are beside this one. Each step says when to read the first five.
+These files are beside this one, and each step says when to read them.
 
 | File | What it holds |
 |---|---|
@@ -122,11 +122,11 @@ To change the language in a copy of a collection that Bloom has opened, change i
 3. **Play and look at those pages** in the Play tab (steps 5 and 6), and correct the list. The published book comes later, when all pages are built. One conversion built 17 pages first and then rebuilt them all three
    times, for tiles that were too low and words that were off center.
 4. **Build the rest.**
-5. **Do by hand what the list cannot say**, with the helpers for a running Bloom in `bloomGame.mjs`: a target over a gap in a sentence (`putTargetOnGap`), and a closing page, a teaching page or a
-   menu (`addCanvasPage` and `fillCanvasPage`; `layouts.md`, "An ordinary page"). Pages that link need the ids of the game pages, which are in `<list>.ids.json`, so make them last.
-6. **Check every language.** `languagePlaces.mjs` lists the words of a saved book that are out of place in one of its languages, and can put them right.
+5. **Make the other pages last**, because they link to the game pages: a story, teaching, a menu, closing words. `buildCanvasPages.mjs <httpPort> <list>` makes them from a list of their own (`layouts.md`, "An ordinary page").
+6. **Do by hand what the lists cannot say**, with the helpers for a running Bloom in `bloomGame.mjs`, such as a target over a gap in a sentence (`putTargetOnGap`).
+7. **Check every language.** `languagePlaces.mjs` lists the words of a saved book that are out of place in one of its languages, and can put them right.
 
-Bloom deletes every picture that no page uses when it opens a book, and every sound that no page or element
+Text styles of the book's own come from `addTextStyles.mjs`, with Bloom closed, before the first build. Bloom deletes every picture that no page uses when it opens a book, and every sound that no page or element
 names. So copy a file in after the book is open, and put it on a page before the book reopens. Edit the `.htm` by hand (the `edit-bloom-book` skill) only for
 what the editor has no way to do, and only with Bloom closed.
 
@@ -136,6 +136,7 @@ what the editor has no way to do, and only with Bloom closed.
 |---|---|
 | `example-typedAnswers.js` | words and numbers that the player types. It serves any page as it is |
 | `example-tapToHear.js` | words and sentences that speak when tapped, a word to uncover, and nothing to judge. It serves any page as it is |
+| `example-tapTheAnswer.js` | a question whose answers are judged at the first tap, with a wrong answer that shows for a while. It serves any such page as it is |
 | `example-tapPictureOfWord.js` | read a word and tap its picture, which appears in a scene: each tap judged at once with no Check button, and a page that fills up from task to task. It serves any such page as it is |
 | `example-sumWithTiles.js` | several tasks on a page, and pieces that the script adds |
 | `example-fillTheBowl.js`, on pages built by `bowlGameExample.mjs` | counting pieces one by one, with sounds |
@@ -147,7 +148,7 @@ Done when a build of the whole list prints `ok` for every page and misses nothin
 
 - **Bloom's Play tab.** `playTabShots.mjs` plays every page that has no script: wrong up to the last try, then right. It saves a screenshot of each state. Here Next ends
   play, and the score starts at 0 / 0 on every page.
-- **bloom-player.** `playerShots.mjs` does the same there, and saves its screenshots under the same names. `playing-and-tests.md` says how to get the player and the published book. Only here can
+- **bloom-player.** `playerShots.mjs` does the same there, and saves its screenshots under the same names. `publishBook.mjs` publishes the book and unzips it, and `playing-and-tests.md` says how to get the player. Only here can
   you check links, where Next goes, the score over several pages, and that the player is kept on an unfinished page.
 - **Pages with a script, and the walk from the first page to the last**, need a script of your own. Start from `example-playMoneyGame.mjs`. Play as a person does, with the real mouse
   and keys. A click with no time between press and release has passed on a page where every real click did nothing: use `press`, or `clickCenter` in Bloom.
@@ -219,11 +220,12 @@ You need these only when you write or repair a tool.
 
 The first agent to meet one of these settles it and reports.
 
-- **`bubble`, `recording` and `plain` of `fillCanvasPage`**, in a running Bloom. Each is made from a script that worked there, and was tried only outside Bloom.
-- **The older builder's `verify` on Multiple Choice pages**, and the two builders of scripted pages, against today's `games-2027`.
-- **`copyTextToLanguage` and `putTargetOnGap`** in a running Bloom. Each is made from the steps of a build that worked, and was tried only outside Bloom.
-- **`playRecordingAtTaskStart` and `showAnswerWhenTriesRunOut`** in a real book. Only unit tests cover them.
-- **Scripts in Bloom Reader and Reading App Builder apps.** Chrome refuses to load a script's module from a `file://` address, so whether
-  they run there depends on how the app opens the book.
-- **Dragging with a finger**, and typing with a phone's keyboard.
-- **Pages for right-to-left languages.**
+**Nobody has run these in a live Bloom.** Each is made from a script that worked there, and was tried only outside Bloom:
+
+- **`buildCanvasPages.mjs`** as a whole, and `bubble`, `plain` and `look` of an item. (`addCanvasPage`, `fillCanvasPage` and recordings in two languages worked in several books.)
+- **`publishBook.mjs`.** Its command line is the one that every conversion used.
+- **`<strong>`, `<em>` and `<u>` in a text of a list**, and the second click of `gameTab` when the first is lost.
+- **`copyTextToLanguage`**, and the older builder's `verify` against today's `games-2027`.
+
+**Nobody has tried these at all in a real book:** `showAnswerWhenTriesRunOut`; scripts in Bloom Reader and in apps made with Reading App Builder, where a script's module may not load from a `file://` address; dragging with a finger, and typing
+with a phone's keyboard; whether the sounds are heard as they should be.

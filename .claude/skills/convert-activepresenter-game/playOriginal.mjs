@@ -8,7 +8,7 @@
 // label that click and drag take.
 //
 // To play it, write a script that imports openWidget. The worked example in unscramble.md has one.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { launchBrowser, serveFolders } from "../make-bloom-game/bookServer.mjs";
@@ -98,6 +98,7 @@ export async function openWidget(widgetFolder, { seed = 1 } = {}) {
     };
     const click = async (name) =>
         page.mouse.click(...(await middleOf(name)), { delay: 100 });
+    let session; // for photograph
     return {
         page,
         objects,
@@ -146,6 +147,49 @@ export async function openWidget(widgetFolder, { seed = 1 } = {}) {
                 if (slide < most) await goOn();
             }
             throw new Error(`"${name}" never showed`);
+        },
+        /**
+         * Photograph the slide at twice its size, without the objects that have one of the labels `hidden`: the buttons,
+         * and the words that belong to no picture. Hiding them changes nothing in the widget. Photographs from before
+         * and after a step show what the step changed (cutOutChange.mjs).
+         */
+        photograph: async (file, hidden = []) => {
+            if (!session) {
+                session = await page.context().newCDPSession(page);
+                // It stays so: to set it back would also undo the size that Playwright gave the window.
+                await session.send("Emulation.setDeviceMetricsOverride", {
+                    width: 1280,
+                    height: 720,
+                    deviceScaleFactor: 2,
+                    mobile: false,
+                });
+                await page.addStyleTag({
+                    content:
+                        ".photograph-hides, .photograph-hides * { visibility: hidden !important; }",
+                });
+            }
+            const hide = (names) =>
+                page.evaluate((names) => {
+                    const same = (a, b) =>
+                        a === b ||
+                        a.startsWith(b + " ") ||
+                        (b.length > 3 &&
+                            a.replace(/\s+/g, "") === b.replace(/\s+/g, ""));
+                    for (const e of document.querySelectorAll(".ap-ctrl")) {
+                        const label = e.getAttribute("aria-label") ?? "";
+                        e.classList.toggle(
+                            "photograph-hides",
+                            names.some((n) => same(label, n)),
+                        );
+                    }
+                }, names);
+            await hide(hidden);
+            await page.waitForTimeout(150); // until the new size and the hiding are drawn
+            const { data } = await session.send("Page.captureScreenshot", {
+                format: "png",
+            });
+            writeFileSync(file, Buffer.from(data, "base64"));
+            await hide([]);
         },
         /** The names of the sound files that have played since the widget opened, in order. */
         heard: () =>

@@ -30,7 +30,7 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 - **A Bloom that hangs may be waiting behind an assert dialog**: `dotnet-stack report -p <pid>` then shows `BloomAssertListener.Fail`.
 - **Bloom shows a problem dialog after a call to an address that starts with `e2e/`**: only a Bloom that was started with `--e2e` has those. `openBook` needs none of them.
 - **Bloom waits with a message about a font**: the collection's font is not installed (`SKILL.md`, step 3).
-- **The toolbox is empty at the first start after the front end's packages changed**: start Bloom again.
+- **The toolbox is empty after Bloom started**: start Bloom again. Its log then names `isOrderWordsPage`, a fault of the Game tool that can come at any start.
 - **Game tool shows "This feature requires a Bloom subscription tier of at least Pro"**: the
   collection has no code. Bloom holds the `.bloomCollection` open while the collection is open
   (`sed -i` fails with "Device or resource busy"), so `--quit-bloom`, edit, `--start`.
@@ -42,7 +42,8 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   waits for a page of the new book and does this when none shows) It also happens when `openBook` is called for a book whose page already shows in the Edit tab: use `connect` then.
 - **`%TEMP%\SIL\Bloom\Log.txt` mixes several Blooms**; check the collection path in each line.
 - **"Timed out waiting for a launcher to appear"**: finished `go.sh` tabs collect in Orca, and after 14 the new ones got no shell. `orca terminal list --worktree current` shows them. Close your own
-  finished and unconnected ones with `orca terminal close --terminal <handle>`, and start again.
+  finished and unconnected ones with `orca terminal close --terminal <handle>`, and start again. If it still times out, run
+  `./go.sh --dont-disturb` in a background shell of your own: `launcherControl.mjs` finds it, and can shut it down.
 - **Bloom did not start in 60 seconds, and the next scripts failed or went on with old pages**: allow 110 seconds, and stop when the status gives no port.
 
 ## Adding, moving and deleting pages
@@ -77,6 +78,8 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 
 ## Filling a page
 
+- **`EBUSY` when a picture is copied into the book**: OneDrive or Bloom has the file. Run the builder again before the next step, or the page keeps its old places.
+- **The page builder shows nothing through `| tail`** when a time limit ends it: write its output to a file. The pages that it had finished are whole.
 - **A click on a box to type in, or on a rectangle, does nothing**: a picture lies over it, because the palette puts a new rectangle behind everything. Give it `inFront: true` in the
   list, or move it to the end of the canvas.
 - **A page that was built again keeps an old text style**: the title bar and the sentence stay from the build before, so a `style` that you took out of the list stays too. Name the style that you want.
@@ -103,6 +106,9 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 
 ## Playing
 
+- **The signing video's Play and Replay buttons do nothing on the Correct and Wrong screens**, in both players: a fault of `Games.less`, for which a fix was being written on 22 December 2026. Not in your page.
+- **A right sentence in a right-to-left book is called wrong on an Order Words page in the Play tab**: a fault of the Play tab, right in bloom-player (`convert-activepresenter-game`, `languages.md`).
+- **A sound is logged under the name of the one before it**: at `play()`, `currentSrc` still names the old one. Read `src`.
 - **A tap on a piece moved it back**: bloom-player before 2.23.0-games-2027.8.
 - **A Play result vanishes, or Play reverts to Start, right after a tab click**: the Game tool had
   not set the page up yet. Wait until the page's parent has a `drag-activity-*` class. (h:
