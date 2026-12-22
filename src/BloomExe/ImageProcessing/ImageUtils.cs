@@ -2236,7 +2236,7 @@ namespace Bloom.ImageProcessing
         /// </remarks>
         /// <returns>false, leaving the picture as it was, if the resize wouldn't make the file
         /// smaller</returns>
-        private static bool TryResizeImageFile(
+        internal static bool TryResizeImageFile(
             BloomImage imageInfo,
             Size size,
             bool makeOpaque = false

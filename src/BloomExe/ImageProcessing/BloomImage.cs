@@ -316,7 +316,9 @@ namespace Bloom.ImageProcessing
                 {
                     if (frames[0].Format == MagickFormat.Gif)
                         ImageUtils.FillOutGifFrames(frames);
-                    var picture = (MagickImage)frames[0].Clone();
+                    var picture = (MagickImage)frames[0];
+                    frames.RemoveAt(0); // so that disposing the collection leaves the picture
+                    KeepPixelsOwnOpacity(picture);
                     ConvertToSrgb(picture);
                     return picture;
                 }
@@ -333,6 +335,58 @@ namespace Bloom.ImageProcessing
                     outOfMemory.Data["imageSize"] = Tuple.Create(size.Width, size.Height);
                 throw outOfMemory;
             }
+        }
+
+        /// <summary>
+        /// A palette picture's pixels can carry an opacity of their own beside their palette
+        /// color (some TIFFs store one as an extra sample). ImageMagick drops that opacity, using
+        /// the palette's instead, whenever it copies the picture or turns it into full color. So
+        /// put such a picture into full color as it is read, keeping each pixel's own opacity.
+        /// </summary>
+        private static void KeepPixelsOwnOpacity(MagickImage picture)
+        {
+            if (
+                picture.ClassType != ClassType.Pseudo
+                || !picture.HasAlpha
+                || !OpacityDiffersFromPalette(picture)
+            )
+                return;
+            var bgra = MagickPixels.ToBgra(picture);
+            picture.ClassType = ClassType.Direct;
+            picture.ImportPixels(
+                bgra,
+                new PixelImportSettings(
+                    picture.Width,
+                    picture.Height,
+                    StorageType.Char,
+                    PixelMapping.BGRA
+                )
+            );
+        }
+
+        /// <summary>
+        /// Whether any pixel of a palette picture has an opacity other than its palette color's.
+        /// </summary>
+        private static bool OpacityDiffersFromPalette(MagickImage picture)
+        {
+            var paletteOpacity = new byte[picture.ColormapSize];
+            for (var i = 0; i < paletteOpacity.Length; i++)
+                paletteOpacity[i] = picture.GetColormapColor(i).A;
+            using var pixels = picture.GetPixelsUnsafe();
+            var channels = (int)pixels.Channels;
+            var index = pixels.GetChannelIndex(PixelChannel.Index).Value;
+            var alpha = pixels.GetChannelIndex(PixelChannel.Alpha).Value;
+            // A row at a time, so that a large picture needs no copy of all its pixels.
+            for (var y = 0; y < picture.Height; y++)
+            {
+                var row = pixels.GetArea(0, y, picture.Width, 1);
+                for (var x = 0; x < row.Length; x += channels)
+                {
+                    if (row[x + alpha] != paletteOpacity[row[x + index]])
+                        return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>

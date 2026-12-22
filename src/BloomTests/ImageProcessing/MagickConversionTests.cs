@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -635,6 +636,122 @@ namespace BloomTests.ImageProcessing
             AssertIsSrgbGreen(picture.Picture);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BloomImage_FromFileThenSave_PaletteTiffWithItsOwnOpacity_KeepsEveryPixelsOpacity(
+            bool inAdobeRgb
+        )
+        {
+            var path = _folder.Combine("palette-and-alpha.tif");
+            RobustFile.WriteAllBytes(
+                path,
+                MakePaletteTiffWithOpacity(
+                    inAdobeRgb ? ColorProfiles.AdobeRGB1998.ToByteArray() : null
+                )
+            );
+            using (var stored = new MagickImage(path))
+            {
+                Assert.That(stored.ClassType, Is.EqualTo(ClassType.Pseudo), "setup: a palette");
+                Assert.That(
+                    stored.TotalColors,
+                    Is.EqualTo(1024),
+                    "setup: more colors than the palette holds"
+                );
+            }
+
+            using var picture = BloomImage.FromFile(path);
+            var savedPath = _folder.Combine("saved.png");
+            picture.Save(savedPath);
+
+            Assert.That(picture.Picture.TotalColors, Is.EqualTo(1024), "as read");
+            using var saved = new MagickImage(savedPath);
+            Assert.That(saved.TotalColors, Is.EqualTo(1024), "as saved");
+            using var pixels = saved.GetPixels();
+            Assert.That(pixels.GetPixel(0, 0).ToColor().A, Is.EqualTo(0), "see-through corner");
+            Assert.That(
+                pixels.GetPixel(31, 31).ToColor().A,
+                Is.EqualTo(252),
+                "nearly opaque corner"
+            );
+        }
+
+        /// <summary>
+        /// A 32x32 TIFF with an 8-bit palette of 16 colors (one per column) whose pixels each carry
+        /// their own opacity as an extra sample (64 levels, by row and half), so it has 1024
+        /// different pixels. Magick.NET reads it as a palette picture, but never writes one. It
+        /// carries the given color profile, if any.
+        /// </summary>
+        private static byte[] MakePaletteTiffWithOpacity(byte[] iccProfile)
+        {
+            const int size = 32;
+            var pixels = new byte[size * size * 2];
+            for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var i = (y * size + x) * 2;
+                pixels[i] = (byte)(x % 16);
+                pixels[i + 1] = (byte)(y * 8 + x / 16 * 4);
+            }
+            // TIFF lists all the reds, then all the greens, then all the blues, in 16 bits each.
+            var colormap = new ushort[3 * 256];
+            for (var c = 0; c < 16; c++)
+            {
+                colormap[c] = (ushort)(c * 16 * 257);
+                colormap[256 + c] = 128 * 257;
+                colormap[512 + c] = (ushort)((255 - c * 16) * 257);
+            }
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            writer.Write(Encoding.ASCII.GetBytes("II"));
+            writer.Write((ushort)42);
+            writer.Write(0u); // where the tags start, filled in below
+            var pixelsOffset = (uint)stream.Position;
+            writer.Write(pixels);
+            var colormapOffset = (uint)stream.Position;
+            foreach (var value in colormap)
+                writer.Write(value);
+            var profileOffset = (uint)stream.Position;
+            if (iccProfile != null)
+                writer.Write(iccProfile);
+            if (stream.Position % 2 == 1)
+                writer.Write((byte)0);
+            var tagsOffset = (uint)stream.Position;
+            const ushort shortType = 3,
+                longType = 4,
+                undefinedType = 7;
+            var tags = new List<(ushort tag, ushort type, uint count, uint value)>
+            {
+                (256, shortType, 1, size), // width
+                (257, shortType, 1, size), // height
+                (258, shortType, 2, 8 | (8u << 16)), // 8 bits in each of the 2 samples
+                (259, shortType, 1, 1), // no compression
+                (262, shortType, 1, 3), // palette
+                (273, longType, 1, pixelsOffset),
+                (277, shortType, 1, 2), // samples per pixel
+                (278, shortType, 1, size), // rows per strip
+                (279, longType, 1, (uint)pixels.Length),
+                (284, shortType, 1, 1), // samples stored together
+                (320, shortType, (uint)colormap.Length, colormapOffset),
+                (338, shortType, 1, 2), // the extra sample is opacity, not premultiplied
+            };
+            if (iccProfile != null)
+                tags.Add((34675, undefinedType, (uint)iccProfile.Length, profileOffset));
+            writer.Write((ushort)tags.Count);
+            foreach (var (tag, type, count, value) in tags)
+            {
+                writer.Write(tag);
+                writer.Write(type);
+                writer.Write(count);
+                // A value that fits in 4 bytes goes in place of the offset; in little-endian
+                // order, a short written as a uint lands in the first 2 bytes, where it belongs.
+                writer.Write(value);
+            }
+            writer.Write(0u); // no more images
+            stream.Position = 4;
+            writer.Write(tagsOffset);
+            return stream.ToArray();
+        }
+
         [Test]
         public void ProcessAndSaveImageIntoFolder_OversizedAdobeRgbPhoto_KeepsItsColorsInSrgb()
         {
@@ -686,6 +803,41 @@ namespace BloomTests.ImageProcessing
             Assert.That((int)color.R, Is.EqualTo(s_srgbGreen.R).Within(6), $"red of {color}");
             Assert.That((int)color.G, Is.EqualTo(s_srgbGreen.G).Within(6), $"green of {color}");
             Assert.That((int)color.B, Is.EqualTo(s_srgbGreen.B).Within(6), $"blue of {color}");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TryResizeImageFile_FileThatCannotBeConverted_ResizesThePictureInMemory(
+            bool makeOpaque
+        )
+        {
+            // Red on the left half, see-through on the right.
+            var path = _folder.Combine("half.png");
+            using (var image = new MagickImage(MagickColors.Transparent, 100, 50))
+            {
+                using (var red = new MagickImage(MagickColors.Red, 50, 50))
+                    image.Composite(red, 0, 0, CompositeOperator.Over);
+                image.Write(path, MagickFormat.Png32);
+            }
+            using var picture = BloomImage.FromFile(path);
+            Assert.That(picture.IsIndexed, Is.False, "setup: a full-color picture");
+            // The picture's current file is one that Magick.NET cannot convert, so the resize
+            // falls back to the picture in memory.
+            var brokenPath = _folder.Combine("broken.png");
+            RobustFile.WriteAllText(brokenPath, "not a picture");
+            picture.CurrentFilePath = brokenPath;
+
+            var resized = ImageUtils.TryResizeImageFile(picture, new Size(40, 20), makeOpaque);
+
+            Assert.That(resized, Is.True);
+            Assert.That(picture.Size, Is.EqualTo(new Size(40, 20)));
+            using var pixels = picture.Picture.GetPixels();
+            AssertMostlyRed(pixels.GetPixel(5, 10).ToColor(), "the left of the picture");
+            var right = pixels.GetPixel(35, 10).ToColor();
+            if (makeOpaque)
+                Assert.That(right, Is.EqualTo(MagickColors.White), "made opaque on white");
+            else
+                Assert.That(right.A, Is.EqualTo(0), "still see-through");
         }
 
         [Test]
