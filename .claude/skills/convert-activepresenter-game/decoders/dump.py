@@ -44,7 +44,9 @@ def obj(o, ind):
         extra.append("dd=" + json.dumps(o["dd"]))
     if o.get("fh") or s0.get("fh"):
         extra.append("fh=1")
-    opacity = (s0.get("cla") or {}).get("op")
+    if s0.get("r"):
+        extra.append(f"rotated={s0['r']}")
+    opacity = (s0.get("cla") or {}).get("op", s0.get("o"))
     if opacity is not None:
         extra.append(f"opacity={opacity}/255")
     font = re.search(r"font-size:(\d+)px", style or "")

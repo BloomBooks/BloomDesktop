@@ -51,6 +51,8 @@ await w.close();
 
 ## The plan
 
+This conversion was made before John's rule that licences, copyrights and credits stay as they are. Today page 1 would stay in the book, the template's credit would not move, and the photograph would stay without a credit, as in the widget.
+
 ### Slides to pages
 
 | Original | New book |

@@ -1,29 +1,33 @@
-// Read a word, and tap its picture: the produce then stands on the market table, and the girl says so.
+// A word shows, and the player taps its picture. The thing then appears in the scene, and somebody says so.
 //
 // Each task is one word: {"word": 1} is the first. For the word n the page has these elements, by their
 // data-game-role:
-//   word-n       the word, a text box
-//   table-n      the produce on the table, a picture
-//   sentence-n   what the girl says when it is there, a text box that can have a recording
+//   word-n       the word, a text box. If it has a recording, the word is spoken when it comes, and again
+//                when the player taps the word box
+//   scene-n      the thing in its place in the scene, a picture
+//   sentence-n   what is said when it is there, a text box that can have a recording. A page can lack it
 // and these once:
-//   word-box     the text box that shows the word to read. At the start it says how to begin
+//   word-box     the text box that shows the word. At the start it says how to begin
 //   play         the picture that starts the game. Its data-sound also plays whenever a word comes
 // Every picture to tap has the role "choice". Its data-game-value is the number of its word, or 0 when it
 // belongs to none.
 //
-// The words, the produce on the table and the sentences are on the Correct tab, so the start shows an
-// empty table. This script shows them one by one.
+// The words, the things in the scene and the sentences are on the Correct tab, so the start shows the
+// scene without them. This script shows them one by one. They keep their order on the page, so a thing can
+// be behind a part of the scene that comes after it.
 
 const css =
     // Bloom hides what is on the Correct tab until an answer. These are the ones that show earlier.
-    ".bloom-page .bloom-canvas-element.drag-item-correct[data-market-shows] { display: block !important; }" +
+    ".bloom-page .bloom-canvas-element.drag-item-correct[data-tap-shows] { display: block !important; }" +
+    // Bloom also puts them in front of everything. In the scene each thing keeps the place that the author gave it.
+    ".bloom-page .bloom-canvas-element[data-game-role^='scene-'] { z-index: auto !important; }" +
     "[data-game-role='choice'], [data-game-role='play'] { cursor: pointer; }" +
-    "[data-market-done] { opacity: 0.35; cursor: default !important; }" +
-    "[data-market-arrives] { opacity: 0; }" +
-    "[data-market-fades] { transition: opacity 1s; }" +
-    "[data-market-word] { overflow: hidden; }" +
-    "[data-market-word] p { transition: transform 0.8s ease-out; }" +
-    "[data-market-word='comes'] p { transition: none; transform: translateX(-100%); }";
+    "[data-tap-done] { opacity: 0.35; cursor: default !important; }" +
+    "[data-tap-arrives] { opacity: 0; }" +
+    "[data-tap-fades] { transition: opacity 1s; }" +
+    "[data-tap-word] { overflow: hidden; }" +
+    "[data-tap-word] p { transition: transform 0.8s ease-out; }" +
+    "[data-tap-word='comes'] p { transition: none; transform: translateX(-100%); }";
 
 export function declareWhatGameNeeds() {
     return {
@@ -48,34 +52,34 @@ export function startGame(page, host, task) {
     style.textContent = css;
     page.appendChild(style);
 
-    // The words whose produce is on the table. Bloom puts the page back as the author made it before each
-    // task, so the table is filled again here. Play again starts with the first word and an empty table.
+    // The words whose things are in the scene. Bloom puts the page back as the author made it before each
+    // task, so the scene is filled again here. Play again starts with the first word and an empty scene.
     const kept = host.keepAcrossTasks();
-    if (task.word === 1 || !kept.onTable) {
-        kept.onTable = [];
+    if (task.word === 1 || !kept.inScene) {
+        kept.inScene = [];
     }
-    const show = (element) => element.setAttribute("data-market-shows", "");
+    const show = (element) => element.setAttribute("data-tap-shows", "");
     const markDone = (word) =>
         choices
             .filter((c) => Number(c.getAttribute("data-game-value")) === word)
-            .forEach((c) => c.setAttribute("data-market-done", ""));
-    kept.onTable.forEach((word) => {
-        show(byRole("table-" + word));
+            .forEach((c) => c.setAttribute("data-tap-done", ""));
+    kept.inScene.forEach((word) => {
+        show(byRole("scene-" + word));
         markDone(word);
     });
 
-    const playSoundOfWord = () => {
+    const playSoundOfPlayButton = () => {
         const name = playButton.getAttribute("data-sound");
         if (name) {
             const url = host.urlOfBookFile("audio/" + encodeURIComponent(name));
-            const sound = new Audio(url);
             // A browser can refuse to play before the reader has touched the page.
-            sound.play().catch(() => {});
+            new Audio(url).play().catch(() => {});
         }
     };
 
     // The word slides into its box from the left.
     let isWordShown = false;
+    const speakWord = () => host.playRecordingOf(byRole("word-" + task.word));
     const showWord = () => {
         isWordShown = true;
         playButton.style.display = "none";
@@ -84,13 +88,15 @@ export function startGame(page, host, task) {
             const paragraph = e.querySelector("p") || e;
             paragraph.textContent = word;
         });
-        wordBox.setAttribute("data-market-word", "comes");
+        wordBox.setAttribute("data-tap-word", "comes");
         wordBox.getBoundingClientRect(); // so that the browser sees the place that the word comes from
-        wordBox.setAttribute("data-market-word", "here");
+        wordBox.setAttribute("data-tap-word", "here");
+        later(speakWord, 800);
     };
 
+    let isAnswered = false;
     const choose = (choice) => {
-        if (choice.hasAttribute("data-market-done")) {
+        if (choice.hasAttribute("data-tap-done")) {
             return;
         }
         if (
@@ -100,25 +106,33 @@ export function startGame(page, host, task) {
             host.playerMovedWrong();
             return;
         }
+        isAnswered = true;
+        timers.splice(0).forEach(clearTimeout); // a word that waits to be spoken
         host.playerMovedRight();
-        kept.onTable.push(task.word);
+        kept.inScene.push(task.word);
         markDone(task.word);
-        const produce = byRole("table-" + task.word);
-        produce.setAttribute("data-market-arrives", "");
-        show(produce);
-        produce.getBoundingClientRect();
-        produce.setAttribute("data-market-fades", "");
-        produce.removeAttribute("data-market-arrives");
+        const thing = byRole("scene-" + task.word);
+        thing.setAttribute("data-tap-arrives", "");
+        show(thing);
+        thing.getBoundingClientRect();
+        thing.setAttribute("data-tap-fades", "");
+        thing.removeAttribute("data-tap-arrives");
         const sentence = byRole("sentence-" + task.word);
-        show(sentence);
+        if (sentence) {
+            show(sentence);
+            // After the sound for a right answer.
+            later(() => host.playRecordingOf(sentence), 1100);
+        }
         host.playerAnsweredRight();
-        // After the sound for a right answer.
-        later(() => host.playRecordingOf(sentence), 1100);
     };
 
     const handleClick = (e) => {
         if (playButton.contains(e.target)) {
             showWord(); // Bloom itself plays the picture's data-sound.
+            return;
+        }
+        if (wordBox.contains(e.target) && isWordShown && !isAnswered) {
+            speakWord();
             return;
         }
         const choice = choices.find((c) => c.contains(e.target));
@@ -132,9 +146,9 @@ export function startGame(page, host, task) {
     if (task.word > 1) {
         // The player has just pressed Next.
         showWord();
-        playSoundOfWord();
+        playSoundOfPlayButton();
     }
-    page.setAttribute("data-market-ready", String(task.word)); // for tests
+    page.setAttribute("data-tap-ready", String(task.word)); // for tests
 
     return {
         stopGame: () => {

@@ -1,6 +1,6 @@
 # The books converted so far
 
-The converted books are in John's collections; Actividad de suma is in `Games2027-es-2`, the Egg and Market Game are in `Games2027-en-2`, and Kachok in `Games2027-xkk`. `mapping.md` says what each proved.
+The converted books are in John's collections; Actividad de suma is in `Games2027-es-2`, the Egg, Market Game and Ocean Game are in `Games2027-en-2`, Las vocales is in `Games2027-es-3`, and Kachok in `Games2027-xkk`. `mapping.md` says what each proved.
 
 | Book | Id | Features it used | What it taught |
 |---|---|---|---|
@@ -14,22 +14,22 @@ The converted books are in John's collections; Actividad de suma is in `Games202
 | Conozcamos figuras y cuerpos geométricos | sDapAJgVy4 | 13 question pages, five teaching pages and a closing page, in Spanish with sign language videos: places to tap in a picture; several right answers; Multiple Choice with Pictures; typed answers with `example-typedAnswers.js`; one score of 13 | A rectangle cannot be a choice over a picture: use cut-outs. Words printed in the pictures had to be painted out. Drawings on a dark background lost their white until they had `bloom-opaque`. |
 | 10 - Cat and Dog and the Egg | 8ItXq7Rp5s | Four game pages and an End page, no script, in English and Tok Pisin: pictures to put in order; one place and four pieces; True/False; recordings on title bars, questions and answers; one score | The first to follow the steps in their present order: no crash, and one round of corrections to the first three pages. Numbers between two rows were read as labels of the wrong row. |
 | Learn to read Kachok, Unit 1 Book 2 | CRmpptrygY | Eight widgets became 50 pages and four title pages, in Kachok (Khmer script), 864 x 576: letters, words and sentences that speak, and a word to uncover, with `example-tapToHear.js` and `judgesAnswers: false` | One page for each card makes 70 pages of 24. The letters already taught are pale in the original, which decoding did not show. The collection's font was not on the machine: the collection must go back to Khmer Mondulkiri before the book is published. |
-| Market Game | TO6HT6Nj4A | Two Custom Games on one script, `example-readAndTap.js`, with five tasks each and no Check button; `playerMovedRight`, `playerMovedWrong`, `keepAcrossTasks`; two teaching pages with speech bubbles; a closing page | A script on the page must listen for clicks in the capture phase. The highlight of a recording cut off the tails of g, p and y. The ten sentences were only spoken, so they were transcribed, and somebody must listen once. |
-
-Las vocales and Ocean Game were being converted on 22 December 2026.
+| Market Game | TO6HT6Nj4A | Two Custom Games on one script, now `example-tapPictureOfWord.js`, with five tasks each and no Check button; `playerMovedRight`, `playerMovedWrong`, `keepAcrossTasks`; two teaching pages with speech bubbles; a closing page | A script on the page must listen for clicks in the capture phase. The highlight of a recording cut off the tails of g, p and y. The ten sentences were only spoken, so they were transcribed, and somebody must listen once. |
+| Ocean Game | 6WorgM8LNG | Two Custom Games on the script of Market Game, `example-tapPictureOfWord.js`, with five tasks each; things at three depths of a scene; pages with speech bubbles and picture buttons | One script serves both books, and by its decoded text the Kitchen, Living Room and Transport Games. Pictures that the slide turns were not in `dump.txt` then. What stands on the Correct tab is drawn in front of the whole page. |
+| Las vocales | zTCUQpPDna | Six widgets became 29 question pages, a title page and six closing pages, in Spanish with sign language videos: Multiple Choice with Pictures, hands to match with letters, letters to put in order; a score for each vowel; the book's own menu of 19 links | "Make a book using this source" broke all 38 links between the book's pages. Its drawings were replaced by new ones under an earlier rule, and are being put back to the original's. |
 
 ## Where the time went
 
 Minutes, from the clock times in the reports, and for Measure the Object from the times of its files. Steps overlapped, so read them as rough. The Ethiopian Money Game was not timed.
 
-| | Unscramble | Cat and Dog | Mayúsculas | Actividad de suma | Mayor que | Measure | Figuras | Egg | Kachok | Market Game |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Game pages | 1 | 5 | 17 | 10, with three scripts | 10 | 4 | 13, with one script | 4 | 54, with one script | 2, with one script |
-| Decoding and playing the original, planning | 1 | 7 | 9 | 10 | 6 | about 8 | 8 | 8, with the download | 12, with the download | 8 |
-| Making the new book, and trouble with Bloom | 5 | 4, with pictures and sounds | under 1 | 8, a frozen editor | 14, a crashed editor | under 1 | 6, with pictures and videos | 3 | 8, most of it the font | 1 |
-| Building the pages | 7 | 8 | 5, then three rebuilds of 3 to 4 | 14 | 2 | about 2 | 6 | 8, with the first playing | 25, mostly waiting | 5 |
-| Playing, looking, fixing, comparing, reporting | 7 | 15 | 40 | 24 | about 30 | about 15 | 45, 5 of them on the launcher | 9 | 22 | 19 |
-| **Whole conversion** | **17** | **32** | **about an hour** | **52** | **about 52** | **about 25** | **about 70**, 5 of them to choose the book | **29** | **about 65** | **32** |
+| | Unscramble | Cat and Dog | Mayúsculas | Actividad de suma | Mayor que | Measure | Figuras | Egg | Kachok | Market Game | Ocean Game | Las vocales |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Game pages | 1 | 5 | 17 | 10, with three scripts | 10 | 4 | 13, with one script | 4 | 54, with one script | 2, with one script | 2, with the script of Market Game | 29 |
+| Decoding and playing the original, planning | 1 | 7 | 9 | 10 | 6 | about 8 | 8 | 8, with the download | 12, with the download | 8 | 5 | 15 |
+| Making the new book, and trouble with Bloom | 5 | 4, with pictures and sounds | under 1 | 8, a frozen editor | 14, a crashed editor | under 1 | 6, with pictures and videos | 3 | 8, most of it the font | 1 | 9, 6 of them for a Bloom that did not start | 27, 12 of them for new drawings and 15 for a hung Bloom |
+| Building the pages | 7 | 8 | 5, then three rebuilds of 3 to 4 | 14 | 2 | about 2 | 6 | 8, with the first playing | 25, mostly waiting | 5 | 6, with the first playing | 25 |
+| Playing, looking, fixing, comparing, reporting | 7 | 15 | 40 | 24 | about 30 | about 15 | 45, 5 of them on the launcher | 9 | 22 | 19 | about 10 | 25 |
+| **Whole conversion** | **17** | **32** | **about an hour** | **52** | **about 52** | **about 25** | **about 70**, 5 of them to choose the book | **29** | **about 65** | **32** | **28** | **83** |
 
 The setup of a new worktree took 12 to 16 minutes more, beside the first steps.
 

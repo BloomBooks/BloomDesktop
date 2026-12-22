@@ -79,14 +79,16 @@ every special case, such as a sum that carries once.
 Words and sentences that speak when they are tapped, played in both players on 50 pages. `judgesAnswers: false` takes the buttons away. Give each text box that has a recording the role `word`. For a word that the
 learner writes down first, a picture with the role `cover` hides it and fades away at a tap. A picture that only plays a sound needs no script: `data-sound`, the author's "Play when touched", is enough.
 
-## Taps that are judged at once: `example-readAndTap.js`
+## Taps that are judged at once: `example-tapPictureOfWord.js`
 
-The player reads a word and taps its picture, five words to a page, one task for each word. Played in both players. What it shows:
+The player reads a word and taps its picture, and the thing appears in the scene: one task for each word. Two books play it in both players. When the text box of a word has a recording, the word is also spoken; that was
+tried in bloom-player only. What it shows:
 
 - **No Check button and no result screens:** `{"showCheckButton": false, "showResultScreens": false}`. Bloom then plays no sound for the answer, so the script calls `playerMovedRight()` just before
   `playerAnsweredRight()`. A wrong tap is only `playerMovedWrong()`, which uses no try.
 - **State from task to task.** Bloom puts the page back before each task, so the script keeps the list of finished words in `host.keepAcrossTasks()`, and draws them again.
 - **Things that show during play and not at the start** stand on the Correct tab, and the script shows them one by one. An author sees them all at once there, and nothing tells the order.
+- **Depth.** Bloom draws what is on the Correct tab in front of the whole page (`z-index: 1004`). A script that shows such a thing earlier sets `z-index: auto !important` on it, and the order on the page then decides what is in front.
 
 The page builder's list can put one picture and one text on the Correct tab. For more, give them in `pictures` and `labels` with a `data-game-role`, give the page `correct: {}` and `wrong: {}`, and add the class
 `drag-item-correct` to them on the live page after each build.

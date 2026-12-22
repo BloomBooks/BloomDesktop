@@ -26,6 +26,9 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   prints a line that starts with `BLOOM_BROWSER_DIED` on standard error, writes the reason to its log, and ends with code 1. A Bloom that a person started shows an error and closes.
 - **A Bloom that you started shows something on the developer's screen**: `--dont-disturb` does not stop the Auto Update dialog when the user settings folder is new, nor the green "Well, this is embarrassing" box for a failure
   before a collection is open. Find out why it started so, and do not start it again the same way.
+- **Bloom stopped answering just as another Bloom closed**: a Bloom built from `master` or a release deletes the image cache that all of them share. `games-2027` gives each Bloom its own (PR 9437).
+- **A Bloom that hangs may be waiting behind an assert dialog**: `dotnet-stack report -p <pid>` then shows `BloomAssertListener.Fail`.
+- **Bloom shows a problem dialog after a call to an address that starts with `e2e/`**: only a Bloom that was started with `--e2e` has those. `openBook` needs none of them.
 - **Bloom waits with a message about a font**: the collection's font is not installed (`SKILL.md`, step 3).
 - **The toolbox is empty at the first start after the front end's packages changed**: start Bloom again.
 - **Game tool shows "This feature requires a Bloom subscription tier of at least Pro"**: the
@@ -38,7 +41,8 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   the other book's page. Going to the Collections tab and back brings the page. (h: `openBook`
   waits for a page of the new book and does this when none shows) It also happens when `openBook` is called for a book whose page already shows in the Edit tab: use `connect` then.
 - **`%TEMP%\SIL\Bloom\Log.txt` mixes several Blooms**; check the collection path in each line.
-- **"Timed out waiting for a launcher to appear"**: finished `go.sh` tabs collect in Orca, and after 14 the new ones got no shell. Close the finished `go.sh` tabs of your own worktree.
+- **"Timed out waiting for a launcher to appear"**: finished `go.sh` tabs collect in Orca, and after 14 the new ones got no shell. `orca terminal list --worktree current` shows them. Close your own
+  finished and unconnected ones with `orca terminal close --terminal <handle>`, and start again.
 - **Bloom did not start in 60 seconds, and the next scripts failed or went on with old pages**: allow 110 seconds, and stop when the status gives no port.
 
 ## Adding, moving and deleting pages
@@ -118,8 +122,9 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 
 ## Saving and comparing
 
-- **A heading turned into a black box in bloom-player** after its page was only opened and left: Bloom lost the `<linearGradient>` of a text with two background colors when it saved the page. With Bloom closed, put the page's original drawing
-  back, and do not open the page again.
+- **A heading turned into a black box in bloom-player**: when Bloom saved the page, the `<linearGradient>` of a text with two background colors lost its id. Opening and leaving the page is enough. It is BL-17215, fixed on
+  `master` on 22 December 2026 and on its way to `games-2027`. In a Bloom without the fix, put the page's original drawing back with Bloom closed, and do not open the page again. In a Bloom with it, opening the page and leaving it should
+  repair it.
 - **A dialog about an assert in `FontFileFinder` appears while `createArtifacts` runs**: the command lacked `--e2e` (`playing-and-tests.md`, "Get the book"). The book has `<strong>` inside a style that is already bold, such as
   in a title, so the browser computes a font weight of 900, and Bloom expects 400 or 700. The mark is harmless: leave the book as it is.
 - **A page attribute vanished on save**: Bloom keeps only the page-div attributes listed in

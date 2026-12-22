@@ -187,7 +187,7 @@ export function arrangePage({ page, language }) {
             const sound = recording?.file
                 ? lang === language && recording
                 : recording?.[lang];
-            // main marks the recording, when all the words are there.
+            // markRecordings marks it, when all the words are there.
             if (sound)
                 box.setAttribute("data-build-sound", JSON.stringify(sound));
             // Bloom draws the text at the place that is kept for the language that shows.
@@ -334,22 +334,6 @@ export function arrangePage({ page, language }) {
     return problems;
 }
 
-/** Mark every text that arrangePage gave a recording, on the page that `frame` (or a Playwright page) shows. */
-export async function markRecordings(frame) {
-    const next = frame.locator("[data-build-sound]").first();
-    while (await next.count()) {
-        const { file, seconds } = JSON.parse(
-            await next.getAttribute("data-build-sound"),
-        );
-        // By its id, because `next` is another box as soon as this one's mark is gone.
-        const id = path.parse(file).name;
-        await g.setRecording(next, id, seconds);
-        await frame
-            .locator(`[id="${id}"]`)
-            .evaluate((e) => e.removeAttribute("data-build-sound"));
-    }
-}
-
 /** The words, pictures, sounds and settings of a page of the list that the book's file does not have. */
 export function findMissing(html, id, page) {
     const start = html.indexOf(`id="${id}"`);
@@ -494,7 +478,7 @@ async function main([port, file, ...only]) {
                 page,
                 language: list.language,
             });
-            await markRecordings(frame());
+            await g.markRecordings(frame());
             // Bloom drops an edit made less than about two seconds before the page is left.
             await new Promise((r) => setTimeout(r, 2500));
             await g.goToPage(b.page, list.insertAfterPageId);

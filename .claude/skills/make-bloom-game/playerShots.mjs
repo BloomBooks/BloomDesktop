@@ -36,7 +36,7 @@ export async function openBook(playerDist, bookHtm) {
         // The ids of the book's pages, in the order of the book.
         pageIds: [
             ...readFileSync(bookHtm, "utf8").matchAll(
-                /<div[^>]*class="bloom-page[^>]*>/g,
+                /<div\b[^>]*\bclass="[^"]*\bbloom-page\b[^>]*>/g,
             ),
         ].map((m) => m[0].match(/\sid="([^"]*)"/)[1]),
         shown: (p) => p.locator(".swiper-slide-active .bloom-page"),
@@ -84,6 +84,8 @@ export async function openBook(playerDist, bookHtm) {
 async function main([playerDist, bookHtm, out, ...only]) {
     mkdirSync(out, { recursive: true });
     const book = await openBook(playerDist, bookHtm);
+    const unknown = only.filter((id) => !book.pageIds.includes(id));
+    if (unknown.length) console.log("NOT IN THE BOOK:", unknown.join(" "));
     const todo = [...book.pageIds.entries()].filter(
         ([, id]) => !only.length || only.includes(id),
     );
@@ -104,8 +106,10 @@ async function main([playerDist, bookHtm, out, ...only]) {
             // The player leaves out some pages, such as an empty back cover, and opens another instead.
             if ((await page.getAttribute("id")) !== id)
                 return console.log(n, id, "the player does not show this page");
-            if (!(await page.getAttribute("data-activity")))
-                return await shot(p, page, "1-start");
+            if (!(await page.getAttribute("data-activity"))) {
+                await shot(p, page, "1-start");
+                return console.log(n, id, "an ordinary page");
+            }
             console.log(n, id, await playGamePage(open, shot));
         } catch (e) {
             console.log(n, id, "FAILED:", e.message.split("\n")[0]);

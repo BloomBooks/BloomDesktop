@@ -62,8 +62,8 @@ await g.goToPage(b.page, lastGamePageId);
 
 - A button that links to the first page of the score starts the whole game again.
 - Give the words a style that has a size, such as `GameTextMediumCenter-style`. `Title-On-Cover-style` came out small, and the book's `normal-style` can name a font that readers lack.
-- **A speech bubble:** on the text's canvas element, `data-bubble` with `style` `speech`, `backgroundColors` and one tail (`tipX`, `tipY`, `midpointX`, `midpointY`, `autoCurve`). Bloom draws it when the page is
-  opened. It is about 1.3 times as wide and 1.4 times as high as its text box, so leave that room at the page's edge.
+- **A speech bubble, a recording, or a picture button with no white card:** `bubble`, `recording` and `plain` of an item, explained above `fillCanvasPage`. Leave room for a bubble at the page's edge.
+- **A text that is a button** has padding inside, so make its box at least 46 px high, or Bloom marks it "Overflowing". When a button is a picture with a word on it, paint the word out, and lay a text with the same `href` over it.
 
 ## Words and places that are part of a picture
 
