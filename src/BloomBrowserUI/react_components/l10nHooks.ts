@@ -1,6 +1,5 @@
 import * as React from "react";
-import { getLocalization } from "./l10n";
-import theOneLocalizationManager from "../lib/localizationManager/localizationManager";
+import { formatL10nText, getLocalization } from "./l10n";
 
 /**
  * React hook to lookup localization
@@ -67,9 +66,7 @@ export function useL10n2(options: {
     // Until the lookup answers, the hook shows the English, with its params already filled in,
     // so that nobody sees a bare "{0}" or "%0".
     const formatEnglish = () =>
-        english === undefined
-            ? undefined
-            : theOneLocalizationManager.simpleFormat(english, l10nParams ?? []);
+        english === undefined ? undefined : formatL10nText(english, l10nParams);
     const [localizedText, setLocalizedText] = React.useState(formatEnglish);
     React.useEffect(
         () => {

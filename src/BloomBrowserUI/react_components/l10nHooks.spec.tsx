@@ -9,7 +9,8 @@ const pendingLookups: {
     callback: (text: string, success: boolean) => void;
 }[] = [];
 
-vi.mock("./l10n", () => ({
+vi.mock("./l10n", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./l10n")>()),
     getLocalization: (options: {
         l10nParams?: string[];
         callback: (text: string, success: boolean) => void;
@@ -23,14 +24,19 @@ vi.mock("./l10n", () => ({
 
 import { useL10n2 } from "./l10nHooks";
 
-const TierSentence: React.FunctionComponent<{ tier: string }> = (props) => {
-    const text = useL10n2({
-        english: 'Requires at least "{0}".',
-        key: "Subscription.RequiredTierForFeatureSentence",
-        params: [props.tier],
-    });
-    return <span>{text}</span>;
-};
+const L10nSpan: React.FunctionComponent<{
+    options: Parameters<typeof useL10n2>[0];
+}> = (props) => <span>{useL10n2(props.options)}</span>;
+
+const TierSentence: React.FunctionComponent<{ tier: string }> = (props) => (
+    <L10nSpan
+        options={{
+            english: 'Requires at least "{0}".',
+            key: "Subscription.RequiredTierForFeatureSentence",
+            params: [props.tier],
+        }}
+    />
+);
 
 describe("useL10n2", () => {
     let container: HTMLDivElement;
@@ -44,6 +50,7 @@ describe("useL10n2", () => {
     afterEach(() => {
         unmountRoot(container);
         container.remove();
+        vi.useRealTimers();
     });
 
     it("keeps the text for the latest params when the lookup for earlier params answers last", () => {
@@ -71,57 +78,48 @@ describe("useL10n2", () => {
         expect(container.textContent).toBe('Requires at least "Pro".');
     });
 
-    it("shows the English with its params filled in while the lookup has not answered", () => {
-        act(() => {
-            renderRoot(<TierSentence tier="Pro" />, container);
-        });
-        expect(pendingLookups).toHaveLength(1);
-        expect(container.textContent).toBe('Requires at least "Pro".');
-    });
-
-    it("fills %0 params into the English as well as {0} ones", () => {
-        const JoinHeading: React.FunctionComponent = () => (
-            <span>
-                {useL10n2({
-                    english: 'Join the Bloom Team Collection "%0"',
-                    key: "TeamCollection.JoinHeading",
-                    params: ["Our Books"],
-                })}
-            </span>
-        );
-        act(() => {
-            renderRoot(<JoinHeading />, container);
-        });
-        expect(pendingLookups).toHaveLength(1);
-        expect(container.textContent).toBe(
-            'Join the Bloom Team Collection "Our Books"',
-        );
-    });
+    it.each([
+        ['Requires at least "{0}".', 'Requires at least "Pro".'],
+        [
+            'Join the Bloom Team Collection "%0"',
+            'Join the Bloom Team Collection "Pro"',
+        ],
+    ])(
+        "shows %j with its params filled in while the lookup has not answered",
+        (english, expected) => {
+            act(() => {
+                renderRoot(
+                    <L10nSpan
+                        options={{ english, key: "Some.Key", params: ["Pro"] }}
+                    />,
+                    container,
+                );
+            });
+            expect(pendingLookups).toHaveLength(1);
+            expect(container.textContent).toBe(expected);
+        },
+    );
 
     it("fills the params into the English when there is no key to look up", () => {
-        const Unlocalized: React.FunctionComponent = () => (
-            <span>
-                {useL10n2({
-                    english: "Hello {0}",
-                    key: null,
-                    params: ["Ann"],
-                })}
-            </span>
-        );
         vi.useFakeTimers();
-        try {
-            act(() => {
-                renderRoot(<Unlocalized />, container);
-            });
-            expect(container.textContent).toBe("Hello Ann");
-            // With no key, the hook sets the English again on a timer; it must stay filled in.
-            act(() => {
-                vi.runAllTimers();
-            });
-            expect(pendingLookups).toHaveLength(0);
-            expect(container.textContent).toBe("Hello Ann");
-        } finally {
-            vi.useRealTimers();
-        }
+        act(() => {
+            renderRoot(
+                <L10nSpan
+                    options={{
+                        english: "Hello {0}",
+                        key: null,
+                        params: ["Ann"],
+                    }}
+                />,
+                container,
+            );
+        });
+        expect(container.textContent).toBe("Hello Ann");
+        // With no key, the hook sets the English again on a timer; it must stay filled in.
+        act(() => {
+            vi.runAllTimers();
+        });
+        expect(pendingLookups).toHaveLength(0);
+        expect(container.textContent).toBe("Hello Ann");
     });
 });

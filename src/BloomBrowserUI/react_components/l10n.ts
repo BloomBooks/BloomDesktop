@@ -34,18 +34,23 @@ export function getLocalization({
             temporarilyDisableI18nWarning,
         )
         .done((result) => {
-            const text = result.text ?? english;
-            let incorporatingParameters =
-                theOneLocalizationManager.simpleFormat(text, l10nParams || []);
-
-            // some legacy strings will have an ampersand which winforms interpreted as an accelerator key
-            // enhance: we could conceivably implement this, using the html "accesskey" attribute
-            if (incorporatingParameters.indexOf("&") == 0) {
-                incorporatingParameters = incorporatingParameters.substring(
-                    1,
-                    9999,
-                );
-            }
-            callback(incorporatingParameters, result.success);
+            callback(
+                formatL10nText(result.text ?? english, l10nParams),
+                result.success,
+            );
         });
+}
+
+/**
+ * Fills `params` into `text` in place of {0}, {1}, ... or %0, %1, ..., as the text is shown to
+ * the user, whether it is a translation or the English shown until the translation arrives.
+ */
+export function formatL10nText(text: string, params?: string[]): string {
+    const formatted = theOneLocalizationManager.simpleFormat(
+        text,
+        params || [],
+    );
+    // some legacy strings will have an ampersand which winforms interpreted as an accelerator key
+    // enhance: we could conceivably implement this, using the html "accesskey" attribute
+    return formatted.indexOf("&") == 0 ? formatted.substring(1) : formatted;
 }
