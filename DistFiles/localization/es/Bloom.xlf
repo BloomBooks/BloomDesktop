@@ -127,14 +127,14 @@
         <target xml:lang="es-ES" state="final">Cuenta</target>
         <note>ID: AccountMenu.Account</note>
       </trans-unit>
-      <trans-unit id="AccountMenu.SignIn">
+      <trans-unit id="AccountMenu.SignIn" approved="yes">
         <source xml:lang="en">Sign in</source>
-        <target xml:lang="es-ES" state="translated">Iniciar sesión</target>
+        <target xml:lang="es-ES" state="final">Iniciar sesión</target>
         <note>ID: AccountMenu.SignIn</note>
       </trans-unit>
-      <trans-unit id="AccountMenu.SignOut">
+      <trans-unit id="AccountMenu.SignOut" approved="yes">
         <source xml:lang="en">Sign out</source>
-        <target xml:lang="es-ES" state="translated">Cerrar sesión</target>
+        <target xml:lang="es-ES" state="final">Cerrar sesión</target>
         <note>ID: AccountMenu.SignOut</note>
       </trans-unit>
       <trans-unit id="AutoUpdateSoftwareDialog.SoftwareUpdates" sil:dynamic="true" approved="yes">
@@ -373,14 +373,14 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <target xml:lang="es-ES" state="final">Parece que alguna parte de la ruta de la carpeta de este libro se ha movido o cambiado de nombre. Debido a esto, Bloom no puede guardar los cambios hechos en esta página, y tendrá que salir ahora. Si usted no ha estado cambiando el nombre o moviendo las cosas, por favor haga clic en Detalles, abajo, y reporte el problema a los programadores.</target>
         <note>ID: BookStorage.FolderMoved</note>
       </trans-unit>
-      <trans-unit id="Collection.CollectionRequiresNewerVersion">
+      <trans-unit id="Collection.CollectionRequiresNewerVersion" approved="yes">
         <source xml:lang="en">The collection "{0}" requires Bloom {1} or greater. You are running Bloom {2}.</source>
-        <target xml:lang="es-ES" state="translated">La colección "{0}" requiere Bloom {1} o superior. Está ejecutando Bloom {2}.</target>
+        <target xml:lang="es-ES" state="final">La colección "{0}" requiere Bloom {1} o superior. Está ejecutando Bloom {2}.</target>
         <note>ID: Collection.CollectionRequiresNewerVersion</note>
       </trans-unit>
-      <trans-unit id="Collection.NewerVersionNeededHeader" sil:dynamic="true">
+      <trans-unit id="Collection.NewerVersionNeededHeader" sil:dynamic="true" approved="yes">
         <source xml:lang="en">This collection needs a newer version of Bloom.</source>
-        <target xml:lang="es-ES" state="translated">Esta colección necesita una versión más reciente de Bloom.</target>
+        <target xml:lang="es-ES" state="final">Esta colección necesita una versión más reciente de Bloom.</target>
         <note>ID: Collection.NewerVersionNeededHeader</note>
       </trans-unit>
       <trans-unit id="Collection.NothingNewerAvailable">
@@ -393,9 +393,9 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <target xml:lang="es-ES" state="translated">Abrir otra colección</target>
         <note>ID: Collection.OpenDifferentCollection</note>
       </trans-unit>
-      <trans-unit id="Collection.UpgradeBloom">
+      <trans-unit id="Collection.UpgradeBloom" approved="yes">
         <source xml:lang="en">Upgrade Bloom</source>
-        <target xml:lang="es-ES" state="translated">Actualizar Bloom</target>
+        <target xml:lang="es-ES" state="final">Actualizar Bloom</target>
         <note>ID: Collection.UpgradeBloom</note>
       </trans-unit>
       <trans-unit id="CollectionChooser.BookCountSingular" approved="yes">
@@ -413,9 +413,9 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <target xml:lang="es-ES" state="translated">{0} retirados por usted</target>
         <note>ID: CollectionChooser.CheckedOutCount</note>
       </trans-unit>
-      <trans-unit id="CollectionChooser.UnpublishedToBloomLibrary">
+      <trans-unit id="CollectionChooser.UnpublishedToBloomLibrary" approved="yes">
         <source xml:lang="en">Books not yet published to BloomLibrary.org</source>
-        <target xml:lang="es-ES" state="translated">Libros aún no publicados en BloomLibrary.org</target>
+        <target xml:lang="es-ES" state="final">Libros que aún no se han publicado en BloomLibrary.org</target>
         <note>ID: CollectionChooser.UnpublishedToBloomLibrary</note>
       </trans-unit>
       <trans-unit id="CollectionChooser.UnpublishedShort">
@@ -505,7 +505,7 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.SIL PNG.Description" sil:dynamic="true">
         <source xml:lang="en">Has SIL Papua New Guinea customizations, including hiding some fields and changing instructions in others.</source>
-        <target xml:lang="es-ES" state="translated">Tiene personalizaciones del SIL Papúa Nueva Guinea, incluyendo ocultar algunos campos y cambiar instrucciones en otros.</target>
+        <target xml:lang="es-ES" state="translated">Tiene personalizaciones de SIL Papúa Nueva Guinea, incluyendo ocultar algunos campos y cambiar instrucciones en otros.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.SIL PNG.Description</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Super Paper Saver" sil:dynamic="true" approved="yes">
@@ -663,19 +663,19 @@ Luego suelte la tecla que apretó para mostrar esta lista.</target>
         <target xml:lang="es-ES" state="final">Armenio (Alto)</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.PageNumberingStyle.Upper-Armenian</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Program">
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Program" approved="yes">
         <source xml:lang="en">Program</source>
-        <target xml:lang="es-ES" state="translated">Programa</target>
+        <target xml:lang="es-ES" state="final">Programa</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Program</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.AdvancedTab.QrCodes">
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.QrCodes" approved="yes">
         <source xml:lang="en">QR Codes</source>
-        <target xml:lang="es-ES" state="translated">Códigos QR</target>
+        <target xml:lang="es-ES" state="final">Códigos QR</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.QrCodes</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.AdvancedTab.ShowQrCodes">
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.ShowQrCodes" approved="yes">
         <source xml:lang="en">Show QR Codes</source>
-        <target xml:lang="es-ES" state="translated">Mostrar códigos QR</target>
+        <target xml:lang="es-ES" state="final">Mostrar códigos QR</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.ShowQrCodes</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.ShowQrCodes.Description">
