@@ -23,7 +23,7 @@ https://issues.bloomlibrary.org/youtrack/issue/BL-17589, with editor-only attrib
   the HTML before the page is played: a theme class added during play moves pieces about 3 pixels off
   their targets. The names are in `gamesThemes.less`, in the Games template book.
 - **`data-correct-sound`, `data-wrong-sound`** name a file in the book's `audio` folder. `none` is
-  silence; with neither, the player's default sound plays.
+  silence; with neither, the player's default sound plays. So a page that should be silent needs `none` for both.
 - **Check, Try Again and Show Answer** are buttons that the template puts on the page (`check-button`,
   `try-again-button`, `show-correct-button`). The code that plays the page adds Next and Play again.
 - **Bloom keeps a page-div attribute only if `attrsToCopy` in `src/BloomExe/Book/HtmlDom.cs` lists it.**
@@ -32,16 +32,15 @@ https://issues.bloomlibrary.org/youtrack/issue/BL-17589, with editor-only attrib
 
 ## Page settings: `data-game-settings`
 
-A JSON object. The Game tool writes the settings of this table from "Advanced", at the bottom of its Start tab. (Its checkbox for
-`shuffleOptions` is being added.) An agent may also set the attribute on the live `.bloom-page` in the editor, as
+A JSON object. The Game tool writes the settings of this table from "Advanced", at the bottom of its Start tab. An agent may also set the attribute on the live `.bloom-page` in the editor, as
 `bowlGameExample.mjs` does (`setTask`); Bloom saves it with the page.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `allowTriesPerTask` | no limit | A whole number, 1 or more. After that many wrong answers the page is finished: Try Again and Show Answer go, Next and Play again show. |
+| `allowTriesPerTask` | no limit | A whole number, 1 or more. After that many wrong answers the page is finished: Try Again and Show Answer go, Next and Play again show. On a Multiple Choice or drag page with this setting, Check is dim and does nothing until the player has chosen or moved something (bloom-player 2.23.0-games-2027.8). On an Order Words page, and on any page without this setting, pressing Check with nothing done is a wrong answer. |
 | `tryAgainKeepsPlayersWork` | `false` | `true`: Try Again leaves the pieces or the chosen answer as they were. `false`: it puts pieces back or clears the choice. A page whose script judges answers must also return `removeWhatCheckShowed` (`scripts.md`). |
 | `offerShowAnswer` | `true` | `false` hides Show Answer on the Wrong screen. |
-| `addScoreTo` | none | A name. Pages with the same name share one score while the book is open. Each page counts once, right if its finishing answer was right, whatever try that was. Play again on one page resets the score and starts the group's pages again. |
+| `addScoreTo` | none | A name. Pages with the same name share one score while the book is open. Each page counts once, right if its finishing answer was right, whatever try that was. Play again on one page sets the score to 0 / 0 and starts the group's pages again, but the player stays on that page. |
 | `keepPlayerOnPageUntilFinished` | `false` | bloom-player hides its page arrows and ignores swipes and links until the page is finished. So a "menu" link on such a page does nothing until then. Bloom's editor always lets the author leave. |
 | `goToPageWhenFinished` | the next page | The `id` of the page that Next goes to, with no `#`. In the Play tab Next always ends play instead. |
 | `shuffleOptions` | `false` | `true` puts the choices of a Multiple Choice page, or the starting places of a drag page's pieces, in a random order: when the page starts, on Play again, and on a Try Again that is a fresh start. With `tryAgainKeepsPlayersWork`, Try Again keeps the order. Needs bloom-player 2.23.0-games-2027.6. |
@@ -58,8 +57,11 @@ A JSON object. The Game tool writes the settings of this table from "Advanced", 
   bubble do not move.
 - **A page is finished** by a right answer, by Show Answer, or when its tries run out.
 - **The score** shows in a strip above the page (a star and "right / played") in bloom-player from 2.23.0-games-2027.4. The page is
-  drawn 5 to 8% smaller to make the room, so look at small words again once a page has `addScoreTo`. Bloom's Play tab does not
-  show it until Bloom installs that version.
+  drawn 5 to 8% smaller to make the room, so look at small words again once a page has `addScoreTo`. In Bloom's Play tab it
+  starts at 0 / 0 on every page.
+- **To play a whole score again**, link to its first page: a canvas button with `data-href="#<id of the first page that names the score>"`, on a page after
+  the questions. Following that link starts the score again (bloom-player 2.23.0-games-2027.8). A link to any other page, Next, and
+  `goToPageWhenFinished` keep the score. So a menu link to a level's first page starts that level's score again.
 
 These five settings work only on a page with a script, and the Game tool has no control for them:
 `showCheckButton`, `shuffleTasks`, `playRecordingAtTaskStart` (a `data-game-role`),
@@ -117,12 +119,15 @@ A piece carries `data-draggable-id`, and its target carries `data-target-of` wit
 
 | Mark | Goes on | What it does |
 |---|---|---|
-| `data-target-holds="<n>"` or `"any"` | a target | Takes a piece whose middle is over it, and lays its pieces out in rows from its top left. When it already holds n, its last piece goes back. With no count, Check asks that every piece with the target's id is on it. |
-| `data-target-count="<n>"` | a target that has `data-target-holds` | Check asks that exactly n pieces with the target's own id are on it. Pieces with other ids do not count, and do not make the answer wrong. |
+| `data-target-holds="<n>"` or `"any"` | a target | Takes a piece whose middle is over it, and lays its pieces out in rows from its top left, touching each other. When it already holds n, its last piece goes back. With no count, Check asks that every piece with the target's id is on it. |
+| `data-target-count="<n>"` | a target that has `data-target-holds` | Check asks that exactly n pieces with the target's own id are on it. Pieces with other ids do not count, and do not make the answer wrong. To make them count against the player, let `data-target-holds` be the same n: a wrong piece then takes a place that a right one needs. |
 | `data-target-accepts="<id> <id>"` | a target | Only pieces with these ids can land on it. |
 | `data-drop-anywhere` (no value) | a piece | Let go away from every target, it stays there. It works on drag pages only, never on Multiple Choice pages. |
 
-The Game tool writes these from "Advanced" while a piece is selected. Its control for
+**To show the places inside a target that holds several**, put a plain rectangle behind each place, as wide as a piece, and set
+`data-show-targets-during-play="false"` on the page, which takes away the target's own dashed outline.
+
+The Game tool writes these marks from "Advanced" while a piece is selected. Its control for
 `data-target-accepts` can only write the target's own id, so several ids must be written in the HTML.
 "Add another piece for this target" makes a second piece with the same id.
 
@@ -166,6 +171,7 @@ word, in the same place and as wide.
 
 - The player drags a word to a new place in the row, and the words between move aside.
 - It is cut at each ordinary space. Words joined by a no-break space (U+00A0) stay together on one tile.
+- To order letters or syllables, type them with spaces between: "Ma yús cu la".
 - Two tiles with the same word are interchangeable. Capitals and punctuation stay on their word.
 - The words never start in the right order, unless they are all the same.
 - Check is always on, so pressing it with nothing moved is a wrong answer and uses a try.
@@ -185,6 +191,8 @@ A menu is an ordinary page with canvas buttons (the Canvas tool) whose destinati
 <div class="bloom-canvas-element bloom-noAutoHeight bloom-canvas-button"
      data-href="#bda29b5f-fa8e-40c8-a45e-9ca64cbd2910" ...>
 ```
+
+A link inside a title bar cannot be pressed.
 
 `data-href` takes `#` and the page id, and `goToPageWhenFinished` takes the id alone. The author's way is
 "Set Destination" on the button. Make the game pages first, because the links need their ids.

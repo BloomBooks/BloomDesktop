@@ -13,7 +13,9 @@ file goes into the BloomPUB with the book.
 - bloom-player loads a script once for the whole book, so all the pages that name it share its module variables. Keep a game's state
   inside `startGame`, or in `host.keepAcrossTasks()`.
 - When a page cannot be played, bloom-player shows one general sentence and puts the reason on the console. The Play tab shows the reason.
-- A scripted page adds to the score of `addScoreTo` in bloom-player. In the Play tab it does not.
+- The Play tab's score starts at 0 / 0 on every page. A shared score shows only in bloom-player.
+- A script's own link to the first page of a score, with `goToPage`, does not start that score again. A canvas button's link does.
+- A script may put an `input` on the page for a typed answer. bloom-player lets the player type in it. The Play tab does not yet; a fix is being made.
 
 **Write old JavaScript.** No build rewrites a book's script. It needs Chrome 61 at least, and `?.` and `??` need Chrome 80.
 

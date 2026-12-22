@@ -33,23 +33,21 @@ that is right in one can be wrong in the other.
    node .claude/skills/make-bloom-game/playerShots.mjs <player dist> "<the book's .htm>" <output folder>
    ```
 
-   `playerShots.mjs` saves a screenshot of every page, and of the wrong and right answers on every Multiple
-   Choice, Order Words and unscripted drag page, and prints what each showed:
-   `02 bda29b5f-... wrong -> wrong [try-again-button]; right -> correct [game-play-again-button, game-next-button]`.
-   It takes about a minute for 28 pages. It prints `NOT PLAYED` for scripted pages and the older
-   choice and quiz pages.
+   It saves a screenshot of every page. It plays every Multiple Choice, drag and Order Words page wrong, up to the last try, then Play again or Show Answer, and right. It prints what
+   each state showed:
+   `08 bda29b5f-... start: playing [check (off)]; wrong: wrong [tryAgain]; try-again: playing [check]; last-wrong: wrong [playAgain, next]; ... right: correct [playAgain, next]`.
+   Give page ids at the end to play only those. It prints `NOT PLAYED` for scripted pages and the older choice and quiz pages.
 
-4. **Play the rest yourself** with a short script that imports from `playerShots.mjs`: every page it did not
-   play, and on each page that has settings, Try Again, the last try, Show Answer, Play again and Next.
-   Follow the menu's links too:
+4. **Play the rest yourself**: every page it did not play, where Next goes, the score over several pages, and the menu's links. `example-playMoneyGame.mjs` does all of these for a scripted
+   game. A smaller script:
 
    ```js
-   import { openBook, dragTo, describe } from "file:///<worktree>/.claude/skills/make-bloom-game/playerShots.mjs";
+   import { openBook, dragTo, check, describe } from "file:///<worktree>/.claude/skills/make-bloom-game/playerShots.mjs";
    const book = await openBook("<player dist>", "<book's .htm>");
    const p = await book.show("<page id>"); // a Playwright page, 1280 x 760
    const page = book.shown(p);
    await dragTo(p, page.locator('[data-draggable-id="birr50"]').last(), page.locator("[data-target-of]"));
-   await page.locator(".check-button").click();
+   await check(p, page); // press Check, and wait for a result
    console.log(await describe(page));
    await book.close();
    ```
@@ -57,7 +55,7 @@ that is right in one can be wrong in the other.
 On a pile of pieces, drag the last one: later pieces lie on top. Find choices and pieces by their text, picture or id, never by their place, since a page
 can shuffle them. Wait for a page turn to finish before you measure or drag.
 
-After Check, wait until the page's parent has the class `drag-activity-correct` or `drag-activity-wrong`: a script can take seconds to answer. Drop a
+With shuffled answers, one order in several is the author's own, so play a few times before you call it a fault. Drop a
 piece inside the visible shape of its target, since a script may judge the corner of a round bowl as outside it.
 
 To hear a recording or see a video play, open the page with `book.turnTo(id)`, which comes to it from the page before. Chrome can refuse to play one on a
@@ -82,6 +80,7 @@ each page that you changed: a sheet hides cut-off words and faint buttons.
    were made by `scripts/make-bloom-games-2027-book.mjs`, which builds pages from Bloom's own templates. An unzipped `.bloompub` works too,
    with its `index.htm` renamed to the folder's name. Check
    that the licence of the pictures lets them be in a public repository.
+   Keep it small: keep the pages that matter, and only the files that they name.
 2. Write `e2e/games/<name>.spec.ts`. Open each page by its id with `openGamePage`, then use what a player does:
    `choose`, `dragToItsTarget`, `dragToTargetOf`, `check`, `tryAgain`, `showAnswer`, `next`, `playAgain`. Check with
    `expectState`, `expectButtonsShowing`, `expectPlayerOnPage` and `expectSoundPlayed`. On every page test one
@@ -94,6 +93,7 @@ each page that you changed: a sheet hides cut-off words and faint buttons.
    To change more than a text or two, edit the page with jsdom inside `page.route`: a text replacement that finds nothing changes nothing.
 5. To test a page that shuffles, replace `Math.random` in `page.addInitScript` with a function that reads a variable. A page keeps the function that it
    started with, so replacing it later does nothing. `e2e/shuffle-options.spec.ts` does this.
+   On a page that limits tries, Check is off until something is chosen or placed. Give an answer first, or expect the button to be disabled.
 6. To test a video, use one much longer than the test's waits, and log its `playing`, `pause` and `ended` events with times: two videos that overlap do
    not show in a screenshot. Name no global `ev` or `mark` in an init script, because the book then does not load.
 7. To test turning a phone, serve the book with `data-bfcanrotate="allOrientations;bloomReader"` on its `body` and change the viewport's size. Changing

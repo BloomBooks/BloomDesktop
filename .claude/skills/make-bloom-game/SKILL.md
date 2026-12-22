@@ -14,16 +14,19 @@ A game is finished when every page has been played right and wrong in **both pla
 bloom-player), and you have looked at the screenshots of both.
 
 Work from a BloomDesktop worktree on the `games-2027` branch. `master` has none of the page settings, marks,
-Multiple Choice pages or scripts. Start Bloom with the `run-bloom` skill, and take `httpPort` from
-`launcherControl.mjs --status --json` every time, because it changes when Bloom restarts.
+Multiple Choice pages or scripts. Start Bloom with the `run-bloom` skill.
+
+**Read `httpPort` from your own `launcherControl.mjs --status --json` before every script**, and never write a number down. When a Bloom stops, another
+worktree's Bloom can have its port within seconds, and your script would then drive that one.
 
 Before the first start, and after a branch switch, check that the version in `src/BloomBrowserUI/node_modules/bloom-player/package.json`
 is the one in `src/BloomBrowserUI/pnpm-lock.yaml`. Starting Bloom does not install packages. When they differ, do what `traps.md` says under
-"The front end's packages are stale".
+"The front end's packages are stale". The first setup of a new worktree takes over ten minutes; steps 1 and 2 need no Bloom.
 
 | Beside this file | Read it |
 |---|---|
 | `page-html.md`: every attribute and class of a game page, and what each setting really does | before you build |
+| `example-pages.mjs`: a list of pages for the builder | in step 4 |
 | `layouts.md`: layouts that worked, text sizes, crops, gaps in a sentence | when you place things, in step 4 |
 | `scripts.md`: a complete script, what it exports, what `host` offers, how to design its page | when step 1 says that a page needs a script |
 | `playing-and-tests.md`: bloom-player, `playerShots.mjs`, tests in both repos | at step 5 |
@@ -31,11 +34,18 @@ is the one in `src/BloomBrowserUI/pnpm-lock.yaml`. Starting Bloom does not insta
 | `traps.md`: symptoms seen while driving Bloom, with their causes | as soon as Bloom does something odd |
 | `pictures.md`: generating a picture and recording its licence | when the game lacks a picture |
 
-`bloomGame.mjs` holds the helpers for a running Bloom, and each function's comment says what it does.
-`orderWords.mjs` drags the words of an Order Words page, in either player.
-`gameCli.mjs` runs `add`, `fill`, `play` and `verify` over a JSON spec, which its header documents;
-`example-spec.json` (Multiple Choice) and `example-drag-spec.json` are specs. `bowlGameExample.mjs` and
-`mouseBedExample.mjs` build scripted pages of two books that the skill does not hold: copy their steps.
+The tools, each explained at its top:
+
+| Tool | What it does |
+|---|---|
+| `buildPages.mjs` | makes the pages in a running Bloom from a list, and makes them again when the list changes |
+| `playTabShots.mjs` | plays every unscripted page wrong and right in Bloom's Play tab, with screenshots |
+| `playerShots.mjs` | the same in bloom-player. `example-playMoneyGame.mjs` shows how to play scripted pages with it |
+| `languagePlaces.mjs` | finds words that are out of place in a language of the book, and can put them right |
+| `bloomGame.mjs` | the helpers for a running Bloom that the others use, for a script of your own |
+| `gameCli.mjs` | `verify` reopens the book and compares its pages. Its `add`, `fill` and `play` do less than the tools above |
+
+`bowlGameExample.mjs` and `mouseBedExample.mjs` build scripted pages of two books that the skill does not hold: copy their steps.
 
 ## 1. Choose the pages
 
@@ -59,8 +69,9 @@ row that fits:
 - **Levels** are a menu page with a link to each level's first page. The last page of each level names the menu
   in `goToPageWhenFinished`.
 - **Not built, so design around it:** a number inside a sentence, a gap that moves with its sentence, shuffled pages, more than
-  one Wrong screen, typed answers, values shared between pages, and progress kept between sessions. When the game is no good
+  one Wrong screen, values shared between pages, and progress kept between sessions. When the game is no good
   without one, see step 8.
+- **Typed answers** need a script that puts an `input` on the page. That works in bloom-player. In Bloom's Play tab nothing can be typed yet; a fix is being made.
 
 Done when you have a list of the pages in order, each with its page type, right answer, settings and words in
 every language of the book.
@@ -81,10 +92,11 @@ A game that plays correctly can still be a page that no author would understand.
 - **The page says how to play.** The prompt says whether to tap or to drag, and what.
 - **The picture does not give the answer away.** Crop a character out of a place that the player must send it to.
 - **Pieces are real.** The page holds enough of them for the task and for a mistake.
-- **A wrong answer says what to change.** The Wrong tab carries words for the player ("Count again."). A lone
-  sad face teaches nothing.
+- **A wrong answer says so in words.** The Wrong tab carries words for the player. They must be true whether or not another try is left,
+  because the same screen shows after the last one: "Not correct.", never "Try again." A lone sad face teaches nothing.
 - **A win shows what the player did.** The reward does not cover the last move. This is a real risk on drag
   pages: the template's own Correct and Wrong pictures sit over the middle of the page.
+- **Every word has been confirmed by a speaker of its language.** Never write new words in a language with no speaker to confirm them: leave them out, and list in your report what is needed.
 - **Room for translation.** Each text box holds a text half as long again. Nothing touches the buttons at the
   bottom right.
 - **What only a script supplies** (lights, movement, counting) cannot be seen by an author. Say in your report
@@ -101,12 +113,12 @@ Several agents share these collections. Give your book its own folder, leave the
 in your report, and never change the languages of a collection that another agent's Bloom has open. Bloom renames a book's folder after
 its title in Language 1, so find the folder again after opening the book.
 
-To make a collection of your own instead, write `<name>.bloomCollection` in a new folder while no Bloom has it
-open (copy `makeCollectionXml` in `src/BloomE2E/fixtures/launchBloom.ts`), with
-`<SubscriptionCode>Fake-Pro-009926-2146</SubscriptionCode>` and the `XMatterPack` that the book uses.
+To make a collection for another language, write `<name>/<name>.bloomCollection` in a new folder under `Documents\Bloom`, as `makeCollectionXml` in
+`src/BloomE2E/fixtures/launchBloom.ts` does: `Language1Name`, `Language1Iso639Code` and `DefaultLanguage1FontName`, the same for 2 and 3, `XMatterPack`
+`Traditional`, and `SubscriptionCode` `Fake-Pro-009926-2146`. A book with sign language also needs `SignLanguageName` and `SignLanguageIso639Code`.
 
-`openBook(httpPort, collectionFile, bookInstanceId)` in `bloomGame.mjs` opens the collection and the book. The id is
-in the book's `meta.json`.
+Bloom starts with the collection that was last open on the machine, which can be another agent's. The tools here open yours first, by
+`openBook(httpPort, collectionFile, bookInstanceId)` in `bloomGame.mjs`. In a script of your own, call it before anything else. The id is in the book's `meta.json`.
 
 Bloom deletes every picture that no page uses when it opens a book, and every sound that no page or element
 names. So copy new pictures in after the book is open, and put them on a page before it reopens.
@@ -116,31 +128,25 @@ names. So copy new pictures in after the book is open, and put them on a page be
 Build in the running Bloom. Edit the `.htm` by hand (the `edit-bloom-book` skill) only for what the editor has no
 way to do, and only with Bloom closed.
 
-1. **Add.** `gameCli.mjs <httpPort> <spec.json> add` adds each page of the spec after `insertAfterPageId`, and writes its id
-   into the spec. `templateIds` in `bloomGame.mjs` names the page types. The first `add` in a newly copied book
-   can fail after two minutes with "Bloom did not add the page"; run it again. The page before it can be any page of the book.
-2. **Fill.** `fill` can be repeated after any change to the spec. It fills Multiple Choice with Pictures and drag
-   pages. For Multiple Choice with Text, Order Words and Custom Game, write your own steps from the helpers, as
-   `bowlGameExample.mjs` does: `addItemWithRole`, `setPicture`, `setText`, `setRecording` and `putTargetOnGap` can each be run again.
-3. **Place everything yourself**, by `layouts.md`. Template pages keep the template's coordinates whatever the book's page size.
-4. **Set the settings and marks** with the Game tool's "Advanced" part, or by setting the attributes on the page in the
-   editor (`page-html.md`).
-5. **Repeat a finished page** with Duplicate Page (`duplicate` in `bowlGameExample.mjs`) when several pages differ only
-   in words or numbers. The copy keeps every setting, so change its `goToPageWhenFinished` too.
-6. **Link the menu last**, when the game pages have ids.
+1. **Write the list of pages**, starting from a copy of `example-pages.mjs`, with the places by `layouts.md`. The top of `buildPages.mjs` explains every key. Keep it with your
+   screenshots, outside the repository: it is the source of the pages, and every later change is a change to it.
+2. **Build.** `node buildPages.mjs <httpPort> <list>` adds and fills all the pages, at about 10 seconds a page, and says what is missing from the saved book. Run it again with a page's
+   name to make that page again. The first page in a newly copied book can fail after two minutes with "Bloom did not add the page": run it again.
+3. **Look at the first page of each kind before you build the rest.** The third converter built 17 pages and then rebuilt them all three times, for tiles that were
+   too low and words that were off center.
+4. **Do by hand what the list cannot say**, with the helpers in `bloomGame.mjs`: a target over a gap in a sentence (`putTargetOnGap`), and ordinary pages.
+5. **Link the menu last**, when the game pages have ids (they are in `<list>.ids.json`).
+6. **Check every language.** Run `languagePlaces.mjs` on the book's `.htm`.
 
-Done when the `.htm` on disk has every text, mark and setting that you planned, and `verify` prints
-`unchanged after reopen: [ true ]`. The first `verify` of a new page can print `false` only because Bloom put the page's
-classes in another order: run it again.
+Done when a build of the whole list prints `ok` for every page and misses nothing in the saved book, and `languagePlaces.mjs` finds nothing.
 
 ## 5. Play every page in both players
 
 Play as a person does, with the real mouse. A click with no time between press and release has passed on a page
 where every real click did nothing: use `clickCenter`, or `{ delay: g.kPressMs }`.
 
-- **Bloom's Play tab.** `gameCli.mjs ... play` plays each page of the spec wrong and right, prints `OK` or `UNEXPECTED`, and
-  saves screenshots. It plays Multiple Choice and drag pages only. For Order Words use `orderWords.mjs`, whose header shows how. Next ends
-  play here, because the Play tab turns no pages.
+- **Bloom's Play tab.** `playTabShots.mjs` plays every page that has no script. Next ends play here, because the Play tab turns no pages, and the score
+  starts at 0 / 0 on every page.
 - **bloom-player.** Follow `playing-and-tests.md`. Only here can you check links, where Next goes, the
   score, and that the player is kept on an unfinished page. A scripted page needs a player new enough to run it: see
   "Where scripts run" in `scripts.md`.
@@ -154,8 +160,8 @@ that is wrong in the way an ordinary check would call right, such as a wrong sum
 John requires this. Passing tests are not enough: Multiple Choice pages passed every test while their words were
 white on white in one theme.
 
-1. Save four screenshots of every page **in each player**: at the start, after a wrong answer, after a right answer,
-   and finished. Take a level menu too. Keep them outside the repository.
+1. Have screenshots of every page **in each player**: at the start, after a wrong answer, after the last one, and after a right answer. The two playing
+   tools save them under the same names. Take a level menu too. Keep them outside the repository.
 2. Open them and look as a player would. Does anything overlap, get cut off, sit in the wrong place or cover what
    the player did? Can every word and button be read against what is behind it? Are the buttons that
    should show there, and only those?
@@ -206,10 +212,11 @@ game that was asked for and why, and what you did not check. Stop your Bloom wit
 
 The first agent to meet one of these settles it and reports.
 
-- **`fill`, `play` and `verify` on Multiple Choice pages, and the two scripted examples, against today's `games-2027`.** On
-  22 December 2026 all four `gameCli.mjs` commands worked for a drag page in a Bloom built from `master`. Its other
-  parts were not run.
-- **`setText`, `copyTextToLanguage` and `putTargetOnGap`** in a running Bloom. Each is made from the steps of a build that worked, and was
+- **`buildPages.mjs` and `playTabShots.mjs` in a running Bloom.** Each is made from a script that built or played 17 pages there. As they are now, the part of
+  the builder that fills a page was tried on template pages outside Bloom, and those pages then played right in bloom-player. The part that
+  drops items from the palette was not run. If one fails, repair it and report the change: do not write another.
+- **`gameCli.mjs verify` on Multiple Choice pages**, and the two scripted examples, against today's `games-2027`.
+- **`copyTextToLanguage` and `putTargetOnGap`** in a running Bloom. Each is made from the steps of a build that worked, and was
   tried only on a page outside Bloom.
 - **What a page with several rows in `data-game-tasks` looks like.** The money game has one row per page.
 - **`playRecordingAtTaskStart`, `showResultScreens`, `showAnswerWhenTriesRunOut` and `judgesAnswers: false`** in a real book. Only
