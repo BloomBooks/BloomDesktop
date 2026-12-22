@@ -59,18 +59,16 @@ function setUpSelectedElement(options: {
             </div>
         </div>`;
     const wrapped = tables.reduce(
-        (inner) =>
-            `<div class="bloom-table"><div class="bloom-cell">${inner}</div></div>`,
+        (inner, _, index) =>
+            `<div class="bloom-table" data-enclosing="${index}"><div class="bloom-cell">${inner}</div></div>`,
         canvas,
     );
     document.body.innerHTML = `
         ${wrapped}
         <div id="canvas-element-context-controls"></div>`;
-    // Document order puts the outermost table first; `tables` lists the innermost first.
-    // (The table that an isTable element holds has no cell, so it is not one of them.)
-    Array.from(document.querySelectorAll(".bloom-table:has(> .bloom-cell)"))
-        .reverse()
-        .forEach((table, index) => setRect(table, tables[index]));
+    tables.forEach((rect, index) =>
+        setRect(document.querySelector(`[data-enclosing="${index}"]`)!, rect),
+    );
     Object.defineProperty(document.documentElement, "clientHeight", {
         value: kViewportHeight,
         configurable: true,

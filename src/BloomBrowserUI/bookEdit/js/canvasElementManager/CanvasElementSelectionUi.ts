@@ -591,11 +591,11 @@ function getToolbarTopBelowFrame(
 }
 
 /**
- * Where a toolbar that would start at `top` has to start instead, so that it is not under the
- * controls that each table around the active element draws in the band below its bottom edge
- * (a picture in a bottom-row cell, for example). Those controls are drawn above everything on
- * the page, so a toolbar button under one of them takes no press. A toolbar that would overlap
- * that band goes below it, as the toolbar of the table itself does. Tables are checked from the
+ * Where a toolbar that would start at `top` has to start instead, so that it does not overlap
+ * the controls that each table around the active element draws in the band below its bottom edge
+ * (a picture in a bottom-row cell, for example). The toolbar is drawn above those controls, so a
+ * toolbar in that band would hide the table's "Table menu" and "Add row" buttons. A toolbar that
+ * would overlap that band goes below it, as the toolbar of the table itself does. Tables are checked from the
  * innermost out, so that a table nested in a bottom-row cell of another table clears both bands.
  */
 function getTopClearOfEnclosingTablesChrome(
@@ -698,10 +698,11 @@ function placeContextControl(
         activeElement,
     );
     const prefersAbove = !!activeElement && tailPointsBelow(activeElement);
+    const topBelowFrameAndTails = prefersAbove
+        ? getToolbarTopBelowTails(topBelowFrame, activeElement)
+        : topBelowFrame;
     const topIfBelow = getTopClearOfEnclosingTablesChrome(
-        prefersAbove
-            ? getToolbarTopBelowTails(topBelowFrame, activeElement)
-            : topBelowFrame,
+        topBelowFrameAndTails,
         activeElement,
         toolbarHeight,
     );

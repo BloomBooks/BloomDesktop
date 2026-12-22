@@ -12,9 +12,7 @@
 //
 // No "[Test Case ID N]" tag: no row in the Notion test inventory covers this.
 
-import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { editablePageFrame } from "../helpers/bookMaking";
 import {
     canvasElementMenuPanels,
     closeCanvasElementMenu,
@@ -27,6 +25,7 @@ import {
     clickAddButton,
     clickCell,
     clickCellPicture,
+    getTableControlsOnTopOf,
     makeBookWithTableOnCanvasPage,
     measureChrome,
     setCellContentType,
@@ -43,80 +42,10 @@ test.use({
     experimentalFeatures: ["tables"],
 });
 
-/**
- * The table library's controls that a person sees on top of the open "..." menu. A control counts
- * when it is drawn (not hidden, with a size and some opacity), it overlaps the menu, and at the
- * middle of that overlap it, not the menu, is the topmost thing drawn. Many of the controls let the
- * mouse through (pointer-events: none), which would hide them from elementFromPoint, so for the
- * measurement every control takes the mouse.
- */
-async function getTableControlsOverMenu(page: Page): Promise<string[] | null> {
-    return editablePageFrame(page).evaluate(() => {
-        // Several menus are kept mounted while shut; a shut one has the class MuiModal-hidden on
-        // its root, and still has a size. The open menu fades in, so it counts once it is opaque;
-        // until then this returns null, and the caller asks again.
-        const menu = Array.from(
-            document.querySelectorAll<HTMLElement>(
-                ".MuiMenu-root:not(.MuiModal-hidden) .MuiPaper-root",
-            ),
-        ).find(
-            (paper) =>
-                paper.getBoundingClientRect().height > 0 &&
-                Number(getComputedStyle(paper).opacity) > 0.99,
-        );
-        if (!menu) return null;
-        const m = menu.getBoundingClientRect();
-        const probe = document.createElement("style");
-        probe.textContent =
-            "[data-table-overlay], [data-table-overlay] * { pointer-events: auto !important; }";
-        document.head.appendChild(probe);
-        try {
-            const onTop: string[] = [];
-            const reported: Element[] = [];
-            const candidates = Array.from(
-                document.querySelectorAll("body > [data-table-overlay]"),
-            ).flatMap((e) => [e, ...Array.from(e.querySelectorAll("*"))]);
-            for (const element of candidates) {
-                if (element.tagName === "STYLE") continue;
-                const r = element.getBoundingClientRect();
-                const left = Math.max(r.left, m.left);
-                const right = Math.min(r.right, m.right);
-                const top = Math.max(r.top, m.top);
-                const bottom = Math.min(r.bottom, m.bottom);
-                if (right - left < 1 || bottom - top < 1) continue;
-                if (
-                    !element.checkVisibility({
-                        visibilityProperty: true,
-                        opacityProperty: true,
-                    })
-                )
-                    continue;
-                const hit = document.elementFromPoint(
-                    (left + right) / 2,
-                    (top + bottom) / 2,
-                );
-                if (!hit || menu.contains(hit) || !element.contains(hit))
-                    continue;
-                // A control is listed once, by its outermost element on top of the menu, and not
-                // again for each icon or path inside it.
-                if (reported.some((outer) => outer.contains(element))) continue;
-                reported.push(element);
-                const kind =
-                    element
-                        .closest("[data-table-overlay]")
-                        ?.getAttribute("data-table-overlay") ?? "";
-                const label =
-                    element.getAttribute("aria-label") ??
-                    element.getAttribute("title") ??
-                    `${element.tagName.toLowerCase()}.${Array.from(element.classList).join(".")}`;
-                onTop.push(`${kind}: ${label}`);
-            }
-            return onTop;
-        } finally {
-            probe.remove();
-        }
-    });
-}
+// The open canvas-element menu. Several menus are kept mounted while shut; a shut one has the
+// class MuiModal-hidden on its root, and still has a size. The open menu fades in, so
+// getTableControlsOnTopOf finds it only once it is opaque.
+const kOpenMenu = ".MuiMenu-root:not(.MuiModal-hidden) .MuiPaper-root";
 
 test("no control of a table shows on top of the menu of a picture in one of its cells", async ({
     page,
@@ -155,7 +84,7 @@ test("no control of a table shows on top of the menu of a picture in one of its 
             await expect
                 .poll(
                     async () => {
-                        onTop = await getTableControlsOverMenu(page);
+                        onTop = await getTableControlsOnTopOf(page, kOpenMenu);
                         return onTop;
                     },
                     {

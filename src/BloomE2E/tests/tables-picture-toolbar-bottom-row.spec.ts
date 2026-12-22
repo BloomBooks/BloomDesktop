@@ -1,7 +1,8 @@
-// BL-17577: a picture in a cell of a table's bottom row gets its toolbar (Choose image and the
-// rest) just below the table, which is where the table puts its own "Table menu" and "Add row at
-// the bottom edge" buttons. Those are drawn above everything on the page, so a picture near the
-// middle of the bottom row had toolbar buttons that a press could not reach.
+// BL-17577: on master, a picture in a cell of a table's bottom row gets its toolbar (Choose image
+// and the rest) just below the table, which is where the table puts its own "Table menu" and
+// "Add row at the bottom edge" buttons. Those are drawn above everything on the page, so a picture
+// near the middle of the bottom row has toolbar buttons that a press cannot reach. Every button of
+// the toolbar has to take a press.
 import { expect, test } from "../fixtures/bloomTest";
 import { editablePageFrame } from "../helpers/bookMaking";
 import { waitForCanvasElementToolbar } from "../helpers/canvasElements";

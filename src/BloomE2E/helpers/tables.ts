@@ -3204,9 +3204,9 @@ export async function expectTableButtonsShowing(page: Page): Promise<void> {
 /**
  * Wait until the table library's controls are on the page and have settled after the pointer
  * moved: the library places them on animation frames and fades them in. For a check that measures
- * once, where a poll for "nothing there" could pass before they arrive. Works whether or not Bloom
- * hides the controls, since only their presence is waited for. Only the controls' own finite
- * animations are waited on, so a looping animation elsewhere on the page cannot stall it.
+ * once, where a poll for "nothing there" could pass before they arrive. Only the controls' own
+ * finite animations are waited on, so a looping animation elsewhere on the page cannot stall it,
+ * and an animation that is cancelled while it is waited on counts as settled.
  */
 export async function waitForTableControlsToSettle(page: Page): Promise<void> {
     const frame = editablePageFrame(page);
@@ -3223,9 +3223,84 @@ export async function waitForTableControlsToSettle(page: Page): Promise<void> {
                     (a) =>
                         a.effect?.getComputedTiming().iterations !== Infinity,
                 )
-                .map((a) => a.finished),
+                .map((a) => a.finished.catch(() => undefined)),
         ),
     );
+}
+
+/**
+ * The table library's controls that a person sees on top of Bloom's UI element `coverSelector`
+ * (a menu, a dialog), each as "<kind>: <label>", where the kind is its data-table-overlay value.
+ * The cover is the first element that matches the selector, has a size and is fully opaque;
+ * when none is yet, this returns null, and the caller asks again. A control counts when it is
+ * drawn (not hidden, with some opacity), it overlaps the cover, and at the middle of that overlap
+ * it, not the cover, is the topmost thing drawn. Many of the controls let the mouse through
+ * (pointer-events: none), which would hide them from elementFromPoint, so for the measurement
+ * every control takes the mouse. A control is listed once, by its outermost element on top of
+ * the cover, and not again for each icon or path inside it.
+ */
+export async function getTableControlsOnTopOf(
+    page: Page,
+    coverSelector: string,
+): Promise<string[] | null> {
+    return editablePageFrame(page).evaluate((selector) => {
+        const cover = Array.from(
+            document.querySelectorAll<HTMLElement>(selector),
+        ).find(
+            (element) =>
+                element.getBoundingClientRect().height > 0 &&
+                Number(getComputedStyle(element).opacity) > 0.99,
+        );
+        if (!cover) return null;
+        const c = cover.getBoundingClientRect();
+        const probe = document.createElement("style");
+        probe.textContent =
+            "[data-table-overlay], [data-table-overlay] * { pointer-events: auto !important; }";
+        document.head.appendChild(probe);
+        try {
+            const onTop: string[] = [];
+            const reported: Element[] = [];
+            // Document order puts each control before the icons and paths inside it.
+            const candidates = document.querySelectorAll(
+                "body > [data-table-overlay], body > [data-table-overlay] *",
+            );
+            for (const element of Array.from(candidates)) {
+                const r = element.getBoundingClientRect();
+                const left = Math.max(r.left, c.left);
+                const right = Math.min(r.right, c.right);
+                const top = Math.max(r.top, c.top);
+                const bottom = Math.min(r.bottom, c.bottom);
+                if (right - left < 1 || bottom - top < 1) continue;
+                if (
+                    !element.checkVisibility({
+                        visibilityProperty: true,
+                        opacityProperty: true,
+                    })
+                )
+                    continue;
+                const hit = document.elementFromPoint(
+                    (left + right) / 2,
+                    (top + bottom) / 2,
+                );
+                if (!hit || cover.contains(hit) || !element.contains(hit))
+                    continue;
+                if (reported.some((outer) => outer.contains(element))) continue;
+                reported.push(element);
+                const kind =
+                    element
+                        .closest("[data-table-overlay]")
+                        ?.getAttribute("data-table-overlay") ?? "";
+                const label =
+                    element.getAttribute("aria-label") ??
+                    element.getAttribute("title") ??
+                    `${element.tagName.toLowerCase()}.${Array.from(element.classList).join(".")}`;
+                onTop.push(`${kind}: ${label}`);
+            }
+            return onTop;
+        } finally {
+            probe.remove();
+        }
+    }, coverSelector);
 }
 
 /**
