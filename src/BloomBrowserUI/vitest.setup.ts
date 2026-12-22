@@ -127,6 +127,7 @@ vi.mock("./lib/localizationManager/localizationManager", () => {
             asyncGetText: (
                 key: string,
                 defaultText?: string,
+                _comment?: string,
                 ...args: (string | undefined)[]
             ) => {
                 const text = dictionary[key] || defaultText || key;

@@ -17,7 +17,8 @@ import { ToolBox } from "./toolbox";
 import TalkingBookTool from "./talkingBook/talkingBookTool";
 import "errorHandler";
 import { isGamePageInPlay, setActiveDragActivityTab } from "./games/GameTool";
-import { withScriptedGameChangesUndone } from "./games/gamePlayMode";
+// The toolbox bundle's copy of bloom-player plays the game script, so only that copy can undo it.
+import { withScriptedGameChangesUndone } from "bloom-player";
 import { registerAllToolboxTools } from "./registerAllToolboxTools";
 // Explicit imports needed so that these symbols are in local scope for the window.toolboxBundle object
 import {

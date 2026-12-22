@@ -366,10 +366,20 @@
         <note>ID: EditTab.Toolbox.DragActivity.PlayAgainButton</note>
         <note>The button on a finished game page that starts the game on that page again.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Score" translate="no">
+        <source xml:lang="en">Score: {0} of {1}</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Score</note>
+        <note>Said by screen readers for the score above a game page in the Play tab. {0} is the number of tasks answered right and {1} the number of tasks played so far.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.AllowTriesPerTask" translate="no">
         <source xml:lang="en">Tries allowed (empty for no limit)</source>
         <note>ID: EditTab.Toolbox.DragActivity.AllowTriesPerTask</note>
         <note>Label of a number box: how many wrong answers the game page allows before it counts the answer as wrong and offers Next.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.ShuffleOptions" translate="no">
+        <source xml:lang="en">Shuffle the answers</source>
+        <note>ID: EditTab.Toolbox.DragActivity.ShuffleOptions</note>
+        <note>Label of a checkbox in the Game tool: each time the game page is played, its answer choices, or the pieces that the player drags, start in a different order.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.TryAgainKeepsPlayersWork" translate="no">
         <source xml:lang="en">Try Again keeps the player's work</source>
@@ -445,6 +455,11 @@
         <source xml:lang="en">Bloom cannot read this page's game settings or tasks: {0}</source>
         <note>ID: EditTab.Toolbox.DragActivity.RefuseUnreadable</note>
         <note>Shown on a scripted game page in the Play tab when its settings or table of tasks are not valid. {0} is the technical reason.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.RefuseScriptFailed" translate="no">
+        <source xml:lang="en">The game on this page cannot be played: {0}</source>
+        <note>ID: EditTab.Toolbox.DragActivity.RefuseScriptFailed</note>
+        <note>Shown on a scripted game page in the Play tab when the page's script does not load or stops with an error. {0} is the technical reason.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.PieceStaysWhereDropped" translate="no">
         <source xml:lang="en">This piece stays where it is dropped</source>
