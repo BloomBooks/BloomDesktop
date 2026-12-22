@@ -123,6 +123,8 @@ namespace Bloom.Book
         void MigrateToLevel13SplitPaneMarginBoxes();
         void MigrateToLevel14CoverIsImageToCustomLayout(BookData bookData);
 
+        void MoveToGames2027Stylesheet();
+
         void DoBackMigrations();
 
         CollectionSettings CollectionSettings { get; }
@@ -1095,6 +1097,9 @@ namespace Bloom.Book
             public string FeaturePhrase { get; set; }
 
             public string XPath { get; set; }
+
+            // True for what only the bloom-player with the 2027 game code plays as intended.
+            public bool IsGames2027 { get; set; }
         }
 
         /// <summary>
@@ -1239,6 +1244,7 @@ namespace Bloom.Book
                 // 2.23 is released without it, raise this to the release that has it.
                 BloomPlayerMinVersion = "2.23",
                 XPath = "//div[@data-activity='multiple-choice']",
+                IsGames2027 = true,
             },
             new Feature()
             {
@@ -1251,6 +1257,7 @@ namespace Bloom.Book
                 // still works, so the book stays readable everywhere (design section 9.2).
                 BloomPlayerMinVersion = "1.0",
                 XPath = "//div[@data-game-settings]",
+                IsGames2027 = true,
             },
             new Feature()
             {
@@ -1264,6 +1271,7 @@ namespace Bloom.Book
                 // section 9.2), so it is asked for no version.
                 BloomPlayerMinVersion = "1.0",
                 XPath = "//div[@data-game-script]",
+                IsGames2027 = true,
             },
         }
             // The marks on drag targets and pieces (kGameMarks). An older Bloom would play such a
@@ -1291,7 +1299,18 @@ namespace Bloom.Book
                 BloomDesktopMinVersion = "6.6",
                 BloomPlayerMinVersion = "1.0",
                 XPath = $"//*[@{attribute}]",
+                IsGames2027 = true,
             };
+        }
+
+        /// <summary>
+        /// True if the book has a game that only the bloom-player with the 2027 game code plays as
+        /// intended: a multiple-choice page, a page with game settings or a game script, or a page
+        /// with one of the GameMarkAttributes.
+        /// </summary>
+        public static bool HasGames2027Feature(HtmlDom dom)
+        {
+            return _features.Any(f => f.IsGames2027 && dom.SelectSingleNode(f.XPath) != null);
         }
 
         // We should keep somewhat aware of how long this takes to run.
@@ -3055,6 +3074,11 @@ namespace Bloom.Book
                     "origami.css",
                 }
             );
+            // MoveToGames2027Stylesheet() may have linked this one to a book that has no copy of it.
+            var usesGames2027Css =
+                HasStylesheetLink(kGamesCssName) && !HasStylesheetLink(kOldGamesCssName);
+            if (usesGames2027Css)
+                supportFilesToUpdate.Add(kGamesCssName);
 
             // Now we want to look for any other .css files already in the book folder and update them.
             // There are a few we want to skip, however.
@@ -3095,6 +3119,7 @@ namespace Bloom.Book
                 if (
                     file.EndsWith("XMatter.css", StringComparison.Ordinal)
                     || file.StartsWith("basePage", StringComparison.Ordinal)
+                    || (usesGames2027Css && file == kOldGamesCssName)
                 )
                     RobustFile.Delete(path);
                 else
@@ -4948,6 +4973,35 @@ namespace Bloom.Book
             BookInfo.AppearanceSettings.WriteToFolder(FolderPath);
 
             Dom.UpdateMetaElement("maintenanceLevel", "4");
+        }
+
+        // The stylesheet of our Games template, which every book with a game page links to.
+        private const string kGamesCssName = "Games2027.css";
+
+        // What that stylesheet is called in Blooms that do not have the 2027 games.
+        private const string kOldGamesCssName = "Games.css";
+
+        /// <summary>
+        /// Makes a book that links to Games.css link to Games2027.css instead. UpdateSupportFiles()
+        /// then puts the new file in the book folder and removes the old one. The two names keep a
+        /// Bloom without the 2027 games, such as the harvester's, from replacing the book's copy with
+        /// its own Games.css, which lacks the rules that those games need.
+        /// This has no maintenance level, because such a Bloom links the book to Games.css again when
+        /// the user adds a game page there.
+        /// </summary>
+        public void MoveToGames2027Stylesheet()
+        {
+            if (!HasStylesheetLink(kOldGamesCssName))
+                return;
+            EnsureDoesNotHaveLinkToStyleSheet(Dom, kOldGamesCssName);
+            Dom.EnsureStylesheetLinks(kGamesCssName);
+        }
+
+        private bool HasStylesheetLink(string fileName)
+        {
+            return Dom.SelectSingleNode(
+                    $"/html/head/link[@rel='stylesheet' and @href='{fileName}']"
+                ) != null;
         }
 
         /// <summary>

@@ -157,7 +157,7 @@ The specs are `game-page-settings-play-tab`, `game-drag-marks-play-tab`, `game-s
 
 A test collection needs
 `subscriptionCode: kEnterpriseSubscriptionCode`. Only one such run may go on at a time on the machine: take the lock
-with `.claude/skills/improve-test-automation-coverage/e2e-lock.mjs`, whose header gives its commands. After a change to `Games.less`, run
+with `.claude/skills/improve-test-automation-coverage/e2e-lock.mjs`, whose header gives its commands. After a change to `Games2027.less`, run
 `pnpm -C src/content run build` first; after a new bloom-player, `pnpm -C src/BloomBrowserUI run build:ui`. A BloomDesktop
 test belongs to what the Game tool and the Play tab do. A game's own right and wrong answers are tested in
 bloom-player, without Bloom.

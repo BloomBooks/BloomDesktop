@@ -453,6 +453,55 @@ namespace BloomTests.Book
             );
         }
 
+        // Books made before the stylesheet of the Games template was renamed link to Games.css. One
+        // that was moved and then got a game page in an older Bloom links to both.
+        [TestCase("<link rel='stylesheet' href='Games.css' type='text/css' />")]
+        [TestCase(
+            "<link rel='stylesheet' href='Games.css' type='text/css' /><link rel='stylesheet' href='Games2027.css' type='text/css' />"
+        )]
+        public void BringBookUpToDate_BookLinksToGamesCss_MovesToGames2027Css(string links)
+        {
+            var book = CreateBookWithPhysicalFile(
+                "<div class='bloom-page numberedPage' data-activity='drag-image-to-target'></div>",
+                links
+            );
+            var oldCssPath = Path.Combine(book.FolderPath, "Games.css");
+            var newCssPath = Path.Combine(book.FolderPath, "Games2027.css");
+            File.WriteAllText(oldCssPath, "/* from an older Bloom */");
+            Assert.That(File.Exists(newCssPath), Is.False, "sanity check");
+
+            book.BringBookUpToDate(new NullProgress());
+
+            var savedBook = AssertThatXmlIn.HtmlFile(book.GetPathHtmlFile());
+            savedBook.HasNoMatchForXpath("//link[@href='Games.css']");
+            savedBook.HasSpecifiedNumberOfMatchesForXpath("//link[@href='Games2027.css']", 1);
+            Assert.That(File.Exists(oldCssPath), Is.False);
+            Assert.That(
+                File.ReadAllText(newCssPath),
+                Is.EqualTo(
+                    File.ReadAllText(
+                        Path.Combine(
+                            BloomFileLocator.GetFactoryBookTemplateDirectory("Games"),
+                            "Games2027.css"
+                        )
+                    )
+                )
+            );
+        }
+
+        [Test]
+        public void BringBookUpToDate_BookHasNoGames_GetsNoGamesCss()
+        {
+            var book = CreateBookWithPhysicalFile("<div class='bloom-page numberedPage'></div>");
+
+            book.BringBookUpToDate(new NullProgress());
+
+            AssertThatXmlIn
+                .HtmlFile(book.GetPathHtmlFile())
+                .HasNoMatchForXpath("//link[contains(@href,'Games')]");
+            Assert.That(Directory.GetFiles(book.FolderPath, "Games*.css"), Is.Empty);
+        }
+
         /// <summary>
         /// BL-17341: in some books the cover image's data-div entry carries canvas classes, either as a
         /// book from before 6.0 left them (bloom-imageContainer bloom-backgroundImage) or as the
@@ -2007,6 +2056,33 @@ namespace BloomTests.Book
                 Assert.NotNull(
                     targetBook.OurHtmlDom.GetTemplateStyleSheets().First(name => name == "foo.css")
                 );
+            }
+        }
+
+        // A user's own template that still has the old Games.css in its folder has its link moved to
+        // Games2027.css in memory only, so the file has to come from Bloom.
+        [Test]
+        public void InsertPageAfter_TemplateFolderLacksGames2027Css_FileComesFromBloom()
+        {
+            using (
+                var templateBookFolder = new TemporaryFolder(
+                    "InsertPageAfter_TemplateFolderLacksGames2027Css_FileComesFromBloom"
+                )
+            )
+            {
+                var targetBook = CreateBookWithPhysicalFile(
+                    "<div class='bloom-page numberedPage' id='1'></div>"
+                );
+                var newCssPath = Path.Combine(targetBook.FolderPath, "Games2027.css");
+                Assert.That(File.Exists(newCssPath), Is.False, "sanity check");
+                var templatePage = MakeTemplatePageThatHasABookWithStylesheets(
+                    templateBookFolder,
+                    new[] { "Games2027.css" }
+                );
+
+                targetBook.InsertPageAfter(targetBook.GetPages().First(), templatePage);
+
+                Assert.That(File.Exists(newCssPath), Is.True);
             }
         }
 

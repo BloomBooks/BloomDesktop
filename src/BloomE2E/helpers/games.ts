@@ -980,7 +980,7 @@ export interface IDrawnInFront {
  *
  * The browser's hit testing gives the order things are drawn in, but it skips anything with
  * pointer-events: none, and the Correct and Wrong tabs give everything made in Start that style
- * (Games.less), though it is still drawn. So for this one reading every element takes the hit; the
+ * (Games2027.less), though it is still drawn. So for this one reading every element takes the hit; the
  * style goes again before anything can be drawn or saved with it.
  */
 export async function getDrawnInFront(

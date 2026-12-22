@@ -72,9 +72,9 @@ How it is built, so that PR 3 is only wiring:
   the wrapper classes from the page it is given, a detached copy too. `DragToDestination.stop()`
   removes the new wrapper classes.
 - `bloom-player-content.less` gives the added buttons full opacity, pointer events and room for
-  their words (a book's `Games.css` makes every `game-button` dim and unclickable unless it is
+  their words (a book's `Games2027.css` makes every `game-button` dim and unclickable unless it is
   active), and hides Try Again and Show Answer under `.bloomPlayer` with all the state classes, so
-  that it beats the book's own rules. PR 3 puts the same rules in `Games.less`.
+  that it beats the book's own rules. PR 3 puts the same rules in `Games2027.less`.
 - Play again also rebuilds an Order Words sentence, because Show Answer replaces its shuffled words
   with the answer.
 - The host setters default to English words and a Next that does nothing, because BloomDesktop's
@@ -96,7 +96,7 @@ How it is built, so that PR 3 is only wiring:
 
 Tests: vitest units for 1.1 to 1.4 and for the copy clean-up, including a drag page with no
 settings that plays as before; a Playwright test on a fixture drag-game book with a real
-`Games.css`: after the last try, Try Again and Show Answer are hidden and Next shows and goes to the
+`Games2027.css`: after the last try, Try Again and Show Answer are hidden and Next shows and goes to the
 named page. The existing `dragActivityRuntime.test.ts` and `e2e/` tests unchanged.
 
 ## PR 2: keeping the player on the page, and one score across pages (bloom-player)
@@ -121,7 +121,7 @@ Files: `src/BloomBrowserUI/package.json` and `pnpm-lock.yaml` (the alpha with PR
 `src/BloomExe/Book/HtmlDom.cs` (`data-game-settings` in `attrsToCopy`) with a test in
 `src/BloomTests`, `bookEdit/toolbox/games/multipleChoiceRuntime.ts` and its spec,
 `bookEdit/toolbox/games/gamePlayMode.ts` and its spec (host setters: XLF words, Next ends play),
-`src/content/templates/template books/Games/Games.less` (the same hiding classes and button
+`src/content/templates/template books/Games/Games2027.less` (the same hiding classes and button
 styles as PR 1's `bloom-player-content.less`), `DistFiles/localization/en/` (Next, Play again, the
 "Advanced" strings), `bookEdit/toolbox/games/GameTool.tsx` and a new "Advanced" component with
 tests (last), `src/BloomExe/Book/BookStorage.cs` (Feature entry for `data-game-settings`, editor

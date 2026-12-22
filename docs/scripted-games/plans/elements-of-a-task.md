@@ -20,7 +20,7 @@ A model that matches what Bloom already does costs less to build and less to lea
 - **The Start, Correct, Wrong and Play tabs.** Each element that belongs to the Correct or Wrong
   tab carries a class on itself: `drag-item-correct` or `drag-item-wrong`. The tab being shown is a
   class on the element that wraps the page: `drag-activity-start`, `drag-activity-correct`,
-  `drag-activity-wrong` or `drag-activity-play` (`GameTool.tsx` line 712). `Games.less` hides
+  `drag-activity-wrong` or `drag-activity-play` (`GameTool.tsx` line 712). `Games2027.less` hides
   `.drag-item-correct` and `.drag-item-wrong` everywhere and shows them only under the matching page
   class (lines 37 to 48). An element with neither class belongs to Start and Play.
 - **How an element gets that class.** While the author has the Correct tab chosen, the Game tool
