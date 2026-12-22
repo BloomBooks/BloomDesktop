@@ -281,6 +281,8 @@ test("A page that keeps the player lets the author leave the Play tab, keeps the
     const keepingPageId = await addPageAndGetId(
         page,
         "Multiple Choice with Text",
+        "Games",
+        "portrait",
     );
     await goToGamePage(page, keepingPageId);
     await typeChoiceTexts(page, ["bird", "dog", "fish", "cow"]);
@@ -375,6 +377,8 @@ test("Two pages that name the same score show the reader of the BloomPUB one sco
     const secondPageId = await addPageAndGetId(
         page,
         "Multiple Choice with Text",
+        "Games",
+        "portrait",
     );
     await goToGamePage(page, secondPageId);
     await typeChoiceTexts(page, ["one", "two", "three", "four"]);
