@@ -30,15 +30,27 @@ namespace Bloom.ImageProcessing
         // using a ConcurrentDictionary because there isn't a thread-safe List in .Net 4.0
         private ConcurrentDictionary<string, bool> _imageFilesToReturnUnprocessed;
 
-        private string _cacheFolder;
+        // The folder of this processor's cached files, which nothing else uses. Several Blooms can run at
+        // once, sharing the temp folder, and each deletes its cache when it closes. The process id in the
+        // name is how another Bloom can tell a folder left by one that was killed.
+        private readonly string _cacheFolder;
+        private const string kCacheFolderPrefix = "ImageCache-";
+        private static readonly string s_cacheFoldersParent = Path.Combine(
+            Path.GetTempPath(),
+            "Bloom"
+        );
 
         public RuntimeImageProcessor(BookRenamedEvent bookRenamedEvent)
         {
             _bookRenamedEvent = bookRenamedEvent;
             _originalPathToProcessedVersionPath = new ConcurrentDictionary<string, string>();
             _imageFilesToReturnUnprocessed = new ConcurrentDictionary<string, bool>();
-            // Use a dedicated subfolder so we can safely delete the whole folder on cleanup.
-            _cacheFolder = Path.Combine(Path.GetTempPath(), "Bloom", "ImageCache");
+            // (A folder inside "ImageCache" would not be safe: earlier versions of Bloom, which can be
+            // running too, share that one and delete all of it when they close.)
+            _cacheFolder = Path.Combine(
+                s_cacheFoldersParent,
+                $"{kCacheFolderPrefix}{Environment.ProcessId}-{Path.GetRandomFileName()}"
+            );
             _bookRenamedEvent.Subscribe(OnBookRenamed);
         }
 
@@ -67,16 +79,40 @@ namespace Bloom.ImageProcessing
             TryToDeleteCachedImages();
             _originalPathToProcessedVersionPath = null;
 
-            // Try to delete the entire cache folder (catches files from previous sessions
-            // that weren't tracked in _originalPathToProcessedVersionPath).
-            // This might be redundant. Bloom seems to normally delete the whole %temp%/Bloom folder on exit.
             if (Directory.Exists(_cacheFolder))
                 RobustFileIO.TryDeleteDirectory(_cacheFolder, recursive: true);
+            DeleteCacheFoldersOfDeadProcesses();
 
             GC.SuppressFinalize(this);
         }
 
-        // This might be redundant. Bloom seems to normally delete the whole %temp%/Bloom folder on exit.
+        /// <summary>
+        /// Delete the cache folders that a Bloom which was killed or crashed could not delete itself.
+        /// </summary>
+        private static void DeleteCacheFoldersOfDeadProcesses()
+        {
+            if (!Directory.Exists(s_cacheFoldersParent))
+                return;
+            // List the folders before the processes. The other way round, a Bloom that started in between
+            // would have a folder here and no process in the list, and would lose its folder.
+            var folders = Directory.GetDirectories(s_cacheFoldersParent, kCacheFolderPrefix + "*");
+            var runningProcessIds = new HashSet<int>();
+            foreach (var process in Process.GetProcesses())
+            {
+                using (process)
+                    runningProcessIds.Add(process.Id);
+            }
+            foreach (var folder in folders)
+            {
+                var idInName = Path.GetFileName(folder)
+                    .Substring(kCacheFolderPrefix.Length)
+                    .Split('-')[0];
+                if (int.TryParse(idInName, out var id) && !runningProcessIds.Contains(id))
+                    RobustFileIO.TryDeleteDirectory(folder, recursive: true);
+            }
+        }
+
+        // Deletes the files that this processor has made, but not the folder, which it goes on using.
         private void TryToDeleteCachedImages()
         {
             lock (this)

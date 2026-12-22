@@ -61,6 +61,64 @@ namespace BloomTests.RuntimeImageProcessing
         }
 #endif
 
+        /// <summary>
+        /// Two Blooms can run at once, and they share the temp folder. When one closes, the other must
+        /// keep its cached pictures, and be able to make more.
+        /// </summary>
+        [Test]
+        public void Dispose_LeavesTheCacheOfAnotherProcessor()
+        {
+            using var first = MakeTempPNGImage(200, 80);
+            using var second = MakeTempPNGImage(200, 80);
+            using var stillOpen = new RuntimeImageProcessor(new BookRenamedEvent());
+            var closing = new RuntimeImageProcessor(new BookRenamedEvent());
+            var cachedForOpen = stillOpen.GetPathToAdjustedImage(first.Path, getThumbnail: true);
+            var cachedForClosing = closing.GetPathToAdjustedImage(first.Path, getThumbnail: true);
+            Assert.That(cachedForOpen, Does.Exist, "Sanity check: one thumbnail each");
+            Assert.That(cachedForClosing, Does.Exist, "Sanity check: one thumbnail each");
+            Assert.That(cachedForOpen, Is.Not.EqualTo(first.Path), "Sanity check: it is a copy");
+
+            closing.Dispose();
+
+            Assert.That(cachedForClosing, Does.Not.Exist);
+            Assert.That(Path.GetDirectoryName(cachedForClosing), Does.Not.Exist);
+            Assert.That(cachedForOpen, Does.Exist);
+            Assert.That(
+                stillOpen.GetPathToAdjustedImage(second.Path, getThumbnail: true),
+                Does.Exist
+            );
+        }
+
+        /// <summary>
+        /// A Bloom that is killed leaves its cache folder behind, so the next one to close deletes it.
+        /// </summary>
+        [Test]
+        public void Dispose_DeletesTheCacheOfAProcessThatIsGone()
+        {
+            var parent = Path.Combine(Path.GetTempPath(), "Bloom");
+            // Windows process ids are multiples of 4, so none can have this one.
+            var ofDeadProcess = Path.Combine(parent, "ImageCache-1073741823-test");
+            var ofThisProcess = Path.Combine(
+                parent,
+                $"ImageCache-{System.Environment.ProcessId}-test"
+            );
+            Directory.CreateDirectory(ofDeadProcess);
+            Directory.CreateDirectory(ofThisProcess);
+            try
+            {
+                new RuntimeImageProcessor(new BookRenamedEvent()).Dispose();
+
+                Assert.That(ofDeadProcess, Does.Not.Exist);
+                Assert.That(ofThisProcess, Does.Exist);
+            }
+            finally
+            {
+                Directory.Delete(ofThisProcess);
+                if (Directory.Exists(ofDeadProcess))
+                    Directory.Delete(ofDeadProcess);
+            }
+        }
+
         [Test]
         public void GetTinyImage_DoesNotChangeSize()
         {
