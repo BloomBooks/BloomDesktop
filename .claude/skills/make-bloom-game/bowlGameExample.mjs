@@ -1,25 +1,26 @@
 // Worked example: builds, plays and checks the "Fill the bowl" pages in One Two Three, one round per
 // page (three, six and nine beans) plus a Spanish copy of the "six" page. Script: example-fillTheBowl.js,
-// copied into the book folder as fillTheBowl.js. Paths and the book are this one run's; copy the
+// copied into the book folder as fillTheBowl.js. The book is this one run's; copy the
 // steps, not the constants.
-//   node bowlGameExample.mjs <httpPort> build      add and fill the "three" page, then duplicate it
-//                                                  for six and nine, and the Spanish copy of six
-//   node bowlGameExample.mjs <httpPort> shots      screenshots of every tab and every moment of play
-//   node bowlGameExample.mjs <httpPort> cues       the "six" pages (English and Spanish) get their own
-//                                                  Correct and Wrong pictures and sounds, and the
-//                                                  sound of a bean landing in the bowl
-//   node bowlGameExample.mjs <httpPort> verify     save during Play, reopen, compare (the "six" page)
+//   node bowlGameExample.mjs <httpPort> <step> <.bloomCollection file> <pictures and sounds> <folder for screenshots>
+// The steps (the last two folders are needed by the steps that use them):
+//   build      add and fill the "three" page, then duplicate it
+//              for six and nine, and the Spanish copy of six
+//   shots      screenshots of every tab and every moment of play
+//   cues       the "six" pages (English and Spanish) get their own
+//              Correct and Wrong pictures and sounds, and the
+//              sound of a bean landing in the bowl
+//   verify     save during Play, reopen, compare (the "six" page)
 import { readFileSync, readdirSync, copyFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
 import * as g from "./bloomGame.mjs";
 
-const [port, step] = [Number(process.argv[2]), process.argv[3]];
-const bookDir = "D:/bloom-game-experiments/Games from AI/One Two Three";
-const collectionFile =
-    "D:/bloom-game-experiments/Games from AI/Games from AI.bloomCollection";
+const port = Number(process.argv[2]);
+const [step, collectionFile, sources, shotsFolder] = process.argv.slice(3);
+const bookDir = `${path.dirname(collectionFile)}/One Two Three`;
 const bookId = "d3cb9d52-326f-4b03-a8bd-d348a7055fab";
 const customGame = "82330919-7ed8-4684-bc4a-d6b53cdb5b74";
-const shots =
-    "C:/Users/hatto/AppData/Roaming/orca/chat-scratch/62e46e6e097f07cad78beab20588204b/game-shots/round4/beans/";
+const shots = `${shotsFolder}/`;
 const here = new URL(".", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
 
 const words = {
@@ -96,7 +97,8 @@ const layout = {
 // as the Game tool's Correct Sound and Wrong Sound choosers write them, and data-sound on a
 // picture, as its "Play when touched" chooser writes it. Bloom deletes audio files that no such
 // attribute names.
-const cueSource = "D:/bloom-game-sound-generator";
+// A folder with the pictures in gifs/ and the sounds in out/.
+const cueSource = sources;
 const cues = {
     correctGif: "right-beans-hop.gif",
     wrongGif: "wrong-beans-wobble.gif",

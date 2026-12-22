@@ -1,0 +1,166 @@
+// Play a book's ActivePresenter widget in a headless browser, to see what a player sees.
+//
+//   node playOriginal.mjs <widget folder> [output folder]
+//
+// The widget folder holds index.html and rlprez.js: it is what the iframe of the book's widget page
+// names, such as "activities/C_L Template 4_v1.02". Run from the command line, this opens the
+// widget, saves its first screen as original-start.png and prints the objects that show, each by the
+// label that click and drag take.
+//
+// To play it, write a script that imports openWidget. The worked example in unscramble.md has one.
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+// Playwright, from the package that Bloom's own component tests use, as run-bloom's helpers load it.
+const { chromium } = createRequire(
+    path.resolve(
+        here,
+        "../../../src/BloomBrowserUI/react_components/component-tester/package.json",
+    ),
+)("playwright");
+
+const mimeTypes = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".gif": "image/gif",
+    ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+};
+
+/**
+ * Open the widget in a browser whose window is the size that ActivePresenter exports slides at.
+ * Its shuffles use Math.random, so `seed` makes them come out the same on every run; another seed
+ * gives another order. Each call starts with nothing saved from an earlier session.
+ */
+export async function openWidget(widgetFolder, { seed = 1 } = {}) {
+    const root = path.resolve(widgetFolder);
+    const server = createServer((req, res) => {
+        const url = decodeURIComponent(new URL(req.url, "http://x").pathname);
+        const file = path.join(root, url);
+        if (!existsSync(file) || !statSync(file).isFile()) {
+            res.writeHead(404).end();
+            return;
+        }
+        const type = mimeTypes[path.extname(file).toLowerCase()];
+        res.writeHead(200, type ? { "Content-Type": type } : {});
+        res.end(readFileSync(file));
+    });
+    await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        // Any free port, so that this never answers for, or plays, another program's pages.
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    const browser = await chromium.launch();
+    const page = await browser.newPage({
+        viewport: { width: 1280, height: 720 },
+    });
+    await page.addInitScript((seed) => {
+        let state = seed;
+        Math.random = () => {
+            state = (state * 16807) % 2147483647;
+            return state / 2147483647;
+        };
+        window.heardSounds = [];
+        window.sentMessages = [];
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+            window.heardSounds.push(this.currentSrc || this.src);
+            return play.call(this);
+        };
+        // The widget's own arrows ask the program around it to turn the page.
+        window.addEventListener("message", (e) =>
+            window.sentMessages.push(e.data),
+        );
+    }, seed);
+    page.on("pageerror", (e) => console.log("page error:", e.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+    await page.locator(".ap-slide").first().waitFor({ state: "attached" });
+
+    // The labels, texts and places of the objects that show, back to front.
+    const objects = () =>
+        page.evaluate(() =>
+            [...document.querySelectorAll(".ap-ctrl")]
+                .filter((e) => e.checkVisibility({ visibilityProperty: true }))
+                .map((e) => {
+                    const r = e.getBoundingClientRect();
+                    return {
+                        label: e.getAttribute("aria-label") ?? "",
+                        text: e.innerText?.trim() ?? "",
+                        left: Math.round(r.x),
+                        top: Math.round(r.y),
+                        width: Math.round(r.width),
+                        height: Math.round(r.height),
+                    };
+                })
+                .filter((o) => o.width > 0 && o.height > 0),
+        );
+    // The middle of the object on top among those whose label or text is `name`.
+    const middleOf = async (name) => {
+        const found = (await objects()).filter(
+            (o) => o.label === name || o.text === name,
+        );
+        if (!found.length) throw new Error(`Nothing shows named "${name}"`);
+        const o = found[found.length - 1];
+        return [o.left + o.width / 2, o.top + o.height / 2];
+    };
+    return {
+        page,
+        objects,
+        click: async (name) => {
+            await page.mouse.click(...(await middleOf(name)), { delay: 100 });
+        },
+        /** Drag one object onto another with the real mouse. */
+        drag: async (name, onto) => {
+            const [from, to] = [await middleOf(name), await middleOf(onto)];
+            await page.mouse.move(...from);
+            await page.mouse.down();
+            await page.mouse.move(...to, { steps: 15 });
+            await page.mouse.up();
+        },
+        /** Jump to a slide by its id: the number after # in the decoded text ("SLIDE Slide 2 (#813)"). */
+        goToSlide: (id) =>
+            page.evaluate((id) => {
+                const [prez] = Object.values(window.AtomiAP.presentations);
+                prez.showSlideById(id);
+            }, id),
+        /** The files played since the widget opened, and the messages it sent to bloom-player. */
+        heard: () =>
+            page.evaluate(() =>
+                window.heardSounds.map((s) => s.split("/").pop()),
+            ),
+        sent: () => page.evaluate(() => window.sentMessages),
+        close: async () => {
+            await browser.close();
+            server.close();
+        },
+    };
+}
+
+if (
+    process.argv[1] &&
+    import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+    const [folder, out = "."] = process.argv.slice(2);
+    const widget = await openWidget(folder);
+    // Slides fade their objects in, and nothing says when a slide has finished doing so.
+    await widget.page.waitForTimeout(3000);
+    mkdirSync(out, { recursive: true });
+    await widget.page.screenshot({
+        path: path.join(out, "original-start.png"),
+    });
+    for (const o of await widget.objects())
+        console.log(
+            `${o.label} | ${o.text.replace(/\s+/g, " ")} | ${o.left},${o.top} ${o.width}x${o.height}`,
+        );
+    await widget.close();
+}

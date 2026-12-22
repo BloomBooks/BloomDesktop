@@ -157,6 +157,8 @@ if (command === "add") {
                     )
                     .replace(/\s+/g, " ")
                     .replace(/ (data-)?title="[^"]*"/g, "")
+                    // Bloom saves this mark of the element that was selected.
+                    .replace(/ data-bloom-active="[^"]*"/g, "")
                     // the whitespace before the next page changes with Bloom's formatting
                     .trim()
             );

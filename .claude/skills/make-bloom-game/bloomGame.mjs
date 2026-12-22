@@ -1,8 +1,9 @@
 // Helpers for building game pages in a running Bloom over CDP. Import from a script with a
 // file:/// URL, e.g.
-//   import * as g from "file:///D:/bloom/games-from-ai/.claude/skills/make-bloom-game/bloomGame.mjs";
+//   import * as g from "file:///<your worktree>/.claude/skills/make-bloom-game/bloomGame.mjs";
 //   const bloom = await g.connect(httpPort);   // httpPort from launcherControl.mjs --status --json
 // Every wait here waits for a condition, with a deadline after which it throws.
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectToBloom } from "../run-bloom/driveCollectionSettings.mjs";
@@ -16,13 +17,27 @@ export const gamesTemplatePath = path.join(
 );
 /** Template page ids in Games.html, from each page div's id. */
 export const templateIds = {
+    "Multiple Choice with Text (landscape)":
+        "EF72A49D-6BC5-4FA0-ABCD-33000465A7AB",
+    "Multiple Choice with Text (portrait)":
+        "2C3ADA07-6235-4708-AF5F-04FD61B3139A",
     "Multiple Choice with Pictures (landscape)":
         "8DA09C37-3C65-4A34-AE52-7ED598FAF10A",
     "Multiple Choice with Pictures (portrait)":
         "54011F3D-4BE0-41E9-984F-6DBDE7EDF1FA",
+    "Choose Word from Image (landscape)":
+        "D7CD1630-1660-4993-9946-A18DA2C92461",
+    "Choose Word from Image (portrait)": "ED7784E3-A011-49E6-9741-A4DCCA6A9666",
+    "Choose Image from Word (landscape)":
+        "7DC77F96-A7F9-4D14-81DB-9B272ADBEAD0",
+    "Choose Image from Word (portrait)": "CA154B81-5040-49E6-AE0F-DD0B8AB13DE4",
     "Drag Images to Targets (landscape)":
         "c8f4834c-1efd-4864-bc2c-8548ef26bb5b",
     "Drag Images to Targets (portrait)": "F6F6229B-8290-4368-95EC-764FE64D868E",
+    "Order Words (landscape)": "8227374b-a449-4105-9c14-9d03e3ce0de3",
+    "Order Words (portrait)": "08FAF0AA-3652-410F-AC3E-06C79B86EEC2",
+    // One page for both orientations.
+    "Custom Game": "82330919-7ed8-4684-bc4a-d6b53cdb5b74",
 };
 
 /** Attach to the Bloom on httpPort. Returns { page, close, ... } where page is the shell page. */
@@ -456,8 +471,15 @@ export async function goToPage(page, pageId) {
         async () =>
             pageFrame(page).evaluate(() => {
                 const p = document.querySelector(".bloom-page");
+                // The pages that the Game tool puts on a tab (isCanvasGamePage in GameInfo.ts). A
+                // widget page and the older choice and quiz pages also have a data-activity.
+                const hasGameTabs =
+                    p.getAttribute("data-tool-id") === "game" &&
+                    /^(drag-|multiple-choice$)/.test(
+                        p.getAttribute("data-activity") ?? "",
+                    );
                 return (
-                    !p.hasAttribute("data-activity") ||
+                    !hasGameTabs ||
                     /\bdrag-activity-/.test(p.parentElement.className)
                 );
             }),
@@ -643,6 +665,65 @@ export async function dropPaletteItem(page, testId, nth, at) {
         { testId, nth, at, panel: gameToolPanel },
     );
     if (failure) throw new Error(failure);
+}
+
+/**
+ * Drop an item from the palette, as dropPaletteItem does, and give what it adds data-game-role="role",
+ * by which later steps and a game's script find it. Does nothing when the page already has that role,
+ * so that a build can be run again. Returns a locator of the element.
+ */
+export async function addItemWithRole(page, role, testId, nth, at) {
+    const frame = pageFrame(page);
+    const item = frame.locator(`[data-game-role="${role}"]`);
+    if (await item.count()) return item;
+    await frame.evaluate(() => {
+        window.knownElements = new Set(
+            document.querySelectorAll(".bloom-canvas-element"),
+        );
+    });
+    await dropPaletteItem(page, testId, nth, at);
+    await waitFor(
+        () =>
+            frame.evaluate((role) => {
+                const added = [
+                    ...document.querySelectorAll(".bloom-canvas-element"),
+                ].find((e) => !window.knownElements.has(e));
+                added?.setAttribute("data-game-role", role);
+                return !!added;
+            }, role),
+        `the palette added nothing for ${role}`,
+        15000,
+    );
+    return item;
+}
+
+/**
+ * Mark a text box (a `.bloom-editable` locator of one paragraph, already holding its text) as
+ * recorded "By Whole Text Box" with audio/<id>.mp3 of the book, which is `seconds` long. Start the
+ * id with a letter. Copy the file into the book first: Bloom deletes sounds that nothing names.
+ */
+export async function setRecording(box, id, seconds) {
+    const text = (await box.textContent()).trim();
+    await box.evaluate(
+        (e, { id, seconds, md5, text }) => {
+            e.id = id;
+            e.classList.add("audio-sentence", "bloom-postAudioSplit");
+            e.setAttribute("data-audiorecordingmode", "TextBox");
+            e.setAttribute("data-duration", String(seconds));
+            e.setAttribute("data-audiorecordingendtimes", String(seconds));
+            e.setAttribute("recordingmd5", md5);
+            const segment = e.ownerDocument.createElement("span");
+            segment.className = "bloom-highlightSegment";
+            segment.textContent = text;
+            e.querySelector("p").replaceChildren(segment);
+        },
+        {
+            id,
+            seconds,
+            text,
+            md5: createHash("md5").update(text).digest("hex"),
+        },
+    );
 }
 
 /** Selector for the plain pictures on a game page: image canvas elements that are not draggable,
