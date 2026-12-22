@@ -48,6 +48,15 @@
 
 @resizeHandleEventZIndex: @canvasElementZIndex + 1; // Not directly referenced via .less, but conceptually used in canvas elementManager.ts
 
+// The bloom-table library puts a table's controls (its buttons, handles and highlight lines) on
+// the page's body, and takes their z-index from --btable-overlay-z-index. They must be above
+// everything on the page (the values above), so they can be clicked over a canvas element and its
+// frame, and below Bloom's own toolbars, menus (MUI's 1300) and dialogs on the page.
+@tableControlsZIndex: 1200;
+// The toolbar under a selected canvas element or inline image. Above the table's controls, so a
+// picture in a table's cell can use every button of it, and below the menu that it opens.
+@canvasElementToolbarZIndex: @tableControlsZIndex + 50;
+
 // These two constants are also in bloomMaterialUITheme.ts
 @toolboxZIndex: 18000; // Just over help bubbles, but under topic dialog
 @toolboxPopupZIndex: @toolboxZIndex + 1; // Must be above it to be seen at all.

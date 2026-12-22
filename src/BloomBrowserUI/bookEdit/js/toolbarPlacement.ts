@@ -1,6 +1,8 @@
 // How Bloom places the toolbar of a selected canvas element and of a selected inline image. Both
 // are the same component (CanvasElementContextControls), placed the same way: centred in a box of
 // a fixed width, a fixed gap below what they act on, or above it when there is no room below.
+// Below, a toolbar also clears the buttons that each table around what it acts on draws under
+// the table's bottom edge.
 
 /** How far, in pixels, a toolbar is placed from the frame of what it acts on. */
 export const kToolbarGap = 11;
@@ -29,4 +31,38 @@ export function toolbarGoesAbove(
     const fitsAbove = topIfAbove >= 0;
     const fitsBelow = topIfBelow + toolbarHeight <= viewportHeight;
     return fitsAbove === fitsBelow ? prefersAbove : fitsAbove;
+}
+
+/**
+ * How far below its own bottom edge a table reaches with the controls that the bloom-table
+ * library draws there, in screen pixels (the library draws them on the page's body, outside the
+ * page's zoom): the table pill and the "Add row at the bottom edge" button sit in a band 8px
+ * below the cells, and both are 20px tall. A toolbar goes below the whole band, or it lands on
+ * top of those two and a press meant for either of them hits a toolbar button instead.
+ */
+export const kTableChromeBandHeight = 28;
+
+/**
+ * Where a toolbar that would start at `top` has to start instead, so that it does not overlap
+ * the controls that each table around `element` draws in the band below its bottom edge (a
+ * picture or an inline image in a bottom-row cell, for example). The toolbar is drawn above
+ * those controls, so a toolbar in that band would hide the table's "Table menu" and "Add row"
+ * buttons. A toolbar that would overlap that band goes below it. Tables are checked from the innermost out, so that a table nested in a bottom-row
+ * cell of another table clears both bands.
+ */
+export function getTopClearOfEnclosingTablesChrome(
+    top: number,
+    element: HTMLElement | undefined,
+    toolbarHeight: number,
+): number {
+    let table = element?.parentElement?.closest<HTMLElement>(".bloom-table");
+    while (table) {
+        const tableBottom = table.getBoundingClientRect().bottom;
+        const bandBottom = tableBottom + kTableChromeBandHeight;
+        if (top < bandBottom && top + toolbarHeight > tableBottom) {
+            top = bandBottom + kToolbarGap;
+        }
+        table = table.parentElement?.closest<HTMLElement>(".bloom-table");
+    }
+    return top;
 }
