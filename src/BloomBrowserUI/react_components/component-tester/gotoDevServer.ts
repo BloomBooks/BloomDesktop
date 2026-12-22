@@ -24,6 +24,10 @@ const refusedConnectErrors = [
     "net::ERR_NO_BUFFER_SPACE",
 ];
 
+/**
+ * Whether `errorText` (a request's failure text, or the message of a failed page.goto) names one
+ * of refusedConnectErrors.
+ */
 export function isRefusedConnect(errorText: string | undefined): boolean {
     return refusedConnectErrors.some((refused) => errorText?.includes(refused));
 }
