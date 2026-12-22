@@ -383,6 +383,17 @@ describe("interchangeable targets", () => {
         expect(addButton(render(piece))).toBeNull();
     });
 
+    test("are not offered in the spelling game, whose word decides its pieces", () => {
+        const { piece } = makePieceAndTarget();
+        expect(addButton(render(piece)), "test setup").not.toBeNull();
+
+        piece.parentElement!.setAttribute(
+            "data-activity",
+            "drag-letter-to-target",
+        );
+        expect(addButton(render(piece))).toBeNull();
+    });
+
     test("one of several cannot be made to hold several pieces", () => {
         const { piece, target } = makePieceAndTarget();
         expect(holdsSeveral(render(piece)).disabled).toBe(false);

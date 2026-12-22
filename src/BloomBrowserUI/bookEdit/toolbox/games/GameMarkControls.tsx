@@ -42,6 +42,10 @@ export const GameMarkControls: React.FunctionComponent<{
     // piece has no target.
     const currentTarget = () => getTarget(props.piece);
     const marks = readGameMarks(props.piece, target);
+    // Its pieces come from the word typed in the prompt dialog, which gives them their letters.
+    const isSpellingGame =
+        props.piece.closest(".bloom-page")?.getAttribute("data-activity") ===
+        "drag-letter-to-target";
     // The names that a screen reader gives the two number boxes; the same words show beside them.
     const holdsLabel = useL10n(
         "At most (empty for any number)",
@@ -101,7 +105,7 @@ export const GameMarkControls: React.FunctionComponent<{
                             }}
                         />
                     </div>
-                    {marks.targetHolds === undefined && (
+                    {marks.targetHolds === undefined && !isSpellingGame && (
                         <button
                             data-testid="game-mark-addInterchangeable"
                             onClick={() =>

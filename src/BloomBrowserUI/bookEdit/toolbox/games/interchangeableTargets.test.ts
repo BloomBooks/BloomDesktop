@@ -14,6 +14,9 @@ vi.mock("../canvas/canvasElementPageBridge", async (importOriginal) => ({
     >()),
     getCanvasElementManager: () => ({
         getActiveElement: () => mocks.active,
+        setActiveElement: (element: HTMLElement | undefined) => {
+            mocks.active = element;
+        },
         // Like the canvas element manager: a copy of the active element, placed beside it.
         duplicateCanvasElement: () => {
             const copy = mocks.active!.cloneNode(true) as HTMLElement;
@@ -28,8 +31,14 @@ vi.mock("../canvas/canvasElementPageBridge", async (importOriginal) => ({
 import { getTarget } from "bloom-player";
 import { adjustDraggableTarget } from "../../js/canvasElementManager/CanvasElementDraggableIntegration";
 import { getPieceOfTarget } from "../canvas/canvasElementDraggables";
-import { doesAnotherPieceShareTarget } from "./gameMarks";
-import { makeInterchangeablePieceAndTarget } from "./GameTool";
+import {
+    doesAnotherPieceShareTarget,
+    keepTargetsWithTheirPieces,
+} from "./gameMarks";
+import {
+    enableDraggingTargets,
+    makeInterchangeablePieceAndTarget,
+} from "./GameTool";
 
 afterEach(() => {
     document.body.innerHTML = "";
@@ -77,6 +86,34 @@ describe("pieces and targets that share an id", () => {
 
         expect(get("t2").style.width).toBe("80px");
         expect(get("t1").style.width).toBe("50px");
+    });
+
+    test("a press on the second target selects the second piece", () => {
+        makePage();
+        enableDraggingTargets(get("t2"));
+
+        get("t2").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        document
+            .querySelector(".bloom-page")!
+            .dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+
+        expect(mocks.active?.id).toBe("r2");
+    });
+
+    test("a piece keeps its target when it moves to the front", () => {
+        makePage();
+        const canvas = document.querySelector(".bloom-canvas")!;
+
+        const result = keepTargetsWithTheirPieces(get("r1"), () => {
+            canvas.appendChild(get("r1"));
+            return "moved";
+        });
+
+        expect(result).toBe("moved");
+        expect(getTarget(get("r1"))?.id).toBe("t1");
+        expect(getTarget(get("r2"))?.id).toBe("t2");
+        expect(getTarget(get("o"))?.id).toBe("tO");
+        expect(document.querySelectorAll("[data-target-of]").length).toBe(3);
     });
 
     test("they do not count as sharing a target, as the pieces of one target do", () => {

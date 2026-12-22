@@ -237,6 +237,47 @@ export function isTargetInterchangeable(target: HTMLElement): boolean {
     );
 }
 
+// Runs `action`, which may change the order of the page's canvas elements, and keeps each
+// interchangeable piece with the target it had. The nth piece of an id goes with its nth target, so
+// the targets are put in the pieces' new order; otherwise a target would be left with the picture and
+// the size of another piece. Targets that hold several pieces are left as they are.
+export function keepTargetsWithTheirPieces<T>(
+    piece: HTMLElement,
+    action: () => T,
+): T {
+    const id = piece.getAttribute("data-draggable-id");
+    const page = piece.closest(".bloom-page");
+    const find = (selector: string) =>
+        id && page
+            ? Array.from(page.querySelectorAll<HTMLElement>(selector))
+            : [];
+    const targets = find(`[data-target-of="${id}"]`);
+    if (
+        targets.length < 2 ||
+        targets.some((target) => target.hasAttribute(kTargetHoldsAttribute))
+    ) {
+        return action();
+    }
+    const targetOfPiece = new Map(
+        find(`[data-draggable-id="${id}"]`).map((p) => [p, getTarget(p)]),
+    );
+    const result = action();
+    const inNewOrder = find(`[data-draggable-id="${id}"]`)
+        .map((p) => targetOfPiece.get(p))
+        .filter((target): target is HTMLElement => !!target);
+    // Any that no piece has stay last.
+    inNewOrder.push(...targets.filter((t) => !inNewOrder.includes(t)));
+    if (inNewOrder.some((target, i) => target !== targets[i])) {
+        const places = targets.map((target) => {
+            const place = target.ownerDocument.createComment("");
+            target.replaceWith(place);
+            return place;
+        });
+        places.forEach((place, i) => place.replaceWith(inNewOrder[i]));
+    }
+    return result;
+}
+
 // Makes the target take only its own pieces (those that share its id), or any piece.
 export function setTargetTakesOnlyItsOwnPieces(
     target: HTMLElement | undefined,

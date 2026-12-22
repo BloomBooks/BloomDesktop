@@ -8,7 +8,10 @@
 /// <reference path="../collectionSettings.d.ts"/>
 
 import { getTarget } from "bloom-player";
-import { doesAnotherPieceShareTarget } from "../../toolbox/games/gameMarks";
+import {
+    doesAnotherPieceShareTarget,
+    keepTargetsWithTheirPieces,
+} from "../../toolbox/games/gameMarks";
 import { EditableDivUtils } from "../editableDivUtils";
 import {
     Bubble,
@@ -3408,7 +3411,12 @@ export class CanvasElementManager {
             return;
         }
         const active = this.getActiveElement();
-        if (!active || !moveCanvasElementInZOrder(active, move)) {
+        if (
+            !active ||
+            !keepTargetsWithTheirPieces(active, () =>
+                moveCanvasElementInZOrder(active, move),
+            )
+        ) {
             return;
         }
         // Moving the element rebuilt Comical's bubbles, so make sure the active one gets its
