@@ -1,4 +1,4 @@
-import { kTargetHoldsAttribute } from "bloom-player";
+import { kTargetAcceptsAttribute, kTargetHoldsAttribute } from "bloom-player";
 import { sizeTargetToHold } from "./gameMarks";
 import { css } from "@emotion/react";
 import * as React from "react";
@@ -81,6 +81,7 @@ import { pxToNumber } from "../canvas/canvasElementCssUtils";
 import {
     getAllDraggables,
     isDraggable,
+    getPieceOfTarget,
     kDraggableIdAttribute,
 } from "../canvas/canvasElementDraggables";
 import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
@@ -552,7 +553,7 @@ const startDraggingTarget = (e: MouseEvent) => {
     targetClickOffsetTop = e.clientY / scale - target.offsetTop;
     page.addEventListener("mouseup", stopDraggingTarget);
     page.addEventListener("mousemove", dragTarget);
-    canvasElementManager.setActiveElement(draggableOfTarget(target));
+    canvasElementManager.setActiveElement(getPieceOfTarget(target));
     dragTarget(e); // some side effects like drawing the arrow we want even if no movement happens.
 };
 
@@ -641,26 +642,11 @@ const dragTarget = (e: MouseEvent) => {
     targetBeingDragged.style.top = y + "px";
     targetBeingDragged.style.left = x + "px";
 
-    const draggable = draggableOfTarget(targetBeingDragged);
+    const draggable = getPieceOfTarget(targetBeingDragged);
     if (draggable) {
         adjustTarget(draggable, targetBeingDragged);
     }
     guideProvider.duringDrag(targetBeingDragged);
-};
-
-const draggableOfTarget = (
-    target: HTMLElement | undefined,
-): HTMLElement | undefined => {
-    if (!target) {
-        return undefined;
-    }
-    const targetId = target.getAttribute("data-target-of");
-    if (!targetId) {
-        return undefined;
-    }
-    return target.ownerDocument.querySelector(
-        `[${kDraggableIdAttribute}="${targetId}"]`,
-    ) as HTMLElement;
 };
 
 const stopDraggingTarget = (_: MouseEvent) => {
@@ -895,9 +881,13 @@ const DragActivityControls: React.FunctionComponent<{
     const currentCanvasElementTargetId = currentCanvasElement?.getAttribute(
         kDraggableIdAttribute,
     );
-    const [currentDraggableTarget, setCurrentDraggableTarget] = useState<
-        HTMLElement | undefined
-    >();
+    // Found again on each render, because two pieces can have the same id and different targets, and
+    // the canvas element menu can take a target away or make one while its piece stays selected.
+    const currentDraggableTarget =
+        currentCanvasElementTargetId &&
+        currentCanvasElement?.closest(".bloom-page")
+            ? getTarget(currentCanvasElement)
+            : undefined;
     const [_, setBubble] = useState<BubbleSpec | undefined>(undefined);
     useEffect(() => {
         // The only use of this is to force a re-render when the canvas element changes.
@@ -913,40 +903,14 @@ const DragActivityControls: React.FunctionComponent<{
             (b) => setBubble(b?.getBubbleSpec()),
         );
     }, [props.pageGeneration, canvasElementManager]);
-    useEffect(() => {
-        if (!currentCanvasElementTargetId) {
-            setCurrentDraggableTarget(undefined);
-            return;
-        }
-        const page = getBloomPageElement();
-        setCurrentDraggableTarget(
-            page?.querySelector(
-                `[data-target-of="${currentCanvasElementTargetId}"]`,
-            ) as HTMLElement,
-        );
-        // We need to re-evaluate when changing pages, it's possible the initially selected item
-        // on a new page has the same currentDraggableTargetId.
-    }, [props.pageGeneration, currentCanvasElementTargetId]);
     // The main point of this is to make the visibility of the arrow consistent with whether
     // a draggable is actually selected when changing pages. As far as I know, we don't need to do it when the
     // draggable or target change otherwise...other code handles target adjustment for those changes...
     // but it's fairly harmless to do it an extra time, and makes lint happy, and maybe will
     // catch some inconsistency that would otherwise be missed.
     useEffect(() => {
-        // careful here. After a change to currentDraggableElement, there will unfortunately be a render
-        // before the useEffect above runs and sets currentDraggableTarget. We don't want to
-        // adjust the old target to conform to the new canvas element.
-        // (It's harmless to adjust it passing undefined as the target and then again with
-        // the correct target, and preventing it would require searching the whole page for
-        // a matching target, so we don't try to prevent that.)
         if (currentCanvasElement) {
-            if (
-                !currentDraggableTarget ||
-                currentDraggableTarget.getAttribute("data-target-of") ===
-                    currentCanvasElement.getAttribute(kDraggableIdAttribute)
-            ) {
-                adjustTarget(currentCanvasElement, currentDraggableTarget);
-            }
+            adjustTarget(currentCanvasElement, currentDraggableTarget);
         } else {
             const page = getBloomPageElement();
             const arrow = page?.querySelector("#target-arrow") as HTMLElement;
@@ -1514,6 +1478,9 @@ const DragActivityControls: React.FunctionComponent<{
                                     onAddAnotherPiece={
                                         makeAnotherPieceForSameTarget
                                     }
+                                    onAddInterchangeablePieceAndTarget={
+                                        makeInterchangeablePieceAndTarget
+                                    }
                                 />
                             )}
                         </GamePageAdvancedSettings>
@@ -1835,6 +1802,32 @@ export function makeAnotherPieceForSameTarget(): void {
         return;
     }
     copyPieceAttributes(old, duplicate);
+}
+
+// Makes another piece like the selected one, and a target like its target, that share the piece's id.
+// bloom-player takes either piece as right in either target, which is how an author makes places whose
+// pieces can be swapped, such as the two places for the letter r in "correr".
+export function makeInterchangeablePieceAndTarget(): void {
+    const canvasElementManager = getCanvasElementManager();
+    const old = canvasElementManager?.getActiveElement();
+    if (!old || !isDraggable(old)) {
+        return;
+    }
+    const oldTarget = getTarget(old);
+    if (!oldTarget) {
+        return;
+    }
+    const duplicate = canvasElementManager!.duplicateCanvasElement();
+    if (!duplicate) {
+        return;
+    }
+    copyPieceAttributes(old, duplicate);
+    const target = makeTargetForDraggable(duplicate);
+    // A target that takes only its own pieces has a twin that does so too.
+    const accepts = oldTarget.getAttribute(kTargetAcceptsAttribute);
+    if (accepts !== null) {
+        target.setAttribute(kTargetAcceptsAttribute, accepts);
+    }
 }
 
 export const makeDuplicateOfDragBubble = () => {

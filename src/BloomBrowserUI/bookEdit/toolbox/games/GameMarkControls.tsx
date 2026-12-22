@@ -7,6 +7,7 @@ import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import { useL10n } from "../../../react_components/l10nHooks";
 import {
     doesAnotherPieceShareTarget,
+    isTargetInterchangeable,
     keepTargetCountWithinHolds,
     readGameMarks,
     setPieceStaysWhereDropped,
@@ -28,6 +29,8 @@ export const GameMarkControls: React.FunctionComponent<{
     piece: HTMLElement;
     // Makes another piece like this one, for the same target.
     onAddAnotherPiece: () => void;
+    // Makes another piece like this one and a target like its target, each right with either.
+    onAddInterchangeablePieceAndTarget: () => void;
 }> = (props) => {
     // Each change bumps this, so that the controls show the marks as they now are.
     const [, setVersion] = useState(0);
@@ -39,6 +42,10 @@ export const GameMarkControls: React.FunctionComponent<{
     // piece has no target.
     const currentTarget = () => getTarget(props.piece);
     const marks = readGameMarks(props.piece, target);
+    // Its pieces come from the word typed in the prompt dialog, which gives them their letters.
+    const isSpellingGame =
+        props.piece.closest(".bloom-page")?.getAttribute("data-activity") ===
+        "drag-letter-to-target";
     // The names that a screen reader gives the two number boxes; the same words show beside them.
     const holdsLabel = useL10n(
         "At most (empty for any number)",
@@ -74,9 +81,12 @@ export const GameMarkControls: React.FunctionComponent<{
                             l10nKey="EditTab.Toolbox.DragActivity.TargetHoldsSeveral"
                             checked={marks.targetHolds !== undefined}
                             // While other pieces share the target, it must go on holding several.
+                            // One of several interchangeable targets holds one piece: if it held
+                            // several, it would be the target of all their pieces.
                             disabled={
-                                marks.targetHolds !== undefined &&
-                                doesAnotherPieceShareTarget(props.piece)
+                                marks.targetHolds !== undefined
+                                    ? doesAnotherPieceShareTarget(props.piece)
+                                    : isTargetInterchangeable(target)
                             }
                             onCheckChanged={(checked) => {
                                 if (
@@ -95,6 +105,19 @@ export const GameMarkControls: React.FunctionComponent<{
                             }}
                         />
                     </div>
+                    {marks.targetHolds === undefined && !isSpellingGame && (
+                        <button
+                            data-testid="game-mark-addInterchangeable"
+                            onClick={() =>
+                                props.onAddInterchangeablePieceAndTarget()
+                            }
+                        >
+                            <Div l10nKey="EditTab.Toolbox.DragActivity.AddInterchangeablePieceAndTarget">
+                                Add another piece and target (either piece fits
+                                either target)
+                            </Div>
+                        </button>
+                    )}
                     {marks.targetHolds !== undefined && (
                         <div
                             css={css`

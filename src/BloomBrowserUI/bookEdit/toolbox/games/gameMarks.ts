@@ -1,4 +1,5 @@
 import {
+    getTarget,
     kDropAnywhereAttribute,
     kTargetAcceptsAttribute,
     kTargetCountAttribute,
@@ -196,17 +197,85 @@ export function setTargetCount(
     );
 }
 
-// Whether a piece other than this one shares its target (made by "Add another piece for this
-// target"), so that the target must stay when this piece stops being part of the answer.
-export function doesAnotherPieceShareTarget(piece: HTMLElement): boolean {
+// The other pieces of the page that have the same id as this one: those that share its target (made
+// by "Add another piece for this target"), or that are interchangeable with it (made by "Add another
+// piece and target").
+function getOtherPiecesWithSameId(piece: HTMLElement): HTMLElement[] {
     const id = piece.getAttribute("data-draggable-id");
     const page = piece.closest(".bloom-page");
     if (!id || !page) {
-        return false;
+        return [];
     }
     return Array.from(
-        page.querySelectorAll(`[data-draggable-id="${id}"]`),
-    ).some((other) => other !== piece);
+        page.querySelectorAll<HTMLElement>(`[data-draggable-id="${id}"]`),
+    ).filter((other) => other !== piece);
+}
+
+export function doesAnotherPieceHaveSameId(piece: HTMLElement): boolean {
+    return getOtherPiecesWithSameId(piece).length > 0;
+}
+
+// Whether a piece other than this one shares its target (made by "Add another piece for this
+// target"), so that the target must stay when this piece stops being part of the answer. False for
+// interchangeable pieces, which each have a target of their own.
+export function doesAnotherPieceShareTarget(piece: HTMLElement): boolean {
+    const others = getOtherPiecesWithSameId(piece);
+    if (others.length === 0) {
+        return false;
+    }
+    const target = getTarget(piece);
+    return !!target && others.some((other) => getTarget(other) === target);
+}
+
+// Whether the page has other targets with the same id as this one, so that the pieces of that id are
+// right in any of them.
+export function isTargetInterchangeable(target: HTMLElement): boolean {
+    const id = target.getAttribute("data-target-of");
+    const page = target.closest(".bloom-page");
+    return (
+        !!page && page.querySelectorAll(`[data-target-of="${id}"]`).length > 1
+    );
+}
+
+// Runs `action`, which may change the order of the page's canvas elements, and keeps each
+// interchangeable piece with the target it had. The nth piece of an id goes with its nth target, so
+// the targets are put in the pieces' new order; otherwise a target would be left with the picture and
+// the size of another piece. Targets that hold several pieces are left as they are.
+export function keepTargetsWithTheirPieces<T>(
+    piece: HTMLElement,
+    action: () => T,
+): T {
+    const id = piece.getAttribute("data-draggable-id");
+    const page = piece.closest(".bloom-page");
+    const find = (selector: string) =>
+        id && page
+            ? Array.from(page.querySelectorAll<HTMLElement>(selector))
+            : [];
+    const targets = find(`[data-target-of="${id}"]`);
+    if (
+        targets.length < 2 ||
+        targets.some((target) => target.hasAttribute(kTargetHoldsAttribute))
+    ) {
+        return action();
+    }
+    const targetOfPiece = new Map(
+        find(`[data-draggable-id="${id}"]`).map((p) => [p, getTarget(p)]),
+    );
+    const result = action();
+    const inNewOrder = find(`[data-draggable-id="${id}"]`)
+        .map((p) => targetOfPiece.get(p))
+        .filter((target): target is HTMLElement => !!target);
+    // Any that no piece has stay last.
+    inNewOrder.push(...targets.filter((t) => !inNewOrder.includes(t)));
+    if (inNewOrder.some((target, i) => target !== targets[i])) {
+        const places = targets.map((target) => {
+            const place = target.ownerDocument.createComment("");
+            target.replaceWith(place);
+            return place;
+        });
+        places.forEach((place, i) => place.replaceWith(inNewOrder[i]));
+    }
+    return result;
 }
 
 // Makes the target take only its own pieces (those that share its id), or any piece.

@@ -6,6 +6,7 @@ import {
     kCanvasElementSelector,
     kVideoContainerClass,
 } from "../toolbox/canvas/canvasElementConstants";
+import { getPieceOfTarget } from "../toolbox/canvas/canvasElementDraggables";
 import { getCanvasElementManager } from "../toolbox/canvas/canvasElementPageBridge";
 
 export { kVideoContainerClass };
@@ -18,24 +19,17 @@ function resolveSelectableVideoContainer(
         return undefined;
     }
 
-    const containingTarget = videoContainer.closest("[data-target-of]");
+    const containingTarget =
+        videoContainer.closest<HTMLElement>("[data-target-of]");
     if (!containingTarget) {
         return videoContainer;
     }
 
-    const draggableId = containingTarget.getAttribute("data-target-of");
-    if (!draggableId || !body) {
+    if (!body?.contains(containingTarget)) {
         return undefined;
     }
 
-    // Keep this local to avoid importing CanvasElementManager (which imports this file).
-    // We can have copied target content that still contains data-draggable-id, so make
-    // sure we resolve to a real draggable (not anything inside [data-target-of]).
-    const draggable = Array.from(
-        body.querySelectorAll(`[data-draggable-id='${draggableId}']`),
-    ).find((candidate) => !candidate.closest("[data-target-of]")) as
-        | HTMLElement
-        | undefined;
+    const draggable = getPieceOfTarget(containingTarget);
     if (!draggable) {
         return undefined;
     }

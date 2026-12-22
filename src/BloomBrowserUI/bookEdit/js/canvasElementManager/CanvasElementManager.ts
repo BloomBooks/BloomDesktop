@@ -7,6 +7,11 @@
 // The actual function is injected by C#.
 /// <reference path="../collectionSettings.d.ts"/>
 
+import { getTarget } from "bloom-player";
+import {
+    doesAnotherPieceShareTarget,
+    keepTargetsWithTheirPieces,
+} from "../../toolbox/games/gameMarks";
 import { EditableDivUtils } from "../editableDivUtils";
 import {
     Bubble,
@@ -3081,7 +3086,14 @@ export class CanvasElementManager {
         // element, so other canvas elements (e.g., a second topic field) keep their bubbles.
         BloomSourceBubbles.removeSourceBubbles(textOverPicDiv);
 
+        // Its target goes with it, unless other pieces share it. When several targets share an id,
+        // only this one is the deleted piece's, so find it while the piece is still here.
+        const ownTarget = doesAnotherPieceShareTarget(textOverPicDiv)
+            ? undefined
+            : getTarget(textOverPicDiv);
+
         Comical.deleteBubbleFromFamily(textOverPicDiv, containerElement);
+        ownTarget?.remove();
 
         // Update UI and make sure things get redrawn correctly.
         this.refreshCanvasElementEditing(
@@ -3399,7 +3411,12 @@ export class CanvasElementManager {
             return;
         }
         const active = this.getActiveElement();
-        if (!active || !moveCanvasElementInZOrder(active, move)) {
+        if (
+            !active ||
+            !keepTargetsWithTheirPieces(active, () =>
+                moveCanvasElementInZOrder(active, move),
+            )
+        ) {
             return;
         }
         // Moving the element rebuilt Comical's bubbles, so make sure the active one gets its

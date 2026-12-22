@@ -163,4 +163,37 @@ describe("CanvasElementManager.deleteCanvasElement", () => {
             );
         },
     );
+
+    describe("a piece of a drag game", () => {
+        // Two pieces and two targets that share an id, so that the pieces are interchangeable.
+        function setUpInterchangeablePieces(targetsHtml: string): void {
+            document.body.innerHTML = `<div id="page-scaling-container"><div class="bloom-page"><div class="bloom-canvas">
+            <div class="bloom-canvas-element" id="p1" data-draggable-id="r"></div>
+            <div class="bloom-canvas-element" id="p2" data-draggable-id="r"></div>
+            ${targetsHtml}</div></div></div>`;
+        }
+        function deletePiece(id: string): void {
+            manager.deleteCanvasElement(document.getElementById(id)!);
+        }
+        const targetIds = () =>
+            Array.from(document.querySelectorAll("[data-target-of]")).map(
+                (target) => target.id,
+            );
+
+        test("takes away the target of the deleted piece, not another with the same id", () => {
+            setUpInterchangeablePieces(
+                '<div id="t1" data-target-of="r"></div><div id="t2" data-target-of="r"></div>',
+            );
+            deletePiece("p1");
+            expect(targetIds()).toEqual(["t2"]);
+        });
+
+        test("keeps a target that another piece shares", () => {
+            setUpInterchangeablePieces(
+                '<div id="t1" data-target-of="r" data-target-holds="any"></div>',
+            );
+            deletePiece("p1");
+            expect(targetIds()).toEqual(["t1"]);
+        });
+    });
 });

@@ -15,7 +15,7 @@ import {
     kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { CanvasElementType } from "../../toolbox/canvas/canvasElementTypes";
-import { kDraggableIdAttribute } from "../../toolbox/canvas/canvasElementDraggables";
+import { getTarget } from "bloom-player";
 import { changeImageInfo } from "../bloomEditing";
 import { addSkeletonIfEmpty } from "../linkGrid";
 import { languageClassesOf } from "../translationGroupLanguages";
@@ -989,11 +989,7 @@ export class CanvasElementFactories {
             );
             return;
         }
-        const targetId = draggable.getAttribute(kDraggableIdAttribute);
-        const target = targetId
-            ? document.querySelector(`[data-target-of="${targetId}"]`)
-            : undefined;
-        adjustTargetFromGameTool(draggable, target as HTMLElement);
+        adjustTargetFromGameTool(draggable, getTarget(draggable));
     }
 
     // This method is used both for creating new elements and in dragging/resizing.

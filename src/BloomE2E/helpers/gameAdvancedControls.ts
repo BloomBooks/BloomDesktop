@@ -146,6 +146,24 @@ export interface IGameTargetMarks {
     takesOnlyItsOwnPieces?: boolean;
 }
 
+/**
+ * On a drag page in Start, select a piece and mark it, with the Game tool's Advanced controls, to
+ * stay where the player drops it when no target takes it. Waits until the piece records the mark.
+ */
+export async function markPieceStaysWhereDropped(
+    page: Page,
+    draggableId: string,
+): Promise<void> {
+    const piece = gamePieces(page, draggableId).first();
+    await selectCanvasElementAt(piece, `the piece ${draggableId}`);
+    await openAdvancedGameControls(page);
+    await setCheckbox(page, "game-mark-pieceStaysWhereDropped", true);
+    await expect(
+        piece,
+        "The control in the Game tool did not mark the piece.",
+    ).toHaveAttribute("data-drop-anywhere", /.*/, { timeout: slowed(15000) });
+}
+
 /** Wait until an attribute of the target of `draggableId` has the value given. */
 async function expectTargetMark(
     target: Locator,

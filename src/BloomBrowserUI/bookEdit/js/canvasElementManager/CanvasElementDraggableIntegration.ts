@@ -1,3 +1,4 @@
+import { getTarget } from "bloom-player";
 import { kCanvasElementClass } from "../../toolbox/canvas/canvasElementConstants";
 import {
     getAllDraggables,
@@ -38,11 +39,7 @@ export function adjustDraggableTarget(
         adjustTarget(document.firstElementChild as HTMLElement, undefined);
         return;
     }
-    const targetId = draggable.getAttribute(kDraggableIdAttribute);
-    const target = targetId
-        ? document.querySelector(`[data-target-of="${targetId}"]`)
-        : undefined;
-    adjustTarget(draggable, target as HTMLElement);
+    adjustTarget(draggable, getTarget(draggable));
 }
 
 export function removeDetachedTargets(): void {

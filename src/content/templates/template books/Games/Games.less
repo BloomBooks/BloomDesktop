@@ -50,9 +50,11 @@
 // Hide draggable items in the Correct and Wrong tabs. See BL-14532.
 // The data-target-of elements will show the positions of the targets and
 // indicate the correct answer in the Correct tab.
+// A piece that stays where it is dropped, such as a ruler that the player measures with, is not an
+// answer waiting to be placed, so it stays in sight where the player left it.
 .drag-activity-correct,
 .drag-activity-wrong {
-    [data-draggable-id] {
+    [data-draggable-id]:not([data-drop-anywhere]) {
         display: none;
     }
 }
