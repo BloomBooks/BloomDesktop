@@ -341,11 +341,16 @@ const GAME_PAGE_CANVAS = '.bloom-page[data-tool-id="game"] .bloom-canvas';
  * `at` places the drop within the canvas, as a fraction of its width and height. Like the Canvas
  * tool's palette drag (dragPaletteItemOntoCanvas), the drag is dispatched rather than made with the
  * real mouse; that function's helper says why.
+ *
+ * On a drag page the palette in Start offers a picture and a video twice: first among the objects to
+ * drag, which come with a target, and then among those that do not move. `fixedInPlace` takes the
+ * second. An item that the palette offers only once, such as the GIF, needs no choice.
  */
 export async function dragGamePaletteItemOntoPage(
     page: Page,
     item: PaletteItem,
     at: { xFraction: number; yFraction: number },
+    options: { fixedInPlace?: boolean } = {},
 ): Promise<number> {
     const existing = await canvasElements(page).elementHandles();
     await dispatchPaletteDrag(
@@ -354,6 +359,7 @@ export async function dragGamePaletteItemOntoPage(
         at,
         GAME_TOOL_PANEL,
         GAME_PAGE_CANVAS,
+        options.fixedInPlace ? 1 : 0,
     );
     await expect
         .poll(async () => canvasElements(page).count(), {

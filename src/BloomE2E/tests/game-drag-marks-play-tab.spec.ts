@@ -1,0 +1,162 @@
+// The marks that an author can put on the targets and pieces of a drag game (BL-17588), made with
+// the Advanced controls of the Game tool while a piece is selected, and played in the Play tab: a
+// target that takes only its own pieces, one that holds several, one whose answer is a number of
+// pieces, and a piece that stays where it is dropped.
+//
+// The template's "Drag Images to Targets" has three pieces, each with a target of its own.
+
+import { test } from "../fixtures/bloomTest";
+import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import {
+    addPiecesForTarget,
+    markTargetOfPiece,
+    type IGameTargetMarks,
+} from "../helpers/gameAdvancedControls";
+import {
+    dragInPlay,
+    expectGameState,
+    expectPiecesOnTarget,
+    gamePieces,
+    gameTarget,
+    getPieceIds,
+    pressGameButton,
+} from "../helpers/gamePlay";
+import { clickGameTab, makeBookWithGamePage } from "../helpers/games";
+
+test.use({
+    collectionSpec: {
+        name: "game-drag-marks",
+        languages: ["en"],
+        // Games need a subscription that includes them.
+        subscriptionCode: kEnterpriseSubscriptionCode,
+    },
+});
+
+test("A target that takes only its own pieces sends another piece back, and an ordinary target takes it", async ({
+    page,
+}) => {
+    await makeBookWithGamePage(page, "Drag Images to Targets", "portrait");
+    const [first, second, third] = await getPieceIds(page);
+    await markTargetOfPiece(page, first, { takesOnlyItsOwnPieces: true });
+
+    await clickGameTab(page, "Play");
+    await dragInPlay(page, gamePieces(page, second), gameTarget(page, third));
+    await expectPiecesOnTarget(
+        page,
+        second,
+        third,
+        1,
+        "An ordinary target should take another target's piece",
+    );
+    await dragInPlay(page, gamePieces(page, second), gameTarget(page, first));
+    await expectPiecesOnTarget(
+        page,
+        second,
+        first,
+        0,
+        "The marked target should refuse another target's piece",
+    );
+    for (const id of [first, second, third]) {
+        await dragInPlay(page, gamePieces(page, id), gameTarget(page, id));
+        await expectPiecesOnTarget(
+            page,
+            id,
+            id,
+            1,
+            `The piece ${id} should lie on its own target`,
+        );
+    }
+    await pressGameButton(page, "Check");
+    await expectGameState(
+        page,
+        { outcome: "right", buttons: [] },
+        "With every piece on its own target the answer should be right",
+    );
+});
+
+/** A target that holds several pieces, and what Play makes of different numbers of them. */
+interface ISeveralPiecesCase {
+    title: string;
+    /** How many pieces the author gives the target. */
+    pieces: number;
+    marks: IGameTargetMarks;
+    /** For each number of pieces dropped on it, how many it then holds, and the outcome. */
+    rounds: Array<{ drop: number; holds: number; outcome: "right" | "wrong" }>;
+}
+
+const severalPiecesCases: ISeveralPiecesCase[] = [
+    {
+        title: "A target that holds several pieces wants every piece made for it",
+        pieces: 2,
+        marks: { holds: 2 },
+        rounds: [
+            { drop: 1, holds: 1, outcome: "wrong" },
+            { drop: 2, holds: 2, outcome: "right" },
+        ],
+    },
+    {
+        title: "A target whose answer is a count wants exactly that many of its pieces",
+        pieces: 3,
+        marks: { holds: 3, count: 2 },
+        rounds: [
+            { drop: 1, holds: 1, outcome: "wrong" },
+            { drop: 3, holds: 3, outcome: "wrong" },
+            { drop: 2, holds: 2, outcome: "right" },
+        ],
+    },
+    {
+        title: "A target that holds at most two sends its last piece back when a third comes",
+        pieces: 3,
+        marks: { holds: 2, count: 2 },
+        rounds: [{ drop: 3, holds: 2, outcome: "right" }],
+    },
+];
+
+for (const target of severalPiecesCases) {
+    test(target.title, async ({ page }) => {
+        await makeBookWithGamePage(page, "Drag Images to Targets", "portrait");
+        const [first, ...others] = await getPieceIds(page);
+        await markTargetOfPiece(page, first, target.marks);
+        await addPiecesForTarget(page, first, target.pieces);
+
+        await clickGameTab(page, "Play");
+        for (const round of target.rounds) {
+            for (const id of others)
+                await dragInPlay(
+                    page,
+                    gamePieces(page, id),
+                    gameTarget(page, id),
+                );
+            // Later pieces lie on top of earlier ones, so take them from the last.
+            for (let n = 1; n <= round.drop; n++) {
+                await dragInPlay(
+                    page,
+                    gamePieces(page, first).nth(target.pieces - n),
+                    gameTarget(page, first),
+                );
+            }
+            await expectPiecesOnTarget(
+                page,
+                first,
+                first,
+                round.holds,
+                `After ${round.drop} of its pieces are dropped on it, the target should hold ${round.holds}`,
+            );
+            await pressGameButton(page, "Check");
+            await expectGameState(
+                page,
+                {
+                    outcome: round.outcome,
+                    buttons:
+                        round.outcome === "right"
+                            ? []
+                            : ["Try Again", "Show Answer"],
+                },
+                `With ${round.holds} of its pieces on the target the answer should be ${round.outcome}`,
+            );
+            // Try Again sends every piece back to its start.
+            if (round.outcome === "wrong")
+                await pressGameButton(page, "Try Again");
+        }
+    });
+}

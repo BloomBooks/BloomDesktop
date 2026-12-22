@@ -37,7 +37,7 @@ def obj(o, ind):
         style = ""
     im = s0.get("im")
     fill = s0.get("f")
-    fillim = fill[1] if isinstance(fill, list) and fill and fill[0] == 3 else None
+    fillim = fill[1] if isinstance(fill, list) and len(fill) > 1 and fill[0] == 3 else None
     states = [st.get("n") for st in (o.get("s") or [])]
     extra = []
     if "dd" in o:

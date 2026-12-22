@@ -3,10 +3,26 @@
 Match what you see to the bold words. Each of these cost an earlier agent a round of debugging in a
 running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 
+- **The front end's packages are stale**: Bloom's window never loads ("No Bloom main window ... after 90 s"), or the Play tab lacks what a newer
+  bloom-player does. Shut Bloom down, then:
+
+  ```bash
+  rm -f src/BloomBrowserUI/node_modules/.pnpm-workspace-state-v1.json    # or pnpm can skip the install and still say OK
+  pnpm -C src/BloomBrowserUI install --frozen-lockfile
+  pnpm -C src/content install --frozen-lockfile
+  pnpm -C src/BloomBrowserUI run bp-to-output
+  ```
+
+- **Bloom crashed while it shut down** (`Invoke or BeginInvoke cannot be called on a control` in `OpenSpecificCollection`): a script had asked for
+  `workspace/openCollection` with the collection that was already open, and Bloom was stopped before it had reopened. After that request, wait for a new window
+  (`openBook` with another collection does), or do not ask. To check that the pages were saved, stop Bloom and start it again.
+- **A script drove another agent's Bloom**: its port was written down. Read it from your own launcher's status before every run.
+- **A tap on a piece moved it back**: bloom-player before 2.23.0-games-2027.8.
 - **A page was not deleted**: right after another page was deleted, Bloom answers `deletePage`
   and keeps the page. (h: `deletePage` repeats it)
 - **`pageList/pageMoved` answered OK and the page stayed put**, right after the copies were made.
   Check `pageList/pages` and move again (`build` in `bowlGameExample.mjs`).
+- **The Game tool's tabs do not answer on a page that was just moved**: run the step again.
 - **Game tool shows "This feature requires a Bloom subscription tier of at least Pro"**: the
   collection has no code. Bloom holds the `.bloomCollection` open while the collection is open
   (`sed -i` fails with "Device or resource busy"), so `--quit-bloom`, edit, `--start`.
@@ -75,10 +91,8 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 - **`verify` or another command fails at once with "Target page, context or browser has been
   closed"**: Bloom was still replacing its window after the command before it. Run it again.
 - **`editView/jumpToPage` answers 503** right after a page was deleted: ask again. `goToPage` does. (h)
-- **`typeIntoBox` times out on a box whose first words are bold**: the new text comes out all bold, with a zero-width space left in the box. Skip a
-  box that already has its text, or first empty it to one `<p></p>`.
-- **Pieces that the player never moved disappear after Check**: Games.css hides them on the Correct
-  and Wrong screens of every drag page, so this is no fault of the page.
+- **`typeIntoBox` times out on a box whose first words are bold**: the new text comes out all bold, with a zero-width space left in the box. Use
+  `setText`, which replaces the words without typing.
 - **`validateBloomBook.mjs` (edit-bloom-book) fails a game page that Bloom made**: it reports the
   copy of a piece inside a target ("must be a direct child of .bloom-canvas-element") and rectangles.
   Run it before and after your edit and look only at what is new.

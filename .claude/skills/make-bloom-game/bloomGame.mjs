@@ -34,6 +34,14 @@ export const templateIds = {
     "Drag Images to Targets (landscape)":
         "c8f4834c-1efd-4864-bc2c-8548ef26bb5b",
     "Drag Images to Targets (portrait)": "F6F6229B-8290-4368-95EC-764FE64D868E",
+    "Match Word with Image (landscape)": "d4fd048e-64c0-472c-bb23-f136ce2a4868",
+    "Match Word with Image (portrait)": "5FBB33AB-AD1F-4CB6-ABC4-FC5AD7896B6B",
+    "Drag Images to Words (landscape)": "74859844-0066-4365-B90B-FA37B953FF1B",
+    "Drag Images to Words (portrait)": "F37517CC-B0E3-404D-AA1C-3FBE95E8F01A",
+    "Drag Sound to Word (landscape)": "7f680864-9ab4-4af5-b9f6-b96cea22ff63",
+    "Drag Sound to Word (portrait)": "4B6C02A6-94D0-4A41-8BD3-FAF2FE33C61E",
+    "Drag Sounds to Words (landscape)": "7a7d68c0-f694-407a-a3e3-837e16feca73",
+    "Drag Sounds to Words (portrait)": "16BB554D-25A9-40F3-8B31-47148DA58965",
     "Order Words (landscape)": "8227374b-a449-4105-9c14-9d03e3ce0de3",
     "Order Words (portrait)": "08FAF0AA-3652-410F-AC3E-06C79B86EEC2",
     // One page for both orientations.
@@ -604,7 +612,9 @@ export async function setZoom(page, zoom) {
  * Drop an item from the Game tool's palette onto the page's canvas, as an author drags it there.
  * `nth` picks among the palette's visible items with that test id, in toolbox order. On the Start
  * tab of a drag game the palette has two "palette-image" items: nth 0, under "Objects to drag",
- * makes a draggable picture with its own target; nth 1, lower down, makes a plain picture.
+ * makes a draggable picture with its own target; nth 1, lower down, makes a plain picture. In the
+ * same way "palette-none" is a word to drag (nth 0) and plain text (nth 1), and "palette-video" a video to
+ * drag and one that stays. On other kinds of page, and on the Correct and Wrong tabs, there is one of each.
  * `at` is the drop point as fractions of the canvas. The drag is dispatched as HTML5 drag events,
  * as BloomE2E's dispatchPaletteDrag does (a real mouse drag cannot cross from the toolbox frame).
  */
@@ -668,14 +678,11 @@ export async function dropPaletteItem(page, testId, nth, at) {
 }
 
 /**
- * Drop an item from the palette, as dropPaletteItem does, and give what it adds data-game-role="role",
- * by which later steps and a game's script find it. Does nothing when the page already has that role,
- * so that a build can be run again. Returns a locator of the element.
+ * Drop an item from the palette, as dropPaletteItem does, and give the canvas element that it adds these
+ * attributes. Returns when the element is there. (Bloom does not always add it last.)
  */
-export async function addItemWithRole(page, role, testId, nth, at) {
+export async function addItem(page, testId, nth, at, attributes) {
     const frame = pageFrame(page);
-    const item = frame.locator(`[data-game-role="${role}"]`);
-    if (await item.count()) return item;
     await frame.evaluate(() => {
         window.knownElements = new Set(
             document.querySelectorAll(".bloom-canvas-element"),
@@ -684,17 +691,167 @@ export async function addItemWithRole(page, role, testId, nth, at) {
     await dropPaletteItem(page, testId, nth, at);
     await waitFor(
         () =>
-            frame.evaluate((role) => {
+            frame.evaluate((attributes) => {
                 const added = [
                     ...document.querySelectorAll(".bloom-canvas-element"),
                 ].find((e) => !window.knownElements.has(e));
-                added?.setAttribute("data-game-role", role);
+                for (const [name, value] of Object.entries(attributes))
+                    added?.setAttribute(name, value);
                 return !!added;
-            }, role),
-        `the palette added nothing for ${role}`,
+            }, attributes),
+        `the palette's ${testId} number ${nth} added nothing`,
         15000,
     );
+}
+
+/**
+ * Add an item with data-game-role="role", by which later steps and a game's script find it. Does
+ * nothing when the page already has that role, so that a build can be run again. Returns a locator of
+ * the element.
+ */
+export async function addItemWithRole(page, role, testId, nth, at) {
+    const item = pageFrame(page).locator(`[data-game-role="${role}"]`);
+    if (!(await item.count()))
+        await addItem(page, testId, nth, at, { "data-game-role": role });
     return item;
+}
+
+/** The folder of a book of the open collection, by its bookInstanceId. Bloom renames it after its title. */
+export async function findBookFolder(page, bookId) {
+    const name = await api(
+        page,
+        "collections/getCurrentEditableCollectionName",
+    );
+    const { id } = JSON.parse(await api(page, "collections/list")).find(
+        (c) => c.name === name,
+    );
+    const books = JSON.parse(
+        await api(
+            page,
+            `collections/books?collection-id=${encodeURIComponent(id)}`,
+        ),
+    );
+    const book = books.find((b) => b.id === bookId);
+    if (!book) throw new Error(`the collection ${name} has no book ${bookId}`);
+    return book.folderPath;
+}
+
+/**
+ * Put text in the visible language of a canvas element (a locator of it), without typing. "\n" starts a
+ * paragraph; `boldFirst` makes the first one bold. `style`, such as "GameTextSmallCenter-style",
+ * replaces the Game... style of the element's text boxes in every language. Bloom saves it as it saves
+ * typed text, and it can be repeated, which typing over bold text cannot.
+ */
+export async function setText(item, text, { boldFirst = false, style } = {}) {
+    await item.evaluate(
+        (e, { text, boldFirst, style }) => {
+            const doc = e.ownerDocument;
+            const box = e.querySelector(
+                ".bloom-editable.bloom-visibility-code-on",
+            );
+            box.replaceChildren(
+                ...text.split("\n").map((words, i) => {
+                    const p = doc.createElement("p");
+                    const holder =
+                        boldFirst && i === 0
+                            ? p.appendChild(doc.createElement("strong"))
+                            : p;
+                    holder.textContent = words;
+                    return p;
+                }),
+            );
+            if (!style) return;
+            for (const editable of e.querySelectorAll(".bloom-editable")) {
+                for (const c of [...editable.classList])
+                    if (/^Game.*-style$/.test(c)) editable.classList.remove(c);
+                editable.classList.add(style);
+            }
+        },
+        { text, boldFirst, style },
+    );
+}
+
+/**
+ * On the page being edited, give each canvas element's text box of language `to` the words, style and
+ * place of its box of language `from`, making the box when there is none. It replaces words that are
+ * already there. Use it when a reader of `to` would otherwise see an empty page, and report it,
+ * because Bloom then takes those boxes for translated.
+ */
+export async function copyTextToLanguage(page, from, to) {
+    await pageFrame(page).evaluate(
+        ({ from, to }) => {
+            const boxes = document.querySelectorAll(
+                `.bloom-canvas-element .bloom-editable[lang="${from}"]`,
+            );
+            for (const source of boxes) {
+                if (!source.textContent.trim()) continue;
+                let copy = source.parentElement.querySelector(
+                    `:scope > .bloom-editable[lang="${to}"]`,
+                );
+                if (!copy) {
+                    copy = document.createElement("div");
+                    copy.className = "bloom-editable";
+                    copy.lang = to;
+                    copy.setAttribute("contenteditable", "true");
+                    source.after(copy);
+                }
+                const isStyle = (c) => c.endsWith("-style");
+                copy.classList.remove(...[...copy.classList].filter(isStyle));
+                copy.classList.add(...[...source.classList].filter(isStyle));
+                copy.innerHTML = source.innerHTML;
+                const place = source.getAttribute("data-bubble-alternate");
+                if (place)
+                    copy.setAttribute(
+                        "data-bubble-alternate",
+                        place.replace(`\`${from}\``, `\`${to}\``),
+                    );
+                else copy.removeAttribute("data-bubble-alternate");
+            }
+        },
+        { from, to },
+    );
+}
+
+/**
+ * Center a target on a gap in a sentence, where the gap is a run of no-break spaces (U+00A0), three
+ * or more. `sentence` is a locator of the sentence's canvas element, `gap` counts its gaps from 0,
+ * `id` is the target's data-target-of, and the target gets the size `width` x `height`.
+ */
+export async function putTargetOnGap(sentence, gap, id, width, height) {
+    await sentence.evaluate(
+        (e, { gap, id, width, height }) => {
+            const doc = e.ownerDocument;
+            const walker = doc.createTreeWalker(
+                e.querySelector(".bloom-visibility-code-on"),
+                NodeFilter.SHOW_TEXT,
+            );
+            const gaps = [];
+            while (walker.nextNode())
+                for (const m of walker.currentNode.data.matchAll(
+                    /\u00a0{3,}/g,
+                )) {
+                    const range = doc.createRange();
+                    range.setStart(walker.currentNode, m.index);
+                    range.setEnd(walker.currentNode, m.index + m[0].length);
+                    gaps.push(range.getBoundingClientRect());
+                }
+            const at = gaps[gap];
+            const target = doc.querySelector(`[data-target-of="${id}"]`);
+            if (!at || !target)
+                throw new Error(`no gap ${gap}, or no target of ${id}`);
+            // The editor zooms the page, so turn screen pixels into the page's own.
+            const canvas = e.closest(".bloom-canvas");
+            const area = canvas.getBoundingClientRect();
+            const zoom = area.width / canvas.offsetWidth;
+            Object.assign(target.style, {
+                left: `${(at.x + at.width / 2 - area.x) / zoom - width / 2}px`,
+                top: `${(at.y + at.height / 2 - area.y) / zoom - height / 2}px`,
+                width: `${width}px`,
+                height: `${height}px`,
+            });
+        },
+        { gap, id, width, height },
+    );
 }
 
 /**
