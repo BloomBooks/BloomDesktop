@@ -200,7 +200,9 @@ namespace Bloom.ImageProcessing
         /// </summary>
         private byte[] Encode(MagickFormat format)
         {
-            var picture = Picture;
+            // The encoding settings go on a copy (which shares the pixels until one of them
+            // changes), so that one save does not change how the next one encodes.
+            using var picture = Picture.Clone();
             ImageUtils.SetEncodingSettings(
                 picture,
                 format,
@@ -272,13 +274,20 @@ namespace Bloom.ImageProcessing
         /// Load a picture and its metadata from a file. The file is read into memory and closed,
         /// so it is not left locked. A picture whose EXIF data says it is rotated or mirrored is
         /// turned the right way up. Of a picture with several frames (an animated GIF), only the
-        /// first is kept, drawn on the whole canvas as a browser shows it.
+        /// first is kept, drawn on the whole canvas as a browser shows it. A file in any other
+        /// format than the picture formats Bloom knows (an SVG drawing, a PDF) is refused with a
+        /// NotSupportedException: Magick.NET could read many of them, but only by turning them
+        /// into pixels.
         /// </summary>
         public static BloomImage FromFile(string path)
         {
             var bytes = RobustFile.ReadAllBytes(path);
             var format = ImageUtils.GetImageFileFormat(bytes);
-            var picture = ReadFirstFrame(bytes, path);
+            if (format == ImageFileFormat.Unknown)
+                throw new NotSupportedException(
+                    $"{path} is not in a picture format that Bloom reads."
+                );
+            var picture = ReadPicture(bytes, path);
             var image = new BloomImage
             {
                 _picture = picture,
@@ -290,7 +299,11 @@ namespace Bloom.ImageProcessing
             return image;
         }
 
-        private static MagickImage ReadFirstFrame(byte[] bytes, string path)
+        /// <summary>
+        /// Decode a picture as Bloom uses it: its first frame (a GIF's on its whole canvas), in
+        /// sRGB. Its EXIF orientation is left for the caller.
+        /// </summary>
+        internal static MagickImage ReadPicture(byte[] bytes, string path)
         {
             try
             {
@@ -304,7 +317,7 @@ namespace Bloom.ImageProcessing
                     if (frames[0].Format == MagickFormat.Gif)
                         ImageUtils.FillOutGifFrames(frames);
                     var picture = (MagickImage)frames[0].Clone();
-                    ConvertCmykToRgb(picture);
+                    ConvertToSrgb(picture);
                     return picture;
                 }
             }
@@ -323,17 +336,31 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Bloom shows and saves pictures in RGB, so convert one whose pixels are CMYK (some JPEGs
-        /// made for printing are), using its own color profile if it has one.
+        /// Bloom shows and saves pictures in sRGB, the colors that a browser assumes. So convert a
+        /// picture whose pixels are CMYK (some JPEGs made for printing are), or whose color profile
+        /// names another RGB space (Adobe RGB, or Display P3 from a phone), into sRGB, using its
+        /// own profile.
         /// </summary>
-        private static void ConvertCmykToRgb(MagickImage picture)
+        private static void ConvertToSrgb(MagickImage picture)
         {
-            if (picture.ColorSpace != ColorSpace.CMYK)
-                return;
-            if (picture.GetColorProfile() != null)
+            var profile = picture.GetColorProfile();
+            var isCmyk = picture.ColorSpace == ColorSpace.CMYK;
+            if (profile != null && (isCmyk || IsOtherRgbSpace(profile)))
                 picture.TransformColorSpace(ColorProfiles.SRGB);
-            else
+            else if (isCmyk)
                 picture.ColorSpace = ColorSpace.sRGB;
+        }
+
+        /// <summary>
+        /// Whether the profile is for an RGB space other than sRGB, judging by its name.
+        /// </summary>
+        private static bool IsOtherRgbSpace(IColorProfile profile)
+        {
+            return profile.ColorSpace == ColorSpace.sRGB
+                && !(
+                    profile.Description?.Contains("sRGB", StringComparison.OrdinalIgnoreCase)
+                    ?? false
+                );
         }
 
         /// <summary>

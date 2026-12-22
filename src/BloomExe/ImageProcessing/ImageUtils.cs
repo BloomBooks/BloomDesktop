@@ -2289,7 +2289,10 @@ namespace Bloom.ImageProcessing
                     }
                     imageInfo.CurrentFilePath = destPath;
                     var bytes = RobustFile.ReadAllBytes(destPath);
-                    imageInfo.ReplacePicture(new MagickImage(bytes), GetImageFileFormat(bytes));
+                    imageInfo.ReplacePicture(
+                        BloomImage.ReadPicture(bytes, destPath),
+                        GetImageFileFormat(bytes)
+                    );
                     return true;
                 }
             }

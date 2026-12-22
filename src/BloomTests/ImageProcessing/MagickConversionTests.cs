@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -605,6 +606,105 @@ namespace BloomTests.ImageProcessing
                 Is.EqualTo(bytesBefore),
                 "reading the picture should leave its file alone"
             );
+        }
+
+        [TestCase(MagickFormat.Jpeg, "adobe.jpg")]
+        [TestCase(MagickFormat.Png, "adobe.png")]
+        public void BloomImage_FromFile_AdobeRgbPicture_ReadsItsColorsInSrgb(
+            MagickFormat format,
+            string name
+        )
+        {
+            var path = WriteAdobeRgbGreen(name, format, 20, 20);
+
+            using var picture = BloomImage.FromFile(path);
+
+            AssertIsSrgbGreen(picture.Picture);
+        }
+
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_OversizedAdobeRgbPhoto_KeepsItsColorsInSrgb()
+        {
+            var path = WriteAdobeRgbGreen("big.jpg", MagickFormat.Jpeg, 6000, 40);
+            using var picture = BloomImage.FromFile(path);
+            Assert.That(picture.Width, Is.EqualTo(6000), "setup");
+            using var bookFolder = new TemporaryFolder(_folder, "book");
+
+            ImageUtils.ProcessAndSaveImageIntoFolder(picture, bookFolder.Path, false);
+
+            Assert.That(picture.Width, Is.LessThan(6000), "the import should shrink the picture");
+            AssertIsSrgbGreen(picture.Picture);
+        }
+
+        /// <summary>
+        /// Bloom shows pictures as sRGB, so a picture's own profile must turn its stored values
+        /// back into the sRGB colors it was made from.
+        /// </summary>
+        private static readonly MagickColor s_srgbGreen = new MagickColor(0, 180, 90);
+
+        /// <summary>
+        /// Write a picture of s_srgbGreen, stored in Adobe RGB with that profile embedded.
+        /// </summary>
+        private string WriteAdobeRgbGreen(string name, MagickFormat format, uint width, uint height)
+        {
+            var path = _folder.Combine(name);
+            using (var image = new MagickImage(s_srgbGreen, width, height))
+            {
+                image.SetProfile(ColorProfiles.SRGB);
+                image.TransformColorSpace(ColorProfiles.AdobeRGB1998);
+                image.Quality = 100;
+                image.Write(path, format);
+            }
+            using (var stored = new MagickImage(path))
+                Assert.That(stored.GetColorProfile()?.Description, Does.Contain("Adobe"), "setup");
+            var storedGreen = ReadPixel(path, 10, 10);
+            Assert.That(
+                Math.Abs(storedGreen.R - s_srgbGreen.R),
+                Is.GreaterThan(20),
+                $"setup: the stored values should differ from sRGB, not be {storedGreen}"
+            );
+            return path;
+        }
+
+        private static void AssertIsSrgbGreen(IMagickImage<byte> picture)
+        {
+            using var pixels = picture.GetPixels();
+            var color = pixels.GetPixel(10, 10).ToColor();
+            Assert.That((int)color.R, Is.EqualTo(s_srgbGreen.R).Within(6), $"red of {color}");
+            Assert.That((int)color.G, Is.EqualTo(s_srgbGreen.G).Within(6), $"green of {color}");
+            Assert.That((int)color.B, Is.EqualTo(s_srgbGreen.B).Within(6), $"blue of {color}");
+        }
+
+        [Test]
+        public void BloomImage_SaveAsPngThenJpeg_KeepsTheJpegsOwnQuality()
+        {
+            var path = _folder.Combine("photo.jpg");
+            using (var image = new MagickImage(MagickColors.Red, 40, 40))
+            {
+                image.Quality = 50;
+                image.Write(path, MagickFormat.Jpeg);
+            }
+            Assert.That(ReadQuality(path), Is.EqualTo(50), "setup");
+            using var picture = BloomImage.FromFile(path);
+            var pngPath = _folder.Combine("copy.png");
+            var jpegPath = _folder.Combine("copy.jpg");
+
+            picture.SaveAs(pngPath, ImageFileFormat.Png);
+            picture.SaveAs(jpegPath, ImageFileFormat.Jpeg);
+
+            Assert.That(ReadQuality(jpegPath), Is.EqualTo(50));
+        }
+
+        [Test]
+        public void BloomImage_FromFile_Svg_IsRefused()
+        {
+            var path = _folder.Combine("drawing.svg");
+            RobustFile.WriteAllText(
+                path,
+                "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='red'/></svg>"
+            );
+
+            Assert.Throws<NotSupportedException>(() => BloomImage.FromFile(path).Dispose());
         }
 
         [TestCase(MagickFormat.Png, ".png", "mislabeled.jpg")]

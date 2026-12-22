@@ -476,7 +476,7 @@ namespace Bloom.ImageProcessing
             // a much smaller image file than the process of redrawing the image with a transparent conversion.  That
             // process always produces a 32-bit RGBA format image.  Changing the palette should also be faster than
             // redrawing in a new size and format.
-            if (originalImage.IsIndexedAndOpaque)
+            if (originalImage.IsIndexed)
                 return GivePaletteTransparentBackground(picture);
 
             // Keep full resolution for alpha extraction so line-art edges are not softened by pre-scaling.
