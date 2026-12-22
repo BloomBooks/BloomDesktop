@@ -192,8 +192,13 @@ fi
 # name that moved stopped the whole suite from loading, and a call missing a newly required
 # argument broke the fixture's following of a relaunched Bloom. The same reasoning as above
 # picks the files: its sources, deletions and moves out included, and the config files that
-# change what the typecheck means. It does not import front-end modules, so front-end
-# changes cannot break it and do not trigger it.
+# change what the typecheck means. A few helpers import front-end modules, so a front-end
+# change can break it too, but does not trigger it: that would make every front-end commit
+# need an install in src/BloomE2E.
+#
+# Run the package's "typecheck" script, not tsc alone: it also runs the suite's own checks, such
+# as scripts/checkTimeouts.mjs. `node --run`, not `pnpm run`, because pnpm may install first,
+# which can rewrite package.json mid-commit.
 staged_e2e=$(git -c core.quotePath=false diff --cached --no-renames --name-only -z --diff-filter=ACMD |
     tr '\0' '\n' |
     grep -E '^src/BloomE2E/(.*\.(ts|tsx|mts|cts|js|mjs|cjs)|tsconfig\.json|package\.json|pnpm-lock\.yaml)$')
@@ -207,7 +212,7 @@ if [ -n "$staged_e2e" ]; then
     fi
 
     cd src/BloomE2E || exit 1
-    node_modules/.bin/tsc --noEmit -p . || exit 1
+    node --run typecheck || exit 1
     cd "$repo_root" || exit 1
 fi
 
