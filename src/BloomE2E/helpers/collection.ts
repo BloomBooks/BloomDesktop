@@ -294,7 +294,11 @@ export interface IBookMenuEntry {
     needsSubscription: boolean;
 }
 
-/** What the selected book's menu offers: its own entries, and those of its More submenu. */
+/**
+ * What the selected book's menu offers: its own entries, and those of its More submenu. `more` is
+ * empty for a menu that has no More entry, which is the menu of a book outside the editable
+ * collection.
+ */
 export interface IBookMenu {
     entries: IBookMenuEntry[];
     more: IBookMenuEntry[];
@@ -302,8 +306,8 @@ export interface IBookMenu {
 
 /**
  * Read what the selected book's menu offers when opened with `openWith`, on the Collections tab,
- * which must be showing: every entry of the menu and of its More submenu, in the order shown. Opens
- * the menu and closes it again.
+ * which must be showing: every entry of the menu and of its More submenu, when it has one, in the
+ * order shown. Opens the menu and closes it again.
  */
 export async function readSelectedBookMenu(
     page: Page,
@@ -311,6 +315,10 @@ export async function readSelectedBookMenu(
 ): Promise<IBookMenu> {
     await openSelectedBookMenu(page, openWith);
     const entries = await readShowingBookMenuEntries(page);
+    if (!entries.some((e) => e.testId === "CollectionTab.ContextMenu.More")) {
+        await closeBookMenu(page);
+        return { entries, more: [] };
+    }
     await realClick(
         page.locator(
             `${kShowingBookMenuEntries}[data-testid="CollectionTab.ContextMenu.More"]`,
