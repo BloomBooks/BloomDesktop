@@ -37,13 +37,7 @@ test.use({
     collectionSpec: { name: "reference-books", languages: ["en"] },
 });
 
-// Reference collections whose test does not run, because a visit is known to change the book.
-// visit-gradient-bubbles: a visit changes how its gradient bubbles look (BL-17564) until PR 8903
-// fixes how Bloom saves gradient bubbles.
-const kSkippedCollections = new Set(["visit-gradient-bubbles"]);
-
 for (const collection of listReferenceCollections()) {
-    if (kSkippedCollections.has(collection)) continue;
     test(`visiting every page of the book in ${collection} changes nothing`, async ({
         bloomApp,
         step,
