@@ -861,5 +861,25 @@ namespace BloomTests
         {
             Assert.That(Program.IsBenignUnobservedTaskSocketNoise(new SentryEvent()), Is.False);
         }
+
+        /// <summary>
+        /// ./go.sh passes --automation to every developer's Bloom, so that flag alone does not mean
+        /// that nobody is there to read a dialog.
+        /// </summary>
+        [TestCase("", false)]
+        [TestCase("--automation", false)]
+        [TestCase("--dont-disturb", true)]
+        [TestCase("--e2e", true)]
+        [TestCase("--automation --dont-disturb", true)]
+        public void IsUsedByNoPerson_TrueOnlyWhenAScriptDrivesBloom(string flags, bool expected)
+        {
+            Program.ParseStartupPortArguments(
+                flags.Split(' ', System.StringSplitOptions.RemoveEmptyEntries),
+                out var errorMessage
+            );
+            Assert.That(errorMessage, Is.Null, "Sanity check: the flags should be accepted");
+
+            Assert.That(Program.IsUsedByNoPerson, Is.EqualTo(expected));
+        }
     }
 }
