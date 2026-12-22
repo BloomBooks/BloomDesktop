@@ -1464,7 +1464,7 @@ const DragActivityControls: React.FunctionComponent<{
                         <GamePageAdvancedSettings
                             // Each page has its own settings.
                             key={pageForAdvancedSettings?.id}
-                            page={pageForAdvancedSettings!}
+                            page={pageForAdvancedSettings}
                             choosePage={(currentLink, onChosen) =>
                                 getWorkspaceBundleExports().showLinkTargetChooserDialog(
                                     currentLink,

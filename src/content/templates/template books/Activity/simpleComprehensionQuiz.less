@@ -188,6 +188,33 @@
                 transform 0.2s; //opacity 0.3s, transform 0.2s;
         }
     }
+    // The checkbox of an answer that reads from right to left is at its right. In bloom-player, which has
+    // the same rules, the code that plays the quiz gives such an answer a dir attribute. In the editor
+    // only its text has one. (Only the editor needs this, so it can use :has().)
+    .checkbox-and-textbox-choice:has(
+        .bloom-editable.bloom-content1.bloom-visibility-code-on[dir="rtl"]
+    ) {
+        direction: rtl;
+        > input {
+            left: auto;
+            right: -10px;
+            margin-left: -10px;
+            margin-right: 0;
+        }
+        .placeToPutVariableCircle {
+            left: auto;
+            right: -10px;
+        }
+        > input + div::before {
+            left: auto;
+            right: -30px;
+        }
+        > input + div::after {
+            // The left edge of the box, which is 18px wide: its transform puts the tick in place from
+            // there.
+            left: calc(100% + 12px);
+        }
+    }
 }
 
 // overrides a rule in EditMode.less to push the language label over and make room for cog on right.

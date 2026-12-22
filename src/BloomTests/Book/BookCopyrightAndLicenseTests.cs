@@ -271,6 +271,40 @@ namespace BloomTests.Book
             );
         }
 
+        // The Persian localization file has the English words in place of each translation that nobody has
+        // made yet. Tagged as Persian, they would be shown from right to left.
+        [TestCase("en", "en", "keep the copyright")]
+        [TestCase("fr", "fr", "création")]
+        public void SetLicenseMetadata_CCLicenseNotTranslatedIntoLanguage1_UsesNextLanguageAndTagsItAsSuch(
+            string language2,
+            string expectedLanguage,
+            string expectedWords
+        )
+        {
+            _collectionSettings.Language1Tag = "fa";
+            _collectionSettings.Language2Tag = language2;
+            _collectionSettings.Language3Tag = "";
+
+            var dom = TestSetLicenseMetdataEffectOnDataDiv(
+                new Metadata()
+                {
+                    CopyrightNotice = "foo",
+                    License = new CreativeCommonsLicense(
+                        true,
+                        true,
+                        CreativeCommonsLicenseInfo.DerivativeRules.Derivatives
+                    ),
+                },
+                startingDataDivContent: "",
+                xpath: $"//*[@data-book='licenseDescription' and @lang='{expectedLanguage}' and contains(., '{expectedWords}')]",
+                expectedCount: 1
+            );
+
+            AssertThatXmlIn
+                .Dom(dom.RawDom)
+                .HasNoMatchForXpath("//*[@data-book='licenseDescription' and @lang='fa']");
+        }
+
         [Test]
         public void SetLicenseMetadata_CCLicense_LicenseImageAddedToDataDiv()
         {
