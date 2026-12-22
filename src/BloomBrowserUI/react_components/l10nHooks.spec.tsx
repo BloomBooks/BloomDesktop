@@ -70,4 +70,58 @@ describe("useL10n2", () => {
         });
         expect(container.textContent).toBe('Requires at least "Pro".');
     });
+
+    it("shows the English with its params filled in while the lookup has not answered", () => {
+        act(() => {
+            renderRoot(<TierSentence tier="Pro" />, container);
+        });
+        expect(pendingLookups).toHaveLength(1);
+        expect(container.textContent).toBe('Requires at least "Pro".');
+    });
+
+    it("fills %0 params into the English as well as {0} ones", () => {
+        const JoinHeading: React.FunctionComponent = () => (
+            <span>
+                {useL10n2({
+                    english: 'Join the Bloom Team Collection "%0"',
+                    key: "TeamCollection.JoinHeading",
+                    params: ["Our Books"],
+                })}
+            </span>
+        );
+        act(() => {
+            renderRoot(<JoinHeading />, container);
+        });
+        expect(pendingLookups).toHaveLength(1);
+        expect(container.textContent).toBe(
+            'Join the Bloom Team Collection "Our Books"',
+        );
+    });
+
+    it("fills the params into the English when there is no key to look up", () => {
+        const Unlocalized: React.FunctionComponent = () => (
+            <span>
+                {useL10n2({
+                    english: "Hello {0}",
+                    key: null,
+                    params: ["Ann"],
+                })}
+            </span>
+        );
+        vi.useFakeTimers();
+        try {
+            act(() => {
+                renderRoot(<Unlocalized />, container);
+            });
+            expect(container.textContent).toBe("Hello Ann");
+            // With no key, the hook sets the English again on a timer; it must stay filled in.
+            act(() => {
+                vi.runAllTimers();
+            });
+            expect(pendingLookups).toHaveLength(0);
+            expect(container.textContent).toBe("Hello Ann");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

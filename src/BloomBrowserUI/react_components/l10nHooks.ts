@@ -1,5 +1,6 @@
 import * as React from "react";
 import { getLocalization } from "./l10n";
+import theOneLocalizationManager from "../lib/localizationManager/localizationManager";
 
 /**
  * React hook to lookup localization
@@ -63,7 +64,13 @@ export function useL10n2(options: {
         temporarilyDisableI18nWarning,
     } = options;
     const stringifiedParams = JSON.stringify(l10nParams);
-    const [localizedText, setLocalizedText] = React.useState(english);
+    // Until the lookup answers, the hook shows the English, with its params already filled in,
+    // so that nobody sees a bare "{0}" or "%0".
+    const formatEnglish = () =>
+        english === undefined
+            ? undefined
+            : theOneLocalizationManager.simpleFormat(english, l10nParams ?? []);
+    const [localizedText, setLocalizedText] = React.useState(formatEnglish);
     React.useEffect(
         () => {
             // Lookups can answer out of order, so once the inputs change, an earlier lookup's
@@ -73,7 +80,10 @@ export function useL10n2(options: {
                 if (!superseded) setLocalizedText(text);
             };
             if (!l10nKey || l10nKey === "already-localized") {
-                window.setTimeout(() => setTextUnlessSuperseded(english), 0);
+                window.setTimeout(
+                    () => setTextUnlessSuperseded(formatEnglish()),
+                    0,
+                );
             } else {
                 getLocalization({
                     english: english || "", // no need actually to duplicate the English when we have to put it in the XLF anyways
