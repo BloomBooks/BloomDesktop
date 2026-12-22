@@ -5,6 +5,7 @@ using Bloom;
 using Bloom.ImageProcessing;
 using ImageMagick;
 using NUnit.Framework;
+using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.TestUtilities;
 
@@ -470,6 +471,223 @@ namespace BloomTests.ImageProcessing
             image.Composite(rectangle, 50, 40, CompositeOperator.Over);
             image.Write(path, MagickFormat.Png);
             return path;
+        }
+
+        [Test]
+        public void TryGetImageSize_PhotoTurnedByItsOrientation_ReturnsTheTurnedSize()
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+
+            Assert.That(ImageUtils.TryGetImageSize(path, out var size), Is.True);
+            Assert.That(size, Is.EqualTo(new Size(100, 200)));
+        }
+
+        [Test]
+        public void TransformAndCropImage_PhotoTurnedByItsOrientation_CropsThePictureAsItIsShown()
+        {
+            var sourcePath = MakeTurnedPhoto("turned.jpg");
+            var destPath = _folder.Combine("cropped.png");
+
+            // The top half of the picture as it is shown, which is red.
+            Assert.That(Crop(sourcePath, destPath, new Rectangle(0, 0, 100, 100)), Is.True);
+
+            using var cropped = new MagickImage(destPath);
+            Assert.That(cropped.Width, Is.EqualTo(100));
+            Assert.That(cropped.Height, Is.EqualTo(100));
+            AssertIsShownUpright(cropped);
+            AssertMostlyRed(ReadPixel(destPath, 50, 50), "the middle of the crop");
+        }
+
+        [Test]
+        public void ResizeImageFileWithOptionalTransparency_PhotoTurnedByItsOrientation_ScalesThePictureAsItIsShown()
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+
+            Assert.That(ResizeFile(path, new Size(50, 100), false), Is.True);
+
+            Assert.That(GetSize(path), Is.EqualTo(new Size(50, 100)));
+            using (var resized = new MagickImage(path))
+                AssertIsShownUpright(resized);
+            AssertMostlyRed(ReadPixel(path, 25, 25), "the top of the picture");
+            AssertMostlyBlue(ReadPixel(path, 25, 75), "the bottom of the picture");
+        }
+
+        [Test]
+        public void BloomImage_FromFile_PhotoTurnedByItsOrientation_IsUpright()
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+
+            using var picture = BloomImage.FromFile(path);
+
+            Assert.That(picture.FileIsTurnedByItsOrientation, Is.True);
+            Assert.That(picture.Size, Is.EqualTo(new Size(100, 200)));
+            using var bitmap = picture.ToBitmap();
+            var top = bitmap.GetPixel(50, 50);
+            var bottom = bitmap.GetPixel(50, 150);
+            Assert.That(top.R, Is.GreaterThan(200), $"the top should be red, not {top}");
+            Assert.That(top.B, Is.LessThan(60), $"the top should be red, not {top}");
+            Assert.That(bottom.B, Is.GreaterThan(200), $"the bottom should be blue, not {bottom}");
+            Assert.That(bottom.R, Is.LessThan(60), $"the bottom should be blue, not {bottom}");
+        }
+
+        [Test]
+        public void BloomImage_FromFile_UprightPhoto_IsNotTurned()
+        {
+            var path = MakeBlueWithRedRectangle("upright.png");
+
+            using var picture = BloomImage.FromFile(path);
+
+            Assert.That(picture.FileIsTurnedByItsOrientation, Is.False);
+            Assert.That(picture.Size, Is.EqualTo(GetSize(path)));
+        }
+
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_PhotoTurnedByItsOrientation_SavesItUpright()
+        {
+            var sourcePath = MakeTurnedPhoto("turned.jpg");
+            using var bookFolder = new TemporaryFolder(_folder, "book");
+            using var picture = BloomImage.FromFile(sourcePath);
+            picture.Metadata.CopyrightNotice = "Copyright 2026 Somebody";
+
+            var fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                picture,
+                bookFolder.Path,
+                false
+            );
+            // Changing a picture writes its metadata into the book's copy afterwards, as here, and
+            // that metadata says the picture is upright.
+            var savedPath = bookFolder.Combine(fileName);
+            picture.Metadata.Write(savedPath);
+
+            Assert.That(Path.GetExtension(fileName), Is.EqualTo(".jpg"));
+            using (var saved = new MagickImage(savedPath))
+            {
+                AssertIsShownUpright(saved);
+                Assert.That(saved.Width, Is.EqualTo(100));
+                Assert.That(saved.Height, Is.EqualTo(200));
+            }
+            AssertMostlyRed(ReadPixel(savedPath, 50, 50), "the top of the picture");
+            AssertMostlyBlue(ReadPixel(savedPath, 50, 150), "the bottom of the picture");
+            Assert.That(
+                RobustFileIO.MetadataFromFile(savedPath).CopyrightNotice,
+                Is.EqualTo("Copyright 2026 Somebody")
+            );
+        }
+
+        [Test]
+        public void BloomImage_FromFile_CmykJpegNamedPng_ReadsItsCreditsAndColors()
+        {
+            var jpegPath = _folder.Combine("cmyk.jpg");
+            using (var image = new MagickImage(MagickColors.Red, 20, 20))
+            {
+                image.TransformColorSpace(ColorProfiles.SRGB, ColorProfiles.USWebCoatedSWOP);
+                image.Write(jpegPath, MagickFormat.Jpeg);
+            }
+            using (var check = new MagickImage(jpegPath))
+                Assert.That(check.ColorSpace, Is.EqualTo(ColorSpace.CMYK), "setup: a CMYK JPEG");
+            var metadata = new MetadataCore { CopyrightNotice = "Copyright 2026 Somebody" };
+            metadata.Write(jpegPath);
+            var path = _folder.Combine("mislabeled.png");
+            RobustFile.Move(jpegPath, path);
+            var bytesBefore = RobustFile.ReadAllBytes(path);
+
+            using var picture = BloomImage.FromFile(path);
+
+            Assert.That(picture.Format, Is.EqualTo(ImageFileFormat.Jpeg));
+            Assert.That(picture.Metadata.CopyrightNotice, Is.EqualTo("Copyright 2026 Somebody"));
+            using var bitmap = picture.ToBitmap();
+            var color = bitmap.GetPixel(10, 10);
+            Assert.That(color.R, Is.GreaterThan(200), $"should still be red, not {color}");
+            Assert.That(color.G, Is.LessThan(80), $"should still be red, not {color}");
+            Assert.That(color.B, Is.LessThan(80), $"should still be red, not {color}");
+            Assert.That(
+                RobustFile.ReadAllBytes(path),
+                Is.EqualTo(bytesBefore),
+                "reading the picture should leave its file alone"
+            );
+        }
+
+        [TestCase(MagickFormat.Png, ".png", "mislabeled.jpg")]
+        [TestCase(MagickFormat.Jpeg, ".jpg", "mislabeled.png")]
+        [TestCase(MagickFormat.Gif, ".gif", "mislabeled.png")]
+        public void MetadataFromFile_FileNamedAsAnotherFormat_ReadsItsCredits(
+            MagickFormat format,
+            string rightExtension,
+            string wrongName
+        )
+        {
+            var rightPath = _folder.Combine("picture" + rightExtension);
+            using (var image = new MagickImage(MagickColors.Red, 20, 20))
+                image.Write(rightPath, format);
+            var metadata = new MetadataCore { CopyrightNotice = "Copyright 2026 Somebody" };
+            metadata.Write(rightPath);
+            Assert.That(
+                RobustFileIO.MetadataFromFileAsNamed(rightPath).CopyrightNotice,
+                Is.EqualTo("Copyright 2026 Somebody"),
+                "setup: the credits are in the file"
+            );
+            var path = _folder.Combine(wrongName);
+            RobustFile.Move(rightPath, path);
+            var bytesBefore = RobustFile.ReadAllBytes(path);
+
+            var credits = RobustFileIO.MetadataFromFile(path);
+
+            Assert.That(credits.CopyrightNotice, Is.EqualTo("Copyright 2026 Somebody"));
+            Assert.That(
+                RobustFile.ReadAllBytes(path),
+                Is.EqualTo(bytesBefore),
+                "reading the credits should leave the file alone"
+            );
+        }
+
+        /// <summary>
+        /// A 200x100 JPEG, red on the left and blue on the right, whose EXIF orientation turns it
+        /// a quarter turn clockwise. It is shown 100 wide and 200 high, red above blue.
+        /// </summary>
+        private string MakeTurnedPhoto(string name)
+        {
+            var path = _folder.Combine(name);
+            using (var image = new MagickImage(MagickColors.Blue, 200, 100))
+            using (var red = new MagickImage(MagickColors.Red, 100, 100))
+            {
+                image.Composite(red, 0, 0, CompositeOperator.Over);
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.Orientation, (ushort)6);
+                image.SetProfile(exif);
+                image.Orientation = ImageMagick.Orientation.RightTop;
+                image.Write(path, MagickFormat.Jpeg);
+            }
+            using (var check = new MagickImage(path))
+            {
+                Assert.That(
+                    check.Orientation,
+                    Is.EqualTo(ImageMagick.Orientation.RightTop),
+                    "setup: the photo should be turned by its orientation"
+                );
+                Assert.That(check.Width, Is.EqualTo(200), "setup: the stored pixels are wide");
+            }
+            return path;
+        }
+
+        private static void AssertIsShownUpright(IMagickImage<byte> image)
+        {
+            Assert.That(
+                image.Orientation,
+                Is.AnyOf(ImageMagick.Orientation.Undefined, ImageMagick.Orientation.TopLeft),
+                "the file should not turn its picture"
+            );
+        }
+
+        private static void AssertMostlyRed(IMagickColor<byte> color, string where)
+        {
+            Assert.That(color.R, Is.GreaterThan(200), $"{where} should be red, not {color}");
+            Assert.That(color.B, Is.LessThan(60), $"{where} should be red, not {color}");
+        }
+
+        private static void AssertMostlyBlue(IMagickColor<byte> color, string where)
+        {
+            Assert.That(color.B, Is.GreaterThan(200), $"{where} should be blue, not {color}");
+            Assert.That(color.R, Is.LessThan(60), $"{where} should be blue, not {color}");
         }
 
         private static bool Crop(string sourcePath, string destPath, Rectangle cropRectangle)

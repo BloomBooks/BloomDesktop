@@ -1204,7 +1204,7 @@ namespace Bloom.Edit
         {
             if (
                 ImageUtils.AppearsToBeJpeg(imageInfo)
-                && JpegWarningDialog.ShouldWarnAboutJpeg(imageInfo.Image)
+                && JpegWarningDialog.ShouldWarnAboutJpeg(imageInfo)
             )
             {
                 using (LegacyDpiDialogLauncher.EnterLegacyDpiScope())
@@ -1651,66 +1651,58 @@ namespace Bloom.Edit
                     using (var memoryStream = new MemoryStream(bytes))
                     using (var image = System.Drawing.Image.FromStream(memoryStream))
                     {
-                        string extension = ".png";
-                        // Don't be tempted to close this 'using' after we're done with the
-                        // bloomImage. Disposing it will also dispose the image, so keep
-                        // it until we're done with that.
-                        using (var bloomImage = BloomImage.FromImage(image))
-                        {
-                            // Determine output format (keep original JPEG vs default to PNG)
-                            var isJpeg = ImageUtils.AppearsToBeJpeg(bloomImage);
-                            if (isJpeg)
-                                extension = ".jpg";
+                        // Determine output format (keep original JPEG vs default to PNG)
+                        var isJpeg = ImageUtils.GetImageFileFormat(bytes) == ImageFileFormat.Jpeg;
+                        var extension = isJpeg ? ".jpg" : ".png";
 
-                            var fileName = desiredFileNameWithoutExtension + extension;
-                            var filePath = Path.Combine(_model.CurrentBook.FolderPath, fileName);
+                        var fileName = desiredFileNameWithoutExtension + extension;
+                        var filePath = Path.Combine(_model.CurrentBook.FolderPath, fileName);
 
-                            // Scale down large images.
-                            // - Prefer scaling so the largest dimension is at most 256px.
-                            // - But avoid making the smaller dimension too small; aim for it to be at least 128px.
-                            // We choose the scale factor that shrinks the least while satisfying both constraints,
-                            // and never upscale.
-                            const int kMaxDim = 256;
-                            const int kMinDim = 128;
-                            using var fs = RobustFile.Create(filePath);
-                            var format = isJpeg
-                                ? System.Drawing.Imaging.ImageFormat.Jpeg
-                                : System.Drawing.Imaging.ImageFormat.Png;
+                        // Scale down large images.
+                        // - Prefer scaling so the largest dimension is at most 256px.
+                        // - But avoid making the smaller dimension too small; aim for it to be at least 128px.
+                        // We choose the scale factor that shrinks the least while satisfying both constraints,
+                        // and never upscale.
+                        const int kMaxDim = 256;
+                        const int kMinDim = 128;
+                        using var fs = RobustFile.Create(filePath);
+                        var format = isJpeg
+                            ? System.Drawing.Imaging.ImageFormat.Jpeg
+                            : System.Drawing.Imaging.ImageFormat.Png;
 
-                            using (
-                                var resized = ImageUtils.TryShrinkImageToApproxSize(
-                                    image,
-                                    kMaxDim,
-                                    kMinDim
-                                )
+                        using (
+                            var resized = ImageUtils.TryShrinkImageToApproxSize(
+                                image,
+                                kMaxDim,
+                                kMinDim
                             )
-                            {
-                                if (resized != null)
-                                    resized.Save(fs, format);
-                                else
-                                    image.Save(fs, format);
-                            }
-
-                            // tell the caller that we have added the image.
-                            // Why is most of the file name both part of the client context and
-                            // sent as the message? For the context, we need something that
-                            // doesn't depend on whether we make a jpg or png, because we don't
-                            // find that out until the code just above here executes, and long
-                            // before that, JS code needs to set up the listener with a clientContext
-                            // based on which image we're expecting. OTOH, the code that receives
-                            // the message needs to know exactly what file was created.
-                            // We could just pass the extension, but it doesn't cost much to
-                            // include the whole filename, and one day we might use this for
-                            // something that would need to de-duplicate file names.
-                            dynamic eventBundle = new DynamicJson();
-                            eventBundle.message = fileName;
-                            _webSocketServer.SendBundle(
-                                "makeThumbnailFile-" + desiredFileNameWithoutExtension,
-                                "success",
-                                eventBundle
-                            );
-                            Debug.WriteLine("Added image for: " + fileName);
+                        )
+                        {
+                            if (resized != null)
+                                resized.Save(fs, format);
+                            else
+                                image.Save(fs, format);
                         }
+
+                        // tell the caller that we have added the image.
+                        // Why is most of the file name both part of the client context and
+                        // sent as the message? For the context, we need something that
+                        // doesn't depend on whether we make a jpg or png, because we don't
+                        // find that out until the code just above here executes, and long
+                        // before that, JS code needs to set up the listener with a clientContext
+                        // based on which image we're expecting. OTOH, the code that receives
+                        // the message needs to know exactly what file was created.
+                        // We could just pass the extension, but it doesn't cost much to
+                        // include the whole filename, and one day we might use this for
+                        // something that would need to de-duplicate file names.
+                        dynamic eventBundle = new DynamicJson();
+                        eventBundle.message = fileName;
+                        _webSocketServer.SendBundle(
+                            "makeThumbnailFile-" + desiredFileNameWithoutExtension,
+                            "success",
+                            eventBundle
+                        );
+                        Debug.WriteLine("Added image for: " + fileName);
                     }
                 }
                 catch (Exception ex)

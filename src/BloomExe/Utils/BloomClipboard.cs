@@ -5,7 +5,6 @@
 // This software is licensed under the MIT License (http://opensource.org/licenses/MIT)
 using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -182,12 +181,6 @@ namespace Bloom.Utils
             if (image == null)
                 return;
             var originalPath = image.OriginalFilePath;
-            if (image.Image == null)
-            {
-                if (!string.IsNullOrEmpty(originalPath))
-                    SetE2eContents(new E2eContents { Files = new[] { originalPath } });
-                return;
-            }
             if (!string.IsNullOrEmpty(originalPath))
             {
                 SetE2eContents(new E2eContents { PicturePath = originalPath, Text = originalPath });
@@ -312,8 +305,7 @@ namespace Bloom.Utils
 
         /// <summary>
         /// Put a picture on the Windows clipboard. When the picture came from a file, the file's
-        /// path goes on the clipboard beside it as text; when there is a path but no picture, the
-        /// path goes on as a copied file.
+        /// path goes on the clipboard beside it as text.
         /// </summary>
         private static void CopyImageToWindowsClipboard(BloomImage image)
         {
@@ -321,21 +313,16 @@ namespace Bloom.Utils
             if (image == null)
                 return;
 
-            if (image.Image == null)
-            {
-                // no image, but maybe a path
-                if (!string.IsNullOrEmpty(image.OriginalFilePath))
-                    Clipboard.SetFileDropList(new StringCollection() { image.OriginalFilePath });
-                return;
-            }
+            // The clipboard keeps the bitmap after this method returns, so it is not disposed here.
+            var bitmap = image.ToBitmap();
             if (string.IsNullOrEmpty(image.OriginalFilePath))
             {
-                Clipboard.SetImage(image.Image);
+                Clipboard.SetImage(bitmap);
                 return;
             }
             IDataObject clips = new DataObject();
             clips.SetData(DataFormats.UnicodeText, image.OriginalFilePath);
-            clips.SetData(DataFormats.Bitmap, image.Image);
+            clips.SetData(DataFormats.Bitmap, bitmap);
             // true here means that the image should remain on the System.Windows.Forms.Clipboard if the application exits
             Clipboard.SetDataObject(clips, true);
         }
@@ -366,7 +353,8 @@ namespace Bloom.Utils
                 var o = dataObject.GetData("PNG") as Stream;
                 try
                 {
-                    return BloomImage.FromImage(Image.FromStream(o));
+                    using (var pngImage = Image.FromStream(o))
+                        return BloomImage.FromImage(pngImage);
                 }
                 catch (Exception e)
                 {
@@ -378,7 +366,8 @@ namespace Bloom.Utils
                 BloomImage plainImage = null;
                 try
                 {
-                    plainImage = BloomImage.FromImage(Clipboard.GetImage()); // this method won't copy any metadata
+                    using (var clipboardImage = Clipboard.GetImage())
+                        plainImage = BloomImage.FromImage(clipboardImage); // this method won't copy any metadata
                     var haveFileUrl =
                         !string.IsNullOrEmpty(textData) && RobustFile.Exists(textData);
 

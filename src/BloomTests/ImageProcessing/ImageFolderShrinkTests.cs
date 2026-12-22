@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using Bloom.ImageProcessing;
+using ImageMagick;
 using NUnit.Framework;
 using SIL.Core.ClearShare;
 using SIL.Progress;
@@ -362,9 +363,111 @@ namespace BloomTests.ImageProcessing
             }
         }
 
+        [Test]
+        public void FixSizeAndTransparencyOfImagesInFolder_OversizedPhotoTurnedByItsOrientation_KeepsItsShape()
+        {
+            using (var folder = new TemporaryFolder("FixSizeOfImagesInFolder_TurnedPhoto"))
+            {
+                // Stored wide, shown tall: a phone's portrait photo.
+                var path = folder.Combine("portrait.jpg");
+                using (
+                    var image = new MagickImage(
+                        MagickColors.Gray,
+                        kOversizedLongSide,
+                        kOversizedShortSide
+                    )
+                )
+                {
+                    var exif = new ExifProfile();
+                    exif.SetValue(ExifTag.Orientation, (ushort)6);
+                    image.SetProfile(exif);
+                    image.Orientation = ImageMagick.Orientation.RightTop;
+                    image.Write(path, MagickFormat.Jpeg);
+                }
+                Assert.That(
+                    ImageUtils.TryGetImageSize(path, out var shownBefore),
+                    Is.True,
+                    "setup"
+                );
+                Assert.That(
+                    shownBefore,
+                    Is.EqualTo(new Size(kOversizedShortSide, kOversizedLongSide)),
+                    "setup: the photo should be shown tall"
+                );
+
+                ImageUtils.FixSizeAndTransparencyOfImagesInFolder(
+                    folder.Path,
+                    new List<string>(),
+                    new NullProgress()
+                );
+
+                Assert.That(ImageUtils.TryGetImageSize(path, out var shownAfter), Is.True);
+                Assert.That(
+                    shownAfter.Height,
+                    Is.LessThan(kOversizedLongSide),
+                    "Test problem: the photo was not actually shrunk."
+                );
+                Assert.That(
+                    (double)shownAfter.Width / shownAfter.Height,
+                    Is.EqualTo((double)kOversizedShortSide / kOversizedLongSide).Within(0.01),
+                    $"the shrunk photo should keep its shape, but it is {shownAfter}"
+                );
+            }
+        }
+
+        [Test]
+        public void FixSizeAndTransparencyOfImagesInFolder_FileNamedToFix_PutsItsSeeThroughPartsOnWhite()
+        {
+            using (var folder = new TemporaryFolder("FixSizeOfImagesInFolder_Transparency"))
+            {
+                var fixPath = folder.Combine("fix.png");
+                var keepPath = folder.Combine("keep.png");
+                foreach (var path in new[] { fixPath, keepPath })
+                {
+                    using (var bitmap = new Bitmap(20, 10, PixelFormat.Format32bppArgb))
+                    {
+                        using (var graphics = Graphics.FromImage(bitmap))
+                        {
+                            graphics.Clear(Color.Transparent);
+                            graphics.FillRectangle(Brushes.Red, 0, 0, 10, 10);
+                        }
+                        bitmap.Save(path, ImageFormat.Png);
+                    }
+                }
+                WriteIntellectualPropertyMetadata(fixPath, "Bilha Amos");
+                var keepBytes = File.ReadAllBytes(keepPath);
+                Assert.That(
+                    ReadPixel(fixPath, 15, 5).A,
+                    Is.EqualTo(0),
+                    "setup: the right half should be see-through"
+                );
+
+                ImageUtils.FixSizeAndTransparencyOfImagesInFolder(
+                    folder.Path,
+                    new List<string> { "fix.png" },
+                    new NullProgress()
+                );
+
+                Assert.That(ReadPixel(fixPath, 15, 5).ToArgb(), Is.EqualTo(Color.White.ToArgb()));
+                Assert.That(ReadPixel(fixPath, 5, 5).ToArgb(), Is.EqualTo(Color.Red.ToArgb()));
+                AssertHasIntellectualPropertyMetadata(fixPath, "Bilha Amos", "after the fix");
+                Assert.That(
+                    File.ReadAllBytes(keepPath),
+                    Is.EqualTo(keepBytes),
+                    "a file not named to fix should be left alone"
+                );
+            }
+        }
+
         #endregion
 
         #region helpers
+
+        private static Color ReadPixel(string path, int x, int y)
+        {
+            using (var bitmap = new Bitmap(path))
+                return bitmap.GetPixel(x, y);
+        }
 
         /// <summary>
         /// Create an image file of the given size with enough variation in it to be a plausible

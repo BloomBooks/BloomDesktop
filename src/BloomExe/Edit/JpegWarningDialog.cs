@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using Bloom.ImageProcessing;
 using L10NSharp;
 
 namespace Bloom.Edit
@@ -43,11 +44,9 @@ Please select from one of the following, then click “OK”:"
         /// Tells whether the supplied image looks suspiciously like a file that
         /// would be better off as a PNG. Not particularly smart, but fast.
         /// </summary>
-        public static Boolean ShouldWarnAboutJpeg(Image image)
+        public static Boolean ShouldWarnAboutJpeg(BloomImage image)
         {
-            var bmp = image as Bitmap;
-            if (bmp == null)
-                return false;
+            using var bmp = image.ToBitmap();
             //Note: currently I can't justify why initially I was testing for greyscale.... maybe the logic will return...
             return HasLotsOfWhiteSpace(bmp)
                 && ( /*IsGreyScale(bmp) || */

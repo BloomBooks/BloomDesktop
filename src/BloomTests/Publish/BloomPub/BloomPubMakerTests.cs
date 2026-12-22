@@ -1965,10 +1965,10 @@ namespace BloomTests.Publish.BloomPub
             using (var tempFile = TempFile.WithExtension(Path.GetExtension(path)))
             {
                 RobustFile.WriteAllBytes(tempFile.Path, reducedBytes);
-                using (var newImage = BloomImage.FromFileRobustly(tempFile.Path))
+                using (var newImage = Image.FromFile(tempFile.Path))
                     Assert.AreEqual(
                         PixelFormat.Format32bppArgb,
-                        newImage.Image.PixelFormat,
+                        newImage.PixelFormat,
                         "should have switched to 32bit depth"
                     );
             }

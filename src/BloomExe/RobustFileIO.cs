@@ -120,27 +120,29 @@ namespace Bloom
         /// </summary>
         public static MetadataCore MetadataFromFile(string path)
         {
-            // Books sometimes use image files that are mislabeled.  JPEG files sometimes have been given
-            // .png extensions, and it's likely that PNG files have been given .jpg extensions.  TagLib crashes
-            // trying to read the metadata in such cases, so we prevent that particular crash in this method.
-            if (Path.GetExtension(path).ToLowerInvariant() == ".png" && ImageUtils.IsJpegFile(path))
+            var format = RobustFile.Exists(path)
+                ? ImageUtils.GetImageFileFormat(path)
+                : ImageFileFormat.Unknown;
+            return MetadataFromFile(path, format);
+        }
+
+        /// <summary>
+        /// Get the image metadata from a file whose bytes are known to be in the given format.
+        /// </summary>
+        public static MetadataCore MetadataFromFile(string path, ImageFileFormat format)
+        {
+            // Books sometimes use image files that are mislabeled: JPEG files have been given .png
+            // extensions, and PNG files .jpg extensions. TagLib chooses how to read a file by its
+            // extension and crashes on such a file, so a mislabeled file is read through a copy
+            // with the right extension.
+            var rightExtension = ImageUtils.GetExtensionForImageFileFormat(format);
+            if (rightExtension == null || ImageUtils.GetImageFileFormatForExtension(path) == format)
+                return MetadataFromFileAsNamed(path);
+            using (var copy = TempFile.WithExtension(rightExtension))
             {
-                using (var jpegFile = TempFile.WithExtension(".jpg"))
-                {
-                    RobustFile.Copy(path, jpegFile.Path, true);
-                    return MetadataFromFileAsNamed(jpegFile.Path);
-                }
+                RobustFile.Copy(path, copy.Path, true);
+                return MetadataFromFileAsNamed(copy.Path);
             }
-            if (ImageUtils.HasJpegExtension(path) && ImageUtils.IsPngFile(path))
-            {
-                using (var pngFile = TempFile.WithExtension(".png"))
-                {
-                    RobustFile.Copy(path, pngFile.Path, true);
-                    return MetadataFromFileAsNamed(pngFile.Path);
-                }
-            }
-            // Assume everything is okay.
-            return MetadataFromFileAsNamed(path);
         }
 
         /// <summary>

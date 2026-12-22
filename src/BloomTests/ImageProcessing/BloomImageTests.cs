@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using Bloom.ImageProcessing;
+using ImageMagick;
 using NUnit.Framework;
 using SIL.IO;
 
@@ -25,16 +26,58 @@ namespace BloomTests.ImageProcessing
         }
 
         /// <summary>
-        /// now, whether it should give the same image or just a clone is left to the future,
-        /// this would just document whatever is true
+        /// A picture made from a System.Drawing image has that image's size and pixels, and
+        /// ToBitmap gives them back.
         /// </summary>
         [Test]
-        public void Image_CreatedWithImageOnly_GivesSameImage()
+        public void FromImage_ThenToBitmap_KeepsThePixels()
         {
-            Bitmap bitmap = new Bitmap(10, 10);
-            using (var pi = BloomImage.FromImage(bitmap))
+            var colors = new[]
             {
-                Assert.AreEqual(bitmap, pi.Image);
+                Color.FromArgb(255, 10, 20, 30),
+                Color.FromArgb(128, 200, 100, 50),
+                Color.FromArgb(0, 0, 0, 0),
+            };
+            var bitmap = new Bitmap(colors.Length, 2, PixelFormat.Format32bppArgb);
+            for (var x = 0; x < colors.Length; x++)
+            {
+                bitmap.SetPixel(x, 0, colors[x]);
+                bitmap.SetPixel(x, 1, Color.White);
+            }
+            Assert.That(
+                bitmap.GetPixel(1, 0).ToArgb(),
+                Is.EqualTo(colors[1].ToArgb()),
+                "setup: the half-transparent pixel should be in place"
+            );
+            using (var pi = BloomImage.FromImage(bitmap))
+            using (var result = pi.ToBitmap())
+            {
+                Assert.That(pi.Size, Is.EqualTo(new Size(colors.Length, 2)));
+                Assert.That(result.Size, Is.EqualTo(new Size(colors.Length, 2)));
+                for (var x = 0; x < colors.Length; x++)
+                {
+                    Assert.That(
+                        result.GetPixel(x, 0).ToArgb(),
+                        Is.EqualTo(colors[x].ToArgb()),
+                        $"pixel {x} of the top row"
+                    );
+                    Assert.That(result.GetPixel(x, 1).ToArgb(), Is.EqualTo(Color.White.ToArgb()));
+                }
+            }
+        }
+
+        [Test]
+        public void FromImage_LeavesTheCallersPictureUsable()
+        {
+            using (var bitmap = new Bitmap(10, 6))
+            {
+                using (var pi = BloomImage.FromImage(bitmap))
+                    Assert.That(pi.Size, Is.EqualTo(new Size(10, 6)), "setup");
+                Assert.DoesNotThrow(() =>
+                {
+                    using (var stream = new MemoryStream())
+                        bitmap.Save(stream, ImageFormat.Png);
+                });
             }
         }
 
@@ -47,7 +90,7 @@ namespace BloomTests.ImageProcessing
                 bitmap.Save(temp.Path);
                 using (var pi = BloomImage.FromFile(temp.Path))
                 {
-                    Assert.AreEqual(10, pi.Image.Width);
+                    Assert.AreEqual(10, pi.Width);
                 }
             }
         }
@@ -95,20 +138,20 @@ namespace BloomTests.ImageProcessing
         }
 
         [Test]
-        public void ImageSetter_SameValue_NotDisposed()
+        public void ReplacePicture_DisposesTheOldPictureAndUsesTheNewOne()
         {
             using (var pi = BloomImage.FromImage(new Bitmap(1, 1)))
             {
-                // System under test
-                pi.Image = pi.Image;
+                var oldPicture = pi.Picture;
+                Assert.That(oldPicture.Width, Is.EqualTo(1), "setup");
 
-                // If disposed of, calling the Width getter should throw an exception
-                // Note: Don't check against pi.Disposed. That belongs to the BloomImage class.
-                // This test checks for if the BloomImage's Image member has been disposed of,
-                // not whether or not the BloomImage is disposed of.
-                Assert.DoesNotThrow(() =>
+                pi.ReplacePicture(new MagickImage(MagickColors.Red, 3, 2), ImageFileFormat.Png);
+
+                Assert.That(pi.Size, Is.EqualTo(new Size(3, 2)));
+                Assert.That(pi.Format, Is.EqualTo(ImageFileFormat.Png));
+                Assert.Throws<ObjectDisposedException>(() =>
                 {
-                    _ = pi.Image.Width;
+                    _ = oldPicture.Width;
                 });
             }
         }
@@ -213,9 +256,9 @@ namespace BloomTests.ImageProcessing
                 using (var bloomImageToSave = BloomImage.FromFile(saved.Path))
                 {
                     Assert.AreEqual(
-                        pixelFormat,
-                        bloomImageToSave.Image.PixelFormat,
-                        "Format was lost when loading into BloomImage"
+                        (pixelFormat & PixelFormat.Indexed) != 0,
+                        bloomImageToSave.IsIndexed,
+                        "Palette was lost when loading into BloomImage"
                     );
                 }
                 using (var loaded = Image.FromFile(saved.Path))

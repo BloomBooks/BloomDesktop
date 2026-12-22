@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Bloom;
 using Bloom.ImageProcessing;
+using ImageMagick;
 using NUnit.Framework;
 using SIL.IO;
 
@@ -110,9 +111,9 @@ namespace BloomTests.RuntimeImageProcessing
                 );
                 using (var bloomImage = BloomImage.FromImage(source))
                 using (
-                    var result = (Bitmap)
-                        RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
+                    var transparent = RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
+                using (var result = SystemDrawingBridge.ToBitmap(transparent))
                 {
                     Assert.That(
                         result.GetPixel(0, 0).A,
@@ -198,9 +199,9 @@ namespace BloomTests.RuntimeImageProcessing
                 );
                 using (var bloomImage = BloomImage.FromImage(source))
                 using (
-                    var result = (Bitmap)
-                        RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
+                    var transparent = RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
+                using (var result = SystemDrawingBridge.ToBitmap(transparent))
                 {
                     Assert.That(
                         result.GetPixel(0, 0).A,
@@ -250,9 +251,9 @@ namespace BloomTests.RuntimeImageProcessing
                 );
                 using (var bloomImage = BloomImage.FromImage(source))
                 using (
-                    var result = (Bitmap)
-                        RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
+                    var transparent = RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
+                using (var result = SystemDrawingBridge.ToBitmap(transparent))
                 {
                     Assert.That(
                         result.GetPixel(5, 5).A,
@@ -264,6 +265,59 @@ namespace BloomTests.RuntimeImageProcessing
                         Is.EqualTo(0),
                         "white should be fully transparent"
                     );
+                }
+            }
+        }
+
+        /// <summary>
+        /// In a palette picture, the pixels of the palette's near-white colors become see-through,
+        /// and the result still has only the palette's colors, which keeps its PNG much smaller
+        /// than one with an alpha value for every pixel.
+        /// </summary>
+        [Test]
+        public void MakePngBackgroundTransparent_PalettePicture_MakesItsWhitePaletteColorSeeThrough()
+        {
+            using (var file = TempFile.WithExtension(".png"))
+            {
+                using (var image = new MagickImage(MagickColors.White, 10, 10))
+                using (var black = new MagickImage(MagickColors.Black, 5, 10))
+                {
+                    image.Composite(black, 0, 0, CompositeOperator.Over);
+                    image.Write(file.Path, MagickFormat.Png8);
+                }
+                using (var bloomImage = BloomImage.FromFile(file.Path))
+                {
+                    Assert.That(
+                        bloomImage.IsIndexedAndOpaque,
+                        Is.True,
+                        "setup: the picture should be an opaque palette picture"
+                    );
+                    using (
+                        var transparent = RuntimeImageProcessor.MakePngBackgroundTransparent(
+                            bloomImage
+                        )
+                    )
+                    using (var result = SystemDrawingBridge.ToBitmap(transparent))
+                    {
+                        // Byte 25 of a PNG is its color type. Types 4 and 6 keep an alpha value
+                        // for every pixel, which makes a much bigger file than a list of
+                        // see-through colors.
+                        var png = transparent.ToByteArray(MagickFormat.Png);
+                        Assert.That(
+                            png[25],
+                            Is.Not.EqualTo(4).And.Not.EqualTo(6),
+                            "a PNG of the result should list its see-through colors"
+                        );
+                        using (var reread = new MagickImage(png))
+                            Assert.That(
+                                ImageUtils.HasTransparency(reread, samplePixels: false),
+                                Is.True,
+                                "a PNG of the result should be see-through"
+                            );
+                        Assert.That(result.GetPixel(7, 5).A, Is.EqualTo(0), "white");
+                        Assert.That(result.GetPixel(2, 5).A, Is.EqualTo(255), "black");
+                        Assert.That(result.GetPixel(2, 5).R, Is.EqualTo(0), "black");
+                    }
                 }
             }
         }

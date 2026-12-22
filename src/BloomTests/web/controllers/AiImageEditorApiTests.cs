@@ -13,6 +13,7 @@ using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using Bloom.web.controllers;
 using BloomTests.ImageProcessing;
+using ImageMagick;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SIL.Code;
@@ -715,7 +716,7 @@ namespace BloomTests.web.controllers
                 Is.GreaterThan(1.5 * LengthInBookFolder(oldSrc)),
                 "setup: big enough that only the transparency check can stop the conversion"
             );
-            using (var image = Image.FromFile(Path.Combine(_bookFolder.Path, newName)))
+            using (var image = new MagickImage(Path.Combine(_bookFolder.Path, newName)))
             {
                 Assert.That(
                     ImageUtils.HasTransparency(image),
@@ -837,6 +838,7 @@ namespace BloomTests.web.controllers
                 "setup: big enough that only the transparency check can stop the conversion"
             );
             using (var check = Image.FromFile(newPath))
+            using (var checkPicture = new MagickImage(newPath))
             {
                 Assert.That(
                     ((Bitmap)check).GetPixel(5, 5).A,
@@ -844,7 +846,7 @@ namespace BloomTests.web.controllers
                     "setup: the corner must be opaque, or the old corner-only check would have caught it"
                 );
                 Assert.That(
-                    ImageUtils.HasTransparency(check),
+                    ImageUtils.HasTransparency(checkPicture),
                     Is.True,
                     "setup: the scattered sampling must see the interior cutout"
                 );

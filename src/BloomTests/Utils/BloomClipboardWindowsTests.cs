@@ -55,7 +55,7 @@ namespace BloomTests.Utils
                     // There is no working BloomImage.Equals(), so just try a few properties
                     Assert.AreEqual(image.FileName, resultingImage.FileName);
                     Assert.AreEqual(image.Size, resultingImage.Size);
-                    Assert.AreEqual(image.Image.Flags, resultingImage.Image.Flags);
+                    Assert.AreEqual(image.HasTransparency(), resultingImage.HasTransparency());
                 }
             }
         }
@@ -72,7 +72,7 @@ namespace BloomTests.Utils
                     // There is no working BloomImage.Equals(), so just try a few properties
                     Assert.AreEqual(image.FileName, resultingImage.FileName);
                     Assert.AreEqual(image.Size, resultingImage.Size);
-                    Assert.AreEqual(image.Image.Flags, resultingImage.Image.Flags);
+                    Assert.AreEqual(image.HasTransparency(), resultingImage.HasTransparency());
                 }
             }
         }
@@ -97,7 +97,7 @@ namespace BloomTests.Utils
                     Assert.IsTrue(resultingImage.Metadata.IsMinimallyComplete);
                     Assert.AreEqual(preCopyLicense, resultingImage.Metadata.License.Token);
                     Assert.AreEqual(preCopyCollectionUri, resultingImage.Metadata.CollectionUri);
-                    Assert.AreEqual(image.Image.Flags, resultingImage.Image.Flags);
+                    Assert.AreEqual(image.HasTransparency(), resultingImage.HasTransparency());
                 }
             }
         }

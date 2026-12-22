@@ -11,6 +11,7 @@ using Bloom.Collection;
 using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.SafeXml;
+using ImageMagick;
 using NUnit.Framework;
 using SIL.Core.ClearShare;
 using SIL.IO;
@@ -297,7 +298,7 @@ namespace BloomTests.ImageProcessing
                         {
                             var wasOpaque = photo.GetPixel(x, y);
                             photo.SetPixel(x, y, Color.FromArgb(254, wasOpaque));
-                            if (!ImageUtils.HasTransparency(photo))
+                            if (!HasTransparency(photo))
                             {
                                 strayX = x;
                                 break;
@@ -313,12 +314,12 @@ namespace BloomTests.ImageProcessing
                     // Sanity: the transparency really is in the image, and only the exhaustive scan
                     // sees it — otherwise this test would pass without exercising the choice at all.
                     Assert.That(
-                        ImageUtils.HasTransparency(photo),
+                        HasTransparency(photo),
                         Is.False,
                         "setup: sampling should miss a single stray pixel"
                     );
                     Assert.That(
-                        ImageUtils.HasTransparency(photo, samplePixels: false),
+                        HasTransparency(photo, samplePixels: false),
                         Is.True,
                         "setup: the stray pixel should really be there"
                     );
@@ -755,6 +756,15 @@ namespace BloomTests.ImageProcessing
         // for good.
         // ------------------------------------------------------------------
 
+        /// <summary>
+        /// ImageUtils.HasTransparency of a System.Drawing picture, by way of a Magick.NET copy.
+        /// </summary>
+        private static bool HasTransparency(Image image, bool samplePixels = true)
+        {
+            using var picture = SystemDrawingBridge.ToMagickImage(image);
+            return ImageUtils.HasTransparency(picture, samplePixels);
+        }
+
         // A 32-bit bitmap with an opaque border and a fully transparent middle: the shape of a
         // subject knocked out of an otherwise solid canvas. The border is wider than the 15-pixel
         // corner scan, so the corner alone sees nothing but opaque pixels.
@@ -805,7 +815,7 @@ namespace BloomTests.ImageProcessing
                 );
 
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap),
+                    HasTransparency(bitmap),
                     Is.True,
                     "an interior-only cutout must be found, or the AI image editor would flatten it"
                 );
@@ -841,7 +851,7 @@ namespace BloomTests.ImageProcessing
                 );
 
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap),
+                    HasTransparency(bitmap),
                     Is.True,
                     "a transparent palette entry means the picture has transparency"
                 );
@@ -860,7 +870,7 @@ namespace BloomTests.ImageProcessing
                 bitmap.Palette = palette;
 
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap),
+                    HasTransparency(bitmap),
                     Is.False,
                     "an all-opaque palette means no transparency"
                 );
@@ -880,7 +890,7 @@ namespace BloomTests.ImageProcessing
                     bitmap.SetPixel(x, y, Color.FromArgb(255, (x * 3) % 256, (y * 5) % 256, 128));
 
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap),
+                    HasTransparency(bitmap),
                     Is.False,
                     "an opaque image must not be reported as transparent"
                 );
@@ -900,11 +910,11 @@ namespace BloomTests.ImageProcessing
                     bitmap.SetPixel(x, y, Color.FromArgb(255, 10, 20, 30));
                 bitmap.SetPixel(390, 390, Color.FromArgb(0, 0, 0, 0));
 
-                var first = ImageUtils.HasTransparency(bitmap);
+                var first = HasTransparency(bitmap);
                 for (int i = 0; i < 5; ++i)
                 {
                     Assert.That(
-                        ImageUtils.HasTransparency(bitmap),
+                        HasTransparency(bitmap),
                         Is.EqualTo(first),
                         "the same picture must get the same answer every time"
                     );
@@ -940,12 +950,12 @@ namespace BloomTests.ImageProcessing
                 _pathToTestImages,
                 "truecolor-trns.png"
             );
-            using (var image = Image.FromFile(path))
+            using (var image = new MagickImage(path))
             {
                 Assert.That(
                     ImageUtils.HasTransparency(image, samplePixels: false),
                     Is.True,
-                    $"a tRNS truecolour PNG must not be called opaque (GDI+ gave us {image.PixelFormat})"
+                    $"a tRNS truecolour PNG must not be called opaque (Magick.NET read it as {image.ClassType}, alpha {image.HasAlpha})"
                 );
             }
         }
@@ -970,13 +980,13 @@ namespace BloomTests.ImageProcessing
                 // Sanity: the sampled answer really does miss it, so the two modes are being
                 // distinguished rather than both trivially succeeding.
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap, samplePixels: true),
+                    HasTransparency(bitmap, samplePixels: true),
                     Is.False,
                     "setup: one stray pixel is exactly what sampling cannot see"
                 );
 
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap, samplePixels: false),
+                    HasTransparency(bitmap, samplePixels: false),
                     Is.True,
                     "reading every pixel must find it"
                 );
@@ -1005,7 +1015,7 @@ namespace BloomTests.ImageProcessing
             )
             {
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap, samplePixels: false),
+                    HasTransparency(bitmap, samplePixels: false),
                     Is.True,
                     $"a transparent pixel at ({x},{y}) must be found"
                 );
@@ -1034,7 +1044,7 @@ namespace BloomTests.ImageProcessing
                 );
 
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap, samplePixels: false),
+                    HasTransparency(bitmap, samplePixels: false),
                     Is.True,
                     "transparency in a premultiplied image must still be found"
                 );
@@ -1052,7 +1062,7 @@ namespace BloomTests.ImageProcessing
                     g.Clear(Color.FromArgb(255, 10, 20, 30));
 
                 Assert.That(
-                    ImageUtils.HasTransparency(bitmap, samplePixels: false),
+                    HasTransparency(bitmap, samplePixels: false),
                     Is.False,
                     "an opaque image must not be reported as transparent"
                 );
@@ -1072,8 +1082,8 @@ namespace BloomTests.ImageProcessing
                     palette.Entries[i] = Color.FromArgb(255, i % 256, 128, 64);
                 bitmap.Palette = palette;
 
-                Assert.That(ImageUtils.HasTransparency(bitmap, samplePixels: false), Is.True);
-                Assert.That(ImageUtils.HasTransparency(bitmap, samplePixels: true), Is.True);
+                Assert.That(HasTransparency(bitmap, samplePixels: false), Is.True);
+                Assert.That(HasTransparency(bitmap, samplePixels: true), Is.True);
             }
         }
 
@@ -1485,16 +1495,10 @@ namespace BloomTests.ImageProcessing
                     relPath.Replace('/', Path.DirectorySeparatorChar)
                 );
                 using var bloomImage = BloomImage.FromFileRobustly(imagePath);
-                var bmp = bloomImage.Image as Bitmap;
-                if (bmp == null)
-                {
-                    sb.AppendLine($"<p><b>{Path.GetFileName(relPath)}</b>: not a Bitmap</p>");
-                    continue;
-                }
-                var buckets = ImageUtils.GetDominantColorBucketsForDiagnostics(bmp);
+                var buckets = ImageUtils.GetDominantColorBucketsForDiagnostics(bloomImage.Picture);
                 var result = ImageUtils.ShouldMakeBackgroundTransparent(bloomImage);
                 sb.AppendLine(
-                    $"<h2>{Path.GetFileName(relPath)} ({bmp.Width}×{bmp.Height}) — "
+                    $"<h2>{Path.GetFileName(relPath)} ({bloomImage.Width}×{bloomImage.Height}) — "
                     + $"{buckets.Length} buckets — "
                     + $"<span style='color:{(result ? "green" : "red")}'>"
                     + $"{(result ? "LINE ART ✓" : "not line art")}</span></h2>"
