@@ -15,7 +15,7 @@ file goes into the BloomPUB with the book.
 - When a page cannot be played, bloom-player shows one general sentence and puts the reason on the console. The Play tab shows the reason.
 - The Play tab's score starts at 0 / 0 on every page. A shared score shows only in bloom-player.
 - A script's own link to the first page of a score, with `goToPage`, does not start that score again. A canvas button's link does.
-- A script may put an `input` on the page for a typed answer. bloom-player lets the player type in it. The Play tab does not yet; a fix is being made.
+- In the Play tab, Ctrl keys and pasting do nothing in an `input` that a script put on the page. Bloom lets the player type there only on a page with a script.
 
 **Write old JavaScript.** No build rewrites a book's script. It needs Chrome 61 at least, and `?.` and `??` need Chrome 80.
 
@@ -76,7 +76,7 @@ every special case, such as a sum that carries once.
 
 ## Typed answers
 
-bloom-player lets the player type in an `input` that a script adds. The author puts a rectangle on the page for each answer, with a `data-game-role`, and the script
+The player can type in an `input` that a script adds, in both players. The author puts a rectangle on the page for each answer, with a `data-game-role`, and the script
 puts the input in it:
 
 ```js
@@ -169,7 +169,7 @@ design.md describes more: `readGameSettings`, `findThings`, `cutText`, `writeNum
 
 ## Design the page on the tabs
 
-See "What a game page must be" in `SKILL.md`; the worked examples show both patterns.
+See step 2 of `SKILL.md`; the worked examples show both patterns.
 
 - Start tab: the first moment of play, piece for piece. Everything the script needs at the start
   (the bowl, the heap of beans, the row of number words) is an author element there, never
@@ -230,30 +230,15 @@ See "What a game page must be" in `SKILL.md`; the worked examples show both patt
 
 ## Build the page
 
-`build` in the examples does these steps. Done when the `.htm` has every text, every tag and
-`data-game-script`, and no stray elements.
+Build it with `buildPages.mjs`, as any other page. In the list:
 
-1. Add the Custom Game page (`82330919-7ed8-4684-bc4a-d6b53cdb5b74`; landscape coordinates, so
-   place everything yourself).
-2. On each tab, drop each element from the Game tool's palette and tag it at once with the
-   attributes the script reads (`data-game-role`, `data-game-place`, ...). On the Start tab use
-   the items under "Objects that do not Move", `dropPaletteItem(page, "palette-image" | "palette-none", 1, at)`; on
-   the Correct and Wrong tabs each item shows once (nth 0) and what it adds carries
-   `drag-item-correct` or `drag-item-wrong`. Find the new element as the one not there before the
-   drop. Keep every word and picture name out of the script: words are text boxes, one whole
-   sentence per case (languages inflect), pictures are picture elements whose `img` the script
-   reads.
-3. Set pictures and boxes (`setPicture`), and fix stacking as an author does: select the element,
-   focus the page frame (`window.focus()`), then Ctrl+Shift+[ sends it to the back (] to the
-   front); Delete removes it the same way.
-4. Type the texts with `typeIntoBox`, on the tab where each box shows, bottom box first (see
-   Traps); `typeAll` in the examples takes `[tab, selector, text]`. Boxes that need the smaller style: swap `GameTextMediumCenter-style` (30pt) for
-   `GameTextSmallCenter-style` (16pt), as the Format dialog does. A 30pt line holds about 25
-   characters on A5 portrait; give every box room for a translation half again as long. Wait
-   2.5 s after the last box before leaving the page. Text of two sentences that must each stay
-   whole (a winning line) goes as two paragraphs, `"Warm and cosy.\nGood night, Mouse!"`, in a box
-   wide enough for the longer sentence half again as long; `typeIntoBox` types `\n` as Enter.
-5. Set `data-game-script` on the `.bloom-page` and copy the script into the book folder.
+- The template is Custom Game, or a drag page when Bloom does the dragging and the page needs a title bar.
+- `attributes` of the page hold `data-game-script` and `data-game-tasks` (as a JSON string). `attributes` of an item hold its `data-game-role`, `data-game-value` and the like.
+- Put the script file in the `media` folder, which is copied into the book. After a change to the script, copy it into the book's folder again.
+- Give a result of more than one picture or text (an answer of its own for each wrong place) by hand, as `mouseBedExample.mjs` does: drop each item with `addItem` on the Correct or Wrong tab, and
+  give it its attributes at once.
+
+Done when the saved `.htm` has every text, every role and `data-game-script`, and nothing that you did not mean to add.
 
 ## Rules for the script
 

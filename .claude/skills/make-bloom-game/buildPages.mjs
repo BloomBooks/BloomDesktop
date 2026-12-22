@@ -380,6 +380,10 @@ export async function readList(file) {
 }
 
 async function main([port, file, ...only]) {
+    if (!Number(port))
+        throw new Error(
+            `"${port}" is no port. Is your Bloom running? See launcherControl.mjs --status --json`,
+        );
     const list = await readList(file);
     const unknown = only.find(
         (name) => !list.pages.some((p) => p.name === name),

@@ -21,7 +21,7 @@ that is right in one can be wrong in the other.
    ```
 
    Give it Windows paths. A `.bloompub` is a zip: unzip it into a new empty folder, where the book is `index.htm`. In it, some pictures are
-   the background of a `div` and have no `img`.
+   the background of a `div` and have no `img`, so do not look for a picture by its `img`.
 
    **Look for your recordings in it.** `createArtifacts` and an upload obey `bloomLibrary.audioLangs` in the book's `publish-settings.json`. When that says
    `Exclude` for a language, its recordings and their marks are dropped with no message. To include them, POST
@@ -135,6 +135,9 @@ The specs are `game-page-settings-play-tab`, `game-drag-marks-play-tab`, `game-s
 - Changing page ends play in the Play tab and clears the score, so test a shared score in the BloomPUB preview. There, wait for each page turn with
   `waitForPreviewTurnToFinish` (`bloomPlayer.ts`) before a click. A page that keeps the player also blocks the way back: use the preview's refresh button.
 - Give a target that holds several a number (`page-html.md`), and drag the last piece of a pile first.
+
+- When you stop an e2e run that is in the background, Playwright and Bloom go on without the lock. Find the `playwright test` process of your own worktree and end it with `taskkill /PID <pid> /T /F`.
+- Do not run the browser unit tests beside other heavy jobs. One that times out writes a screenshot into `src/BloomBrowserUI` (`.vitest-attachments`, `__screenshots__`), and the e2e tests then refuse the build as stale. Move those files out first.
 
 A test collection needs
 `subscriptionCode: kEnterpriseSubscriptionCode`. Only one such run may go on at a time on the machine: take the lock

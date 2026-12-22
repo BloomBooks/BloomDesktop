@@ -113,8 +113,8 @@ A piece carries `data-draggable-id`, and its target carries `data-target-of` wit
   `data-draggable-id` of every piece that fits. Check then asks that each place holds a piece of its id, whichever it is, and pieces
   left over may stay unused. There must be at least as many pieces of the id as places, or the page can never be right. Give wrong pieces
   another id, and do not add `data-target-accepts`, which would keep a wrong piece from landing at all. Needs bloom-player
-  2.23.0-games-2027.7. In the Game tool, selecting the second piece may point to the first place.
-- The author's way to make both is "Draggable" in the element's menu. "Part of the right answer" takes the
+  2.23.0-games-2027.7. The Game tool pairs the nth piece of an id with its nth place, in document order, so write both in the same order.
+- The author's way to make both is "Draggable" in the element's menu, which the Game tool offers only on drag pages. On a Multiple Choice page the page builder has to write the mark. "Part of the right answer" takes the
   target away.
 
 | Mark | Goes on | What it does |
@@ -122,7 +122,7 @@ A piece carries `data-draggable-id`, and its target carries `data-target-of` wit
 | `data-target-holds="<n>"` or `"any"` | a target | Takes a piece whose middle is over it, and lays its pieces out in rows from its top left, touching each other. When it already holds n, its last piece goes back. With no count, Check asks that every piece with the target's id is on it. |
 | `data-target-count="<n>"` | a target that has `data-target-holds` | Check asks that exactly n pieces with the target's own id are on it. Pieces with other ids do not count, and do not make the answer wrong. To make them count against the player, let `data-target-holds` be the same n: a wrong piece then takes a place that a right one needs. |
 | `data-target-accepts="<id> <id>"` | a target | Only pieces with these ids can land on it. |
-| `data-drop-anywhere` (no value) | a piece | Let go away from every target, it stays there. It works on drag pages only, never on Multiple Choice pages. |
+| `data-drop-anywhere` (no value) | a piece | Let go away from every target, it stays there, also through Try Again, and goes back to its place on Play again. On a drag page and on a Multiple Choice page, where it is no answer. Give a tool such as a ruler this mark and a `data-draggable-id`, and no target. It stays in sight while a result shows, so keep the results clear of where players will leave it. |
 
 **Give `data-target-holds` a number when you can.** With `any`, the Game tool's control makes the target large enough for 12 pieces, 4 across and 3 down, which can cover the other
 targets and their pieces. Then make it smaller or move the others.
@@ -133,6 +133,8 @@ targets and their pieces. Then make it smaller or move the others.
 The Game tool writes these marks from "Advanced" while a piece is selected. Its control for
 `data-target-accepts` can only write the target's own id, so several ids must be written in the HTML.
 "Add another piece for this target" makes a second piece with the same id. The pieces lie in a pile, the newest on top.
+"Add another piece and target (either piece fits either target)" makes a copy of the piece and of its target, with the same id. Both copies start on top of others: change the
+copy's words or picture, and move both.
 
 A target must name one piece's id in `data-target-of` even when it accepts several. The Game tool then
 shows a copy of that piece in the target on the Start and Correct tabs. On a page with
