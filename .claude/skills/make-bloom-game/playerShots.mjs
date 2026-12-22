@@ -10,41 +10,14 @@
 // page wrong, up to the last try, and right, saves a screenshot of each state (playGamePage.mjs), and prints
 // what the page showed. It says "NOT PLAYED" for a page with a script and for the older choice and quiz pages.
 // Play those with a script of your own that imports openBook from this file: example-playMoneyGame.mjs is one.
-import { createServer } from "node:http";
-import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { devices, launchBrowser, serveFolders } from "./bookServer.mjs";
 import { playGamePage } from "./playGamePage.mjs";
 
 // What a script of your own needs beside openBook.
 export { check, describe, dragTo, press } from "./playGamePage.mjs";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const mimeTypes = {
-    ".htm": "text/html",
-    // A widget page shows its index.html in an iframe.
-    ".html": "text/html",
-    ".js": "text/javascript",
-    ".css": "text/css",
-    ".json": "application/json",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".gif": "image/gif",
-    ".mp3": "audio/mpeg",
-    ".m4a": "audio/mp4",
-    ".webm": "video/webm",
-    ".mp4": "video/mp4",
-};
-
-// Playwright, from the package that Bloom's own component tests use, as run-bloom's helpers load it.
-const { chromium, devices } = createRequire(
-    path.resolve(
-        here,
-        "../../../src/BloomBrowserUI/react_components/component-tester/package.json",
-    ),
-)("playwright");
 
 /**
  * Serve the player and one book, and start a headless browser. `show(pageId)` opens the book at that
@@ -53,26 +26,11 @@ const { chromium, devices } = createRequire(
  * to hear a recording or see a video play: Chrome can refuse to play one on a page opened directly.
  */
 export async function openBook(playerDist, bookHtm) {
-    const roots = { "/player/": playerDist, "/book/": path.dirname(bookHtm) };
-    const server = createServer((req, res) => {
-        const url = decodeURIComponent(new URL(req.url, "http://x").pathname);
-        const prefix = Object.keys(roots).find((p) => url.startsWith(p));
-        const file =
-            prefix && path.join(roots[prefix], url.slice(prefix.length));
-        if (!file || !existsSync(file) || !statSync(file).isFile()) {
-            res.writeHead(404).end();
-            return;
-        }
-        const type = mimeTypes[path.extname(file).toLowerCase()];
-        res.writeHead(200, type ? { "Content-Type": type } : {});
-        res.end(readFileSync(file));
+    const server = await serveFolders({
+        "/player/": playerDist,
+        "/book/": path.dirname(bookHtm),
     });
-    await new Promise((resolve, reject) => {
-        server.once("error", reject);
-        // Any free port, so that this never answers for, or plays, another program's pages.
-        server.listen(0, "127.0.0.1", resolve);
-    });
-    const browser = await chromium.launch();
+    const browser = await launchBrowser();
     const bookUrl = "/book/" + path.basename(bookHtm);
     const book = {
         // The ids of the book's pages, in the order of the book.
@@ -90,9 +48,7 @@ export async function openBook(playerDist, bookHtm) {
                 userAgent: devices["Desktop Chrome"].userAgent,
             });
             const query = new URLSearchParams({ url: `${bookUrl}#${pageId}` });
-            await p.goto(
-                `http://127.0.0.1:${server.address().port}/player/bloomplayer.htm?${query}`,
-            );
+            await p.goto(`${server.origin}/player/bloomplayer.htm?${query}`);
             await p.locator(".swiper-slide-active .bloom-page").waitFor();
             // The player ignores page turns and holds its start page for about half a second after
             // it opens a book, and nothing in the page says when that ends.

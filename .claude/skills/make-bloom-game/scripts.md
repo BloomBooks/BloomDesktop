@@ -57,6 +57,53 @@ export function startGame(page, host, task) {
 }
 ```
 
+## A page with several tasks: `example-sumWithTiles.js`
+
+This script, from the converted book "Actividad de suma", played in both players. The page shows a sum in columns, and the player drags number tiles
+into its empty places. Each row of the page's tasks gives the numbers and the tiles:
+`{"values":{"first":4763,"second":3215,"tiles":[9,7,8,6,7]}}`. After a right answer or the last try, Next starts the next row, and the last row offers Play again. A
+score over the pages counts tasks, not pages. The script shows how to:
+
+- **Put the first task on the page itself**, so that the author sees a real sum, and let the script replace only the digits in the author's
+  text (`writeDigit`). A comma or a sign beside a digit stays as written, in every language.
+- **Name places by what they mean**: `sum-100` is the hundreds of the sum. The author chooses which places are targets, and the script asks for whatever is one.
+- **Add pieces**: when a task has more tiles than the page, it copies one, gives the copy a `data-draggable-id` of its own, and calls
+  `host.prepareDraggables()`. It puts the copy under the row when the row would run off the page. When a task has fewer, it hides the rest.
+- **Judge a piece by what it says**, not by its id: `host.readTextOf(host.findPiecesOn(target)[0])`. Two tiles with the same digit then need no thought.
+
+To test rows that the book does not have, unzip its `.bloompub`, change `data-game-tasks` in a copy of `index.htm`, and play the copy: more pieces than the page has, fewer, and
+every special case, such as a sum that carries once.
+
+## Typed answers
+
+bloom-player lets the player type in an `input` that a script adds. The author puts a rectangle on the page for each answer, with a `data-game-role`, and the script
+puts the input in it:
+
+```js
+function addInput(place, onInput) {
+    const input = place.ownerDocument.createElement("input");
+    input.type = "text";
+    input.setAttribute("inputmode", "numeric"); // the number keyboard on a phone
+    input.setAttribute("autocomplete", "off");
+    input.style.cssText =
+        "position:absolute;left:0;top:0;width:100%;height:100%;box-sizing:border-box;margin:0;padding:0;border:0;" +
+        "background:transparent;color:inherit;text-align:center;font-family:inherit;font-size:" +
+        Math.round(place.offsetHeight * 0.62) + "px";
+    input.addEventListener("input", onInput);
+    // The arrow keys move in the box, and do not turn the page.
+    input.addEventListener("keydown", (e) => e.stopPropagation());
+    place.appendChild(input);
+    return input;
+}
+```
+
+- Enable Check when every input is filled: `host.enableCheckButton(inputs.every((i) => i.value !== ""))`.
+- In `isPlayersAnswerRight`, call `blur()` on every input first. Accept each way of writing a right answer, such as "8" and "8,".
+- Return an empty `removeWhatCheckShowed`, or Try Again wipes what the player typed.
+- **The rectangles must be in front.** The palette and `buildPages.mjs` put a rectangle behind every picture, and a picture over it takes the clicks. On the live page, move the rectangles
+  to the end of the `.bloom-canvas`, in reading order, which is also the order of the Tab key.
+- An answer that belongs to one place and not to a task can be the rectangle's `data-game-value`. The page then needs no `data-game-tasks`.
+
 ## What the page holds for its script
 
 - `data-game-tasks` on the page div: a JSON array with one row per task, `{"values": {...}, "allowTries": n}`.
@@ -117,7 +164,7 @@ design.md describes more: `readGameSettings`, `findThings`, `cutText`, `writeNum
 - Bloom records the page before the first task and puts it back when play ends, and every save is made from
   that record. So a script may change anything on the page except the buttons and the result classes.
 - Bloom imports the script afresh each time Play opens, so an edited script runs at once.
-- A script holds no words and no file names. Words are text boxes on the page, where a translator can reach
+- A script holds no words and no file names. It may replace the digits in the author's words. Words are text boxes on the page, where a translator can reach
   them, one whole sentence for each case.
 
 ## Design the page on the tabs
@@ -126,7 +173,8 @@ See "What a game page must be" in `SKILL.md`; the worked examples show both patt
 
 - Start tab: the first moment of play, piece for piece. Everything the script needs at the start
   (the bowl, the heap of beans, the row of number words) is an author element there, never
-  something the script adds.
+  something the script adds. The exceptions are boxes to type in, and copies of the
+  author's own pieces for a task that needs more.
 - Real pieces: every piece the player can move is its own picture element (the bowl page has
   twelve `bean` elements, enough for ten and a mistake). On a grab the script hides that element
   (a class with `visibility: hidden !important`) and moves a stand-in; a piece dropped outside
@@ -156,8 +204,8 @@ See "What a game page must be" in `SKILL.md`; the worked examples show both patt
   sentence still sees how many.
 - A page's values are its table of tasks (`data-game-tasks`, kept by saves since `HtmlDom.cs`
   lists it in `attrsToCopy`). Rows of one page differ only in values: a page can have three rows
-  of 3, 6 and 9 beans, but its sentence and numeral cannot show each row's number until slots are
-  decided, so the bowl builder makes one page per number, with one row each, and makes the other
+  of 3, 6 and 9 beans, but its sentence would have to spell each number and its numeral is a picture,
+  so the bowl builder makes one page per number, with one row each, and makes the other
   rounds and the translation by duplicating the finished page and changing its row, the numeral
   picture and the texts.
 - Check, Try Again and Show Answer each do something the player can follow. The bowl's Try Again

@@ -17,6 +17,14 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   `workspace/openCollection` with the collection that was already open, and Bloom was stopped before it had reopened. After that request, wait for a new window
   (`openBook` with another collection does), or do not ask. To check that the pages were saved, stop Bloom and start it again.
 - **A script drove another agent's Bloom**: its port was written down. Read it from your own launcher's status before every run.
+- **The Edit tab shows, then every script hangs and Bloom answers nothing**: the book has a widget page, and the page list loaded the widget. One exported by ActivePresenter 9.1.5 froze
+  Bloom within five seconds, every time. Stop Bloom, take the widget page out of the new book (`dropWidgetPages.mjs` in `convert-activepresenter-game`), and never open the
+  original in the Edit tab.
+- **A click on a box to type in, or on a rectangle, does nothing**: a picture lies over it, because the palette puts a new rectangle behind everything. Move the rectangle to the
+  end of the canvas.
+- **A line or thin box comes out 28 pixels high**: Bloom makes no canvas element lower. For a line, use a picture that is clear below its top edge.
+- **A page added right after a canvas page or other ordinary page never came**, with no message: wait two seconds after going to that page, and add it then.
+- **A page came in landscape in a portrait book**: it was added by its label. Add it by its template id, which names the orientation.
 - **A tap on a piece moved it back**: bloom-player before 2.23.0-games-2027.8.
 - **A page was not deleted**: right after another page was deleted, Bloom answers `deletePage`
   and keeps the page. (h: `deletePage` repeats it)
@@ -78,7 +86,7 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 - **After switching books, every jump was refused** (the log repeating "the edit tab was not in a
   state to save, so the jump was refused"), with the page frame on `about:blank` or still showing
   the other book's page. Going to the Collections tab and back brings the page. (h: `openBook`
-  waits for a page of the new book and does this when none shows)
+  waits for a page of the new book and does this when none shows) It also happens when `openBook` is called for a book whose page already shows in the Edit tab: use `connect` then.
 - **`pageList/pageMoved`** takes `newIndex` one more than the target index in `pageList/pages`.
 - **The Talking Book tool wraps text in `audio-sentence` spans** on pages where it is the open
   tool, so search the `.htm` for `>text<`, not `<p>text</p>`.

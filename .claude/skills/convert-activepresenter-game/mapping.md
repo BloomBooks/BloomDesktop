@@ -15,13 +15,14 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | Drag to make an amount (the author's own logic, no question object) | 15 currency books | Custom Game, `data-target-holds="any"`, a script that adds up | **proven** (currency) |
 | Words into the gaps of a sentence | not counted | Custom Game, with a target over each gap (`layouts.md`) | **proven** (Cat and Dog) |
 | Multiple Choice, one right answer | 97 | Multiple Choice with Text, or with Pictures | **proven** with text (currency, Cat and Dog). Pictures: planned |
-| True/False | 72 | Multiple Choice with Text, two choices | **proven** (Cat and Dog) |
+| True/False | 72 | Multiple Choice with Text, two choices | **proven** (Cat and Dog, suma) |
 | Sequence, words of one sentence | 44 for all sequences | Order Words | **proven** (Unscramble) |
 | Sequence, letters or syllables | in the 44 | Order Words, typed with spaces between them | **proven** (Mayúsculas) |
 | Sequence, pictures | in the 44 | a drag page with a row of targets | planned |
 | Hotspot (tap a place in a picture) | 15 | Multiple Choice with rectangles over the picture as choices. The rectangles show, which gives the places away | planned |
 | Multiple Response, several right answers | 11 | Multiple Choice with `data-choice-mode="multiple"` | planned |
-| Typed answers, blanks to fill by typing | 6 | Custom Game with a script that puts an `input` on the page. It works in bloom-player; typing in Bloom's Play tab waits for a fix | planned |
+| Typed answers, blanks to fill by typing | 6 | Custom Game with a script that puts an `input` on the page (`make-bloom-game`'s `scripts.md`, "Typed answers"). Typing in Bloom's Play tab waits for a fix | **proven** in bloom-player (suma) |
+| A sum to finish with number tiles, drawn from the author's own numbers | not counted | Custom Game with `example-sumWithTiles.js`, one row for each sum | **proven** (suma) |
 | Cards or words that speak and judge nothing | the Kreung lessons | a script with `judgesAnswers: false` | planned |
 | A menu of levels | not counted | an ordinary page with canvas buttons | **proven** (currency) |
 
@@ -33,11 +34,11 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | Try Again only hides the pop-up, so the player's work stays (every game read so far) | `tryAgainKeepsPlayersWork: true` | **proven** |
 | no Show Answer (every game read so far) | `offerShowAnswer: false` | **proven** |
 | the player cannot leave before the end | `keepPlayerOnPageUntilFinished: true`. Leave it out when an X or a menu button lets the player leave | **proven** |
-| one score or report over several questions | the same `addScoreTo` on each page | **proven** (Cat and Dog) |
+| one score or report over several questions | the same `addScoreTo` on each page. A page with several tasks counts each task | **proven** (Cat and Dog, suma) |
 | Continue goes back to a menu | `goToPageWhenFinished` | **proven** (currency) |
 | shuffled answers or pieces (flag 16 in `e.f`; 152 books) | `shuffleOptions: true`, on Multiple Choice and drag pages. Order Words always shuffles | **proven** (Cat and Dog) |
 | restart, for one question | Play again, which a finished page offers | **proven** |
-| restart, for the whole game | a canvas button that links to the first page of the score | in bloom-player's tests, with the Cat and Dog book |
+| restart, for the whole game | a canvas button that links to the first page of the score | built in bloom-player 2.23.0-games-2027.8, and tested there with the Cat and Dog book |
 | a video that shows a question | a video on the page | **proven** (Mayúsculas) |
 | result sounds on the pop-ups | `data-correct-sound`, `data-wrong-sound`. For a question that is silent in the original, set both to `none` | **proven** |
 

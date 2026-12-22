@@ -21,6 +21,7 @@ This skill gives only what a conversion adds.
 | `decoders/` | four Python programs that read a widget's files |
 | `playOriginal.mjs` | plays the original widget in a headless browser |
 | `makeDerivative.mjs` | makes the new book from the downloaded one, with its lineage and copyright |
+| `dropWidgetPages.mjs` | takes the widget pages out of the new book, with Bloom closed |
 | `copyPictureCredit.mjs` | gives a JPEG or PNG the copyright and licence of another picture |
 | `writePictureCredit.ps1` | writes a copyright and licence into JPEG and PNG files |
 
@@ -33,9 +34,11 @@ This skill gives only what a conversion adds.
    ```
 
    The book arrives in `./.book/<title>/`, a hidden folder, with every widget complete. Copy it out under a name that says
-   what it is, such as `original of Unscramble`. This is **the original**. Never change it.
-2. **Check the licence of the book, and of every picture in it**: `license` in its `meta.json`, and each `data-license` in its
-   `.htm`. One picture with `nd` that the game uses, or that shows the same art, stops the conversion as the book's own
+   what it is, such as `original of Unscramble`. This is **the original**. Never change it. The downloader refuses a book over 300 MB, as
+   with Las vocales (364 MB). Do not go around that limit: stop and report it.
+2. **Check the licence of the book, and of every picture in it**: `license` in its `meta.json`; then
+   `grep -o 'data-license="[^"]*"' <book>.htm | sort | uniq -c`; then `grep -a -o 'cc:license[^>]*' <picture>` on each picture file. A widget's own pictures
+   state no licence, so compare them by eye with the book's pictures. One picture with `nd` that the game uses, or that shows the same art, stops the conversion as the book's own
    licence would. Market Game says CC BY-NC-SA, but its cover, which shows the same art as the game, says CC BY-NC-ND, so it was stopped.
 
    | Licence | What it means here |
@@ -53,9 +56,12 @@ This skill gives only what a conversion adds.
    - *To add a language* while no Bloom has the collection open: in the `.bloomCollection` file, copy the block
      `<Language L2="true">` as `<Language L3="true">` with the new name and code, and fill in `Language3Name` and
      `Language3Iso639Code`. As Language 3 it leaves the title pages of the collection's other books alone.
-   - *To make a collection for a new language*, write its file as `make-bloom-game`'s step 3 says. `Games2027-es` was made that way.
+   - *To make a collection for a new language*, write its file as `make-bloom-game`'s step 3 says, or start from the book's own
+     `collectionFiles/book.uploadCollectionSettings`, which has the right languages, sign language and front matter. In that copy, give a new `CollectionId`, set `BrandingProjectName` to
+     `Default` and add the test `SubscriptionCode`, and take out `DefaultBookTags`. Keep the exact language tag: `es-SV` is not `es`.
      The folder must exist before the next step, which opens it.
-4. **Make the new book** in it, with a running Bloom. A copy of the original goes into the collection too, under its folder's name.
+4. **Make the new book** in it, with a running Bloom. A copy of the original goes into the collection too, under its folder's name, which Bloom can
+   change to its title. The two then look alike, so keep the new book's folder and id that this prints.
 
    ```bash
    node .claude/skills/convert-activepresenter-game/makeDerivative.mjs <httpPort> \
@@ -63,12 +69,20 @@ This skill gives only what a conversion adds.
    ```
 
    The new book has its own id, names the original in its lineage, and says on its credits page that it is an
-   adaptation. Its pages have new ids, and can be in another order. Find a widget page by `data-activity="iframe"`,
+   adaptation. Its pages have new ids, and can be in another order. Find a page by what it holds,
    never by its old id or its number.
+
+5. **Take the widget pages out of the new book at once**, before Bloom shows it in the Edit tab for long, because a widget can freeze Bloom there. Shut your Bloom down, and run:
+
+   ```bash
+   node .claude/skills/convert-activepresenter-game/dropWidgetPages.mjs "<new book's folder>"
+   ```
+
+   It prints the id of the page before each widget page, which is where the first game page goes. Then start Bloom again. **Never open the original in the Edit tab.**
 
 Nothing in a conversion uploads a book. Publishing one is for John and the book's authors to decide.
 
-Done when the new book opens in Bloom, and its credits page names the original's title, copyright and licence.
+Done when the new book opens in Bloom without its widget pages, and its credits page names the original's title, copyright and licence.
 
 ## 2. Find out what the original does
 
@@ -78,7 +92,7 @@ CHECK with nothing chosen uses no try.
 
 ### Decode
 
-The `iframe` of a widget page names the widget's folder, such as `activities/C_L Template 4_v1.02/index.html`. A book
+In the downloaded book, the `iframe` of a widget page names the widget's folder, such as `activities/C_L Template 4_v1.02/index.html`. A book
 can have several. In that folder, `rlprez.js` holds every slide, object, answer and action, and `resources/` holds the
 pictures, sounds and videos (`res_<n>`) and a small picture of each slide (`thumb_<slide id>.jpg`).
 
@@ -112,10 +126,11 @@ This saves the first screen and prints the names of the objects on it. Then writ
 `openWidget`, as `unscramble.md` does. The comments in `playOriginal.mjs` explain each function. In particular:
 
 - Drop targets have names too, such as `Objetivo Para Soltar_5`, so `drag("Mayúscula", "Objetivo Para Soltar_5")` works. An object with several
-  states can change its name when it is dropped.
+  states can change its name when it is dropped. ActivePresenter 9.1 labels a piece by its text, so equal pieces have equal names: take their places from
+  `objects()` and drag with `page.mouse`.
 - After each step wait about 2.5 seconds before the screenshot, because a slide fades its objects in.
 - Close a pop-up with `dismiss("Try Again")`, not `click`: its button bounces while it appears, and the pop-up takes
-  every click until it has faded.
+  every click until it has faded. The pop-up for an empty answer can have a button of its own, such as "Continuar".
 - Play from the start at least once. A slide that you jump to can lack what earlier slides set, and a slide of a random
   pool cannot be jumped to: come to it with `playUntil`.
 
@@ -169,7 +184,7 @@ Follow `make-bloom-game` from its step 2, in the new book. A conversion adds:
 - **Credit.** A widget's pictures carry no copyright. When the same picture is elsewhere in the book, above all on the
   cover, give yours that credit with `copyPictureCredit.mjs`. A picture's licence can differ from the book's. Otherwise
   write the book's own copyright and licence into the files with `writePictureCredit.ps1`, unless the credits page names another source. Give no
-  invented copyright to stock faces and icons: list them in your report.
+  invented copyright to stock faces and icons: list them in your report. There is no known way to write a credit into a GIF: list those too.
 - **Sounds.** Turn `.m4a` into `.mp3` for the book's `audio` folder: `ffmpeg -i res_139.m4a correct.mp3`. A recorded
   instruction goes on the text box that shows its words (`page-html.md`, "A recording on a text box"). Then look for the
   recordings in the published book, because the new book inherits the original's publishing settings, which can drop
@@ -182,7 +197,7 @@ Follow `make-bloom-game` from its step 2, in the new book. A conversion adds:
   and list it.
 - **Videos.** Copy them into the book's `video` folder. They start when the page opens, where the original may wait for a play button.
 - **The book's own pages** stay. Look at each one in the new book too: its newer layout and the collection's font can cut off a caption. To give the caption more
-  room, change the three equal percentages of the page's split, with Bloom closed. Delete the widget page only when its replacement plays. Delete or rewrite a page that
+  room, change the three equal percentages of the page's split, with Bloom closed. Delete or rewrite a page that
   is only about ActivePresenter, and say so in your report.
 - **Text about the widget.** Rewrite `summary` in `meta.json`, with Bloom closed. Bloom empties this version's
   acknowledgments when it makes the new book: read the original's in every language, and write back whoever they credit.
@@ -220,7 +235,7 @@ below, and marks what it proved in `mapping.md`.
 
 ## Not yet verified
 
-- **Typed answers** in a converted book.
+- **Typed answers with real keys in the Play tab.** They wait for a fix. In bloom-player they are proven.
 - **A widget in more than one language.**
 - **Books by other tools.** Four of the 247 are not from ActivePresenter, and nothing here fits them.
 
@@ -232,3 +247,27 @@ below, and marks what it proved in `mapping.md`.
 | 6: Unscramble the Sentence | yIIwnVLnbE | Order Words; tries; result sounds; a recorded title bar | The template's 30 pt words run off the page. Check the published book, because its recordings can be missing. 17 minutes. |
 | 04 - Cat and Dog and the Hats | rtOOF9ET1T | Custom Game with pictures, and with words into gaps; Multiple Choice with Text, and as True/False; `data-target-accepts`; pieces with no target; 1 and 3 tries; `shuffleOptions`; one `addScoreTo` over five pages; no script | Game pages are blank for a language that the widget lacked. Slides of a random pool must be reached by playing. 32 minutes. |
 | Mayúsculas y minúsculas | eY3pGsdxXV | 17 pages, no script, in Spanish with sign language videos: Match Word with Image; drag pages; four with `data-target-holds` and `data-target-count`; four with places that share an id; Order Words of syllables; `shuffleOptions`; one score over 17 pages; sounds `none` | The first by an agent with no earlier knowledge. Building took 5 minutes, and looking, fixing and comparing took 35, with three rebuilds for tiles that were too low and words off center: look at one page of each kind first. Two hidden questions made a perfect game score 89 % in the original. |
+| Actividad de suma de números hasta de cuatro cifras | YWNw1poRVE | Ten game pages with 14 questions, in Spanish with sign language videos: Custom Game with three scripts (`example-sumWithTiles.js`, and two with typed answers); several rows in `data-game-tasks`; `prepareDraggables`; true or false; tries of 1, 3, 5 and 6; one score that counts tasks | The first with scripts written for it and with typed answers. Its widget froze Bloom's Edit tab every time. Its videos need Chrome. |
+
+Two books were stopped before anything was built: Market Game, for its licence, and Las vocales, for its size (`books.md`).
+
+## What four conversions took
+
+Minutes, from the clock times in the four reports. Steps overlapped, so read them as rough.
+
+| | Unscramble | Cat and Dog | Mayúsculas | Actividad de suma |
+|---|---|---|---|---|
+| Game pages, scripts | 1, none | 5, none | 17, none | 10, three |
+| Reading the brief, starting Bloom | 2 | not given | 16, beside the next steps | not given |
+| Making the new book, or trouble with Bloom before building | 3 | 4, with pictures and sounds | under 1 | 8, for the frozen Edit tab |
+| Decoding and playing the original, planning | 1 | 7 | 9 | 10 |
+| Building the pages | 7 | 8 | 5, then three rebuilds of 3 to 4 | 14 |
+| Playing, looking, fixing, comparing, reporting | 7 | 15 | 40 | 24 |
+| **Whole conversion** | **17** | **32** | **about an hour** | **52** |
+
+What cost the most, and what to do about it:
+
+1. **Fixing the look after all the pages were built.** Text sizes, tile heights and centering were wrong on every page of a kind at once. Finish and play one page of each kind in both players, then build the rest.
+2. **Bloom not working before the building began**: stale packages, a first page that was never added, a frozen Edit tab. `make-bloom-game`'s `traps.md` has each. Check the packages before the first start, and take the widget pages
+   out at once.
+3. **Faults found only while playing**: pictures over the places to type in, videos that would not play, recordings missing from the published book. The tools and `traps.md` now cover these three, so when something does not answer, look there first.

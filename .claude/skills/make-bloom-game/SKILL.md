@@ -45,6 +45,7 @@ The tools, each explained at its top:
 | `bloomGame.mjs` | the helpers for a running Bloom that the others use, for a script of your own |
 | `gameCli.mjs` | `verify` reopens the book and compares its pages. Its `add`, `fill` and `play` do less than the tools above |
 
+`example-sumWithTiles.js` is a script with several tasks on a page, which adds pieces; `scripts.md` explains it.
 `bowlGameExample.mjs` and `mouseBedExample.mjs` build scripted pages of two books that the skill does not hold: copy their steps.
 
 ## 1. Choose the pages
@@ -63,15 +64,15 @@ row that fits:
 | makes an answer that must be worked out (a sum), or plays in a way that none of these does | Custom Game with a script |
 
 - **One task is one page.** The rows of `data-game-tasks` suit only tasks that differ in numbers which the page's
-  words do not mention, because a number inside a sentence cannot change from task to task. So the
+  words do not mention, because only a script can change a number in the page's words from task to task. So the
   Ethiopian Money Game has 18 pages for its 18 amounts.
 - **Pages of one quiz or level** name the same `addScoreTo`.
 - **Levels** are a menu page with a link to each level's first page. The last page of each level names the menu
   in `goToPageWhenFinished`.
-- **Not built, so design around it:** a number inside a sentence, a gap that moves with its sentence, shuffled pages, more than
+- **Not built, so design around it:** without a script, a number inside a sentence that changes; a gap that moves with its sentence, shuffled pages, more than
   one Wrong screen, values shared between pages, and progress kept between sessions. When the game is no good
   without one, see step 8.
-- **Typed answers** need a script that puts an `input` on the page. That works in bloom-player. In Bloom's Play tab nothing can be typed yet; a fix is being made.
+- **Typed answers** need a script that puts an `input` on the page (`scripts.md`, "Typed answers"). That works in bloom-player. In Bloom's Play tab nothing can be typed yet; a fix is being made.
 
 Done when you have a list of the pages in order, each with its page type, right answer, settings and words in
 every language of the book.
@@ -116,6 +117,7 @@ its title in Language 1, so find the folder again after opening the book.
 To make a collection for another language, write `<name>/<name>.bloomCollection` in a new folder under `Documents\Bloom`, as `makeCollectionXml` in
 `src/BloomE2E/fixtures/launchBloom.ts` does: `Language1Name`, `Language1Iso639Code` and `DefaultLanguage1FontName`, the same for 2 and 3, `XMatterPack`
 `Traditional`, and `SubscriptionCode` `Fake-Pro-009926-2146`. A book with sign language also needs `SignLanguageName` and `SignLanguageIso639Code`.
+To change the language in a copy of a collection that Bloom has opened, change its `<Languages>` list too: Bloom reads that list, and then ignores `Language1Iso639Code`.
 
 Bloom starts with the collection that was last open on the machine, which can be another agent's. The tools here open yours first, by
 `openBook(httpPort, collectionFile, bookInstanceId)` in `bloomGame.mjs`. In a script of your own, call it before anything else. The id is in the book's `meta.json`.
@@ -169,7 +171,7 @@ white on white in one theme.
    one when the page's colors come from the theme, and at the words on Next and Play again in either.
 4. Answer the questions of `REVIEW.md` in writing. Then have an agent that did not build the pages answer them from
    the screenshots and the game's one-paragraph description. Whoever built a page reads it knowing what
-   each piece is for.
+   each piece is for. Every page that you change because of it is played and looked at again, from a new `.bloompub`.
 
 Fix what fails, then play and look again. Done when that second reader finds nothing that matters, and your report
 has one line per page that says what you saw.
@@ -218,7 +220,6 @@ The first agent to meet one of these settles it and reports.
 - **`gameCli.mjs verify` on Multiple Choice pages**, and the two scripted examples, against today's `games-2027`.
 - **`copyTextToLanguage` and `putTargetOnGap`** in a running Bloom. Each is made from the steps of a build that worked, and was
   tried only on a page outside Bloom.
-- **What a page with several rows in `data-game-tasks` looks like.** The money game has one row per page.
 - **`playRecordingAtTaskStart`, `showResultScreens`, `showAnswerWhenTriesRunOut` and `judgesAnswers: false`** in a real book. Only
   unit tests cover them.
 - **Scripts in Bloom Reader and Reading App Builder apps.** Chrome refuses to load a script's module from a `file://` address, so whether
