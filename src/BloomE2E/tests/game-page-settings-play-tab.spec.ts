@@ -317,14 +317,9 @@ test("A page that keeps the player lets the author leave the Play tab, keeps the
         .toBe(book.gamePageId);
 });
 
-/** Why the tests of the score cannot run yet. */
-const kNoScoreDisplay =
-    "Bloom shows no score until it installs a bloom-player with the score display (2.23.0-games-2027.4 or later), which branch BL-17588-play-tab-from-player does. Both tests passed on that branch.";
-
 test("A page that adds to a score shows it in Play, and Play again and leaving Play start it afresh", async ({
     page,
 }) => {
-    test.fixme(true, kNoScoreDisplay);
     await makeBookWithMultipleChoicePage(page, "Multiple Choice with Text");
     await setGamePageSettings(page, {
         addScoreTo: "quiz",
@@ -369,7 +364,6 @@ test("A page that adds to a score shows it in Play, and Play again and leaving P
 test("Two pages that name the same score show the reader of the BloomPUB one score for both", async ({
     page,
 }) => {
-    test.fixme(true, kNoScoreDisplay);
     // The Play tab cannot show this: Bloom ends play when the author goes to another page.
     const settings = { addScoreTo: "quiz", allowTriesPerTask: 1 };
     const book = await makeBookWithMultipleChoicePage(
