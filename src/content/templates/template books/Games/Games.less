@@ -284,6 +284,9 @@
             padding: 0 8px;
             font-weight: bold;
             white-space: nowrap;
+            // The words get the color that the page's game theme pairs with the button's background,
+            // or black on a page with no theme, whose buttons have no background.
+            color: var(--game-control-button-color, black);
         }
         .game-button + .game-button {
             margin-left: 8px;
