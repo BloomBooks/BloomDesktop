@@ -83,8 +83,9 @@ export function listItems(page, dragsPictures, hasTitleBar) {
     add("Start", "picture", page.pictures, fixed);
     add("Start", "video", page.videos, fixed);
     add("Start", "label", page.labels, fixed);
-    add("Start", "choice", page.choices, 0);
+    // Before the choices, so that a piece that moves freely on a Multiple Choice page lies behind them.
     add("Start", "piece", page.pieces, 0);
+    add("Start", "choice", page.choices, 0);
     for (const [tab, result] of [
         ["Correct", page.correct],
         ["Wrong", page.wrong],
@@ -261,9 +262,10 @@ export function arrangePage({ page, language }) {
         e.classList.add("game-choice");
         e.classList.toggle("game-choice-correct", !!item.right);
     });
-    each("piece", page.pieces, (e, item) =>
-        e.setAttribute("data-draggable-id", item.id),
-    );
+    each("piece", page.pieces, (e, item) => {
+        isNoAnswer(e);
+        e.setAttribute("data-draggable-id", item.id);
+    });
     // Each piece came with a target of its own. Use as many as the list has, and take the rest away.
     const targets = [...canvas.querySelectorAll("[data-target-of]")];
     const wanted = page.targets ?? [];

@@ -59,7 +59,8 @@ With shuffled answers, one order in several is the author's own, so play a few t
 piece inside the visible shape of its target, since a script may judge the corner of a round bowl as outside it.
 
 To hear a recording or see a video play, open the page with `book.turnTo(id)`, which comes to it from the page before. Chrome can refuse to play one on a
-page that was opened directly. bloom-player then covers the page with a big play button, which `show` presses.
+page that was opened directly. The tools here play in the installed Chrome, because Playwright's own Chromium cannot play H.264 videos, and their server
+(`bookServer.mjs`) sends the part of a file that Chrome asks for. A server that always sends the whole file gives "Sorry, this video cannot be played in this browser". bloom-player then covers the page with a big play button, which `show` presses.
 
 By hand, any server works. The address is
 `bloomplayer.htm?url=<path of the .htm, then # and the page id, all URL-encoded>`. A `#` that is not encoded
@@ -117,8 +118,25 @@ minutes, so run it in the background. It turns pages and plays no games.
 
 ## Tests in BloomDesktop
 
-Follow the `add-e2e-test` skill. `src/BloomE2E/helpers/games.ts` has `makeBookWithGamePage`, `goToGamePage`, `clickGameTab`
-and `dragItemOntoItsTarget`, and `src/BloomE2E/tests/game-play-tab.spec.ts` is an example. A test collection needs
+Follow the `add-e2e-test` skill. The helpers are in `src/BloomE2E/helpers/`:
+
+| File | What it has |
+|---|---|
+| `games.ts` | `makeBookWithGamePage`, `goToGamePage`, `clickGameTab`, `dragItemOntoItsTarget` |
+| `gameAdvancedControls.ts` | the Game tool's Advanced part: `setGamePageSettings`, `markTargetOfPiece`, `addPiecesForTarget` |
+| `gamePlay.ts` | the Play tab: `pressGameButton`, `dragInPlay`, `expectGameState`, `expectCheckEnabled`, `expectPiecesOnTarget`, `expectGameScore`, `readPlayMarkupInSavedPage` |
+| `scriptedGames.ts` | a page with a script: `addPictureForScript`, `giveGamePageAScript`, `waitForScriptToStart`, `readSavedPageForComparison` |
+| `moneyGame.ts` | the Ethiopian Money Game. Its tests skip themselves until the book is in `bloom-testing-inputs` |
+
+The specs are `game-page-settings-play-tab`, `game-drag-marks-play-tab`, `game-scripted-page-play-tab` and `ethiopian-money-game`. Read the nearest one before you write yours.
+
+- Ask what a page shows with `expectGameState`, which checks the result and the exact set of buttons.
+- `scriptedGames.ts` uses `example-fillTheBowl.js` and `example-findMouseABed.js` of this skill. Do not rename or move them, and run its spec after a change to either.
+- Changing page ends play in the Play tab and clears the score, so test a shared score in the BloomPUB preview. There, wait for each page turn with
+  `waitForPreviewTurnToFinish` (`bloomPlayer.ts`) before a click. A page that keeps the player also blocks the way back: use the preview's refresh button.
+- Give a target that holds several a number (`page-html.md`), and drag the last piece of a pile first.
+
+A test collection needs
 `subscriptionCode: kEnterpriseSubscriptionCode`. Only one such run may go on at a time on the machine: take the lock
 with `.claude/skills/improve-test-automation-coverage/e2e-lock.mjs`, whose header gives its commands. After a change to `Games.less`, run
 `pnpm -C src/content run build` first; after a new bloom-player, `pnpm -C src/BloomBrowserUI run build:ui`. A BloomDesktop

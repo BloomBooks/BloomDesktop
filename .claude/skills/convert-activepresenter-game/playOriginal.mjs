@@ -8,34 +8,10 @@
 // label that click and drag take.
 //
 // To play it, write a script that imports openWidget. The worked example in unscramble.md has one.
-import { createServer } from "node:http";
-import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-// Playwright, from the package that Bloom's own component tests use, as run-bloom's helpers load it.
-const { chromium } = createRequire(
-    path.resolve(
-        here,
-        "../../../src/BloomBrowserUI/react_components/component-tester/package.json",
-    ),
-)("playwright");
-
-const mimeTypes = {
-    ".html": "text/html",
-    ".js": "text/javascript",
-    ".css": "text/css",
-    ".jpg": "image/jpeg",
-    ".png": "image/png",
-    ".svg": "image/svg+xml",
-    ".gif": "image/gif",
-    ".m4a": "audio/mp4",
-    ".mp3": "audio/mpeg",
-    ".mp4": "video/mp4",
-    ".webm": "video/webm",
-};
+import { pathToFileURL } from "node:url";
+import { launchBrowser, serveFolders } from "../make-bloom-game/bookServer.mjs";
 
 /**
  * Open the widget in a browser whose window is the size that ActivePresenter exports slides at.
@@ -43,24 +19,8 @@ const mimeTypes = {
  * gives another order. Each call starts with nothing saved from an earlier session.
  */
 export async function openWidget(widgetFolder, { seed = 1 } = {}) {
-    const root = path.resolve(widgetFolder);
-    const server = createServer((req, res) => {
-        const url = decodeURIComponent(new URL(req.url, "http://x").pathname);
-        const file = path.join(root, url);
-        if (!existsSync(file) || !statSync(file).isFile()) {
-            res.writeHead(404).end();
-            return;
-        }
-        const type = mimeTypes[path.extname(file).toLowerCase()];
-        res.writeHead(200, type ? { "Content-Type": type } : {});
-        res.end(readFileSync(file));
-    });
-    await new Promise((resolve, reject) => {
-        server.once("error", reject);
-        // Any free port, so that this never answers for, or plays, another program's pages.
-        server.listen(0, "127.0.0.1", resolve);
-    });
-    const browser = await chromium.launch();
+    const server = await serveFolders({ "/": path.resolve(widgetFolder) });
+    const browser = await launchBrowser();
     const page = await browser.newPage({
         viewport: { width: 1280, height: 720 },
     });
@@ -92,7 +52,7 @@ export async function openWidget(widgetFolder, { seed = 1 } = {}) {
         );
     }, seed);
     page.on("pageerror", (e) => console.log("page error:", e.message));
-    await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+    await page.goto(`${server.origin}/index.html`);
     await page.locator(".ap-slide").first().waitFor({ state: "attached" });
 
     // The labels, texts and places of the objects that show, back to front.

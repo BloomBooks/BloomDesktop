@@ -40,7 +40,7 @@ A JSON object. The Game tool writes the settings of this table from "Advanced", 
 | `allowTriesPerTask` | no limit | A whole number, 1 or more. After that many wrong answers the page is finished: Try Again and Show Answer go, Next and Play again show. On a Multiple Choice or drag page with this setting, Check is dim and does nothing until the player has chosen or moved something (bloom-player 2.23.0-games-2027.8). On an Order Words page, and on any page without this setting, pressing Check with nothing done is a wrong answer. |
 | `tryAgainKeepsPlayersWork` | `false` | `true`: Try Again leaves the pieces or the chosen answer as they were. `false`: it puts pieces back or clears the choice. A page whose script judges answers must also return `removeWhatCheckShowed` (`scripts.md`). |
 | `offerShowAnswer` | `true` | `false` hides Show Answer on the Wrong screen. |
-| `addScoreTo` | none | A name. Pages with the same name share one score while the book is open. Each page counts once, right if its finishing answer was right, whatever try that was. Play again on one page sets the score to 0 / 0 and starts the group's pages again, but the player stays on that page. |
+| `addScoreTo` | none | A name. Pages with the same name share one score while the book is open. Each page counts once, or once for each row of `data-game-tasks`, and is right if its finishing answer was right, whatever try that was. Play again on one page sets the score to 0 / 0 and starts the group's pages again, but the player stays on that page. |
 | `keepPlayerOnPageUntilFinished` | `false` | bloom-player hides its page arrows and ignores swipes and links until the page is finished. So a "menu" link on such a page does nothing until then. Bloom's editor always lets the author leave. |
 | `goToPageWhenFinished` | the next page | The `id` of the page that Next goes to, with no `#`. In the Play tab Next always ends play instead. |
 | `shuffleOptions` | `false` | `true` puts the choices of a Multiple Choice page, or the starting places of a drag page's pieces, in a random order: when the page starts, on Play again, and on a Try Again that is a fresh start. With `tryAgainKeepsPlayersWork`, Try Again keeps the order. Needs bloom-player 2.23.0-games-2027.6. |
@@ -124,12 +124,15 @@ A piece carries `data-draggable-id`, and its target carries `data-target-of` wit
 | `data-target-accepts="<id> <id>"` | a target | Only pieces with these ids can land on it. |
 | `data-drop-anywhere` (no value) | a piece | Let go away from every target, it stays there. It works on drag pages only, never on Multiple Choice pages. |
 
+**Give `data-target-holds` a number when you can.** With `any`, the Game tool's control makes the target large enough for 12 pieces, 4 across and 3 down, which can cover the other
+targets and their pieces. Then make it smaller or move the others.
+
 **To show the places inside a target that holds several**, put a plain rectangle behind each place, as wide as a piece, and set
 `data-show-targets-during-play="false"` on the page, which takes away the target's own dashed outline.
 
 The Game tool writes these marks from "Advanced" while a piece is selected. Its control for
 `data-target-accepts` can only write the target's own id, so several ids must be written in the HTML.
-"Add another piece for this target" makes a second piece with the same id.
+"Add another piece for this target" makes a second piece with the same id. The pieces lie in a pile, the newest on top.
 
 A target must name one piece's id in `data-target-of` even when it accepts several. The Game tool then
 shows a copy of that piece in the target on the Start and Correct tabs. On a page with
@@ -182,6 +185,11 @@ word, in the same place and as wide.
 An element with the class `drag-item-correct` or `drag-item-wrong` shows only after a right or a wrong
 answer. Add it on the Correct or Wrong tab, and Bloom gives it the class. On a drag page, the pieces that the player did not move are hidden
 while a result shows.
+
+## A picture behind the whole page
+
+The page's `.bloom-backgroundImage` holds it. A game page's canvas is 672 x 378 in landscape. On an ordinary page of a theme with margins the canvas is smaller, so read its `offsetWidth` and
+`offsetHeight`, scale your places by them, and give the picture the canvas's shape.
 
 ## A menu page
 
