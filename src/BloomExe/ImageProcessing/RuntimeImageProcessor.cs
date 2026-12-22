@@ -32,13 +32,11 @@ namespace Bloom.ImageProcessing
         // using a ConcurrentDictionary because there isn't a thread-safe List in .Net 4.0
         private ConcurrentDictionary<string, bool> _imageFilesToReturnUnprocessed;
 
-        // The folder of this processor's cached files, made when the first one is. It must be this
+        // The folder of this processor's cached files; see GetCacheFolder. It must be this
         // processor's own: several Blooms can run at once, sharing the temp folder, and each deletes its
         // cache when it closes. PublishStaging gives each user of a folder a new one, and has Bloom
         // delete, as it exits, those that a killed Bloom left behind.
-        private readonly Lazy<TemporaryFolder> _cacheFolder = new Lazy<TemporaryFolder>(
-            PublishStaging.CreateFolder
-        );
+        private TemporaryFolder _cacheFolder;
 
         public RuntimeImageProcessor(BookRenamedEvent bookRenamedEvent)
         {
@@ -73,10 +71,30 @@ namespace Bloom.ImageProcessing
             TryToDeleteCachedImages();
             _originalPathToProcessedVersionPath = null;
 
-            if (_cacheFolder.IsValueCreated)
-                _cacheFolder.Value.Dispose();
+            _cacheFolder?.Dispose();
 
             GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// The path of this processor's cache folder, which this makes the first time. Null when it cannot
+        /// be made now, for example because the disk is full; a later call tries again.
+        /// </summary>
+        private string GetCacheFolder()
+        {
+            lock (this)
+            {
+                try
+                {
+                    _cacheFolder ??= PublishStaging.CreateFolder();
+                    return _cacheFolder.FolderPath;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    Logger.WriteError("Could not make a folder for cached pictures", e);
+                    return null;
+                }
+            }
         }
 
         // Deletes the files that this processor has made, but not the folder, which it goes on using.
@@ -136,11 +154,21 @@ namespace Bloom.ImageProcessing
             if (_imageFilesToReturnUnprocessed.TryGetValue(cacheFileName, out test))
                 return originalPath;
 
+            var cacheFolder = GetCacheFolder();
+            if (cacheFolder == null)
+                return originalPath;
+
             if (getThumbnail)
-                return GetPathToThumbnail(originalPath, cacheFileName, transparencyMode);
+                return GetPathToThumbnail(
+                    originalPath,
+                    cacheFolder,
+                    cacheFileName,
+                    transparencyMode
+                );
 
             return GetPathToAdjustedImageUnlocked(
                 originalPath,
+                cacheFolder,
                 cacheFileName,
                 transparencyMode,
                 transparencyOnly
@@ -154,6 +182,7 @@ namespace Bloom.ImageProcessing
         /// </summary>
         private string GetPathToAdjustedImageUnlocked(
             string originalPath,
+            string cacheFolder,
             string cacheFileName,
             ImageTransparencyMode transparencyMode,
             bool transparencyOnly
@@ -180,7 +209,7 @@ namespace Bloom.ImageProcessing
             // Step 2: process OUTSIDE the lock — different images run concurrently.
             var processedPath = ImageUtils.AdjustImageForDisplay(
                 originalPath,
-                _cacheFolder.Value.FolderPath,
+                cacheFolder,
                 transparencyMode,
                 transparencyOnly: transparencyOnly
             );
@@ -214,6 +243,7 @@ namespace Bloom.ImageProcessing
         /// </summary>
         private string GetPathToThumbnail(
             string originalPath,
+            string cacheFolder,
             string cacheFileName,
             ImageTransparencyMode transparencyMode
         )
@@ -238,10 +268,7 @@ namespace Bloom.ImageProcessing
             // BL-1112: page thumbnail div is 80px wide, so resize to 80px.
             // Always use .png so the thumbnail file can carry an alpha channel; JPEG cannot.
             // ApplyBloomTransparencyToFile (called below) also requires a .png path.
-            var pathToProcessedImage = Path.Combine(
-                _cacheFolder.Value.FolderPath,
-                Path.GetRandomFileName() + ".png"
-            );
+            var pathToProcessedImage = Path.Combine(cacheFolder, Path.GetRandomFileName() + ".png");
 
             if (!GenerateThumbnail(originalPath, pathToProcessedImage, 80))
             {
