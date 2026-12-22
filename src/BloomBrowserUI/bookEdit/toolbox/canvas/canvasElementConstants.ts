@@ -32,6 +32,9 @@ export const kBloomCanvasSelector = `.${kBloomCanvasClass}`;
 // The class of what comicaljs draws a bloom-canvas's bubbles on: a canvas while it is editing,
 // and the svg that it leaves in the page when it stops.
 export const kComicalGeneratedClass = "comical-generated";
+// The class of the svg that a bloom-canvas keeps, hidden, for each language other than the
+// current one (CanvasElementAlternates.ts).
+export const kComicalAlternateClass = "comical-alternate";
 
 export const kImageFitModeAttribute = "data-image-fit";
 export const kImageFitModeContainValue = "contain";
