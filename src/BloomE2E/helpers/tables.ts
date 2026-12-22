@@ -62,7 +62,7 @@ import {
     openFormatDialog,
     showFormatDialogTab,
 } from "./formatDialog";
-import { realClick } from "./realClick";
+import { realClick, waitForClickToSettle } from "./realClick";
 import type { VerticalAlignment } from "./textBoxScrollBars";
 import { makeAllTextBold } from "./selectionToolbar";
 import { undo } from "./undo";
@@ -3199,6 +3199,33 @@ export async function expectTableButtonsShowing(page: Page): Promise<void> {
         frame.locator("button[data-btable-menu-pill]:visible"),
         "The table did not show a round menu button with the pointer resting on it.",
     ).not.toHaveCount(0, { timeout: kTableWaitMs });
+}
+
+/**
+ * Wait until the table library's controls are on the page and have settled after the pointer
+ * moved: the library places them on animation frames and fades them in. For a check that measures
+ * once, where a poll for "nothing there" could pass before they arrive. Works whether or not Bloom
+ * hides the controls, since only their presence is waited for. Only the controls' own finite
+ * animations are waited on, so a looping animation elsewhere on the page cannot stall it.
+ */
+export async function waitForTableControlsToSettle(page: Page): Promise<void> {
+    const frame = editablePageFrame(page);
+    await expect(
+        frame.locator("body > [data-table-overlay]").first(),
+        "The table library's controls are on the page",
+    ).toBeAttached({ timeout: kTableWaitMs });
+    await waitForClickToSettle(frame);
+    await frame.evaluate(() =>
+        Promise.all(
+            Array.from(document.querySelectorAll("body > [data-table-overlay]"))
+                .flatMap((control) => control.getAnimations({ subtree: true }))
+                .filter(
+                    (a) =>
+                        a.effect?.getComputedTiming().iterations !== Infinity,
+                )
+                .map((a) => a.finished),
+        ),
+    );
 }
 
 /**
