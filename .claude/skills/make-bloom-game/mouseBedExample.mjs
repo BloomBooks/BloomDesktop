@@ -7,10 +7,12 @@
 // stays when the player wins, and the winning line across the page under it. The template's Correct
 // and Wrong pictures are deleted: the responses replace them, and a sticker does not belong over the
 // book's art. The pages go before the drag game "Which dream goes with which bed?", which gives this
-// game's answer away. Paths and the book are this one run's; copy the steps, not the constants.
-//   node mouseBedExample.mjs <httpPort> build    add and fill the page, then the Spanish copy
-//   node mouseBedExample.mjs <httpPort> shots    screenshots of every tab and moment of play
-//   node mouseBedExample.mjs <httpPort> verify   save during Play, reopen, compare
+// game's answer away. The book is this one run's; copy the steps, not the constants.
+//   node mouseBedExample.mjs <httpPort> <step> <.bloomCollection file> <pictures and sounds> <folder for screenshots>
+// The steps (the last two folders are needed by the steps that use them):
+//   build    add and fill the page, then the Spanish copy
+//   shots    screenshots of every tab and moment of play
+//   verify   save during Play, reopen, compare
 import {
     readFileSync,
     readdirSync,
@@ -18,22 +20,21 @@ import {
     mkdirSync,
     existsSync,
 } from "node:fs";
+import path from "node:path";
 import * as g from "./bloomGame.mjs";
 
-const [port, step] = [Number(process.argv[2]), process.argv[3]];
-const bookDir = "D:/bloom-game-experiments/Games from AI/A House for Mouse";
-const collectionFile =
-    "D:/bloom-game-experiments/Games from AI/Games from AI.bloomCollection";
+const port = Number(process.argv[2]);
+const [step, collectionFile, sources, shotsFolder] = process.argv.slice(3);
+const bookDir = `${path.dirname(collectionFile)}/A House for Mouse`;
 const bookId = "7a419033-4675-48e8-96d3-2463d07d703a";
 const dragGamePage = "b9abee3f-f289-4684-891c-e5a463063302";
 const beforeGames = "7a60d292-aaeb-499b-b239-b0aeb084cac0"; // the story's last page
 const customGame = "82330919-7ed8-4684-bc4a-d6b53cdb5b74";
 // Mouse cut from the book's page 3 picture (generated with the drawing kept, background removed),
 // with the book's XMP.
-const generated = "C:/Users/hatto/AppData/Local/Temp/rework";
+const generated = sources;
 const newPictures = ["mouse-book.png"];
-const shots =
-    "C:/Users/hatto/AppData/Roaming/orca/chat-scratch/62e46e6e097f07cad78beab20588204b/game-shots/round4/mouse-bed/";
+const shots = `${shotsFolder}/`;
 const here = new URL(".", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
 const img = (n) => `ASP_108_a_house_for_mouse_1_Page_${n}_Image_0001.jpg`;
 

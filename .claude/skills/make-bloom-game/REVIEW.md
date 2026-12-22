@@ -67,3 +67,14 @@ would fix it. Do not soften a fault because the game plays correctly.
 22. Does the Correct or Wrong picture suit this book's art?
 23. If there is a translated copy, is it in the same state as the original (same tabs, same
     tool panel, same layout)?
+
+## In both players
+
+You are given the play screenshots twice, from Bloom's Play tab and from bloom-player.
+
+24. Does each moment look the same in both? Name every difference that a player would notice: size,
+    fonts, colors, a missing button, something cut off.
+25. Can every word and every button be read against what is behind it, in the start, wrong, right
+    and finished pictures? Look at the words on the choices and on Next and Play again.
+26. Does the finished page make clear what to press next, and does the Wrong screen, while tries
+    remain?

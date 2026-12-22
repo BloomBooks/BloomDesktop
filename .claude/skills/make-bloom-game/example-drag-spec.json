@@ -1,10 +1,10 @@
 {
-    "collectionFile": "D:\\bloom-game-experiments\\Games from AI\\Games from AI.bloomCollection",
+    "collectionFile": "<collection folder>\\<collection name>.bloomCollection",
     "bookId": "7a419033-4675-48e8-96d3-2463d07d703a",
-    "bookHtm": "D:/bloom-game-experiments/Games from AI/A House for Mouse/A House for Mouse.htm",
+    "bookHtm": "<collection folder>/A House for Mouse/A House for Mouse.htm",
     "insertAfterPageId": "7a60d292-aaeb-499b-b239-b0aeb084cac0",
     "zoom": 110,
-    "shotsDir": "C:/Users/hatto/AppData/Roaming/orca/chat-scratch/62e46e6e097f07cad78beab20588204b/game-shots/round4/mouse-drag",
+    "shotsDir": "<folder for screenshots, outside the repository>",
     "pages": [
         {
             "template": "Drag Images to Targets (portrait)",

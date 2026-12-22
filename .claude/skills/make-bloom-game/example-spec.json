@@ -1,9 +1,9 @@
 {
-    "collectionFile": "D:\\bloom-game-experiments\\Games from AI\\Games from AI.bloomCollection",
+    "collectionFile": "<collection folder>\\<collection name>.bloomCollection",
     "bookId": "a7d9191c-25f3-453b-8490-439d96149b64",
-    "bookHtm": "D:/bloom-game-experiments/Games from AI/Jobs/Jobs.htm",
+    "bookHtm": "<collection folder>/Jobs/Jobs.htm",
     "insertAfterPageId": "8483ef84-06cc-4f02-b23e-eac64d646c07",
-    "shotsDir": "C:/Users/hatto/AppData/Roaming/orca/chat-scratch/62e46e6e097f07cad78beab20588204b/game-shots/jobs",
+    "shotsDir": "<folder for screenshots, outside the repository>",
     "pages": [
         {
             "template": "Multiple Choice with Pictures (landscape)",

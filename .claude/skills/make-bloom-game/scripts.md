@@ -1,0 +1,233 @@
+# Game scripts
+
+A script is a JavaScript module in the book's folder that supplies the part of play that no page type,
+setting or mark can. The page names it: `data-game-script="makeAnAmount.js"` on the page div. The rest
+of the page stays ordinary Bloom markup that an author can edit.
+
+**Where scripts run.** In Bloom's Play tab, and in bloom-player from 2.23.0-games-2027.5. An older player
+ignores the script and judges the page as an ordinary drag page: on the page that asks for 185 birr, 70 birr plays as Correct. A script's
+file goes into the BloomPUB with the book.
+
+**Where the two players differ.**
+- `goToNextPage` and `goToPage` turn the page in bloom-player. In the Play tab they end play.
+- bloom-player loads a script once for the whole book, so all the pages that name it share its module variables. Keep a game's state
+  inside `startGame`, or in `host.keepAcrossTasks()`.
+- When a page cannot be played, bloom-player shows one general sentence and puts the reason on the console. The Play tab shows the reason.
+- A scripted page adds to the score of `addScoreTo` in bloom-player. In the Play tab it does not.
+
+**Write old JavaScript.** No build rewrites a book's script. It needs Chrome 61 at least, and `?.` and `??` need Chrome 80.
+
+## A complete example
+
+From the Ethiopian Money Game: the player drags notes onto a table until they make an amount. Bloom does
+the dragging, so the script only adds up. The page's marks are under "Pieces and targets" in
+`page-html.md`. Its one task is `data-game-tasks='[{"values":{"target":185}}]'`.
+
+```js
+export function declareWhatGameNeeds() {
+    return {
+        expectTaskValues: { target: "number" },
+        canPlayWithCheckButton: true,
+        canPlayWithoutCheckButton: false,
+    };
+}
+
+export function startGame(page, host, task) {
+    const table = page.querySelector('[data-game-role="table"]');
+    const notesOnTable = () => host.findPiecesOn(table);
+    const total = () =>
+        notesOnTable().reduce(
+            (sum, note) => sum + Number(note.getAttribute("data-game-value")),
+            0,
+        );
+    // Check means something only once a note is on the table.
+    const enableCheckWhenTableHasNotes = () =>
+        host.enableCheckButton(notesOnTable().length > 0);
+    enableCheckWhenTableHasNotes();
+    return {
+        pieceWasDropped: () => {
+            enableCheckWhenTableHasNotes();
+        },
+        isPlayersAnswerRight: () => total() === task.target,
+        // Giving this function is what lets Try Again keep the notes on the table.
+        removeWhatCheckShowed: () => {},
+    };
+}
+```
+
+## What the page holds for its script
+
+- `data-game-tasks` on the page div: a JSON array with one row per task, `{"values": {...}, "allowTries": n}`.
+  `allowTries` is optional and replaces the page's `allowTriesPerTask`. With no attribute, the page has one
+  task with no values.
+- `data-game-role="<name>"` on each element that the script must find. The script never finds an element by its
+  position, class or words. The Game tool has no control for it.
+- `data-game-value` on an element, for a number that belongs to it, such as what a note is worth. Only your
+  own script reads it: Bloom gives it no meaning today.
+
+## What the script exports
+
+`declareWhatGameNeeds()` returns:
+
+| Field | Meaning |
+|---|---|
+| `expectTaskValues` | Each value that every row must give, with its kind: `number`, `numbers`, `boolean`, `elementId`, `elementIds` or `thingValue`. `{}` for none. |
+| `canPlayWithCheckButton`, `canPlayWithoutCheckButton` | Which of the two ways of answering the script can play. A page that does not name `showCheckButton` has Check when the first of these is true. |
+| `judgesAnswers` | `false` for a page with no right or wrong answer. It shows no buttons and no result screens. |
+| `doesOwnDragging` | `true` when the script moves its own pieces. |
+
+Bloom does not start the script, and shows the reason on the page, when a row lacks a value or has one of
+the wrong kind, when the page's `showCheckButton` is one that the script cannot play, when
+`doesOwnDragging` is true and an element has `data-draggable-id`, or when the settings or tasks cannot be
+read.
+
+`startGame(page, host, task)` runs at the start of every task, where `task` is the row's values. It returns an
+object with any of these functions:
+
+| Function | When Bloom calls it |
+|---|---|
+| `isPlayersAnswerRight()` | Check was pressed. Return true or false, or a promise of it; bloom-player refuses the page for anything else. Without it, Bloom checks pieces and targets itself. |
+| `removeWhatCheckShowed()` | Try Again was pressed and the page keeps the player's work. If a script judges answers and does not return this, Try Again is a fresh start whatever the page's setting says. |
+| `showRightAnswer()` | Show Answer was pressed, or the tries ran out and `showAnswerWhenTriesRunOut` is set. A script that judges its own answers must give this, or set `offerShowAnswer: false` on the page: without either, the button shows nothing. |
+| `pieceWasDropped(piece, target)` | A drop by Bloom's dragging has settled. `target` is undefined when the piece did not land on one. Return false to send the piece back. |
+| `stopGame()` | The task ended for any reason. Clear timers and listeners. |
+
+## What `host` offers
+
+| Call | What it does |
+|---|---|
+| `enableCheckButton(isEnabled)` | Check starts each task disabled, so a script on a page with Check must call this. |
+| `playerAnsweredRight()`, `playerAnsweredWrong()` | Reports the finished answer on a page without Check. |
+| `playerMovedRight()`, `playerMovedWrong()` | Judges one move on the way: a short sound, and no try used. |
+| `findPiecesOn(target)` | The pieces on a target. |
+| `prepareDraggables()` | Call it after the script adds pieces or targets, so that Bloom drags them too. |
+| `readTextOf(textBox)` | The words of a text box in the language that shows. |
+| `playRecordingOf(textBox)` | Plays its recording. The promise resolves when the recording starts, not when it ends. |
+| `urlOfBookFile(name)` | The URL of a file in the book's folder. Encode the name first: `host.urlOfBookFile("audio/" + encodeURIComponent(name))`. |
+| `keepAcrossTasks()` | An object that lives while the page is open. |
+| `addPoints(n)` | Adds to a number that nothing shows yet. |
+| `finishPage()` | Finishes the page now. |
+| `goToNextPage()`, `goToContentsPage()`, `goToPage(id)` | Turns the page in bloom-player, except that `goToContentsPage` only writes a warning there. Each ends play in the Play tab. |
+
+design.md describes more: `readGameSettings`, `findThings`, `cutText`, `writeNumber`, `readScore`, saved records,
+`chooseNextTask`, and which wrong answer was given. None of these is built.
+
+- Bloom records the page before the first task and puts it back when play ends, and every save is made from
+  that record. So a script may change anything on the page except the buttons and the result classes.
+- Bloom imports the script afresh each time Play opens, so an edited script runs at once.
+- A script holds no words and no file names. Words are text boxes on the page, where a translator can reach
+  them, one whole sentence for each case.
+
+## Design the page on the tabs
+
+See "What a game page must be" in `SKILL.md`; the worked examples show both patterns.
+
+- Start tab: the first moment of play, piece for piece. Everything the script needs at the start
+  (the bowl, the heap of beans, the row of number words) is an author element there, never
+  something the script adds.
+- Real pieces: every piece the player can move is its own picture element (the bowl page has
+  twelve `bean` elements, enough for ten and a mistake). On a grab the script hides that element
+  (a class with `visibility: hidden !important`) and moves a stand-in; a piece dropped outside
+  the target slides back to its own element, which shows again.
+- How to play without words: the piece to move wiggles shortly after play starts, and again
+  every few seconds until the player first moves it (`wiggle` in `example-findMouseABed.js`). A
+  player who taps a place instead of dragging gets what a drop there gives: the piece travels to
+  it. Do not light up a cropped picture with a `filter` glow: it outlines the square box,
+  white corners and all.
+- What shows after an answer is author elements on the Correct or Wrong tab, which Bloom
+  shows. When each wrong piece has its own response, give every element of that response
+  `data-game-place="<n>"` (the piece's number) and have the script hide the other places'
+  responses with a `display: none !important` rule, then call `host.playerAnsweredWrong()`.
+  A response sits beside its piece, never over it, at the size it shows in play, so that on the
+  Wrong tab, where every response shows at once, each piece stays recognisable next to its own.
+  Leave room for it on the Start tab: the Mouse page gives each place (its `box`) a dream box and a
+  line box beside it (`places` in `mouseBedExample.mjs`): Puppy and Parrot side by side with
+  their dreams beside them and their lines below, the fish across the page with its dream and line
+  to its right, and the bookshelf beside Mouse's home with the winning dream to its right and the
+  winning line across the page below. Delete the template's Wrong rectangle and GIF when
+  the responses replace them, and its Correct ones when the win has its own response: the
+  template's sticker does not belong over a book's art.
+- A wrong answer gets a line for the player on the Wrong tab ("Count again."), a text box tagged
+  so the builder can retype it on a translated copy.
+- A number the player acts on shows as a numeral too, cut from the book's own picture for it (the
+  bowl page's `numeral` crops "6 Beans1.jpg"), beside the sentence: a player who cannot read the
+  sentence still sees how many.
+- A page's values are its table of tasks (`data-game-tasks`, kept by saves since `HtmlDom.cs`
+  lists it in `attrsToCopy`). Rows of one page differ only in values: a page can have three rows
+  of 3, 6 and 9 beans, but its sentence and numeral cannot show each row's number until slots are
+  decided, so the bowl builder makes one page per number, with one row each, and makes the other
+  rounds and the translation by duplicating the finished page and changing its row, the numeral
+  picture and the texts.
+- Check, Try Again and Show Answer each do something the player can follow. The bowl's Try Again
+  keeps the beans and clears the count (its page sets `tryAgainKeepsPlayersWork`); its Show Answer
+  fills the bowl with the right number from the heap and counts it. The Mouse page's Try Again is
+  Bloom's fresh start, which sends Mouse home, and its Show Answer sends Mouse to the right place.
+  A page whose game is played without Check sets `showCheckButton: false` in its settings; the Game
+  tool still shows the Check button on its Start tab, since it has no control for that setting.
+- A page can have its own result pictures and sounds (`cues` in `bowlGameExample.mjs`). A
+  picture made for the game goes in a GIF item from the palette on the Correct or Wrong tab
+  (delete the template's GIF and the rectangle behind it; a white-background GIF sits straight on
+  the page). A game's sounds live in the book's `audio` folder, and the page names each by plain
+  file name: `data-correct-sound` and `data-wrong-sound` on the page div (what the Correct Sound
+  and Wrong Sound choosers write) and `data-sound` on a picture (its "Play when touched"). Bloom
+  deletes audio files that none of these attributes names, so a sound the script plays is named
+  the same way: each bean's `data-sound` is the sound the script plays when that bean lands in the
+  bowl (`host.urlOfBookFile("audio/" + encodeURIComponent(name))`), and beans without one land silently.
+  A picture made for one round (six beans) goes on that round's page only.
+- The Correct and Wrong pictures go where they cover nothing the player still needs. After the win
+  the player's last move stays in sight: Mouse stays, small, on the bookshelf, and the beans stay
+  in the bowl.
+
+## Build the page
+
+`build` in the examples does these steps. Done when the `.htm` has every text, every tag and
+`data-game-script`, and no stray elements.
+
+1. Add the Custom Game page (`82330919-7ed8-4684-bc4a-d6b53cdb5b74`; landscape coordinates, so
+   place everything yourself).
+2. On each tab, drop each element from the Game tool's palette and tag it at once with the
+   attributes the script reads (`data-game-role`, `data-game-place`, ...). On the Start tab use
+   the items under "Objects that do not Move", `dropPaletteItem(page, "palette-image" | "palette-none", 1, at)`; on
+   the Correct and Wrong tabs each item shows once (nth 0) and what it adds carries
+   `drag-item-correct` or `drag-item-wrong`. Find the new element as the one not there before the
+   drop. Keep every word and picture name out of the script: words are text boxes, one whole
+   sentence per case (languages inflect), pictures are picture elements whose `img` the script
+   reads.
+3. Set pictures and boxes (`setPicture`), and fix stacking as an author does: select the element,
+   focus the page frame (`window.focus()`), then Ctrl+Shift+[ sends it to the back (] to the
+   front); Delete removes it the same way.
+4. Type the texts with `typeIntoBox`, on the tab where each box shows, bottom box first (see
+   Traps); `typeAll` in the examples takes `[tab, selector, text]`. Boxes that need the smaller style: swap `GameTextMediumCenter-style` (30pt) for
+   `GameTextSmallCenter-style` (16pt), as the Format dialog does. A 30pt line holds about 25
+   characters on A5 portrait; give every box room for a translation half again as long. Wait
+   2.5 s after the last box before leaving the page. Text of two sentences that must each stay
+   whole (a winning line) goes as two paragraphs, `"Warm and cosy.\nGood night, Mouse!"`, in a box
+   wide enough for the longer sentence half again as long; `typeIntoBox` types `\n` as Enter.
+5. Set `data-game-script` on the `.bloom-page` and copy the script into the book folder.
+
+## Rules for the script
+
+Plain JS, pointer events on the document for moves (finger and mouse), page
+coordinates from `getBoundingClientRect()` divided by the canvas's scale (the editor zooms). Put
+its rules in a `<style>` it adds (with `!important` where the book's styles have it) and raise the
+Correct and Wrong elements above anything it moves (`z-index` 5000). Give tests a hook (an
+attribute set when the game has started, `data-in-bowl` on each counted bean). Use CSS
+transitions, not keyframe animations: in a Bloom window that is not in front, an animation stays
+on its first frame, so a response animated in from opacity 0 never appears.
+
+## Test it in the Play tab
+
+`shots` and `verify` in the examples do this. Drive the Play tab with the real mouse; wait
+for a dropped piece to stop moving before grabbing it again (it animates). Play every page: right,
+wrong, Try Again, Show Answer, each wrong piece, and the most pieces the game allows. Prove saves
+stay clean by comparing `window.editablePageBundle.getPageContentForSaveWhenReady()` taken on Start
+with one taken mid-game, then reopen the collection while on Play and compare the page in the
+`.htm`. Compare with each tag's attributes and the page's classes sorted, and without
+`data-fraction-of-page` or `title`/`data-title` (`norm` in the examples; the in-memory copy escapes
+the tooltip's line breaks one way, a copy taken in Play the other). The first reopen after a new picture is placed
+adds its `data-copyright`/`data-creator`/`data-license`; run `verify` again, and that run must come
+back unchanged.
+
+Screenshots for the review go in one folder per game: every tab of every page, taken of the
+whole window (`page.screenshot()`) so the tab bar and toolbox show which tab it is, with the mouse
+moved off the tab bar (a hovered tab label looks active); then each moment of play.
