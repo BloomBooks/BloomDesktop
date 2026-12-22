@@ -23,7 +23,8 @@ that is right in one can be wrong in the other.
 
    **Never leave out `--e2e`.** Without it, a failed assert in a Debug build of Bloom puts a dialog on the developer's screen and waits there. With it, the assert goes to the log and Bloom goes on.
 
-   Give it Windows paths. A `.bloompub` is a zip: unzip it into a new empty folder, where the book is `index.htm`. In it, some pictures are
+   Give it Windows paths. A `.bloompub` is a zip: unzip it into a new empty folder, where the book is `index.htm`. Git Bash's `unzip` garbles file names in other scripts,
+   such as Khmer, and pictures then seem to be missing: use Python's `zipfile`. In it, some pictures are
    the background of a `div` and have no `img`, so do not look for a picture by its `img`.
 
    **Look for your recordings in it.** `createArtifacts` and an upload obey `bloomLibrary.audioLangs` in the book's `publish-settings.json`. When that says
@@ -65,7 +66,7 @@ To hear a recording or see a video play, open the page with `book.turnTo(id)`, w
 page that was opened directly. The tools here play in the installed Chrome, because Playwright's own Chromium cannot play H.264 videos, and their server
 (`bookServer.mjs`) sends the part of a file that Chrome asks for. A server that always sends the whole file gives "Sorry, this video cannot be played in this browser". bloom-player then covers the page with a big play button, which `show` presses.
 
-`performance.getEntriesByType("resource")` in the page lists every sound that the player has asked for. To change the reader's language, press the button that has "anguage" in its title, then the name inside
+`performance.getEntriesByType("resource")` in the page lists every sound that the player has asked for. Wait for the sound itself and not for a time, because the first one of a page can take half a second. To change the reader's language, press the button that has "anguage" in its title, then the name inside
 `.languageMenu`.
 
 By hand, any server works. The address is

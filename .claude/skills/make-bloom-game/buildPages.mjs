@@ -34,10 +34,10 @@
 //   correct, wrong            what each result shows: { picture: {...}, words: {...} }
 //
 // An item is { box: [left, top, width, height] } in the page's own pixels, with one of:
-//   text     words; "\n" starts a paragraph. A plain string, or one for each language: { es: "...", en: "..." }
+//   text     words; "\n" starts a paragraph; <strong>, <em> and <u> mark words in it. A plain string, or one for each language: { es: "...", en: "..." }
 //   image    a file name, with `crop` to show part of it ({ x, y, w, h } as fractions)
 //   video    a file name of the video folder
-// A text of one paragraph can have `recording`: { file, seconds }, a file of the audio folder, or one for each
+// A text of one paragraph, with none of these marks, can have `recording`: { file, seconds }, a file of the audio folder, or one for each
 // language: { es: { file, seconds }, en: ... }. No two texts or languages can share a file, because Bloom uses
 // its name as the id of the box.
 // and, if wanted, `style` (such as "GameTextSmallStart-style"), `boldFirst` for the first paragraph, and
@@ -128,6 +128,13 @@ export function arrangePage({ page, language }) {
     const problems = [];
     const root = document.querySelector(".bloom-page");
     const canvas = root.querySelector(".bloom-canvas");
+    // The three marks that a text may have, and nothing else of HTML.
+    const toHtml = (text) =>
+        text
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replace(/&lt;(\/?(?:strong|em|u))&gt;/g, "<$1>");
     const setAll = (e, attributes) => {
         for (const [name, value] of Object.entries(attributes ?? {}))
             e.setAttribute(name, value);
@@ -149,7 +156,7 @@ export function arrangePage({ page, language }) {
         if (style)
             for (const box of boxes()) {
                 for (const c of [...box.classList])
-                    if (/^Game.*-style$/.test(c)) box.classList.remove(c);
+                    if (c.endsWith("-style")) box.classList.remove(c);
                 box.classList.add(style);
             }
         for (const [lang, value] of Object.entries(words)) {
@@ -173,7 +180,7 @@ export function arrangePage({ page, language }) {
                         boldFirst && i === 0
                             ? p.appendChild(document.createElement("strong"))
                             : p;
-                    holder.textContent = line;
+                    holder.innerHTML = toHtml(line);
                     return p;
                 }),
             );
@@ -351,11 +358,13 @@ export function findMissing(html, id, page) {
     const saved = html
         .slice(html.lastIndexOf("<div", start), end < 0 ? undefined : end)
         .replaceAll("&nbsp;", "\u00a0");
-    const escape = (text) =>
+    // The three marks that a text may have, and nothing else of HTML.
+    const toHtml = (text) =>
         text
             .replaceAll("&", "&amp;")
             .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;");
+            .replaceAll(">", "&gt;")
+            .replace(/&lt;(\/?(?:strong|em|u))&gt;/g, "<$1>");
     const items = [
         { text: page.title ?? "" },
         page.sentence,
@@ -388,7 +397,7 @@ export function findMissing(html, id, page) {
         (name) => `&quot;${name}&quot;`,
     );
     const ids = (page.targets ?? []).map((t) => `data-target-of="${t.id}"`);
-    return [...words.map(escape), ...files, ...settings, ...ids].filter(
+    return [...words.map(toHtml), ...files, ...settings, ...ids].filter(
         (part) => !saved.includes(part),
     );
 }

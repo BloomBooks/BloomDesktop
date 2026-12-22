@@ -74,11 +74,28 @@ score over the pages counts tasks, not pages. The script shows how to:
 To test rows that the book does not have, unzip its `.bloompub`, change `data-game-tasks` in a copy of `index.htm`, and play the copy: more pieces than the page has, fewer, and
 every special case, such as a sum that carries once.
 
+## A page that judges nothing: `example-tapToHear.js`
+
+Words and sentences that speak when they are tapped, played in both players on 50 pages. `judgesAnswers: false` takes the buttons away. Give each text box that has a recording the role `word`. For a word that the
+learner writes down first, a picture with the role `cover` hides it and fades away at a tap. A picture that only plays a sound needs no script: `data-sound`, the author's "Play when touched", is enough.
+
+## Taps that are judged at once: `example-readAndTap.js`
+
+The player reads a word and taps its picture, five words to a page, one task for each word. Played in both players. What it shows:
+
+- **No Check button and no result screens:** `{"showCheckButton": false, "showResultScreens": false}`. Bloom then plays no sound for the answer, so the script calls `playerMovedRight()` just before
+  `playerAnsweredRight()`. A wrong tap is only `playerMovedWrong()`, which uses no try.
+- **State from task to task.** Bloom puts the page back before each task, so the script keeps the list of finished words in `host.keepAcrossTasks()`, and draws them again.
+- **Things that show during play and not at the start** stand on the Correct tab, and the script shows them one by one. An author sees them all at once there, and nothing tells the order.
+
+The page builder's list can put one picture and one text on the Correct tab. For more, give them in `pictures` and `labels` with a `data-game-role`, give the page `correct: {}` and `wrong: {}`, and add the class
+`drag-item-correct` to them on the live page after each build.
+
 ## Typed answers
 
 The player can type in an `input` that a script adds, in both players. The author puts a rectangle on the page for each answer, and the script puts the input in it.
 `example-typedAnswers.js` does this for any page: give each rectangle `data-game-role="answer"` and the right word or number as `data-game-value`. It ignores capitals, accents, spaces at the ends and zeros
-in front. The page is a drag page with no pieces. For your own script, copy its `addInput`, and note:
+in front. Start from Drag Images to Targets with no pieces, which has a title bar, where Custom Game has none. Keep the labels of the original beside the boxes ("a.", "b."). For your own script, copy its `addInput`, and note:
 
 - The input stops `keydown`, or an arrow key would turn the page.
 - Check is enabled when every input is filled.
@@ -130,14 +147,14 @@ object with any of these functions:
 | Call | What it does |
 |---|---|
 | `enableCheckButton(isEnabled)` | Check starts each task disabled, so a script on a page with Check must call this. |
-| `playerAnsweredRight()`, `playerAnsweredWrong()` | Reports the finished answer on a page without Check. |
+| `playerAnsweredRight()`, `playerAnsweredWrong()` | Reports the finished answer on a page without Check. With `showResultScreens: false` it plays no sound. |
 | `playerMovedRight()`, `playerMovedWrong()` | Judges one move on the way: a short sound, and no try used. |
 | `findPiecesOn(target)` | The pieces on a target. |
 | `prepareDraggables()` | Call it after the script adds pieces or targets, so that Bloom drags them too. |
 | `readTextOf(textBox)` | The words of a text box in the language that shows. |
-| `playRecordingOf(textBox)` | Plays its recording. The promise resolves when the recording starts, not when it ends. |
+| `playRecordingOf(textBox)` | Plays its recording. The promise resolves when the recording starts, not when it ends. It also works after the answer, until Next. |
 | `urlOfBookFile(name)` | The URL of a file in the book's folder. Encode the name first: `host.urlOfBookFile("audio/" + encodeURIComponent(name))`. |
-| `keepAcrossTasks()` | An object that lives while the page is open. |
+| `keepAcrossTasks()` | An object that lives while the page is open. Play again keeps what is in it, so empty it yourself when the first task starts. |
 | `addPoints(n)` | Adds to a number that nothing shows yet. |
 | `finishPage()` | Finishes the page now. |
 | `goToNextPage()`, `goToContentsPage()`, `goToPage(id)` | Turns the page in bloom-player, except that `goToContentsPage` only writes a warning there. Each ends play in the Play tab. |
@@ -219,12 +236,14 @@ Build it with `buildPages.mjs`, as any other page. In the list:
 - The template is Custom Game, or a drag page when Bloom does the dragging and the page needs a title bar.
 - `attributes` of the page hold `data-game-script` and `data-game-tasks` (as a JSON string). `attributes` of an item hold its `data-game-role`, `data-game-value` and the like.
 - Put the script file in the `media` folder, which is copied into the book. After a change to the script, copy it into the book's folder again.
-- Give a result of more than one picture or text (an answer of its own for each wrong place) by hand, as `mouseBedExample.mjs` does: drop each item with `addItem` on the Correct or Wrong tab, and
-  give it its attributes at once.
+- A result of more than one picture or text needs a step after the build: "Taps that are judged at once", above, or `mouseBedExample.mjs`, which drops each item on the Correct or Wrong tab.
 
 Done when the saved `.htm` has every text, every role and `data-game-script`, and nothing that you did not mean to add.
 
 ## Rules for the script
+
+**Listen for clicks on the page in the capture phase:** `page.addEventListener("click", handler, true)`. In Bloom's Play tab a click on a canvas element does not bubble up as far as the page, so an ordinary
+listener there never hears it. A listener on the element itself works in both players.
 
 Plain JS, pointer events on the document for moves (finger and mouse), page
 coordinates from `getBoundingClientRect()` divided by the canvas's scale (the editor zooms). Put

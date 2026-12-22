@@ -11,7 +11,7 @@ which each widget page is replaced by native Bloom game pages. A player who knew
 questions, answers, pictures, sounds and number of tries, in Bloom's Play tab and in bloom-player.
 
 Read the `make-bloom-game` skill's `SKILL.md` first. It covers building, playing, looking at and testing the pages.
-This skill gives only what a conversion adds. The six timed conversions took between 17 minutes and an hour each.
+This skill gives only what a conversion adds. The conversions so far took between 17 and 70 minutes each.
 
 | Beside this file | Read it |
 |---|---|
@@ -30,7 +30,8 @@ Steps 1 to 3 need no Bloom. Let what is slow run beside them: the setup of a new
    node ~/.claude/skills/bloom-services/tools.mjs book https://bloomlibrary.org/book/<id>
    ```
 
-   It refuses a book over 300 MB, as with Las vocales (364 MB). Do not go around that limit: stop and report it. The book arrives in `./.book/<title>/`, a hidden
+   Give it several minutes for a book of many small files. It refuses a book over 300 MB. John lifted that limit for conversions, so fetch a larger one with
+   `node .claude/skills/convert-activepresenter-game/fetchLargeBook.mjs <id> <new folder>`. The book arrives in `./.book/<title>/`, a hidden
    folder, with every widget complete. Copy it out under a name that says what it is, such as `original of Unscramble`. This is **the original**. Never change it.
 2. **Check the licence of the book, and of every picture in it.**
    - the book: `license` in its `meta.json`
@@ -38,6 +39,9 @@ Steps 1 to 3 need no Bloom. Let what is slow run beside them: the setup of a new
    - each picture file: `grep -a -o 'cc:license[^>]*' <picture>`
    - a widget's own pictures state no licence, so compare them by eye with the book's pictures
    - who holds the copyright of each: `copyright` in `meta.json`, `data-copyright` in the `.htm`
+   - **the credits page and the title page, read whole**: they can name an artist, or a source such as a schoolbook, that no picture states
+
+   The `.htm` alone shows most of this, so look at it before you download a large book.
 
    | Licence | What it means here |
    |---|---|
@@ -53,7 +57,8 @@ Steps 1 to 3 need no Bloom. Let what is slow run beside them: the setup of a new
      Market Game's cover and logo are such pictures.
    - **Someone else holds the copyright of a picture.** Do not use it. Make a new picture in its place, drawn with code or generated (`make-bloom-game`'s `pictures.md`), credit the new one as that file says, and list the
      replacement in your report.
-   - **Nothing says who made a widget's own picture.** Treat it as the book's, and list it in your report.
+   - **Nothing says who made a widget's own picture.** When the credits page names a source for the pictures, give them no copyright, and ask in your report whether that source allows it. When it names none, treat them as
+     the book's, and list them in your report.
    - **Someone else holds the copyright of a whole book with `nd`.** Stop and report it.
 
 Done when you have the original in a folder of its own, and know the licence of the book and of its pictures.
@@ -82,7 +87,7 @@ py -I -B         $D/qprops.py rlprez.json "<part of an object's name>" "<slide n
   and wrong answer does. Every export holds Timeout, Resume and Review pop-ups that most books never show: only what a
   slide's actions name is used.
 - **`dump.txt`** adds each object's place (`rect=[left, top, width, height]` on a slide of 1280 x 720), its picture's
-  `res_` number, `fh=1` when the slide shows the picture mirrored, and the question's raw data. Take the right answers from it, because `decoded.txt` can name the
+  `res_` number, `fh=1` when the slide shows the picture mirrored, `opacity=90/255` when it is pale, and the question's raw data. Take the right answers from it, because `decoded.txt` can name the
   wrong object.
 
 In a question's raw data, `e` holds: `a`, the tries; `m`, the points; `f`, flags, where 16 means shuffled; `v`, the
@@ -104,6 +109,7 @@ This saves the first screen and prints the names of the objects on it. Then writ
   states can change its name when it is dropped.
 - Several objects can have one name: places that all show "?", or equal pieces in ActivePresenter 9.1, which names a piece by its text. Tell them apart by their left edges in
   `objects()`. `drag` takes a point as the place to drop; for the piece, use `page.mouse`.
+- The toolbar of some widgets makes the slide smaller. For clicks by place, measure `.ap-slide`, and scale the numbers of the decoded files to it.
 - After each step wait about 2.5 seconds before the screenshot, because a slide fades its objects in.
 - Close a pop-up with `dismiss("Try Again")`, not `click`: its button bounces while it appears, and the pop-up takes
   every click until it has faded. The pop-up for an empty answer can have a button of its own, such as "Continuar".
@@ -123,6 +129,7 @@ For every question, save a screenshot of each of these, and write down what happ
 - the last wrong answer, when the tries are limited;
 - the right answer, and where Continue goes;
 - every other button: menu, X, restart, sound, video;
+- the slide left alone for ten seconds: some go silent or dead when their time is over, which is a fault that the new page need not copy;
 - the report after a perfect game. A score below 100 % means a question that no player can see or answer.
 
 Done when, for every slide, you can say from your own screenshots what the player sees, what counts as right, how many
@@ -135,7 +142,8 @@ Write it as a file outside the repository, with these parts:
 1. **Slides to pages.** One row for each slide and question: the slide's id, what it is, the Bloom page type, its
    settings, marks or script, and its pictures and sounds, by `mapping.md`. A slide that only says START, or names the
    template, needs no page when the book's own pages say the same.
-2. **Words**, in each language of the book, copied from the original with its errors listed. A widget often has fewer
+2. **Words**, in each language of the book, copied from the original with its errors listed. When words are only spoken, transcribe them on this machine and never through an outside service: `ffmpeg` has a `whisper` filter,
+   which needs a model from https://huggingface.co/ggerganov/whisper.cpp. Somebody must then listen once, so say so in your report. A widget often has fewer
    languages than its book. Where the page needs words that the original lacks, such as an instruction, do not write them yourself: list them in
    the plan and your report, for a speaker of the language to supply or confirm.
 3. **Differences.** Everything that will not be the same, each with its reason: decided by John, not built yet, or
@@ -151,8 +159,9 @@ a difference.
 
 ## 4. Make the new book
 
-1. **Choose the collection.** Its Language 1 must be the book's own language. `make-bloom-game`'s step 3 names John's, and says how to make another. In a collection for another language,
-   Bloom gives every text box that you fill the wrong language, and shows the book's own boxes empty. The book's other languages can be Language 2 or 3.
+1. **Choose the collection.** Its Language 1 must be the book's own language, because in another collection Bloom gives every text box that you fill the wrong language, and shows the book's own boxes empty.
+   Use John's collection for that language when he has one (`make-bloom-game`, step 3). A regional tag makes no difference to this choice: a book in `es-SV` goes into his `es` collection. When he has none, make one, with
+   the book's exact tag. The book's other languages can be Language 2 or 3.
    - *To add a language* while no Bloom has the collection open: in the `.bloomCollection` file, copy the block
      `<Language L2="true">` as `<Language L3="true">` with the new name and code, and fill in `Language3Name` and
      `Language3Iso639Code`. As Language 3 it leaves the title pages of the collection's other books alone.
@@ -177,8 +186,8 @@ a difference.
 
      In a Bloom from `master` or a release, a widget page can freeze the editor within half a minute, so there do this at once, and never open the original in the Edit tab. A Bloom from
      `games-2027` with BloomDesktop PR 9431 can show both.
-   - **Check the language tags.** When the book's tag is `es-SV` and the collection's is `es`, Bloom shows none of the book's text. In John's collections, change `lang="es-SV"` to `lang="es"` in the
-     `.htm`. In a collection of the book's own, use its exact tag.
+   - **Give the book the collection's language tag.** While the book says `es-SV` and the collection `es`, Bloom shows none of the book's text. Change every `lang="es-SV"` to `lang="es"` in the `.htm`, before the book
+     is opened for the first time, and say so in your report.
 4. **Start Bloom, and read the title page and the credits page.** Is every person of the original there, in the language that shows? The credits can be tagged with the sign language, and a shorter copy with another
    one. When the sentence about the adaptation names no title, add `<div data-book="originalTitle" lang="*"><title></div>` to the `bloomDataDiv`.
 
@@ -191,10 +200,10 @@ Follow `make-bloom-game` from its step 4, in the new book. A conversion adds:
 - **Pictures.** Copy them from the original, never from the new book. Name each for what it shows. When a question shows a picture of the story, use the story's file: it
   is larger than the widget's copy, and has its credit. Mirror a picture that the slide mirrors: `magick in.png -flop out.png`, and for a GIF
   `magick in.gif -coalesce -flop -layers optimize out.gif`.
-- **Credit.** A widget's pictures carry no copyright. When the same picture is elsewhere in the book, above all on the
+- **Credit. Read the credits page before you credit any picture.** When it names a source other than the author, such as a schoolbook, give the widget's pictures no copyright, and list them in your report. A widget's pictures carry none
+  themselves. When the same picture is elsewhere in the book, above all on the
   cover, give yours that credit with `copyPictureCredit.mjs`. When it stops because the picture "already has XMP", read that XMP: if it names no copyright or licence, take it out with
-  `magick in.jpg -strip out.jpg`. Otherwise write the book's own copyright and licence into the files with `writePictureCredit.ps1`, unless the
-  credits page names another source. Give no invented copyright to stock faces and icons. There is no known way to write a credit into a GIF. List both kinds in your report.
+  `magick in.jpg -strip out.jpg`. Otherwise write the book's own copyright and licence into the files with `writePictureCredit.ps1`. Give no invented copyright to stock faces and icons. There is no known way to write a credit into a GIF. List both kinds in your report.
 - **Sounds.** Turn `.m4a` into `.mp3` for the book's `audio` folder: `ffmpeg -i res_139.m4a correct.mp3`. A recorded
   instruction goes on the text box that shows its words (`page-html.md`, "A recording on a text box"). The new book inherits the original's publishing settings, which can drop
   recordings, so look for them in the published book (`playing-and-tests.md`, "Get the book").
@@ -204,10 +213,11 @@ Follow `make-bloom-game` from its step 4, in the new book. A conversion adds:
   bar at the top or the buttons at the bottom right. Things that the player measures or compares keep one scale.
 - **Words** become text boxes in **every** language of the book. bloom-player shows nothing where the reader's language
   has no text, so a game page is blank for a language that the widget lacked. Give that language the widget's words and
-  places with `copyTextToLanguage`, and report it. Fix an original's error only when it is certain, and list it.
+  places with `copyTextToLanguage`, and report it. Fix an original's error only when it is certain: the same
+  author writes it correctly elsewhere in this or another book, or it is a slip that no reader could mean, such as "contact use at". List each fix, and list the errors that you left.
 - **The end slide**, when it says something or restarts the game, becomes an ordinary page (`layouts.md`, "An ordinary page").
 - **The book's own pages** stay. Look at each one in the new book too: its newer layout and the collection's font can cut off a caption. To give the caption more
-  room, change the three equal percentages of the page's split, with Bloom closed. Delete or rewrite a page that is only about ActivePresenter, and say so in your report.
+  room, change the three equal percentages of the page's split, with Bloom closed. Delete or rewrite a page that is only about ActivePresenter, put the names that it credits on the credits page, and say so in your report.
 - **Text about the widget.** Rewrite `summary` in `meta.json`, with Bloom closed. Bloom empties this version's
   acknowledgments when it makes the new book: read the original's in every language, and write back whoever they credit, in the
   language that the credits page shows, which can be Language 2.
@@ -229,7 +239,7 @@ language chosen in the player's language menu.
 2. Play both with the same moves, one question after another.
 3. Write every difference in one table: what the original does, what the Bloom book does, and why. Go through the
    question and its words; the answers and their order; what is right; tries; what Try Again keeps; what shows and sounds
-   after each answer; the shape of pictures and videos, and what covers them; the end, and where the player goes next.
+   after each answer; colors, pale things, bold and underlined words; the shape of pictures and videos, and what covers them; the end, and where the player goes next.
 
 A difference with no reason is a fault: fix it.
 

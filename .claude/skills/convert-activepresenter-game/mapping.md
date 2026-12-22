@@ -28,8 +28,9 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | Choosing from a drop-down list (`k=32`) | 1, or 2 with the list inside a sentence | none yet. Try one Multiple Choice page for each list, or words dragged into gaps | planned |
 | Answers that speak when they are chosen | not counted | a recording on each answer. bloom-player also speaks all of them after the question when the page opens | **proven** in bloom-player (Egg) |
 | A sum to finish with number tiles, drawn from the author's own numbers | not counted | Custom Game with `example-sumWithTiles.js`, one row for each sum | **proven** (suma) |
-| A stopwatch that the player starts and stops (`k=23`) | some Kreung lessons | a script with `judgesAnswers: false` | planned |
-| Cards or words that speak and judge nothing | the Kreung lessons | a script with `judgesAnswers: false` | planned |
+| A stopwatch that the player starts and stops (`k=23`) | some Kachok lessons | a script with `judgesAnswers: false` | planned |
+| Cards or words that speak and judge nothing | the Kachok lessons | Custom Game with `example-tapToHear.js`, one page for each card; "Play when touched" for pictures and letters | **proven** (Kachok) |
+| Read or hear a word and tap its picture, judged at once by the author's own logic | not counted | Custom Game with `example-readAndTap.js`, one task for each word | **proven** (Market Game) |
 | A menu of levels | not counted | an ordinary page with canvas buttons | **proven** (currency) |
 
 ## Settings

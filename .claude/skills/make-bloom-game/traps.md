@@ -22,7 +22,12 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
   22 December 2026. Its page list runs a hidden copy of the widget, which fills memory until the page process dies. Use a Bloom from `games-2027`, or take the widget page out with Bloom closed
   (`dropWidgetPages.mjs` in `convert-activepresenter-game`).
 - **Bloom's page stops answering for another reason**: watch the memory of its `msedgewebview2` processes. To see what the page is doing, connect to its CDP port and send `Debugger.enable` and
-  `Debugger.pause`: the stack names the function. When the process dies, Bloom says "encountered an error and needs to quit" and closes.
+  `Debugger.pause`: the stack names the function. When the process dies, a Bloom that was started with `--dont-disturb` or `--e2e` opens no dialog: it
+  prints a line that starts with `BLOOM_BROWSER_DIED` on standard error, writes the reason to its log, and ends with code 1. A Bloom that a person started shows an error and closes.
+- **A Bloom that you started shows something on the developer's screen**: `--dont-disturb` does not stop the Auto Update dialog when the user settings folder is new, nor the green "Well, this is embarrassing" box for a failure
+  before a collection is open. Find out why it started so, and do not start it again the same way.
+- **Bloom waits with a message about a font**: the collection's font is not installed (`SKILL.md`, step 3).
+- **The toolbox is empty at the first start after the front end's packages changed**: start Bloom again.
 - **Game tool shows "This feature requires a Bloom subscription tier of at least Pro"**: the
   collection has no code. Bloom holds the `.bloomCollection` open while the collection is open
   (`sed -i` fails with "Device or resource busy"), so `--quit-bloom`, edit, `--start`.
@@ -47,7 +52,7 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 - **`addPage` answered 200 and added nothing**, on the first add after a newly copied book was
   opened: Bloom runs its page layout update on such a book, and `MergeCurrentPageThenSave`
   silently declines while it runs. `addGamePage` waits up to 2 minutes for the page list and
-  then throws. Run the page builder again: it goes on from where it stopped.
+  then throws. The page builder prints nothing while it waits, so give the first run in a new book three minutes. Then run it again: it goes on from where it stopped.
 - **`pageList/pageMoved`** takes `newIndex` one more than the target index in `pageList/pages`.
 - **`editView/jumpToPage` answers 503** right after a page was deleted: ask again. `goToPage` does. (h)
 
@@ -113,6 +118,8 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 
 ## Saving and comparing
 
+- **A heading turned into a black box in bloom-player** after its page was only opened and left: Bloom lost the `<linearGradient>` of a text with two background colors when it saved the page. With Bloom closed, put the page's original drawing
+  back, and do not open the page again.
 - **A dialog about an assert in `FontFileFinder` appears while `createArtifacts` runs**: the command lacked `--e2e` (`playing-and-tests.md`, "Get the book"). The book has `<strong>` inside a style that is already bold, such as
   in a title, so the browser computes a font weight of 900, and Bloom expects 400 or 700. The mark is harmless: leave the book as it is.
 - **A page attribute vanished on save**: Bloom keeps only the page-div attributes listed in
