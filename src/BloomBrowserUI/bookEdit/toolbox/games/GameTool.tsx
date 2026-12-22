@@ -2197,6 +2197,11 @@ export function setActiveDragActivityTab(tab: number) {
         effectiveTab === playTabIndex,
     );
 
+    if (effectiveTab !== playTabIndex) {
+        // Before updateTabClass, because this takes away the classes of a game's result screens, which
+        // are also the classes of the Correct and Wrong tabs.
+        takePageOutOfPlayMode(page);
+    }
     updateTabClass(effectiveTab);
     tryGetWorkspaceBundleExports()?.updateAbovePageControls({
         activeGameTab: effectiveTab,
@@ -2226,7 +2231,6 @@ export function setActiveDragActivityTab(tab: number) {
         }
         //Slider: wrapper?.removeEventListener("click", designTimeClickOnSlider);
     } else {
-        takePageOutOfPlayMode(page);
         canvasElementManager?.endGamePlayModeSuspension();
         canvasElementManager?.checkActiveElementIsVisible();
         //Slider: wrapper?.addEventListener("click", designTimeClickOnSlider);

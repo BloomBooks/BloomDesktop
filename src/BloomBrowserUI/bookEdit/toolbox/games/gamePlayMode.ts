@@ -48,7 +48,7 @@ let pagePreparedForPlay: HTMLElement | undefined;
 
 // The words that bloom-player puts on a game page being played, in Bloom's interface language: those of
 // the Next and Play again buttons of a finished page, and the sentence that a screen reader says for
-// the score. They are English until the translations arrive, which is long before a page is finished.
+// the score. They are English until the translations arrive, soon after the first play starts.
 const gameWords = {
     next: "Next",
     playAgain: "Play again",

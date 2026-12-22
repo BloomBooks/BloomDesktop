@@ -498,3 +498,59 @@ describe("the videos of a game page", () => {
         takePageOutOfPlayMode(page);
     });
 });
+
+describe("a page whose answers are shuffled", () => {
+    const authoredTops = ["10px", "60px", "110px", "160px"];
+    function makeShuffledPage() {
+        const page = document.createElement("div");
+        page.classList.add("bloom-page");
+        page.setAttribute("data-activity", "multiple-choice");
+        page.setAttribute("data-game-settings", '{"shuffleOptions":true}');
+        const canvas = document.createElement("div");
+        canvas.classList.add("bloom-canvas");
+        page.appendChild(canvas);
+        authoredTops.forEach((top) => {
+            const choice = document.createElement("div");
+            choice.classList.add("bloom-canvas-element", "game-choice");
+            choice.style.cssText = `left: 20px; top: ${top}; width: 100px; height: 40px;`;
+            // jsdom does no layout.
+            Object.defineProperties(choice, {
+                offsetLeft: { get: () => parseFloat(choice.style.left) },
+                offsetTop: { get: () => parseFloat(choice.style.top) },
+                offsetWidth: { get: () => 100 },
+                offsetHeight: { get: () => 40 },
+            });
+            canvas.appendChild(choice);
+        });
+        Object.defineProperties(canvas, {
+            offsetWidth: { get: () => 400 },
+            offsetHeight: { get: () => 300 },
+        });
+        document.body.innerHTML = "";
+        document.body.appendChild(page);
+        return page;
+    }
+    const topsOf = (page: HTMLElement) =>
+        Array.from(page.querySelectorAll<HTMLElement>(".game-choice")).map(
+            (choice) => choice.style.top,
+        );
+
+    it("is saved, and left after Play, with the answers where the author put them", () => {
+        const page = makeShuffledPage();
+        // With this, the order drawn is never the author's.
+        const random = vi.spyOn(Math, "random").mockReturnValue(0);
+        preparePageForPlay(page, noEndPlay);
+        random.mockRestore();
+        expect(
+            topsOf(page),
+            "test setup: Play shuffled the answers",
+        ).not.toEqual(authoredTops);
+
+        const copy = page.cloneNode(true) as HTMLElement;
+        removePlayModeMarkupFromClone(copy);
+        expect(topsOf(copy)).toEqual(authoredTops);
+
+        takePageOutOfPlayMode(page);
+        expect(topsOf(page)).toEqual(authoredTops);
+    });
+});

@@ -93,16 +93,31 @@ describe("a page that a script plays", () => {
         await vi.waitFor(() =>
             expect(page.querySelector(".game-next-button")).not.toBeNull(),
         );
-        expect(
-            savedCopyOf(page).querySelector(".game-next-button"),
-            "the saved page has no buttons of a finished game",
-        ).toBeNull();
         page.querySelector<HTMLElement>(".game-next-button")!.click();
         expect(endPlay).toHaveBeenCalledTimes(1);
 
         takePageOutOfPlayMode(page);
         expect(textOf(page)).toBe("as the author made it");
         expect(page.querySelector(".game-next-button")).toBeNull();
+    });
+
+    // The copy that is saved is made once per play, so this needs a play that was not saved before.
+    it("saves a finished page without the buttons that finishing added", async () => {
+        const page = await makeScriptedPage("gamePlayMode.testScript.ts");
+        preparePageForPlay(page, () => {});
+        await vi.waitFor(() =>
+            expect(textOf(page)).toBe("changed by the script"),
+        );
+        page.querySelector<HTMLElement>(".check-button")!.click();
+        await vi.waitFor(() =>
+            expect(page.querySelector(".game-next-button")).not.toBeNull(),
+        );
+
+        const saved = savedCopyOf(page);
+
+        expect(saved.querySelector(".game-next-button")).toBeNull();
+        expect(textOf(saved)).toBe("as the author made it");
+        takePageOutOfPlayMode(page);
     });
 
     it("loads the script afresh for each play, so that an edited script runs", async () => {
@@ -119,13 +134,15 @@ describe("a page that a script plays", () => {
         }
     });
 
-    it("says why it cannot play a page whose script is missing, and saves none of that", async () => {
+    it("says why it cannot play a page whose script is missing, in a message that is never saved", async () => {
         const page = await makeScriptedPage("noSuchScript.js");
         preparePageForPlay(page, () => {});
         const refusal = () => page.querySelector(".game-script-refusal");
         await vi.waitFor(() =>
             expect(refusal()?.textContent).toContain("noSuchScript.js"),
         );
+        // removeEditorChromeFromClone takes everything with this class out of what is saved.
+        expect(refusal()!.classList.contains("bloom-ui")).toBe(true);
 
         takePageOutOfPlayMode(page);
         expect(refusal()).toBeNull();
