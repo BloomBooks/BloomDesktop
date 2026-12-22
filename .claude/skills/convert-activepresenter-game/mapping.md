@@ -15,7 +15,7 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | the same, where one place takes several pieces | not counted | add `data-target-holds`. When any n of them are right, set it and `data-target-count` to the same n, so that a wrong piece takes a place | **proven** (currency, Mayúsculas) |
 | Drag to make an amount (the author's own logic, no question object) | 15 currency books | Custom Game, `data-target-holds="any"`, a script that adds up | **proven** (currency) |
 | Words into the gaps of a sentence | not counted | Custom Game, with a target over each gap (`layouts.md`) | **proven** (Cat and Dog) |
-| Multiple Choice, one right answer | 97 | Multiple Choice with Text, or with Pictures | **proven** with text (currency, Cat and Dog, Measure) and with pictures (Figuras) |
+| Multiple Choice, one right answer | 97 | Multiple Choice with Text, or with Pictures | **proven** with text (currency, Cat and Dog, Measure) and with pictures (Figuras, Las vocales) |
 | the same, with a tool to move, such as a ruler | not counted | add a piece with `data-drop-anywhere` and no target | **proven** (Measure) |
 | True/False | 72 | Multiple Choice with Text, two choices | **proven** (Cat and Dog, suma, Mayor que) |
 | Sequence, words of one sentence | 44 for all sequences | Order Words | **proven** (Unscramble) |
@@ -30,8 +30,8 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | A sum to finish with number tiles, drawn from the author's own numbers | not counted | Custom Game with `example-sumWithTiles.js`, one row for each sum | **proven** (suma) |
 | A stopwatch that the player starts and stops (`k=23`) | some Kachok lessons | a script with `judgesAnswers: false` | planned |
 | Cards or words that speak and judge nothing | the Kachok lessons | Custom Game with `example-tapToHear.js`, one page for each card; "Play when touched" for pictures and letters | **proven** (Kachok) |
-| Read or hear a word and tap its picture, judged at once by the author's own logic | not counted | Custom Game with `example-readAndTap.js`, one task for each word | **proven** (Market Game) |
-| A menu of levels | not counted | an ordinary page with canvas buttons | **proven** (currency) |
+| Read a word and tap its picture, which then appears in a scene (the author's own logic) | not counted | Custom Game with `example-tapPictureOfWord.js`, one task for each word. It also speaks the word when the text has a recording, which no book has yet | **proven** (Ocean Game, Market Game) |
+| A menu of levels | not counted | an ordinary page with canvas buttons, or the book's own menu page | **proven** (currency, Las vocales) |
 
 ## Settings
 
@@ -46,7 +46,7 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | shuffled answers or pieces (flag 16 in `e.f`; 152 books) | `shuffleOptions: true`, on Multiple Choice and drag pages. Order Words always shuffles | **proven** in six books |
 | restart, for one question | Play again, which a finished page offers | **proven** |
 | restart, for the whole game | a canvas button that links to the first page of the score | **proven** in six books |
-| a video that shows a question | a video on the page | **proven** (Mayúsculas, suma, Mayor que, Figuras) |
+| a video that shows a question | a video on the page | **proven** (Mayúsculas, suma, Mayor que, Figuras, Las vocales) |
 | a teaching slide, with no question | an ordinary Canvas page | **proven** (suma, Figuras) |
 | result sounds on the pop-ups | `data-correct-sound`, `data-wrong-sound`. For a question that is silent in the original, set both to `none` | **proven** |
 

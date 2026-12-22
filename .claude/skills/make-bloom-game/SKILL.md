@@ -81,7 +81,8 @@ A game that plays correctly can still be a page that no author would understand.
 - **What only a script supplies** (lights, movement, counting) cannot be seen by an author. Say in your report
   what an author could break without knowing.
 
-When the game lacks a picture, `genImage.mjs` makes one in the style of the book's art. Read `pictures.md` first, which also says how to record its licence.
+**Never change or add a copyright, licence or credit** of a picture, sound or video that you were given. A picture that you cut from one carries its credit unchanged. A game that you write from nothing can need a new
+picture: `genImage.mjs` makes one in the style of the book's art (`pictures.md`). A conversion of an existing game never does.
 
 ## 3. Start Bloom, and open the book
 
@@ -91,7 +92,8 @@ When the game lacks a picture, `genImage.mjs` makes one in the style of the book
 2. **Check that the collection's font is installed** (`DefaultLanguage1FontName` in its `.bloomCollection`). When it is not, Bloom shows a message and waits. Name an installed font that has the language's letters, and say so in your report,
    because the collection must go back to its own font before anyone publishes the book.
 3. **Start Bloom** with the `run-bloom` skill, which passes `--dont-disturb`, so that Bloom opens no window over the developer's work. Allow it 110 seconds. It can start while you still plan or prepare pictures and sounds.
-4. **Read `httpPort` from your own `launcherControl.mjs --status --json` before every script**, never write the number down, and stop when there is none.
+4. **Read `httpPort` from your own `launcherControl.mjs --status --json` before every script**, never write the number down, and stop your chain of commands when there is none (`PORT=$(...) || exit 1`).
+   Never start a second script for the same Bloom while a first may still run.
    When a Bloom stops, another worktree's Bloom can have its port within seconds, and your script would then drive that one.
 5. **Open your own collection before anything else.** Bloom starts with the collection that was last open on the machine, which can be another agent's. The tools
    here open yours first. In a script of your own, call `openBook(httpPort, collectionFile, bookInstanceId)`. The id is in the book's `meta.json`.
@@ -134,7 +136,7 @@ what the editor has no way to do, and only with Bloom closed.
 |---|---|
 | `example-typedAnswers.js` | words and numbers that the player types. It serves any page as it is |
 | `example-tapToHear.js` | words and sentences that speak when tapped, a word to uncover, and nothing to judge. It serves any page as it is |
-| `example-readAndTap.js` | read a word and tap its picture: each tap judged at once with no Check button, and a page that fills up from task to task |
+| `example-tapPictureOfWord.js` | read a word and tap its picture, which appears in a scene: each tap judged at once with no Check button, and a page that fills up from task to task. It serves any such page as it is |
 | `example-sumWithTiles.js` | several tasks on a page, and pieces that the script adds |
 | `example-fillTheBowl.js`, on pages built by `bowlGameExample.mjs` | counting pieces one by one, with sounds |
 | `example-findMouseABed.js`, on a page built by `mouseBedExample.mjs` | judging each drop with no Check button, and an answer of its own for each wrong place |
@@ -183,6 +185,7 @@ to add it and then just keep going, and then we will review those things later."
 
 - Add it on the `games-2027` branches, never on `master` in either repository. Work on a branch of your own, and
   leave the merge to whoever gave you the work.
+- For a fault in Bloom, look first whether somebody has it already: `gh pr list --state all --search "<words>"`, the tracker, and the comments of the tests in `src/BloomE2E/tests`.
 - Read what `docs/scripted-games/design.md` says about it. A part marked Proposal or Open is not decided: build the
   smallest thing that fits it, and say what you were unsure of. Prefer a setting or a mark to a script call.
 - Code that plays a page goes in bloom-player's `src/shared/`, which Bloom's Play tab also uses. It must run in Chrome 54.
@@ -216,7 +219,7 @@ You need these only when you write or repair a tool.
 
 The first agent to meet one of these settles it and reports.
 
-- **`addCanvasPage`, `fillCanvasPage`, and the `recording` of a text in a list**, in a running Bloom. Each is made from a script that worked there, and was tried only outside Bloom.
+- **`bubble`, `recording` and `plain` of `fillCanvasPage`**, in a running Bloom. Each is made from a script that worked there, and was tried only outside Bloom.
 - **The older builder's `verify` on Multiple Choice pages**, and the two builders of scripted pages, against today's `games-2027`.
 - **`copyTextToLanguage` and `putTargetOnGap`** in a running Bloom. Each is made from the steps of a build that worked, and was tried only outside Bloom.
 - **`playRecordingAtTaskStart` and `showAnswerWhenTriesRunOut`** in a real book. Only unit tests cover them.

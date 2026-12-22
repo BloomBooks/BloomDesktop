@@ -124,6 +124,13 @@ export async function openBook(httpPort, collectionFile, bookId) {
             120000,
         );
     }
+    // A Bloom that has just started can load a book twice when it is asked before its collection is there, and
+    // then refuses every jump to a page.
+    await waitFor(
+        () => findBookFolder(b.page, bookId),
+        `the collection never listed the book ${bookId}`,
+        120000,
+    );
     await api(b.page, `collections/selectAndEditBook?id=${bookId}`, "");
     // The page shown must be one of this book's: right after the switch the frame can still hold
     // the old book's page, and every jump is then refused.
@@ -520,6 +527,8 @@ export async function deletePage(page, pageId) {
  * and return the new page's id.
  */
 export async function addGamePage(page, templatePageId) {
+    // An add that comes sooner after a jump to an ordinary page can be dropped with no message.
+    await new Promise((r) => setTimeout(r, 2000));
     const before = new Set(await pageIds(page));
     await api(
         page,
@@ -584,8 +593,15 @@ export async function addCanvasPage(page, afterId) {
  * Runs in the frame of a Canvas page (frame.evaluate(fillCanvasPage, {...})): takes away what is on the canvas, and puts these items on it,
  * back to front. `background` is a picture for the whole canvas, if wanted. An item is { box: [left, top, width, height] }
  * for a page of 672 x 378, with `text` ("\n" starts a paragraph; <strong>, <em> and <u> mark words; a plain string in `language`, or one for each language),
- * `image` or `video` (file names in the book), and, if wanted, `style` for a text, `color` for a text, and `href`, the id
- * of the page that a tap on it goes to. Wait 2.5 seconds before you leave the page, or Bloom drops the change.
+ * `image` or `video` (file names in the book), and, if wanted:
+ *   href        the id of the page that a tap on it goes to. Bloom draws such an item on a white card, unless it has
+ *   plain       true: no card
+ *   style, color    for a text
+ *   bubble      { tip: [x, y], color }: a speech bubble round the text, whose tail points at that place. It is about 1.3
+ *               times as wide and 1.4 times as high as the box
+ *   recording   { file, seconds } for a text of one paragraph, or one for each language, as in a list for buildPages.mjs.
+ *               Call markRecordings(frame) afterwards
+ * Wait 2.5 seconds before you leave the page, or Bloom drops the change.
  */
 export function fillCanvasPage({ language, items, background }) {
     // The three marks that a text may have, and nothing else of HTML.
@@ -630,11 +646,38 @@ export function fillCanvasPage({ language, items, background }) {
             canvas,
             `bloom-canvas-element bloom-noAutoHeight${item.href ? " bloom-canvas-button" : ""}`,
         );
-        const look = place + (item.color ? ` color: ${item.color};` : "");
+        const look =
+            place +
+            (item.color ? ` color: ${item.color};` : "") +
+            (item.plain
+                ? " background-color: transparent; box-shadow: none;"
+                : "");
         element.setAttribute("style", look);
+        const bubble = {
+            version: "1.0",
+            style: "none",
+            tails: [],
+            level: i + 2,
+            backgroundColors: ["transparent"],
+            shadowOffset: 0,
+        };
+        if (item.bubble) {
+            const [tipX, tipY] = item.bubble.tip.map((n) => n * scale);
+            bubble.style = "speech";
+            bubble.backgroundColors = [item.bubble.color ?? "#ffffff"];
+            bubble.tails = [
+                {
+                    tipX,
+                    tipY,
+                    midpointX: (tipX + left + w / 2) / 2,
+                    midpointY: (tipY + top + h * 0.7) / 2,
+                    autoCurve: true,
+                },
+            ];
+        }
         element.setAttribute(
             "data-bubble",
-            `{\`version\`:\`1.0\`,\`style\`:\`none\`,\`tails\`:[],\`level\`:${i + 2},\`backgroundColors\`:[\`transparent\`],\`shadowOffset\`:0}`,
+            JSON.stringify(bubble).replaceAll('"', "`"),
         );
         if (item.href) element.setAttribute("data-href", `#${item.href}`);
         if (item.text) {
@@ -662,6 +705,11 @@ export function fillCanvasPage({ language, items, background }) {
                     "data-bubble-alternate",
                     `{\`lang\`:\`${lang}\`,\`style\`:\`${look}\`,\`tails\`:[]}`,
                 );
+                const sound = item.recording?.file
+                    ? lang === language && item.recording
+                    : item.recording?.[lang];
+                if (sound)
+                    box.setAttribute("data-build-sound", JSON.stringify(sound));
                 for (const line of text.split("\n"))
                     make(box, "", "p").innerHTML = toHtml(line);
             }
@@ -857,8 +905,8 @@ export async function addItemWithRole(page, role, testId, nth, at) {
     return item;
 }
 
-/** The folder of a book of the open collection, by its bookInstanceId. Bloom renames it after its title. */
-export async function findBookFolder(page, bookId) {
+/** The books of the collection that is open: { id, folderPath, ... } of each. It fails while Bloom loads them. */
+export async function booksOfCollection(page) {
     const name = await api(
         page,
         "collections/getCurrentEditableCollectionName",
@@ -866,14 +914,18 @@ export async function findBookFolder(page, bookId) {
     const { id } = JSON.parse(await api(page, "collections/list")).find(
         (c) => c.name === name,
     );
-    const books = JSON.parse(
+    return JSON.parse(
         await api(
             page,
             `collections/books?collection-id=${encodeURIComponent(id)}`,
         ),
     );
-    const book = books.find((b) => b.id === bookId);
-    if (!book) throw new Error(`the collection ${name} has no book ${bookId}`);
+}
+
+/** The folder of a book of the open collection, by its bookInstanceId. Bloom renames it after its title. */
+export async function findBookFolder(page, bookId) {
+    const book = (await booksOfCollection(page)).find((b) => b.id === bookId);
+    if (!book) throw new Error(`the collection has no book ${bookId}`);
     return book.folderPath;
 }
 
@@ -1022,6 +1074,22 @@ export async function setRecording(box, id, seconds) {
             md5: createHash("md5").update(text).digest("hex"),
         },
     );
+}
+
+/** Mark every text that arrangePage or fillCanvasPage gave a recording, on the page that `frame` (or a Playwright page) shows. */
+export async function markRecordings(frame) {
+    const next = frame.locator("[data-build-sound]").first();
+    while (await next.count()) {
+        const { file, seconds } = JSON.parse(
+            await next.getAttribute("data-build-sound"),
+        );
+        // By its id, because `next` is another box as soon as this one's mark is gone.
+        const id = path.parse(file).name;
+        await setRecording(next, id, seconds);
+        await frame
+            .locator(`[id="${id}"]`)
+            .evaluate((e) => e.removeAttribute("data-build-sound"));
+    }
 }
 
 /** Selector for the plain pictures on a game page: image canvas elements that are not draggable,

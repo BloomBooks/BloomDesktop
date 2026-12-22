@@ -5,7 +5,7 @@
 Bloom's Play tab and bloom-player are two programs that show the page with different styles, so a page
 that is right in one can be wrong in the other.
 
-1. **Get a player.** Either unpack the published one in a new empty folder, or build a checkout of
+1. **Get a player.** Use the one that your worktree has, `src/BloomBrowserUI/node_modules/bloom-player/dist`, when it is new enough. Otherwise unpack the published one in a new empty folder, or build a checkout of
    bloom-player's `games-2027` branch with `pnpm build:standalone`, which writes `dist`:
 
    ```bash
@@ -22,6 +22,11 @@ that is right in one can be wrong in the other.
    ```
 
    **Never leave out `--e2e`.** Without it, a failed assert in a Debug build of Bloom puts a dialog on the developer's screen and waits there. With it, the assert goes to the log and Bloom goes on.
+
+   **Publish one book at a time**, with a temporary folder of its own: put `TMP="<new folder>" TEMP="<new folder>"` before the command. Two runs whose book folders have one name break each other. The run copies the whole book, so delete the
+   copy and the folder when the `.bloompub` is there.
+
+   **Before you publish, look for a black caption box:** a `fill="url(#x)"` in the `.htm` with no element that has the id `x` (`traps.md`, "A heading turned into a black box").
 
    Give it Windows paths. A `.bloompub` is a zip: unzip it into a new empty folder, where the book is `index.htm`. Git Bash's `unzip` garbles file names in other scripts,
    such as Khmer, and pictures then seem to be missing: use Python's `zipfile`. In it, some pictures are

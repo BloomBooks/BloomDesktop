@@ -1,6 +1,6 @@
-// Copy a picture, giving the copy the copyright, creator and licence of a JPEG that has them, by
-// copying its XMP, which is where Bloom reads them. Use it when the book already has the same picture
-// with its credit, such as on the cover, or has another picture with the same credit.
+// Give a picture that was cut from an original picture the copyright, creator and licence of that original,
+// unchanged, by copying the XMP of the JPEG, which is where Bloom reads them. Use it only for a cut-out that lost
+// its credit: a picture that had no credit in the original book gets none.
 //
 //   node copyPictureCredit.mjs <JPEG with the credit> <JPEG or PNG without> <new file to write>
 //
