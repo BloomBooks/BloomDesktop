@@ -140,6 +140,67 @@ namespace BloomTests
             }
         }
 
+        /// <summary>
+        /// A template book's thumbnail gets a dashed border. When the cover picture already fits
+        /// the thumbnail, the border is drawn on the picture itself, which the thumbnailer must
+        /// then go on using rather than dispose of.
+        /// </summary>
+        [TestCase(70, 70)]
+        [TestCase(50, 40)]
+        public void CreateThumbnailOfCoverImage_DashedBorderOnPictureThatAlreadyFits_MakesTheThumbnail(
+            int width,
+            int height
+        )
+        {
+            SetDom(
+                @"<div id='bloomDataDiv'>
+						<div data-book='coverImage' lang='*'>small.png</div>
+					</div>
+					<div class='bloom-page bloom-frontMatter frontCover outsideFrontCover coverColor'>
+						<div class='marginBox'>
+							<div class='bloom-canvas' data-book='coverImage'>
+							</div>
+						</div>
+					</div>"
+            );
+            var book = CreateBook();
+            using (var bitmap = new Bitmap(width, height))
+            {
+                using (var gfx = Graphics.FromImage(bitmap))
+                    gfx.Clear(Color.Blue);
+                RobustImageIO.SaveImage(
+                    bitmap,
+                    book.FolderPath.CombineForPath("small.png"),
+                    System.Drawing.Imaging.ImageFormat.Png
+                );
+            }
+            book.BringBookUpToDate(new NullProgress());
+            var options = BookThumbNailer.GetCoverThumbnailOptions(-1, Guid.Empty);
+            options.BorderStyle = HtmlThumbNailer.ThumbnailOptions.BorderStyles.Dashed;
+            Assert.That(
+                options.CenterImageUsingTransparentPadding,
+                Is.False,
+                "setup: the picture should not be centered, so that it is not redrawn"
+            );
+            Assert.That(
+                width <= options.Width && height <= options.Height,
+                Is.True,
+                "setup: the picture should already fit the thumbnail"
+            );
+
+            var made = BookThumbNailer.CreateThumbnailOfCoverImage(book, options);
+
+            Assert.That(made, Is.True);
+            using (var thumbnail = new Bitmap(book.FolderPath.CombineForPath(options.FileName)))
+            {
+                Assert.That(thumbnail.Size, Is.EqualTo(new Size(width, height)));
+                Assert.That(
+                    thumbnail.GetPixel(width / 2, height / 2).ToArgb(),
+                    Is.EqualTo(Color.Blue.ToArgb())
+                );
+            }
+        }
+
         // Bigger images
         [TestCase(70, 1024, 768, 70, 52)]
         [TestCase(256, 1024, 768, 256, 192)]

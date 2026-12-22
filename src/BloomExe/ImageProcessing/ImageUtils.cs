@@ -7,7 +7,6 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using Bloom.Book;
@@ -90,7 +89,7 @@ namespace Bloom.ImageProcessing
                 return true;
 
             // If it's been saved with a current path assigned, it may have been saved in this format,
-            // and the caller will be using the current file, not the in-memory Image.
+            // and the caller will be using the current file, not the in-memory picture.
             var currentPath = imageInfo.CurrentFilePath;
             if (!String.IsNullOrEmpty(currentPath))
                 return RobustFile.Exists(currentPath) && GetImageFileFormat(currentPath) == format;
@@ -140,13 +139,10 @@ namespace Bloom.ImageProcessing
 
             if (imageInfo.IsIndexed)
             {
-                var palette = imageInfo.Image.Palette;
-                if (palette != null && palette.Entries != null)
-                    return IsLineArtPalette(palette.Entries.Select(c => (c, 1)));
+                var palette = GetPalette(imageInfo.Picture);
+                if (palette.Length > 0)
+                    return IsLineArtPalette(palette.Select(c => (c, 1)));
             }
-
-            if (!(imageInfo.Image is Bitmap bitmapImage))
-                return false;
 
             // If the image already has any even partially transparent pixels, leave it alone.
             if (imageInfo.HasTransparency())
@@ -155,7 +151,7 @@ namespace Bloom.ImageProcessing
             // Summarize the image as a handful of dominant colors and check whether they
             // look like line art. Bucketing averages out anti-aliasing artifacts and slight
             // channel asymmetries that a strict per-pixel color check would mis-classify.
-            return IsLineArtPalette(GetDominantColors(bitmapImage));
+            return IsLineArtPalette(GetDominantColors(imageInfo.Picture));
         }
 
         /// <summary>
@@ -315,21 +311,25 @@ namespace Bloom.ImageProcessing
         /// images we care about are usually line art with a transparent background, so they
         /// are more than 50% transparent and should be detected by this sampling.
         /// </summary>
-        private static bool HasAnyTransparentSampledPixel(Bitmap bitmap)
+        private static bool HasAnyTransparentSampledPixel(
+            int width,
+            int height,
+            Func<int, int, byte> alphaAt
+        )
         {
-            int yDelta = Math.Max(bitmap.Height / 10, 2);
-            int xDelta = Math.Max(bitmap.Width / 10, 2);
+            int yDelta = Math.Max(height / 10, 2);
+            int xDelta = Math.Max(width / 10, 2);
             var randomXFix = GenerateRandomAdjustments(271828182, xDelta);
             var randomYFix = GenerateRandomAdjustments(271828182, yDelta);
-            for (int j = 0, y = yDelta / 2; y < bitmap.Height; y += yDelta, ++j)
+            for (int j = 0, y = yDelta / 2; y < height; y += yDelta, ++j)
             {
                 j = Math.Min(j, 9);
-                for (int i = 0, x = xDelta / 2; x < bitmap.Width; x += xDelta, ++i)
+                for (int i = 0, x = xDelta / 2; x < width; x += xDelta, ++i)
                 {
                     i = Math.Min(i, 9);
-                    var y1 = Math.Min(Math.Max(y + randomYFix[j, i], 0), bitmap.Height - 1);
-                    var x1 = Math.Min(Math.Max(x + randomXFix[j, i], 0), bitmap.Width - 1);
-                    if (bitmap.GetPixel(x1, y1).A < 255)
+                    var y1 = Math.Min(Math.Max(y + randomYFix[j, i], 0), height - 1);
+                    var x1 = Math.Min(Math.Max(x + randomXFix[j, i], 0), width - 1);
+                    if (alphaAt(x1, y1) < 255)
                         return true;
                 }
             }
@@ -352,8 +352,11 @@ namespace Bloom.ImageProcessing
         /// Returns a single <see cref="Color.Transparent"/> entry if the center of any sample
         /// window is already transparent, causing <see cref="IsLineArtPalette"/> to return false.
         /// </summary>
-        private static (Color color, int count)[] GetDominantColors(Bitmap bitmapImage)
+        private static (Color color, int count)[] GetDominantColors(IMagickImage<byte> image)
         {
+            int imageWidth = (int)image.Width;
+            int imageHeight = (int)image.Height;
+
             // Preferred step: sample every Nth pixel in each dimension.
             const int kSampleStep = 10;
 
@@ -366,10 +369,7 @@ namespace Bloom.ImageProcessing
             // steps. For a 40×40 image this gives step=2; for a 20×20 image, step=1.
             int step = Math.Min(
                 kSampleStep,
-                Math.Max(
-                    1,
-                    Math.Min(bitmapImage.Width / kMinGridSize, bitmapImage.Height / kMinGridSize)
-                )
+                Math.Max(1, Math.Min(imageWidth / kMinGridSize, imageHeight / kMinGridSize))
             );
 
             // Divide the RGB cube into 32-unit bins (5 bits discarded per channel,
@@ -384,77 +384,57 @@ namespace Bloom.ImageProcessing
 
             var buckets = new Dictionary<int, (long r, long g, long b, int count)>();
 
-            // LockBits + Marshal.Copy gives direct array access to pixel data, making the
-            // 5×5 neighborhood average affordable compared to repeated GetPixel calls.
-            int imageWidth = bitmapImage.Width;
-            int imageHeight = bitmapImage.Height;
-            var bitmapData = bitmapImage.LockBits(
-                new Rectangle(0, 0, imageWidth, imageHeight),
-                ImageLockMode.ReadOnly,
-                PixelFormat.Format32bppArgb
-            );
-            try
+            // Reading all the pixels into one array makes the 5×5 neighborhood average
+            // affordable compared to fetching each pixel separately.
+            byte[] pixels = MagickPixels.ToBgra(image);
+            int stride = imageWidth * 4;
+            for (int j = 0, y = step / 2; y < imageHeight; y += step, ++j)
             {
-                int stride = bitmapData.Stride;
-                byte[] pixels = new byte[stride * imageHeight];
-                System.Runtime.InteropServices.Marshal.Copy(
-                    bitmapData.Scan0,
-                    pixels,
-                    0,
-                    pixels.Length
-                );
-                for (int j = 0, y = step / 2; y < imageHeight; y += step, ++j)
+                j = Math.Min(j, 9);
+                for (int i = 0, x = step / 2; x < imageWidth; x += step, ++i)
                 {
-                    j = Math.Min(j, 9);
-                    for (int i = 0, x = step / 2; x < imageWidth; x += step, ++i)
+                    i = Math.Min(i, 9);
+                    var y1 = Math.Min(Math.Max(y + randomYFix[j, i], 0), imageHeight - 1);
+                    var x1 = Math.Min(Math.Max(x + randomXFix[j, i], 0), imageWidth - 1);
+
+                    // Check alpha of the center pixel only.
+                    if (pixels[y1 * stride + x1 * 4 + 3] < 255)
+                        return new[] { (color: Color.Transparent, count: 1) };
+
+                    // Average a 5×5 neighborhood. Isolated 1–4 pixel color noise is pulled
+                    // toward the surrounding white/black background and loses most of its
+                    // chroma; genuine large-region colors are unaffected.
+                    const int kHalfWindow = 2; // (2*2+1)² = 25 pixels
+                    long rSum = 0,
+                        gSum = 0,
+                        bSum = 0;
+                    for (int dy = -kHalfWindow; dy <= kHalfWindow; dy++)
                     {
-                        i = Math.Min(i, 9);
-                        var y1 = Math.Min(Math.Max(y + randomYFix[j, i], 0), imageHeight - 1);
-                        var x1 = Math.Min(Math.Max(x + randomXFix[j, i], 0), imageWidth - 1);
-
-                        // Check alpha of the center pixel only.
-                        if (pixels[y1 * stride + x1 * 4 + 3] < 255)
-                            return new[] { (color: Color.Transparent, count: 1) };
-
-                        // Average a 5×5 neighborhood. Isolated 1–4 pixel color noise is pulled
-                        // toward the surrounding white/black background and loses most of its
-                        // chroma; genuine large-region colors are unaffected.
-                        const int kHalfWindow = 2; // (2*2+1)² = 25 pixels
-                        long rSum = 0,
-                            gSum = 0,
-                            bSum = 0;
-                        for (int dy = -kHalfWindow; dy <= kHalfWindow; dy++)
+                        int py = Math.Min(Math.Max(y1 + dy, 0), imageHeight - 1);
+                        for (int dx = -kHalfWindow; dx <= kHalfWindow; dx++)
                         {
-                            int py = Math.Min(Math.Max(y1 + dy, 0), imageHeight - 1);
-                            for (int dx = -kHalfWindow; dx <= kHalfWindow; dx++)
-                            {
-                                int px = Math.Min(Math.Max(x1 + dx, 0), imageWidth - 1);
-                                int ofs = py * stride + px * 4;
-                                // Format32bppArgb memory layout: B, G, R, A
-                                bSum += pixels[ofs];
-                                gSum += pixels[ofs + 1];
-                                rSum += pixels[ofs + 2];
-                            }
+                            int px = Math.Min(Math.Max(x1 + dx, 0), imageWidth - 1);
+                            int ofs = py * stride + px * 4;
+                            // The bytes of a pixel are B, G, R, A.
+                            bSum += pixels[ofs];
+                            gSum += pixels[ofs + 1];
+                            rSum += pixels[ofs + 2];
                         }
-                        const int kWindowArea = (2 * kHalfWindow + 1) * (2 * kHalfWindow + 1);
-                        int r = (int)(rSum / kWindowArea);
-                        int g = (int)(gSum / kWindowArea);
-                        int b = (int)(bSum / kWindowArea);
-
-                        int key =
-                            ((r >> kBucketShift) << (2 * kBitsPerBucket))
-                            | ((g >> kBucketShift) << kBitsPerBucket)
-                            | (b >> kBucketShift);
-                        if (buckets.TryGetValue(key, out var entry))
-                            buckets[key] = (entry.r + r, entry.g + g, entry.b + b, entry.count + 1);
-                        else
-                            buckets[key] = (r, g, b, 1);
                     }
+                    const int kWindowArea = (2 * kHalfWindow + 1) * (2 * kHalfWindow + 1);
+                    int r = (int)(rSum / kWindowArea);
+                    int g = (int)(gSum / kWindowArea);
+                    int b = (int)(bSum / kWindowArea);
+
+                    int key =
+                        ((r >> kBucketShift) << (2 * kBitsPerBucket))
+                        | ((g >> kBucketShift) << kBitsPerBucket)
+                        | (b >> kBucketShift);
+                    if (buckets.TryGetValue(key, out var entry))
+                        buckets[key] = (entry.r + r, entry.g + g, entry.b + b, entry.count + 1);
+                    else
+                        buckets[key] = (r, g, b, 1);
                 }
-            }
-            finally
-            {
-                bitmapImage.UnlockBits(bitmapData);
             }
 
             if (buckets.Count == 0)
@@ -497,14 +477,16 @@ namespace Bloom.ImageProcessing
         /// and whether each color qualifies as a line-art background.
         /// </summary>
         internal static (Color color, int count, bool isBackground)[] GetDominantColorBucketsForDiagnostics(
-            Bitmap bitmapImage
+            IMagickImage<byte> image
         )
         {
+            int imageWidth = (int)image.Width;
+            int imageHeight = (int)image.Height;
             const int kSampleStep = 10;
             const int kMinGridSize = 20;
             int step = Math.Min(
                 kSampleStep,
-                Math.Max(1, Math.Min(bitmapImage.Width / kMinGridSize, bitmapImage.Height / kMinGridSize))
+                Math.Max(1, Math.Min(imageWidth / kMinGridSize, imageHeight / kMinGridSize))
             );
             const int kBucketShift = 5;
             const int kBitsPerBucket = 8 - kBucketShift;
@@ -512,61 +494,47 @@ namespace Bloom.ImageProcessing
             var randomYFix = GenerateRandomAdjustments(271828182, step);
             var buckets = new Dictionary<int, (long r, long g, long b, int count)>();
 
-            var bitmapData = bitmapImage.LockBits(
-                new Rectangle(0, 0, bitmapImage.Width, bitmapImage.Height),
-                ImageLockMode.ReadOnly,
-                PixelFormat.Format32bppArgb);
-            try
+            byte[] pixels = MagickPixels.ToBgra(image);
+            int stride = imageWidth * 4;
+            for (int j = 0, y = step / 2; y < imageHeight; y += step, ++j)
             {
-                int stride = bitmapData.Stride;
-                byte[] pixels = new byte[stride * bitmapImage.Height];
-                System.Runtime.InteropServices.Marshal.Copy(
-                    bitmapData.Scan0, pixels, 0, pixels.Length);
-
-                for (int j = 0, y = step / 2; y < bitmapImage.Height; y += step, ++j)
+                j = Math.Min(j, 9);
+                for (int i = 0, x = step / 2; x < imageWidth; x += step, ++i)
                 {
-                    j = Math.Min(j, 9);
-                    for (int i = 0, x = step / 2; x < bitmapImage.Width; x += step, ++i)
+                    i = Math.Min(i, 9);
+                    var y1 = Math.Min(Math.Max(y + randomYFix[j, i], 0), imageHeight - 1);
+                    var x1 = Math.Min(Math.Max(x + randomXFix[j, i], 0), imageWidth - 1);
+
+                    if (pixels[y1 * stride + x1 * 4 + 3] < 255)
+                        return new[] { (Color.Transparent, 0, false) };
+
+                    const int kHalfWindow = 2;
+                    long rSum = 0, gSum = 0, bSum = 0;
+                    for (int dy = -kHalfWindow; dy <= kHalfWindow; dy++)
                     {
-                        i = Math.Min(i, 9);
-                        var y1 = Math.Min(Math.Max(y + randomYFix[j, i], 0), bitmapImage.Height - 1);
-                        var x1 = Math.Min(Math.Max(x + randomXFix[j, i], 0), bitmapImage.Width - 1);
-
-                        if (pixels[y1 * stride + x1 * 4 + 3] < 255)
-                            return new[] { (Color.Transparent, 0, false) };
-
-                        const int kHalfWindow = 2;
-                        long rSum = 0, gSum = 0, bSum = 0;
-                        for (int dy = -kHalfWindow; dy <= kHalfWindow; dy++)
+                        int py = Math.Min(Math.Max(y1 + dy, 0), imageHeight - 1);
+                        for (int dx = -kHalfWindow; dx <= kHalfWindow; dx++)
                         {
-                            int py = Math.Min(Math.Max(y1 + dy, 0), bitmapImage.Height - 1);
-                            for (int dx = -kHalfWindow; dx <= kHalfWindow; dx++)
-                            {
-                                int px = Math.Min(Math.Max(x1 + dx, 0), bitmapImage.Width - 1);
-                                int ofs = py * stride + px * 4;
-                                bSum += pixels[ofs];
-                                gSum += pixels[ofs + 1];
-                                rSum += pixels[ofs + 2];
-                            }
+                            int px = Math.Min(Math.Max(x1 + dx, 0), imageWidth - 1);
+                            int ofs = py * stride + px * 4;
+                            bSum += pixels[ofs];
+                            gSum += pixels[ofs + 1];
+                            rSum += pixels[ofs + 2];
                         }
-                        const int kWindowArea = (2 * kHalfWindow + 1) * (2 * kHalfWindow + 1);
-                        int r = (int)(rSum / kWindowArea);
-                        int g = (int)(gSum / kWindowArea);
-                        int b = (int)(bSum / kWindowArea);
-
-                        int key = ((r >> kBucketShift) << (2 * kBitsPerBucket))
-                                | ((g >> kBucketShift) << kBitsPerBucket)
-                                |  (b >> kBucketShift);
-                        if (buckets.TryGetValue(key, out var entry))
-                            buckets[key] = (entry.r + r, entry.g + g, entry.b + b, entry.count + 1);
-                        else
-                            buckets[key] = (r, g, b, 1);
                     }
+                    const int kWindowArea = (2 * kHalfWindow + 1) * (2 * kHalfWindow + 1);
+                    int r = (int)(rSum / kWindowArea);
+                    int g = (int)(gSum / kWindowArea);
+                    int b = (int)(bSum / kWindowArea);
+
+                    int key = ((r >> kBucketShift) << (2 * kBitsPerBucket))
+                            | ((g >> kBucketShift) << kBitsPerBucket)
+                            |  (b >> kBucketShift);
+                    if (buckets.TryGetValue(key, out var entry))
+                        buckets[key] = (entry.r + r, entry.g + g, entry.b + b, entry.count + 1);
+                    else
+                        buckets[key] = (r, g, b, 1);
                 }
-            }
-            finally
-            {
-                bitmapImage.UnlockBits(bitmapData);
             }
 
             return buckets
@@ -769,6 +737,33 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
+        /// The format of a picture whose file has this path's extension, or Unknown for an
+        /// extension that names no picture format.
+        /// </summary>
+        public static ImageFileFormat GetImageFileFormatForExtension(string path)
+        {
+            switch (Path.GetExtension(path)?.ToLowerInvariant())
+            {
+                case ".bmp":
+                    return ImageFileFormat.Bmp;
+                case ".gif":
+                    return ImageFileFormat.Gif;
+                case ".jpg":
+                case ".jpeg":
+                    return ImageFileFormat.Jpeg;
+                case ".png":
+                    return ImageFileFormat.Png;
+                case ".tif":
+                case ".tiff":
+                    return ImageFileFormat.Tiff;
+                case ".webp":
+                    return ImageFileFormat.WebP;
+                default:
+                    return ImageFileFormat.Unknown;
+            }
+        }
+
+        /// <summary>
         /// Return true if the bytes are a WebP image that is lossy-compressed and has no
         /// transparency or animation, i.e., the kind of picture (usually a photo) that is best
         /// stored as a JPEG. Lossless, transparent, or animated WebP images are better stored as
@@ -814,8 +809,8 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// System.Drawing (and therefore BloomImage) cannot read some image formats that web
-        /// sites commonly serve, currently WebP. If the file at sourcePath is in one of these
+        /// Bloom keeps a book's pictures as JPEG or PNG files, but web sites commonly serve
+        /// other formats, currently WebP. If the file at sourcePath is in one of these
         /// formats (judging by its content, not its name), use Magick.NET to convert it to a
         /// JPEG (for an opaque lossy image, typically a photo) or else a PNG. The new file goes
         /// in destFolder with the same base name as the source. Returns the new file's path, or
@@ -951,7 +946,7 @@ namespace Bloom.ImageProcessing
         /// display time via <see cref="AdjustImageForDisplay"/>.
         ///
         /// If the image has a filename, that name is used in creating any new files.
-        /// WARNING: imageInfo.Image could be replaced (causing the original to be disposed)
+        /// WARNING: imageInfo's picture could be replaced (causing the original to be disposed)
         /// </summary>
         /// <returns>The name of the file, now in the book's folder.</returns>
         public static string ProcessAndSaveImageIntoFolder(
@@ -1029,12 +1024,8 @@ namespace Bloom.ImageProcessing
                             || importSize.Height < imageInfo.Height
                         )
                         {
-                            var resized = TryResizeImageFile(imageInfo, importSize);
-                            if (resized != null)
-                            {
-                                imageInfo.Image = resized;
+                            if (TryResizeImageFile(imageInfo, importSize))
                                 sourcePath = imageInfo.CurrentFilePath;
-                            }
                         }
                     }
 
@@ -1043,14 +1034,27 @@ namespace Bloom.ImageProcessing
                         if (!TryStripMetadata(imageInfo, sourcePath, destinationPath))
                             imageInfo.SaveAs(destinationPath, saveFormat);
                     }
-                    else if (sourcePath != null && isWebFormat)
+                    else if (
+                        sourcePath != null
+                        && isWebFormat
+                        && !(
+                            imageInfo.FileIsTurnedByItsOrientation
+                            && sourcePath == imageInfo.OriginalFilePath
+                        )
+                    )
                     {
                         // Copy the original file unchanged to preserve full quality
                         RobustFile.Copy(sourcePath, destinationPath);
                     }
                     else
                     {
-                        // Clipboard paste (no source file) or non-web format: save from image data
+                        // Clipboard paste (no source file), non-web format, or a file whose
+                        // orientation turns it: save from image data, whose pixels are upright.
+                        // A copy of a turned file would show the wrong way up, because the
+                        // metadata the book writes into it no longer carries the orientation.
+                        // Encoding a turned JPEG again loses a little quality. We accept that, so
+                        // that every reader shows the photo the same way, whether or not it honors
+                        // an EXIF orientation.
                         imageInfo.SaveAs(destinationPath, saveFormat);
                     }
                 }
@@ -1344,11 +1348,7 @@ namespace Bloom.ImageProcessing
 
                 // Resize if needed, or convert from non-web format (BMP, TIFF, …)
                 if (needsResize || !isWebFormat)
-                {
-                    var resized = TryResizeImageFile(imageInfo, size);
-                    if (resized != null)
-                        imageInfo.Image = resized;
-                }
+                    TryResizeImageFile(imageInfo, size);
 
                 // JPEG cannot carry transparency; switch to PNG for transparent line art
                 var saveAsJpeg = isJpeg && !shouldMakeTransparent;
@@ -1811,14 +1811,9 @@ namespace Bloom.ImageProcessing
                 }
                 if (tagFile.Properties != null && tagFile.Properties.Description.Contains("PNG"))
                 {
-                    var size = GetDesiredImageSize(
-                        tagFile.Properties.PhotoWidth,
-                        tagFile.Properties.PhotoHeight
-                    );
-                    if (
-                        size.Width != tagFile.Properties.PhotoWidth
-                        || size.Height != tagFile.Properties.PhotoHeight
-                    )
+                    var shownSize = GetShownSize(tagFile);
+                    var size = GetDesiredImageSize(shownSize.Width, shownSize.Height);
+                    if (size != shownSize)
                     {
                         var makeOpaque = namesOfFilesToFixTransparency.Contains(
                             Path.GetFileName(path)
@@ -1881,14 +1876,9 @@ namespace Bloom.ImageProcessing
                 }
                 if (tagFile.Properties != null && tagFile.Properties.Description.Contains("JFIF"))
                 {
-                    var size = GetDesiredImageSize(
-                        tagFile.Properties.PhotoWidth,
-                        tagFile.Properties.PhotoHeight
-                    );
-                    if (
-                        size.Width != tagFile.Properties.PhotoWidth
-                        || size.Height != tagFile.Properties.PhotoHeight
-                    )
+                    var shownSize = GetShownSize(tagFile);
+                    var size = GetDesiredImageSize(shownSize.Width, shownSize.Height);
+                    if (size != shownSize)
                     {
                         ResizeImageFileWithOptionalTransparency(
                             path,
@@ -1901,6 +1891,27 @@ namespace Bloom.ImageProcessing
                     }
                 }
                 ++completed;
+            }
+        }
+
+        /// <summary>
+        /// The size of the picture as it is shown. TagLib gives the size of the stored pixels,
+        /// which a photo's EXIF orientation may show turned a quarter turn, and the resize turns
+        /// the pixels upright before scaling them.
+        /// </summary>
+        internal static Size GetShownSize(TagLib.File tagFile)
+        {
+            var width = tagFile.Properties.PhotoWidth;
+            var height = tagFile.Properties.PhotoHeight;
+            switch ((tagFile as TagLib.Image.File)?.ImageTag?.Orientation)
+            {
+                case TagLib.Image.ImageOrientation.LeftTop:
+                case TagLib.Image.ImageOrientation.RightTop:
+                case TagLib.Image.ImageOrientation.RightBottom:
+                case TagLib.Image.ImageOrientation.LeftBottom:
+                    return new Size(height, width);
+                default:
+                    return new Size(width, height);
             }
         }
 
@@ -2131,12 +2142,8 @@ namespace Bloom.ImageProcessing
         private static void RemoveTransparency(BloomImage original, string path, IProgress progress)
         {
             progress.WriteStatus("RemovingTransparency from image: " + Path.GetFileName(path));
-            using (var b = new Bitmap(original.Width, original.Height))
-            {
-                DrawImageWithWhiteBackground(original.Image, b);
-                original.Image = b;
-                BloomImage.SaveImageRobustly(original, path); // BL-4148: this method preserves existing metadata
-            }
+            PutOnWhite(original.Picture);
+            BloomImage.SaveImageRobustly(original, path); // BL-4148: this method preserves existing metadata
         }
 
         /// <summary>
@@ -2148,8 +2155,8 @@ namespace Bloom.ImageProcessing
         /// patch. False to read every pixel, for a caller that cannot afford a wrong "opaque".
         /// </param>
         /// <remarks>
-        /// An indexed image is judged exactly either way, from its palette. For a non-indexed
-        /// bitmap the two modes differ in what a "false" is worth:
+        /// A see-through color in an indexed image's palette makes the answer "true" either way.
+        /// Otherwise the two modes differ in what a "false" is worth:
         /// <para>
         /// Sampling reads the top-left corner block and then up to a hundred more pixels on the
         /// jittered grid <see cref="HasAnyTransparentSampledPixel"/> walks, so a "true" is certain
@@ -2157,124 +2164,82 @@ namespace Bloom.ImageProcessing
         /// transparent in some small patch between the sampled points is reported opaque.
         /// </para>
         /// <para>
-        /// The exhaustive mode reads every pixel's alpha byte, so a "false" is definite. It costs
-        /// about 10ms on an image at Bloom's maximum size, which is nothing beside the
-        /// Magick.NET conversion its callers are deciding whether to make.
+        /// The exhaustive mode reads every pixel's alpha, so a "false" is definite.
         /// </para>
         /// So a caller that does something irreversible on a "false" — the AI image editor deletes
         /// the original once it is told a picture is opaque — should pass samplePixels: false.
         /// </remarks>
-        public static bool HasTransparency(Image image, bool samplePixels = true)
+        public static bool HasTransparency(IMagickImage<byte> image, bool samplePixels = true)
         {
-            // An indexed image keeps its transparency in its palette, not in an alpha channel, and
-            // it has to be asked about FIRST. Every indexed pixel format (Format8bppIndexed and
-            // friends, which is how GDI+ loads a PNG-8 or a GIF) leaves the Alpha and PAlpha flags
-            // clear, so the "no alpha channel" shortcut below would answer "opaque" for all of them
-            // and this palette check would never run at all. That was harmless while the answer
-            // only chose a display format, but the AI image editor now deletes the original when
-            // told a picture is opaque, so a palette-transparent picture would have been flattened
-            // for good (BL-16645).
-            if ((image.PixelFormat & PixelFormat.Indexed) == PixelFormat.Indexed)
-            {
-                foreach (var color in image.Palette.Entries)
-                {
-                    if (color.A != 255)
-                        return true; // 255 == opaque, other values varying amount of transparency
-                }
-                return false;
-            }
+            // An indexed image can keep its transparency in its palette, so ask the palette
+            // first. A palette color that is not opaque makes the picture see-through even if no
+            // pixel we would sample uses it, and the AI image editor deletes the original when
+            // told a picture is opaque, so a palette-transparent picture would be flattened for
+            // good (BL-16645).
+            if (image.ClassType == ClassType.Pseudo && GetPalette(image).Any(c => c.A != 255))
+                return true;
             // If there is no alpha channel, there cannot be any transparency.
-            if (
-                (image.PixelFormat & PixelFormat.Alpha) != PixelFormat.Alpha
-                && (image.PixelFormat & PixelFormat.PAlpha) != PixelFormat.PAlpha
-            )
+            if (!image.HasAlpha)
                 return false;
 
-            if (image is Bitmap bitmapImage)
+            if (!samplePixels)
             {
-                if (samplePixels)
-                {
-                    // Yes, this is as expensive as it looks. But we take advantage of the fact that almost all
-                    // transparent images which someone would use in Bloom would be transparent in the corner.
-                    // Leave a little fudge for a non-transparent border.
-                    int maxPixelsFromCorner = 15;
-                    for (int y = 0; y < bitmapImage.Height && y < maxPixelsFromCorner; ++y)
-                    for (int x = 0; x < bitmapImage.Width && x < maxPixelsFromCorner; ++x)
-                        if (bitmapImage.GetPixel(x, y).A != 255)
-                            return true;
-
-                    // The corner said nothing, but a picture can be transparent only in its interior —
-                    // a subject knocked out of an otherwise opaque canvas, for instance. So spend the
-                    // hundred-odd pixels this helper samples across the whole image before calling it
-                    // opaque. Its jitter seed is hardcoded, which matters here: a caller that deletes
-                    // the original on a "no" must get the same answer for the same picture every time,
-                    // and an answer that varied between runs would be harder to trust, and to
-                    // reproduce, than one that is merely a sample.
-                    if (HasAnyTransparentSampledPixel(bitmapImage))
-                        return true;
-                }
-                else
-                {
-                    // The caller has asked for a definite answer rather than a sample, so look at
-                    // every pixel's alpha byte. Reading them through LockBits, a row at a time,
-                    // makes that cheap enough not to matter: measured at 10ms for a fully opaque
-                    // image at MaxLength x MaxBreadth, which is both the largest we keep and the
-                    // worst case, since an opaque image never lets the scan stop early. Set that
-                    // against the hundreds of milliseconds of the Magick.NET conversion the callers
-                    // are deciding whether to make. (Per-pixel GetPixel would be orders of
-                    // magnitude slower, because each call locks and unlocks its own one-pixel
-                    // region.)
-                    // Locking as Format32bppArgb has GDI+ give us one known layout whatever the
-                    // bitmap's own format is: four bytes per pixel, alpha last. Note that asking
-                    // for a format the bitmap isn't already in makes GDI+ build a whole converted
-                    // copy in unmanaged memory (~43MB at MaxLength x MaxBreadth), so the row buffer
-                    // below keeps the *managed* cost to one row, not the total cost. That copy is
-                    // transient and GetDominantColors above already does the same thing.
-                    var data = bitmapImage.LockBits(
-                        new Rectangle(0, 0, bitmapImage.Width, bitmapImage.Height),
-                        ImageLockMode.ReadOnly,
-                        PixelFormat.Format32bppArgb
-                    );
-                    try
-                    {
-                        var bytesPerRow = data.Width * 4;
-                        var row = new byte[bytesPerRow];
-                        for (int y = 0; y < data.Height; ++y)
-                        {
-                            // Row y begins at Scan0 + y * Stride. Stride is negative for a
-                            // bottom-up bitmap and that arithmetic is still correct when it is;
-                            // taking only bytesPerRow also skips any end-of-row padding.
-                            Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, bytesPerRow);
-                            for (int alpha = 3; alpha < bytesPerRow; alpha += 4)
-                            {
-                                if (row[alpha] != 255)
-                                    return true;
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        bitmapImage.UnlockBits(data);
-                    }
-                    return false;
-                }
+                // The caller has asked for a definite answer rather than a sample, so look at
+                // every pixel's alpha.
+                return !image.IsOpaque;
             }
 
-            // Too hard / expensive to determine transparency/opacity
-            return false;
+            var width = (int)image.Width;
+            var height = (int)image.Height;
+            using var pixels = image.GetPixelsUnsafe();
+            var alphaIndex = (int)pixels.GetChannelIndex(PixelChannel.Alpha);
+            byte AlphaAt(int x, int y) => pixels.GetValue(x, y)[alphaIndex];
+
+            // We take advantage of the fact that almost all transparent images which someone
+            // would use in Bloom would be transparent in the corner. Leave a little fudge for a
+            // non-transparent border.
+            int maxPixelsFromCorner = 15;
+            for (int y = 0; y < height && y < maxPixelsFromCorner; ++y)
+            for (int x = 0; x < width && x < maxPixelsFromCorner; ++x)
+                if (AlphaAt(x, y) != 255)
+                    return true;
+
+            // The corner said nothing, but a picture can be transparent only in its interior —
+            // a subject knocked out of an otherwise opaque canvas, for instance. So spend the
+            // hundred-odd pixels this helper samples across the whole image before calling it
+            // opaque. Its jitter seed is hardcoded, which matters here: a caller that deletes
+            // the original on a "no" must get the same answer for the same picture every time,
+            // and an answer that varied between runs would be harder to trust, and to
+            // reproduce, than one that is merely a sample.
+            return HasAnyTransparentSampledPixel(width, height, AlphaAt);
         }
 
         /// <summary>
-        /// Use Magick.NET to resize the image's file, optionally making it opaque in the process.
-        /// If Magick.NET fails, draw the resized image with System.Drawing instead.
+        /// The colors of the picture's palette, or none for a picture that has no palette.
+        /// </summary>
+        private static Color[] GetPalette(IMagickImage<byte> image)
+        {
+            var palette = new Color[image.ColormapSize];
+            for (var i = 0; i < palette.Length; i++)
+            {
+                var color = image.GetColormapColor(i);
+                palette[i] = Color.FromArgb(color.A, color.R, color.G, color.B);
+            }
+            return palette;
+        }
+
+        /// <summary>
+        /// Use Magick.NET to resize the image's file, optionally making it opaque in the process,
+        /// and replace the BloomImage's picture with the result. If the file cannot be converted,
+        /// resize the picture in memory instead.
         /// </summary>
         /// <remarks>
         /// The reason for resizing the file rather than the image in memory is that some images are
         /// just too big to handle without getting an "out of memory" error.
         /// </remarks>
-        /// <returns>Returns null if the resize wouldn't make the file smaller,
-        /// else the new image.</returns>
-        private static Image TryResizeImageFile(
+        /// <returns>false, leaving the picture as it was, if the resize wouldn't make the file
+        /// smaller</returns>
+        internal static bool TryResizeImageFile(
             BloomImage imageInfo,
             Size size,
             bool makeOpaque = false
@@ -2297,7 +2262,7 @@ namespace Bloom.ImageProcessing
                 var currentArea = (long)imageInfo.Width * imageInfo.Height; // 1 byte per pixel for indexed PNGs
                 var newArea = (long)size.Height * (long)size.Width * 4; // 4 bytes per pixel for non-indexed PNGs (assume alpha channel)
                 if (currentArea <= newArea)
-                    return null; // don't bother trying to shrink the image: it probably isn't worth the effort.
+                    return false; // don't bother trying to shrink the image: it probably isn't worth the effort.
             }
             var isJpegImage = AppearsToBeJpeg(imageInfo);
             // Track whether we created sourcePath ourselves so we know it's safe to delete.
@@ -2323,10 +2288,15 @@ namespace Bloom.ImageProcessing
                         Debug.WriteLine(
                             $"New file for {Path.GetFileName(sourcePath)} at {size} is larger than original at {imageInfo.Size}."
                         );
-                        return null;
+                        return false;
                     }
                     imageInfo.CurrentFilePath = destPath;
-                    return RobustImageIO.GetImageFromFile(destPath);
+                    var bytes = RobustFile.ReadAllBytes(destPath);
+                    imageInfo.ReplacePicture(
+                        BloomImage.ReadPicture(bytes, destPath),
+                        GetImageFileFormat(bytes)
+                    );
+                    return true;
                 }
             }
             catch (Exception e)
@@ -2350,16 +2320,15 @@ namespace Bloom.ImageProcessing
                     Bloom.Utils.MiscUtils.SuppressUnusedExceptionVarWarning(e);
                 }
             }
-            // Magick.NET could not do it.  Try the old way with System.Drawing operations.
-            var bm = new Bitmap(size.Width, size.Height);
-            var rect = new Rectangle(Point.Empty, size);
-            using (var g = Graphics.FromImage(bm))
-            {
-                if (makeOpaque)
-                    g.Clear(Color.White);
-                g.DrawImage(imageInfo.Image, rect);
-            }
-            return bm;
+            // Magick.NET could not convert the file, so resize the picture we already have.
+            var resized = (MagickImage)imageInfo.Picture.Clone();
+            if (makeOpaque)
+                PutOnWhite(resized);
+            resized.Resize(
+                new MagickGeometry((uint)size.Width, (uint)size.Height) { IgnoreAspectRatio = true }
+            );
+            imageInfo.ReplacePicture(resized, ImageFileFormat.Unknown);
+            return true;
         }
 
         static string _createdTempImageFile;
@@ -2413,7 +2382,8 @@ namespace Bloom.ImageProcessing
         /// <summary>
         /// Get the pixel size of the picture at path, reading only as much of the file as that needs.
         /// For a GIF this is the size of its canvas, which is what a browser shows, even when its
-        /// first frame covers only part of it.
+        /// first frame covers only part of it. For a picture whose EXIF orientation turns it a
+        /// quarter turn, it is the size of the turned picture, which is also what a browser shows.
         /// </summary>
         /// <returns>false, having logged why, if the file cannot be read as a picture</returns>
         public static bool TryGetImageSize(string path, out Size size)
@@ -2429,6 +2399,8 @@ namespace Bloom.ImageProcessing
                     && image.Page.Height > 0
                 )
                     size = new Size((int)image.Page.Width, (int)image.Page.Height);
+                else if (IsTurnedOnItsSide(image.Orientation))
+                    size = new Size((int)image.Height, (int)image.Width);
                 else
                     size = new Size((int)image.Width, (int)image.Height);
                 return true;
@@ -2518,14 +2490,7 @@ namespace Bloom.ImageProcessing
                     // whole canvas-sized picture, so that every frame crops and turns alike, in
                     // the canvas coordinates that TryGetImageSize reports.
                     if (frames.Count > 1 || sourceFormat == MagickFormat.Gif)
-                    {
-                        // Canvas that a frame does not cover is see-through, as a browser shows
-                        // it, so such a frame needs an alpha channel before it is filled out.
-                        foreach (var frame in frames)
-                            if (!CoversItsCanvas(frame))
-                                frame.Alpha(AlphaAction.Set);
-                        frames.Coalesce();
-                    }
+                        FillOutGifFrames(frames);
                     foreach (var frame in frames)
                         ApplyConversionOptions(frame, options, sourceFormat, destFormat);
                     RobustFile.WriteAllBytes(destPath, frames.ToByteArray(destFormat));
@@ -2537,6 +2502,19 @@ namespace Bloom.ImageProcessing
                 Logger.WriteError($"Magick.NET could not convert {sourcePath} to {destPath}.", e);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Make each frame of a GIF a whole canvas-sized picture. Canvas that a frame does not
+        /// cover is see-through, as a browser shows it, so such a frame gets an alpha channel
+        /// before it is filled out.
+        /// </summary>
+        internal static void FillOutGifFrames(IMagickImageCollection<byte> frames)
+        {
+            foreach (var frame in frames)
+                if (!CoversItsCanvas(frame))
+                    frame.Alpha(AlphaAction.Set);
+            frames.Coalesce();
         }
 
         /// <summary>
@@ -2562,11 +2540,11 @@ namespace Bloom.ImageProcessing
             MagickFormat destFormat
         )
         {
+            // Turn the picture as its EXIF orientation says, so that the size and crop, which are
+            // measured on the picture as a browser shows it, apply to the pixels it shows.
+            image.AutoOrient();
             if (options.MakeOpaque)
-            {
-                image.BackgroundColor = MagickColors.White;
-                image.Alpha(AlphaAction.Remove);
-            }
+                PutOnWhite(image);
             // Mirror first, then rotate: the order CSS applies `rotate(...) scale(...)`.
             if (options.Transform.FlipX)
                 image.Flop();
@@ -2608,24 +2586,12 @@ namespace Bloom.ImageProcessing
                     break;
             }
 
-            if (destFormat == MagickFormat.Png)
-            {
-                // For PNG files, "quality" really means "compression".  75 is ImageMagick's default for
-                // .png files, and tests out as having a good balance between speed and resulting file size.
-                // See https://issues.bloomlibrary.org/youtrack/issue/BL-11441 for an extensive discussion of this.
-                image.Quality = 75;
-                // Leave out the creation and modification times that ImageMagick otherwise writes
-                // into a PNG, so that the same picture always makes the same file.
-                image.Settings.SetDefine(MagickFormat.Png, "exclude-chunk", "date,time");
-            }
-            else if (destFormat == MagickFormat.Jpeg)
-            {
-                // A JPEG source keeps its own quality and sampling unless we ask for a quality.
-                if (options.JpegQuality > 0)
-                    image.Quality = (uint)options.JpegQuality;
-                else if (sourceFormat != MagickFormat.Jpeg)
-                    image.Quality = 90; // high quality (but not extreme) if we don't know any better
-            }
+            SetEncodingSettings(
+                image,
+                destFormat,
+                sourceIsJpeg: sourceFormat == MagickFormat.Jpeg,
+                options.JpegQuality
+            );
             image.Density = new Density(96, 96, DensityUnit.PixelsPerInch); // 72 dpi, the default, is rather low
             if (options.Size.Height > 0 && options.Size.Width > 0)
             {
@@ -2640,6 +2606,58 @@ namespace Bloom.ImageProcessing
                     }
                 );
             }
+        }
+
+        /// <summary>
+        /// Set how the picture is to be encoded as <paramref name="destFormat"/>. A JPEG made from
+        /// a JPEG keeps its quality unless <paramref name="jpegQuality"/> is more than 0.
+        /// </summary>
+        internal static void SetEncodingSettings(
+            IMagickImage<byte> image,
+            MagickFormat destFormat,
+            bool sourceIsJpeg,
+            int jpegQuality = 0
+        )
+        {
+            if (destFormat == MagickFormat.Png)
+            {
+                // For PNG files, "quality" really means "compression".  75 is ImageMagick's default for
+                // .png files, and tests out as having a good balance between speed and resulting file size.
+                // See https://issues.bloomlibrary.org/youtrack/issue/BL-11441 for an extensive discussion of this.
+                image.Quality = 75;
+                // Leave out the creation and modification times that ImageMagick otherwise writes
+                // into a PNG, so that the same picture always makes the same file.
+                image.Settings.SetDefine(MagickFormat.Png, "exclude-chunk", "date,time");
+            }
+            else if (destFormat == MagickFormat.Jpeg)
+            {
+                // A JPEG source keeps its own quality and sampling unless we ask for a quality.
+                if (jpegQuality > 0)
+                    image.Quality = (uint)jpegQuality;
+                else if (!sourceIsJpeg)
+                    image.Quality = 90; // high quality (but not extreme) if we don't know any better
+            }
+        }
+
+        /// <summary>
+        /// Draw the picture on white, leaving it with no see-through pixels.
+        /// </summary>
+        private static void PutOnWhite(IMagickImage<byte> image)
+        {
+            image.BackgroundColor = MagickColors.White;
+            image.Alpha(AlphaAction.Remove);
+        }
+
+        /// <summary>
+        /// Whether an EXIF orientation shows the picture turned a quarter turn, so that its width
+        /// and height as shown are its pixels' height and width.
+        /// </summary>
+        private static bool IsTurnedOnItsSide(ImageMagick.Orientation orientation)
+        {
+            return orientation == ImageMagick.Orientation.LeftTop
+                || orientation == ImageMagick.Orientation.RightTop
+                || orientation == ImageMagick.Orientation.RightBottom
+                || orientation == ImageMagick.Orientation.LeftBottom;
         }
 
         /// <summary>
@@ -2675,17 +2693,10 @@ namespace Bloom.ImageProcessing
             using (
                 var transparentImage = RuntimeImageProcessor.MakePngBackgroundTransparent(imageInfo)
             )
-            using (var tempFile = TempFile.WithExtension(".png"))
             {
-                RobustImageIO.SaveImage(transparentImage, tempFile.Path, ImageFormat.Png);
-                RobustFile.Copy(tempFile.Path, imagePath, true);
+                SetEncodingSettings(transparentImage, MagickFormat.Png, sourceIsJpeg: false);
+                RobustFile.WriteAllBytes(imagePath, transparentImage.ToByteArray(MagickFormat.Png));
             }
-        }
-
-        private static void DrawImageWithWhiteBackground(Image source, Bitmap target)
-        {
-            // Color.White is not a constant value, so it can't be used as a default method parameter value.
-            DrawImageWithOpaqueBackground(source, target, Color.White);
         }
 
         public static void DrawImageWithOpaqueBackground(Image source, Bitmap target, Color color)

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -5,6 +7,7 @@ using Bloom;
 using Bloom.ImageProcessing;
 using ImageMagick;
 using NUnit.Framework;
+using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.TestUtilities;
 
@@ -470,6 +473,486 @@ namespace BloomTests.ImageProcessing
             image.Composite(rectangle, 50, 40, CompositeOperator.Over);
             image.Write(path, MagickFormat.Png);
             return path;
+        }
+
+        [Test]
+        public void TryGetImageSize_PhotoTurnedByItsOrientation_ReturnsTheTurnedSize()
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+
+            Assert.That(ImageUtils.TryGetImageSize(path, out var size), Is.True);
+            Assert.That(size, Is.EqualTo(new Size(100, 200)));
+        }
+
+        [Test]
+        public void TransformAndCropImage_PhotoTurnedByItsOrientation_CropsThePictureAsItIsShown()
+        {
+            var sourcePath = MakeTurnedPhoto("turned.jpg");
+            var destPath = _folder.Combine("cropped.png");
+
+            // The top half of the picture as it is shown, which is red.
+            Assert.That(Crop(sourcePath, destPath, new Rectangle(0, 0, 100, 100)), Is.True);
+
+            using var cropped = new MagickImage(destPath);
+            Assert.That(cropped.Width, Is.EqualTo(100));
+            Assert.That(cropped.Height, Is.EqualTo(100));
+            AssertIsShownUpright(cropped);
+            AssertMostlyRed(ReadPixel(destPath, 50, 50), "the middle of the crop");
+        }
+
+        [Test]
+        public void ResizeImageFileWithOptionalTransparency_PhotoTurnedByItsOrientation_ScalesThePictureAsItIsShown()
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+
+            Assert.That(ResizeFile(path, new Size(50, 100), false), Is.True);
+
+            Assert.That(GetSize(path), Is.EqualTo(new Size(50, 100)));
+            using (var resized = new MagickImage(path))
+                AssertIsShownUpright(resized);
+            AssertMostlyRed(ReadPixel(path, 25, 25), "the top of the picture");
+            AssertMostlyBlue(ReadPixel(path, 25, 75), "the bottom of the picture");
+        }
+
+        [Test]
+        public void BloomImage_FromFile_PhotoTurnedByItsOrientation_IsUpright()
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+
+            using var picture = BloomImage.FromFile(path);
+
+            Assert.That(picture.FileIsTurnedByItsOrientation, Is.True);
+            Assert.That(picture.Size, Is.EqualTo(new Size(100, 200)));
+            using var bitmap = picture.ToBitmap();
+            var top = bitmap.GetPixel(50, 50);
+            var bottom = bitmap.GetPixel(50, 150);
+            Assert.That(top.R, Is.GreaterThan(200), $"the top should be red, not {top}");
+            Assert.That(top.B, Is.LessThan(60), $"the top should be red, not {top}");
+            Assert.That(bottom.B, Is.GreaterThan(200), $"the bottom should be blue, not {bottom}");
+            Assert.That(bottom.R, Is.LessThan(60), $"the bottom should be blue, not {bottom}");
+        }
+
+        [Test]
+        public void BloomImage_FromFile_UprightPhoto_IsNotTurned()
+        {
+            var path = MakeBlueWithRedRectangle("upright.png");
+
+            using var picture = BloomImage.FromFile(path);
+
+            Assert.That(picture.FileIsTurnedByItsOrientation, Is.False);
+            Assert.That(picture.Size, Is.EqualTo(GetSize(path)));
+        }
+
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_PhotoTurnedByItsOrientation_SavesItUpright()
+        {
+            var sourcePath = MakeTurnedPhoto("turned.jpg");
+            using var bookFolder = new TemporaryFolder(_folder, "book");
+            using var picture = BloomImage.FromFile(sourcePath);
+            picture.Metadata.CopyrightNotice = "Copyright 2026 Somebody";
+
+            var fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                picture,
+                bookFolder.Path,
+                false
+            );
+            // Changing a picture writes its metadata into the book's copy afterwards, as here, and
+            // that metadata says the picture is upright.
+            var savedPath = bookFolder.Combine(fileName);
+            picture.Metadata.Write(savedPath);
+
+            Assert.That(Path.GetExtension(fileName), Is.EqualTo(".jpg"));
+            using (var saved = new MagickImage(savedPath))
+            {
+                AssertIsShownUpright(saved);
+                Assert.That(saved.Width, Is.EqualTo(100));
+                Assert.That(saved.Height, Is.EqualTo(200));
+            }
+            AssertMostlyRed(ReadPixel(savedPath, 50, 50), "the top of the picture");
+            AssertMostlyBlue(ReadPixel(savedPath, 50, 150), "the bottom of the picture");
+            Assert.That(
+                RobustFileIO.MetadataFromFile(savedPath).CopyrightNotice,
+                Is.EqualTo("Copyright 2026 Somebody")
+            );
+        }
+
+        [Test]
+        public void BloomImage_FromFile_CmykJpegNamedPng_ReadsItsCreditsAndColors()
+        {
+            var jpegPath = _folder.Combine("cmyk.jpg");
+            using (var image = new MagickImage(MagickColors.Red, 20, 20))
+            {
+                image.TransformColorSpace(ColorProfiles.SRGB, ColorProfiles.USWebCoatedSWOP);
+                image.Write(jpegPath, MagickFormat.Jpeg);
+            }
+            using (var check = new MagickImage(jpegPath))
+                Assert.That(check.ColorSpace, Is.EqualTo(ColorSpace.CMYK), "setup: a CMYK JPEG");
+            var metadata = new MetadataCore { CopyrightNotice = "Copyright 2026 Somebody" };
+            metadata.Write(jpegPath);
+            var path = _folder.Combine("mislabeled.png");
+            RobustFile.Move(jpegPath, path);
+            var bytesBefore = RobustFile.ReadAllBytes(path);
+
+            using var picture = BloomImage.FromFile(path);
+
+            Assert.That(picture.Format, Is.EqualTo(ImageFileFormat.Jpeg));
+            Assert.That(picture.Metadata.CopyrightNotice, Is.EqualTo("Copyright 2026 Somebody"));
+            using var bitmap = picture.ToBitmap();
+            var color = bitmap.GetPixel(10, 10);
+            Assert.That(color.R, Is.GreaterThan(200), $"should still be red, not {color}");
+            Assert.That(color.G, Is.LessThan(80), $"should still be red, not {color}");
+            Assert.That(color.B, Is.LessThan(80), $"should still be red, not {color}");
+            Assert.That(
+                RobustFile.ReadAllBytes(path),
+                Is.EqualTo(bytesBefore),
+                "reading the picture should leave its file alone"
+            );
+        }
+
+        [TestCase(MagickFormat.Jpeg, "adobe.jpg")]
+        [TestCase(MagickFormat.Png, "adobe.png")]
+        public void BloomImage_FromFile_AdobeRgbPicture_ReadsItsColorsInSrgb(
+            MagickFormat format,
+            string name
+        )
+        {
+            var path = WriteAdobeRgbGreen(name, format, 20, 20);
+
+            using var picture = BloomImage.FromFile(path);
+
+            AssertIsSrgbGreen(picture.Picture);
+        }
+
+        [Test]
+        public void BloomImage_FromFile_AdobeRgbPalettePicture_KeepsItsPaletteInSrgb()
+        {
+            var path = WriteAdobeRgbGreen("drawing.png", MagickFormat.Png8, 20, 20);
+            using (var stored = new MagickImage(path))
+                Assert.That(stored.ClassType, Is.EqualTo(ClassType.Pseudo), "setup: a palette PNG");
+
+            using var picture = BloomImage.FromFile(path);
+
+            Assert.That(picture.IsIndexed, Is.True, "the picture should keep its palette");
+            AssertIsSrgbGreen(picture.Picture);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BloomImage_FromFileThenSave_PaletteTiffWithItsOwnOpacity_KeepsEveryPixelsOpacity(
+            bool inAdobeRgb
+        )
+        {
+            var path = _folder.Combine("palette-and-alpha.tif");
+            RobustFile.WriteAllBytes(
+                path,
+                MakePaletteTiffWithOpacity(
+                    inAdobeRgb ? ColorProfiles.AdobeRGB1998.ToByteArray() : null
+                )
+            );
+            using (var stored = new MagickImage(path))
+            {
+                Assert.That(stored.ClassType, Is.EqualTo(ClassType.Pseudo), "setup: a palette");
+                Assert.That(
+                    stored.TotalColors,
+                    Is.EqualTo(1024),
+                    "setup: more colors than the palette holds"
+                );
+            }
+
+            using var picture = BloomImage.FromFile(path);
+            var savedPath = _folder.Combine("saved.png");
+            picture.Save(savedPath);
+
+            Assert.That(picture.Picture.TotalColors, Is.EqualTo(1024), "as read");
+            using var saved = new MagickImage(savedPath);
+            Assert.That(saved.TotalColors, Is.EqualTo(1024), "as saved");
+            using var pixels = saved.GetPixels();
+            Assert.That(pixels.GetPixel(0, 0).ToColor().A, Is.EqualTo(0), "see-through corner");
+            Assert.That(
+                pixels.GetPixel(31, 31).ToColor().A,
+                Is.EqualTo(252),
+                "nearly opaque corner"
+            );
+        }
+
+        /// <summary>
+        /// A 32x32 TIFF with an 8-bit palette of 16 colors (one per column) whose pixels each carry
+        /// their own opacity as an extra sample (64 levels, by row and half), so it has 1024
+        /// different pixels. Magick.NET reads it as a palette picture, but never writes one. It
+        /// carries the given color profile, if any.
+        /// </summary>
+        private static byte[] MakePaletteTiffWithOpacity(byte[] iccProfile)
+        {
+            const int size = 32;
+            var pixels = new byte[size * size * 2];
+            for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var i = (y * size + x) * 2;
+                pixels[i] = (byte)(x % 16);
+                pixels[i + 1] = (byte)(y * 8 + x / 16 * 4);
+            }
+            // TIFF lists all the reds, then all the greens, then all the blues, in 16 bits each.
+            var colormap = new ushort[3 * 256];
+            for (var c = 0; c < 16; c++)
+            {
+                colormap[c] = (ushort)(c * 16 * 257);
+                colormap[256 + c] = 128 * 257;
+                colormap[512 + c] = (ushort)((255 - c * 16) * 257);
+            }
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            writer.Write(Encoding.ASCII.GetBytes("II"));
+            writer.Write((ushort)42);
+            writer.Write(0u); // where the tags start, filled in below
+            var pixelsOffset = (uint)stream.Position;
+            writer.Write(pixels);
+            var colormapOffset = (uint)stream.Position;
+            foreach (var value in colormap)
+                writer.Write(value);
+            var profileOffset = (uint)stream.Position;
+            if (iccProfile != null)
+                writer.Write(iccProfile);
+            if (stream.Position % 2 == 1)
+                writer.Write((byte)0);
+            var tagsOffset = (uint)stream.Position;
+            const ushort shortType = 3,
+                longType = 4,
+                undefinedType = 7;
+            var tags = new List<(ushort tag, ushort type, uint count, uint value)>
+            {
+                (256, shortType, 1, size), // width
+                (257, shortType, 1, size), // height
+                (258, shortType, 2, 8 | (8u << 16)), // 8 bits in each of the 2 samples
+                (259, shortType, 1, 1), // no compression
+                (262, shortType, 1, 3), // palette
+                (273, longType, 1, pixelsOffset),
+                (277, shortType, 1, 2), // samples per pixel
+                (278, shortType, 1, size), // rows per strip
+                (279, longType, 1, (uint)pixels.Length),
+                (284, shortType, 1, 1), // samples stored together
+                (320, shortType, (uint)colormap.Length, colormapOffset),
+                (338, shortType, 1, 2), // the extra sample is opacity, not premultiplied
+            };
+            if (iccProfile != null)
+                tags.Add((34675, undefinedType, (uint)iccProfile.Length, profileOffset));
+            writer.Write((ushort)tags.Count);
+            foreach (var (tag, type, count, value) in tags)
+            {
+                writer.Write(tag);
+                writer.Write(type);
+                writer.Write(count);
+                // A value that fits in 4 bytes goes in place of the offset; in little-endian
+                // order, a short written as a uint lands in the first 2 bytes, where it belongs.
+                writer.Write(value);
+            }
+            writer.Write(0u); // no more images
+            stream.Position = 4;
+            writer.Write(tagsOffset);
+            return stream.ToArray();
+        }
+
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_OversizedAdobeRgbPhoto_KeepsItsColorsInSrgb()
+        {
+            var path = WriteAdobeRgbGreen("big.jpg", MagickFormat.Jpeg, 6000, 40);
+            using var picture = BloomImage.FromFile(path);
+            Assert.That(picture.Width, Is.EqualTo(6000), "setup");
+            using var bookFolder = new TemporaryFolder(_folder, "book");
+
+            ImageUtils.ProcessAndSaveImageIntoFolder(picture, bookFolder.Path, false);
+
+            Assert.That(picture.Width, Is.LessThan(6000), "the import should shrink the picture");
+            AssertIsSrgbGreen(picture.Picture);
+        }
+
+        /// <summary>
+        /// Bloom shows pictures as sRGB, so a picture's own profile must turn its stored values
+        /// back into the sRGB colors it was made from.
+        /// </summary>
+        private static readonly MagickColor s_srgbGreen = new MagickColor(0, 180, 90);
+
+        /// <summary>
+        /// Write a picture of s_srgbGreen, stored in Adobe RGB with that profile embedded.
+        /// </summary>
+        private string WriteAdobeRgbGreen(string name, MagickFormat format, uint width, uint height)
+        {
+            var path = _folder.Combine(name);
+            using (var image = new MagickImage(s_srgbGreen, width, height))
+            {
+                image.SetProfile(ColorProfiles.SRGB);
+                image.TransformColorSpace(ColorProfiles.AdobeRGB1998);
+                image.Quality = 100;
+                image.Write(path, format);
+            }
+            using (var stored = new MagickImage(path))
+                Assert.That(stored.GetColorProfile()?.Description, Does.Contain("Adobe"), "setup");
+            var storedGreen = ReadPixel(path, 10, 10);
+            Assert.That(
+                Math.Abs(storedGreen.R - s_srgbGreen.R),
+                Is.GreaterThan(20),
+                $"setup: the stored values should differ from sRGB, not be {storedGreen}"
+            );
+            return path;
+        }
+
+        private static void AssertIsSrgbGreen(IMagickImage<byte> picture)
+        {
+            using var pixels = picture.GetPixels();
+            var color = pixels.GetPixel(10, 10).ToColor();
+            Assert.That((int)color.R, Is.EqualTo(s_srgbGreen.R).Within(6), $"red of {color}");
+            Assert.That((int)color.G, Is.EqualTo(s_srgbGreen.G).Within(6), $"green of {color}");
+            Assert.That((int)color.B, Is.EqualTo(s_srgbGreen.B).Within(6), $"blue of {color}");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TryResizeImageFile_FileThatCannotBeConverted_ResizesThePictureInMemory(
+            bool makeOpaque
+        )
+        {
+            // Red on the left half, see-through on the right.
+            var path = _folder.Combine("half.png");
+            using (var image = new MagickImage(MagickColors.Transparent, 100, 50))
+            {
+                using (var red = new MagickImage(MagickColors.Red, 50, 50))
+                    image.Composite(red, 0, 0, CompositeOperator.Over);
+                image.Write(path, MagickFormat.Png32);
+            }
+            using var picture = BloomImage.FromFile(path);
+            Assert.That(picture.IsIndexed, Is.False, "setup: a full-color picture");
+            // The picture's current file is one that Magick.NET cannot convert, so the resize
+            // falls back to the picture in memory.
+            var brokenPath = _folder.Combine("broken.png");
+            RobustFile.WriteAllText(brokenPath, "not a picture");
+            picture.CurrentFilePath = brokenPath;
+
+            var resized = ImageUtils.TryResizeImageFile(picture, new Size(40, 20), makeOpaque);
+
+            Assert.That(resized, Is.True);
+            Assert.That(picture.Size, Is.EqualTo(new Size(40, 20)));
+            using var pixels = picture.Picture.GetPixels();
+            AssertMostlyRed(pixels.GetPixel(5, 10).ToColor(), "the left of the picture");
+            var right = pixels.GetPixel(35, 10).ToColor();
+            if (makeOpaque)
+                Assert.That(right, Is.EqualTo(MagickColors.White), "made opaque on white");
+            else
+                Assert.That(right.A, Is.EqualTo(0), "still see-through");
+        }
+
+        [Test]
+        public void BloomImage_SaveAsPngThenJpeg_KeepsTheJpegsOwnQuality()
+        {
+            var path = _folder.Combine("photo.jpg");
+            using (var image = new MagickImage(MagickColors.Red, 40, 40))
+            {
+                image.Quality = 50;
+                image.Write(path, MagickFormat.Jpeg);
+            }
+            Assert.That(ReadQuality(path), Is.EqualTo(50), "setup");
+            using var picture = BloomImage.FromFile(path);
+            var pngPath = _folder.Combine("copy.png");
+            var jpegPath = _folder.Combine("copy.jpg");
+
+            picture.SaveAs(pngPath, ImageFileFormat.Png);
+            picture.SaveAs(jpegPath, ImageFileFormat.Jpeg);
+
+            Assert.That(ReadQuality(jpegPath), Is.EqualTo(50));
+        }
+
+        [Test]
+        public void BloomImage_FromFile_Svg_IsRefused()
+        {
+            var path = _folder.Combine("drawing.svg");
+            RobustFile.WriteAllText(
+                path,
+                "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='red'/></svg>"
+            );
+
+            Assert.Throws<NotSupportedException>(() => BloomImage.FromFile(path).Dispose());
+        }
+
+        [TestCase(MagickFormat.Png, ".png", "mislabeled.jpg")]
+        [TestCase(MagickFormat.Jpeg, ".jpg", "mislabeled.png")]
+        [TestCase(MagickFormat.Gif, ".gif", "mislabeled.png")]
+        public void MetadataFromFile_FileNamedAsAnotherFormat_ReadsItsCredits(
+            MagickFormat format,
+            string rightExtension,
+            string wrongName
+        )
+        {
+            var rightPath = _folder.Combine("picture" + rightExtension);
+            using (var image = new MagickImage(MagickColors.Red, 20, 20))
+                image.Write(rightPath, format);
+            var metadata = new MetadataCore { CopyrightNotice = "Copyright 2026 Somebody" };
+            metadata.Write(rightPath);
+            Assert.That(
+                RobustFileIO.MetadataFromFileAsNamed(rightPath).CopyrightNotice,
+                Is.EqualTo("Copyright 2026 Somebody"),
+                "setup: the credits are in the file"
+            );
+            var path = _folder.Combine(wrongName);
+            RobustFile.Move(rightPath, path);
+            var bytesBefore = RobustFile.ReadAllBytes(path);
+
+            var credits = RobustFileIO.MetadataFromFile(path);
+
+            Assert.That(credits.CopyrightNotice, Is.EqualTo("Copyright 2026 Somebody"));
+            Assert.That(
+                RobustFile.ReadAllBytes(path),
+                Is.EqualTo(bytesBefore),
+                "reading the credits should leave the file alone"
+            );
+        }
+
+        /// <summary>
+        /// A 200x100 JPEG, red on the left and blue on the right, whose EXIF orientation turns it
+        /// a quarter turn clockwise. It is shown 100 wide and 200 high, red above blue.
+        /// </summary>
+        private string MakeTurnedPhoto(string name)
+        {
+            var path = _folder.Combine(name);
+            using (var image = new MagickImage(MagickColors.Blue, 200, 100))
+            using (var red = new MagickImage(MagickColors.Red, 100, 100))
+            {
+                image.Composite(red, 0, 0, CompositeOperator.Over);
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.Orientation, (ushort)6);
+                image.SetProfile(exif);
+                image.Orientation = ImageMagick.Orientation.RightTop;
+                image.Write(path, MagickFormat.Jpeg);
+            }
+            using (var check = new MagickImage(path))
+            {
+                Assert.That(
+                    check.Orientation,
+                    Is.EqualTo(ImageMagick.Orientation.RightTop),
+                    "setup: the photo should be turned by its orientation"
+                );
+                Assert.That(check.Width, Is.EqualTo(200), "setup: the stored pixels are wide");
+            }
+            return path;
+        }
+
+        private static void AssertIsShownUpright(IMagickImage<byte> image)
+        {
+            Assert.That(
+                image.Orientation,
+                Is.AnyOf(ImageMagick.Orientation.Undefined, ImageMagick.Orientation.TopLeft),
+                "the file should not turn its picture"
+            );
+        }
+
+        private static void AssertMostlyRed(IMagickColor<byte> color, string where)
+        {
+            Assert.That(color.R, Is.GreaterThan(200), $"{where} should be red, not {color}");
+            Assert.That(color.B, Is.LessThan(60), $"{where} should be red, not {color}");
+        }
+
+        private static void AssertMostlyBlue(IMagickColor<byte> color, string where)
+        {
+            Assert.That(color.B, Is.GreaterThan(200), $"{where} should be blue, not {color}");
+            Assert.That(color.R, Is.LessThan(60), $"{where} should be blue, not {color}");
         }
 
         private static bool Crop(string sourcePath, string destPath, Rectangle cropRectangle)

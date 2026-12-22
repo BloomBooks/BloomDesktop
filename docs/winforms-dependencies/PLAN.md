@@ -184,14 +184,19 @@ A suggested way through it:
    and rotating, metadata stripping and JPEG conversion in Bloom's own process, and
    `TryGetImageSize` reads a file's size with it. The pixel work that still goes through
    `BloomImage.Image` and GDI+ moves to Magick.NET in item 3.
-3. **Change what is inside `BloomImage` and `ImageUtils`**, then the other files. When
-   `BloomImage`'s loading is reworked, it should identify a file's format with
-   `ImageUtils.GetImageFileFormat` rather than trusting its extension or its own header check, and
-   it should keep an imported picture's rotation when its pixels are copied unchanged. A JPEG
-   whose name or header misleads `BloomImage` (such as a CMYK JPEG from Adobe software named
-   `.png`) can otherwise lose its rotation or fail to copy; Devin's two threads on PR 9313 describe
-   the cases ([rotation](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971006017),
-   [CMYK](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971024750)).
+3. **Change what is inside `BloomImage` and `ImageUtils`**, then the other files. This takes two PRs.
+   - The first makes `BloomImage` hold a Magick.NET picture, and moves `ImageUtils`' checks and
+     conversions to Magick.NET: transparency, line-art detection, palettes, the resize fallback and
+     see-through backgrounds. `BloomImage` reads a file with Magick.NET, identifies its format with
+     `ImageUtils.GetImageFileFormat`, and turns a photo upright when its EXIF orientation turns it,
+     so that an imported photo keeps its rotation. A CMYK JPEG from Adobe software named `.png`
+     loads and keeps its credits. Devin's two threads on PR 9313 describe those cases
+     ([rotation](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971006017),
+     [CMYK](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971024750)). The
+     code that still draws with GDI+ (cover and ePUB thumbnails, BloomPUB image shrinking, the
+     clipboard, the JPEG warning) gets a System.Drawing copy from a temporary
+     `BloomImage.ToBitmap()`.
+   - The second moves that drawing code to Magick.NET and deletes `ToBitmap()`.
 4. **Forbid System.Drawing.Common's types** in `src/BloomExe/BannedSymbols.txt`, one finished area at a
    time if possible, so that they do not come back.
 

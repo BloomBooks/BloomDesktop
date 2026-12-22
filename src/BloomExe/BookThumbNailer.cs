@@ -314,33 +314,53 @@ namespace Bloom
                     imageSrc = transparentImageFile;
                 using (var coverImage = BloomImage.FromFileRobustly(imageSrc))
                 {
-                    if (imageSrc == transparentImageFile || coverImage.HasTransparency())
-                        coverImage.Image = MakeImageOpaque(coverImage.Image, book.GetCoverColor());
-                    var shouldAddDashedBorder =
-                        options.BorderStyle == HtmlThumbNailer.ThumbnailOptions.BorderStyles.Dashed;
-                    coverImage.Image = options.CenterImageUsingTransparentPadding
-                        ? ImageUtils.CenterImageIfNecessary(
-                            new Size(size, size),
-                            coverImage.Image,
-                            shouldAddDashedBorder
-                        )
-                        : ImageUtils.ResizeImageIfNecessary(
-                            new Size(size, size),
-                            coverImage.Image,
-                            shouldAddDashedBorder
-                        );
-                    switch (Path.GetExtension(destFilePath).ToLowerInvariant())
+                    Image picture = coverImage.ToBitmap();
+                    try
                     {
-                        case ".jpg":
-                        case ".jpeg":
-                            ImageUtils.SaveAsTopQualityJpeg(coverImage.Image, destFilePath);
-                            break;
-                        default:
-                            BloomImage.SaveImageRobustly(coverImage, destFilePath);
-                            break;
+                        if (imageSrc == transparentImageFile || coverImage.HasTransparency())
+                            ReplaceImage(
+                                ref picture,
+                                MakeImageOpaque(picture, book.GetCoverColor())
+                            );
+                        var shouldAddDashedBorder =
+                            options.BorderStyle
+                            == HtmlThumbNailer.ThumbnailOptions.BorderStyles.Dashed;
+                        ReplaceImage(
+                            ref picture,
+                            options.CenterImageUsingTransparentPadding
+                                ? ImageUtils.CenterImageIfNecessary(
+                                    new Size(size, size),
+                                    picture,
+                                    shouldAddDashedBorder
+                                )
+                                : ImageUtils.ResizeImageIfNecessary(
+                                    new Size(size, size),
+                                    picture,
+                                    shouldAddDashedBorder
+                                )
+                        );
+                        switch (Path.GetExtension(destFilePath).ToLowerInvariant())
+                        {
+                            case ".jpg":
+                            case ".jpeg":
+                                ImageUtils.SaveAsTopQualityJpeg(picture, destFilePath);
+                                break;
+                            default:
+                                // Saving through the BloomImage keeps the cover picture's metadata.
+                                coverImage.ReplacePicture(
+                                    SystemDrawingBridge.ToMagickImage(picture),
+                                    ImageFileFormat.Unknown
+                                );
+                                BloomImage.SaveImageRobustly(coverImage, destFilePath);
+                                break;
+                        }
+                        if (callback != null)
+                            callback(picture.Clone() as Image); // don't leave GC to chance
                     }
-                    if (callback != null)
-                        callback(coverImage.Image.Clone() as Image); // don't leave GC to chance
+                    finally
+                    {
+                        picture.Dispose();
+                    }
                 }
             }
             finally
@@ -351,6 +371,18 @@ namespace Bloom
                     RobustFile.Delete(croppedImagePath);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Make <paramref name="image"/> refer to <paramref name="replacement"/>, disposing the
+        /// picture it referred to unless that is the replacement itself (adding a dashed border
+        /// draws on the picture it is given and returns it).
+        /// </summary>
+        private static void ReplaceImage(ref Image image, Image replacement)
+        {
+            if (!ReferenceEquals(image, replacement))
+                image.Dispose();
+            image = replacement;
         }
 
         private static Image MakeImageOpaque(Image source, string coverColorString)

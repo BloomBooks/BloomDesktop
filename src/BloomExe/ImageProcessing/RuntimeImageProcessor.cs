@@ -6,8 +6,8 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
+using ImageMagick;
 using SIL.IO;
 using SIL.Reporting;
 
@@ -301,11 +301,12 @@ namespace Bloom.ImageProcessing
                 var newH =
                     (newW * originalImage.Height + (originalImage.Width / 2)) / originalImage.Width;
 
+                using (var source = originalImage.ToBitmap())
                 using (var thumbnail = new Bitmap(newW, newH))
                 using (var g = Graphics.FromImage(thumbnail))
                 {
                     g.DrawImage(
-                        originalImage.Image,
+                        source,
                         new Rectangle(0, 0, newW, newH),
                         new Rectangle(0, 0, originalImage.Width, originalImage.Height),
                         GraphicsUnit.Pixel
@@ -405,8 +406,9 @@ namespace Bloom.ImageProcessing
                         !appearsToBeJpeg && ImageUtils.ShouldMakeBackgroundTransparent(coverImage);
                     if (shouldMakeTransparent)
                     {
+                        using (var transparentPicture = MakePngBackgroundTransparent(coverImage))
                         using (
-                            var transparentImage = (Bitmap)MakePngBackgroundTransparent(coverImage)
+                            var transparentImage = SystemDrawingBridge.ToBitmap(transparentPicture)
                         )
                         {
                             g.DrawImage(
@@ -422,15 +424,16 @@ namespace Bloom.ImageProcessing
                     }
                     else
                     {
-                        g.DrawImage(
-                            coverImage.Image,
-                            destRect,
-                            0,
-                            0,
-                            coverImageWidth,
-                            coverImageHeight,
-                            GraphicsUnit.Pixel
-                        );
+                        using (var source = coverImage.ToBitmap())
+                            g.DrawImage(
+                                source,
+                                destRect,
+                                0,
+                                0,
+                                coverImageWidth,
+                                coverImageHeight,
+                                GraphicsUnit.Pixel
+                            );
                     }
                     if (!appearsToBeJpeg || Path.GetExtension(pathToProcessedImage) == ".png")
                         ImageUtils.SaveOrDeletePngImageToPath(thumbnail, pathToProcessedImage);
@@ -459,58 +462,42 @@ namespace Bloom.ImageProcessing
             return true;
         }
 
-        public static Image MakePngBackgroundTransparent(BloomImage originalImage)
+        /// <summary>
+        /// Make a copy of the picture whose white background is see-through. A picture that is
+        /// already see-through anywhere is copied unchanged.
+        /// </summary>
+        public static MagickImage MakePngBackgroundTransparent(BloomImage originalImage)
         {
+            var picture = originalImage.Picture;
             if (originalImage.HasTransparency())
-                return originalImage.Image.Clone() as Image;
+                return (MagickImage)picture.Clone();
 
             // If the image is indexed and opaque, convert the palette to have a transparent background.  This produces
             // a much smaller image file than the process of redrawing the image with a transparent conversion.  That
             // process always produces a 32-bit RGBA format image.  Changing the palette should also be faster than
             // redrawing in a new size and format.
-            // libgdiplus on Linux doesn't handle Alpha (transparency) information for indexed format images.
-            if (SIL.PlatformUtilities.Platform.IsWindows && originalImage.IsIndexedAndOpaque)
-            {
-                var revisedBitmap = originalImage.Image.Clone() as Image;
-                revisedBitmap.Palette = GivePaletteTransparentBackground(revisedBitmap);
-                return revisedBitmap;
-            }
+            if (originalImage.IsIndexed)
+                return GivePaletteTransparentBackground(picture);
+
             // Keep full resolution for alpha extraction so line-art edges are not softened by pre-scaling.
-            var destinationWidth = originalImage.Width;
-            var destinationHeight = originalImage.Height;
-            using (
-                var scaledSource = new Bitmap(
-                    destinationWidth,
-                    destinationHeight,
-                    PixelFormat.Format32bppArgb
-                )
-            )
-            using (var g = Graphics.FromImage(scaledSource))
-            {
-                g.DrawImage(originalImage.Image, 0, 0, destinationWidth, destinationHeight);
-                var transparentImage = RemoveWhiteBackground(scaledSource);
+            var transparentImage = RemoveWhiteBackground(picture);
 
-                // Keep the old maximum-size behavior (BL-2871), but scale after alpha extraction.
-                var scaledWidth = Math.Min(1000, transparentImage.Width);
-                if (scaledWidth >= transparentImage.Width)
-                    return transparentImage;
+            // Keep the old maximum-size behavior (BL-2871), but scale after alpha extraction.
+            var scaledWidth = Math.Min(1000, (int)transparentImage.Width);
+            if (scaledWidth >= transparentImage.Width)
+                return transparentImage;
 
-                var scaledHeight = (int)(
-                    (float)transparentImage.Height
-                    * ((float)scaledWidth / (float)transparentImage.Width)
-                );
-                var scaledTransparentImage = new Bitmap(
-                    scaledWidth,
-                    scaledHeight,
-                    PixelFormat.Format32bppArgb
-                );
-                using (var gScaled = Graphics.FromImage(scaledTransparentImage))
+            var scaledHeight = (int)(
+                (float)transparentImage.Height
+                * ((float)scaledWidth / (float)transparentImage.Width)
+            );
+            transparentImage.Resize(
+                new MagickGeometry((uint)scaledWidth, (uint)scaledHeight)
                 {
-                    gScaled.DrawImage(transparentImage, 0, 0, scaledWidth, scaledHeight);
+                    IgnoreAspectRatio = true,
                 }
-                transparentImage.Dispose();
-                return scaledTransparentImage;
-            }
+            );
+            return transparentImage;
         }
 
         /// <summary>
@@ -526,26 +513,12 @@ namespace Bloom.ImageProcessing
         /// <see cref="FindPaperBrightening"/>), and when it is gray every pixel is brightened by the
         /// same factor until the paper and its grain are white.
         /// </summary>
-        private static Image RemoveWhiteBackground(Bitmap source)
+        private static MagickImage RemoveWhiteBackground(IMagickImage<byte> source)
         {
-            var width = source.Width;
-            var height = source.Height;
-            var result = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-            var rect = new Rectangle(0, 0, width, height);
-            var srcData = source.LockBits(
-                rect,
-                ImageLockMode.ReadOnly,
-                PixelFormat.Format32bppArgb
-            );
-            var dstData = result.LockBits(
-                rect,
-                ImageLockMode.WriteOnly,
-                PixelFormat.Format32bppArgb
-            );
-            var stride = Math.Abs(srcData.Stride);
-            var pixels = new byte[stride * height];
-            Marshal.Copy(srcData.Scan0, pixels, 0, pixels.Length);
-            source.UnlockBits(srcData);
+            var width = (int)source.Width;
+            var height = (int)source.Height;
+            var stride = width * 4;
+            var pixels = MagickPixels.ToBgra(source);
             var brighten = FindPaperBrightening(pixels, width, height, stride);
             // The pixels are converted in place, so a large picture needs no second full-size array.
             for (int y = 0; y < height; y++)
@@ -579,9 +552,7 @@ namespace Bloom.ImageProcessing
                     }
                 }
             }
-            Marshal.Copy(pixels, 0, dstData.Scan0, pixels.Length);
-            result.UnlockBits(dstData);
-            return result;
+            return MagickPixels.FromBgra(pixels, width, height);
         }
 
         // The darkest value of a pixel's darkest colour channel that can count as paper. Scans
@@ -628,19 +599,25 @@ namespace Bloom.ImageProcessing
             return table;
         }
 
-        private static ColorPalette GivePaletteTransparentBackground(Image bitmap)
+        /// <summary>
+        /// Make a copy of a palette picture whose pixels in the palette's near-white colors are
+        /// see-through. The copy still has no more colors than the palette, so a PNG of it is
+        /// written with a palette too.
+        /// </summary>
+        private static MagickImage GivePaletteTransparentBackground(IMagickImage<byte> picture)
         {
-            Debug.Assert((bitmap.PixelFormat & PixelFormat.Indexed) == PixelFormat.Indexed);
-            var palette = bitmap.Palette;
-            for (var i = 0; i < palette.Entries.Length; i++)
+            var nearWhiteColors = new List<IMagickColor<byte>>();
+            for (var i = 0; i < picture.ColormapSize; i++)
             {
-                var color = palette.Entries[i];
-                if (ImageUtils.IsNearWhite(color))
-                {
-                    palette.Entries[i] = Color.FromArgb(0, color.R, color.G, color.B);
-                }
+                var color = picture.GetColormapColor(i);
+                if (ImageUtils.IsNearWhite(Color.FromArgb(color.A, color.R, color.G, color.B)))
+                    nearWhiteColors.Add(color);
             }
-            return palette; // assigning this back to the bitmap will actually update it.
+            var result = (MagickImage)picture.Clone();
+            result.Alpha(AlphaAction.Set);
+            foreach (var color in nearWhiteColors)
+                result.Transparent(color);
+            return result;
         }
     }
 }

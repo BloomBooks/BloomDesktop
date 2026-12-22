@@ -400,9 +400,10 @@ namespace Bloom.Book
             {
                 // ImagePublishSettings.MaxWidth and MaxHeight are in landscape orientation (width > height), but
                 // ImageUtils.GetDesiredImageSize() expects portrait orientation (height > width) for the maximums.
+                var shownSize = ImageUtils.GetShownSize(tagFile);
                 var newSize = ImageUtils.GetDesiredImageSize(
-                    tagFile.Properties.PhotoWidth,
-                    tagFile.Properties.PhotoHeight,
+                    shownSize.Width,
+                    shownSize.Height,
                     (int)imagePublishSettings.MaxHeight,
                     (int)imagePublishSettings.MaxWidth
                 );
@@ -459,7 +460,6 @@ namespace Bloom.Book
             var originalBytes = RobustFile.ReadAllBytes(filePath);
             using (var originalImage = BloomImage.FromFileRobustly(filePath))
             {
-                var image = originalImage.Image;
                 int originalWidth = originalImage.Width;
                 int originalHeight = originalImage.Height;
                 // Adjust maxWidth and maxHeight to match the orientation of the original image. (BL-15710)
@@ -481,31 +481,14 @@ namespace Bloom.Book
                     // New width and height maintaining the aspect ratio
                     int newWidth = (int)(originalWidth * scale);
                     int newHeight = (int)(originalHeight * scale);
-                    var imagePixelFormat = image.PixelFormat;
-                    switch (imagePixelFormat)
-                    {
-                        // These three formats are not supported for bitmaps to be drawn on using Graphics.FromImage.
-                        // So use the default bitmap format.
-                        // Enhance: if these are common it may be worth research to find out whether there are better options.
-                        // - possibly the 'reduced' image might not be reduced...even though smaller, the indexed format
-                        // might be so much more efficient that it is smaller. However, even if that is true, it doesn't
-                        // necessarily follow that it takes less memory to render on the device. So it's not obvious that
-                        // we should keep the original just because it's a smaller file.
-                        // - possibly we don't need a 32-bit bitmap? Unfortunately the 1bpp/4bpp/8bpp only tells us
-                        // that the image uses two, 16, or 256 distinct colors, not what they are or what precision they have.
-                        case PixelFormat.Format1bppIndexed:
-                        case PixelFormat.Format4bppIndexed:
-                        case PixelFormat.Format8bppIndexed:
-                            imagePixelFormat = PixelFormat.Format32bppArgb;
-                            break;
-                    }
-                    // OTOH, always using 32-bit format for .png files keeps us from having problems in BloomReader
-                    // like BL-5740 (where 24bit format files came out in BR with black backgrounds).
-                    if (!appearsToBeJpeg)
-                        imagePixelFormat = PixelFormat.Format32bppArgb;
-                    // Image files may have unknown formats which can be read, but not written.
-                    // See https://issues.bloomlibrary.org/youtrack/issue/BH-5812.
-                    imagePixelFormat = EnsureValidPixelFormat(imagePixelFormat);
+                    // A JPEG's colors are drawn on a 24-bit bitmap. Anything else gets a 32-bit one:
+                    // Graphics.FromImage cannot draw on an indexed bitmap, and a 32-bit format for
+                    // .png files keeps us from having problems in BloomReader like BL-5740 (where
+                    // 24bit format files came out in BR with black backgrounds).
+                    var imagePixelFormat =
+                        appearsToBeJpeg && !originalImage.IsIndexed
+                            ? PixelFormat.Format24bppRgb
+                            : PixelFormat.Format32bppArgb;
 
                     // Making white pixels transparent for non-two-tone PNG files is not a good idea.  See BL-12570.
                     var makeTransparent =
@@ -537,8 +520,9 @@ namespace Bloom.Book
                                     );
                                 }
                                 var destRect = new Rectangle(0, 0, newWidth, newHeight);
+                                using var source = originalImage.ToBitmap();
                                 graphics.DrawImage(
-                                    image,
+                                    source,
                                     destRect,
                                     0,
                                     0,
@@ -562,7 +546,11 @@ namespace Bloom.Book
                             // for more on quality and  https://docs.microsoft.com/en-us/dotnet/framework/winforms/advanced/how-to-set-jpeg-compression-level
                             // for how to control the quality setting if we decide to (RobustImageIO has
                             // suitable overloads).
-                            RobustImageIO.SaveImage(newImage, tempFile.Path, image.RawFormat);
+                            RobustImageIO.SaveImage(
+                                newImage,
+                                tempFile.Path,
+                                SystemDrawingBridge.ToGdiFormat(originalImage.Format)
+                            );
                             // Copy the metadata from the original file to the new file.
                             var metadata = RobustFileIO.MetadataFromFile(filePath);
                             if (!metadata.IsEmpty)
@@ -575,33 +563,6 @@ namespace Bloom.Book
                 }
             }
             return originalBytes;
-        }
-
-        private static PixelFormat EnsureValidPixelFormat(PixelFormat imagePixelFormat)
-        {
-            // If it's a standard, known format, return the input value.
-            // Otherwise, return our old standby, 32bppArgb.
-            switch (imagePixelFormat)
-            {
-                case PixelFormat.Format1bppIndexed:
-                case PixelFormat.Format4bppIndexed:
-                case PixelFormat.Format8bppIndexed:
-                case PixelFormat.Format16bppArgb1555:
-                case PixelFormat.Format16bppGrayScale:
-                case PixelFormat.Format16bppRgb555:
-                case PixelFormat.Format16bppRgb565:
-                case PixelFormat.Format24bppRgb:
-                case PixelFormat.Format32bppArgb:
-                case PixelFormat.Format32bppPArgb:
-                case PixelFormat.Format32bppRgb:
-                case PixelFormat.Format48bppRgb:
-                case PixelFormat.Format64bppArgb:
-                case PixelFormat.Format64bppPArgb:
-                    return imagePixelFormat;
-                default:
-                    //Console.WriteLine("EnsureValidPixelFormat({0}) changed to {1}", imagePixelFormat, PixelFormat.Format32bppArgb);
-                    return PixelFormat.Format32bppArgb;
-            }
         }
     }
 }
