@@ -86,21 +86,27 @@ export const GamePageAdvancedSettings: React.FunctionComponent<{
                         );
                     }}
                 />
-                {kCheckboxSettings.map((checkbox) => (
-                    <div
-                        key={checkbox.setting}
-                        data-testid={`game-setting-${checkbox.setting}`}
-                    >
-                        <BloomCheckbox
-                            label={checkbox.label}
-                            l10nKey={`EditTab.Toolbox.DragActivity.${checkbox.l10nId}`}
-                            checked={settings[checkbox.setting]}
-                            onCheckChanged={(checked) =>
-                                change(checkbox.setting, !!checked)
-                            }
-                        />
-                    </div>
-                ))}
+                {kCheckboxSettings
+                    .filter(
+                        (checkbox) =>
+                            checkbox.setting !== "shuffleOptions" ||
+                            !isOrderWordsPage(props.page),
+                    )
+                    .map((checkbox) => (
+                        <div
+                            key={checkbox.setting}
+                            data-testid={`game-setting-${checkbox.setting}`}
+                        >
+                            <BloomCheckbox
+                                label={checkbox.label}
+                                l10nKey={`EditTab.Toolbox.DragActivity.${checkbox.l10nId}`}
+                                checked={settings[checkbox.setting]}
+                                onCheckChanged={(checked) =>
+                                    change(checkbox.setting, !!checked)
+                                }
+                            />
+                        </div>
+                    ))}
                 <Div
                     css={labelCss}
                     l10nKey="EditTab.Toolbox.DragActivity.AddScoreTo"
@@ -188,12 +194,18 @@ export const GamePageAdvancedSettings: React.FunctionComponent<{
 // The settings that are a checkbox each, with the English label and the last part of its l10n id.
 const kCheckboxSettings: {
     setting:
+        | "shuffleOptions"
         | "tryAgainKeepsPlayersWork"
         | "offerShowAnswer"
         | "keepPlayerOnPageUntilFinished";
     label: string;
     l10nId: string;
 }[] = [
+    {
+        setting: "shuffleOptions",
+        label: "Shuffle the answers",
+        l10nId: "ShuffleOptions",
+    },
     {
         setting: "tryAgainKeepsPlayersWork",
         label: "Try Again keeps the player's work",
@@ -210,6 +222,10 @@ const kCheckboxSettings: {
         l10nId: "KeepPlayerOnPageUntilFinished",
     },
 ];
+
+// An Order Words page shuffles its words whatever its settings.
+const isOrderWordsPage = (page: HTMLElement) =>
+    page.getAttribute("data-activity") === "drag-sort-sentence";
 
 const labelCss = css`
     margin-top: 6px;

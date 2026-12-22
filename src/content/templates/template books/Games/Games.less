@@ -284,9 +284,9 @@
             padding: 0 8px;
             font-weight: bold;
             white-space: nowrap;
-            // The words get the color that the page's game theme pairs with the button's background,
-            // or black on a page with no theme, whose buttons have no background.
-            color: var(--game-control-button-color, black);
+            // The theme's color for words on a button filled with its main color, as these are, or
+            // black on a page with no theme, whose buttons have no background.
+            color: var(--game-button-correct-color, black);
         }
         .game-button + .game-button {
             margin-left: 8px;
@@ -297,7 +297,7 @@
 .drag-activity-play.game-page-hides-show-answer .show-correct-button {
     display: none;
 }
-// Scripted game pages (scriptedGamePlay.ts in the editor): one that shows no Check button, and
+// Scripted game pages (scriptedGamePlay.ts in bloom-player): one that shows no Check button, and
 // one whose script judges no answers, so shows no game button.
 .drag-activity-play.game-page-hides-check .check-button,
 .drag-activity-play.game-page-judges-nothing .game-button {
@@ -821,6 +821,11 @@
         box-shadow:
             0 5px 10px rgba(0, 0, 0, 0.19),
             0 6px 6px rgba(0, 0, 0, 0.09);
+        // The words are on the card, not on the page, so they need the card's text color. In some
+        // themes the page's text color is the color of the card.
+        .bloom-editable {
+            color: var(--game-button-text-color, black);
+        }
     }
 
     // Only play gives a choice this class.

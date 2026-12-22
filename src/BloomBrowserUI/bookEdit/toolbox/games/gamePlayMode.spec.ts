@@ -430,3 +430,127 @@ describe("a finished game page in the Play tab", () => {
         takePageOutOfPlayMode(page);
     });
 });
+
+describe("the score of a page that adds to one", () => {
+    const scoreOf = (page: HTMLElement) => ({
+        numbers: page.parentElement!.querySelector(".game-score-numbers")
+            ?.textContent,
+        words: page.parentElement!.querySelector(".game-score-words")
+            ?.textContent,
+    });
+
+    it("shows while the page is played, and starts afresh after the author leaves Play", () => {
+        const { page } = makeActivityPage();
+        page.setAttribute("data-game-settings", '{"addScoreTo":"level1"}');
+        const check = document.createElement("button");
+        check.classList.add("check-button", "game-button");
+        page.appendChild(check);
+
+        preparePageForPlay(page, noEndPlay);
+        expect(scoreOf(page).numbers).toBe("0 / 0");
+        // The page's one draggable has no target, so any answer is right.
+        check.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        expect(scoreOf(page)).toEqual({
+            numbers: "1 / 1",
+            words: "Score: 1 of 1",
+        });
+
+        takePageOutOfPlayMode(page);
+        expect(scoreOf(page).numbers).toBeUndefined();
+
+        preparePageForPlay(page, noEndPlay);
+        expect(scoreOf(page).numbers).toBe("0 / 0");
+        takePageOutOfPlayMode(page);
+    });
+});
+
+describe("the videos of a game page", () => {
+    // jsdom plays no video, so this one only remembers what was asked of it.
+    function addPlayingVideo(page: HTMLElement) {
+        const container = document.createElement("div");
+        container.classList.add("bloom-videoContainer", "playing");
+        const video = document.createElement("video");
+        let isPaused = false;
+        Object.defineProperty(video, "paused", { get: () => isPaused });
+        video.pause = () => {
+            isPaused = true;
+        };
+        video.currentTime = 3;
+        container.appendChild(video);
+        page.appendChild(container);
+        return { container, video };
+    }
+
+    it("stop when Check is pressed, and can be played again from the start", () => {
+        const { page } = makeActivityPage();
+        const { container, video } = addPlayingVideo(page);
+        const check = document.createElement("button");
+        check.classList.add("check-button", "game-button");
+        page.appendChild(check);
+        preparePageForPlay(page, noEndPlay);
+        expect(video.paused, "test setup: Play leaves it playing").toBe(false);
+
+        check.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+        expect(video.paused).toBe(true);
+        expect(video.currentTime).toBe(0);
+        expect(container.classList.contains("playing")).toBe(false);
+        takePageOutOfPlayMode(page);
+    });
+});
+
+describe("a page whose answers are shuffled", () => {
+    const authoredTops = ["10px", "60px", "110px", "160px"];
+    function makeShuffledPage() {
+        const page = document.createElement("div");
+        page.classList.add("bloom-page");
+        page.setAttribute("data-activity", "multiple-choice");
+        page.setAttribute("data-game-settings", '{"shuffleOptions":true}');
+        const canvas = document.createElement("div");
+        canvas.classList.add("bloom-canvas");
+        page.appendChild(canvas);
+        authoredTops.forEach((top) => {
+            const choice = document.createElement("div");
+            choice.classList.add("bloom-canvas-element", "game-choice");
+            choice.style.cssText = `left: 20px; top: ${top}; width: 100px; height: 40px;`;
+            // jsdom does no layout.
+            Object.defineProperties(choice, {
+                offsetLeft: { get: () => parseFloat(choice.style.left) },
+                offsetTop: { get: () => parseFloat(choice.style.top) },
+                offsetWidth: { get: () => 100 },
+                offsetHeight: { get: () => 40 },
+            });
+            canvas.appendChild(choice);
+        });
+        Object.defineProperties(canvas, {
+            offsetWidth: { get: () => 400 },
+            offsetHeight: { get: () => 300 },
+        });
+        document.body.innerHTML = "";
+        document.body.appendChild(page);
+        return page;
+    }
+    const topsOf = (page: HTMLElement) =>
+        Array.from(page.querySelectorAll<HTMLElement>(".game-choice")).map(
+            (choice) => choice.style.top,
+        );
+
+    it("is saved, and left after Play, with the answers where the author put them", () => {
+        const page = makeShuffledPage();
+        // With this, the order drawn is never the author's.
+        const random = vi.spyOn(Math, "random").mockReturnValue(0);
+        preparePageForPlay(page, noEndPlay);
+        random.mockRestore();
+        expect(
+            topsOf(page),
+            "test setup: Play shuffled the answers",
+        ).not.toEqual(authoredTops);
+
+        const copy = page.cloneNode(true) as HTMLElement;
+        removePlayModeMarkupFromClone(copy);
+        expect(topsOf(copy)).toEqual(authoredTops);
+
+        takePageOutOfPlayMode(page);
+        expect(topsOf(page)).toEqual(authoredTops);
+    });
+});
