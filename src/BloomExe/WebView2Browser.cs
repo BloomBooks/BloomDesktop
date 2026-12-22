@@ -391,7 +391,7 @@ namespace Bloom
                 Logger.WriteEvent(message);
                 return;
             }
-            if (!Visible)
+            if (!IsInVisibleWindow(this))
             {
                 NonFatalProblem.Report(ModalIf.None, PassiveIf.None, message);
                 return;
@@ -408,6 +408,15 @@ namespace Bloom
                     )
                 )
             );
+        }
+
+        /// <summary>
+        /// Whether the user can see the browser. A browser that works behind the scenes, such as one that
+        /// makes thumbnails, is in no window, and WinForms calls a control without a parent visible.
+        /// </summary>
+        internal static bool IsInVisibleWindow(Control browser)
+        {
+            return browser.FindForm() != null && browser.Visible;
         }
 
         /// <summary>

@@ -1,3 +1,4 @@
+using System.Windows.Forms;
 using Bloom;
 using Microsoft.Web.WebView2.Core;
 using NUnit.Framework;
@@ -26,6 +27,19 @@ namespace BloomTests
         )
         {
             Assert.That(WebView2Browser.LeavesBrowserDead(kind), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// The browsers that make thumbnails and check pages have no parent, and WinForms says that such
+        /// a control is visible. The death of one must not close Bloom.
+        /// </summary>
+        [Test]
+        public void IsInVisibleWindow_ControlWithoutParent_False()
+        {
+            using var control = new UserControl();
+            Assert.That(control.Visible, Is.True, "Sanity check: what WinForms says of it");
+
+            Assert.That(WebView2Browser.IsInVisibleWindow(control), Is.False);
         }
 
         /// <summary>

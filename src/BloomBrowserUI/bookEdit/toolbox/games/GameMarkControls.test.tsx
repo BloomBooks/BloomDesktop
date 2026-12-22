@@ -2,7 +2,11 @@ import { act } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 import { GameMarkControls } from "./GameMarkControls";
-import { keepTargetLargeEnough, sizeTargetToHold } from "./gameMarks";
+import {
+    makeRoomForAddedPiece,
+    scaleTargetWithPieces,
+    sizeTargetToHold,
+} from "./gameMarks";
 
 // The Game tool's controls for the marks on the selected piece of a drag page and on its target:
 // each sets and clears its attribute, which bloom-player's drag code carries out.
@@ -421,17 +425,80 @@ describe("a target that holds any number of pieces", () => {
         expect(size()).toEqual(["80px", "30px"]);
     });
 
-    test("keeps a larger size that it was given, and grows only when it is too small", () => {
+    test("does not avoid its own pieces", () => {
+        const { target, piece, size } = makePage(3, outOfTheWay);
+        piece.style.left = "60px";
+        piece.style.top = "10px";
+
+        sizeTargetToHold(target, piece);
+
+        expect(size()).toEqual(["120px", "30px"]);
+    });
+
+    test("does not avoid what shows only on the Correct or Wrong screen", () => {
+        const { target, piece, size } = makePage(3, toTheRight);
+        target.previousElementSibling!.classList.add("drag-item-correct");
+
+        sizeTargetToHold(target, piece);
+
+        expect(size()).toEqual(["120px", "30px"]);
+    });
+
+    test("grows for an added piece only when it has no place for it", () => {
         const { target, piece, size } = makePage(3, outOfTheWay);
         target.style.width = "440px";
         target.style.height = "192px";
-        keepTargetLargeEnough(target, piece);
+        makeRoomForAddedPiece(target, piece);
         expect(size()).toEqual(["440px", "192px"]);
 
         target.style.width = "80px";
         target.style.height = "30px";
-        keepTargetLargeEnough(target, piece);
+        makeRoomForAddedPiece(target, piece);
         expect(size()).toEqual(["120px", "30px"]);
+    });
+
+    test("does not lose places for an added piece that it has no place for", () => {
+        // Six places in one row, which is more than a shape of up to four columns can have here.
+        const { target, piece, size } = makePage(7, rightUnder);
+        target.style.width = "240px";
+
+        makeRoomForAddedPiece(target, piece);
+
+        expect(size()).toEqual(["240px", "30px"]);
+    });
+
+    test("grows and shrinks with its pieces, and keeps its places", () => {
+        const { target, piece, size } = makePage(1, outOfTheWay);
+        target.style.width = "440px";
+        target.style.height = "192px";
+        // The author selects the piece, then drags its corner out and back.
+        scaleTargetWithPieces(target, piece);
+        expect(size()).toEqual(["440px", "192px"]);
+
+        piece.style.width = "80px";
+        piece.style.height = "45px";
+        scaleTargetWithPieces(target, piece);
+        expect(size()).toEqual(["880px", "288px"]);
+
+        piece.style.width = "40px";
+        piece.style.height = "30px";
+        scaleTargetWithPieces(target, piece);
+        expect(size()).toEqual(["440px", "192px"]);
+    });
+
+    test("keeps its size while it is moved away from what was in its way", () => {
+        const { target, piece, size } = makePage(3, toTheRight, rightUnder);
+        sizeTargetToHold(target, piece);
+        expect(size(), "Sanity check: there is room for two").toEqual([
+            "80px",
+            "30px",
+        ]);
+        scaleTargetWithPieces(target, piece);
+
+        target.style.top = "200px";
+        scaleTargetWithPieces(target, piece);
+
+        expect(size()).toEqual(["80px", "30px"]);
     });
 });
 

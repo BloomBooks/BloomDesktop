@@ -13,6 +13,7 @@ import { editablePageFrame, goToPage } from "../helpers/bookMaking";
 import {
     canvasElement,
     clickCanvasElementMenuItem,
+    getCanvasElementPlacement,
     selectCanvasElementAt,
 } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
@@ -311,7 +312,7 @@ test("A picture marked as one the player can move stays where it is dropped, and
     ).toHaveCount(1);
 
     await clickGameTab(page, "Play");
-    const start = await movable.boundingBox();
+    const start = await getCanvasElementPlacement(movable);
     // The bottom left of the page, where there is nothing.
     await dragInPlay(
         page,
@@ -319,7 +320,7 @@ test("A picture marked as one the player can move stays where it is dropped, and
         editablePageFrame(page).locator(".bloom-page .bloom-canvas").first(),
         { xFraction: 0.25, yFraction: 0.85 },
     );
-    const dropped = await movable.boundingBox();
+    const dropped = await getCanvasElementPlacement(movable);
     expect(dropped, "The picture should stay where it was dropped").not.toEqual(
         start,
     );
@@ -332,12 +333,12 @@ test("A picture marked as one the player can move stays where it is dropped, and
         "Moving the picture should make no difference to the answer",
     );
     expect(
-        await movable.boundingBox(),
+        await getCanvasElementPlacement(movable),
         "The picture should still show where it was dropped",
     ).toEqual(dropped);
     await clickGameTab(page, "Start");
     await expect
-        .poll(() => movable.boundingBox(), {
+        .poll(() => getCanvasElementPlacement(movable), {
             message:
                 "Back in Start, the picture should be where the author put it",
         })

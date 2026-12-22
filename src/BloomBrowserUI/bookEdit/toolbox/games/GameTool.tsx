@@ -1,5 +1,5 @@
 import { kTargetAcceptsAttribute, kTargetHoldsAttribute } from "bloom-player";
-import { keepTargetLargeEnough } from "./gameMarks";
+import { makeRoomForAddedPiece, scaleTargetWithPieces } from "./gameMarks";
 import { css } from "@emotion/react";
 import * as React from "react";
 import { unmountRoot } from "../../../utils/reactRender";
@@ -255,7 +255,7 @@ export const adjustTarget = (
     } else if (target.hasAttribute(kTargetHoldsAttribute)) {
         // A target that holds several pieces has room for several pieces of its piece's size, not
         // the size of one.
-        keepTargetLargeEnough(target, draggable);
+        scaleTargetWithPieces(target, draggable);
     } else {
         if (getHeight(target) !== getHeight(draggable)) {
             if (!allSameSize) {
@@ -1802,8 +1802,12 @@ export function makeAnotherPieceForSameTarget(): void {
         return;
     }
     copyPieceAttributes(old, duplicate);
-    // The target may need more room now.
-    adjustTarget(duplicate, getTarget(duplicate));
+    const target = getTarget(duplicate);
+    if (target) {
+        makeRoomForAddedPiece(target, duplicate);
+        // Point the arrow to the target at its new size.
+        adjustTarget(duplicate, target);
+    }
 }
 
 // Makes another piece like the selected one, and a target like its target, that share the piece's id.
