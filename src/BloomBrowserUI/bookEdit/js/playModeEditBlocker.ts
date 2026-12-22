@@ -26,6 +26,17 @@ const kModifierKeys = ["Control", "Shift", "Alt", "Meta"];
 // With Ctrl (or Cmd), only these change nothing: copying, and zooming.
 const kHarmlessControlKeys = ["c", "C", "=", "+", "-", "0"];
 
+// True for a box in which the player types an answer. Only a page's game script can have put an input
+// in the page, and what the script did to the page is undone when play ends and kept out of every save
+// (withScriptedGameChangesUndone in bloom-player), so typing there edits nothing.
+function isInputOfGameScript(target: EventTarget | null): boolean {
+    return (
+        target instanceof Element &&
+        target.matches("input, textarea") &&
+        !!target.closest(".bloom-page[data-game-script]")
+    );
+}
+
 // True if this key would (or could) edit the page.
 function isEditingKey(e: KeyboardEvent): boolean {
     if (kModifierKeys.includes(e.key)) {
@@ -33,6 +44,9 @@ function isEditingKey(e: KeyboardEvent): boolean {
     }
     if (e.ctrlKey || e.metaKey) {
         return !kHarmlessControlKeys.includes(e.key);
+    }
+    if (isInputOfGameScript(e.target)) {
+        return false;
     }
     if (kEditingKeysAnywhere.includes(e.key)) {
         return true;
@@ -63,8 +77,18 @@ export function installPlayModeEditBlocker(win: Window): void {
         },
         { capture: true },
     );
-    // Clipboard and drag-and-drop changes, and any input the key filter didn't catch.
-    for (const type of ["paste", "cut", "drop", "beforeinput"]) {
+    // Any input the key filter didn't catch.
+    win.addEventListener(
+        "beforeinput",
+        (e) => {
+            if (playing() && !isInputOfGameScript(e.target)) {
+                stop(e);
+            }
+        },
+        { capture: true },
+    );
+    // Clipboard and drag-and-drop changes.
+    for (const type of ["paste", "cut", "drop"]) {
         win.addEventListener(
             type,
             (e) => {

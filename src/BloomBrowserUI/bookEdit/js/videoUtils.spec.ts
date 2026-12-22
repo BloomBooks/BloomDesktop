@@ -51,3 +51,24 @@ describe("videoContainerToRecordInto", () => {
         expect(first.classList.contains("bloom-selected")).toBe(false);
     });
 });
+
+describe("selectVideoContainer on a target of a drag game", () => {
+    it("selects the video of the piece whose target it is, when targets share an id", () => {
+        const video = '<div class="bloom-videoContainer"></div>';
+        document.body.innerHTML = `<div class="bloom-page">
+            <div class="bloom-canvas-element" id="p1" data-draggable-id="v">${video}</div>
+            <div class="bloom-canvas-element" id="p2" data-draggable-id="v">${video}</div>
+            <div id="t1" data-target-of="v">${video}</div>
+            <div id="t2" data-target-of="v">${video}</div>
+        </div>`;
+
+        selectVideoContainer(
+            document.querySelector("#t2 .bloom-videoContainer"),
+            false,
+        );
+
+        const selected = document.querySelectorAll(".bloom-selected");
+        expect(selected.length).toBe(1);
+        expect(selected[0].parentElement!.id).toBe("p2");
+    });
+});

@@ -481,6 +481,11 @@
         <note>ID: EditTab.Toolbox.DragActivity.AddAnotherPiece</note>
         <note>Button: makes a copy of the selected piece that belongs to the same target, such as another bean for the bowl.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AddInterchangeablePieceAndTarget" translate="no">
+        <source xml:lang="en">Add another piece and target (either piece fits either target)</source>
+        <note>ID: EditTab.Toolbox.DragActivity.AddInterchangeablePieceAndTarget</note>
+        <note>A button in the Game tool. It adds a copy of the selected piece that the player drags, and another place to drop it. The player may put either piece in either place.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.TargetCountIsAnswer" translate="no">
         <source xml:lang="en">The answer is how many of its pieces it holds</source>
         <note>ID: EditTab.Toolbox.DragActivity.TargetCountIsAnswer</note>

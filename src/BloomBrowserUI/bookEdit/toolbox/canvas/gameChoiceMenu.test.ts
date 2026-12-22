@@ -326,4 +326,36 @@ describe("a target that several pieces share", () => {
 
         expect(target.getAttribute("data-target-count")).toBe("1");
     });
+
+    // With a target for each of the two pieces, the pieces are interchangeable.
+    function makeInterchangeablePieces() {
+        const { piece, other, target } = makeTwoPiecesForOneTarget();
+        const otherTarget = target.cloneNode(true) as HTMLElement;
+        target.after(otherTarget);
+        return { piece, other, target, otherTarget };
+    }
+
+    test("goes with its piece, when each interchangeable piece has its own", () => {
+        const { piece, other, target, otherTarget } =
+            makeInterchangeablePieces();
+
+        run("toggleDraggable", other);
+
+        expect(otherTarget.isConnected).toBe(false);
+        expect(target.isConnected).toBe(true);
+        expect(piece.getAttribute("data-draggable-id")).toBe("bean");
+    });
+
+    test("goes with an interchangeable piece that stops being part of the right answer, which is then wrong in the others", () => {
+        const { piece, other, target, otherTarget } =
+            makeInterchangeablePieces();
+
+        run("togglePartOfRightAnswer", piece);
+
+        expect(target.isConnected).toBe(false);
+        expect(otherTarget.isConnected).toBe(true);
+        expect(other.getAttribute("data-draggable-id")).toBe("bean");
+        expect(piece.getAttribute("data-draggable-id")).toBeTruthy();
+        expect(piece.getAttribute("data-draggable-id")).not.toBe("bean");
+    });
 });

@@ -83,6 +83,59 @@ describe("installPlayModeEditBlocker", () => {
         expect(seenByPage).toEqual([]);
     });
 
+    describe("in a box that the player types in", () => {
+        const typeInto = (box: HTMLElement) => {
+            const e = new InputEvent("beforeinput", {
+                bubbles: true,
+                cancelable: true,
+            });
+            box.dispatchEvent(e);
+            return e;
+        };
+        function addBox(tag: "input" | "textarea", isScriptedPage: boolean) {
+            const page = document.querySelector(".bloom-page")!;
+            if (isScriptedPage) {
+                page.setAttribute("data-game-script", "sum.js");
+            }
+            return page.appendChild(document.createElement(tag));
+        }
+
+        it.each(["input", "textarea"] as const)(
+            "in Play, lets the player type in a game script's %s",
+            (tag) => {
+                const box = addBox(tag, true);
+                setPlaying(true);
+                for (const key of [
+                    "7",
+                    "Backspace",
+                    "Delete",
+                    "ArrowLeft",
+                    "ArrowUp",
+                    "Tab",
+                    "Enter",
+                ]) {
+                    expect(press(box, key).defaultPrevented, key).toBe(false);
+                }
+                expect(typeInto(box).defaultPrevented).toBe(false);
+            },
+        );
+
+        it("in Play, still stops typing in a text box of a scripted page, and undo in the input", () => {
+            const box = addBox("input", true);
+            setPlaying(true);
+            expect(press(editable, "a").defaultPrevented).toBe(true);
+            expect(typeInto(editable).defaultPrevented).toBe(true);
+            expect(press(box, "z", true).defaultPrevented).toBe(true);
+        });
+
+        it("in Play, stops typing in an input of a page with no script", () => {
+            const box = addBox("input", false);
+            setPlaying(true);
+            expect(press(box, "7").defaultPrevented).toBe(true);
+            expect(typeInto(box).defaultPrevented).toBe(true);
+        });
+    });
+
     it("when not in Play, changes nothing", () => {
         setPlaying(false);
         expect(press(editable, "a").defaultPrevented).toBe(false);

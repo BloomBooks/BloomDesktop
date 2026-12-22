@@ -31,7 +31,11 @@ function makePieceAndTarget() {
     return { piece, target };
 }
 
-function render(piece: HTMLElement, onAddAnotherPiece = () => {}) {
+function render(
+    piece: HTMLElement,
+    onAddAnotherPiece = () => {},
+    onAddInterchangeablePieceAndTarget = () => {},
+) {
     container = document.createElement("div");
     document.body.appendChild(container);
     const c = container;
@@ -40,6 +44,9 @@ function render(piece: HTMLElement, onAddAnotherPiece = () => {}) {
             <GameMarkControls
                 piece={piece}
                 onAddAnotherPiece={onAddAnotherPiece}
+                onAddInterchangeablePieceAndTarget={
+                    onAddInterchangeablePieceAndTarget
+                }
             />,
             c,
         );
@@ -351,5 +358,47 @@ describe("sizeTargetToHold with pieces of different sizes", () => {
         expect([target.style.width, target.style.height]).toEqual(
             sizeFromLarge,
         );
+    });
+});
+
+describe("interchangeable targets", () => {
+    const addButton = (c: HTMLElement) =>
+        c.querySelector<HTMLElement>(
+            '[data-testid="game-mark-addInterchangeable"]',
+        );
+    const holdsSeveral = (c: HTMLElement) =>
+        c.querySelector<HTMLInputElement>(
+            '[data-testid="game-mark-targetHoldsSeveral"] input',
+        )!;
+
+    test("'Add another piece and target' asks for them, for a target that holds one piece", () => {
+        const { piece, target } = makePieceAndTarget();
+        const onAdd = vi.fn();
+        const c = render(piece, () => {}, onAdd);
+        act(() => addButton(c)!.click());
+        expect(onAdd).toHaveBeenCalledTimes(1);
+
+        unmountRoot(c);
+        target.setAttribute("data-target-holds", "any");
+        expect(addButton(render(piece))).toBeNull();
+    });
+
+    test("are not offered in the spelling game, whose word decides its pieces", () => {
+        const { piece } = makePieceAndTarget();
+        expect(addButton(render(piece)), "test setup").not.toBeNull();
+
+        piece.parentElement!.setAttribute(
+            "data-activity",
+            "drag-letter-to-target",
+        );
+        expect(addButton(render(piece))).toBeNull();
+    });
+
+    test("one of several cannot be made to hold several pieces", () => {
+        const { piece, target } = makePieceAndTarget();
+        expect(holdsSeveral(render(piece)).disabled).toBe(false);
+
+        target.after(target.cloneNode(true));
+        expect(holdsSeveral(render(piece)).disabled).toBe(true);
     });
 });
