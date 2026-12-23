@@ -61,6 +61,84 @@ namespace BloomTests.RuntimeImageProcessing
         }
 #endif
 
+        /// <summary>
+        /// Two Blooms can run at once, and they share the temp folder. When one closes, the other must
+        /// keep its cached pictures, and be able to make more.
+        /// </summary>
+        [Test]
+        public void Dispose_LeavesTheCacheOfAnotherProcessor()
+        {
+            using var first = MakeTempPNGImage(200, 80);
+            using var second = MakeTempPNGImage(200, 80);
+            using var stillOpen = new RuntimeImageProcessor(new BookRenamedEvent());
+            var closing = new RuntimeImageProcessor(new BookRenamedEvent());
+            var cachedForOpen = stillOpen.GetPathToAdjustedImage(first.Path, getThumbnail: true);
+            var cachedForClosing = closing.GetPathToAdjustedImage(first.Path, getThumbnail: true);
+            Assert.That(cachedForOpen, Does.Exist, "Sanity check: one thumbnail each");
+            Assert.That(cachedForClosing, Does.Exist, "Sanity check: one thumbnail each");
+            Assert.That(cachedForOpen, Is.Not.EqualTo(first.Path), "Sanity check: it is a copy");
+
+            closing.Dispose();
+
+            Assert.That(cachedForClosing, Does.Not.Exist);
+            Assert.That(Path.GetDirectoryName(cachedForClosing), Does.Not.Exist);
+            Assert.That(cachedForOpen, Does.Exist);
+            Assert.That(
+                stillOpen.GetPathToAdjustedImage(second.Path, getThumbnail: true),
+                Does.Exist
+            );
+        }
+
+        /// <summary>
+        /// When the Bloom that holds the single-instance token exits, TempFile.CleanupTempFolder deletes
+        /// everything in the temp folder whose name starts with "bloom", although another Bloom may
+        /// still be running.
+        /// </summary>
+        [Test]
+        public void CachedImage_IsNotInAFolderThatAnotherBloomDeletesOnExit()
+        {
+            using var file = MakeTempPNGImage(200, 80);
+            using var cache = new RuntimeImageProcessor(new BookRenamedEvent());
+
+            var cached = cache.GetPathToAdjustedImage(file.Path, getThumbnail: true);
+
+            Assert.That(cached, Does.StartWith(Path.GetTempPath()));
+            var topFolder = cached
+                .Substring(Path.GetTempPath().Length)
+                .Split(Path.DirectorySeparatorChar)[0];
+            Assert.That(topFolder, Does.Not.StartWith("bloom").IgnoreCase);
+        }
+
+        /// <summary>
+        /// When the cache folder cannot be made, such as on a full disk, Bloom shows the original
+        /// picture, and caches again once the folder can be made.
+        /// </summary>
+        [Test]
+        public void GetPathToAdjustedImage_CacheFolderCannotBeMade_GivesOriginalUntilItCan()
+        {
+            using var file = MakeTempPNGImage(200, 80);
+            using var cache = new RuntimeImageProcessor(new BookRenamedEvent());
+            var tempBefore = System.Environment.GetEnvironmentVariable("TMP");
+            try
+            {
+                // No folder can be made inside a file.
+                System.Environment.SetEnvironmentVariable("TMP", file.Path);
+                Assert.That(
+                    cache.GetPathToAdjustedImage(file.Path, getThumbnail: true),
+                    Is.EqualTo(file.Path)
+                );
+            }
+            finally
+            {
+                System.Environment.SetEnvironmentVariable("TMP", tempBefore);
+            }
+
+            var cached = cache.GetPathToAdjustedImage(file.Path, getThumbnail: true);
+
+            Assert.That(cached, Is.Not.EqualTo(file.Path));
+            Assert.That(cached, Does.Exist);
+        }
+
         [Test]
         public void GetTinyImage_DoesNotChangeSize()
         {
