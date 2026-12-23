@@ -29,6 +29,9 @@ namespace BloomTests.CLI
         private string _origLastLoginUserId;
         private string _origLastLoginDest;
 
+        /// <summary>
+        /// Save the login settings, and make a server to wait for the login.
+        /// </summary>
         [SetUp]
         public void Setup()
         {
@@ -42,6 +45,9 @@ namespace BloomTests.CLI
             _client = new BloomLibraryBookApiClient();
         }
 
+        /// <summary>
+        /// Put the login settings back.
+        /// </summary>
         [TearDown]
         public void TearDown()
         {
@@ -68,6 +74,9 @@ namespace BloomTests.CLI
             }
         }
 
+        /// <summary>
+        /// The login that the site posts is saved where the upload command reads it.
+        /// </summary>
         [Test]
         public void WaitForLogin_SitePostsLogin_SavesItForUpload()
         {
@@ -105,6 +114,9 @@ namespace BloomTests.CLI
             );
         }
 
+        /// <summary>
+        /// The command does not wait forever.
+        /// </summary>
         [Test]
         public void WaitForLogin_NobodySignsIn_GivesUp()
         {

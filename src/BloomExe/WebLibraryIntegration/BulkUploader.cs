@@ -489,7 +489,19 @@ namespace Bloom.WebLibraryIntegration
                 context = container.CreateProjectContext(collectionPath);
                 Program.SetProjectContext(context);
             }
-            var book = OpenBookForUpload(context, uploadParams.Folder);
+            var book = OpenBookForUpload(
+                context,
+                GetBookInfoForUpload(context, uploadParams.Folder)
+            );
+            if (book.HasFatalError)
+            {
+                progress.WriteError(
+                    "{0} was not uploaded because Bloom could not read the book.",
+                    uploadParams.Folder
+                );
+                RecordBook(uploadParams.Folder, "failed");
+                return context;
+            }
             uploadParams.Folder = book.FolderPath; // BringBookUpToDate can change the title and folder (see BL-10330)
 
             var existingBook = _singleBookUploader.GetBookOnServer(
@@ -612,11 +624,7 @@ namespace Bloom.WebLibraryIntegration
                     progress.WriteWarning(msg);
                 }
                 var uploadResult = "";
-                using (
-                    var tempFolder = new TemporaryFolder(
-                        Path.Combine("BloomUpload", Path.GetFileName(book.FolderPath))
-                    )
-                )
+                using (var tempFolder = BookUpload.MakeFolderForPreparedBook(book))
                 {
                     BookUpload.PrepareBookForUpload(
                         ref book,
@@ -666,18 +674,31 @@ namespace Bloom.WebLibraryIntegration
         }
 
         /// <summary>
-        /// Open a book in order to upload it, with its files brought up to date. That can rename the
-        /// book's folder, so afterwards use the book's FolderPath rather than bookFolder.
+        /// The BookInfo of a book in the collection that is open, for uploading the book. Its
+        /// IsSaveable says whether the book is checked out here, if this is a Team Collection.
         /// </summary>
-        internal static Book.Book OpenBookForUpload(ProjectContext context, string bookFolder)
+        internal static BookInfo GetBookInfoForUpload(ProjectContext context, string bookFolder)
         {
-            var bookInfo = new BookInfo(
+            return new BookInfo(
                 bookFolder,
                 true,
                 context.TeamCollectionManager.CurrentCollectionEvenIfDisconnected
                     ?? new AlwaysEditSaveContext() as ISaveContext
             );
+        }
+
+        /// <summary>
+        /// Open a book in order to upload it, with its files brought up to date. That can rename the
+        /// book's folder, so afterwards use the FolderPath of the book that this returns.
+        /// If the book could not be read (HasFatalError), its files are left alone.
+        /// </summary>
+        internal static Book.Book OpenBookForUpload(ProjectContext context, BookInfo bookInfo)
+        {
             var book = context.BookServer.GetBookFromBookInfo(bookInfo);
+            // A book that could not be read has no pages, so every picture in its folder would look
+            // unused, and the cleanup would delete them all.
+            if (book.HasFatalError)
+                return book;
             book.BringBookUpToDate(new NullProgress());
             book.Storage.CleanupUnusedSupportFiles(isForPublish: false); // we are publishing, but this is the real folder not a copy, so play safe.
             return book;

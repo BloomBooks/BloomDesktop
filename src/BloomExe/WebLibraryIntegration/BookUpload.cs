@@ -278,6 +278,16 @@ namespace Bloom.WebLibraryIntegration
         // before the file system finished deleting a very large staged video.
         private static int _stagingVariable = 0;
 
+        /// <summary>
+        /// The name of the staging folder for one upload of one process. Another Bloom can be
+        /// uploading at the same time, and TemporaryFolder deletes any existing folder of the name it
+        /// is given, so no two processes may use the same name.
+        /// </summary>
+        internal static string GetStagingFolderName(int processId, int uploadNumber)
+        {
+            return $"{kUploadStagingFolder}{processId}-{uploadNumber}";
+        }
+
         private async Task<string> UploadBookAsync(
             string bookFolder,
             IProgress progress,
@@ -366,12 +376,9 @@ namespace Bloom.WebLibraryIntegration
                     if (progress.CancelRequested)
                         return "";
 
-                    // I think just adding a number is enough for uniqueness. It's theoretically possible that
-                    // more than one instance is running and trying to upload the same book, but even then it's unlikely
-                    // that they get to the same index at near enough to the same time to matter.
                     using (
                         var stagingDirectoryTempFolder = new TemporaryFolder(
-                            kUploadStagingFolder + _stagingVariable++
+                            GetStagingFolderName(Environment.ProcessId, _stagingVariable++)
                         )
                     )
                     {
@@ -941,6 +948,19 @@ namespace Bloom.WebLibraryIntegration
                 return currentHashes == previousHashes;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Make the temporary folder in which PrepareBookForUpload puts its copy of the book. It has
+        /// the name of the book's own folder, which becomes part of the book's address on the site, and
+        /// is inside a folder of this process, since another Bloom can be uploading at the same time.
+        /// </summary>
+        internal static TemporaryFolder MakeFolderForPreparedBook(Book.Book book)
+        {
+            var folderOfThisProcess = new TemporaryFolder("BloomUpload" + Environment.ProcessId);
+            var path = folderOfThisProcess.Combine(Path.GetFileName(book.FolderPath));
+            Directory.CreateDirectory(path);
+            return TemporaryFolder.TrackExisting(path, folderOfThisProcess.Dispose);
         }
 
         /// <summary>

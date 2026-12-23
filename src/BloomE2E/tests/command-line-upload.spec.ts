@@ -27,11 +27,23 @@ import {
     findBooksUploadedBy,
     type IBloomLibraryLogin,
 } from "../helpers/bloomLibraryServer";
-import { kLocalCommunitySubscriptionCode } from "../helpers/collectionSettings";
+import {
+    kEnterpriseSubscriptionCode,
+    kLocalCommunitySubscriptionCode,
+    kTestBookshelves,
+} from "../helpers/collectionSettings";
 import { runBloomCommand, runLoginCommand } from "../helpers/commandLine";
+import { fingerprintFolder } from "../helpers/files";
 
 // No other test's books have this prefix; the account is shared with the other real-upload tests.
 const BOOK_TITLE = "Command Line Upload Test Book";
+
+// A login that the site does not know, for whatever does not need a real one.
+const FAKE_LOGIN: IBloomLibraryLogin = {
+    email: "nobody@example.com",
+    userId: "nobody",
+    sessionToken: "not-a-real-token",
+};
 
 let workFolder: string;
 // The login the real upload used, kept so afterAll can delete what was uploaded.
@@ -89,17 +101,12 @@ function makeCollectionWithBook(): { collection: string; book: string } {
 test("the login command saves a login that the upload command uses, and a dry run uploads nothing", async () => {
     test.setTimeout(slowed(240000));
     const { collection, book } = makeCollectionWithBook();
-    const login = {
-        email: "nobody@example.com",
-        userId: "nobody",
-        sessionToken: "not-a-real-token",
-    };
     const upload = (path: string, ...options: string[]) =>
         runBloomCommand(workFolder, [
             "upload",
             path,
             "-u",
-            login.email,
+            FAKE_LOGIN.email,
             "-d",
             "dev",
             "--dry-run",
@@ -110,9 +117,9 @@ test("the login command saves a login that the upload command uses, and a dry ru
     expect(beforeLogin.output).toContain("Bloom.exe login -d dev");
     expect(beforeLogin.exitCode).toBe(1);
 
-    const signIn = await runLoginCommand(workFolder, login);
+    const signIn = await runLoginCommand(workFolder, FAKE_LOGIN);
     expect(signIn.output).toContain(
-        `Signed in to dev.bloomlibrary.org as ${login.email}`,
+        `Signed in to dev.bloomlibrary.org as ${FAKE_LOGIN.email}`,
     );
     expect(signIn.exitCode).toBe(0);
 
@@ -120,16 +127,64 @@ test("the login command saves a login that the upload command uses, and a dry ru
     expect(withoutAgreements.output).toContain("--accept-agreements");
     expect(withoutAgreements.exitCode).toBe(1);
 
+    // Something that opening the book would clean up, to show that a dry run changes nothing.
+    fs.writeFileSync(Path.join(book, "unused.png"), "not a real picture");
+    const before = fingerprintFolder(book);
     const dryRun = await upload(book, "--accept-agreements");
     expect(dryRun.output).toContain(
         `Would upload "${BOOK_TITLE}" as a new book`,
     );
     expect(dryRun.exitCode).toBe(0);
+    expect(fingerprintFolder(book)).toEqual(before);
 
     // The collection that the book is in still has to meet the stricter rules for a collection.
     const wholeCollection = await upload(collection, "--accept-agreements");
     expect(wholeCollection.output).toContain("no default bookshelf");
     expect(wholeCollection.exitCode).toBe(1);
+});
+
+test("a book that Bloom cannot read is refused, and keeps its pictures", async () => {
+    test.setTimeout(slowed(240000));
+    const { collection, book } = makeCollectionWithBook();
+    expect((await runLoginCommand(workFolder, FAKE_LOGIN)).exitCode).toBe(0);
+    fs.writeFileSync(Path.join(book, `${BOOK_TITLE}.htm`), "");
+    fs.writeFileSync(Path.join(book, "picture.png"), "not a real picture");
+
+    // Not a dry run, which would work on a copy. The site would refuse this login in any case.
+    const upload = await runBloomCommand(workFolder, [
+        "upload",
+        book,
+        "-u",
+        FAKE_LOGIN.email,
+        "-d",
+        "dev",
+        "--accept-agreements",
+    ]);
+
+    expect(upload.output).toContain("Bloom could not read the book");
+    expect(upload.exitCode).toBe(1);
+    expect(fs.existsSync(Path.join(book, "picture.png"))).toBe(true);
+
+    // The same holds for a collection that has such a book in it.
+    writeNewCollection(workFolder, {
+        name: "command-line",
+        languages: ["en"],
+        subscriptionCode: kEnterpriseSubscriptionCode,
+        bookshelf: kTestBookshelves[0],
+    });
+    const uploadCollection = await runBloomCommand(workFolder, [
+        "upload",
+        collection,
+        "-u",
+        FAKE_LOGIN.email,
+        "-d",
+        "dev",
+    ]);
+    expect(uploadCollection.output).toContain(
+        `${BOOK_TITLE} was not uploaded because Bloom could not read the book`,
+    );
+    expect(uploadCollection.exitCode).toBe(1);
+    expect(fs.existsSync(Path.join(book, "picture.png"))).toBe(true);
 });
 
 test("the upload command refuses a folder that does not exist, and an automated upload to production", async () => {
@@ -140,7 +195,7 @@ test("the upload command refuses a folder that does not exist, and an automated 
             "upload",
             path,
             "-u",
-            "nobody@example.com",
+            FAKE_LOGIN.email,
             "-d",
             destination,
             "--accept-agreements",

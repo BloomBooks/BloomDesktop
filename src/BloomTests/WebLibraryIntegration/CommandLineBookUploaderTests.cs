@@ -23,6 +23,9 @@ namespace BloomTests.WebLibraryIntegration
         private const string kOwner = "owner@example.com";
         private const string kProCode = "Fake-Pro-009926-2146";
 
+        /// <summary>
+        /// A subscription of any tier is enough.
+        /// </summary>
         [TestCase("Test-727011-1339")] // Enterprise
         [TestCase("Fake-LC-009926-1483")]
         [TestCase(kProCode)]
@@ -34,6 +37,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// With no usable subscription, the reason says what is wrong with it.
+        /// </summary>
         [TestCase(null, "does not have a subscription")]
         [TestCase("", "does not have a subscription")]
         [TestCase("Legacy-LC-005839-2533", "expired on 2025-07-01")]
@@ -49,6 +55,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// Only a book's own folder counts as a book, whatever stray files the folders above it have.
+        /// </summary>
         [Test]
         public void IsBookFolder_TellsBooksFromCollectionsAndTheirParents()
         {
@@ -69,6 +78,11 @@ namespace BloomTests.WebLibraryIntegration
                     Directory.CreateDirectory(folder);
                     File.WriteAllText(Path.Combine(folder, "Book.htm"), "<html/>");
                 }
+                // Bloom can also open a book whose file is .html, or that a sync conflict left with two.
+                var bookWithHtml = Path.Combine(collection, "Html Book");
+                Directory.CreateDirectory(bookWithHtml);
+                File.WriteAllText(Path.Combine(bookWithHtml, "Html Book.html"), "<html/>");
+                File.WriteAllText(Path.Combine(bookWithHtml, "Html Book_conflict.htm"), "<html/>");
                 File.WriteAllText(Path.Combine(book, "meta.json"), "{}");
                 File.WriteAllText(Path.Combine(bookOutsideCollection, "meta.json"), "{}");
                 File.WriteAllText(Path.Combine(collection, "My Books.bloomCollection"), "<x/>");
@@ -76,6 +90,7 @@ namespace BloomTests.WebLibraryIntegration
                 Assert.That(CommandLineBookUploader.IsBookFolder(book), Is.True);
                 Assert.That(CommandLineBookUploader.IsBookFolder(bookWithoutMetadata), Is.True);
                 Assert.That(CommandLineBookUploader.IsBookFolder(bookOutsideCollection), Is.True);
+                Assert.That(CommandLineBookUploader.IsBookFolder(bookWithHtml), Is.True);
                 Assert.That(CommandLineBookUploader.IsBookFolder(collection), Is.False);
                 Assert.That(CommandLineBookUploader.IsBookFolder(parent.FolderPath), Is.False);
                 Assert.That(CommandLineBookUploader.IsBookFolder(otherParent), Is.False);
@@ -137,12 +152,18 @@ namespace BloomTests.WebLibraryIntegration
             return new BloomLibraryPublishModel(null, book, publishModel);
         }
 
+        /// <summary>
+        /// A book that has everything the screen asks for may be uploaded.
+        /// </summary>
         [Test]
         public void GetReasonCannotUploadSingleBook_BookIsReady_ReturnsNull()
         {
             Assert.That(MakeModel().GetReasonCannotUploadSingleBook(), Is.Null);
         }
 
+        /// <summary>
+        /// A title is required.
+        /// </summary>
         [Test]
         public void GetReasonCannotUploadSingleBook_NoTitle_SaysSo()
         {
@@ -152,6 +173,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// The original's copyright does not stand in for the book's own, as it does in bulk upload.
+        /// </summary>
         [Test]
         public void GetReasonCannotUploadSingleBook_OnlyOriginalHasCopyright_IsRefusedThoughBulkUploadAllowsIt()
         {
@@ -165,6 +189,9 @@ namespace BloomTests.WebLibraryIntegration
             Assert.That(model.GetReasonCannotUploadSingleBook(), Does.Contain("no copyright"));
         }
 
+        /// <summary>
+        /// A template needs no copyright.
+        /// </summary>
         [Test]
         public void GetReasonCannotUploadSingleBook_TemplateWithoutCopyright_ReturnsNull()
         {
@@ -174,6 +201,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// A book made from the Playground template is refused.
+        /// </summary>
         [Test]
         public void GetReasonCannotUploadSingleBook_PlaygroundBook_SaysSo()
         {
@@ -184,6 +214,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// A Pro subscription can be used only with its subscriber's Bloom Library account.
+        /// </summary>
         [Test]
         public void GetReasonCannotUploadSingleBook_ProSubscriptionOfSomeoneElse_NamesTheSubscriber()
         {
@@ -201,6 +234,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// A book with a restricted license may be uploaded only in the licensed languages.
+        /// </summary>
         [Test]
         public void GetReasonCannotUploadSingleBook_LanguageNotLicensed_IsRefused()
         {
@@ -234,6 +270,27 @@ namespace BloomTests.WebLibraryIntegration
             }
         }
 
+        /// <summary>
+        /// The folder for the copy that is uploaded has the name of the book's folder, and goes away
+        /// with its parent once the upload is over.
+        /// </summary>
+        [Test]
+        public void MakeFolderForPreparedBook_HasBooksName_AndCleansUp()
+        {
+            var book = CreateBook();
+            string parent;
+            using (var folder = BookUpload.MakeFolderForPreparedBook(book))
+            {
+                Assert.That(Directory.Exists(folder.FolderPath), Is.True);
+                Assert.That(
+                    Path.GetFileName(folder.FolderPath),
+                    Is.EqualTo(Path.GetFileName(book.FolderPath))
+                );
+                parent = Path.GetDirectoryName(folder.FolderPath);
+            }
+            Assert.That(Directory.Exists(parent), Is.False);
+        }
+
         private static JObject MakeExistingBook(string uploader, bool canReupload, int count = 1)
         {
             return JObject.FromObject(
@@ -248,6 +305,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// A new book needs no permission to replace anything.
+        /// </summary>
         [TestCase(true)]
         [TestCase(false)]
         public void GetReasonCannotReplaceExistingBook_NothingThere_ReturnsNull(bool update)
@@ -258,7 +318,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
-        // The user's own book, and one that they have permission to replace
+        /// <summary>
+        /// The user's own book, or another that they have permission to replace, is replaced only on request.
+        /// </summary>
         [TestCase(kOwner)]
         [TestCase("other@example.com")]
         public void GetReasonCannotReplaceExistingBook_CanReplace_OnlyIfAsked(string uploader)
@@ -278,6 +340,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// Asking to replace a book does not get around a lack of permission.
+        /// </summary>
         [Test]
         public void GetReasonCannotReplaceExistingBook_NoPermission_RefusesEvenIfAsked()
         {
@@ -291,6 +356,9 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
+        /// <summary>
+        /// When several books have the ID, only the user's own is certain to be the one they mean.
+        /// </summary>
         [Test]
         public void GetReasonCannotReplaceExistingBook_Several_ReplacesOnlyTheUsersOwn()
         {

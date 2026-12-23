@@ -108,6 +108,9 @@ namespace BloomTests.WebLibraryIntegration
             Assert.That(_client.UserId, Is.EqualTo("savedUserId"));
         }
 
+        /// <summary>
+        /// When the saved login cannot be used, the message says why and names the login command.
+        /// </summary>
         [TestCase("", "someone@example.com", "dev", "You are not signed in")]
         [TestCase(
             "savedToken",

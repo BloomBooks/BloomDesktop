@@ -7,6 +7,7 @@ using Bloom.Collection;
 using Bloom.Publish.BloomLibrary;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.web;
+using BloomTemp;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Progress;
@@ -41,14 +42,14 @@ namespace Bloom.WebLibraryIntegration
 
         /// <summary>
         /// Whether the folder is a book, as opposed to a collection or a folder that holds
-        /// collections. An .htm file is not enough to make it a book, because the folder that holds
+        /// collections. An HTML file is not enough to make it a book, because the folder that holds
         /// someone's collections could have one too: a book also has metadata or is in a collection.
         /// </summary>
         internal static bool IsBookFolder(string path)
         {
             if (!Directory.Exists(path) || CollectionSettings.TryGetSettingsFilePath(path, out _))
                 return false;
-            if (!Directory.GetFiles(path, "*.htm").Any())
+            if (string.IsNullOrEmpty(BookStorage.FindBookHtmlInFolder(path)))
                 return false;
             return RobustFile.Exists(Path.Combine(path, BookInfo.MetaDataFileName))
                 || CollectionSettings.TryGetSettingsFilePath(
@@ -88,11 +89,6 @@ namespace Bloom.WebLibraryIntegration
         public async Task<bool> UploadBook(ApplicationContainer container, UploadParameters options)
         {
             var bookFolder = Path.GetFullPath(options.Path);
-            var htmlFileCount = Directory.GetFiles(bookFolder, "*.htm").Length;
-            if (htmlFileCount != 1)
-                return Refuse(
-                    $"The book's folder should have one .htm file, but it has {htmlFileCount}."
-                );
             if (
                 !CollectionSettings.TryGetSettingsFilePath(
                     Path.GetDirectoryName(bookFolder),
@@ -125,7 +121,26 @@ namespace Bloom.WebLibraryIntegration
             using (var context = container.CreateProjectContext(collectionPath))
             {
                 Program.SetProjectContext(context);
-                return await UploadBookInContext(context, bookFolder, options);
+                var bookInfo = BulkUploader.GetBookInfoForUpload(context, bookFolder);
+                // Uploading saves the book, which a Team Collection allows only when it is checked out here.
+                if (!bookInfo.IsSaveable)
+                    return Refuse(
+                        "The book is not checked out to you. Check it out, then try again."
+                    );
+                if (!options.DryRun)
+                    return await UploadBookInContext(context, bookInfo, options);
+
+                // Opening a book for upload changes its files, so a dry run opens a copy.
+                using (var scratch = new TemporaryFolder("BloomDryRun" + Environment.ProcessId))
+                {
+                    var copy = scratch.Combine(Path.GetFileName(bookFolder));
+                    BookStorage.CopyDirectory(bookFolder, copy);
+                    return await UploadBookInContext(
+                        context,
+                        new BookInfo(copy, true, new AlwaysEditSaveContext()),
+                        options
+                    );
+                }
             }
         }
 
@@ -134,16 +149,13 @@ namespace Bloom.WebLibraryIntegration
         /// </summary>
         private async Task<bool> UploadBookInContext(
             ProjectContext context,
-            string bookFolder,
+            BookInfo bookInfo,
             UploadParameters options
         )
         {
-            var book = BulkUploader.OpenBookForUpload(context, bookFolder);
+            var book = BulkUploader.OpenBookForUpload(context, bookInfo);
             if (book.HasFatalError)
-                return Refuse("Bloom could not open the book.");
-            // Uploading saves the book, which a Team Collection allows only when it is checked out here.
-            if (!book.BookInfo.IsSaveable)
-                return Refuse("The book is not checked out to you. Check it out, then try again.");
+                return Refuse("Bloom could not read the book.");
 
             var publishModel = BulkUploader.MakePublishModel(context, book, _uploader._thumbnailer);
             var model = new BloomLibraryPublishModel(_uploader, book, publishModel);

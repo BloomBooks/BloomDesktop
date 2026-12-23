@@ -339,11 +339,7 @@ namespace Bloom.Publish.BloomLibrary
                 Book.BookInfo.PublishSettings.BloomLibrary.AudioLangs.Any(),
                 IsPublishingSignLanguageVideos
             );
-            using (
-                var tempFolder = new TemporaryFolder(
-                    Path.Combine("BloomUpload", Path.GetFileName(book.FolderPath))
-                )
-            )
+            using (var tempFolder = BookUpload.MakeFolderForPreparedBook(book))
             {
                 BookUploaded = true; // flag that an upload has occurred
                 BookUploadedId = book.BookInfo.Id; // single book uploaded: only one needs to be updated
