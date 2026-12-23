@@ -2270,8 +2270,12 @@ namespace BloomTests.Book
             Assert.AreEqual((original + 1).ToString(), newDivNode.GetAttribute("data-page-number"));
         }
 
-        [Test]
-        public void DuplicatePage_WithBubbleGradient_RenamesItsIdsAndReferencesToTheNewPage()
+        // A drawing that Bloom reads from a book file is in the SVG namespace.
+        [TestCase(" xmlns='http://www.w3.org/2000/svg'", TestName = "{m}(in the SVG namespace)")]
+        [TestCase("", TestName = "{m}(in no namespace)")]
+        public void DuplicatePage_WithBubbleGradient_RenamesItsIdsAndReferencesToTheNewPage(
+            string svgNamespace
+        )
         {
             var book = CreateBook();
             var existingPage = book.GetPages().Last();
@@ -2284,7 +2288,7 @@ namespace BloomTests.Book
             // A thought bubble and a tail dot, each with its own gradient, as
             // editorChromeCleanup.ts saves them, numbered in document order.
             canvas.InnerXml =
-                "<svg class='comical-generated'><defs>"
+                $"<svg{svgNamespace} class='comical-generated'><defs>"
                 + $"<linearGradient id='{oldId1}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
                 + $"<linearGradient id='{oldId2}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
                 + "</defs>"
@@ -2292,10 +2296,13 @@ namespace BloomTests.Book
                 + $"<path d='M2,2h1v1z' style='fill: url(#{oldId2})'/>"
                 + $"<use href='#{oldId1}'/>"
                 + "</svg>";
+            // local-name() finds the drawing's elements in any namespace.
+            SafeXmlElement[] DrawingElements(SafeXmlElement page, string localName) =>
+                page.SafeSelectNodes($".//*[local-name()='{localName}']")
+                    .Cast<SafeXmlElement>()
+                    .ToArray();
             Assert.That(
-                pageDiv
-                    .SafeSelectNodes(".//*[contains(@class,'comical-generated')]//*[@id]")
-                    .Count(),
+                DrawingElements(pageDiv, "linearGradient").Length,
                 Is.EqualTo(2),
                 "sanity check: the original page's drawing has its two gradients"
             );
@@ -2307,25 +2314,20 @@ namespace BloomTests.Book
             var newDiv = newPage.GetDivNodeForThisPage();
             var newId1 = $"comical-{newPage.Id}-1";
             var newId2 = $"comical-{newPage.Id}-2";
-            var newGradientIds = newDiv
-                .SafeSelectNodes(".//*[contains(@class,'comical-generated')]//linearGradient")
-                .Cast<SafeXmlElement>()
-                .Select(e => e.GetAttribute("id"))
-                .ToArray();
-            Assert.That(newGradientIds, Is.EqualTo(new[] { newId1, newId2 }));
-            var paths = newDiv.SafeSelectNodes(".//path").Cast<SafeXmlElement>().ToArray();
+            Assert.That(
+                DrawingElements(newDiv, "linearGradient").Select(e => e.GetAttribute("id")),
+                Is.EqualTo(new[] { newId1, newId2 })
+            );
+            var paths = DrawingElements(newDiv, "path");
             Assert.That(paths[0].GetAttribute("fill"), Is.EqualTo($"url(#{newId1})"));
             Assert.That(paths[1].GetAttribute("style"), Is.EqualTo($"fill: url(#{newId2})"));
             Assert.That(
-                ((SafeXmlElement)newDiv.SafeSelectNodes(".//use").First()).GetAttribute("href"),
+                DrawingElements(newDiv, "use")[0].GetAttribute("href"),
                 Is.EqualTo("#" + newId1)
             );
             // The original keeps its own ids.
             Assert.That(
-                existingPage
-                    .GetDivNodeForThisPage()
-                    .SafeSelectNodes(".//linearGradient")
-                    .Cast<SafeXmlElement>()
+                DrawingElements(existingPage.GetDivNodeForThisPage(), "linearGradient")
                     .Select(e => e.GetAttribute("id")),
                 Is.EqualTo(new[] { oldId1, oldId2 })
             );
