@@ -200,7 +200,7 @@ describe("audio recording tests", () => {
     // to return while spying on axios.get, and Jasmine doesn't allow more than one spy on the same function.
     // (maybe vitest would allow that?)
     function setupDefaultApiResponses() {
-        vi.spyOn(axios, "get").mockImplementation((url: string) => {
+        return vi.spyOn(axios, "get").mockImplementation((url: string) => {
             if (url.includes(kAnyRecordingApiUrl)) {
                 return Promise.resolve({ data: false });
             } else {
@@ -2039,6 +2039,47 @@ describe("audio recording tests", () => {
             await recording.setCurrentAudioElementToDefaultAsync();
 
             expect(recording.getAudioCurrentElement()?.id).toBe("box1");
+        });
+
+        // BL-17448: Import Recording asks Bloom whether the box it will write to has a recording,
+        // and asks again if the person moves to another box while Bloom answers. A box with no id
+        // yet must be asked about too: an answer given without asking catches no such move, and
+        // the import then replaces the other box's recording without asking.
+        it("asks Bloom about the import's target even when it has no id yet", async () => {
+            const getSpy = setupDefaultApiResponses();
+            SetupIFrameFromHtml(
+                '<div class="bloom-translationGroup"><div id="box1" class="bloom-editable audio-sentence bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="TextBox"><p>One. Two.</p></div></div>' +
+                    '<div class="bloom-translationGroup"><div class="bloom-editable audio-sentence bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="TextBox"><p>Three. Four.</p></div></div>',
+            );
+            const box2 = getFrameElementById(
+                "page",
+                "box1",
+            )!.ownerDocument.querySelectorAll<HTMLElement>(
+                ".bloom-editable",
+            )[1];
+            box2.focus();
+            const recording = makeRecorder(RecordingMode.TextBox);
+            await recording.setCurrentAudioElementToDefaultAsync();
+            expect(
+                recording.getAudioCurrentElement(),
+                "test setup: the second box should be current",
+            ).toBe(box2);
+            getSpy.mockClear();
+
+            const hasRecording = await (
+                recording as unknown as {
+                    doesImportTargetHaveRecordingAsync: () => Promise<boolean>;
+                }
+            ).doesImportTargetHaveRecordingAsync();
+
+            expect(hasRecording).toBe(false);
+            expect(
+                box2.id,
+                "the box should have the id the import would give it",
+            ).not.toBe("");
+            expect(getSpy).toHaveBeenCalledWith(
+                `${kAnyRecordingApiUrl}${box2.id}`,
+            );
         });
 
         // BL-17448: a box that the person clicked in By Sentence mode may have no marked sentences

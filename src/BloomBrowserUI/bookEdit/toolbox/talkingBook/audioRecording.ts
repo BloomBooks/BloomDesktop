@@ -4018,21 +4018,19 @@ export default class AudioRecording implements IAudioRecorder {
         // When the start box has no marked sentence yet, the box itself is current: falling back
         // to a sentence in another box would send the next import or recording there.
         // setupAndUpdateMarkupAsync marks the page up next and then chooses again.
-        const firstSentence =
-            firstSentenceArray.find(
-                (element) => this.getTextBoxOfElement(element) === startBox,
-            ) ??
+        const startElement =
+            firstSentenceArray.find((element) => startBox?.contains(element)) ??
             startBox ??
             firstSentenceArray[0];
 
         // If in Hard Split mode, should actually set it to the Text Box, not the Sentence.
-        let nextHighlight: Element = firstSentence;
-        const textBoxOfFirst = this.getTextBoxOfElement(firstSentence);
-        if (textBoxOfFirst) {
+        let nextHighlight: Element = startElement;
+        const textBoxOfStart = this.getTextBoxOfElement(startElement);
+        if (textBoxOfStart) {
             const textBoxRecordingMode =
-                this.getRecordingModeOfTextBox(textBoxOfFirst);
+                this.getRecordingModeOfTextBox(textBoxOfStart);
             if (textBoxRecordingMode === RecordingMode.TextBox) {
-                nextHighlight = textBoxOfFirst;
+                nextHighlight = textBoxOfStart;
             }
         }
         await this.setSoundAndHighlightAsync({
@@ -4055,7 +4053,7 @@ export default class AudioRecording implements IAudioRecorder {
         //     this.enableRecordingModeControl();
         // }
 
-        return firstSentence;
+        return startElement;
     }
 
     public setLevelCanvas(canvas: HTMLCanvasElement | null) {
@@ -5449,11 +5447,12 @@ export default class AudioRecording implements IAudioRecorder {
     // and the import does not start.
     // The page stays live while the server answers, so the user may move to another text box in
     // the meantime; the answer counts only if the import would still write to the element it was
-    // asked about, and otherwise the server is asked about the new one.
+    // asked about, and otherwise the server is asked about the new one. So the server is asked even
+    // about an element with no id yet, which getCurrentAudioId gives the id that the import would.
     private async doesImportTargetHaveRecordingAsync(): Promise<boolean> {
         for (;;) {
             await this.ensureHighlightIsOnTheCurrentPageAsync();
-            const targetId = this.getCurrentAudioSentence()?.id;
+            const targetId = this.getCurrentAudioId();
             if (!targetId) return false;
             const response = await axios.get(
                 `${kAnyRecordingApiUrl}${targetId}`,
