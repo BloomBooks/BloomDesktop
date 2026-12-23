@@ -587,6 +587,17 @@ suite follows the same rule.
 
 The first launch of a run logs which it chose.
 
+### Whether you hear the run: `BLOOM_E2E_MUTE_AUDIO`
+
+Under `--e2e` Bloom mutes its browsers, so narration, music and videos play without reaching your
+speakers. To hear a run, turn that off:
+
+```bash
+BLOOM_E2E_MUTE_AUDIO=0 pnpm exec playwright test tests/<file>.spec.ts
+```
+
+A Bloom that a test starts without `--e2e` is not muted.
+
 The suite needs a built `Bloom.exe` under `output/{Debug,Release}/{x64,AnyCPU,}/` and the test
 inputs at `output/testing-inputs`, fetched by `node build/get-testing-inputs.mjs` at the commit
 `build/testing-inputs.pin` names.
