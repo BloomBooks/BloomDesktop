@@ -12,6 +12,8 @@ file goes into the BloomPUB with the book.
 - `goToNextPage` and `goToPage` turn the page in bloom-player. In the Play tab they end play.
 - bloom-player loads a script once for the whole book, so all the pages that name it share its module variables. Keep a game's state
   inside `startGame`, or in `host.keepAcrossTasks()`.
+- A picture is an `img` in the Play tab. In a published book it is often the `background-image` of its `.bloom-imageContainer`, with no `img`. Read both, as `pictureOf` in
+  `example-fillTheBowl.js` does.
 - When a page cannot be played, bloom-player shows one general sentence and puts the reason on the console. The Play tab shows the reason.
 - The Play tab's score starts at 0 / 0 on every page. A shared score shows only in bloom-player.
 - A script's own link to the first page of a score, with `goToPage`, does not start that score again. A canvas button's link does.
@@ -253,6 +255,10 @@ Done when the saved `.htm` has every text, every role and `data-game-script`, an
 
 **Listen for clicks on the page in the capture phase:** `page.addEventListener("click", handler, true)`. In Bloom's Play tab a click on a canvas element does not bubble up as far as the page, so an ordinary
 listener there never hears it. A listener on the element itself works in both players.
+
+**A piece that the script drags needs `touch-action: none`** in its style, so that a finger drags it and does not scroll or turn the page. It needs no `touchmove` listener.
+
+**A script plays its own video** with `video.play()`, and listens for the video's `ended` event to go on.
 
 Plain JS, pointer events on the document for moves (finger and mouse), page
 coordinates from `getBoundingClientRect()` divided by the canvas's scale (the editor zooms). Put

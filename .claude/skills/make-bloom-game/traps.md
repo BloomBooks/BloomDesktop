@@ -106,8 +106,7 @@ running Bloom; `bloomGame.mjs` already works around the ones marked (h).
 
 ## Playing
 
-- **The signing video's Play and Replay buttons do nothing on the Correct and Wrong screens**, in both players: a fault of `Games.less`, for which a fix was being written on 22 December 2026. Not in your page.
-- **A right sentence in a right-to-left book is called wrong on an Order Words page in the Play tab**: a fault of the Play tab, right in bloom-player (`convert-activepresenter-game`, `languages.md`).
+- **Never give a signing video a `data-game-role`.** It broke the video on the Correct and Wrong screens of a converted book. Roles are only for elements that a script must find.
 - **A sound is logged under the name of the one before it**: at `play()`, `currentSrc` still names the old one. Read `src`.
 - **A tap on a piece moved it back**: bloom-player before 2.23.0-games-2027.8.
 - **A Play result vanishes, or Play reverts to Start, right after a tab click**: the Game tool had

@@ -45,12 +45,11 @@ One Persian book is converted, and four kinds of page were tried in a test book.
 
 - **Right already:** turning pages, the title bar, words to drag, choosing pictures, results, the score.
 - **bloom-player from 2.23.0-games-2027.9** (PR 489) puts the radio button beside its word, keeps the gap between Next and Play again, puts Try Again to the right of Show Answer, fills a target that holds several from its right, and lays Order Words out by the
-  direction of the sentence. BloomDesktop needs matching rules, which were being written on 22 December 2026. Until your Bloom has them, **an Order Words page is judged wrongly in the Play tab**: the right sentence is called wrong, and its reverse right.
-  bloom-player is right.
+  direction of the sentence. Bloom's Play tab does the same.
 - **Leave 34 px free at the right of each choice**, and not at its left, for the radio button.
 - **Give every game page some text in the book's language**, such as its title bar, because the page takes its direction from its text.
 - **The book's own pages:** an author who worked in a left-to-right collection can have set the text to the "end" side, which is now the left. Look for `text-align: end` in the book's styles, and make it `start`.
 - **English in a box of the right-to-left language** needs the mark U+200E after its last full stop, or the full stop stands at the wrong end.
 - **Test the order of words by what a reader sees**, from right to left on the screen. `orderWords.mjs` follows the page's own order, and passes in both directions. When you drag, aim at the right part of the word in whose place it goes.
-- **Still wrong in Bloom:** the page list runs from left to right, and the English licence text on the credits page has its full stops at the wrong end. "Play again", "Next" and the player's menu are in English in every book.
+- **Not translated yet:** "Play again", "Next" and the player's menu are in English in every book.
 - A reader of the language must say whether the buttons should stand at the lower left, and whether numbers need the language's own digits.
