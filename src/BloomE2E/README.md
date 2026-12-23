@@ -679,8 +679,15 @@ each on a runner of its own that makes its own build, because one runner could n
 suite into the night's job. A shard's tests stop shortly before its job's time limit
 (`--global-timeout`, from a deadline set at the job's start), which leaves room for the uploads
 after them, so even a shard that runs long uploads its results.
-A shard with a failing test uploads Playwright's HTML report and traces as the
-`e2e-report-shard-<n>` artifact. A manual run of
+The nightly retries a failed test once (`--retries=1`), in a fresh Bloom, and a shard fails only
+when a test fails both times. A run on your machine never retries (`retries: 0` in
+`playwright.config.ts`). A test that passed only on its retry is still a failure to fix: the
+nightly's Slack report lists it under "Passed only on a retry:", and the nightly-triage skill
+records it on a "Nightly Failure" card. `scripts/retriedTests.mjs` finds those tests in the json
+reporter's output, because the junit file writes such a test as a plain pass.
+A shard with a failing test, or with a test that passed only on its retry, uploads Playwright's
+HTML report and traces as the `e2e-report-shard-<n>` artifact; a failed try's evidence is in
+`test-results/<test>/`, and its retry's in `test-results/<test>-retry1/`. A manual run of
 that workflow can tick this suite alone, which is the quick way to see how a test behaves on the
 runner rather than on your machine.
 
