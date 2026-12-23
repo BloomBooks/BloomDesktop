@@ -33,7 +33,7 @@ import {
     getLanguageRows,
     getLanguagesInBook,
     openPublishDestination,
-    showBloomPubPreview,
+    openBloomPubPreview,
     stageBloomPub,
 } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
@@ -270,11 +270,12 @@ test("a licensed book publishes in a language it is licensed for, once English i
         async () => {
             // The preview shows only once Bloom has made the BloomPUB, which it does only when
             // the book is licensed for every language ticked (PublishApi.MakeBloomPubForPreview).
-            await showBloomPubPreview(shell);
+            await openBloomPubPreview(shell);
             expect(
                 await getProgressErrors(shell),
                 "Publishing in Eastern Lawa alone should raise no error",
             ).toEqual([]);
+            await closePublishProgressDialog(shell, "BloomPUB");
             await expect(
                 await saveButton(shell),
                 "Save... should be enabled once the book is licensed for every language ticked",
