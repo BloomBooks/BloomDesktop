@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import gamesCss from "../../../../content/templates/template books/Games/Games.less?inline";
+import gamesCss from "../../../../content/templates/template books/Games/Games2027.less?inline";
 
-// The radio button or checkbox that Games.less draws beside each answer of a multiple-choice page
+// The radio button or checkbox that Games2027.less draws beside each answer of a multiple-choice page
 // in play. Bloom Reader runs books in the phone's Android WebView, which can be as old as Chrome 54
 // and has no :has() before Chrome 105; iOS has none before 15.4. Such a browser drops every rule
 // whose selector list contains :has(). These tests delete those rules from the stylesheet to see

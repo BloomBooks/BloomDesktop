@@ -338,7 +338,10 @@ namespace Bloom.WebLibraryIntegration
                     );
                 }
             }
-            metadata.Tags = tags.ToArray();
+            metadata.Tags = UpdateGames2027Tag(
+                tags,
+                new HtmlDom(XmlHtmlConverter.GetXmlDomFromHtmlFile(htmlFile, false))
+            );
 
             // Any updated ID at least needs to become a permanent part of the book.
             // It simplifies unit testing if the metadata file is also updated with the uploadedBy value.
@@ -536,6 +539,21 @@ namespace Bloom.WebLibraryIntegration
             }
 
             return bookObjectId;
+        }
+
+        // Bloom Library plays a book with this tag in the bloom-player that has the 2027 game code.
+        internal const string kGames2027Tag = "tag:games-2027";
+
+        /// <summary>
+        /// Returns the tags with kGames2027Tag among them if, and only if, the book has a game that
+        /// needs it, whether or not it was there before.
+        /// </summary>
+        internal static string[] UpdateGames2027Tag(IEnumerable<string> tags, HtmlDom bookDom)
+        {
+            var otherTags = tags.Where(t => t != kGames2027Tag);
+            return BookStorage.HasGames2027Feature(bookDom)
+                ? otherTags.Append(kGames2027Tag).ToArray()
+                : otherTags.ToArray();
         }
 
         private void ReportFailureToAnalytics(BookMetaData metadata, bool isNewBook, Exception e)

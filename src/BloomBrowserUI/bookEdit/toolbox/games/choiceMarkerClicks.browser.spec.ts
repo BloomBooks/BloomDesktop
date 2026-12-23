@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
-import gamesCss from "../../../../content/templates/template books/Games/Games.less?inline";
+import gamesCss from "../../../../content/templates/template books/Games/Games2027.less?inline";
 import {
     startChoiceMarkerClicks,
     stopChoiceMarkerClicks,
 } from "./choiceMarkerClicks";
 
 // Clicking the control that marks an answer choice right, on the Start tab of a multiple-choice
-// page. The controls are ::before pseudo-elements drawn by Games.less, so these tests need real
+// page. The controls are ::before pseudo-elements drawn by Games2027.less, so these tests need real
 // layout and the real stylesheet, and click with the real mouse (Playwright's) at the points where
 // the stylesheet draws them. Each point is worked out here from the choice's own box, not by the
 // code under test.

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Choosing a game tab (Start, Correct, Wrong, Play) puts the class of that tab on the page's parent,
-// which is what shows the tab's items (Games.less).
+// which is what shows the tab's items (Games2027.less).
 
 const mocks = vi.hoisted(() => ({
     page: null as HTMLElement | null,

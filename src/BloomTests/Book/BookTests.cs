@@ -453,6 +453,55 @@ namespace BloomTests.Book
             );
         }
 
+        // Books made before the stylesheet of the Games template was renamed link to Games.css. One
+        // that was moved and then got a game page in an older Bloom links to both.
+        [TestCase("<link rel='stylesheet' href='Games.css' type='text/css' />")]
+        [TestCase(
+            "<link rel='stylesheet' href='Games.css' type='text/css' /><link rel='stylesheet' href='Games2027.css' type='text/css' />"
+        )]
+        public void BringBookUpToDate_BookLinksToGamesCss_MovesToGames2027Css(string links)
+        {
+            var book = CreateBookWithPhysicalFile(
+                "<div class='bloom-page numberedPage' data-activity='drag-image-to-target'></div>",
+                links
+            );
+            var oldCssPath = Path.Combine(book.FolderPath, "Games.css");
+            var newCssPath = Path.Combine(book.FolderPath, "Games2027.css");
+            File.WriteAllText(oldCssPath, "/* from an older Bloom */");
+            Assert.That(File.Exists(newCssPath), Is.False, "sanity check");
+
+            book.BringBookUpToDate(new NullProgress());
+
+            var savedBook = AssertThatXmlIn.HtmlFile(book.GetPathHtmlFile());
+            savedBook.HasNoMatchForXpath("//link[@href='Games.css']");
+            savedBook.HasSpecifiedNumberOfMatchesForXpath("//link[@href='Games2027.css']", 1);
+            Assert.That(File.Exists(oldCssPath), Is.False);
+            Assert.That(
+                File.ReadAllText(newCssPath),
+                Is.EqualTo(
+                    File.ReadAllText(
+                        Path.Combine(
+                            BloomFileLocator.GetFactoryBookTemplateDirectory("Games"),
+                            "Games2027.css"
+                        )
+                    )
+                )
+            );
+        }
+
+        [Test]
+        public void BringBookUpToDate_BookHasNoGames_GetsNoGamesCss()
+        {
+            var book = CreateBookWithPhysicalFile("<div class='bloom-page numberedPage'></div>");
+
+            book.BringBookUpToDate(new NullProgress());
+
+            AssertThatXmlIn
+                .HtmlFile(book.GetPathHtmlFile())
+                .HasNoMatchForXpath("//link[contains(@href,'Games')]");
+            Assert.That(Directory.GetFiles(book.FolderPath, "Games*.css"), Is.Empty);
+        }
+
         /// <summary>
         /// BL-17341: in some books the cover image's data-div entry carries canvas classes, either as a
         /// book from before 6.0 left them (bloom-imageContainer bloom-backgroundImage) or as the
@@ -2010,6 +2059,33 @@ namespace BloomTests.Book
             }
         }
 
+        // A user's own template that still has the old Games.css in its folder has its link moved to
+        // Games2027.css in memory only, so the file has to come from Bloom.
+        [Test]
+        public void InsertPageAfter_TemplateFolderLacksGames2027Css_FileComesFromBloom()
+        {
+            using (
+                var templateBookFolder = new TemporaryFolder(
+                    "InsertPageAfter_TemplateFolderLacksGames2027Css_FileComesFromBloom"
+                )
+            )
+            {
+                var targetBook = CreateBookWithPhysicalFile(
+                    "<div class='bloom-page numberedPage' id='1'></div>"
+                );
+                var newCssPath = Path.Combine(targetBook.FolderPath, "Games2027.css");
+                Assert.That(File.Exists(newCssPath), Is.False, "sanity check");
+                var templatePage = MakeTemplatePageThatHasABookWithStylesheets(
+                    templateBookFolder,
+                    new[] { "Games2027.css" }
+                );
+
+                targetBook.InsertPageAfter(targetBook.GetPages().First(), templatePage);
+
+                Assert.That(File.Exists(newCssPath), Is.True);
+            }
+        }
+
         [Test]
         public void InsertPageAfter_PageRequiresStylesheetWeDontHave_StylesheetFileCopied()
         {
@@ -2268,6 +2344,178 @@ namespace BloomTests.Book
 
             Assert.AreEqual(original.ToString(), existingDivNode.GetAttribute("data-page-number"));
             Assert.AreEqual((original + 1).ToString(), newDivNode.GetAttribute("data-page-number"));
+        }
+
+        [Test]
+        public void DuplicatePage_WithBubbleGradient_RenamesItsIdsAndReferencesToTheNewPage()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().Last();
+            var pageDiv = book.GetPageElements().Cast<SafeXmlElement>().Last();
+            var oldId1 = $"comical-{existingPage.Id}-1";
+            var oldId2 = $"comical-{existingPage.Id}-2";
+            var canvas = pageDiv.OwnerDocument.CreateElement("div");
+            canvas.SetAttribute("class", "bloom-canvas");
+            pageDiv.AppendChild(canvas);
+            // A thought bubble and a tail dot, each with its own gradient, as
+            // editorChromeCleanup.ts saves them, numbered in document order.
+            canvas.InnerXml =
+                "<svg class='comical-generated'><defs>"
+                + $"<linearGradient id='{oldId1}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
+                + $"<linearGradient id='{oldId2}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
+                + "</defs>"
+                + $"<path d='M0,0h1v1z' fill='url(#{oldId1})'/>"
+                + $"<path d='M2,2h1v1z' style='fill: url(#{oldId2})'/>"
+                + $"<use href='#{oldId1}'/>"
+                + "</svg>";
+            Assert.That(
+                pageDiv
+                    .SafeSelectNodes(".//*[contains(@class,'comical-generated')]//*[@id]")
+                    .Count(),
+                Is.EqualTo(2),
+                "sanity check: the original page's drawing has its two gradients"
+            );
+
+            book.DuplicatePage(existingPage);
+
+            var newPage = book.GetPages().Last();
+            Assert.That(newPage.Id, Is.Not.EqualTo(existingPage.Id));
+            var newDiv = newPage.GetDivNodeForThisPage();
+            var newId1 = $"comical-{newPage.Id}-1";
+            var newId2 = $"comical-{newPage.Id}-2";
+            var newGradientIds = newDiv
+                .SafeSelectNodes(".//*[contains(@class,'comical-generated')]//linearGradient")
+                .Cast<SafeXmlElement>()
+                .Select(e => e.GetAttribute("id"))
+                .ToArray();
+            Assert.That(newGradientIds, Is.EqualTo(new[] { newId1, newId2 }));
+            var paths = newDiv.SafeSelectNodes(".//path").Cast<SafeXmlElement>().ToArray();
+            Assert.That(paths[0].GetAttribute("fill"), Is.EqualTo($"url(#{newId1})"));
+            Assert.That(paths[1].GetAttribute("style"), Is.EqualTo($"fill: url(#{newId2})"));
+            Assert.That(
+                ((SafeXmlElement)newDiv.SafeSelectNodes(".//use").First()).GetAttribute("href"),
+                Is.EqualTo("#" + newId1)
+            );
+            // The original keeps its own ids.
+            Assert.That(
+                existingPage
+                    .GetDivNodeForThisPage()
+                    .SafeSelectNodes(".//linearGradient")
+                    .Cast<SafeXmlElement>()
+                    .Select(e => e.GetAttribute("id")),
+                Is.EqualTo(new[] { oldId1, oldId2 })
+            );
+        }
+
+        [Test]
+        public void DuplicatePage_WithAnotherLanguagesBubbleDrawing_RenamesItsIdsToTheNewPage()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().Last();
+            var pageDiv = book.GetPageElements().Cast<SafeXmlElement>().Last();
+            var oldId = $"comical-{existingPage.Id}-1";
+            var canvas = pageDiv.OwnerDocument.CreateElement("div");
+            canvas.SetAttribute("class", "bloom-canvas");
+            pageDiv.AppendChild(canvas);
+            // The hidden drawing that a canvas keeps for a language other than the current one.
+            canvas.InnerXml =
+                "<svg class='comical-alternate' data-lang='fr' style='display: none;'><defs>"
+                + $"<linearGradient id='{oldId}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
+                + "</defs>"
+                + $"<path d='M0,0h1v1z' fill='url(#{oldId})'/>"
+                + "</svg>";
+
+            book.DuplicatePage(existingPage);
+
+            var newPage = book.GetPages().Last();
+            Assert.That(newPage.Id, Is.Not.EqualTo(existingPage.Id));
+            var newDiv = newPage.GetDivNodeForThisPage();
+            var newId = $"comical-{newPage.Id}-1";
+            Assert.That(
+                ((SafeXmlElement)newDiv.SafeSelectNodes(".//linearGradient").First()).GetAttribute(
+                    "id"
+                ),
+                Is.EqualTo(newId)
+            );
+            Assert.That(
+                ((SafeXmlElement)newDiv.SafeSelectNodes(".//path").First()).GetAttribute("fill"),
+                Is.EqualTo($"url(#{newId})")
+            );
+        }
+
+        [Test]
+        public void ImportPagesIntoFolio_BookAndItsDuplicate_EachBubbleKeepsItsOwnGradient()
+        {
+            // Duplicate Book copies the folder, so a book and its duplicate have pages with the same
+            // id, and so the same bubble-drawing ids, though the duplicate's gradient was changed.
+            const string pageId = "dc90dbe0-7584-4d9f-bc06-0e0326060054";
+            const string drawingId = "comical-" + pageId + "-1";
+            SafeXmlElement BookPage(string bottomColor)
+            {
+                var book = new HtmlDom(
+                    $"<html><body><div class='bloom-page' id='{pageId}'><div class='bloom-canvas'>"
+                        + "<svg class='comical-generated'><defs>"
+                        + $"<linearGradient id='{drawingId}'><stop offset='1' stop-color='{bottomColor}'/></linearGradient>"
+                        + "</defs>"
+                        + $"<path d='M0,0h1v1z' fill='url(#{drawingId})'/>"
+                        + "</svg></div></div></body></html>"
+                );
+                return (SafeXmlElement)book.RawDom.SelectSingleNode("//div[@class='bloom-page']");
+            }
+            var folio = new HtmlDom("<html><body></body></html>");
+
+            // One call per book, as the folio makes: within one call the shared page id would be
+            // taken for a single page.
+            var pages = new[]
+            {
+                Bloom.Book.Book.ImportPagesIntoFolio(folio, new[] { BookPage("#dfb28b") })[0],
+                Bloom.Book.Book.ImportPagesIntoFolio(folio, new[] { BookPage("#4a90d9") })[0],
+            };
+
+            var gradientIds = pages
+                .Select(page => page.SelectSingleNode(".//linearGradient").GetAttribute("id"))
+                .ToArray();
+            Assert.That(gradientIds[0], Is.Not.EqualTo(gradientIds[1]));
+            for (var i = 0; i < pages.Length; i++)
+                Assert.That(
+                    pages[i].SelectSingleNode(".//path").GetAttribute("fill"),
+                    Is.EqualTo($"url(#{gradientIds[i]})")
+                );
+        }
+
+        [Test]
+        public void ImportPagesIntoFolio_LinkToAnotherPageOfTheSameBook_PointsAtThatPagesNewId()
+        {
+            // A link that the link chooser makes to another page of the same book: "#" and its id.
+            var book = new HtmlDom(
+                "<html><body>"
+                    + "<div class='bloom-page' id='page-a'><a href='#page-b'>to b</a>"
+                    + "<div class='bloom-canvas-element' data-href='#page-b'></div>"
+                    + "<a href='#elsewhere'>not a page</a></div>"
+                    + "<div class='bloom-page' id='page-b'></div>"
+                    + "</body></html>"
+            );
+            var bookPages = book.RawDom.SafeSelectElements("//div[@class='bloom-page']");
+            var folio = new HtmlDom("<html><body></body></html>");
+
+            var pages = Bloom.Book.Book.ImportPagesIntoFolio(folio, bookPages);
+
+            var newIdOfB = pages[1].GetAttribute("id");
+            Assert.That(newIdOfB, Is.Not.EqualTo("page-b"));
+            var pageA = pages[0];
+            Assert.That(
+                pageA.SelectSingleNode(".//a").GetAttribute("href"),
+                Is.EqualTo("#" + newIdOfB)
+            );
+            Assert.That(
+                pageA.SelectSingleNode(".//div[@data-href]").GetAttribute("data-href"),
+                Is.EqualTo("#" + newIdOfB)
+            );
+            Assert.That(
+                pageA.SelectSingleNode(".//a[2]").GetAttribute("href"),
+                Is.EqualTo("#elsewhere"),
+                "a link to something that is not one of the book's pages is left alone"
+            );
         }
 
         [Test]

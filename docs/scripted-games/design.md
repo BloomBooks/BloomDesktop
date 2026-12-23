@@ -784,7 +784,7 @@ page has rows at all. Alternative: always one task, with no table.]
 Bloom's Game tool today has no such page. Every page type of the Games template (Drag Images to
 Targets, Order Words, Custom Game and the rest) carries a Check button as fixed page content, not
 a canvas element that the author can delete (`src/content/templates/template books/Games/Games.html`,
-for example lines 571 to 576), and `Games.less` shows it in Play (`.drag-activity-play
+for example lines 571 to 576), and `Games2027.less` shows it in Play (`.drag-activity-play
 .check-button { display: block }`, near line 240). The nearest that Bloom comes is the canvas
 element menu's "Part of the right answer" (`togglePartOfRightAnswer` in
 `src/BloomBrowserUI/bookEdit/toolbox/canvas/canvasControlRegistry.ts`, lines 382 and 1473), whose
