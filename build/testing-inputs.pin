@@ -18,4 +18,4 @@
 # Format: one `key=value` per line. Blank lines and lines starting with # are ignored.
 
 repo=https://github.com/BloomBooks/bloom-testing-inputs.git
-commit=79b8da7ebce455ead321f8779e3d8775ee5d9bae
+commit=adcba99d05a83eb22f21c3f44b84a29a84035c66

@@ -14,6 +14,26 @@ namespace BloomTests.WebLibraryIntegration
     public class BookUploadStagingTests
     {
         /// <summary>
+        /// When two Blooms upload at the same time, the first upload of one must not delete the
+        /// files that the first upload of the other has staged.
+        /// </summary>
+        [Test]
+        public void GetStagingFolderName_TwoProcesses_KeepTheirOwnFiles()
+        {
+            using (
+                var first = new BloomTemp.TemporaryFolder(BookUpload.GetStagingFolderName(101, 0))
+            )
+            {
+                var stagedFile = Path.Combine(first.FolderPath, "Book.htm");
+                RobustFile.WriteAllText(stagedFile, "staged");
+                using (new BloomTemp.TemporaryFolder(BookUpload.GetStagingFolderName(102, 0)))
+                {
+                    Assert.That(RobustFile.Exists(stagedFile), Is.True);
+                }
+            }
+        }
+
+        /// <summary>
         /// BL-17202: a book grid carries L1's lang only so that the titles of its book buttons get
         /// L1's font. When L1 is not uploaded, the staged book must keep the grid and the CSS rules
         /// for its lang, while the rules for other languages that are not uploaded go.

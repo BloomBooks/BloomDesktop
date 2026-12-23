@@ -57,6 +57,7 @@ import {
     IControlsForNonCanvasObject,
 } from "./canvasElementManager/CanvasElementContextControls";
 import {
+    getTopClearOfEnclosingTablesChrome,
     kEstimatedToolbarHeight,
     kToolbarBoxWidth,
     kToolbarGap,
@@ -1480,7 +1481,11 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
         measuredHeight > 0
             ? measuredHeight
             : kEstimatedToolbarHeight * viewportPxPerLayoutPx;
-    const topIfBelow = image.top + image.height + kToolbarGap;
+    const topIfBelow = getTopClearOfEnclosingTablesChrome(
+        image.top + image.height + kToolbarGap,
+        wrapper,
+        toolbarHeight,
+    );
     const topIfAbove = image.top - kToolbarGap - toolbarHeight;
     const top = toolbarGoesAbove(
         false,

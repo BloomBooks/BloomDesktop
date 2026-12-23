@@ -41,6 +41,7 @@ import {
 } from "../helpers/spreadsheet";
 import { changeSpreadsheetTexts } from "../helpers/spreadsheetEditing";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -272,7 +273,7 @@ async function makeAndExportCanvasBook(
 test.fixme(
     "a Canvas page imported from a spreadsheet into a new blank book keeps its speech bubble and caption, or the import warns [Test Case ID 641]",
     async ({ bloomApp, step }, testInfo) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const page = bloomApp.page;
         const exportFolder = testInfo.outputPath("spreadsheets");
         fs.mkdirSync(exportFolder, { recursive: true });
@@ -366,7 +367,7 @@ test("a Canvas page imported from its edited spreadsheet back into the same book
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
     const exportFolder = testInfo.outputPath("spreadsheets");
     fs.mkdirSync(exportFolder, { recursive: true });

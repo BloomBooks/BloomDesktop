@@ -45,7 +45,7 @@ import {
     isPublishingBlockedNoticeShowing,
     openPublishTab,
     selectPublishDestination,
-    showBloomPubPreview,
+    openBloomPubPreview,
     stageBloomPub,
 } from "../helpers/publish";
 import {
@@ -393,7 +393,7 @@ test("after the downgrade, the Game tool is disabled and the BloomPUB leaves the
     });
 
     await step("See the warning that the game page was removed", async () => {
-        await showBloomPubPreview(page);
+        await openBloomPubPreview(page);
         await closeRemovingPagesWarning(
             page,
             "Making the BloomPUB should warn that it removed the game page.",

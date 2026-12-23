@@ -278,6 +278,16 @@ namespace Bloom.WebLibraryIntegration
         // before the file system finished deleting a very large staged video.
         private static int _stagingVariable = 0;
 
+        /// <summary>
+        /// The name of the staging folder for one upload of one process. Another Bloom can be
+        /// uploading at the same time, and TemporaryFolder deletes any existing folder of the name it
+        /// is given, so no two processes may use the same name.
+        /// </summary>
+        internal static string GetStagingFolderName(int processId, int uploadNumber)
+        {
+            return $"{kUploadStagingFolder}{processId}-{uploadNumber}";
+        }
+
         private async Task<string> UploadBookAsync(
             string bookFolder,
             IProgress progress,
@@ -294,6 +304,7 @@ namespace Bloom.WebLibraryIntegration
             bool changeUploader = false
         )
         {
+            SIL.Code.Guard.Against(IsDryRun, "We shouldn't try to upload a book in a dry run");
             var htmlFile = BookStorage.FindBookHtmlInFolder(bookFolder);
             // Using this rather than FromFolder because it will throw if we can't get some metadata, which I think is
             // appropriate here...don't want to upload a badly messed-up book.
@@ -358,116 +369,110 @@ namespace Bloom.WebLibraryIntegration
             bool isNewBook = existingBookObjectIdOrNull == null;
             try
             {
-                if (!IsDryRun)
+                // Do NOT save this change in the book folder!
+                metadata.AllTitles = PublishModel.RemoveUnwantedLanguageDataFromAllTitles(
+                    metadata.AllTitles,
+                    textLanguages
+                );
+
+                if (progress.CancelRequested)
+                    return "";
+
+                using (
+                    var stagingDirectoryTempFolder = new TemporaryFolder(
+                        GetStagingFolderName(Environment.ProcessId, _stagingVariable++)
+                    )
+                )
                 {
-                    // Do NOT save this change in the book folder!
-                    metadata.AllTitles = PublishModel.RemoveUnwantedLanguageDataFromAllTitles(
-                        metadata.AllTitles,
-                        textLanguages
+                    var stagingDirectory = stagingDirectoryTempFolder.FolderPath;
+                    SetUpStaging(
+                        bookFolder,
+                        stagingDirectory,
+                        progress,
+                        pdfToInclude,
+                        includeNarrationAudio,
+                        includeMusic,
+                        textLanguages,
+                        audioLanguages,
+                        metadataLang1Code,
+                        metadataLang2Code,
+                        collectionSettings?.SettingsFilePath,
+                        isForBulkUpload
                     );
+
+                    string[] filesToUpload = null;
+                    List<FilePathAndHash> bookFiles = GetStagedFilesAndHashes(stagingDirectory);
 
                     if (progress.CancelRequested)
                         return "";
 
-                    // I think just adding a number is enough for uniqueness. It's theoretically possible that
-                    // more than one instance is running and trying to upload the same book, but even then it's unlikely
-                    // that they get to the same index at near enough to the same time to matter.
-                    using (
-                        var stagingDirectoryTempFolder = new TemporaryFolder(
-                            kUploadStagingFolder + _stagingVariable++
-                        )
-                    )
-                    {
-                        var stagingDirectory = stagingDirectoryTempFolder.FolderPath;
-                        SetUpStaging(
-                            bookFolder,
-                            stagingDirectory,
-                            progress,
-                            pdfToInclude,
-                            includeNarrationAudio,
-                            includeMusic,
-                            textLanguages,
-                            audioLanguages,
-                            metadataLang1Code,
-                            metadataLang2Code,
-                            collectionSettings?.SettingsFilePath,
-                            isForBulkUpload
-                        );
-
-                        string[] filesToUpload = null;
-                        List<FilePathAndHash> bookFiles = GetStagedFilesAndHashes(stagingDirectory);
-
-                        if (progress.CancelRequested)
-                            return "";
-
-                        // The server determines our upload location (_s3PrefixToUploadTo)
-                        // and, for an existing book, copies the files which haven't been modified.
-                        // It also reports which files should be uploaded (new and modified).
-                        // After we are done uploading those files, the server points the book
-                        // database record at the new S3 location.
-                        (
-                            var transactionId,
-                            var s3Credentials,
-                            _s3PrefixToUploadTo,
-                            filesToUpload
-                        ) = BloomLibraryBookApiClient.InitiateBookUpload(
-                            progress,
-                            bookFiles,
-                            Path.GetFileName(bookFolder), // This last part of the path is the book title
-                            existingBookObjectIdOrNull
-                        );
+                    // The server determines our upload location (_s3PrefixToUploadTo)
+                    // and, for an existing book, copies the files which haven't been modified.
+                    // It also reports which files should be uploaded (new and modified).
+                    // After we are done uploading those files, the server points the book
+                    // database record at the new S3 location.
+                    (
+                        var transactionId,
+                        var s3Credentials,
+                        _s3PrefixToUploadTo,
+                        filesToUpload
+                    ) = BloomLibraryBookApiClient.InitiateBookUpload(
+                        progress,
+                        bookFiles,
+                        Path.GetFileName(bookFolder), // This last part of the path is the book title
+                        existingBookObjectIdOrNull
+                    );
 
 #if DEBUG
-                        // S3 URL can be reasonably deduced, as long as we have the S3 prefix, so print that out in Debug mode.
-                        // Format: $"https://s3.amazonaws.com/BloomLibraryBooks{isSandbox}/{s3PrefixToUploadTo}"
-                        // Example: https://s3.amazonaws.com/BloomLibraryBooks-Sandbox/8xhqkxGvg1/1697233000925/AutoSplit+Timings
-                        // Example (old format): https://s3.amazonaws.com/BloomLibraryBooks-Sandbox/bob_example@sil.org/8d0d9043-a1bb-422d-aa5b-29726cdcd96a/AutoSplit+Timings
-                        var msgBookId = "s3PrefixToUploadTo: " + _s3PrefixToUploadTo;
-                        progress.WriteMessage(msgBookId);
+                    // S3 URL can be reasonably deduced, as long as we have the S3 prefix, so print that out in Debug mode.
+                    // Format: $"https://s3.amazonaws.com/BloomLibraryBooks{isSandbox}/{s3PrefixToUploadTo}"
+                    // Example: https://s3.amazonaws.com/BloomLibraryBooks-Sandbox/8xhqkxGvg1/1697233000925/AutoSplit+Timings
+                    // Example (old format): https://s3.amazonaws.com/BloomLibraryBooks-Sandbox/bob_example@sil.org/8d0d9043-a1bb-422d-aa5b-29726cdcd96a/AutoSplit+Timings
+                    var msgBookId = "s3PrefixToUploadTo: " + _s3PrefixToUploadTo;
+                    progress.WriteMessage(msgBookId);
 #endif
 
-                        if (progress.CancelRequested)
-                            return "";
+                    if (progress.CancelRequested)
+                        return "";
 
-                        _s3Client.SetTemporaryCredentialsForBookUpload(s3Credentials);
-                        _s3Client.UploadBook(
-                            _s3PrefixToUploadTo,
-                            stagingDirectory,
-                            filesToUpload,
-                            progress
-                        );
-                        metadata.BaseUrl = _s3Client.GetBaseUrl($"{_s3PrefixToUploadTo}");
+                    _s3Client.SetTemporaryCredentialsForBookUpload(s3Credentials);
+                    _s3Client.UploadBook(
+                        _s3PrefixToUploadTo,
+                        stagingDirectory,
+                        filesToUpload,
+                        progress
+                    );
+                    metadata.BaseUrl = _s3Client.GetBaseUrl($"{_s3PrefixToUploadTo}");
 
-                        if (progress.CancelRequested)
-                            return "";
+                    if (progress.CancelRequested)
+                        return "";
 
-                        // Inform the server we have completed the upload.
-                        // It will update the database record's baseUrl to point to the new files and delete the old ones.
-                        BloomLibraryBookApiClient.FinishBookUpload(
-                            progress,
-                            transactionId,
-                            metadata.WebDataJson,
-                            changeUploader
-                        );
+                    // Inform the server we have completed the upload.
+                    // It will update the database record's baseUrl to point to the new files and delete the old ones.
+                    BloomLibraryBookApiClient.FinishBookUpload(
+                        progress,
+                        transactionId,
+                        metadata.WebDataJson,
+                        changeUploader
+                    );
 
-                        bookObjectId = transactionId;
-                        LastUploadBaseUrl = metadata.BaseUrl;
-                    }
+                    bookObjectId = transactionId;
+                    LastUploadBaseUrl = metadata.BaseUrl;
+                }
 
-                    if (IsProductionRun) // don't make it seem like there are more uploads than there really are if this is just a tester pushing to the sandbox
-                    {
-                        BloomAnalytics.Track(
-                            "UploadBook-Success",
-                            new Dictionary<string, string>()
-                            {
-                                { "url", metadata.BaseUrl },
-                                { "title", metadata.Title },
-                                { "uploader", UploadedBy },
-                                { "BookId", metadata.Id },
-                                { "isNewBook", isNewBook.ToString() },
-                            }
-                        );
-                    }
+                if (IsProductionRun) // don't make it seem like there are more uploads than there really are if this is just a tester pushing to the sandbox
+                {
+                    BloomAnalytics.Track(
+                        "UploadBook-Success",
+                        new Dictionary<string, string>()
+                        {
+                            { "url", metadata.BaseUrl },
+                            { "title", metadata.Title },
+                            { "uploader", UploadedBy },
+                            { "BookId", metadata.Id },
+                            { "isNewBook", isNewBook.ToString() },
+                        }
+                    );
                 }
             }
             catch (WebException e)
@@ -843,6 +848,17 @@ namespace Bloom.WebLibraryIntegration
             Destination == UploadDestination.Production && !IsDryRun;
 
         /// <summary>
+        /// While Bloom is running e2e tests (the --e2e flag), it may upload only to the sandbox,
+        /// whether from the Publish > Web screen or the command line, so that no automated run can
+        /// ever publish a book where the public would see it.
+        /// </summary>
+        public static bool IsUploadForbiddenInE2eRun => Program.RunningE2eTests && IsProductionRun;
+
+        /// <summary>What to say when IsUploadForbiddenInE2eRun is why we are not uploading.</summary>
+        public const string kUploadForbiddenInE2eRunMessage =
+            "Uploading to bloomlibrary.org is disabled while Bloom is running e2e tests (--e2e); an automated run may upload only to dev.bloomlibrary.org.";
+
+        /// <summary>
         /// Are we supposed to upload to the sandbox, either explicitly or by default?  (could be a dry run)
         /// </summary>
         public static bool UseSandbox
@@ -951,6 +967,19 @@ namespace Bloom.WebLibraryIntegration
         }
 
         /// <summary>
+        /// Make the temporary folder in which PrepareBookForUpload puts its copy of the book. It has
+        /// the name of the book's own folder, which becomes part of the book's address on the site, and
+        /// is inside a folder of this process, since another Bloom can be uploading at the same time.
+        /// </summary>
+        internal static TemporaryFolder MakeFolderForPreparedBook(Book.Book book)
+        {
+            var folderOfThisProcess = new TemporaryFolder("BloomUpload" + Environment.ProcessId);
+            var path = folderOfThisProcess.Combine(Path.GetFileName(book.FolderPath));
+            Directory.CreateDirectory(path);
+            return TemporaryFolder.TrackExisting(path, folderOfThisProcess.Dispose);
+        }
+
+        /// <summary>
         /// Save, make a copy, and remove unpublishable content from the copy
         /// </summary>
         internal static bool PrepareBookForUpload(
@@ -1016,9 +1045,16 @@ namespace Bloom.WebLibraryIntegration
         }
 
         /// <summary>
+        /// What FullUpload returns, in place of a book's ID, for a dry run that prepared the book
+        /// without any trouble.
+        /// </summary>
+        internal const string kDryRunSucceeded = "dry run succeeded";
+
+        /// <summary>
         /// Common routine used in normal upload and bulk upload.
         /// </summary>
-        /// <returns>On success, returns the book objectId; on failure, returns empty string</returns>
+        /// <returns>On success, returns the book objectId (kDryRunSucceeded for a dry run); on failure,
+        /// returns empty string</returns>
         internal async Task<string> FullUpload(
             Book.Book book,
             IProgress progress,
@@ -1166,6 +1202,10 @@ namespace Bloom.WebLibraryIntegration
 
                 if (progress.CancelRequested)
                     return "";
+
+                // The book is ready, and the rest is about sending it.
+                if (IsDryRun)
+                    return kDryRunSucceeded;
 
                 var bookObjectId = await UploadBookAsync(
                     bookFolder,
