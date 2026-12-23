@@ -61,6 +61,7 @@ import {
     closeFormatDialog,
     openFormatDialog,
     showFormatDialogTab,
+    waitForFormatGear,
 } from "./formatDialog";
 import { realClick, waitForClickToSettle } from "./realClick";
 import type { VerticalAlignment } from "./textBoxScrollBars";
@@ -1911,8 +1912,7 @@ export async function expectFormatGearInsideCell(
 ): Promise<void> {
     const target = await cell(page, row, column, tableIndex);
     const frame = editablePageFrame(page);
-    const gear = frame.locator("#formatButton");
-    await gear.waitFor({ state: "visible", timeout: kTableWaitMs });
+    await waitForFormatGear(page);
     const rects = await frame.evaluate(
         ({ gearSelector }) => {
             const asRect = (element: Element | null) => {
