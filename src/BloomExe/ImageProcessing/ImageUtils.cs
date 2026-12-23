@@ -25,7 +25,6 @@ using SIL.Progress;
 using TagLib;
 using TagLib.Png;
 using TagLib.Xmp;
-using Encoder = System.Drawing.Imaging.Encoder;
 using Logger = SIL.Reporting.Logger;
 using TempFile = SIL.IO.TempFile;
 
@@ -551,14 +550,6 @@ namespace Bloom.ImageProcessing
         }
 #endif
 
-        private static void ConfigureGraphicsForHighQualityScaling(Graphics g)
-        {
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.SmoothingMode = SmoothingMode.HighQuality;
-            g.CompositingQuality = CompositingQuality.HighQuality;
-        }
-
         private static void ConfigureGraphicsForFastScaling(Graphics g)
         {
             // Intended for intermediate bitmaps that will be further downscaled/rendered as thumbnails/buttons.
@@ -1057,6 +1048,11 @@ namespace Bloom.ImageProcessing
                         // an EXIF orientation.
                         imageInfo.SaveAs(destinationPath, saveFormat);
                     }
+                }
+                else if (imageInfo.FileIsTurnedByItsOrientation)
+                {
+                    // As above, the metadata that will be written needs upright pixels.
+                    imageInfo.SaveAs(destinationPath, saveFormat);
                 }
                 if (_createdTempImageFile != null)
                 {
@@ -2104,7 +2100,7 @@ namespace Bloom.ImageProcessing
         /// </summary>
         /// <remarks>
         /// Caller owns the returned Bitmap and must dispose it.
-        /// This method is subtly different from DrawResizedImage. In that method,
+        /// This method is subtly different from GetSizeToFit. In that method,
         /// both dimensions of the Size are maximums: the resulting image will fit
         /// in a rectangle that size. Here, we're trying to make an image smaller
         /// than the original, while being careful not to make either dimension
@@ -2136,7 +2132,7 @@ namespace Bloom.ImageProcessing
             var newWidth = Math.Max(1, (int)Math.Round(image.Width * scale));
             var newHeight = Math.Max(1, (int)Math.Round(image.Height * scale));
 
-            return CreateScaledBitmap(image, newWidth, newHeight, 0, 0);
+            return CreateScaledBitmap(image, newWidth, newHeight);
         }
 
         private static void RemoveTransparency(BloomImage original, string path, IProgress progress)
@@ -2595,17 +2591,27 @@ namespace Bloom.ImageProcessing
             image.Density = new Density(96, 96, DensityUnit.PixelsPerInch); // 72 dpi, the default, is rather low
             if (options.Size.Height > 0 && options.Size.Width > 0)
             {
-                // Resize would do a better job than Scale, but it can be much (~10x) slower on large images.
-                // Our size is already aspect-preserving to the nearest pixel, so ask for exactly that
-                // size. Fitting inside it instead could lose a pixel (3840x2156 came out 3839x2156,
-                // BL-16829). The distortion that the exact size forces is under half a pixel.
-                image.Scale(
-                    new MagickGeometry((uint)options.Size.Width, (uint)options.Size.Height)
-                    {
-                        IgnoreAspectRatio = true,
-                    }
-                );
+                ScaleTo(image, options.Size);
             }
+        }
+
+        /// <summary>
+        /// Scale the picture to exactly the given size, which should already have the picture's
+        /// proportions to the nearest pixel. A side that rounded down to nothing, as a very long
+        /// and thin picture's can, becomes one pixel.
+        /// </summary>
+        internal static void ScaleTo(IMagickImage<byte> image, Size size)
+        {
+            var width = (uint)Math.Max(1, size.Width);
+            var height = (uint)Math.Max(1, size.Height);
+            // Scaling would turn a palette picture into full color even at its own size.
+            if (image.Width == width && image.Height == height)
+                return;
+            // Resize would do a better job than Scale, but it can be much (~10x) slower on large images.
+            // Ask for exactly the size given. Fitting inside it instead could lose a pixel
+            // (3840x2156 came out 3839x2156, BL-16829). The distortion that the exact size forces
+            // is under half a pixel.
+            image.Scale(new MagickGeometry(width, height) { IgnoreAspectRatio = true });
         }
 
         /// <summary>
@@ -2649,6 +2655,21 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
+        /// Draw the picture on a color, leaving it with no see-through pixels.
+        /// </summary>
+        internal static void PutOnColor(IMagickImage<byte> image, Color color)
+        {
+            // ImageMagick keeps a black and white drawing in grays, which cannot show the color.
+            image.ColorSpace = ColorSpace.sRGB;
+            image.BackgroundColor = ToMagickColor(color);
+            image.Alpha(AlphaAction.Remove);
+        }
+
+        /// <summary>The Magick.NET color that is the same as a System.Drawing one.</summary>
+        internal static MagickColor ToMagickColor(Color color) =>
+            MagickColor.FromRgba(color.R, color.G, color.B, color.A);
+
+        /// <summary>
         /// Whether an EXIF orientation shows the picture turned a quarter turn, so that its width
         /// and height as shown are its pixels' height and width.
         /// </summary>
@@ -2684,6 +2705,14 @@ namespace Bloom.ImageProcessing
             return sourceFormat;
         }
 
+        // The widest see-through line drawing we make from a file. A bigger one can use too much
+        // memory (BL-2871).
+        private const int kMaxTransparentImageWidth = 1000;
+
+        /// <summary>
+        /// Make the white background of a .png file's picture see-through. Does nothing to a file
+        /// with any other extension.
+        /// </summary>
         private static void ApplyBloomTransparencyToFile(string imagePath)
         {
             if (!imagePath.EndsWith(".png", StringComparison.InvariantCultureIgnoreCase))
@@ -2691,21 +2720,14 @@ namespace Bloom.ImageProcessing
 
             using (var imageInfo = BloomImage.FromFileRobustly(imagePath))
             using (
-                var transparentImage = RuntimeImageProcessor.MakePngBackgroundTransparent(imageInfo)
+                var transparentImage = RuntimeImageProcessor.MakePngBackgroundTransparent(
+                    imageInfo,
+                    kMaxTransparentImageWidth
+                )
             )
             {
                 SetEncodingSettings(transparentImage, MagickFormat.Png, sourceIsJpeg: false);
                 RobustFile.WriteAllBytes(imagePath, transparentImage.ToByteArray(MagickFormat.Png));
-            }
-        }
-
-        public static void DrawImageWithOpaqueBackground(Image source, Bitmap target, Color color)
-        {
-            Rectangle rect = new Rectangle(Point.Empty, source.Size);
-            using (Graphics g = Graphics.FromImage(target))
-            {
-                g.Clear(color);
-                g.DrawImageUnscaledAndClipped(source, rect);
             }
         }
 
@@ -2760,19 +2782,12 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Save the image (of any format) to a jpeg file with 100 quality
+        /// Save the picture to a jpeg file with 100 quality
         /// Note that this is still going to introduce some errors if the input is a bitmap.
         /// </summary>
         /// <remarks>Will throw if the destination is locked and the user tells us to give up. </remarks>
-        public static void SaveAsTopQualityJpeg(Image image, string destinationPath)
+        public static void SaveAsTopQualityJpeg(IMagickImage<byte> image, string destinationPath)
         {
-            var jpgEncoder = ImageCodecInfo
-                .GetImageDecoders()
-                .First(codec => codec.FormatID == ImageFormat.Jpeg.Guid);
-            var encoder = Encoder.Quality;
-
-            //nb: there are cases (notably http://jira.palaso.org/issues/browse/WS-34711, after cropping a jpeg) where we get out of memory if we are not operating on a copy
-
             if (!Directory.Exists(Path.GetDirectoryName(destinationPath)))
             {
                 // Most likely the book is newly created and being renamed. We'll try again later in the right folder.
@@ -2783,14 +2798,9 @@ namespace Bloom.ImageProcessing
             // RobustFile.Replace which replaces both the file content and the file metadata (permissions).  The result of that if we use
             // the user's temp directory is described in http://issues.bloomlibrary.org/youtrack/issue/BL-3954.
             using (var temp = TempFile.InFolderOf(destinationPath))
-            using (var safetyImage = new Bitmap(image))
             {
-                using (var parameters = new EncoderParameters(1))
-                {
-                    //0 = max compression, 100 = least
-                    parameters.Param[0] = new EncoderParameter(encoder, 100L);
-                    SIL.IO.RobustImageIO.SaveImage(safetyImage, temp.Path, jpgEncoder, parameters);
-                }
+                image.Quality = 100;
+                RobustFile.WriteAllBytes(temp.Path, image.ToByteArray(MagickFormat.Jpeg));
                 FileUtils.ReplaceFileWithUserInteractionIfNeeded(temp.Path, destinationPath, null);
             }
         }
@@ -2815,34 +2825,28 @@ namespace Bloom.ImageProcessing
             return true;
         }
 
-        public static Image ResizeImageIfNecessary(
-            Size maxSize,
-            Image image,
-            bool shouldAddDashedBorder
-        )
-        {
-            return DrawResizedImage(maxSize, image, false, shouldAddDashedBorder);
-        }
-
-        public static Image CenterImageIfNecessary(
-            Size size,
-            Image image,
-            bool shouldAddDashedBorder
-        )
-        {
-            return DrawResizedImage(size, image, true, shouldAddDashedBorder);
-        }
-
         /// <summary>
-        /// Return a possibly resized and possibly centered image.  If no change is needed,
-        /// a new copy of the image is returned. Also possibly add a dashed border (for templates).
+        /// Return a copy of the image, made smaller if necessary to fit in maxSize.
         /// </summary>
         /// <remarks>
         /// Always returning a new image simplifies keeping track of when to dispose the original
-        /// image.
-        /// Note that this method never returns a larger image than the original: only one the
-        /// same size or smaller.
-        /// This routine is mainly for making thumbnails like those used in the Collection tab,
+        /// image. ThumbnailDrawing.ShrinkToFit does the same to a Magick.NET picture.
+        /// </remarks>
+        public static Bitmap ResizeImageIfNecessary(Size maxSize, Image image)
+        {
+            var size = GetSizeToFit(image.Size, maxSize);
+            return size == image.Size
+                ? new Bitmap(image)
+                : CreateScaledBitmap(image, size.Width, size.Height);
+        }
+
+        /// <summary>
+        /// The size at which a picture of the original size fits in maxSize with its proportions
+        /// kept: as large as it can be, but never larger than the original, and at least one pixel
+        /// each way.
+        /// </summary>
+        /// <remarks>
+        /// This is mainly for making thumbnails like those used in the Collection tab,
         /// that need to fit into a shape that is a known size in real pixels; accordingly,
         /// the ideal output image is as large as it can be while fitting in that space
         /// (exactly, in at least one dimension). We also have TryShrinkImageToApproxSize,
@@ -2852,67 +2856,19 @@ namespace Bloom.ImageProcessing
         /// more shrinking, the more important constraint is not to make the minimum
         /// dimension too small.
         /// </remarks>
-        private static Image DrawResizedImage(
-            Size maxSize,
-            Image image,
-            bool centerImage,
-            bool shouldAddDashedBorder
-        )
+        internal static Size GetSizeToFit(Size original, Size maxSize)
         {
-            // adapted from https://www.c-sharpcorner.com/article/resize-image-in-c-sharp/
-            var desiredHeight = maxSize.Height;
-            var desiredWidth = maxSize.Width;
-            if (image.Width == desiredWidth && image.Height == desiredHeight)
-            {
-                if (shouldAddDashedBorder)
-                    return AddDashedBorderToOtherwiseUnchangedImage(image);
-                return new Bitmap(image); // exact match already
-            }
-            int newHeight;
-            int newWidth;
-            if (image.Height <= desiredHeight && image.Width <= desiredWidth)
-            {
-                if (!centerImage)
-                {
-                    if (shouldAddDashedBorder)
-                        return AddDashedBorderToOtherwiseUnchangedImage(image);
-                    return new Bitmap(image);
-                }
-                newHeight = image.Height; // not really new...
-                newWidth = image.Width;
-            }
-            else
-            {
-                // Try resizing to desired width first
-                newHeight = image.Height * desiredWidth / image.Width;
-                newWidth = desiredWidth;
-                if (newHeight > desiredHeight)
-                {
-                    // Resize to desired height instead
-                    newWidth = image.Width * desiredHeight / image.Height;
-                    newHeight = desiredHeight;
-                }
-            }
-            // The following x and y are only non-zero when centering an image and then one or the other will be (non-zero).
-            var canvasWidth = centerImage ? desiredWidth : newWidth;
-            var canvasHeight = centerImage ? desiredHeight : newHeight;
-            var x = (canvasWidth - newWidth) / 2;
-            var y = (canvasHeight - newHeight) / 2;
-            return CreateScaledBitmap(
-                image,
-                newWidth,
-                newHeight,
-                x,
-                y,
-                canvasWidth,
-                canvasHeight,
-                shouldAddDashedBorder
+            if (original.Width <= maxSize.Width && original.Height <= maxSize.Height)
+                return original;
+            // Try resizing to desired width first
+            var height = original.Height * maxSize.Width / original.Width;
+            if (height <= maxSize.Height)
+                return new Size(maxSize.Width, Math.Max(1, height));
+            // Resize to desired height instead
+            return new Size(
+                Math.Max(1, original.Width * maxSize.Height / original.Height),
+                maxSize.Height
             );
-        }
-
-        private static Pen GetDashedBlackPen()
-        {
-            return new Pen(Brushes.Black, 2) { DashStyle = DashStyle.Dash };
         }
 
         /// <summary>
@@ -2920,53 +2876,18 @@ namespace Bloom.ImageProcessing
         /// Uses fast scaling settings suitable for thumbnails and intermediate images.
         /// </summary>
         /// <param name="sourceImage">The image to draw</param>
-        /// <param name="drawWidth">Width of the source image in the target bitmap</param>
-        /// <param name="drawHeight">Height of the source image in the target bitmap</param>
-        /// <param name="drawX">X offset where the image should be drawn (for centering)</param>
-        /// <param name="drawY">Y offset where the image should be drawn (for centering)</param>
-        /// <param name="canvasWidth">Width of the bitmap to create (defaults to drawWidth if 0)</param>
-        /// <param name="canvasHeight">Height of the bitmap to create (defaults to drawHeight if 0)</param>
-        /// <param name="shouldAddDashedBorder">If true, adds a dashed black border around the drawn image</param>
+        /// <param name="width">Width of the bitmap to create</param>
+        /// <param name="height">Height of the bitmap to create</param>
         /// <returns>A new Bitmap containing the scaled image</returns>
-        private static Bitmap CreateScaledBitmap(
-            Image sourceImage,
-            int drawWidth,
-            int drawHeight,
-            int drawX = 0,
-            int drawY = 0,
-            int canvasWidth = 0,
-            int canvasHeight = 0,
-            bool shouldAddDashedBorder = false
-        )
+        private static Bitmap CreateScaledBitmap(Image sourceImage, int width, int height)
         {
-            if (canvasWidth == 0)
-                canvasWidth = drawWidth;
-            if (canvasHeight == 0)
-                canvasHeight = drawHeight;
-
-            var bitmap = new Bitmap(canvasWidth, canvasHeight);
+            var bitmap = new Bitmap(width, height);
             using (var g = Graphics.FromImage(bitmap))
             {
                 ConfigureGraphicsForFastScaling(g);
-                g.DrawImage(sourceImage, drawX, drawY, drawWidth, drawHeight);
-                if (shouldAddDashedBorder)
-                {
-                    var pen = GetDashedBlackPen();
-                    g.DrawRectangle(pen, new Rectangle(drawX, drawY, drawWidth, drawHeight));
-                }
+                g.DrawImage(sourceImage, 0, 0, width, height);
             }
             return bitmap;
-        }
-
-        private static Image AddDashedBorderToOtherwiseUnchangedImage(Image source)
-        {
-            using (var graphic = Graphics.FromImage(source))
-            {
-                var pen = GetDashedBlackPen();
-                graphic.DrawRectangle(pen, new Rectangle(0, 0, source.Width, source.Height));
-            }
-
-            return source;
         }
 
         /// <summary>

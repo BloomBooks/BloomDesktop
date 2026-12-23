@@ -19,6 +19,15 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
+        /// One row of the picture's pixels as R, G, B bytes, from left to right.
+        /// </summary>
+        public static byte[] RowToRgb(IMagickImage<byte> image, int row)
+        {
+            using var pixels = image.GetPixelsUnsafe();
+            return pixels.ToByteArray(0, row, image.Width, 1, PixelMapping.RGB);
+        }
+
+        /// <summary>
         /// A new picture made from B, G, R, A bytes, such as those ToBgra gives. The caller owns it.
         /// </summary>
         public static MagickImage FromBgra(byte[] bgra, int width, int height)

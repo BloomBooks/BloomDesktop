@@ -46,9 +46,6 @@ namespace Bloom.Book
         string FolderPath { get; }
         string PathToExistingHtml { get; }
 
-        // Caller owns the returned image and must dispose it promptly.
-        bool TryGetPremadeThumbnail(string fileName, out Image image);
-
         //bool DeleteBook();
         bool RemoveBookThumbnail(string fileName);
         string ErrorMessagesHtml { get; }
@@ -453,19 +450,6 @@ namespace Bloom.Book
         public IFileLocator GetFileLocator()
         {
             return _fileLocator;
-        }
-
-        public bool TryGetPremadeThumbnail(string fileName, out Image image)
-        {
-            string path = Path.Combine(FolderPath, fileName);
-            if (RobustFile.Exists(path))
-            {
-                // Caller owns this image and must dispose it promptly to release any file lock.
-                image = RobustImageIO.GetImageFromFile(path);
-                return true;
-            }
-            image = null;
-            return false;
         }
 
         public HtmlDom Dom { get; private set; }

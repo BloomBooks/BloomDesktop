@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using Bloom.ImageProcessing;
+using Bloom.Utils;
 using ImageMagick;
 using NUnit.Framework;
 using SIL.IO;
@@ -19,65 +20,9 @@ namespace BloomTests.ImageProcessing
         [Test]
         public void FileName_CreatedWithImageOnly_Null()
         {
-            using (var pi = BloomImage.FromImage(new Bitmap(10, 10)))
+            using (var pi = BloomClipboard.ToBloomImage(new Bitmap(10, 10)))
             {
                 Assert.IsNull(pi.FileName);
-            }
-        }
-
-        /// <summary>
-        /// A picture made from a System.Drawing image has that image's size and pixels, and
-        /// ToBitmap gives them back.
-        /// </summary>
-        [Test]
-        public void FromImage_ThenToBitmap_KeepsThePixels()
-        {
-            var colors = new[]
-            {
-                Color.FromArgb(255, 10, 20, 30),
-                Color.FromArgb(128, 200, 100, 50),
-                Color.FromArgb(0, 0, 0, 0),
-            };
-            var bitmap = new Bitmap(colors.Length, 2, PixelFormat.Format32bppArgb);
-            for (var x = 0; x < colors.Length; x++)
-            {
-                bitmap.SetPixel(x, 0, colors[x]);
-                bitmap.SetPixel(x, 1, Color.White);
-            }
-            Assert.That(
-                bitmap.GetPixel(1, 0).ToArgb(),
-                Is.EqualTo(colors[1].ToArgb()),
-                "setup: the half-transparent pixel should be in place"
-            );
-            using (var pi = BloomImage.FromImage(bitmap))
-            using (var result = pi.ToBitmap())
-            {
-                Assert.That(pi.Size, Is.EqualTo(new Size(colors.Length, 2)));
-                Assert.That(result.Size, Is.EqualTo(new Size(colors.Length, 2)));
-                for (var x = 0; x < colors.Length; x++)
-                {
-                    Assert.That(
-                        result.GetPixel(x, 0).ToArgb(),
-                        Is.EqualTo(colors[x].ToArgb()),
-                        $"pixel {x} of the top row"
-                    );
-                    Assert.That(result.GetPixel(x, 1).ToArgb(), Is.EqualTo(Color.White.ToArgb()));
-                }
-            }
-        }
-
-        [Test]
-        public void FromImage_LeavesTheCallersPictureUsable()
-        {
-            using (var bitmap = new Bitmap(10, 6))
-            {
-                using (var pi = BloomImage.FromImage(bitmap))
-                    Assert.That(pi.Size, Is.EqualTo(new Size(10, 6)), "setup");
-                Assert.DoesNotThrow(() =>
-                {
-                    using (var stream = new MemoryStream())
-                        bitmap.Save(stream, ImageFormat.Png);
-                });
             }
         }
 
@@ -132,15 +77,42 @@ namespace BloomTests.ImageProcessing
         }
 
         [Test]
-        public void FromImage_NullImage_Throws()
+        public void FromPicture_NullPicture_Throws()
         {
-            Assert.Throws<ArgumentNullException>(() => BloomImage.FromImage(null));
+            Assert.Throws<ArgumentNullException>(() =>
+                BloomImage.FromPicture(null, ImageFileFormat.Png)
+            );
+        }
+
+        [Test]
+        public void FromBytes_Png_HasItsPixelsAndFormatButNoFile()
+        {
+            byte[] png;
+            using (var red = new MagickImage(MagickColors.Red, 3, 2))
+                png = red.ToByteArray(MagickFormat.Png);
+
+            using var image = BloomImage.FromBytes(png, "a test");
+
+            Assert.That(image.Size, Is.EqualTo(new Size(3, 2)));
+            Assert.That(image.Format, Is.EqualTo(ImageFileFormat.Png));
+            Assert.That(image.OriginalFilePath, Is.Null);
+            using (var pixels = image.Picture.GetPixels())
+                Assert.That(pixels.GetPixel(1, 1).ToColor(), Is.EqualTo(MagickColors.Red));
+        }
+
+        [Test]
+        public void FromBytes_NotAPicture_ThrowsSayingWhereItCameFrom()
+        {
+            var error = Assert.Throws<NotSupportedException>(() =>
+                BloomImage.FromBytes(new byte[] { 1, 2, 3, 4 }, "The clipboard's PNG")
+            );
+            Assert.That(error.Message, Does.Contain("The clipboard's PNG"));
         }
 
         [Test]
         public void ReplacePicture_DisposesTheOldPictureAndUsesTheNewOne()
         {
-            using (var pi = BloomImage.FromImage(new Bitmap(1, 1)))
+            using (var pi = BloomClipboard.ToBloomImage(new Bitmap(1, 1)))
             {
                 var oldPicture = pi.Picture;
                 Assert.That(oldPicture.Width, Is.EqualTo(1), "setup");
@@ -249,7 +221,7 @@ namespace BloomTests.ImageProcessing
             using (var originalBitmap = new Bitmap(10, 10, pixelFormat))
             using (var saved = TempFile.WithExtension(extension))
             {
-                using (var bloomImageToSave = BloomImage.FromImage(originalBitmap))
+                using (var bloomImageToSave = BloomClipboard.ToBloomImage(originalBitmap))
                 {
                     bloomImageToSave.Save(saved.Path);
                 }

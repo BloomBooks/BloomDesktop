@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
@@ -930,35 +929,17 @@ namespace Bloom.CollectionTab
             return dom.RawDom;
         }
 
-        public void UpdateThumbnailAsync(
-            Book.Book book,
-            HtmlThumbNailer.ThumbnailOptions thumbnailOptions,
-            Action<Book.BookInfo, Image> callback,
-            Action<Book.BookInfo, Exception> errorCallback
-        )
-        {
-            if (!(book is ErrorBook))
-            {
-                _thumbNailer.RebuildThumbNailAsync(book, thumbnailOptions, callback, errorCallback);
-            }
-        }
-
+        /// <summary>
+        /// Make the book's thumbnail again and tell the collection tab to show it.
+        /// </summary>
         public void UpdateThumbnailAsync(Book.Book book)
         {
-            UpdateThumbnailAsync(
+            if (book is ErrorBook)
+                return;
+            _thumbNailer.RebuildThumbNailAsync(
                 book,
                 BookThumbNailer.GetCoverThumbnailOptions(-1, Guid.Empty),
-                (bookInfo, image) =>
-                {
-                    try
-                    {
-                        RefreshOneThumbnail(bookInfo, image);
-                    }
-                    finally
-                    {
-                        image?.Dispose();
-                    }
-                },
+                RefreshOneThumbnail,
                 HandleThumbnailerErrror
             );
         }
@@ -967,7 +948,7 @@ namespace Bloom.CollectionTab
         // triggered by the "Update Thumbnail" menu item;
         // If we are entering the Collection tab then the listener is probably not mounted yet
         // and will rely on other cache busting instead (BL-16199)
-        private void RefreshOneThumbnail(Book.BookInfo bookInfo, Image image)
+        private void RefreshOneThumbnail(Book.BookInfo bookInfo)
         {
             _webSocketServer.SendString("bookImage", "reload", bookInfo.Id);
         }
@@ -984,7 +965,7 @@ namespace Bloom.CollectionTab
                 Logger.WriteError("Could not save error icon for book", e);
             }
 
-            RefreshOneThumbnail(bookInfo, Resources.Error70x70);
+            RefreshOneThumbnail(bookInfo);
         }
 
         internal (string dirName, string dirPrefix) GetDirNameAndPrefixForCollectionBloomPack()

@@ -16,11 +16,11 @@ using Bloom.SafeXml;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.web;
 using BloomTests.Book;
+using BloomTests.RuntimeImageProcessing;
 using ICSharpCode.SharpZipLib.Zip;
 using NUnit.Framework;
 using SIL.Core.ClearShare;
 using SIL.IO;
-using SIL.PlatformUtilities;
 using SIL.Progress;
 using SIL.TestUtilities;
 using Directory = System.IO.Directory;
@@ -1712,7 +1712,7 @@ namespace BloomTests.Publish.BloomPub
         private const string _pathToTestImages = "src/BloomTests/ImageProcessing/images";
 
         [Test]
-        public void GetBytesOfReducedImage_SmallPngImageMadeTransparent()
+        public void GetBytesOfReducedImage_SmallPngImageAlreadyTransparent_StaysSame()
         {
             // bird.png:                   PNG image data, 274 x 300, 8-bit/color RGBA, non-interlaced
 
@@ -1726,19 +1726,11 @@ namespace BloomTests.Publish.BloomPub
                 true,
                 new ImagePublishSettings()
             );
-            Assert.That(reducedBytes, Is.Not.EqualTo(originalBytes)); // no easy way to check it was made transparent, but should be changed.
-            // Size should not change much.
-            if (Platform.IsLinux)
-            {
-                // Linux graphics code isn't as sophisticated as Windows: the file size seems to
-                // grow a lot more.
-                Assert.That(reducedBytes.Length, Is.LessThan(originalBytes.Length * 2));
-            }
-            else
-            {
-                Assert.That(reducedBytes.Length, Is.LessThan(originalBytes.Length * 11 / 10));
-            }
-            Assert.That(reducedBytes.Length, Is.GreaterThan(originalBytes.Length * 9 / 10));
+            Assert.That(
+                reducedBytes,
+                Is.EqualTo(originalBytes),
+                "bird.png is small enough (274x300) and already transparent"
+            );
             using (var tempFile = TempFile.WithExtension(Path.GetExtension(path)))
             {
                 var oldMetadata = MetadataCore.CreateMetadataCoreFromFile(path);
@@ -1972,6 +1964,100 @@ namespace BloomTests.Publish.BloomPub
                         "should have switched to 32bit depth"
                     );
             }
+        }
+
+        /// <summary>
+        /// A line drawing for a colored page gets a see-through background, unless it is a JPEG,
+        /// which cannot have one and so stays white.
+        /// </summary>
+        [TestCase(".png", true, 0)]
+        [TestCase(".png", false, 255)]
+        [TestCase(".jpg", true, 255)]
+        [TestCase(".jpg", false, 255)]
+        public void GetBytesOfReducedImage_LargeLineDrawing_SeeThroughOnlyInAPngForAColoredPage(
+            string extension,
+            bool forUseOnColoredBackground,
+            int expectedAlphaOfWhite
+        )
+        {
+            using var file = RuntimeImageProcessingTests.MakeLineDrawing(extension, 2560, 1440);
+            var settings = new ImagePublishSettings();
+            Assert.That(settings.MaxWidth, Is.EqualTo(1280), "setup");
+            Assert.That(settings.MaxHeight, Is.EqualTo(720), "setup");
+
+            var bytes = BookCompressor.GetImageBytesForElectronicPub(
+                file.Path,
+                forUseOnColoredBackground,
+                settings
+            );
+
+            Assert.That(
+                ImageUtils.GetImageFileFormat(bytes),
+                Is.EqualTo(ImageUtils.GetImageFileFormat(file.Path))
+            );
+            using var stream = new MemoryStream(bytes);
+            using var result = new Bitmap(stream);
+            Assert.That(result.Size, Is.EqualTo(new Size(1280, 720)));
+            var background = result.GetPixel(5, 5);
+            Assert.That(background.A, Is.EqualTo(expectedAlphaOfWhite));
+            if (expectedAlphaOfWhite == 255)
+                Assert.That(background.ToArgb(), Is.EqualTo(Color.White.ToArgb()));
+            var ink = result.GetPixel(result.Width / 2, result.Height / 4);
+            Assert.That(ink.A, Is.GreaterThan(250), $"the circle should be black, not {ink}");
+            Assert.That(ink.R + ink.G + ink.B, Is.LessThan(20), $"should be black, not {ink}");
+        }
+
+        /// <summary>
+        /// A line drawing that is small enough already keeps its size, and gets a see-through
+        /// background if it is for a colored page. If not, its file is used as it is.
+        /// </summary>
+        [TestCase("aor_Nab037.png")] // black and white palette
+        [TestCase("line-art-tests/yes/Boxes.png")] // full color
+        public void GetBytesOfReducedImage_SmallLineDrawing_ChangedOnlyForAColoredPage(
+            string fileName
+        )
+        {
+            var path = FileLocationUtilities.GetFileDistributedWithApplication(
+                _pathToTestImages + "/" + Path.GetDirectoryName(fileName),
+                Path.GetFileName(fileName)
+            );
+            using var original = new Bitmap(path);
+            Assert.That(
+                original.GetPixel(0, 0).ToArgb(),
+                Is.EqualTo(Color.White.ToArgb()),
+                "setup: the background should be opaque white"
+            );
+
+            var forWhitePage = BookCompressor.GetImageBytesForElectronicPub(
+                path,
+                false,
+                new ImagePublishSettings()
+            );
+            var forColoredPage = BookCompressor.GetImageBytesForElectronicPub(
+                path,
+                true,
+                new ImagePublishSettings()
+            );
+
+            Assert.That(forWhitePage, Is.EqualTo(RobustFile.ReadAllBytes(path)));
+            using var stream = new MemoryStream(forColoredPage);
+            using var result = new Bitmap(stream);
+            Assert.That(result.Size, Is.EqualTo(original.Size));
+            Assert.That(result.GetPixel(0, 0).A, Is.EqualTo(0), "the background");
+            var inkPixels = 0;
+            for (var y = 0; y < original.Height; y += 5)
+            for (var x = 0; x < original.Width; x += 5)
+            {
+                if (original.GetPixel(x, y).ToArgb() != Color.Black.ToArgb())
+                    continue;
+                inkPixels++;
+                Assert.That(
+                    result.GetPixel(x, y).ToArgb(),
+                    Is.EqualTo(Color.Black.ToArgb()),
+                    $"the ink at ({x}, {y})"
+                );
+            }
+            Assert.That(inkPixels, Is.GreaterThan(20), "sanity: enough ink should be checked");
         }
 
         [Test]

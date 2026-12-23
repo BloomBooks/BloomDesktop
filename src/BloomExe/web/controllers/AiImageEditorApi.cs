@@ -127,10 +127,9 @@ namespace Bloom.web.controllers
         };
 
         // The subset of AllowedImageExtensions that Bloom's import processing can actually
-        // open. BloomImage decodes through GDI+, which has no WebP codec, so handing it a
-        // .webp throws every time — those are copied verbatim instead (see
-        // ImportImageIntoBookFolder). Kept as its own list rather than "everything but webp"
-        // so that adding a format above is a deliberate decision here too.
+        // handle. BloomImage cannot save a picture as WebP, so .webp files are copied verbatim
+        // instead (see ImportImageIntoBookFolder). Kept as its own list rather than "everything
+        // but webp" so that adding a format above is a deliberate decision here too.
         private static readonly HashSet<string> ProcessableImageExtensions = new HashSet<string>(
             StringComparer.OrdinalIgnoreCase
         )
@@ -2158,7 +2157,7 @@ namespace Bloom.web.controllers
                             // Put the credits back on whatever was just written, exactly as
                             // PageEditingModel.ChangePicture does after the same call — and for the
                             // same reason. Processing can rewrite the bytes (a Magick.NET
-                            // resize, or a save through GDI+ for a non-web format), and libpalaso
+                            // resize, or a save in another format), and libpalaso
                             // keeps the licence only in the XMP packet, which a rewrite can
                             // drop. Creator and copyright happen to survive, because they
                             // are also written as PNG tEXt keys, so the symptom is narrow and easy

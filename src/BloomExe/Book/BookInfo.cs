@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -374,35 +373,6 @@ namespace Bloom.Book
         /// the collection tab listing of books.
         /// </summary>
         public string ThumbnailLabel { get; set; }
-
-        public bool TryGetPremadeThumbnail(out Image image)
-        {
-            string path = Path.Combine(FolderPath, "thumbnail.png");
-            if (RobustFile.Exists(path))
-            {
-                try
-                {
-                    // Caller owns this image and must dispose it promptly to release any file lock.
-                    image = RobustImageIO.GetImageFromFile(path);
-                    return true;
-                }
-                catch (Exception e) // If that file became corrupted, we would not want to lock user out of their book.
-                {
-                    Bloom.Utils.MiscUtils.SuppressUnusedExceptionVarWarning(e);
-                    // Per BL-5241, and since some books in BL.org have empty thumbnail.png files and can easily get into
-                    // books from bloom library, and we don't fix them there, we don't want a yellow screen even for alpha.
-                    NonFatalProblem.Report(
-                        ModalIf.None,
-                        PassiveIf.All,
-                        "Could not read thumbnail.png",
-                        "Could not read thumbnail.png at " + FolderPath
-                    );
-                    //The file will be re-generate now.
-                }
-            }
-            image = null;
-            return false;
-        }
 
         public void SavePublishSettings()
         {

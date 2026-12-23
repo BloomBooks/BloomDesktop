@@ -753,44 +753,6 @@ namespace Bloom.Book
             return pageDom;
         }
 
-#if USE_HTMLTHUMBNAILER_FOR_COVER
-        public HtmlDom GetPreviewXmlDocumentForFirstPage()
-        {
-            if (HasFatalError)
-            {
-                return null;
-            }
-
-            var bookDom = GetBookDomWithStyleSheets("previewMode.css", "thumbnail.css");
-
-            HideEverythingButFirstPageAndRemoveScripts(bookDom.RawDom);
-            return bookDom;
-        }
-
-        private static void HideEverythingButFirstPageAndRemoveScripts(SafeXmlDocument bookDom)
-        {
-            bool onFirst = true;
-            foreach (
-                SafeXmlElement elt in bookDom.SafeSelectNodes(
-                    "//div[contains(@class, 'bloom-page')]"
-                )
-            )
-            {
-                if (!onFirst)
-                {
-                    elt.SetAttribute("style", "", "display:none");
-                }
-                onFirst = false;
-            }
-            //Without casting to array, Mono considers this manipulating the enumerable list
-            foreach (var node in bookDom.SafeSelectNodes("//script").Cast<SafeXmlNode>().ToArray())
-            {
-                //TODO: this removes image scaling, which is ok so long as it's already scaled with width/height attributes
-                node.ParentNode.RemoveChild(node);
-            }
-        }
-#endif
-
         private static void DeletePages(
             SafeXmlDocument bookDom,
             Func<SafeXmlElement, bool> pageSelectingPredicate

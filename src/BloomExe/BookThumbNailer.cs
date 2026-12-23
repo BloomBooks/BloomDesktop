@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using System.Xml;
 using Bloom.Book;
 using Bloom.ImageProcessing;
-using Bloom.Properties;
 using Bloom.Publish;
 using Bloom.SafeXml;
 using SIL.IO;
@@ -46,69 +45,31 @@ namespace Bloom
             get { return _thumbnailProvider; }
         }
 
-        private static Image CreateDisposableErrorThumbnail()
-        {
-            return Resources.Error70x70.Clone() as Image;
-        }
-
         private void GetThumbNailOfBookCover(
             Book.Book book,
             HtmlThumbNailer.ThumbnailOptions thumbnailOptions,
-            Action<Image> callback,
-            Action<Exception> errorCallback,
-            bool async
+            Action callback,
+            Action<Exception> errorCallback
         )
         {
             if (book is ErrorBook)
             {
-                callback(CreateDisposableErrorThumbnail());
+                callback();
                 return;
             }
             try
             {
                 if (book.HasFatalError) //NB: we might not know yet... we don't fully load every book just to show its thumbnail
                 {
-                    callback(CreateDisposableErrorThumbnail());
+                    callback();
                     return;
                 }
                 GenerateImageForWeb(book);
-
-                Image thumb;
-                if (book.Storage.TryGetPremadeThumbnail(thumbnailOptions.FileName, out thumb))
-                {
-                    callback(thumb);
-                    return;
-                }
-
-#if USE_HTMLTHUMBNAILER_FOR_COVER
-                var dom = book.GetPreviewXmlDocumentForFirstPage();
-                if (dom == null)
-                {
-                    callback(CreateDisposableErrorThumbnail());
-                    return;
-                }
-                string folderForCachingThumbnail;
-
-                folderForCachingThumbnail = book.StoragePageFolder;
-                _thumbnailProvider.GetThumbnail(
-                    folderForCachingThumbnail,
-                    book.Storage.Key,
-                    dom,
-                    thumbnailOptions,
-                    callback,
-                    errorCallback,
-                    async
-                );
-#else
-                if (!CreateThumbnailOfCoverImage(book, thumbnailOptions, callback))
-                {
-                    callback(CreateDisposableErrorThumbnail());
-                }
-#endif
+                CreateThumbnailOfCoverImage(book, thumbnailOptions);
+                callback();
             }
             catch (Exception err)
             {
-                callback(CreateDisposableErrorThumbnail());
                 errorCallback(err);
                 Debug.Fail(err.Message);
             }
@@ -219,13 +180,12 @@ namespace Bloom
         /// <returns>Returns true if successful; false otherwise. </returns>
         internal static bool CreateThumbnailOfCoverImage(
             Book.Book book,
-            HtmlThumbNailer.ThumbnailOptions options,
-            Action<Image> callback = null
+            HtmlThumbNailer.ThumbnailOptions options
         )
         {
             // If the book has been renamed we'll get a new request for the thumbnail of the new name.
             // If it's been deleted, we don't need a thumbnail for it.
-            // If something else is wrong...well, at worst we use a generic thumbnail.
+            // If something else is wrong, the book goes without a thumbnail.
             if (!Directory.Exists(book.FolderPath))
                 return false;
             var imageSrc = book.GetCoverImagePathAndElt(out SafeXmlElement coverImgElt);
@@ -314,52 +274,32 @@ namespace Bloom
                     imageSrc = transparentImageFile;
                 using (var coverImage = BloomImage.FromFileRobustly(imageSrc))
                 {
-                    Image picture = coverImage.ToBitmap();
-                    try
+                    var picture = coverImage.Picture;
+                    var needsCoverColor =
+                        imageSrc == transparentImageFile || coverImage.HasTransparency();
+                    ThumbnailDrawing.ShrinkToFit(picture, new Size(size, size));
+                    if (needsCoverColor)
                     {
-                        if (imageSrc == transparentImageFile || coverImage.HasTransparency())
-                            ReplaceImage(
-                                ref picture,
-                                MakeImageOpaque(picture, book.GetCoverColor())
-                            );
-                        var shouldAddDashedBorder =
-                            options.BorderStyle
-                            == HtmlThumbNailer.ThumbnailOptions.BorderStyles.Dashed;
-                        ReplaceImage(
-                            ref picture,
-                            options.CenterImageUsingTransparentPadding
-                                ? ImageUtils.CenterImageIfNecessary(
-                                    new Size(size, size),
-                                    picture,
-                                    shouldAddDashedBorder
-                                )
-                                : ImageUtils.ResizeImageIfNecessary(
-                                    new Size(size, size),
-                                    picture,
-                                    shouldAddDashedBorder
-                                )
-                        );
-                        switch (Path.GetExtension(destFilePath).ToLowerInvariant())
-                        {
-                            case ".jpg":
-                            case ".jpeg":
-                                ImageUtils.SaveAsTopQualityJpeg(picture, destFilePath);
-                                break;
-                            default:
-                                // Saving through the BloomImage keeps the cover picture's metadata.
-                                coverImage.ReplacePicture(
-                                    SystemDrawingBridge.ToMagickImage(picture),
-                                    ImageFileFormat.Unknown
-                                );
-                                BloomImage.SaveImageRobustly(coverImage, destFilePath);
-                                break;
-                        }
-                        if (callback != null)
-                            callback(picture.Clone() as Image); // don't leave GC to chance
+                        ImageUtils.TryCssColorFromString(book.GetCoverColor(), out var coverColor);
+                        ImageUtils.PutOnColor(picture, coverColor);
                     }
-                    finally
+                    var pictureArea = options.CenterImageUsingTransparentPadding
+                        ? ThumbnailDrawing.CenterOnTransparentCanvas(picture, new Size(size, size))
+                        : new Rectangle(0, 0, (int)picture.Width, (int)picture.Height);
+                    if (options.BorderStyle == HtmlThumbNailer.ThumbnailOptions.BorderStyles.Dashed)
+                        ThumbnailDrawing.AddDashedBorder(picture, pictureArea);
+                    // A photo's own metadata can be many times the size of its thumbnail.
+                    picture.Strip();
+                    switch (Path.GetExtension(destFilePath).ToLowerInvariant())
                     {
-                        picture.Dispose();
+                        case ".jpg":
+                        case ".jpeg":
+                            ImageUtils.SaveAsTopQualityJpeg(picture, destFilePath);
+                            break;
+                        default:
+                            // Saving through the BloomImage keeps the cover picture's credits.
+                            BloomImage.SaveImageRobustly(coverImage, destFilePath);
+                            break;
                     }
                 }
             }
@@ -371,27 +311,6 @@ namespace Bloom
                     RobustFile.Delete(croppedImagePath);
             }
             return true;
-        }
-
-        /// <summary>
-        /// Make <paramref name="image"/> refer to <paramref name="replacement"/>, disposing the
-        /// picture it referred to unless that is the replacement itself (adding a dashed border
-        /// draws on the picture it is given and returns it).
-        /// </summary>
-        private static void ReplaceImage(ref Image image, Image replacement)
-        {
-            if (!ReferenceEquals(image, replacement))
-                image.Dispose();
-            image = replacement;
-        }
-
-        private static Image MakeImageOpaque(Image source, string coverColorString)
-        {
-            var target = new Bitmap(source.Width, source.Height);
-            Color coverColor;
-            ImageUtils.TryCssColorFromString(coverColorString, out coverColor);
-            ImageUtils.DrawImageWithOpaqueBackground(source, target, coverColor);
-            return target;
         }
 
         /// <summary>
@@ -525,8 +444,8 @@ namespace Bloom
         }
 
         /// <summary>
-        /// Will call either 'callback' or 'errorCallback'.
-        /// The callback receives an image that the callback must dispose when done.
+        /// Will call 'callback' when the thumbnail file is as up to date as it can be, or
+        /// 'errorCallback' if making it failed.
         /// </summary>
         /// <param name="book"></param>
         /// <param name="thumbnailOptions"></param>
@@ -535,11 +454,11 @@ namespace Bloom
         public void RebuildThumbNailAsync(
             Book.Book book,
             HtmlThumbNailer.ThumbnailOptions thumbnailOptions,
-            Action<BookInfo, Image> callback,
+            Action<BookInfo> callback,
             Action<BookInfo, Exception> errorCallback
         )
         {
-            RebuildThumbNail(book, thumbnailOptions, callback, errorCallback, true);
+            RebuildThumbNail(book, thumbnailOptions, callback, errorCallback);
         }
 
         /// <summary>
@@ -555,12 +474,11 @@ namespace Bloom
             RebuildThumbNail(
                 book,
                 thumbnailOptions,
-                (info, image) => image?.Dispose(),
+                info => { },
                 (info, ex) =>
                 {
                     throw ex;
-                },
-                false
+                }
             );
         }
 
@@ -574,8 +492,8 @@ namespace Bloom
         }
 
         /// <summary>
-        /// Will call either 'callback' or 'errorCallback'.
-        /// The callback receives an image that the callback must dispose when done.
+        /// Will call 'callback' when the thumbnail file is as up to date as it can be, or
+        /// 'errorCallback' if making it failed.
         /// </summary>
         /// <param name="book"></param>
         /// <param name="thumbnailOptions"></param>
@@ -584,9 +502,8 @@ namespace Bloom
         private void RebuildThumbNail(
             Book.Book book,
             HtmlThumbNailer.ThumbnailOptions thumbnailOptions,
-            Action<BookInfo, Image> callback,
-            Action<BookInfo, Exception> errorCallback,
-            bool async
+            Action<BookInfo> callback,
+            Action<BookInfo, Exception> errorCallback
         )
         {
             try
@@ -594,9 +511,7 @@ namespace Bloom
                 if (!book.Storage.RemoveBookThumbnail(thumbnailOptions.FileName))
                 {
                     // thumbnail is marked readonly, so just use it
-                    Image thumb;
-                    book.Storage.TryGetPremadeThumbnail(thumbnailOptions.FileName, out thumb);
-                    callback(book.BookInfo, thumb);
+                    callback(book.BookInfo);
                     return;
                 }
 
@@ -606,7 +521,7 @@ namespace Bloom
                 GetThumbNailOfBookCover(
                     book,
                     thumbnailOptions,
-                    image => callback(book.BookInfo, image),
+                    () => callback(book.BookInfo),
                     error =>
                     {
                         //Enhance; this isn't a very satisfying time to find out, because it's only going to happen if we happen to be rebuilding the thumbnail.
@@ -615,8 +530,7 @@ namespace Bloom
                         //keep showing green error boxes.
                         book.CheckForErrors();
                         errorCallback(book.BookInfo, error);
-                    },
-                    async
+                    }
                 );
             }
             catch (Exception error)

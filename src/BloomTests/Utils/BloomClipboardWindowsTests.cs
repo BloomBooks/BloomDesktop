@@ -2,10 +2,14 @@
 // (https://github.com/sillsdev/libpalaso), with its test images.
 // Copyright (c) 2007-2026 SIL Global
 // This software is licensed under the MIT License (http://opensource.org/licenses/MIT)
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
+using System.Windows.Forms;
 using Bloom;
 using Bloom.ImageProcessing;
 using Bloom.Utils;
+using ImageMagick;
 using NUnit.Framework;
 using SIL.IO;
 
@@ -136,6 +140,31 @@ namespace BloomTests.Utils
                 "the pasted file should not still be locked"
             );
             Assert.That(File.Exists(file.Path), Is.False);
+        }
+
+        /// <summary>
+        /// Browsers and other programs put a PNG on the clipboard along with a plain bitmap, which
+        /// has lost the picture's transparency, so the PNG is the one to paste.
+        /// </summary>
+        [Test]
+        public void GetImageFromClipboard_PngBesideABitmap_PastesThePngWithItsTransparency()
+        {
+            using var picture = new MagickImage(MagickColors.Transparent, 6, 4);
+            using (var pixels = picture.GetPixels())
+                pixels.SetPixel(0, 0, new byte[] { 255, 0, 0, 255 });
+            using var bitmap = new Bitmap(6, 4, PixelFormat.Format24bppRgb);
+            var data = new DataObject();
+            data.SetData("PNG", false, new MemoryStream(picture.ToByteArray(MagickFormat.Png32)));
+            data.SetImage(bitmap);
+            Clipboard.SetDataObject(data, true);
+
+            using var result = BloomClipboard.GetImageFromClipboard();
+
+            Assert.That(result.Size, Is.EqualTo(new Size(6, 4)));
+            Assert.That(result.Format, Is.EqualTo(ImageFileFormat.Png));
+            using var pasted = BloomClipboard.ToBitmap(result.Picture);
+            Assert.That(pasted.GetPixel(0, 0).ToArgb(), Is.EqualTo(Color.Red.ToArgb()));
+            Assert.That(pasted.GetPixel(5, 3).A, Is.EqualTo(0));
         }
 
         /// <summary>

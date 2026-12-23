@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -17,6 +15,7 @@ using ICSharpCode.SharpZipLib.Core;
 using ICSharpCode.SharpZipLib.Zip;
 using SIL.IO;
 using SIL.Xml;
+using AlphaAction = ImageMagick.AlphaAction;
 
 namespace Bloom.Book
 {
@@ -420,8 +419,7 @@ namespace Bloom.Book
                 )
                     return;
             }
-            // Use the standard C# image handling to shrink the image and possibly make it transparent.
-            // This produces files with fixed quality of 75, which is not ideal, but it's better than nothing.
+            // Otherwise let BloomImage shrink the image and possibly make it transparent.
             var modifiedContent = BookCompressor.GetImageBytesForElectronicPub(
                 srcPath,
                 forUseOnColoredBackground,
@@ -437,15 +435,13 @@ namespace Bloom.Book
         /// an image file, we set its dimensions to within our desired limit (currently 600x600px) and
         /// generate the bytes in the desired format.  If the original image is already small enough, we
         /// retain its dimensions.  We also make two-color or graysceale png images have transparent backgrounds if requested so
-        /// that they will work for cover pages.  If transparency is not needed, the original image file
-        /// bytes are returned if that results in a smaller final image file.
+        /// that they will work for cover pages.  If neither is needed, or if transparency is not needed and
+        /// the original image file is smaller than the shrunk one, the original image file bytes are returned.
         /// </summary>
         /// <remarks>
-        /// Note that we have to write png files with 32-bit color even if the orginal file used 1-bit
-        /// 4-bit, or 8-bit grayscale.  So .png files may come out bigger even when the dimensions
-        /// shrink, and likely will be bigger when the dimensions stay the same.  This might be a
-        /// limitation of the underlying .Net/Windows and Mono/Linux code, or might be needed for
-        /// transparent backgrounds.
+        /// A png file that is shrunk or made transparent usually gets 32-bit color even if the original
+        /// file used 1-bit, 4-bit, or 8-bit color.  So .png files may come out bigger even when the
+        /// dimensions shrink.
         /// </remarks>
         /// <returns>The bytes of the (possibly) adjusted image.</returns>
         internal static byte[] GetImageBytesForElectronicPub(
@@ -454,112 +450,47 @@ namespace Bloom.Book
             ImagePublishSettings imagePublishSettings
         )
         {
-            var maxWidth = imagePublishSettings.MaxWidth;
-            var maxHeight = imagePublishSettings.MaxHeight;
-
             var originalBytes = RobustFile.ReadAllBytes(filePath);
             using (var originalImage = BloomImage.FromFileRobustly(filePath))
             {
-                int originalWidth = originalImage.Width;
-                int originalHeight = originalImage.Height;
-                // Adjust maxWidth and maxHeight to match the orientation of the original image. (BL-15710)
-                if (originalWidth < originalHeight && maxWidth > maxHeight)
-                {
-                    var t = maxWidth;
-                    maxWidth = maxHeight;
-                    maxHeight = t;
-                }
                 var appearsToBeJpeg = ImageUtils.AppearsToBeJpeg(originalImage);
-                if (originalWidth > maxWidth || originalHeight > maxHeight || !appearsToBeJpeg)
+                // Making white pixels transparent for non-two-tone PNG files is not a good idea.  See BL-12570.
+                // A JPEG cannot be transparent at all.
+                var makeTransparent =
+                    forUseOnColoredBackground
+                    && !appearsToBeJpeg
+                    && ImageUtils.ShouldMakeBackgroundTransparent(originalImage);
+                var newSize = ImageUtils.GetDesiredImageSize(
+                    originalImage.Width,
+                    originalImage.Height,
+                    (int)imagePublishSettings.MaxHeight,
+                    (int)imagePublishSettings.MaxWidth
+                );
+                if (newSize == originalImage.Size && !makeTransparent)
+                    return originalBytes;
+
+                if (makeTransparent)
+                    originalImage.ReplacePicture(
+                        RuntimeImageProcessor.MakePngBackgroundTransparent(originalImage),
+                        originalImage.Format
+                    );
+                ImageUtils.ScaleTo(originalImage.Picture, newSize);
+                // Give the picture an alpha channel even when it is opaque, so that its PNG has
+                // 32-bit color. 24-bit .png files came out in BloomReader with black
+                // backgrounds (BL-5740).
+                if (!appearsToBeJpeg)
+                    originalImage.Picture.Alpha(AlphaAction.Set);
+                originalImage.Picture.Strip();
+                // Save the file in the same format as the original, and return its bytes.
+                using (var tempFile = TempFile.WithExtension(Path.GetExtension(filePath)))
                 {
-                    // Preserve the aspect ratio
-                    float scaleX = (float)maxWidth / (float)originalWidth;
-                    float scaleY = (float)maxHeight / (float)originalHeight;
-                    // no point in ever expanding, even if we're making a new image just for transparency.
-                    float scale = Math.Min(1.0f, Math.Min(scaleX, scaleY));
-
-                    // New width and height maintaining the aspect ratio
-                    int newWidth = (int)(originalWidth * scale);
-                    int newHeight = (int)(originalHeight * scale);
-                    // A JPEG's colors are drawn on a 24-bit bitmap. Anything else gets a 32-bit one:
-                    // Graphics.FromImage cannot draw on an indexed bitmap, and a 32-bit format for
-                    // .png files keeps us from having problems in BloomReader like BL-5740 (where
-                    // 24bit format files came out in BR with black backgrounds).
-                    var imagePixelFormat =
-                        appearsToBeJpeg && !originalImage.IsIndexed
-                            ? PixelFormat.Format24bppRgb
-                            : PixelFormat.Format32bppArgb;
-
-                    // Making white pixels transparent for non-two-tone PNG files is not a good idea.  See BL-12570.
-                    var makeTransparent =
-                        forUseOnColoredBackground
-                        && ImageUtils.ShouldMakeBackgroundTransparent(originalImage);
-
-                    using (var newImage = new Bitmap(newWidth, newHeight, imagePixelFormat))
-                    {
-                        // Draws the image in the specified size with quality mode set to HighQuality
-                        using (Graphics graphics = Graphics.FromImage(newImage))
-                        {
-                            graphics.CompositingQuality = CompositingQuality.HighQuality;
-                            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                            graphics.SmoothingMode = SmoothingMode.HighQuality;
-                            using (var imageAttributes = new ImageAttributes())
-                            {
-                                // See https://stackoverflow.com/a/11850971/7442826
-                                // Fixes the 50% gray border issue on bright white or dark images
-                                imageAttributes.SetWrapMode(WrapMode.TileFlipXY);
-
-                                // In addition to possibly scaling, we want PNG images to have transparent backgrounds.
-                                if (makeTransparent)
-                                {
-                                    // This specifies that all white or very-near-white pixels (all color components at least 253/255)
-                                    // will be made transparent.
-                                    imageAttributes.SetColorKey(
-                                        Color.FromArgb(253, 253, 253),
-                                        Color.White
-                                    );
-                                }
-                                var destRect = new Rectangle(0, 0, newWidth, newHeight);
-                                using var source = originalImage.ToBitmap();
-                                graphics.DrawImage(
-                                    source,
-                                    destRect,
-                                    0,
-                                    0,
-                                    originalWidth,
-                                    originalHeight,
-                                    GraphicsUnit.Pixel,
-                                    imageAttributes
-                                );
-                            }
-                        }
-                        // Save the file in the same format as the original, and return its bytes.
-                        using (var tempFile = TempFile.WithExtension(Path.GetExtension(filePath)))
-                        {
-                            // This uses default quality settings for jpgs...one site says this is
-                            // 75 quality on a scale that runs from 0-100. For most images, this
-                            // should give a quality barely distinguishable from uncompressed and still save
-                            // about 7/8 of the file size. Lower quality settings rapidly lose quality
-                            // while only saving a little space; higher ones rapidly use more space
-                            // with only marginal quality improvement.
-                            // See  https://photo.stackexchange.com/questions/30243/what-quality-to-choose-when-converting-to-jpg
-                            // for more on quality and  https://docs.microsoft.com/en-us/dotnet/framework/winforms/advanced/how-to-set-jpeg-compression-level
-                            // for how to control the quality setting if we decide to (RobustImageIO has
-                            // suitable overloads).
-                            RobustImageIO.SaveImage(
-                                newImage,
-                                tempFile.Path,
-                                SystemDrawingBridge.ToGdiFormat(originalImage.Format)
-                            );
-                            // Copy the metadata from the original file to the new file.
-                            var metadata = RobustFileIO.MetadataFromFile(filePath);
-                            if (!metadata.IsEmpty)
-                                metadata.Write(tempFile.Path);
-                            var newBytes = RobustFile.ReadAllBytes(tempFile.Path);
-                            if (newBytes.Length < originalBytes.Length || makeTransparent)
-                                return newBytes;
-                        }
-                    }
+                    originalImage.SaveAs(tempFile.Path, originalImage.Format);
+                    // Copy the metadata from the original file to the new file.
+                    if (!originalImage.Metadata.IsEmpty)
+                        originalImage.Metadata.Write(tempFile.Path);
+                    var newBytes = RobustFile.ReadAllBytes(tempFile.Path);
+                    if (newBytes.Length < originalBytes.Length || makeTransparent)
+                        return newBytes;
                 }
             }
             return originalBytes;
