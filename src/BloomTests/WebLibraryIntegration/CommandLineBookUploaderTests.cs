@@ -78,11 +78,10 @@ namespace BloomTests.WebLibraryIntegration
                     Directory.CreateDirectory(folder);
                     File.WriteAllText(Path.Combine(folder, "Book.htm"), "<html/>");
                 }
-                // Bloom can also open a book whose file is .html, or that a sync conflict left with two.
+                // Bloom can also open a book whose file is .html.
                 var bookWithHtml = Path.Combine(collection, "Html Book");
                 Directory.CreateDirectory(bookWithHtml);
                 File.WriteAllText(Path.Combine(bookWithHtml, "Html Book.html"), "<html/>");
-                File.WriteAllText(Path.Combine(bookWithHtml, "Html Book_conflict.htm"), "<html/>");
                 File.WriteAllText(Path.Combine(book, "meta.json"), "{}");
                 File.WriteAllText(Path.Combine(bookOutsideCollection, "meta.json"), "{}");
                 File.WriteAllText(Path.Combine(collection, "My Books.bloomCollection"), "<x/>");
@@ -95,6 +94,27 @@ namespace BloomTests.WebLibraryIntegration
                 Assert.That(CommandLineBookUploader.IsBookFolder(parent.FolderPath), Is.False);
                 Assert.That(CommandLineBookUploader.IsBookFolder(otherParent), Is.False);
                 Assert.That(CommandLineBookUploader.IsBookFolder(book + " missing"), Is.False);
+            }
+        }
+
+        /// <summary>
+        /// A second HTML file could be another version of the book, unless Bloom knows its purpose.
+        /// </summary>
+        [TestCase(false, "Book.htm")]
+        [TestCase(false, "Book.html")]
+        [TestCase(false, "Book.htm", "._Book.htm", "Book.pdf")]
+        [TestCase(false, "Book.htm", "ReadMe-en.htm", "configuration.htm")]
+        [TestCase(true, "Book.htm", "Book_conflict.htm")]
+        [TestCase(true, "Book.htm", "Book.html")]
+        public void HasSeveralVersions_CountsHtmlFiles(bool expected, params string[] fileNames)
+        {
+            using (var folder = new TemporaryFolder("HasSeveralVersionsTests"))
+            {
+                var book = Path.Combine(folder.FolderPath, "Book");
+                Directory.CreateDirectory(book);
+                foreach (var name in fileNames)
+                    File.WriteAllText(Path.Combine(book, name), "");
+                Assert.That(CommandLineBookUploader.HasSeveralVersions(book), Is.EqualTo(expected));
             }
         }
 
