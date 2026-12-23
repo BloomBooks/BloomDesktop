@@ -21,10 +21,10 @@ import {
 // or "" for none), and calls back with the chosen link, or "" for none. children, if any, come first
 // in the Advanced part: the controls for the selected piece.
 //
-// page is undefined while the page's frame has yet to load, as it can when Bloom starts. There is
+// page is null or undefined while the page's frame has yet to load, as it can when Bloom starts. There is
 // nothing to show then: the Game tool renders again when the page is there.
 export const GamePageAdvancedSettings: React.FunctionComponent<{
-    page: HTMLElement | undefined;
+    page: HTMLElement | null | undefined;
     choosePage: (currentLink: string, onChosen: (link: string) => void) => void;
     children?: React.ReactNode;
 }> = (props) =>

@@ -18,8 +18,10 @@ afterEach(() => {
     style?.remove();
 });
 
-const place = (left: number, top: number, width: number, height: number) =>
-    `style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px"`;
+function place(left: number, top: number, width: number, height: number) {
+    return `style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px"`;
+}
+
 const video = `<div class="bloom-videoContainer" style="width:100%;height:100%"><video style="width:100%;height:100%"></video></div>`;
 
 // A page with one try, as the page of a book where the sign is the question, in the Play tab. It fits in
@@ -45,7 +47,9 @@ function playPage(activity: string, items: string): HTMLElement {
     return page;
 }
 
-const el = (id: string) => document.getElementById(id)!;
+function el(id: string) {
+    return document.getElementById(id)!;
+}
 
 // What the mouse would press at the middle of the element.
 function whatAPressReaches(element: HTMLElement): Element | null {
@@ -56,11 +60,13 @@ function whatAPressReaches(element: HTMLElement): Element | null {
     );
 }
 
-const canPressVideoIn = (id: string) =>
-    !!whatAPressReaches(el(id))?.closest(".bloom-videoContainer");
+function canPressVideoIn(id: string) {
+    return !!whatAPressReaches(el(id))?.closest(".bloom-videoContainer");
+}
 
-const checkAnswer = () =>
-    userEvent.click(wrapper!.querySelector(".check-button")!);
+function checkAnswer() {
+    return userEvent.click(wrapper!.querySelector(".check-button")!);
+}
 
 const choices = `
     <div id="right" class="bloom-canvas-element game-choice game-choice-correct" ${place(60, 20, 100, 60)}></div>

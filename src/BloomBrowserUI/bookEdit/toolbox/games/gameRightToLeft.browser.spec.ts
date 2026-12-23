@@ -21,12 +21,15 @@ afterEach(() => {
 
 type Direction = "ltr" | "rtl";
 
-const place = (left: number, top: number, width: number, height: number) =>
-    `style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px"`;
-const textBox = (direction: Direction, text: string) =>
-    `<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on bloom-content1" ${
+function place(left: number, top: number, width: number, height: number) {
+    return `style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px"`;
+}
+
+function textBox(direction: Direction, text: string) {
+    return `<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on bloom-content1" ${
         direction === "rtl" ? 'dir="rtl"' : ""
     }><p>${text}</p></div></div>`;
+}
 
 function showPage(
     tab: "start" | "play",
@@ -55,15 +58,23 @@ function showPage(
     return page;
 }
 
-const el = (id: string) => document.getElementById(id)!;
-const boxOf = (selector: string) =>
-    wrapper!.querySelector(selector)!.getBoundingClientRect();
-const press = (selector: string) =>
-    wrapper!.querySelector<HTMLElement>(selector)!.click();
+function el(id: string) {
+    return document.getElementById(id)!;
+}
 
-const choicesIn = (direction: Direction) => `
+function boxOf(selector: string) {
+    return wrapper!.querySelector(selector)!.getBoundingClientRect();
+}
+
+function press(selector: string) {
+    return wrapper!.querySelector<HTMLElement>(selector)!.click();
+}
+
+function choicesIn(direction: Direction) {
+    return `
     <div id="text" class="bloom-canvas-element game-choice game-choice-correct" ${place(200, 20, 200, 50)}>${textBox(direction, "a b")}</div>
     <div id="picture" class="bloom-canvas-element game-choice" ${place(200, 120, 200, 50)}></div>`;
+}
 
 // The side of the choice on which its radio button is drawn: 34px out to 8px from the choice.
 function sideOfMarker(id: string): "left" | "right" | "none" {
