@@ -139,4 +139,16 @@ describe("the video of a question, once the answer has been checked", () => {
         expect(canPressVideoIn("question")).toBe(true);
         expect(canPressVideoIn("piece")).toBe(false);
     });
+
+    // A script hears every press on its page, and may take one on a choice for a new answer. This page is
+    // shown as it is once checked, because the stylesheet is all that matters here.
+    it("can be pressed on a page that a script plays, where a video that is an answer cannot", () => {
+        const page = playPage("multiple-choice", choices);
+        takePageOutOfPlayMode(page);
+        page.setAttribute("data-game-script", "game.js");
+        wrapper!.className = "drag-activity-play drag-activity-wrong";
+
+        expect(canPressVideoIn("question")).toBe(true);
+        expect(canPressVideoIn("wrongVideo")).toBe(false);
+    });
 });

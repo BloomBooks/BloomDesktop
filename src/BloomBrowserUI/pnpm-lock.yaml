@@ -2885,7 +2885,7 @@ packages:
     version: 0.0.6
 
   bloom-player@2.23.0-games-2027.9:
-
+    resolution: {integrity: sha512-S2J72tpzJmSSTph7PVCV6KTL06kLs/w0Wlh5ugE3haFkQNBUJcIXFFor1TxQ3hMR7ce2xIFp/c2qbX7DBkMeBQ==}
 
   bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8:
     resolution: {gitHosted: true, integrity: sha512-hYo5OAeijPs7taV86k2W1Oiu+qcRBtLS0hnPzb5n0MBbSYfcIgdwfSEVsxW/zBk5RzJug1riThX6hbNmfUefww==, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/6fb942886b934f0a19b0542361c8a437500c78d8}

@@ -87,11 +87,17 @@
 // But when a player's answer has been checked, the videos of the page can still be played: the
 // question may be asked in sign language. A video that is a piece to drag stays untouchable, because
 // a press on it would move it. A video that is a choice only plays: bloom-player lets nothing change
-// which choices are selected on a checked page.
+// which choices are selected on a checked page. But that is not so of a page whose play comes from a
+// script, which hears each press itself, so there a video that is a choice, or has a part in the game,
+// stays untouchable too.
 .drag-activity-play.drag-activity-correct,
 .drag-activity-play.drag-activity-wrong {
     .bloom-canvas-element:not([data-draggable-id]) .bloom-videoContainer {
         pointer-events: auto;
+    }
+    .bloom-page[data-game-script] .game-choice .bloom-videoContainer,
+    .bloom-page[data-game-script] [data-game-role] .bloom-videoContainer {
+        pointer-events: none;
     }
 }
 
