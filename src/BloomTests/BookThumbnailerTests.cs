@@ -3,8 +3,12 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using Bloom;
+using Bloom.ImageProcessing;
+using Bloom.Utils;
 using BloomTests.Book;
+using ImageMagick;
 using NUnit.Framework;
+using SIL.Core.ClearShare;
 using SIL.Extensions;
 using SIL.IO;
 using SIL.Progress;
@@ -141,9 +145,8 @@ namespace BloomTests
         }
 
         /// <summary>
-        /// A template book's thumbnail gets a dashed border. When the cover picture already fits
-        /// the thumbnail, the border is drawn on the picture itself, which the thumbnailer must
-        /// then go on using rather than dispose of.
+        /// A template book's thumbnail gets a dashed border, even when the cover picture already
+        /// fits the thumbnail.
         /// </summary>
         [TestCase(70, 70)]
         [TestCase(50, 40)]
@@ -180,7 +183,7 @@ namespace BloomTests
             Assert.That(
                 options.CenterImageUsingTransparentPadding,
                 Is.False,
-                "setup: the picture should not be centered, so that it is not redrawn"
+                "setup: the picture should not be put on a bigger canvas"
             );
             Assert.That(
                 width <= options.Width && height <= options.Height,
@@ -199,6 +202,72 @@ namespace BloomTests
                     Is.EqualTo(Color.Blue.ToArgb())
                 );
             }
+        }
+
+        /// <summary>
+        /// The cover image that Bloom Library shows is a JPEG, which cannot be see-through, so a
+        /// cover drawing's see-through background becomes the cover color. The black and white
+        /// drawing must not turn the color gray.
+        /// </summary>
+        [Test]
+        public void GenerateImageForWeb_SeeThroughDrawing_IsAJpegOnTheCoverColor()
+        {
+            var book = SetupBook("cover.png", 10, 10);
+            using (var drawing = new MagickImage(MagickColors.Transparent, 400, 200))
+            using (var ink = new MagickImage(MagickColors.Black, 200, 200))
+            {
+                drawing.Composite(ink, 200, 0, CompositeOperator.Over);
+                drawing.Write(book.FolderPath.CombineForPath("cover.png"));
+            }
+            book.SetCoverColor("#FF0000");
+
+            BookThumbNailer.GenerateImageForWeb(book);
+
+            var path = book.FolderPath.CombineForPath("coverImage200.jpg");
+            Assert.That(ImageUtils.GetImageFileFormat(path), Is.EqualTo(ImageFileFormat.Jpeg));
+            using var thumbnail = new Bitmap(path);
+            Assert.That(thumbnail.Size, Is.EqualTo(new Size(200, 100)));
+            var background = thumbnail.GetPixel(30, 50);
+            Assert.That(background.R, Is.GreaterThan(240), $"should be red, not {background}");
+            Assert.That(background.G + background.B, Is.LessThan(20), $"not red: {background}");
+            var drawn = thumbnail.GetPixel(170, 50);
+            Assert.That(drawn.R + drawn.G + drawn.B, Is.LessThan(20), $"not black: {drawn}");
+        }
+
+        /// <summary>
+        /// A thumbnail keeps the picture's credits, but not the data a camera put in the photo,
+        /// which can be many times the size of the thumbnail and say where the photo was taken.
+        /// </summary>
+        [Test]
+        public void GenerateCoverImageOfRequestedMaxSize_Photo_KeepsCreditsButNotCameraData()
+        {
+            var book = SetupBook("cover.png", 10, 10);
+            var coverPath = book.FolderPath.CombineForPath("cover.png");
+            using (var photo = new MagickImage(MagickColors.Blue, 400, 200))
+            {
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.Model, "Some Camera");
+                photo.SetProfile(exif);
+                photo.Write(coverPath);
+            }
+            var metadata = new MetadataCore { CopyrightNotice = "Copyright 2026 Somebody" };
+            metadata.Write(coverPath);
+            using (var check = new MagickImage(coverPath))
+                Assert.That(
+                    check.GetExifProfile()?.GetValue(ExifTag.Model)?.Value,
+                    Is.EqualTo("Some Camera"),
+                    "setup: the photo should have camera data"
+                );
+
+            var path = BookThumbNailer.GenerateCoverImageOfRequestedMaxSize(book, 100);
+
+            Assert.That(
+                RobustFileIO.MetadataFromFile(path).CopyrightNotice,
+                Is.EqualTo("Copyright 2026 Somebody")
+            );
+            using var thumbnail = new MagickImage(path);
+            Assert.That(thumbnail.Width, Is.EqualTo(100));
+            Assert.That(thumbnail.GetExifProfile()?.GetValue(ExifTag.Model), Is.Null);
         }
 
         // Bigger images

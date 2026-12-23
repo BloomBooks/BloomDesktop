@@ -6,10 +6,13 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Bloom.ImageProcessing;
+using ImageMagick;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.Windows.Forms.Miscellaneous;
@@ -67,8 +70,8 @@ namespace Bloom.Utils
         private static readonly List<TempFile> s_e2eTempPictures = new List<TempFile>();
 
         // The extensions CanGetImageFromWindowsClipboard accepts when it looks for a picture in a
-        // copied file or a text path. They are the ones that Image.FromFile can be expected to
-        // read; svg is not one of them, because System.Drawing.Image does not support it.
+        // copied file or a text path. They are among the ones that BloomImage reads; svg is not
+        // one of them, because BloomImage holds pixels.
         private static readonly HashSet<string> s_imageExtensions = new HashSet<string>(
             StringComparer.OrdinalIgnoreCase
         )
@@ -314,7 +317,7 @@ namespace Bloom.Utils
                 return;
 
             // The clipboard keeps the bitmap after this method returns, so it is not disposed here.
-            var bitmap = image.ToBitmap();
+            var bitmap = ToBitmap(image.Picture);
             if (string.IsNullOrEmpty(image.OriginalFilePath))
             {
                 Clipboard.SetImage(bitmap);
@@ -325,6 +328,59 @@ namespace Bloom.Utils
             clips.SetData(DataFormats.Bitmap, bitmap);
             // true here means that the image should remain on the System.Windows.Forms.Clipboard if the application exits
             Clipboard.SetDataObject(clips, true);
+        }
+
+        /// <summary>
+        /// The picture as the 32-bit bitmap with alpha that the Windows clipboard takes. The
+        /// caller owns it.
+        /// </summary>
+        internal static Bitmap ToBitmap(IMagickImage<byte> picture)
+        {
+            var pixels = MagickPixels.ToBgra(picture);
+            var bitmap = new Bitmap(
+                (int)picture.Width,
+                (int)picture.Height,
+                PixelFormat.Format32bppArgb
+            );
+            var data = bitmap.LockBits(
+                new Rectangle(Point.Empty, bitmap.Size),
+                ImageLockMode.WriteOnly,
+                PixelFormat.Format32bppArgb
+            );
+            try
+            {
+                // Format32bppArgb keeps each pixel as B, G, R, A in memory, as the BGRA export
+                // does. Copy row by row, because a row of the bitmap may be padded.
+                var bytesPerRow = bitmap.Width * 4;
+                for (var y = 0; y < bitmap.Height; y++)
+                    Marshal.Copy(
+                        pixels,
+                        y * bytesPerRow,
+                        data.Scan0 + y * data.Stride,
+                        bytesPerRow
+                    );
+            }
+            finally
+            {
+                bitmap.UnlockBits(data);
+            }
+            return bitmap;
+        }
+
+        /// <summary>
+        /// A BloomImage with a copy of a picture from the Windows clipboard, made by way of a PNG
+        /// so that a picture whose pixels index a palette keeps its palette.
+        /// </summary>
+        internal static BloomImage ToBloomImage(Image image)
+        {
+            using (var stream = new MemoryStream())
+            {
+                image.Save(stream, ImageFormat.Png);
+                return BloomImage.FromPicture(
+                    new MagickImage(stream.ToArray(), MagickFormat.Png),
+                    ImageFileFormat.Unknown
+                );
+            }
         }
 
         /// <summary>
@@ -353,8 +409,11 @@ namespace Bloom.Utils
                 var o = dataObject.GetData("PNG") as Stream;
                 try
                 {
-                    using (var pngImage = Image.FromStream(o))
-                        return BloomImage.FromImage(pngImage);
+                    using (var png = new MemoryStream())
+                    {
+                        o.CopyTo(png);
+                        return BloomImage.FromBytes(png.ToArray(), "The clipboard's PNG");
+                    }
                 }
                 catch (Exception e)
                 {
@@ -367,7 +426,7 @@ namespace Bloom.Utils
                 try
                 {
                     using (var clipboardImage = Clipboard.GetImage())
-                        plainImage = BloomImage.FromImage(clipboardImage); // this method won't copy any metadata
+                        plainImage = ToBloomImage(clipboardImage); // this method won't copy any metadata
                     var haveFileUrl =
                         !string.IsNullOrEmpty(textData) && RobustFile.Exists(textData);
 

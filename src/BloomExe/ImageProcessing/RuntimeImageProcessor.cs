@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -301,18 +300,10 @@ namespace Bloom.ImageProcessing
                 var newH =
                     (newW * originalImage.Height + (originalImage.Width / 2)) / originalImage.Width;
 
-                using (var source = originalImage.ToBitmap())
-                using (var thumbnail = new Bitmap(newW, newH))
-                using (var g = Graphics.FromImage(thumbnail))
-                {
-                    g.DrawImage(
-                        source,
-                        new Rectangle(0, 0, newW, newH),
-                        new Rectangle(0, 0, originalImage.Width, originalImage.Height),
-                        GraphicsUnit.Pixel
-                    );
-                    RobustImageIO.SaveImage(thumbnail, pathToProcessedImage);
-                }
+                ImageUtils.ScaleTo(originalImage.Picture, new Size(newW, newH));
+                // A photo's own metadata can be many times the size of its thumbnail.
+                originalImage.Picture.Strip();
+                originalImage.SaveAs(pathToProcessedImage, ImageFileFormat.Png);
             }
 
             return true;
@@ -335,110 +326,76 @@ namespace Bloom.ImageProcessing
             }
             using (var coverImage = BloomImage.FromFileRobustly(coverImagePath))
             {
-                var coverImageWidth = coverImage.Width;
-                var coverImageHeight = coverImage.Height;
-
                 // We want to see a small border of background color, even if the image is a photo.
                 const int kborder = 1;
-                var availableThumbnailWidth = thumbnailWidth - (2 * kborder);
-                var availableThumbnailHeight = thumbnailHeight - (2 * kborder);
-
-                // Calculate how big the image can be while keeping its original proportions.
-                // First assume the width is the limiting factor
-                var targetImageWidth =
-                    (coverImageWidth > availableThumbnailWidth)
-                        ? availableThumbnailWidth
-                        : coverImage.Width;
-                var targetImageHeight = targetImageWidth * coverImageHeight / coverImageWidth;
-
-                // if actually the height is the limiting factor, maximize height and re-compute the width
-                if (targetImageHeight > availableThumbnailHeight)
-                {
-                    targetImageHeight = availableThumbnailHeight;
-                    targetImageWidth = targetImageHeight * coverImageWidth / coverImageHeight;
-                }
-
-                // pad to center the cover image
-                var horizontalPadding = (availableThumbnailWidth - targetImageWidth) / 2;
-                var verticalPadding = (availableThumbnailHeight - targetImageHeight) / 2;
-                if (!padImageToRequestedSize)
-                {
-                    horizontalPadding = 0;
-                    verticalPadding = 0;
-                }
+                var borders = new Size(2 * kborder, 2 * kborder);
+                var requestedSize = new Size(thumbnailWidth, thumbnailHeight);
+                var targetSize = ImageUtils.GetSizeToFit(coverImage.Size, requestedSize - borders);
+                var thumbnailSize = padImageToRequestedSize ? requestedSize : targetSize + borders;
+                // center the cover image
                 var destRect = new Rectangle(
-                    kborder + horizontalPadding,
-                    kborder + verticalPadding,
-                    targetImageWidth,
-                    targetImageHeight
+                    new Point(
+                        (thumbnailSize.Width - targetSize.Width) / 2,
+                        (thumbnailSize.Height - targetSize.Height) / 2
+                    ),
+                    targetSize
                 );
 
                 // the decision here is just a heuristic based on the observation that line-drawings seem to look better in nice square block of color,
                 // while full-color (usually jpeg) books look better with a thin (or no) border. We could put this under user control eventually.
 
-                Rectangle backgroundAndBorderRect;
+                var backgroundAndBorderRect = new Rectangle(Point.Empty, thumbnailSize);
                 var appearsToBeJpeg = ImageUtils.AppearsToBeJpeg(coverImage);
-                if (appearsToBeJpeg || !padImageToRequestedSize)
+                if (appearsToBeJpeg)
                 {
-                    backgroundAndBorderRect = destRect;
-                    backgroundAndBorderRect.Inflate(kborder * 2, kborder * 2);
-                }
-                else
-                {
-                    // or, if we decide to always deliver the full thing:
-                    backgroundAndBorderRect = new Rectangle(0, 0, thumbnailWidth, thumbnailHeight);
-                }
-                var newWidth = thumbnailWidth;
-                var newHeight = thumbnailHeight;
-                if (!padImageToRequestedSize)
-                {
-                    newWidth = Math.Min(newWidth, targetImageWidth + kborder * 2);
-                    newHeight = Math.Min(newHeight, targetImageHeight + kborder * 2);
+                    var thinBorderRect = destRect;
+                    thinBorderRect.Inflate(borders);
+                    backgroundAndBorderRect.Intersect(thinBorderRect);
                 }
 
-                using (var thumbnail = new Bitmap(newWidth, newHeight))
-                using (var g = Graphics.FromImage(thumbnail))
-                using (var brush = new SolidBrush(backColor))
-                {
-                    g.FillRectangle(brush, backgroundAndBorderRect);
+                if (!appearsToBeJpeg && ImageUtils.ShouldMakeBackgroundTransparent(coverImage))
+                    coverImage.ReplacePicture(
+                        MakePngBackgroundTransparent(coverImage),
+                        coverImage.Format
+                    );
+                ImageUtils.ScaleTo(coverImage.Picture, destRect.Size);
 
-                    var shouldMakeTransparent =
-                        !appearsToBeJpeg && ImageUtils.ShouldMakeBackgroundTransparent(coverImage);
-                    if (shouldMakeTransparent)
-                    {
-                        using (var transparentPicture = MakePngBackgroundTransparent(coverImage))
-                        using (
-                            var transparentImage = SystemDrawingBridge.ToBitmap(transparentPicture)
-                        )
-                        {
-                            g.DrawImage(
-                                transparentImage,
-                                destRect,
-                                0,
-                                0,
-                                transparentImage.Width,
-                                transparentImage.Height,
-                                GraphicsUnit.Pixel
-                            );
-                        }
-                    }
-                    else
-                    {
-                        using (var source = coverImage.ToBitmap())
-                            g.DrawImage(
-                                source,
-                                destRect,
-                                0,
-                                0,
-                                coverImageWidth,
-                                coverImageHeight,
-                                GraphicsUnit.Pixel
-                            );
-                    }
-                    if (!appearsToBeJpeg || Path.GetExtension(pathToProcessedImage) == ".png")
-                        ImageUtils.SaveOrDeletePngImageToPath(thumbnail, pathToProcessedImage);
-                    else
-                        RobustImageIO.SaveImage(thumbnail, pathToProcessedImage);
+                using (
+                    var thumbnail = new MagickImage(
+                        MagickColors.Transparent,
+                        (uint)thumbnailSize.Width,
+                        (uint)thumbnailSize.Height
+                    )
+                )
+                using (
+                    var background = new MagickImage(
+                        ImageUtils.ToMagickColor(backColor),
+                        (uint)backgroundAndBorderRect.Width,
+                        (uint)backgroundAndBorderRect.Height
+                    )
+                )
+                {
+                    thumbnail.Composite(
+                        background,
+                        backgroundAndBorderRect.X,
+                        backgroundAndBorderRect.Y,
+                        CompositeOperator.Over
+                    );
+                    thumbnail.Composite(
+                        coverImage.Picture,
+                        destRect.X,
+                        destRect.Y,
+                        CompositeOperator.Over
+                    );
+                    ImageUtils.SetEncodingSettings(
+                        thumbnail,
+                        MagickFormat.Png,
+                        sourceIsJpeg: false
+                    );
+                    ImageUtils.SaveOrDeletePngBytesToPath(
+                        thumbnail.ToByteArray(MagickFormat.Png32),
+                        pathToProcessedImage
+                    );
                     // PNG thumbnails created from jpeg files seem to often be way too big, so try to save them as jpeg
                     // files instead if it saves space.  See https://silbloom.myjetbrains.com/youtrack/issue/BL-5605.
                     if (
@@ -447,7 +404,8 @@ namespace Bloom.ImageProcessing
                     )
                     {
                         var jpgPath = Path.ChangeExtension(pathToProcessedImage, "jpg");
-                        RobustImageIO.SaveImage(thumbnail, jpgPath, ImageFormat.Jpeg);
+                        thumbnail.Quality = 75; // plenty for a picture this small
+                        RobustFile.WriteAllBytes(jpgPath, thumbnail.ToByteArray(MagickFormat.Jpeg));
                         var infoPng = new FileInfo(pathToProcessedImage);
                         var infoJpg = new FileInfo(jpgPath);
                         //Debug.WriteLine(String.Format("thumbnail.png size={0}; thumbnail.jpg size={1} (using smaller)", infoPng.Length, infoJpg.Length));
@@ -464,9 +422,13 @@ namespace Bloom.ImageProcessing
 
         /// <summary>
         /// Make a copy of the picture whose white background is see-through. A picture that is
-        /// already see-through anywhere is copied unchanged.
+        /// already see-through anywhere is copied unchanged. One that has to be redrawn, because it
+        /// has no palette to change, is also shrunk to maxWidth if it is wider.
         /// </summary>
-        public static MagickImage MakePngBackgroundTransparent(BloomImage originalImage)
+        public static MagickImage MakePngBackgroundTransparent(
+            BloomImage originalImage,
+            int maxWidth = int.MaxValue
+        )
         {
             var picture = originalImage.Picture;
             if (originalImage.HasTransparency())
@@ -482,20 +444,14 @@ namespace Bloom.ImageProcessing
             // Keep full resolution for alpha extraction so line-art edges are not softened by pre-scaling.
             var transparentImage = RemoveWhiteBackground(picture);
 
-            // Keep the old maximum-size behavior (BL-2871), but scale after alpha extraction.
-            var scaledWidth = Math.Min(1000, (int)transparentImage.Width);
-            if (scaledWidth >= transparentImage.Width)
+            if (transparentImage.Width <= maxWidth)
                 return transparentImage;
 
             var scaledHeight = (int)(
-                (float)transparentImage.Height
-                * ((float)scaledWidth / (float)transparentImage.Width)
+                (float)transparentImage.Height * ((float)maxWidth / (float)transparentImage.Width)
             );
             transparentImage.Resize(
-                new MagickGeometry((uint)scaledWidth, (uint)scaledHeight)
-                {
-                    IgnoreAspectRatio = true,
-                }
+                new MagickGeometry((uint)maxWidth, (uint)scaledHeight) { IgnoreAspectRatio = true }
             );
             return transparentImage;
         }

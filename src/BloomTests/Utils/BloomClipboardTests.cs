@@ -102,7 +102,7 @@ namespace BloomTests.Utils
         public void CopyImageToClipboard_PictureWithoutAFile_CanBePastedBack()
         {
             using (var bitmap = new Bitmap(5, 4))
-            using (var image = BloomImage.FromImage(bitmap))
+            using (var image = BloomClipboard.ToBloomImage(bitmap))
             {
                 Assert.That(image.OriginalFilePath, Is.Null.Or.Empty, "Sanity check.");
 
@@ -112,6 +112,64 @@ namespace BloomTests.Utils
                 Assert.That(BloomClipboard.ContainsText(), Is.False);
                 using (var pasted = BloomClipboard.GetImageFromClipboardWithExceptions())
                     Assert.That(pasted.Size, Is.EqualTo(new Size(5, 4)));
+            }
+        }
+
+        /// <summary>
+        /// The bitmap put on the Windows clipboard, and the picture made from a bitmap found
+        /// there, both have every pixel of the original, with its transparency.
+        /// </summary>
+        [Test]
+        public void ToBloomImage_ThenToBitmap_KeepsThePixels()
+        {
+            var colors = new[]
+            {
+                Color.FromArgb(255, 10, 20, 30),
+                Color.FromArgb(128, 200, 100, 50),
+                Color.FromArgb(0, 0, 0, 0),
+            };
+            using (var bitmap = new Bitmap(colors.Length, 2, PixelFormat.Format32bppArgb))
+            {
+                for (var x = 0; x < colors.Length; x++)
+                {
+                    bitmap.SetPixel(x, 0, colors[x]);
+                    bitmap.SetPixel(x, 1, Color.White);
+                }
+                Assert.That(
+                    bitmap.GetPixel(1, 0).ToArgb(),
+                    Is.EqualTo(colors[1].ToArgb()),
+                    "setup: the half-transparent pixel should be in place"
+                );
+                using (var image = BloomClipboard.ToBloomImage(bitmap))
+                using (var result = BloomClipboard.ToBitmap(image.Picture))
+                {
+                    Assert.That(image.Size, Is.EqualTo(new Size(colors.Length, 2)));
+                    Assert.That(image.Format, Is.EqualTo(ImageFileFormat.Unknown));
+                    Assert.That(result.Size, Is.EqualTo(new Size(colors.Length, 2)));
+                    for (var x = 0; x < colors.Length; x++)
+                    {
+                        Assert.That(
+                            result.GetPixel(x, 0).ToArgb(),
+                            Is.EqualTo(colors[x].ToArgb()),
+                            $"pixel {x} of the top row"
+                        );
+                        Assert.That(
+                            result.GetPixel(x, 1).ToArgb(),
+                            Is.EqualTo(Color.White.ToArgb())
+                        );
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void ToBloomImage_LeavesTheCallersPictureUsable()
+        {
+            using (var bitmap = new Bitmap(10, 6))
+            {
+                using (var image = BloomClipboard.ToBloomImage(bitmap))
+                    Assert.That(image.Size, Is.EqualTo(new Size(10, 6)), "setup");
+                Assert.DoesNotThrow(() => bitmap.GetPixel(9, 5));
             }
         }
 

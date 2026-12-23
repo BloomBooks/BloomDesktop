@@ -46,17 +46,29 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Wrap a System.Drawing picture that came from somewhere other than a file, such as the
-        /// clipboard. The BloomImage keeps a copy, so the caller still owns the picture it passed.
+        /// Wrap a picture that came from somewhere other than a file, such as the clipboard. The
+        /// BloomImage then owns the picture. <paramref name="format"/> is the format it was
+        /// decoded from, or Unknown if it was not decoded from one.
         /// </summary>
-        public static BloomImage FromImage(Image image)
+        internal static BloomImage FromPicture(MagickImage picture, ImageFileFormat format)
         {
-            Guard.AgainstNull(image, "image");
-            return new BloomImage()
-            {
-                _picture = SystemDrawingBridge.ToMagickImage(image),
-                _format = SystemDrawingBridge.GetFormat(image),
-            };
+            Guard.AgainstNull(picture, "picture");
+            return new BloomImage { _picture = picture, _format = format };
+        }
+
+        /// <summary>
+        /// Decode a picture from the bytes of a file in one of the picture formats Bloom knows,
+        /// as FromFile does, but with no metadata. Throws NotSupportedException for any other
+        /// format. <paramref name="source"/> says where the bytes came from, for error messages.
+        /// </summary>
+        internal static BloomImage FromBytes(byte[] bytes, string source)
+        {
+            var format = ImageUtils.GetImageFileFormat(bytes);
+            if (format == ImageFileFormat.Unknown)
+                throw new NotSupportedException(
+                    $"{source} is not in a picture format that Bloom reads."
+                );
+            return FromPicture(ReadPicture(bytes, source), format);
         }
 
         /// <summary>
@@ -85,12 +97,6 @@ namespace Bloom.ImageProcessing
             _format = format;
         }
 
-        /// <summary>
-        /// A System.Drawing copy of the picture, which the caller owns. This is for the code that
-        /// still draws with System.Drawing, which works only on Windows.
-        /// </summary>
-        public Bitmap ToBitmap() => SystemDrawingBridge.ToBitmap(Picture);
-
         private void ThrowIfDisposedOfAlready()
         {
             Guard.Against(_disposed, "This BloomImage was used after being disposed of.");
@@ -98,7 +104,7 @@ namespace Bloom.ImageProcessing
 
         /// <summary>
         /// Really, just the name, not the path.  Use if you want to save the image somewhere.
-        /// Will be null if the BloomImage was created via an Image instead of a file.
+        /// Will be null if the picture did not come from a file.
         /// </summary>
         public string FileName => Path.GetFileName(OriginalFilePath);
 
@@ -173,6 +179,18 @@ namespace Bloom.ImageProcessing
         {
             var bytes = Encode(GetMagickFormat(format));
             RobustFile.WriteAllBytes(path, bytes);
+        }
+
+        /// <summary>
+        /// Save the picture, as SaveAs does, over the file at path, which may be the only copy of
+        /// the picture. That file stays whole until the new one is completely written, so a failure
+        /// (a full disk, say) does not lose it.
+        /// </summary>
+        public void SaveOver(string path, ImageFileFormat format)
+        {
+            using var newFile = TempFile.InFolderOf(path);
+            SaveAs(newFile.Path, format);
+            RobustFileIO.ReplaceInOneStep(newFile.Path, path);
         }
 
         private static MagickFormat GetMagickFormat(ImageFileFormat format)
@@ -263,7 +281,16 @@ namespace Bloom.ImageProcessing
                 && !string.IsNullOrEmpty(OriginalFilePath)
                 && RobustFile.Exists(OriginalFilePath)
             )
+            {
+                if (FileIsTurnedByItsOrientation)
+                {
+                    // The Metadata says that the picture is upright, so the file needs the
+                    // upright pixels too.
+                    SaveOver(OriginalFilePath, Format);
+                    FileIsTurnedByItsOrientation = false;
+                }
                 Metadata.Write(OriginalFilePath);
+            }
         }
 
         /// <summary>Returns if the format of the image file supports metadata</summary>
@@ -281,21 +308,16 @@ namespace Bloom.ImageProcessing
         /// </summary>
         public static BloomImage FromFile(string path)
         {
-            var bytes = RobustFile.ReadAllBytes(path);
-            var format = ImageUtils.GetImageFileFormat(bytes);
-            if (format == ImageFileFormat.Unknown)
-                throw new NotSupportedException(
-                    $"{path} is not in a picture format that Bloom reads."
-                );
-            var picture = ReadPicture(bytes, path);
-            var image = new BloomImage
-            {
-                _picture = picture,
-                _format = format,
-                OriginalFilePath = path,
-                Metadata = RobustFileIO.MetadataFromFile(path, format),
-            };
-            image.TurnUpright();
+            var image = FromBytes(RobustFile.ReadAllBytes(path), path);
+            image.OriginalFilePath = path;
+            image.FileIsTurnedByItsOrientation = ImageUtils.IsTurnedByItsOrientation(
+                image._picture
+            );
+            var xmpMayBeTurned = ImageUtils.TurnUpright(image._picture);
+            image.Metadata = xmpMayBeTurned
+                ? RobustFileIO.MetadataFromFileWithTurnedXmp(path, image.Format)
+                : RobustFileIO.MetadataFromFile(path, image.Format);
+            image.Metadata.NormalizeOrientation();
             return image;
         }
 
@@ -433,22 +455,6 @@ namespace Bloom.ImageProcessing
                     profile.Description?.Contains("sRGB", StringComparison.OrdinalIgnoreCase)
                     ?? false
                 );
-        }
-
-        /// <summary>
-        /// If the picture's EXIF data says it is mirrored or rotated, turn its pixels the right
-        /// way up, and take the orientation out of the Metadata too, since the Metadata is
-        /// written to files that hold the turned pixels.
-        /// </summary>
-        private void TurnUpright()
-        {
-            var orientation = _picture.Orientation;
-            FileIsTurnedByItsOrientation =
-                orientation != ImageMagick.Orientation.Undefined
-                && orientation != ImageMagick.Orientation.TopLeft;
-            if (FileIsTurnedByItsOrientation)
-                _picture.AutoOrient();
-            Metadata.NormalizeOrientation();
         }
 
         /// <summary>

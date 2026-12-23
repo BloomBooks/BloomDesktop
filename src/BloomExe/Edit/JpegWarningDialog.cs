@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using Bloom.ImageProcessing;
@@ -46,23 +45,19 @@ Please select from one of the following, then click “OK”:"
         /// </summary>
         public static Boolean ShouldWarnAboutJpeg(BloomImage image)
         {
-            using var bmp = image.ToBitmap();
-            //Note: currently I can't justify why initially I was testing for greyscale.... maybe the logic will return...
-            return HasLotsOfWhiteSpace(bmp)
-                && ( /*IsGreyScale(bmp) || */
-                    !HasLotsOfColor(bmp)
-                );
-        }
-
-        private static bool IsGreyScale(Bitmap bmp)
-        {
             var sampleLinePercentages = new[] { 20, 50, 70 };
-            return sampleLinePercentages.Any(sampleLine =>
-                GetIsGrey(bmp, (int)(bmp.Height * (sampleLine / 100.0)))
-            );
+            var rows = sampleLinePercentages
+                .Select(percentage =>
+                    MagickPixels.RowToRgb(image.Picture, (int)(image.Height * (percentage / 100.0)))
+                )
+                .ToList();
+            return rows.Any(HasLotsOfWhiteSpace) && !rows.Any(HasLotsOfColor);
         }
 
-        private static bool HasLotsOfColor(Bitmap bmp)
+        /// <summary>
+        /// True if the row of pixels (R, G, B bytes) has more distinct colors than line art would.
+        /// </summary>
+        private static bool HasLotsOfColor(byte[] row)
         {
             //what's a good threshold?
             //Higher than one would think, as we want to detect pictures that don't have color just because they were
@@ -70,75 +65,35 @@ Please select from one of the following, then click “OK”:"
             //A  drawing with just 4 colors had 62 once ran through jpeg.
             // Just turning the bloom placeholder flower into jpeg gives us 10 "colors" (different shades of grey)
             const int threshold = 100;
-            var sampleLinePercentages = new[] { 20, 50, 70 };
-            return sampleLinePercentages.Any(sampleLine =>
-                GetNumberOfColors(bmp, (int)(bmp.Height * (sampleLine / 100.0))) > threshold
-            );
+            var colors = new HashSet<int>();
+            for (var i = 0; i < row.Length; i += 3)
+                colors.Add((row[i] << 16) | (row[i + 1] << 8) | row[i + 2]);
+            return colors.Count > threshold;
         }
 
-        private static bool HasLotsOfWhiteSpace(Bitmap bmp)
+        /// <summary>
+        /// True if more than half of the row's pixels (R, G, B bytes) are white or nearly white.
+        /// </summary>
+        private static bool HasLotsOfWhiteSpace(byte[] row)
         {
             const double threshold = .5; // we'll warn if any of the samples we take of the image show > 50% white
-            var sampleLinePercentages = new[] { 20, 50, 70 };
-            return sampleLinePercentages.Any(sampleLine =>
-                GetPercentWhiteOfLine(bmp, (int)(bmp.Height * (sampleLine / 100.0))) > threshold
-            );
+            return GetPercentWhiteOfLine(row) > threshold;
         }
 
-        private static int GetNumberOfColors(Bitmap bmp, int lineNumber)
+        /// <summary>
+        /// How much of the row of pixels (R, G, B bytes) is white or nearly white, from 0 to 1.
+        /// </summary>
+        private static double GetPercentWhiteOfLine(byte[] row)
         {
-            if (lineNumber >= bmp.Height)
-                return 0; //guard against math errors by the caller
-
-            var colors = new HashSet<int>();
-            for (var x = 0; x < bmp.Width; x++)
-            {
-                var pixel = bmp.GetPixel(x, lineNumber);
-                int pixelColor = pixel.ToArgb();
-                if (!colors.Contains(pixelColor))
-                {
-                    colors.Add(pixelColor);
-                }
-            }
-            return colors.Count;
-        }
-
-        private static bool GetIsGrey(Bitmap bmp, int lineNumber)
-        {
-            const int thresholdForGrey = 20;
-            if (lineNumber >= bmp.Height)
-                return false; //guard against math errors by the caller
-            for (int x = 0; x < bmp.Width; x++)
-            {
-                var pixelColor = bmp.GetPixel(x, lineNumber);
-                var rgbDelta =
-                    Math.Abs(pixelColor.R - pixelColor.G)
-                    + Math.Abs(pixelColor.G - pixelColor.B)
-                    + Math.Abs(pixelColor.B - pixelColor.R);
-                if (rgbDelta > thresholdForGrey)
-                    return false;
-            }
-            return true;
-        }
-
-        private static double GetPercentWhiteOfLine(Bitmap bmp, int lineNumber)
-        {
-            if (lineNumber >= bmp.Height)
-                return 0; //guard against math errors by the caller
-
             const int maxCombinedRgbValueToBeConsideredWhite = 3 * 253; // true white is 255. We'll count off-white as well
-            int whiteCount = 0;
-            for (int x = 0; x < bmp.Width; x++)
+            var whiteCount = 0;
+            for (var i = 0; i < row.Length; i += 3)
             {
-                var pixelColor = bmp.GetPixel(x, lineNumber);
                 //we'll add up the R, G, and B
-                if (
-                    (pixelColor.R + pixelColor.G + pixelColor.B)
-                    > maxCombinedRgbValueToBeConsideredWhite
-                )
+                if (row[i] + row[i + 1] + row[i + 2] > maxCombinedRgbValueToBeConsideredWhite)
                     ++whiteCount;
             }
-            return ((double)whiteCount) / (double)bmp.Width;
+            return whiteCount / (row.Length / 3.0);
         }
     }
 }

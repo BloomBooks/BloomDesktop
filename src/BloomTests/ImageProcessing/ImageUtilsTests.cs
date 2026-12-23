@@ -11,6 +11,7 @@ using Bloom.Collection;
 using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.SafeXml;
+using Bloom.Utils;
 using ImageMagick;
 using NUnit.Framework;
 using SIL.Core.ClearShare;
@@ -761,8 +762,8 @@ namespace BloomTests.ImageProcessing
         /// </summary>
         private static bool HasTransparency(Image image, bool samplePixels = true)
         {
-            using var picture = SystemDrawingBridge.ToMagickImage(image);
-            return ImageUtils.HasTransparency(picture, samplePixels);
+            using var picture = BloomClipboard.ToBloomImage(image);
+            return ImageUtils.HasTransparency(picture.Picture, samplePixels);
         }
 
         // A 32-bit bitmap with an opaque border and a fully transparent middle: the shape of a
@@ -1313,101 +1314,22 @@ namespace BloomTests.ImageProcessing
 
         #endregion
 
-        [Test]
-        [TestCase(true)]
-        [TestCase(false)]
-        public void DrawResizedImage_TestForDashedBorder_SmallSquareImage(bool addBorder)
+        // A picture so thin that its height would round down to nothing still gets one pixel.
+        [TestCase(3000, 10, 70, 1)]
+        [TestCase(10, 3000, 1, 70)]
+        [TestCase(1024, 768, 70, 52)]
+        [TestCase(50, 40, 50, 40)]
+        public void ResizeImageIfNecessary_FitsTheSpaceWithoutEnlarging(
+            int width,
+            int height,
+            int expectedWidth,
+            int expectedHeight
+        )
         {
-            var path = FileLocationUtilities.GetFileDistributedWithApplication(
-                _pathToTestImages,
-                "Othello 199.jpg"
-            );
-            var image = new Bitmap(path);
-            var desiredThumbSize = new Size(200, 200);
-
-            // SUT
-            var result = ImageUtils.ResizeImageIfNecessary(desiredThumbSize, image, addBorder);
-
-            // Testing
-            TestImageResult(result, addBorder);
-        }
-
-        [Test]
-        [TestCase(false, false)] // Resize, no border
-        [TestCase(false, true)] // Resize, add dashed border
-        [TestCase(true, false)] // Center image, no border
-        [TestCase(true, true)] // Center image, add dashed border
-        public void DrawResizedImage_TestForPresenceOfDashedBorder(bool centerImage, bool addBorder)
-        {
-            var path = FileLocationUtilities.GetFileDistributedWithApplication(
-                _pathToTestImages,
-                "bird.png"
-            );
-            var image = new Bitmap(path);
-            var desiredThumbSize = new Size(70, 70);
-
-            // SUT
-            // I don't like conditionals in tests.
-            // Unfortunately "DrawResizedImage()" is a private method that is very simply wrapped by two
-            // public methods.
-            var result = centerImage
-                ? ImageUtils.CenterImageIfNecessary(desiredThumbSize, image, addBorder)
-                : ImageUtils.ResizeImageIfNecessary(desiredThumbSize, image, addBorder);
-
-            // Test image result
-            TestImageResult(result, addBorder);
-        }
-
-        private static void TestImageResult(Image result, bool shouldHaveDashedBorder)
-        {
-            var bitmap = new Bitmap(result);
-
-            var hitMax = false;
-            var foundFirstDash = false;
-            var foundFirstSpace = false;
-            const int maxX = 20;
-            for (var i = 0; i < maxX; i++)
-            {
-                var pixel = bitmap.GetPixel(i, 0);
-
-                if (shouldHaveDashedBorder)
-                {
-                    if (IsColorOpaqueBlack(pixel))
-                    {
-                        if (foundFirstDash && foundFirstSpace)
-                        {
-                            break; // found a second dash
-                        }
-
-                        foundFirstDash = true;
-                    }
-                    else
-                    {
-                        foundFirstSpace = true;
-                    }
-                }
-                else
-                {
-                    Assert.That(
-                        IsColorOpaqueBlack(pixel),
-                        Is.False,
-                        $"Point ({i}, 0) should not be black."
-                    );
-                }
-
-                if (i == maxX - 1)
-                    hitMax = true;
-            }
-            Assert.That(
-                shouldHaveDashedBorder,
-                Is.Not.EqualTo(hitMax),
-                "We should have a dashed border and we didn't find dashes, or we should not have a border and we didn't finish the loop."
-            );
-        }
-
-        private static bool IsColorOpaqueBlack(Color color)
-        {
-            return (color.R | color.G | color.B) == 0 && color.A == 255;
+            using var image = new Bitmap(width, height);
+            using var result = ImageUtils.ResizeImageIfNecessary(new Size(70, 70), image);
+            Assert.That(result.Size, Is.EqualTo(new Size(expectedWidth, expectedHeight)));
+            Assert.That(result, Is.Not.SameAs(image), "the caller disposes both");
         }
 
         // Test cases come from two sources:

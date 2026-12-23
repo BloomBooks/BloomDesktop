@@ -176,8 +176,8 @@ A suggested way through it:
    before the library change, and ships on its own because System.Drawing stays inside.
    `BloomImage` has its own `Width`, `Height`, `Size`, `Format`, `IsIndexed`, `IsIndexedAndOpaque`,
    `HasTransparency()`, `SaveAs()` and `CurrentFilePath` members, and callers use them. The uses of
-   `Image` that remain draw, resize, recolor or clone the pixels (in `ImageUtils`,
-   `RuntimeImageProcessor`, `BookThumbNailer` and `BookCompressor`), or hand the picture to Windows
+   `Image` that remained drew, resized, recolored or cloned the pixels (in `ImageUtils`,
+   `RuntimeImageProcessor`, `BookThumbNailer` and `BookCompressor`), or handed the picture to Windows
    (`BloomClipboard`, `JpegWarningDialog`). Item 3 replaces those.
 2. **Use Magick.NET for all image work.** See "Library choice" below for the test that led to this.
    It has replaced `gm.exe`: `ImageUtils.TryConvertImageFile` does the resizing, cropping, mirroring
@@ -192,11 +192,17 @@ A suggested way through it:
      so that an imported photo keeps its rotation. A CMYK JPEG from Adobe software named `.png`
      loads and keeps its credits. Devin's two threads on PR 9313 describe those cases
      ([rotation](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971006017),
-     [CMYK](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971024750)). The
-     code that still draws with GDI+ (cover and ePUB thumbnails, BloomPUB image shrinking, the
-     clipboard, the JPEG warning) gets a System.Drawing copy from a temporary
-     `BloomImage.ToBitmap()`.
-   - The second moves that drawing code to Magick.NET and deletes `ToBitmap()`.
+     [CMYK](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971024750)).
+   - The second moves the code that draws with `BloomImage`'s picture to Magick.NET: cover, page and
+     ePUB thumbnails, BloomPUB image shrinking and the JPEG warning. Only the clipboard still needs a
+     System.Drawing copy of a `BloomImage`, because Windows takes a bitmap, and the conversions for it
+     are in `BloomClipboard`.
+
+   These still use System.Drawing.Common, each in a PR of its own: page screenshots and their
+   thumbnails (`HtmlThumbNailer`, `WebView2Browser`, `PageTemplatesApi`), QR codes (`BookStorage`,
+   `CollectionSettingsApi`), the smaller uses (`SpreadsheetIO`, `RabProjectService`,
+   `EditingView.AddImageFromUrlAsync`, `CollectionApi` and the `ImageUtils` helpers they call), and
+   fonts (`FontsApi`, `FontFileFinder`, `EditingModel`).
 4. **Forbid System.Drawing.Common's types** in `src/BloomExe/BannedSymbols.txt`, one finished area at a
    time if possible, so that they do not come back.
 

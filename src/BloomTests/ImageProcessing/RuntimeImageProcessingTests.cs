@@ -4,9 +4,11 @@ using System.IO;
 using System.Linq;
 using Bloom;
 using Bloom.ImageProcessing;
+using Bloom.Utils;
 using ImageMagick;
 using NUnit.Framework;
 using SIL.IO;
+using SIL.TestUtilities;
 
 namespace BloomTests.RuntimeImageProcessing
 {
@@ -109,11 +111,11 @@ namespace BloomTests.RuntimeImageProcessing
                     Is.EqualTo(lightGray.ToArgb()),
                     "setup: the light gray pixel should be in place before processing"
                 );
-                using (var bloomImage = BloomImage.FromImage(source))
+                using (var bloomImage = BloomClipboard.ToBloomImage(source))
                 using (
                     var transparent = RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
-                using (var result = SystemDrawingBridge.ToBitmap(transparent))
+                using (var result = BloomClipboard.ToBitmap(transparent))
                 {
                     Assert.That(
                         result.GetPixel(0, 0).A,
@@ -197,11 +199,11 @@ namespace BloomTests.RuntimeImageProcessing
                     Is.EqualTo(paper.ToArgb()),
                     "setup: most of the picture should be gray paper"
                 );
-                using (var bloomImage = BloomImage.FromImage(source))
+                using (var bloomImage = BloomClipboard.ToBloomImage(source))
                 using (
                     var transparent = RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
-                using (var result = SystemDrawingBridge.ToBitmap(transparent))
+                using (var result = BloomClipboard.ToBitmap(transparent))
                 {
                     Assert.That(
                         result.GetPixel(0, 0).A,
@@ -249,11 +251,11 @@ namespace BloomTests.RuntimeImageProcessing
                     Is.EqualTo(midGray.ToArgb()),
                     "setup: most of the picture should be mid gray"
                 );
-                using (var bloomImage = BloomImage.FromImage(source))
+                using (var bloomImage = BloomClipboard.ToBloomImage(source))
                 using (
                     var transparent = RuntimeImageProcessor.MakePngBackgroundTransparent(bloomImage)
                 )
-                using (var result = SystemDrawingBridge.ToBitmap(transparent))
+                using (var result = BloomClipboard.ToBitmap(transparent))
                 {
                     Assert.That(
                         result.GetPixel(5, 5).A,
@@ -297,7 +299,7 @@ namespace BloomTests.RuntimeImageProcessing
                             bloomImage
                         )
                     )
-                    using (var result = SystemDrawingBridge.ToBitmap(transparent))
+                    using (var result = BloomClipboard.ToBitmap(transparent))
                     {
                         // Byte 25 of a PNG is its color type. Types 4 and 6 keep an alpha value
                         // for every pixel, which makes a much bigger file than a list of
@@ -320,6 +322,252 @@ namespace BloomTests.RuntimeImageProcessing
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// A see-through copy of a line drawing's file is at most 1000 pixels wide (BL-2871), though
+        /// one made in memory keeps its size, for the caller to shrink as it needs.
+        /// </summary>
+        [Test]
+        public void MakeTransparentBackground_WideLineDrawing_OnlyTheFileIsLimitedTo1000Wide()
+        {
+            using var source = MakeLineDrawing(".png", 2000, 1000);
+            using var destination = TempFile.WithExtension(".png");
+
+            Assert.That(
+                ImageUtils.MakeTransparentBackground(source.Path, destination.Path),
+                Is.True
+            );
+            using var image = BloomImage.FromFile(source.Path);
+            using var inMemory = RuntimeImageProcessor.MakePngBackgroundTransparent(image);
+
+            using var fromFile = BloomImage.FromFile(destination.Path);
+            Assert.That(fromFile.Size, Is.EqualTo(new Size(1000, 500)));
+            Assert.That(fromFile.HasTransparency(), Is.True);
+            Assert.That(inMemory.Width, Is.EqualTo(2000));
+            Assert.That(inMemory.Height, Is.EqualTo(1000));
+            Assert.That(ImageUtils.HasTransparency(inMemory), Is.True);
+        }
+
+        // The color behind the covers in the GenerateEBookThumbnail tests.
+        private static readonly Color kCoverColor = Color.FromArgb(255, 200, 0);
+
+        /// <summary>
+        /// Save a picture that is blue all over.
+        /// </summary>
+        private static TempFile MakeBluePicture(string extension, uint width, uint height)
+        {
+            var file = TempFile.WithExtension(extension);
+            using (var image = new MagickImage(MagickColors.Blue, width, height))
+            {
+                image.Quality = 95;
+                image.Write(file.Path);
+            }
+            return file;
+        }
+
+        /// <summary>
+        /// Save a drawing that Bloom takes for line art: a black circle half as high as the picture,
+        /// in the middle of a white background.
+        /// </summary>
+        internal static TempFile MakeLineDrawing(string extension, int width, int height)
+        {
+            var file = TempFile.WithExtension(extension);
+            using (var bitmap = new Bitmap(width, height))
+            {
+                var diameter = height / 2;
+                using (var g = Graphics.FromImage(bitmap))
+                using (var pen = new Pen(Color.Black, height / 25f))
+                {
+                    g.Clear(Color.White);
+                    g.DrawEllipse(
+                        pen,
+                        (width - diameter) / 2,
+                        (height - diameter) / 2,
+                        diameter,
+                        diameter
+                    );
+                }
+                bitmap.Save(file.Path, extension == ".png" ? ImageFormat.Png : ImageFormat.Jpeg);
+            }
+            return file;
+        }
+
+        private static void AssertIsNear(Color actual, Color expected, string where)
+        {
+            var difference =
+                System.Math.Abs(actual.R - expected.R)
+                + System.Math.Abs(actual.G - expected.G)
+                + System.Math.Abs(actual.B - expected.B)
+                + System.Math.Abs(actual.A - expected.A);
+            Assert.That(
+                difference,
+                Is.LessThan(20),
+                $"{where} should be {expected} but is {actual}"
+            );
+        }
+
+        [TestCase(400u, 300u, 60)]
+        [TestCase(300u, 400u, 107)]
+        // The exact height would be 0.4.
+        [TestCase(2000u, 10u, 1)]
+        public void GenerateThumbnail_WidePicture_WritesAPngOfTheWidthAsked(
+            uint width,
+            uint height,
+            int expectedHeight
+        )
+        {
+            using var source = MakeBluePicture(".jpg", width, height);
+            using var destination = TempFile.WithExtension(".png");
+
+            Assert.That(
+                RuntimeImageProcessor.GenerateThumbnail(source.Path, destination.Path, 80),
+                Is.True
+            );
+
+            Assert.That(
+                ImageUtils.GetImageFileFormat(destination.Path),
+                Is.EqualTo(ImageFileFormat.Png)
+            );
+            using var thumbnail = new Bitmap(destination.Path);
+            Assert.That(thumbnail.Size, Is.EqualTo(new Size(80, expectedHeight)));
+            AssertIsNear(thumbnail.GetPixel(40, expectedHeight / 2), Color.Blue, "the middle");
+        }
+
+        [Test]
+        public void GenerateThumbnail_PictureNoWiderThanAsked_WritesNothing()
+        {
+            using var source = MakeBluePicture(".png", 80, 200);
+            using var destination = TempFile.WithExtension(".png");
+            RobustFile.Delete(destination.Path);
+
+            Assert.That(
+                RuntimeImageProcessor.GenerateThumbnail(source.Path, destination.Path, 80),
+                Is.False
+            );
+
+            Assert.That(RobustFile.Exists(destination.Path), Is.False);
+        }
+
+        [Test]
+        public void GenerateThumbnail_PhotoWithCameraData_LeavesItOut()
+        {
+            using var source = TempFile.WithExtension(".jpg");
+            using (var image = new MagickImage(MagickColors.Blue, 200, 100))
+            {
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.Model, "Some Camera");
+                image.SetProfile(exif);
+                image.Write(source.Path);
+            }
+            using (var check = new MagickImage(source.Path))
+                Assert.That(check.GetExifProfile(), Is.Not.Null, "setup: the photo has EXIF data");
+            using var destination = TempFile.WithExtension(".png");
+
+            RuntimeImageProcessor.GenerateThumbnail(source.Path, destination.Path, 80);
+
+            using var thumbnail = new MagickImage(destination.Path);
+            Assert.That(thumbnail.ProfileNames, Is.Empty);
+        }
+
+        [Test]
+        public void GenerateEBookThumbnail_PngPadded_FillsTheSquareWithTheCoverColor()
+        {
+            using var source = MakeBluePicture(".png", 400, 200);
+            using var folder = new TemporaryFolder("GenerateEBookThumbnail_PngPadded");
+            var path = folder.Combine("thumbnail.png");
+
+            RuntimeImageProcessor.GenerateEBookThumbnail(source.Path, path, 100, 100, kCoverColor);
+
+            using var thumbnail = new Bitmap(path);
+            Assert.That(thumbnail.Size, Is.EqualTo(new Size(100, 100)));
+            // The picture is 98 x 49, which leaves a border of 1 at the sides and 25 or 26 above
+            // and below.
+            AssertIsNear(thumbnail.GetPixel(0, 0), kCoverColor, "the corner");
+            AssertIsNear(thumbnail.GetPixel(0, 50), kCoverColor, "the left border");
+            AssertIsNear(thumbnail.GetPixel(99, 50), kCoverColor, "the right border");
+            AssertIsNear(thumbnail.GetPixel(50, 24), kCoverColor, "above the picture");
+            AssertIsNear(thumbnail.GetPixel(50, 25), Color.Blue, "the top of the picture");
+            AssertIsNear(thumbnail.GetPixel(1, 50), Color.Blue, "the left of the picture");
+            AssertIsNear(thumbnail.GetPixel(98, 73), Color.Blue, "the picture's bottom corner");
+            AssertIsNear(thumbnail.GetPixel(50, 74), kCoverColor, "below the picture");
+        }
+
+        [Test]
+        public void GenerateEBookThumbnail_NotPadded_IsThePictureWithAThinBorder()
+        {
+            using var source = MakeBluePicture(".png", 400, 200);
+            using var folder = new TemporaryFolder("GenerateEBookThumbnail_NotPadded");
+            var path = folder.Combine("thumbnail.png");
+
+            RuntimeImageProcessor.GenerateEBookThumbnail(
+                source.Path,
+                path,
+                100,
+                100,
+                kCoverColor,
+                padImageToRequestedSize: false
+            );
+
+            using var thumbnail = new Bitmap(path);
+            Assert.That(thumbnail.Size, Is.EqualTo(new Size(100, 51)));
+            AssertIsNear(thumbnail.GetPixel(0, 0), kCoverColor, "the corner");
+            AssertIsNear(thumbnail.GetPixel(99, 50), kCoverColor, "the opposite corner");
+            AssertIsNear(thumbnail.GetPixel(1, 1), Color.Blue, "the picture's corner");
+            AssertIsNear(thumbnail.GetPixel(98, 49), Color.Blue, "its opposite corner");
+        }
+
+        [Test]
+        public void GenerateEBookThumbnail_LineDrawing_ShowsTheCoverColorThroughItsWhite()
+        {
+            using var source = MakeLineDrawing(".png", 400, 400);
+            using var folder = new TemporaryFolder("GenerateEBookThumbnail_LineDrawing");
+            var path = folder.Combine("thumbnail.png");
+
+            RuntimeImageProcessor.GenerateEBookThumbnail(source.Path, path, 102, 102, kCoverColor);
+
+            using var thumbnail = new Bitmap(path);
+            AssertIsNear(thumbnail.GetPixel(10, 10), kCoverColor, "the drawing's white");
+            AssertIsNear(thumbnail.GetPixel(51, 26), Color.Black, "the top of the circle");
+        }
+
+        /// <summary>
+        /// A photo's thumbnail is saved as a JPEG when that makes the smaller file, and as a PNG
+        /// otherwise. Only one of the two is left.
+        /// </summary>
+        [TestCase(true, "thumbnail.jpg")]
+        [TestCase(false, "thumbnail.png")]
+        public void GenerateEBookThumbnail_Photo_KeepsTheSmallerOfJpegAndPng(
+            bool detailed,
+            string expectedFile
+        )
+        {
+            using var source = TempFile.WithExtension(".jpg");
+            using (var image = new MagickImage(MagickColors.Blue, 300, 300))
+            {
+                if (detailed)
+                    image.AddNoise(NoiseType.Gaussian);
+                image.Quality = 95;
+                image.Write(source.Path);
+            }
+            using var folder = new TemporaryFolder("GenerateEBookThumbnail_Photo");
+
+            RuntimeImageProcessor.GenerateEBookThumbnail(
+                source.Path,
+                folder.Combine("thumbnail.png"),
+                256,
+                256,
+                kCoverColor
+            );
+
+            Assert.That(
+                Directory.GetFiles(folder.Path).Select(Path.GetFileName),
+                Is.EqualTo(new[] { expectedFile })
+            );
+            Assert.That(
+                ImageUtils.GetImageFileFormat(folder.Combine(expectedFile)),
+                Is.EqualTo(detailed ? ImageFileFormat.Jpeg : ImageFileFormat.Png)
+            );
         }
 
         private TempFile MakeTempPNGImage(int width, int height)

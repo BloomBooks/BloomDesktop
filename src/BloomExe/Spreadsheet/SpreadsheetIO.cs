@@ -225,10 +225,7 @@ namespace Bloom.Spreadsheet
                             int finalWidth = defaultImageWidth;
                             finalHeight = (int)(finalWidth * origImageHeight / origImageWidth);
                             var size = new Size(finalWidth, finalHeight);
-                            using (
-                                var thumbnail = (Bitmap)
-                                    ImageUtils.ResizeImageIfNecessary(size, image, false)
-                            )
+                            using (var thumbnail = ImageUtils.ResizeImageIfNecessary(size, image))
                             {
                                 // Size the row from the thumbnail we actually embedded, not from the target
                                 // computed above: ResizeImageIfNecessary never enlarges, so a source

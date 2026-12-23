@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using Bloom.ImageProcessing;
+using Bloom.Utils;
 using NUnit.Framework;
 using SIL.Core.ClearShare;
 using SIL.IO;
@@ -18,7 +19,7 @@ namespace BloomTests.ImageProcessing
         [Test]
         public void WidthHeightAndSize_AreThePicturesPixels()
         {
-            using (var image = BloomImage.FromImage(new Bitmap(7, 5)))
+            using (var image = BloomClipboard.ToBloomImage(new Bitmap(7, 5)))
             {
                 Assert.That(image.Width, Is.EqualTo(7));
                 Assert.That(image.Height, Is.EqualTo(5));
@@ -63,7 +64,7 @@ namespace BloomTests.ImageProcessing
         [Test]
         public void Format_PictureNotFromAFile_IsUnknown()
         {
-            using (var image = BloomImage.FromImage(new Bitmap(3, 3)))
+            using (var image = BloomClipboard.ToBloomImage(new Bitmap(3, 3)))
                 Assert.That(image.Format, Is.EqualTo(ImageFileFormat.Unknown));
         }
 
@@ -76,7 +77,7 @@ namespace BloomTests.ImageProcessing
             bool expected
         )
         {
-            using (var image = BloomImage.FromImage(new Bitmap(3, 3, pixelFormat)))
+            using (var image = BloomClipboard.ToBloomImage(new Bitmap(3, 3, pixelFormat)))
                 Assert.That(image.IsIndexed, Is.EqualTo(expected));
         }
 
@@ -96,7 +97,7 @@ namespace BloomTests.ImageProcessing
                 palette.Entries[1] = Color.FromArgb(0, palette.Entries[1]);
                 bitmap.Palette = palette;
             }
-            using (var image = BloomImage.FromImage(bitmap))
+            using (var image = BloomClipboard.ToBloomImage(bitmap))
                 Assert.That(image.IsIndexedAndOpaque, Is.EqualTo(expected));
         }
 
@@ -115,7 +116,7 @@ namespace BloomTests.ImageProcessing
                 bitmap.SetPixel(x, y, Color.Red);
             if (seeThroughPixel)
                 bitmap.SetPixel(0, 0, Color.Transparent);
-            using (var image = BloomImage.FromImage(bitmap))
+            using (var image = BloomClipboard.ToBloomImage(bitmap))
                 Assert.That(image.HasTransparency(samplePixels), Is.EqualTo(seeThroughPixel));
         }
 
@@ -128,7 +129,7 @@ namespace BloomTests.ImageProcessing
         {
             // The extension deliberately does not match, so only the format argument decides.
             using (var file = TempFile.WithExtension(".dat"))
-            using (var image = BloomImage.FromImage(new Bitmap(6, 4)))
+            using (var image = BloomClipboard.ToBloomImage(new Bitmap(6, 4)))
             {
                 image.SaveAs(file.Path, format);
                 Assert.That(ImageUtils.GetImageFileFormat(file.Path), Is.EqualTo(format));
@@ -142,7 +143,7 @@ namespace BloomTests.ImageProcessing
         {
             using (var withSave = TempFile.WithExtension(".png"))
             using (var withSaveAs = TempFile.WithExtension(".png"))
-            using (var image = BloomImage.FromImage(new Bitmap(4, 4)))
+            using (var image = BloomClipboard.ToBloomImage(new Bitmap(4, 4)))
             {
                 image.Metadata.Creator = "Some Artist";
                 image.Save(withSave.Path);
@@ -164,14 +165,14 @@ namespace BloomTests.ImageProcessing
         public void SaveAs_FormatBloomCannotWrite_Throws(ImageFileFormat format)
         {
             using (var file = TempFile.WithExtension(".dat"))
-            using (var image = BloomImage.FromImage(new Bitmap(2, 2)))
+            using (var image = BloomClipboard.ToBloomImage(new Bitmap(2, 2)))
                 Assert.Throws<ArgumentException>(() => image.SaveAs(file.Path, format));
         }
 
         [Test]
         public void CurrentFilePath_PictureNotFromAFile_IsNull()
         {
-            using (var image = BloomImage.FromImage(new Bitmap(2, 2)))
+            using (var image = BloomClipboard.ToBloomImage(new Bitmap(2, 2)))
                 Assert.That(image.CurrentFilePath, Is.Null);
         }
 
@@ -212,7 +213,7 @@ namespace BloomTests.ImageProcessing
 
         private static void SaveBitmap(string path, ImageFileFormat format)
         {
-            using (var image = BloomImage.FromImage(new Bitmap(5, 3)))
+            using (var image = BloomClipboard.ToBloomImage(new Bitmap(5, 3)))
                 image.SaveAs(path, format);
         }
     }
