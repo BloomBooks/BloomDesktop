@@ -445,6 +445,21 @@ export async function expectTalkingBookFeature(
 }
 
 /**
+ * openBloomPubPreview, then close Bloom's progress dialog if it stayed open, as a person does
+ * before reading the book, so that a click on the preview reaches bloom-player. Which warnings
+ * keep the dialog open depends on the machine (BL-17621), so a test that clicks in the preview
+ * must not leave it to chance. A test that reads the dialog's messages uses openBloomPubPreview.
+ *
+ * The preview is the publication itself, so it is where a test can see whether clearing a
+ * language's check box really kept that language out.
+ */
+export async function showBloomPubPreview(page: Page): Promise<Frame> {
+    const player = await openBloomPubPreview(page);
+    await closePublishProgressDialog(page, "BloomPUB");
+    return player;
+}
+
+/**
  * Click PREVIEW on the BloomPUB screen and wait for bloom-player to show the book, and for Bloom's
  * progress dialog to be done with it.
  *
@@ -452,12 +467,9 @@ export async function expectTalkingBookFeature(
  * open, so the book can be showing while the dialog still covers it, and a click on the preview
  * then lands on the dialog instead (BL-17473). The dialog closes by itself, unless making the
  * preview gave a note, a warning or an error; then it stays open, offering Close, and the caller
- * reads it or closes it (closePublishProgressDialog) before it clicks in the preview.
- *
- * The preview is the publication itself, so it is where a test can see whether clearing a
- * language's check box really kept that language out.
+ * reads it and closes it (closePublishProgressDialog) before it clicks in the preview.
  */
-export async function showBloomPubPreview(page: Page): Promise<Frame> {
+export async function openBloomPubPreview(page: Page): Promise<Frame> {
     await page.locator('[aria-label="refresh preview"]').click();
     let player: Frame | undefined;
     await expect
@@ -507,9 +519,9 @@ export async function turnBloomPubPreviewToLandscape(
 /**
  * Click the BloomPUB screen's refresh button again, as a person does to rebuild the preview, and
  * return bloom-player's frame once it is showing the rebuilt book and Bloom's progress dialog is
- * done with it, as in showBloomPubPreview. `player` is the frame the preview showed
- * before; the rebuilt book is recognized by being a different document, so nothing read from the
- * old one is mistaken for the new.
+ * closed, as in showBloomPubPreview. `player` is the frame the preview
+ * showed before; the rebuilt book is recognized by being a different document, so nothing read
+ * from the old one is mistaken for the new.
  */
 export async function refreshBloomPubPreview(
     page: Page,
@@ -551,7 +563,7 @@ export async function refreshBloomPubPreview(
             },
         )
         .toBe(true);
-    await waitForPublishProgressDialogToFinish(page);
+    await closePublishProgressDialog(page, "BloomPUB");
     return rebuilt!;
 }
 
