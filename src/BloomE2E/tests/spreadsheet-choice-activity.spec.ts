@@ -56,8 +56,14 @@ test.use({
 
 const LANG = "en";
 
-/** The template page's label, which Bloom writes in the Page Type column and looks up on import. */
-const kGamePageType = "Choose Word from Image (legacy)";
+/** The label that Add Page shows for the page. */
+const kGamePageLabel = "Choose Word from Image (legacy)";
+
+/**
+ * What Bloom writes for the page in the Page Type column: the label that the page has in released
+ * Blooms, so that they can import it too.
+ */
+const kGamePageType = "Choose Word from Image";
 
 /** The words the case types: the first, into the right-answer button, and then the two others. */
 const kAnswers = { correct: "Apple", wrong: ["Test", "Car"] };
@@ -142,7 +148,7 @@ test("a Choose Word from Image page goes into the spreadsheet with its page type
         "Make a book with a Choose Word from Image page",
         async () => {
             const folder = await makeBookFromTemplate(page, "Basic Book");
-            await addPage(page, kGamePageType);
+            await addPage(page, kGamePageLabel);
             await addPage(page, "Just Text", 1, "Basic Book");
             const contentPages = await getContentPages(page);
             const gamePage = contentPages.at(-2)!;

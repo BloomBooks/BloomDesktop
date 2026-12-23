@@ -202,7 +202,7 @@ namespace Bloom.Spreadsheet
                 .Cast<SafeXmlElement>()
                 .ToList();
 
-            var pageType = SpreadsheetImporter.GetLabelFromPage(page);
+            var pageType = SpreadsheetImporter.GetPageTypeLabelForExport(page);
 
             // Each of these will result in one row in the output.
             var rowContentSources = Extensions.MapUnevenLists(

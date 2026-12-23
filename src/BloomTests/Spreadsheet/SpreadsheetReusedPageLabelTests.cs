@@ -6,6 +6,7 @@ using Bloom.SafeXml;
 using Bloom.Spreadsheet;
 using BloomTemp;
 using BloomTests.TeamCollection;
+using Moq;
 using NUnit.Framework;
 
 namespace BloomTests.Spreadsheet
@@ -82,6 +83,63 @@ namespace BloomTests.Spreadsheet
             var added = pages.Single(p => p.GetAttribute("id") != "page-in-book");
             Assert.That(added.GetAttribute("data-pagelineage"), Is.EqualTo(kWordPageId));
             Assert.That(added.InnerText, Does.Contain("new heading"));
+        }
+
+        // Bloom 6.2 to 6.5 know these pages only by their labels without "(legacy)".
+        [TestCase("Choose Word from Image", kWordPageId, "Choose Word from Image")]
+        [TestCase("Choose Word from Image (legacy)", kWordPageId, "Choose Word from Image")]
+        [TestCase("Choose Image from Word (legacy)", kImagePageId, "Choose Image from Word")]
+        // A page of a user's own template that was made from ours and given another label.
+        [TestCase("Name the Animal", kWordPageId, "Name the Animal")]
+        public void Export_PageFromActivityTemplate_HasTheLabelThatReleasedBloomsKnow(
+            string labelInBook,
+            string lineage,
+            string expectedPageType
+        )
+        {
+            var spreadsheet = Export(MakePage(labelInBook, lineage, "simple-dom-choice"));
+
+            var pageTypeColumn = spreadsheet.GetColumnForTag(
+                InternalSpreadsheet.PageTypeColumnLabel
+            );
+            Assert.That(
+                spreadsheet
+                    .ContentRows.Select(row => row.GetCell(pageTypeColumn).Content)
+                    .Where(content => content != ""),
+                Is.EqualTo(new[] { expectedPageType })
+            );
+        }
+
+        // This is why those labels in an exported spreadsheet can mean only the Activity template's
+        // pages. If canvas games are ever exported, they need page types of their own.
+        [Test]
+        public void Export_BookAlsoHasCanvasGameWithThatLabel_IsRefused()
+        {
+            var pages =
+                MakePage("Choose Word from Image (legacy)", kWordPageId, "simple-dom-choice")
+                + MakePage(
+                    "Choose Word from Image",
+                    "D7CD1630-1660-4993-9946-A18DA2C92461",
+                    "multiple-choice"
+                );
+
+            Assert.That(
+                () => Export(pages),
+                Throws.Exception.With.Message.Contains("cannot export because 1 pages")
+            );
+        }
+
+        private static InternalSpreadsheet Export(string contentPages)
+        {
+            var languageNames = new Mock<ILanguageDisplayNameResolver>();
+            languageNames
+                .Setup(x => x.GetLanguageDisplayName(It.IsAny<string>()))
+                .Returns("English");
+            var dom = new HtmlDom(
+                string.Format(SpreadsheetImageAndTextImportTests.templateDom, contentPages),
+                true
+            );
+            return new SpreadsheetExporter(languageNames.Object).Export(dom, "fakeBookFolderPath");
         }
 
         private static string MakePage(string label, string lineage, string activity)

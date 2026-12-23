@@ -671,6 +671,15 @@ namespace Bloom.Spreadsheet
             { "Choose Image from Word (legacy)", kLegacyChooseImagePageId },
         };
 
+        // What an export calls those pages: the labels that they have in Bloom 6.2 to 6.5, which do not
+        // know the "(legacy)" ones, so that those Blooms import the right page too.
+        private static readonly Dictionary<string, string> _templatePageIdToExportLabel =
+            new Dictionary<string, string>
+            {
+                { kLegacyChooseWordPageId, "Choose Word from Image" },
+                { kLegacyChooseImagePageId, "Choose Image from Word" },
+            };
+
         // The ids of those pages in simple-dom-choice-activities.pug.
         internal const string kLegacyChooseWordPageId = "3325A8B6-EA15-4FB7-9F8D-271D7B3C8D33";
         internal const string kLegacyChooseImagePageId = "fe7acd9d-c05c-449b-9f99-841d54856924";
@@ -743,6 +752,20 @@ namespace Bloom.Spreadsheet
                 .Split(';')
                 .Contains(typeForLabel);
             return wasMadeFromThatPage ? typeForLabel : label;
+        }
+
+        /// <summary>
+        /// The label that a spreadsheet should give as the type of this page of a book. It is the
+        /// page's own label, except for the pages in _templatePageIdToExportLabel.
+        /// </summary>
+        public static string GetPageTypeLabelForExport(SafeXmlElement page)
+        {
+            var pageType = GetPageType(page);
+            return
+                pageType != null
+                && _templatePageIdToExportLabel.TryGetValue(pageType, out var exportLabel)
+                ? exportLabel
+                : pageType;
         }
 
         /// <summary>
