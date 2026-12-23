@@ -146,13 +146,16 @@ namespace Bloom
         }
 
         /// <summary>
-        /// Get the image metadata from a file whose bytes are known to be in the given format, for
-        /// a picture whose pixels have been turned upright: it says so wherever the file says
-        /// something else. MetadataCore.NormalizeOrientation is not enough for a file that has the
-        /// orientation in its XMP as well as its EXIF. It resets only the EXIF one, and writing the
-        /// metadata then copies the other back into the EXIF.
+        /// Get the image metadata from a file whose bytes are known to be in the given format and
+        /// whose XMP says that its picture is turned, for a picture whose pixels are upright: the
+        /// metadata says so too. MetadataCore.NormalizeOrientation is not enough for such a file. It
+        /// resets only the EXIF orientation, and writing the metadata then copies the XMP one back
+        /// into the EXIF.
         /// </summary>
-        public static MetadataCore UprightMetadataFromFile(string path, ImageFileFormat format)
+        public static MetadataCore MetadataFromFileWithTurnedXmp(
+            string path,
+            ImageFileFormat format
+        )
         {
             using (
                 var copy = TempFile.WithExtension(ImageUtils.GetExtensionForImageFileFormat(format))
@@ -172,9 +175,7 @@ namespace Bloom
                     // The metadata is in a form TagLib does not know, or corrupt. The metadata
                     // returned says so in its ExceptionCaughtWhileLoading.
                 }
-                var metadata = MetadataFromFileAsNamed(copy.Path);
-                metadata.NormalizeOrientation();
-                return metadata;
+                return MetadataFromFileAsNamed(copy.Path);
             }
         }
 

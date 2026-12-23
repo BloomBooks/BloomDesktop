@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Bloom.Book;
 using Bloom.ErrorReporter;
@@ -1052,7 +1053,7 @@ namespace Bloom.ImageProcessing
                 else if (imageInfo.FileIsTurnedByItsOrientation)
                 {
                     // As above, the metadata that will be written needs upright pixels.
-                    imageInfo.SaveAs(destinationPath, saveFormat);
+                    imageInfo.SaveOver(destinationPath, saveFormat);
                 }
                 if (_createdTempImageFile != null)
                 {
@@ -2526,6 +2527,41 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
+        /// Whether the picture's EXIF orientation says that its pixels are to be shown rotated or
+        /// mirrored.
+        /// </summary>
+        internal static bool IsTurnedByItsOrientation(IMagickImage<byte> image) =>
+            image.Orientation != ImageMagick.Orientation.Undefined
+            && image.Orientation != ImageMagick.Orientation.TopLeft;
+
+        /// <summary>
+        /// Turn the picture's pixels the right way up, as its EXIF orientation says, and make all
+        /// its metadata say that it is upright. The XMP can hold an orientation too, which
+        /// AutoOrient leaves alone. Some programs would turn the picture again because of it, and
+        /// so would writing a MetadataCore read from the file, which copies it into the EXIF.
+        /// </summary>
+        /// <returns>true if the XMP said anything but upright</returns>
+        internal static bool TurnUpright(IMagickImage<byte> image)
+        {
+            image.AutoOrient();
+            var xmp = image.GetXmpProfile()?.ToByteArray();
+            if (xmp == null)
+                return false;
+            // Latin1 gives back every byte as it was, whatever the XMP holds.
+            var oldXmp = Encoding.Latin1.GetString(xmp);
+            var newXmp = s_turnedXmpOrientation.Replace(oldXmp, "${1}1");
+            if (newXmp == oldXmp)
+                return false;
+            image.SetProfile(new XmpProfile(Encoding.Latin1.GetBytes(newXmp)));
+            return true;
+        }
+
+        // An XMP orientation other than 1 (upright), as an attribute or an element.
+        private static readonly Regex s_turnedXmpOrientation = new Regex(
+            @"(:Orientation(?:\s*=\s*[""']|>)\s*)[2-8]"
+        );
+
+        /// <summary>
         /// Change one picture (or one frame of an animated one) as <paramref name="options"/> says,
         /// and set how it is to be encoded as <paramref name="destFormat"/>.
         /// </summary>
@@ -2538,7 +2574,7 @@ namespace Bloom.ImageProcessing
         {
             // Turn the picture as its EXIF orientation says, so that the size and crop, which are
             // measured on the picture as a browser shows it, apply to the pixels it shows.
-            image.AutoOrient();
+            TurnUpright(image);
             if (options.MakeOpaque)
                 PutOnWhite(image);
             // Mirror first, then rotate: the order CSS applies `rotate(...) scale(...)`.
@@ -3318,7 +3354,8 @@ namespace Bloom.ImageProcessing
         /// <summary>
         /// Replace all the metadata in the image file at path with just the intellectual-property
         /// fields (copyright, license, creator...) of meta. Existing tags are cleared first because
-        /// stray tags can trip up TagLib when we write (BL-16058). The file has usually just been
+        /// stray tags can trip up TagLib when we write (BL-16058). An EXIF orientation that turns the
+        /// picture is kept, because the pixels need it to be shown upright. The file has usually just been
         /// written, so this waits for it if something else still has it open (BL-17093).
         /// </summary>
         public static void ReplaceMetadataWithIntellectualPropertyOnly(
@@ -3332,7 +3369,15 @@ namespace Bloom.ImageProcessing
                 {
                     using (var tagFile = RobustFileIO.CreateTaglibFile(path))
                     {
+                        var orientation = (
+                            tagFile.GetTag(TagTypes.TiffIFD) as TagLib.IFD.IFDTag
+                        )?.Orientation;
                         tagFile.RemoveTags(TagTypes.AllTags);
+                        if (orientation > TagLib.Image.ImageOrientation.TopLeft)
+                        {
+                            var exif = (TagLib.IFD.IFDTag)tagFile.GetTag(TagTypes.TiffIFD, true);
+                            exif.Orientation = orientation.Value;
+                        }
                         RobustFileIO.SaveTaglibFile(tagFile);
                     }
                     meta.WriteIntellectualPropertyOnly(path);

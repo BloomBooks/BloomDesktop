@@ -5,8 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Text;
-using System.Text.RegularExpressions;
 using ImageMagick;
 using SIL.Code;
 using SIL.Core.ClearShare;
@@ -183,6 +181,18 @@ namespace Bloom.ImageProcessing
             RobustFile.WriteAllBytes(path, bytes);
         }
 
+        /// <summary>
+        /// Save the picture, as SaveAs does, over the file at path, which may be the only copy of
+        /// the picture. That file stays whole until the new one is completely written, so a failure
+        /// (a full disk, say) does not lose it.
+        /// </summary>
+        public void SaveOver(string path, ImageFileFormat format)
+        {
+            using var newFile = TempFile.InFolderOf(path);
+            SaveAs(newFile.Path, format);
+            RobustFile.Replace(newFile.Path, path, null);
+        }
+
         private static MagickFormat GetMagickFormat(ImageFileFormat format)
         {
             switch (format)
@@ -276,7 +286,7 @@ namespace Bloom.ImageProcessing
                 {
                     // The Metadata says that the picture is upright, so the file needs the
                     // upright pixels too.
-                    SaveAs(OriginalFilePath, Format);
+                    SaveOver(OriginalFilePath, Format);
                     FileIsTurnedByItsOrientation = false;
                 }
                 Metadata.Write(OriginalFilePath);
@@ -300,27 +310,15 @@ namespace Bloom.ImageProcessing
         {
             var image = FromBytes(RobustFile.ReadAllBytes(path), path);
             image.OriginalFilePath = path;
-            image.TurnUpright();
-            image.Metadata =
-                image.FileIsTurnedByItsOrientation || HasTurnedXmp(image._picture)
-                    ? RobustFileIO.UprightMetadataFromFile(path, image.Format)
-                    : RobustFileIO.MetadataFromFile(path, image.Format);
+            image.FileIsTurnedByItsOrientation = ImageUtils.IsTurnedByItsOrientation(
+                image._picture
+            );
+            var xmpWasTurned = ImageUtils.TurnUpright(image._picture);
+            image.Metadata = xmpWasTurned
+                ? RobustFileIO.MetadataFromFileWithTurnedXmp(path, image.Format)
+                : RobustFileIO.MetadataFromFile(path, image.Format);
+            image.Metadata.NormalizeOrientation();
             return image;
-        }
-
-        /// <summary>
-        /// Whether the picture's XMP metadata says that it is to be shown rotated or mirrored.
-        /// Only the EXIF orientation decides how a picture is shown, but writing the Metadata
-        /// copies the XMP one into the EXIF, so a stale one would turn an upright picture.
-        /// </summary>
-        private static bool HasTurnedXmp(MagickImage picture)
-        {
-            var xmp = picture.GetXmpProfile()?.ToByteArray();
-            return xmp != null
-                && Regex.IsMatch(
-                    Encoding.UTF8.GetString(xmp),
-                    @":Orientation(\s*=\s*[""']|>)\s*[2-8]"
-                );
         }
 
         /// <summary>
@@ -457,20 +455,6 @@ namespace Bloom.ImageProcessing
                     profile.Description?.Contains("sRGB", StringComparison.OrdinalIgnoreCase)
                     ?? false
                 );
-        }
-
-        /// <summary>
-        /// If the picture's EXIF data says it is mirrored or rotated, turn its pixels the right
-        /// way up.
-        /// </summary>
-        private void TurnUpright()
-        {
-            var orientation = _picture.Orientation;
-            FileIsTurnedByItsOrientation =
-                orientation != ImageMagick.Orientation.Undefined
-                && orientation != ImageMagick.Orientation.TopLeft;
-            if (FileIsTurnedByItsOrientation)
-                _picture.AutoOrient();
         }
 
         /// <summary>

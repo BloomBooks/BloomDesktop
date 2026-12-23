@@ -52,20 +52,14 @@ namespace Bloom
             Action<Exception> errorCallback
         )
         {
-            if (book is ErrorBook)
-            {
-                callback();
-                return;
-            }
             try
             {
-                if (book.HasFatalError) //NB: we might not know yet... we don't fully load every book just to show its thumbnail
+                //NB: we might not know yet about a fatal error... we don't fully load every book just to show its thumbnail
+                if (!(book is ErrorBook) && !book.HasFatalError)
                 {
-                    callback();
-                    return;
+                    GenerateImageForWeb(book);
+                    CreateThumbnailOfCoverImage(book, thumbnailOptions);
                 }
-                GenerateImageForWeb(book);
-                CreateThumbnailOfCoverImage(book, thumbnailOptions);
                 callback();
             }
             catch (Exception err)
@@ -444,24 +438,6 @@ namespace Bloom
         }
 
         /// <summary>
-        /// Will call 'callback' when the thumbnail file is as up to date as it can be, or
-        /// 'errorCallback' if making it failed.
-        /// </summary>
-        /// <param name="book"></param>
-        /// <param name="thumbnailOptions"></param>
-        /// <param name="callback"></param>
-        /// <param name="errorCallback"></param>
-        public void RebuildThumbNailAsync(
-            Book.Book book,
-            HtmlThumbNailer.ThumbnailOptions thumbnailOptions,
-            Action<BookInfo> callback,
-            Action<BookInfo, Exception> errorCallback
-        )
-        {
-            RebuildThumbNail(book, thumbnailOptions, callback, errorCallback);
-        }
-
-        /// <summary>
         /// Will make a new thumbnail (or throw) UNLESS the thumbnail is readonly, in which case it will do nothing.
         /// </summary>
         /// <param name="book"></param>
@@ -499,7 +475,7 @@ namespace Bloom
         /// <param name="thumbnailOptions"></param>
         /// <param name="callback"></param>
         /// <param name="errorCallback"></param>
-        private void RebuildThumbNail(
+        public void RebuildThumbNail(
             Book.Book book,
             HtmlThumbNailer.ThumbnailOptions thumbnailOptions,
             Action<BookInfo> callback,

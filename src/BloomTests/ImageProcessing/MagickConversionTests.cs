@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Text;
 using Bloom;
+using Bloom.Book;
 using Bloom.ImageProcessing;
 using Bloom.Utils;
 using ImageMagick;
@@ -610,20 +611,28 @@ namespace BloomTests.ImageProcessing
         }
 
         /// <summary>
-        /// Shrinking a turned photo that has credits leaves a file whose pixels and EXIF are
-        /// upright but whose XMP may still hold the old orientation. Changing the credits of that
-        /// file must not turn its picture.
+        /// A program (an older Bloom, for one) that turned a photo upright may have left a file
+        /// whose pixels and EXIF are upright but whose XMP still holds the old orientation.
+        /// Changing the credits of that file must not turn its picture.
         /// </summary>
         [Test]
-        public void BloomImage_WriteMetadataToAShrunkTurnedPhoto_LeavesItUpright()
+        public void BloomImage_WriteMetadataToUprightPhotoWithTurnedXmp_LeavesItUpright()
         {
             var path = MakeTurnedPhoto("turned.jpg", withCredits: true);
-            Assert.That(ResizeFile(path, new Size(50, 100), false), Is.True);
-            using (var shrunk = new MagickImage(path))
+            using (var photo = new MagickImage(path))
             {
-                AssertIsShownUpright(shrunk);
+                photo.AutoOrient();
+                photo.Write(path);
+            }
+            using (var check = new MagickImage(path))
+            {
                 Assert.That(
-                    Encoding.UTF8.GetString(shrunk.GetXmpProfile().ToByteArray()),
+                    check.Orientation,
+                    Is.EqualTo(ImageMagick.Orientation.TopLeft),
+                    "setup: the EXIF should say that the photo is upright"
+                );
+                Assert.That(
+                    GetXmp(check),
                     Does.Match("Orientation.{1,3}6"),
                     "setup: the old orientation should still be in the XMP"
                 );
@@ -650,17 +659,24 @@ namespace BloomTests.ImageProcessing
         /// </summary>
         [Test]
         public void SaveImageMetadataIfNeeded_PhotoTurnedByItsOrientation_StillShowsItUpright(
-            [Values] bool withCredits
+            [Values] bool withCredits,
+            [Values] bool newMetadata
         )
         {
             var path = MakeTurnedPhoto("turned.jpg", withCredits);
-            MetadataCore metadata;
-            using (var picture = BloomImage.FromFile(path))
+            // The Copyright and License dialog makes a new MetadataCore for what the user enters.
+            var metadata = new MetadataCore();
+            if (!newMetadata)
+            {
+                using var picture = BloomImage.FromFile(path);
                 metadata = picture.Metadata;
+            }
             metadata.CopyrightNotice = "Copyright 2026 Somebody Else";
 
             ImageUtils.SaveImageMetadataIfNeeded(metadata, _folder.Path, "turned.jpg");
 
+            using (var file = new MagickImage(path))
+                AssertIsShownUpright(file);
             using var saved = BloomImage.FromFile(path);
             Assert.That(saved.Metadata.CopyrightNotice, Is.EqualTo("Copyright 2026 Somebody Else"));
             Assert.That(saved.Size, Is.EqualTo(new Size(100, 200)));
@@ -669,6 +685,106 @@ namespace BloomTests.ImageProcessing
             Assert.That(top.R, Is.GreaterThan(200), $"the top should be red, not {top}");
             var bottom = bitmap.GetPixel(50, 150);
             Assert.That(bottom.B, Is.GreaterThan(200), $"the bottom should be blue, not {bottom}");
+        }
+
+        /// <summary>
+        /// The photo in the book may be the only copy, so writing its upright pixels must leave the
+        /// old file whole until the new one is complete. A reader that has the old file open shows
+        /// that it does: the save succeeds, and the reader still reads every old byte. Writing into
+        /// the open file would fail, or change what the reader reads.
+        /// </summary>
+        [Test]
+        public void SavingATurnedPhotoOverItself_ReplacesTheFileRatherThanWritingIntoIt(
+            [Values] bool byPasting
+        )
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+            var oldBytes = RobustFile.ReadAllBytes(path);
+            using var reader = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete
+            );
+
+            if (byPasting)
+            {
+                using var picture = BloomImage.FromFile(path);
+                ImageUtils.ProcessAndSaveImageIntoFolder(picture, _folder.Path, isSameFile: true);
+            }
+            else
+            {
+                ImageUtils.SaveImageMetadataIfNeeded(
+                    new MetadataCore { CopyrightNotice = "Copyright 2026 Somebody" },
+                    _folder.Path,
+                    "turned.jpg"
+                );
+            }
+
+            Assert.That(
+                GetSize(path),
+                Is.EqualTo(new Size(100, 200)),
+                "it should be saved upright"
+            );
+            var bytesInOldFile = new byte[reader.Length];
+            reader.ReadExactly(bytesInOldFile);
+            Assert.That(bytesInOldFile, Is.EqualTo(oldBytes));
+            Assert.That(
+                Directory.GetFiles(_folder.Path),
+                Is.EqualTo(new[] { path }),
+                "it should leave no other file in the book"
+            );
+        }
+
+        /// <summary>
+        /// Publishing trims each picture's metadata down to its credits. A photo that the file
+        /// still turns (one that an older Bloom put in the book) must not lose that orientation
+        /// while its pixels stay as they are.
+        /// </summary>
+        [Test]
+        public void ReallyCropImages_UncroppedTurnedPhoto_IsStillShownUpright(
+            [Values] bool withCredits
+        )
+        {
+            var path = MakeTurnedPhoto("turned.jpg", withCredits);
+            var dom = new HtmlDom("<html><body><img src='turned.jpg'/></body></html>");
+
+            ImageUtils.ReallyCropImages(
+                dom.RawDom,
+                _folder.Path,
+                _folder.Path,
+                alsoTrimMetadataForUncroppedImages: true
+            );
+
+            using var picture = new MagickImage(path);
+            picture.AutoOrient(); // as a browser shows it
+            Assert.That(picture.Width, Is.EqualTo(100));
+            Assert.That(picture.Height, Is.EqualTo(200));
+            using var pixels = picture.GetPixels();
+            AssertMostlyRed(pixels.GetPixel(50, 50).ToColor(), "the top of the picture");
+            AssertMostlyBlue(pixels.GetPixel(50, 150).ToColor(), "the bottom of the picture");
+        }
+
+        /// <summary>
+        /// When another program keeps a turned photo open, replacing it must fail in the way that
+        /// Bloom recognizes as the file being in use (so that it waits and tries again, and tells
+        /// the user the right thing), and leave the photo and its folder as they were.
+        /// </summary>
+        [Test]
+        public void SaveOver_FileHeldOpen_FailsWithFileInUseErrorAndLeavesTheFileAlone()
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+            var oldBytes = RobustFile.ReadAllBytes(path);
+            using var picture = BloomImage.FromFile(path);
+
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var error = Assert.Catch(() => picture.SaveOver(path, ImageFileFormat.Jpeg));
+                Assert.That(RobustFileIO.IsFileInUseError(error), Is.True, error.ToString());
+            }
+
+            Assert.That(RobustFile.ReadAllBytes(path), Is.EqualTo(oldBytes));
+            Assert.That(Directory.GetFiles(_folder.Path), Is.EqualTo(new[] { path }));
         }
 
         /// <summary>
@@ -1074,9 +1190,7 @@ namespace BloomTests.ImageProcessing
                     "setup: the photo should be turned by its orientation"
                 );
                 Assert.That(
-                    Encoding
-                        .UTF8.GetString(check.GetXmpProfile()?.ToByteArray() ?? new byte[0])
-                        .Contains(":Orientation", StringComparison.Ordinal),
+                    GetXmp(check).Contains(":Orientation", StringComparison.Ordinal),
                     Is.EqualTo(withCredits),
                     "setup: a photo with credits has its orientation in the XMP too"
                 );
@@ -1085,12 +1199,23 @@ namespace BloomTests.ImageProcessing
             return path;
         }
 
+        private static string GetXmp(IMagickImage<byte> image) =>
+            Encoding.UTF8.GetString(image.GetXmpProfile()?.ToByteArray() ?? new byte[0]);
+
+        /// <summary>
+        /// Check that neither the EXIF nor the XMP tells a program to turn the picture.
+        /// </summary>
         private static void AssertIsShownUpright(IMagickImage<byte> image)
         {
             Assert.That(
                 image.Orientation,
                 Is.AnyOf(ImageMagick.Orientation.Undefined, ImageMagick.Orientation.TopLeft),
                 "the file should not turn its picture"
+            );
+            Assert.That(
+                GetXmp(image),
+                Does.Not.Match("Orientation.{1,3}[2-8]"),
+                "the XMP should not turn the picture either"
             );
         }
 

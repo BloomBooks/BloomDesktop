@@ -328,48 +328,29 @@ namespace Bloom.ImageProcessing
             {
                 // We want to see a small border of background color, even if the image is a photo.
                 const int kborder = 1;
-                var availableThumbnailWidth = thumbnailWidth - (2 * kborder);
-                var availableThumbnailHeight = thumbnailHeight - (2 * kborder);
-
-                var targetSize = ImageUtils.GetSizeToFit(
-                    coverImage.Size,
-                    new Size(availableThumbnailWidth, availableThumbnailHeight)
-                );
-
-                // pad to center the cover image
-                var horizontalPadding = (availableThumbnailWidth - targetSize.Width) / 2;
-                var verticalPadding = (availableThumbnailHeight - targetSize.Height) / 2;
-                if (!padImageToRequestedSize)
-                {
-                    horizontalPadding = 0;
-                    verticalPadding = 0;
-                }
+                var borders = new Size(2 * kborder, 2 * kborder);
+                var requestedSize = new Size(thumbnailWidth, thumbnailHeight);
+                var targetSize = ImageUtils.GetSizeToFit(coverImage.Size, requestedSize - borders);
+                var thumbnailSize = padImageToRequestedSize ? requestedSize : targetSize + borders;
+                // center the cover image
                 var destRect = new Rectangle(
-                    new Point(kborder + horizontalPadding, kborder + verticalPadding),
+                    new Point(
+                        (thumbnailSize.Width - targetSize.Width) / 2,
+                        (thumbnailSize.Height - targetSize.Height) / 2
+                    ),
                     targetSize
                 );
 
                 // the decision here is just a heuristic based on the observation that line-drawings seem to look better in nice square block of color,
                 // while full-color (usually jpeg) books look better with a thin (or no) border. We could put this under user control eventually.
 
-                Rectangle backgroundAndBorderRect;
+                var backgroundAndBorderRect = new Rectangle(Point.Empty, thumbnailSize);
                 var appearsToBeJpeg = ImageUtils.AppearsToBeJpeg(coverImage);
-                if (appearsToBeJpeg || !padImageToRequestedSize)
+                if (appearsToBeJpeg)
                 {
-                    backgroundAndBorderRect = destRect;
-                    backgroundAndBorderRect.Inflate(kborder * 2, kborder * 2);
-                }
-                else
-                {
-                    // or, if we decide to always deliver the full thing:
-                    backgroundAndBorderRect = new Rectangle(0, 0, thumbnailWidth, thumbnailHeight);
-                }
-                var newWidth = thumbnailWidth;
-                var newHeight = thumbnailHeight;
-                if (!padImageToRequestedSize)
-                {
-                    newWidth = Math.Min(newWidth, targetSize.Width + kborder * 2);
-                    newHeight = Math.Min(newHeight, targetSize.Height + kborder * 2);
+                    var thinBorderRect = destRect;
+                    thinBorderRect.Inflate(borders);
+                    backgroundAndBorderRect.Intersect(thinBorderRect);
                 }
 
                 if (!appearsToBeJpeg && ImageUtils.ShouldMakeBackgroundTransparent(coverImage))
@@ -379,12 +360,11 @@ namespace Bloom.ImageProcessing
                     );
                 ImageUtils.ScaleTo(coverImage.Picture, destRect.Size);
 
-                backgroundAndBorderRect.Intersect(new Rectangle(0, 0, newWidth, newHeight));
                 using (
                     var thumbnail = new MagickImage(
                         MagickColors.Transparent,
-                        (uint)newWidth,
-                        (uint)newHeight
+                        (uint)thumbnailSize.Width,
+                        (uint)thumbnailSize.Height
                     )
                 )
                 using (

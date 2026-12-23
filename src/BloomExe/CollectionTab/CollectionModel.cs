@@ -936,7 +936,7 @@ namespace Bloom.CollectionTab
         {
             if (book is ErrorBook)
                 return;
-            _thumbNailer.RebuildThumbNailAsync(
+            _thumbNailer.RebuildThumbNail(
                 book,
                 BookThumbNailer.GetCoverThumbnailOptions(-1, Guid.Empty),
                 RefreshOneThumbnail,
