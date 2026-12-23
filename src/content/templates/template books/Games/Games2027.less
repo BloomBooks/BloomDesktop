@@ -84,6 +84,22 @@
         pointer-events: none;
     }
 }
+// But when a player's answer has been checked, the videos of the page can still be played: the
+// question may be asked in sign language. A video that is a piece to drag stays untouchable, because
+// a press on it would move it. A video that is a choice only plays: bloom-player lets nothing change
+// which choices are selected on a checked page. But that is not so of a page whose play comes from a
+// script, which hears each press itself, so there a video that is a choice, or has a part in the game,
+// stays untouchable too.
+.drag-activity-play.drag-activity-correct,
+.drag-activity-play.drag-activity-wrong {
+    .bloom-canvas-element:not([data-draggable-id]) .bloom-videoContainer {
+        pointer-events: auto;
+    }
+    .bloom-page[data-game-script] .game-choice .bloom-videoContainer,
+    .bloom-page[data-game-script] [data-game-role] .bloom-videoContainer {
+        pointer-events: none;
+    }
+}
 
 // in play mode suppress these focus effects
 .drag-activity-play {
@@ -294,6 +310,22 @@
         .game-button + .game-button {
             margin-left: 8px;
         }
+        &[dir="rtl"] .game-button + .game-button {
+            margin-left: 0;
+            margin-right: 8px;
+        }
+    }
+}
+// On a page that reads from right to left (bloom-player's gamePageDirection.ts adds the class in play),
+// Try Again and Show Answer change places, so that Try Again is the first of the two, as Play again is
+// the first of its row. These are the places that the templates give them the other way round, in their
+// style attributes.
+.drag-activity-play .game-page-rtl {
+    .try-again-button {
+        right: 70px !important;
+    }
+    .show-correct-button {
+        right: 130px !important;
     }
 }
 // A page whose settings do not offer Show Answer.
@@ -598,6 +630,11 @@
     padding: 0px 11px 0.45ex 11px;
     margin-right: 5px;
 }
+// The words of a sentence that reads from right to left have their gap at their end.
+.drag-item-random-sentence[dir="rtl"] .drag-item-order-word {
+    margin-left: 5px;
+    margin-right: 0;
+}
 
 [data-target-of] {
     border: dashed @target-border-width
@@ -770,6 +807,11 @@
     });
 }
 
+.right-side-marker() {
+    left: auto !important;
+    right: -(@choice-marker-size + @choice-marker-gap) !important;
+}
+
 .bloom-page[data-activity="multiple-choice"] {
     .game-choice {
         .choice-marker({
@@ -831,6 +873,14 @@
         }
     }
 
+    // The marker of a choice that reads from right to left is at its right. In play, bloom-player gives
+    // such a choice this class (gamePageDirection.ts).
+    .game-choice.game-choice-rtl {
+        .choice-marker({
+            .right-side-marker();
+        });
+    }
+
     // Only play gives a choice this class.
     .game-choice.game-choice-selected {
         .filled-radio-marker();
@@ -846,6 +896,22 @@
         outline: 6px solid var(--game-selected-checkbox-bg-color, #0058cc);
         outline-offset: -1px;
         border-radius: 10px;
+    }
+}
+
+// In the tabs other than Play, nothing gives a choice game-choice-rtl. There the marker goes by the
+// direction that Bloom gives the choice's text, or, for a choice without text, that of the page's own.
+// (Only the editor needs this, so it can use :has().)
+:not(.drag-activity-play)
+    > .bloom-page[data-activity="multiple-choice"]:not(
+        [data-show-choice-markers="false"]
+    ) {
+    .game-choice .bloom-editable[dir="rtl"] > p:first-of-type::before {
+        .right-side-marker();
+    }
+    &:has(.bloom-editable.bloom-content1.bloom-visibility-code-on[dir="rtl"])
+        .game-choice:not(:has(> .bloom-translationGroup))::before {
+        .right-side-marker();
     }
 }
 

@@ -30,6 +30,7 @@ import {
     useApiData,
 } from "../../utils/bloomApi";
 import { PageThumbnail } from "./PageThumbnail";
+import { getGridPlace, getIndexAtGridPlace } from "./pageGridPlaces";
 import { postPageClicked } from "./postPageClicked";
 import LazyLoad, { forceCheck } from "react-lazyload";
 import { useL10n } from "../../react_components/l10nHooks";
@@ -461,6 +462,8 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
 ) => {
     const [realPageList, setRealPageList] = useState<IPage[]>([]);
     const [pageLayout, setPageLayout] = useState(props.initialPageLayout);
+    // Whether the book reads from right to left, so that its spreads do too.
+    const [isRightToLeft, setIsRightToLeft] = useState(false);
     // a value to be bumped to force a reload of page content when the websocket detects
     // a request for this.
     const [reloadValue, setReloadValue] = useState(0);
@@ -651,6 +654,7 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
             // in case we miss a notification.
             setSelectedPageId(response.data.selectedPageId);
             setPageLayout(response.data.pageLayout || "A5Portrait");
+            setIsRightToLeft(!!response.data.isRightToLeft);
             setRealPageList(response.data.pages);
             // The current page may need to be refreshed as well for new or retitled books.
             // See https://issues.bloomlibrary.org/youtrack/issue/BL-9039.
@@ -893,7 +897,7 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
                 >
                     <PageThumbnail
                         page={pageContent}
-                        left={!(index % 2)}
+                        left={getGridPlace(index, isRightToLeft).x === 0}
                         pageLayout={pageLayout}
                         configureReloadCallback={(id, callback) =>
                             pageIdToRefreshMap.set(id, callback)
@@ -967,14 +971,12 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
         };
     });
     const twoColLayout = pageList.map((page, index) => {
-        const left = !(index % 2);
         // review: should we make all xmatter pages non-draggable? Or stick with giving an
         // error message if they make an inappropriate drag?
         const draggable = index !== 0;
         return {
             i: page.key,
-            x: left ? 0 : 1,
-            y: Math.floor(index / 2),
+            ...getGridPlace(index, isRightToLeft),
             w: 1,
             h: 1,
             // We don't ever mess with widths other than 1, so maxW is insignificant.
@@ -995,13 +997,18 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
     // Useful if we get responsive...figures out whether the responsive grid has
     // decided to be single-column or double-column.
     const onLayoutChange = (layouts: ReactGridLayout.Layout[]) => {
-        setTwoColumns(layouts && layouts.length > 1 && layouts[1].x > 0);
+        setTwoColumns(
+            layouts && layouts.length > 1 && layouts[1].y === layouts[0].y,
+        );
     };
 
     return (
         <div id="wrapperForBodyAttributes" {...normalizedBookDisplayAttributes}>
             <Responsive
-                className="page-thumbnail-list"
+                className={
+                    "page-thumbnail-list" +
+                    (isRightToLeft ? " rightToLeft" : "")
+                }
                 width={180}
                 layouts={layouts}
                 // lg (two-column) if it's more than 90px wide. That's barely enough for one column,
@@ -1020,7 +1027,9 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
                     sm: 1,
                 }}
                 onLayoutChange={onLayoutChange}
-                onDragStop={onDragStop}
+                onDragStop={(_layout, oldItem, newItem) =>
+                    onDragStop(oldItem, newItem, isRightToLeft)
+                }
                 // override react-grid-layout sticking a fixed height on us.  It can occasionally be wrong and
                 // cause a scroll bar to appear when it shouldn't.  (BL-16021)
                 css={css`
@@ -1054,14 +1063,11 @@ $(window).ready(() => {
 // called when all the user intended was to click the page, presumably
 // because some tiny movement was made while the mouse is down.
 function onDragStop(
-    layout: ReactGridLayout.Layout[],
     // oldItem and newItem are the same page, but with the old position (x, y props)
     // and new position. It's quite possible with a small drag that they are the same.
     oldItem: ReactGridLayout.Layout,
     newItem: ReactGridLayout.Layout,
-    placeholder: ReactGridLayout.Layout,
-    e: MouseEvent,
-    element: HTMLElement,
+    isRightToLeft: boolean,
 ) {
     const movedPageId = newItem.i;
 
@@ -1077,7 +1083,7 @@ function onDragStop(
         return;
     }
     // Needs more smarts if we ever do other than two columns.
-    const newIndex = newItem.y * 2 + newItem.x;
+    const newIndex = getIndexAtGridPlace(newItem, isRightToLeft);
 
     postJson("pageList/pageMoved", { movedPageId, newIndex });
 }

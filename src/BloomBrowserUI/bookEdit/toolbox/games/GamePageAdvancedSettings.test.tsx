@@ -295,6 +295,35 @@ describe("the Advanced controls on a page with a value that cannot be read", () 
     });
 });
 
+describe("the Advanced controls before there is a page", () => {
+    // As happens when Bloom starts and the toolbox is ready before the page's frame.
+    test("show nothing, and show the page's settings once it is there", () => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        const c = container;
+        const render = (page: HTMLElement | undefined) =>
+            act(() => {
+                renderRoot(
+                    <GamePageAdvancedSettings
+                        page={page}
+                        choosePage={() => {}}
+                    />,
+                    c,
+                );
+            });
+
+        render(undefined);
+        expect(c.childElementCount).toBe(0);
+
+        render(makePage({ allowTriesPerTask: 3 }));
+        click(c.querySelector<HTMLElement>("button")!);
+        expect(
+            (byTestId(c, "game-setting-allowTriesPerTask") as HTMLInputElement)
+                .value,
+        ).toBe("3");
+    });
+});
+
 describe("getPageIdOfLink", () => {
     test("takes a page of this book, and nothing else", () => {
         expect(getPageIdOfLink("#abc")).toBe("abc");

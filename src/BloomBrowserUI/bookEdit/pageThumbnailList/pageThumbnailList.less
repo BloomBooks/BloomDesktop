@@ -160,19 +160,24 @@ body {
         .pageContainer {
             display: block;
         }
-        &:nth-child(even) {
-            .thumbnailCaption {
-                text-align: left;
-            }
+    }
+    // The two pages of a spread stand beside each other, so each keeps to the inner side of its column.
+    // The first page is in the left column, or in the right one when the book reads from right to left
+    // (pageGridPlaces.ts).
+    &:not(.rightToLeft) .gridItem:nth-child(even),
+    &.rightToLeft .gridItem:nth-child(odd) {
+        .thumbnailCaption {
+            text-align: left;
         }
-        &:nth-child(odd) {
-            .pageContainer {
-                margin-left: auto;
-            }
-            .thumbnailCaption {
-                position: relative;
-                right: 4px;
-            }
+    }
+    &:not(.rightToLeft) .gridItem:nth-child(odd),
+    &.rightToLeft .gridItem:nth-child(even) {
+        .pageContainer {
+            margin-left: auto;
+        }
+        .thumbnailCaption {
+            position: relative;
+            right: 4px;
         }
     }
 }

@@ -321,6 +321,7 @@ namespace Bloom.web
             // In other (newer) contexts, we may be asking about another book and there is semantically no selected page so this will be null.
             answer.selectedPageId = isCurrentBook && SelectedPage != null ? SelectedPage.Id : "";
             answer.pageLayout = book.GetLayout()?.SizeAndOrientation?.ClassName ?? "A5Portrait";
+            answer.isRightToLeft = book.IsPrimaryLanguageRtl;
             request.ReplyWithJson(answer);
         }
 

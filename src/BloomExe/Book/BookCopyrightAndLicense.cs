@@ -196,7 +196,8 @@ namespace Bloom.Book
             //we localize it and place it in the datadiv.
             dom.RemoveBookSetting("licenseDescription");
             var langPriorities = bookData.GetLanguagePrioritiesForLocalizedTextOnPage();
-            var description = metadata.License.GetDescription(
+            var description = GetLicenseDescriptionInBestLanguage(
+                metadata.License,
                 langPriorities,
                 out languageUsedForDescription
             );
@@ -243,6 +244,36 @@ namespace Bloom.Book
             }
 
             UpdateDomFromDataDiv(dom, bookFolderPath, bookData, useOriginalCopyright);
+        }
+
+        /// <summary>
+        /// Get the description of the license in the first of the languages that has a translation of it,
+        /// or else in English, and say which language that is.
+        /// </summary>
+        /// <remarks>The localization files of many languages (Persian, for one) hold the English words in
+        /// place of a translation that nobody has made yet, and L10NSharp takes them for a translation.
+        /// Shown as text of that language, the English would have its direction and font: in a
+        /// right-to-left language, its periods come at the wrong end.</remarks>
+        private static string GetLicenseDescriptionInBestLanguage(
+            LicenseInfo license,
+            IEnumerable<string> langPriorities,
+            out string languageUsed
+        )
+        {
+            var languages = langPriorities.ToList();
+            var english = license.GetDescription(new[] { "en" }, out var languageOfEnglish);
+            while (true)
+            {
+                var description = license.GetDescription(languages, out languageUsed);
+                if (description != english || languageUsed == languageOfEnglish)
+                    return description;
+                // These are the English words, whatever the language is said to be.
+                if (!languages.Remove(languageUsed))
+                {
+                    languageUsed = languageOfEnglish;
+                    return english;
+                }
+            }
         }
 
         private static string ConvertNewLinesToHtmlBreaks(string s)
