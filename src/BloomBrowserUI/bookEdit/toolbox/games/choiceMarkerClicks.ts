@@ -1,5 +1,5 @@
 // On the Start tab of a multiple-choice page, the author marks a choice right or wrong by clicking
-// the control that Games.less draws for it:
+// the control that Games2027.less draws for it:
 // - When the page shows radio buttons or checkboxes, that control is the choice's own radio button
 //   or checkbox, which shows filled on the right answers.
 // - When it does not, the control is a check in the choice's upper-left corner, which shows only
@@ -134,7 +134,7 @@ export function findChoiceWithMarkerAt(
 // The elements whose ::before may draw the choice's control: the choice itself (the corner check,
 // and the radio button or checkbox of a picture, video or rectangle), and, for a text choice, the
 // first paragraph of the first language showing (its radio button or checkbox). See .choice-marker
-// in Games.less.
+// in Games2027.less.
 function getMarkerHosts(choice: HTMLElement): HTMLElement[] {
     const firstParagraph = choice.querySelector<HTMLElement>(
         ":scope > .bloom-translationGroup > .bloom-editable.bloom-visibility-code-on > p:first-of-type",
@@ -144,7 +144,7 @@ function getMarkerHosts(choice: HTMLElement): HTMLElement[] {
 
 // Where the host's ::before is drawn, in client coordinates, or undefined if it draws none. The
 // ::before is absolutely positioned, so its offsets are from the padding box of its host (the
-// canvas element is absolutely positioned, and Games.less makes the paragraph relative). The page
+// canvas element is absolutely positioned, and Games2027.less makes the paragraph relative). The page
 // may be scaled, so lengths from its style are multiplied by the host's scale.
 function getBeforeRect(host: HTMLElement): DOMRect | undefined {
     const style = host.ownerDocument.defaultView!.getComputedStyle(

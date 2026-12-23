@@ -1973,6 +1973,8 @@ namespace Bloom.Book
             Storage.MigrateToLevel13SplitPaneMarginBoxes();
             Storage.MigrateToLevel14CoverIsImageToCustomLayout(_bookData);
 
+            Storage.MoveToGames2027Stylesheet();
+
             Storage.DoBackMigrations();
 
             // Following code (roughly) was in the main BBUD but we were doing it when the book gets selected.
@@ -4023,6 +4025,19 @@ namespace Bloom.Book
             var sourceFolder = templatePage.Book.FolderPath;
             var destFolder = FolderPath;
             HtmlDom.CopyMissingStylesheetFiles(sourceDom, sourceFolder, destFolder);
+
+            // A template that is updated only in memory (SourceCollectionsList) can link to a
+            // stylesheet that its folder does not have, because MoveToGames2027Stylesheet() changed
+            // the link. Bloom has that file.
+            foreach (var sheetName in sourceDom.GetTemplateStyleSheets())
+            {
+                var destinationPath = Path.Combine(destFolder, sheetName);
+                if (RobustFile.Exists(destinationPath))
+                    continue;
+                var installedPath = Storage.GetSupportingFile(sheetName);
+                if (!string.IsNullOrEmpty(installedPath))
+                    RobustFile.Copy(installedPath, destinationPath);
+            }
         }
 
         private void CopyMissingSoundFile(IPage templatePage, string attrName)

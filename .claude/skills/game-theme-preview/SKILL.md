@@ -74,7 +74,7 @@ For a single quick check, skip the page entirely: `py contrast.py "#ffde00" "#fe
   variables (text, header, draggable, target outline, buttons, checkboxes, etc.), and
   some variables derive from others (e.g. the selected-checkbox fill follows the
   correct-answer fill) - so one change can fix several elements.
-- Elements are styled in `Games.less` (and per-game `.less` files) purely via those
+- Elements are styled in `Games2027.less` (and per-game `.less` files) purely via those
   variables. The dashed **drop target** outline is a CSS border, not an SVG:
   `[data-target-of] { border: dashed ... var(--game-draggable-target-outline-color) }`.
 - Key trap: by default `--game-draggable-target-outline-color` follows the draggable

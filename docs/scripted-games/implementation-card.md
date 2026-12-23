@@ -66,7 +66,7 @@ last.
 - **The Game tool.** `src/BloomBrowserUI/bookEdit/toolbox/games/GameTool.tsx`. Its existing page
   settings, such as "Show targets during play" (`data-show-targets-during-play`) and "Targets the
   same size" (`data-same-size`), are page attributes that the tool writes. The page types are pages
-  of `src/content/templates/template books/Games/Games.html`, styled by `Games.less` beside it.
+  of `src/content/templates/template books/Games/Games.html`, styled by `Games2027.less` beside it.
 - **The example scripts and the skill.** `.claude/skills/make-bloom-game/` holds:
   - `SKILL.md`, which tells an agent how to make game pages through a running Bloom;
   - `example-fillTheBowl.js`, the bean game: put N beans in a bowl, then Check, which counts them;
@@ -225,8 +225,8 @@ steps that do not need it.
 - *What it does.* `performTryAgain` keeps today's fresh start (every piece back where the author
   put it) unless `tryAgainKeepsPlayersWork` is true. When it is true, Try Again takes the Wrong
   screen away and leaves the pieces where the player left them. `offerShowAnswer: false` hides
-  Show Answer on the Wrong screen (by a class on the page that `Games.less` and bloom-player's CSS
-  honor; find where the button's display is set: `Games.less`, near line 226 to 257).
+  Show Answer on the Wrong screen (by a class on the page that `Games2027.less` and bloom-player's CSS
+  honor; find where the button's display is set: `Games2027.less`, near line 226 to 257).
 - *Design.* §4.6, §4.7.
 - *Files.* `dragActivityRuntime.ts` (`performTryAgain`, `showCorrectOrWrongItems`), the CSS that
   shows the buttons.

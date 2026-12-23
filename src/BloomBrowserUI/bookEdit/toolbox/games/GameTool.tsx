@@ -117,7 +117,7 @@ import { RequiresSubscriptionOverlayWrapper } from "../../../react_components/re
 // This is the main code that manages the Bloom Games, including Drag Activities.
 // See especially DragActivityControls, which is the main React component for the tool,
 // and DragActivityTool, which is the ToolboxToolReactAdaptor subclass that represents
-// the tool to the toolbox code. See also the summary in Games.less of important classes
+// the tool to the toolbox code. See also the summary in Games2027.less of important classes
 // and attributes which are used for these games in both template pages and the code here.
 
 // Make the targets draggable (in Start mode).

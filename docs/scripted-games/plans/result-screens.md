@@ -28,7 +28,7 @@ Read in this worktree (BloomDesktop, branch `games-from-ai`) and in bloom-player
   lines 378 to 457 for the first page type). The template's result screens have no text.
 - **The tabs are states of one page, not other pages.** Bloom puts one of the classes
   `drag-activity-start`, `-correct`, `-wrong`, `-play` on the element that holds the page, and
-  `Games.less` decides what shows: result elements are `display: none` (lines 38 to 41) except
+  `Games2027.less` decides what shows: result elements are `display: none` (lines 38 to 41) except
   under `drag-activity-correct` or `-wrong` (lines 42 to 48), where they come in front of the
   targets. In the Correct and Wrong tabs the other canvas elements are still drawn but take no
   clicks (lines 73 to 82), and the pieces are hidden (lines 52 to 57). So the Correct tab is the
@@ -43,7 +43,7 @@ Read in this worktree (BloomDesktop, branch `games-from-ai`) and in bloom-player
   902 and 1048 to 1081). That sets `drag-activity-correct` or `-wrong` on the page's parent
   (`classSetter`, lines 917 to 927), plays the result sound, then plays any video and recorded text
   among the result elements. In Play both classes are present with `drag-activity-play`, and the
-  pieces that sit on targets stay visible (`Games.less`, lines 63 to 68), so the player sees the
+  pieces that sit on targets stay visible (`Games2027.less`, lines 63 to 68), so the player sees the
   result over their own answer. There is no timer. The Correct screen stays until the page is
   left; the Wrong screen stays until Try Again (`performTryAgain`, lines 904 to 915, which removes
   the classes and puts the pieces back) or Show Answer (`showCorrect`, line 686, which sets
@@ -53,7 +53,7 @@ Read in this worktree (BloomDesktop, branch `games-from-ai`) and in bloom-player
   `page-content` buttons of each game page, not canvas elements (`Games.html`, lines 571 to 588),
   and `prepareActivity` listens to them on that page (`dragActivityRuntime.ts`, lines 236 to 261).
   CSS shows Check in play, hides it after an answer, and shows Try Again and Show Answer only under
-  `drag-activity-wrong` (`Games.less`, lines 152 to 158 and 226 to 257). Their work is on the game
+  `drag-activity-wrong` (`Games2027.less`, lines 152 to 158 and 226 to 257). Their work is on the game
   page: Try Again moves its pieces back, Show Answer moves them onto its targets. A game page today
   has no Next button; the player turns the page.
 - **Narration.** bloom-player does not read result elements when the page opens
