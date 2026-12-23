@@ -206,7 +206,14 @@ test("A piece that stays where it is dropped is still there on the Wrong screen,
 
     await clickGameTab(page, "Play");
     const piece = gamePieces(page, marked);
-    const start = await piece.boundingBox();
+    // Where the piece is on its canvas, not in the window: in a window that is shorter than the
+    // page, pressGameButton scrolls to the Check button before pressing it.
+    const placeOnCanvas = () =>
+        piece.evaluate((e: HTMLElement) => ({
+            left: e.offsetLeft,
+            top: e.offsetTop,
+        }));
+    const start = await placeOnCanvas();
     // The bottom left of the page, where there is no target.
     await dragInPlay(
         page,
@@ -214,7 +221,7 @@ test("A piece that stays where it is dropped is still there on the Wrong screen,
         editablePageFrame(page).locator(".bloom-page .bloom-canvas").first(),
         { xFraction: 0.2, yFraction: 0.9 },
     );
-    const dropped = await piece.boundingBox();
+    const dropped = await placeOnCanvas();
     expect(
         dropped,
         "The marked piece should stay where it was dropped",
@@ -230,8 +237,12 @@ test("A piece that stays where it is dropped is still there on the Wrong screen,
         gamePieces(page, ordinary),
         "An ordinary piece that was not placed should be hidden",
     ).toBeHidden();
+    await expect(
+        piece,
+        "The marked piece should still show on the Wrong screen",
+    ).toBeVisible();
     expect(
-        await piece.boundingBox(),
-        "The marked piece should still show where it was dropped",
+        await placeOnCanvas(),
+        "The marked piece should still be where it was dropped",
     ).toEqual(dropped);
 });
