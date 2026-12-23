@@ -8,7 +8,6 @@ using System.Net;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using System.Web;
-using System.Windows.Forms;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Utils;
@@ -75,17 +74,36 @@ namespace Bloom.Api
         public readonly Book.Book CurrentBook;
         public NameValueCollection Parameters;
 
+        /// <summary>
+        /// Make a request for <paramref name="requestinfo"/>.
+        /// <paramref name="projectClosingsWhenAccepted"/> is
+        /// <see cref="BloomApiHandler.ProjectClosingCount"/> as it was when the request was
+        /// accepted; when it is null, the count as it is now is used.
+        /// </summary>
         public ApiRequest(
             IRequestInfo requestinfo,
             CollectionSettings currentCollectionSettings,
-            Book.Book currentBook
+            Book.Book currentBook,
+            int? projectClosingsWhenAccepted = null
         )
         {
             _requestInfo = requestinfo;
             CurrentCollectionSettings = currentCollectionSettings;
             CurrentBook = currentBook;
             Parameters = requestinfo.GetQueryParameters();
+            ProjectClosingsWhenAccepted =
+                projectClosingsWhenAccepted ?? BloomApiHandler.ProjectClosingCount;
         }
+
+        /// <summary>
+        /// <see cref="BloomApiHandler.ProjectClosingCount"/> as it was when this request was
+        /// accepted. In Bloom only <see cref="Handle"/> makes a request, and it passes the count as
+        /// it was when the server looked up the request's endpoint; a test that makes a request
+        /// directly gets the count as it was when the request was made. A handler queued for the
+        /// UI thread does not run if the count has changed by the time it comes up, because the
+        /// collection it was meant for has closed.
+        /// </summary>
+        internal int ProjectClosingsWhenAccepted { get; }
 
         /// <summary>
         /// Get the actual local path that the server would retrieve given a Bloom URL
@@ -247,14 +265,21 @@ namespace Bloom.Api
             }
         }
 
+        /// <summary>
+        /// Run the endpoint's handler for the request and see that it replied. A failure is
+        /// reported and the request failed rather than thrown. <paramref name="projectClosings"/> is
+        /// <see cref="BloomApiHandler.ProjectClosingCount"/> as it was when the request's endpoint
+        /// was looked up.
+        /// </summary>
         public static async Task<bool> Handle(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,
             CollectionSettings collectionSettings,
-            Book.Book currentBook
+            Book.Book currentBook,
+            int projectClosings
         )
         {
-            var request = new ApiRequest(info, collectionSettings, currentBook);
+            var request = new ApiRequest(info, collectionSettings, currentBook, projectClosings);
             try
             {
                 if (Program.RunningUnitTests)
@@ -281,29 +306,7 @@ namespace Bloom.Api
                             : null
                     )
                     {
-                        // Note: If the user is still interacting with the application, openForms could change and become empty.
-                        // We'd prefer the Bloom shell, if it's open, so we concat that list onto the list of any others and take
-                        // the last.
-                        var forms = Application.OpenForms.Cast<Form>().ToList();
-                        var shells = forms.Where(x => x is Bloom.Shell);
-                        var formForSynchronizing = forms.Concat(shells).LastOrDefault();
-                        if (
-                            endpointRegistration.HandleOnUIThread
-                            && formForSynchronizing != null
-                            && !formForSynchronizing.IsDisposed
-                            && formForSynchronizing.InvokeRequired
-                        )
-                        {
-                            await InvokeWithErrorHandling(
-                                endpointRegistration,
-                                formForSynchronizing,
-                                request
-                            );
-                        }
-                        else
-                        {
-                            await endpointRegistration.Handle(request);
-                        }
+                        await RunHandler(endpointRegistration, request);
                     }
                 }
                 if (!info.HaveFullyProcessedRequest)
@@ -354,13 +357,32 @@ namespace Bloom.Api
             return true;
         }
 
+        /// <summary>
+        /// Run the endpoint's handler: on the UI thread, through <see cref="UiThread.Current"/>, when
+        /// the endpoint asks for the UI thread and the caller is on some other thread; otherwise on
+        /// the calling thread.
+        /// </summary>
+        internal static async Task RunHandler(
+            BaseEndpointRegistration endpointRegistration,
+            ApiRequest request
+        )
+        {
+            if (endpointRegistration.HandleOnUIThread && !UiThread.Current.IsOnUiThread)
+            {
+                await InvokeWithErrorHandling(endpointRegistration, request);
+            }
+            else
+            {
+                await endpointRegistration.Handle(request);
+            }
+        }
+
         // If you just Invoke(), the stack trace of any generated exception gets lost.
         // The stacktrace instead just ends with the invoke(), which isn't useful. So here we wrap
         // the call to the handler in a delegate that catches the exception and saves it
         // in our local scope, where we can then use it for error reporting.
         private static async Task<bool> InvokeWithErrorHandling(
             BaseEndpointRegistration endpointRegistration,
-            Form formForSynchronizing,
             ApiRequest request
         )
         {
@@ -377,30 +399,40 @@ namespace Bloom.Api
             {
                 try
                 {
-                    // This will block until the UI thread is done invoking this.
-                    await (Task)
-                        formForSynchronizing.Invoke(
-                            new Func<ApiRequest, Task>(
-                                async (req) =>
-                                {
-                                    try
-                                    {
-                                        await endpointRegistration.Handle(req);
-                                    }
-                                    catch (Exception error)
-                                    {
-                                        handlerException = error;
-                                    }
-                                }
-                            ),
-                            request
-                        );
+                    // The handler starts on the UI thread, and this thread waits for it there only up
+                    // to its first await that does not complete at once; the await here then waits
+                    // for the rest of it, which also runs on the UI thread.
+                    await UiThread.Current.InvokeAsync(async () =>
+                    {
+                        // This runs on the UI thread, which is also where a collection closes, so
+                        // the comparison cannot change before the handler starts. A collection that
+                        // closed while the request waited has disposed what the handler would use.
+                        if (
+                            BloomApiHandler.CollectionClosedSince(
+                                request.ProjectClosingsWhenAccepted
+                            )
+                        )
+                        {
+                            request.Failed(
+                                "The collection closed before this API request could be handled"
+                            );
+                            return;
+                        }
+                        try
+                        {
+                            await endpointRegistration.Handle(request);
+                        }
+                        catch (Exception error)
+                        {
+                            handlerException = error;
+                        }
+                    });
                 }
                 catch (ObjectDisposedException)
                 {
-                    // The form was disposed between the IsDisposed check and the actual Invoke call.
-                    // This can happen when Bloom reloads after a UI language change. Fail silently.
-                    request.Failed("Shell disposed during API request handling");
+                    // The UI thread shut down before the handler could run on it, as happens when
+                    // Bloom is closing. Fail silently.
+                    request.Failed("The UI thread shut down during API request handling");
                     return false;
                 }
             }

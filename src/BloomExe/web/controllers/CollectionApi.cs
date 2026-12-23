@@ -38,7 +38,7 @@ namespace Bloom.web.controllers
         private BloomWebSocketServer _webSocketServer;
         private readonly EditBookCommand _editBookCommand;
         private readonly CollectionTabView _collectionTabView;
-        private Timer _clickTimer = new Timer();
+        private IUiTimer _clickTimer = UiThread.Current.CreateTimer();
 
         private int _thumbnailEventsToWaitFor = -1;
 

@@ -123,7 +123,7 @@ namespace Bloom.Workspace
             // the CommonApi may be needed itself by the WorkspaceView.
             commonApi.ReloadProjectAction = () =>
             {
-                Invoke(ReopenCurrentProject);
+                UiThread.Current.Invoke(RaiseReopenCurrentProject);
             };
 
             //_chorusSystem = chorusSystem;
@@ -145,7 +145,6 @@ namespace Bloom.Workspace
 
             editBookCommand.Subscribe(HandleEditBookCommand);
 
-            Application.Idle += new EventHandler(Application_Idle);
             Text = _model.ProjectName;
 
             //
@@ -1303,14 +1302,25 @@ window.showWorkspaceInitializationFailure = function(message) {
             // a language name already looked up keeps the wording it had under the previous UI
             // language. Anyone making the UI language change without reopening at all should
             // expect more of this, not less.
-            Application.Idle -= ReopenProjectAfterUiLanguageChange;
-            Application.Idle += ReopenProjectAfterUiLanguageChange;
+            UiThread.Current.Idle -= ReopenProjectAfterUiLanguageChange;
+            UiThread.Current.Idle += ReopenProjectAfterUiLanguageChange;
         }
 
+        /// <summary>
+        /// Idle handler that SetUiLanguage adds: it removes itself and reopens the project.
+        /// </summary>
         private void ReopenProjectAfterUiLanguageChange(object sender, EventArgs e)
         {
-            Application.Idle -= ReopenProjectAfterUiLanguageChange;
-            Invoke(ReopenCurrentProject);
+            UiThread.Current.Idle -= ReopenProjectAfterUiLanguageChange;
+            UiThread.Current.Invoke(RaiseReopenCurrentProject);
+        }
+
+        /// <summary>
+        /// Raise ReopenCurrentProject with this view as the sender. Call on the UI thread.
+        /// </summary>
+        private void RaiseReopenCurrentProject()
+        {
+            ReopenCurrentProject(this, EventArgs.Empty);
         }
 
         private void FinishUiLanguageMenuItemClick()
@@ -1431,11 +1441,6 @@ window.showWorkspaceInitializationFailure = function(message) {
 
         public bool InCollectionTab => _tabSelection.ActiveTab == WorkspaceTab.collection;
 
-        private void Application_Idle(object sender, EventArgs e)
-        {
-            Application.Idle -= Application_Idle;
-        }
-
         private void OnUpdateDisplay(object sender, EventArgs e)
         {
             SendTopBarState();
@@ -1464,7 +1469,7 @@ window.showWorkspaceInitializationFailure = function(message) {
                 new TabChangedDetails() { FromTab = previousTab, ToTab = null }
             );
 
-            Invoke(() =>
+            UiThread.Current.Invoke(() =>
                 Program.SwitchToCollection(collectionPath, Shell.GetShellOrOtherOpenForm() as Shell)
             );
         }
@@ -1528,7 +1533,7 @@ window.showWorkspaceInitializationFailure = function(message) {
         /// </summary>
         public void ReopenCollection()
         {
-            Invoke(ReopenCurrentProject);
+            UiThread.Current.Invoke(RaiseReopenCurrentProject);
         }
 
         private static WorkspaceTab? GetWorkspaceTab(IBloomTabArea view)
@@ -1806,7 +1811,7 @@ window.showWorkspaceInitializationFailure = function(message) {
 
         public void CheckForUpdates()
         {
-            Invoke((Action)(() => CheckForUpdatesImpl()));
+            UiThread.Current.Invoke(CheckForUpdatesImpl);
         }
 
         private void CheckForUpdatesImpl()
@@ -1863,13 +1868,14 @@ window.showWorkspaceInitializationFailure = function(message) {
             // (This method has to return for the menu to fully hide itself on Linux.)
             // See https://silbloom.myjetbrains.com/youtrack/issue/BL-3792.
             Application.DoEvents();
-            Application.Idle += StartProblemReport;
+            UiThread.Current.DoOnceOnIdle(StartProblemReport);
         }
 
-        private void StartProblemReport(object sender, EventArgs e)
+        /// <summary>
+        /// Save the current book if editing, then show the problem report dialog.
+        /// </summary>
+        private void StartProblemReport()
         {
-            Application.Idle -= StartProblemReport;
-
             // Try to ensure latest changes in book are included in report.  (BL-10480)
             try
             {

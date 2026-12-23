@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.Utils;
 
 namespace Bloom.Api
 {
@@ -68,19 +69,47 @@ namespace Bloom.Api
         /// they load (image sizing, language tips, etc.), and those calls would block behind the
         /// handler. Deferring with BeginInvoke lets the handler return and release the lock first.
         /// The same goes for an action that starts from another thread, such as a progress dialog
-        /// reporting itself closed, and has to touch the UI. When there is no shell form (e.g.
+        /// reporting itself closed, and has to touch the UI. When there is no UI thread (e.g.
         /// under test) the action runs inline.
+        /// If the collection closes between this call and the moment the queued action comes up,
+        /// the action does not run: it would work on a project that has been disposed.
         /// </remarks>
         public static void RunOffTheApiLock(Action action)
         {
-            var form = Shell.GetShellOrOtherOpenForm();
-            if (form == null || !form.IsHandleCreated)
+            var projectClosings = ProjectClosingCount;
+            UiThread.Current.BeginInvoke(() =>
             {
+                if (CollectionClosedSince(projectClosings))
+                {
+                    SIL.Reporting.Logger.WriteEvent(
+                        "RunOffTheApiLock skipped an action because the collection closed before it could run"
+                    );
+                    return;
+                }
                 action();
-                return;
-            }
-            form.BeginInvoke(action);
+            });
         }
+
+        // How many times the project-level handlers have been cleared, that is, how many times a
+        // collection has closed. Shared by all instances: the closing that matters is the one of
+        // the project that the queued work belongs to, whichever handler cleared it. It lives here
+        // because it has to change under the same lock as the handler table, so that an endpoint
+        // lookup never pairs an old project's handler with the new count.
+        private static int s_projectClosings;
+
+        /// <summary>
+        /// How many times a collection has closed (project-level handlers cleared) since Bloom
+        /// started. Work queued for the UI thread records it when it is accepted and compares it
+        /// when it comes up, so that work belonging to a collection that has closed since is
+        /// dropped rather than run against a disposed project.
+        /// </summary>
+        internal static int ProjectClosingCount => Volatile.Read(ref s_projectClosings);
+
+        /// <summary>
+        /// True if a collection has closed since <paramref name="closings"/> was read from
+        /// <see cref="ProjectClosingCount"/>.
+        /// </summary>
+        internal static bool CollectionClosedSince(int closings) => closings != ProjectClosingCount;
 
         /// <summary>
         /// Mark all already-registered handlers as application-level handlers.
@@ -127,14 +156,20 @@ namespace Bloom.Api
                         _exactEndpointRegistrations.Remove(key);
                     }
                 }
+                Interlocked.Increment(ref s_projectClosings);
             }
         }
 
+        /// <summary>
+        /// Clear every handler, application-level ones included. Counts as a collection closing
+        /// (see <see cref="ProjectClosingCount"/>).
+        /// </summary>
         public void ClearEndpointHandlers()
         {
             lock (_endpointRegistrationsLock)
             {
                 _exactEndpointRegistrations.Clear();
+                Interlocked.Increment(ref s_projectClosings);
             }
         }
 
@@ -331,17 +366,27 @@ namespace Bloom.Api
                     .Trim(new char[] { '/' });
                 BaseEndpointRegistration epRegistration;
                 int exactCount,
-                    appLevelCount;
+                    appLevelCount,
+                    projectClosings;
                 lock (_endpointRegistrationsLock)
                 {
                     _exactEndpointRegistrations.TryGetValue(endpointPath, out epRegistration);
                     exactCount = _exactEndpointRegistrations.Count;
                     appLevelCount = _applicationLevelRegistrationKeys.Count;
+                    // Read here, with the lookup, and not later: the request may now wait a long
+                    // time for the API lock, and a collection that closes meanwhile must count as
+                    // closing after the request was accepted.
+                    projectClosings = ProjectClosingCount;
                 }
 
                 if (epRegistration != null)
                 {
-                    return await ProcessRequestAsync(epRegistration, info, localPathLc);
+                    return await ProcessRequestAsync(
+                        epRegistration,
+                        info,
+                        localPathLc,
+                        projectClosings
+                    );
                 }
                 if (exactCount <= appLevelCount)
                 {
@@ -400,10 +445,16 @@ namespace Bloom.Api
             NonFatalProblem.Report(ModalIf.Beta, PassiveIf.All, userMsg, detailMsg);
         }
 
+        /// <summary>
+        /// Handle a request whose endpoint has been found, noting it for the Freeze Doctor while it
+        /// runs. <paramref name="projectClosings"/> is <see cref="ProjectClosingCount"/> as it was
+        /// when the endpoint was looked up.
+        /// </summary>
         private async Task<bool> ProcessRequestAsync(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,
-            string localPathLc
+            string localPathLc,
+            int projectClosings
         )
         {
             // Note this request while it runs, so that a Freeze Doctor report can say what Bloom was
@@ -417,16 +468,23 @@ namespace Bloom.Api
                     endpointRegistration,
                     info,
                     localPathLc,
-                    activity
+                    activity,
+                    projectClosings
                 );
             }
         }
 
+        /// <summary>
+        /// Take whichever API lock the request needs, if any, and handle the request.
+        /// <paramref name="projectClosings"/> goes to the request; see
+        /// <see cref="ProjectClosingCount"/>.
+        /// </summary>
         private async Task<bool> ProcessRequestInnerAsync(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,
             string localPathLc,
-            FreezeDoctor.ApiActivityTracker.ApiActivityScope activity
+            FreezeDoctor.ApiActivityTracker.ApiActivityScope activity,
+            int projectClosings
         )
         {
             if (endpointRegistration.RequiresSync)
@@ -491,7 +549,8 @@ namespace Bloom.Api
                         endpointRegistration,
                         info,
                         CurrentCollectionSettings,
-                        _bookSelection.CurrentSelection
+                        _bookSelection.CurrentSelection,
+                        projectClosings
                     );
 
                     // Even if ApiRequest.Handle() fails, return true to indicate that the request was processed and there
@@ -512,7 +571,8 @@ namespace Bloom.Api
                     endpointRegistration,
                     info,
                     CurrentCollectionSettings,
-                    _bookSelection.CurrentSelection
+                    _bookSelection.CurrentSelection,
+                    projectClosings
                 );
                 // Even if ApiRequest.Handle() fails, return true to indicate that the request was processed and there
                 // is no further need for the caller to continue trying to process the request as a filename.

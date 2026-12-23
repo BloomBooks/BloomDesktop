@@ -4,12 +4,12 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.TeamCollection;
 using Bloom.ToPalaso;
+using Bloom.Utils;
 using Bloom.Workspace;
 using L10NSharp;
 using Newtonsoft.Json;
@@ -254,7 +254,7 @@ namespace Bloom.CollectionTab
                                 // file in the folder. This might be because debouncing didn't work
                                 // and we haven't finished copying the folder to the final destination.
                                 // Try again in a couple of seconds.
-                                var t = new Timer();
+                                var t = UiThread.Current.CreateTimer();
                                 var retries = 1;
                                 t.Tick += (o, args1) =>
                                 {
@@ -315,10 +315,7 @@ namespace Bloom.CollectionTab
                 CheckForDuplicatesAndRepair();
             }
 
-            if (WorkspaceView != null && WorkspaceView.InvokeRequired)
-                WorkspaceView.Invoke((Action)work);
-            else
-                work();
+            UiThread.Current.Invoke(work);
         }
 
         private void CheckForDuplicatesAndRepair()

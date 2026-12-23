@@ -78,7 +78,7 @@ namespace Bloom.web.controllers
                     // reload, so we close and reopen the dialog so all strings re-fetch in the
                     // new language.
                     if (action == "setLanguage" && WorkspaceView.Current == null)
-                        Application.Idle += CloseForLanguageChange;
+                        UiThread.Current.DoOnceOnIdle(CloseForLanguageChange);
                     request.PostSucceeded();
                 },
                 true
@@ -92,7 +92,7 @@ namespace Bloom.web.controllers
                     // At startup (no project loaded), Bloom can't restart to apply the
                     // change, so reopen the dialog to refresh the language list.
                     if (WorkspaceView.Current == null)
-                        Application.Idle += CloseForLanguageChange;
+                        UiThread.Current.DoOnceOnIdle(CloseForLanguageChange);
                 },
                 true
             );
@@ -253,9 +253,8 @@ namespace Bloom.web.controllers
         private static int CountBooksInCollection(string collectionFolderPath) =>
             GetBookFolders(collectionFolderPath).Count();
 
-        private void CloseForLanguageChange(object sender, System.EventArgs e)
+        private void CloseForLanguageChange()
         {
-            Application.Idle -= CloseForLanguageChange;
             ReactDialog.CloseCurrentModal("languageChanged");
         }
 
@@ -267,13 +266,12 @@ namespace Bloom.web.controllers
         private void HandleOpenCollection(ApiRequest request)
         {
             _collectionPathToOpen = request.RequiredPostString();
-            Application.Idle += OpenCollectionOnIdle;
+            UiThread.Current.DoOnceOnIdle(OpenCollectionOnIdle);
             request.PostSucceeded();
         }
 
-        private void OpenCollectionOnIdle(object sender, System.EventArgs e)
+        private void OpenCollectionOnIdle()
         {
-            Application.Idle -= OpenCollectionOnIdle;
             var workspaceView = WorkspaceView.Current;
             if (workspaceView != null)
                 workspaceView.OpenSpecificCollection(_collectionPathToOpen);
@@ -289,13 +287,12 @@ namespace Bloom.web.controllers
         /// </summary>
         private void HandleBrowseForCollection(ApiRequest request)
         {
-            Application.Idle += BrowseForCollectionOnIdle;
+            UiThread.Current.DoOnceOnIdle(BrowseForCollectionOnIdle);
             request.PostSucceeded();
         }
 
-        private void BrowseForCollectionOnIdle(object sender, System.EventArgs e)
+        private void BrowseForCollectionOnIdle()
         {
-            Application.Idle -= BrowseForCollectionOnIdle;
             var workspaceView = WorkspaceView.Current;
             if (workspaceView != null)
             {
@@ -318,13 +315,12 @@ namespace Bloom.web.controllers
         /// </summary>
         private void HandleCreateNewCollection(ApiRequest request)
         {
-            Application.Idle += CreateNewCollectionOnIdle;
+            UiThread.Current.DoOnceOnIdle(CreateNewCollectionOnIdle);
             request.PostSucceeded();
         }
 
-        private void CreateNewCollectionOnIdle(object sender, System.EventArgs e)
+        private void CreateNewCollectionOnIdle()
         {
-            Application.Idle -= CreateNewCollectionOnIdle;
             var workspaceView = WorkspaceView.Current;
             if (workspaceView != null)
             {

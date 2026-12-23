@@ -33,12 +33,12 @@ namespace Bloom.Utils
     public static class MiscUtils
     {
         /// <summary>
-        /// Action will be invoked on the calling, typically UI thread, after approximately
+        /// Action will be invoked on the UI thread, after approximately
         /// the requested number of milliseconds, or when events are next handled.
         /// </summary>
         public static void SetTimeout(Action action, int timeout)
         {
-            var timer = new Timer();
+            var timer = UiThread.Current.CreateTimer();
             timer.Interval = timeout;
             timer.Tick += delegate(object sender, EventArgs args)
             {
@@ -616,17 +616,6 @@ namespace Bloom.Utils
             if (char.IsHighSurrogate(input[maxLength - 1]))
                 return input.Substring(0, maxLength - 1);
             return input.Substring(0, maxLength);
-        }
-
-        public static void DoOnceOnIdle(Action actionToDoOnIdle)
-        {
-            void HandleAction(object sender, EventArgs eventArgs)
-            {
-                Application.Idle -= HandleAction;
-                actionToDoOnIdle();
-            }
-
-            Application.Idle += HandleAction;
         }
 
         public static TimeSpan GetMp3TimeSpan(string path, bool throwOnInvalidData = false)

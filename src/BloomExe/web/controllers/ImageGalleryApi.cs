@@ -297,7 +297,7 @@ namespace Bloom.web.controllers
                     if (
                         convertedFilePath == null
                         && (bool)
-                            View.Invoke(
+                            UiThread.Current.Invoke(
                                 (Func<bool>)(
                                     () =>
                                         View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
@@ -512,7 +512,7 @@ namespace Bloom.web.controllers
                 : "Images|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.svg;*.webp";
 
             string selectedPath = "";
-            View.Invoke(
+            UiThread.Current.Invoke(
                 (Action)(
                     () =>
                     {

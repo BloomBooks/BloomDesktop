@@ -1399,9 +1399,10 @@ namespace Bloom
                 if (_copyCommand == null)
                     return;
 
-                if (InvokeRequired)
+                // Only the Edit tab's browser, which is on the main UI thread, has a _copyCommand.
+                if (!UiThread.Current.IsOnUiThread)
                 {
-                    Invoke(new Action(UpdateEditButtonsAsync));
+                    UiThread.Current.Invoke(UpdateEditButtonsAsync);
                     return;
                 }
 

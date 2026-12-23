@@ -10,12 +10,12 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Book;
+using Bloom.Utils;
 using L10NSharp;
 using SIL.Code;
 using SIL.IO;
 using SIL.Media;
 using SIL.Reporting;
-using Timer = System.Windows.Forms.Timer;
 #if __MonoCS__
 using SIL.Media.AlsaAudio;
 #else
@@ -64,9 +64,9 @@ namespace Bloom.Edit
         /// Based on HearThis behavior, I think the purpose is to avoid recording the click,
         /// and perhaps also experience indicates the user typically pauses slightly between clicking and actually talking.
         /// HearThis uses a system timer rather than this normal form timer because with the latter, when the button "captured" the mouse, the timer refused to fire.
-        /// I don't think we can capture the mouse (at least not attempting it yet) so Bloom does not have this problem  and uses a regular Windows.Forms timer.
+        /// I don't think we can capture the mouse (at least not attempting it yet) so Bloom does not have this problem  and uses a regular UI-thread timer.
         /// </summary>
-        private Timer _startRecordingTimer;
+        private IUiTimer _startRecordingTimer;
 
         private double _previousLevel;
         private bool _disposed;
@@ -88,7 +88,7 @@ namespace Bloom.Edit
         )
         {
             _bookSelection = bookSelection;
-            _startRecordingTimer = new Timer();
+            _startRecordingTimer = UiThread.Current.CreateTimer();
             //  ms from click to actual recording
             // Should match the delay in JS startRecordCurrentAsync (audioRecording.ts)
             _startRecordingTimer.Interval = 300;
@@ -991,24 +991,16 @@ namespace Bloom.Edit
                 // to update the icon. At that point we start really sending volume requests.
                 if (_recorder == null)
                 {
-                    var formToInvokeOn = Shell.GetShellOrOtherOpenForm();
-                    if (formToInvokeOn == null)
+                    if (Shell.GetShellOrOtherOpenForm() == null)
                     {
                         NonFatalProblem.Report(
                             ModalIf.All,
                             PassiveIf.All,
-                            "Bloom could not find a form on which to start the level monitoring code. Please restart Bloom."
+                            "Bloom could not start the level monitoring code because no Bloom window is open. Please restart Bloom."
                         );
                         return null;
                     }
-                    if (formToInvokeOn.InvokeRequired)
-                    {
-                        formToInvokeOn.Invoke((Action)(CreateRecorder));
-                    }
-                    else
-                    {
-                        CreateRecorder();
-                    }
+                    UiThread.Current.Invoke(CreateRecorder);
                 }
                 return _recorder;
             }

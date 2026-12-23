@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Windows.Forms;
+using Bloom.Utils;
 
 namespace Bloom
 {
@@ -23,9 +24,12 @@ namespace Bloom
             Owner = window; //required to keep it on top
         }
 
+        /// <summary>
+        /// Start the timer that fades the splash screen out and then hides it.
+        /// </summary>
         public void FadeAndClose()
         {
-            Invoke((Action)(() => _fadeOutTimer.Enabled = true));
+            UiThread.Current.Invoke(() => _fadeOutTimer.Enabled = true);
         }
 
         // Under --dont-disturb the splash must not steal the user's keyboard focus when it is

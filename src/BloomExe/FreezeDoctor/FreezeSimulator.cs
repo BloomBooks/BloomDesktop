@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using Bloom.Utils;
 using SIL.Reporting;
 
 namespace Bloom.FreezeDoctor
@@ -27,11 +28,11 @@ namespace Bloom.FreezeDoctor
     public static class FreezeSimulator
     {
         /// <summary>
-        /// Keeps the countdown timer alive. A WinForms timer referenced only by a local would be eligible for
+        /// Keeps the countdown timer alive. A UI timer referenced only by a local could be eligible for
         /// collection the moment the method returns, and a simulator that sometimes forgets to fire is worse
         /// than no simulator: it looks like the Doctor failing to detect something.
         /// </summary>
-        private static System.Windows.Forms.Timer _countdown;
+        private static IUiTimer _countdown;
 
         /// <summary>The environment variable that arms this. Absent means absent; there is no other route in.</summary>
         public const string EnvironmentVariable = "BLOOM_SIMULATE_FREEZE";
@@ -167,10 +168,8 @@ namespace Bloom.FreezeDoctor
             // A UI-thread timer, because most of these have to happen ON the UI thread to be the failure
             // we are imitating. A background timer would produce a quite different (and uninteresting)
             // kind of stuck.
-            _countdown = new System.Windows.Forms.Timer
-            {
-                Interval = (int)Math.Max(1000, delay.TotalMilliseconds),
-            };
+            _countdown = UiThread.Current.CreateTimer();
+            _countdown.Interval = (int)Math.Max(1000, delay.TotalMilliseconds);
             _countdown.Tick += (sender, args) =>
             {
                 _countdown.Stop();
