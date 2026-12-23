@@ -19,6 +19,11 @@ namespace Bloom.CLI
         // Long enough for someone who has to create an account and confirm its email address.
         private static readonly TimeSpan kTimeToSignIn = TimeSpan.FromMinutes(10);
 
+        // How long to keep the server running after the login arrives. Closing the server cuts off a
+        // reply that is still on its way, and the site then says that it could not tell Bloom about the
+        // login. Nothing tells us when the browser has the reply.
+        private static readonly TimeSpan kTimeForReplyToArrive = TimeSpan.FromSeconds(1);
+
         /// <summary>
         /// Open the site's sign-in page, wait for the user to sign in there, and save the login in
         /// the user's settings, where the upload command reads it.
@@ -61,6 +66,7 @@ namespace Bloom.CLI
                         );
                         return 1;
                     }
+                    await Task.Delay(kTimeForReplyToArrive);
                     var site =
                         destination == UploadDestination.Development
                             ? "dev.bloomlibrary.org"
@@ -112,7 +118,6 @@ namespace Bloom.CLI
                 {
                     ExternalApi.HandleLogin(request, client, avatarCache: null);
                     // The site first sends an OPTIONS request, which does not sign anyone in.
-                    // By now the site has its reply, so it is safe for this process to exit.
                     if (client.LoggedIn)
                         loginArrived.TrySetResult(true);
                 },
