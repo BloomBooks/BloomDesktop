@@ -45,7 +45,8 @@ namespace Bloom.WebLibraryIntegration
         /// for a script or test to read instead of the log's wording: the tallies, and one entry per
         /// book with its folder, what happened to it, and, for a book that was uploaded, where its
         /// files went. The location matters because each upload goes to a new place, and the book's
-        /// record on the server can later point somewhere else (BL-16921).
+        /// record on the server can later point somewhere else (BL-16921). For a dry run, "dryRun" is true,
+        /// and the rest says what would have happened.
         /// </summary>
         public const string ResultsFileName = "BloomBulkUploadResults.json";
 
@@ -62,7 +63,7 @@ namespace Bloom.WebLibraryIntegration
             public string Outcome;
 
             // Where the book's files were uploaded (a baseUrl, as the book's record holds one);
-            // null unless the outcome is "new" or "updated".
+            // null unless the outcome is "new" or "updated", and always null in a dry run.
             [JsonProperty("baseUrl")]
             public string BaseUrl;
         }
@@ -219,9 +220,24 @@ namespace Bloom.WebLibraryIntegration
                         progress.WriteError("Did not find any collections to upload.");
                     }
 
-                    progress.WriteMessage("Uploaded {0} new books.", _newBooksUploaded);
-                    progress.WriteMessage("Updated {0} books that had changed.", _booksUpdated);
-                    progress.WriteMessage("Skipped {0} books that had not changed.", _booksSkipped);
+                    if (BookUpload.IsDryRun)
+                    {
+                        progress.WriteMessage(
+                            "Would upload {0} new books, update {1} books that have changed, and skip {2} books that have not changed.",
+                            _newBooksUploaded,
+                            _booksUpdated,
+                            _booksSkipped
+                        );
+                    }
+                    else
+                    {
+                        progress.WriteMessage("Uploaded {0} new books.", _newBooksUploaded);
+                        progress.WriteMessage("Updated {0} books that had changed.", _booksUpdated);
+                        progress.WriteMessage(
+                            "Skipped {0} books that had not changed.",
+                            _booksSkipped
+                        );
+                    }
                     if (_booksSkipped > 0)
                     {
                         progress.WriteMessage(
@@ -251,6 +267,7 @@ namespace Bloom.WebLibraryIntegration
                         JsonConvert.SerializeObject(
                             new
                             {
+                                dryRun = BookUpload.IsDryRun,
                                 newBooks = _newBooksUploaded,
                                 updated = _booksUpdated,
                                 skipped = _booksSkipped,
@@ -322,6 +339,19 @@ namespace Bloom.WebLibraryIntegration
                 {
                     progress.WriteError(
                         $"Skipping {uploadParams.Folder} because bulk upload requires a Bloom subscription tier of at least \"{featureStatus.SubscriptionTier}\". "
+                    );
+                    ++_collectionsWithErrors;
+                    return context;
+                }
+                var bookshelfProblem = await SubscriptionBookshelves.GetProblemWithDefaultBookshelf(
+                    settings,
+                    progress
+                );
+                if (bookshelfProblem != null)
+                {
+                    progress.WriteError(
+                        "{0}",
+                        $"Skipping {uploadParams.Folder}. {bookshelfProblem}"
                     );
                     ++_collectionsWithErrors;
                     return context;
@@ -618,7 +648,7 @@ namespace Bloom.WebLibraryIntegration
             )
             {
                 bool updatingBook = existingBook != null; // this is a live value, so make local copy.
-                if (updatingBook)
+                if (updatingBook && !BookUpload.IsDryRun)
                 {
                     var msg = $"Overwriting the copy of {uploadParams.Folder} on the server...";
                     progress.WriteWarning(msg);
@@ -633,7 +663,6 @@ namespace Bloom.WebLibraryIntegration
                         progress
                     );
 
-                    // On success, returns the book objectId; on failure, returns empty string
                     uploadResult = await _singleBookUploader.FullUpload(
                         book,
                         progress,
@@ -650,11 +679,12 @@ namespace Bloom.WebLibraryIntegration
                 }
                 else
                 {
-                    progress.WriteMessageWithColor(
-                        "Green",
-                        "{0} has been uploaded",
-                        uploadParams.Folder
-                    );
+                    var message = "{0} has been uploaded";
+                    if (BookUpload.IsDryRun)
+                        message = updatingBook
+                            ? "Would upload {0}, replacing the copy on the site"
+                            : "Would upload {0} as a new book";
+                    progress.WriteMessageWithColor("Green", message, uploadParams.Folder);
                     RecordBook(
                         uploadParams.Folder,
                         updatingBook ? "updated" : "new",

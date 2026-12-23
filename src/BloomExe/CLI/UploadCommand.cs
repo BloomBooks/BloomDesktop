@@ -120,7 +120,11 @@ namespace Bloom.CLI
                         Console.WriteLine("\nBulk upload FAILED. See BloomBulkUploadLog.txt.\n");
                         return 1;
                     }
-                    Console.WriteLine(("\nBulk upload complete.\n"));
+                    Console.WriteLine(
+                        options.DryRun
+                            ? "\nDry run complete. Nothing was uploaded.\n"
+                            : "\nBulk upload complete.\n"
+                    );
                 }
                 return 0;
             }
@@ -187,7 +191,7 @@ public class UploadParameters
     [Option(
         "dry-run",
         Default = false,
-        HelpText = "If present, performs a dry-run (will just print out what would happen).",
+        HelpText = "If present, performs a dry-run: uploads nothing, but prints out what would happen. (For collections, this still brings each book's own files up to date, as opening it in Bloom does.)",
         Required = false
     )]
     public bool DryRun { get; set; }

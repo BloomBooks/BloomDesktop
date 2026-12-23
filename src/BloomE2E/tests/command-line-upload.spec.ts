@@ -32,6 +32,7 @@ import {
     kLocalCommunitySubscriptionCode,
     kTestBookshelves,
 } from "../helpers/collectionSettings";
+import { readBulkUploadResults } from "../helpers/bulkUpload";
 import { runBloomCommand, runLoginCommand } from "../helpers/commandLine";
 import { fingerprintFolder } from "../helpers/files";
 
@@ -142,23 +143,51 @@ test("the login command saves a login that the upload command uses, and a dry ru
     expect(wholeCollection.output).toContain("no default bookshelf");
     expect(wholeCollection.exitCode).toBe(1);
 
-    // Contentful says which bookshelves a subscription has.
-    const uploadToBookshelf = async (bookshelf: string) => {
+    // With an Enterprise subscription and a bookshelf, both the book and the collection may be
+    // uploaded, provided that Contentful says the bookshelf is the subscription's own.
+    const setBookshelf = (bookshelf: string) =>
         writeNewCollection(workFolder, {
             name: "command-line",
             languages: ["en"],
             subscriptionCode: kEnterpriseSubscriptionCode,
             bookshelf,
         });
-        return upload(book, "--accept-agreements");
-    };
-    const wrongBookshelf = await uploadToBookshelf("not-a-test-bookshelf");
-    expect(wrongBookshelf.output).toContain("not one of the bookshelves");
-    expect(wrongBookshelf.exitCode).toBe(1);
-    const rightBookshelf = await uploadToBookshelf(kTestBookshelves[0]);
-    expect(rightBookshelf.output).toContain("Would upload");
-    expect(rightBookshelf.output).not.toContain("could not check");
-    expect(rightBookshelf.exitCode).toBe(0);
+    for (const path of [book, collection]) {
+        setBookshelf("not-a-test-bookshelf");
+        const wrongBookshelf = await upload(path, "--accept-agreements");
+        expect(wrongBookshelf.output).toContain("not one of the bookshelves");
+        expect(wrongBookshelf.exitCode).toBe(1);
+
+        setBookshelf(kTestBookshelves[0]);
+        const rightBookshelf = await upload(path, "--accept-agreements");
+        expect(rightBookshelf.output).toContain("Would upload");
+        expect(rightBookshelf.output).not.toContain("could not check");
+        expect(rightBookshelf.output).not.toContain("FAILED");
+        expect(rightBookshelf.exitCode).toBe(0);
+    }
+
+    expect(readBulkUploadResults(collection)).toMatchObject({
+        dryRun: true,
+        newBooks: 1,
+        failed: 0,
+    });
+
+    // A dry run of a collection still fails when one of its books could not be uploaded.
+    const damagedBook = Path.join(collection, "Damaged");
+    fs.mkdirSync(damagedBook);
+    fs.writeFileSync(Path.join(damagedBook, "Damaged.htm"), "");
+    fs.writeFileSync(
+        Path.join(damagedBook, "meta.json"),
+        JSON.stringify({ bookInstanceId: randomUUID() }),
+    );
+    const withDamagedBook = await upload(collection);
+    expect(withDamagedBook.output).toContain("could not read the book");
+    expect(withDamagedBook.exitCode).toBe(1);
+    expect(readBulkUploadResults(collection)).toMatchObject({
+        dryRun: true,
+        newBooks: 1,
+        failed: 1,
+    });
 });
 
 test("a book with two versions, or that Bloom cannot read, is refused and keeps its pictures", async () => {
