@@ -96,7 +96,7 @@ importers:
         version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f(@types/react@18.3.31)(supports-color@5.5.0)
       bloom-player:
         specifier: single-and-multiple-choice-games
-        version: 2.23.0-single-and-multiple-choice-games.2
+        version: 2.23.0-single-and-multiple-choice-games.3
       bloom-table:
         specifier: github:BloomBooks/bloom-table#dist-v0.1.18
         version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9a6f2c4450052365d203f3c0d212bbb1e88269c0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -2884,8 +2884,8 @@ packages:
     resolution: {gitHosted: true, integrity: sha512-TQ75RJeQ4+cCYMNSkgAZbmpwaOh88IhRUc4GjvxdGGByM/cGmjyI1cImL5ysZq1Y+k79RL4qNISb+Y1rnmNAfw==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f}
     version: 0.0.6
 
-  bloom-player@2.23.0-single-and-multiple-choice-games.2:
-    resolution: {integrity: sha512-ecAXPyJ1ZflSqSAvx3YdiPcw8i3MN2XWlI2jH+Zps9ltCVJF4SlfCBjc2tfFjTs9NLZr/eJHKa7EdRqxfnaUAA==}
+  bloom-player@2.23.0-single-and-multiple-choice-games.3:
+    resolution: {integrity: sha512-UX1AkkVaNoDJKWUodgQ3dkozD7YcGFsCgV0S/0fLPsgnIioEe3swRAyTgMAtyPP1GR2RIME8u+7qPt3NmMBerg==}
 
   bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9a6f2c4450052365d203f3c0d212bbb1e88269c0:
     resolution: {gitHosted: true, integrity: sha512-JKiqixYzTvWinGq7q8dNehySyp/ctYBS63425DqYUfkO/PZxlw/JCpCMKws7gsFgg9z28p1bl2RJhjCrHXpQ/Q==, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9a6f2c4450052365d203f3c0d212bbb1e88269c0}
@@ -9581,7 +9581,7 @@ snapshots:
       - debug
       - supports-color
 
-  bloom-player@2.23.0-single-and-multiple-choice-games.2: {}
+  bloom-player@2.23.0-single-and-multiple-choice-games.3: {}
 
   bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9a6f2c4450052365d203f3c0d212bbb1e88269c0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
