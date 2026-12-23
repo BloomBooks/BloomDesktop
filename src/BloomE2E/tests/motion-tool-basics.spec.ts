@@ -224,7 +224,7 @@ test("moving and resizing the Motion tool's rectangles, and previewing the motio
     page,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     const motionPage = await step(
         "Make a book with a page holding a picture",

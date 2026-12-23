@@ -1037,7 +1037,7 @@ export async function selectLevelInList(
     await expect(
         row,
         `Clicking level ${levelIndex + 1} in the level list did not select it.`,
-    ).toHaveClass(/\bselected\b/, { timeout: 30000 });
+    ).toHaveClass(/\bselected\b/, { timeout: slowed(30000) });
 }
 
 /**
