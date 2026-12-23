@@ -190,38 +190,24 @@ test("the login command saves a login that the upload command uses, and a dry ru
     });
 });
 
-test("a book with two versions, or that Bloom cannot read, is refused and keeps its pictures", async () => {
+test("a book that Bloom cannot read is refused, and keeps its pictures", async () => {
     test.setTimeout(slowed(240000));
     const { collection, book } = makeCollectionWithBook();
     expect((await runLoginCommand(workFolder, FAKE_LOGIN)).exitCode).toBe(0);
     fs.writeFileSync(Path.join(book, "picture.png"), "not a real picture");
 
-    // Not a dry run, which would work on a copy. The site would refuse this login in any case.
-    const uploadBook = () =>
-        runBloomCommand(workFolder, [
-            "upload",
-            book,
-            "-u",
-            FAKE_LOGIN.email,
-            "-d",
-            "dev",
-            "--accept-agreements",
-        ]);
-
-    // First, a folder with the copy that a sync conflict leaves, which may use the picture.
-    const conflict = Path.join(book, `${BOOK_TITLE}_conflict.htm`);
-    fs.writeFileSync(conflict, "<html><img src='picture.png'/></html>");
-    const before = fingerprintFolder(book);
-    const uploadWithConflict = await uploadBook();
-    expect(uploadWithConflict.output).toContain("more than one HTML file");
-    expect(uploadWithConflict.exitCode).toBe(1);
-    expect(fingerprintFolder(book)).toEqual(before);
-    fs.rmSync(conflict);
-
-    // Then a damaged book.
     fs.writeFileSync(Path.join(book, `${BOOK_TITLE}.htm`), "");
 
-    const upload = await uploadBook();
+    // Not a dry run, which would work on a copy. The site would refuse this login in any case.
+    const upload = await runBloomCommand(workFolder, [
+        "upload",
+        book,
+        "-u",
+        FAKE_LOGIN.email,
+        "-d",
+        "dev",
+        "--accept-agreements",
+    ]);
 
     expect(upload.output).toContain("Bloom could not read the book");
     expect(upload.exitCode).toBe(1);

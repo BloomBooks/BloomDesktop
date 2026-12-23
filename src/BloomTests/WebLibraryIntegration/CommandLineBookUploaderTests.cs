@@ -98,52 +98,6 @@ namespace BloomTests.WebLibraryIntegration
         }
 
         /// <summary>
-        /// A second HTML file could be another version of the book, unless Bloom knows its purpose.
-        /// </summary>
-        [TestCase(false, "Book.htm")]
-        [TestCase(false, "Book.html")]
-        [TestCase(false, "Book.htm", "._Book.htm", "Book.pdf")]
-        [TestCase(false, "Book.htm", "ReadMe-en.htm", "configuration.htm")]
-        [TestCase(false, "Book.htm", "configuration.html")]
-        [TestCase(true, "Book.htm", "Book_conflict.htm")]
-        [TestCase(true, "Book.htm", "Book_conflict.HTM")]
-        [TestCase(true, "Book.htm", "Book.html")]
-        public void HasSeveralVersions_CountsHtmlFiles(bool expected, params string[] fileNames)
-        {
-            using (var folder = new TemporaryFolder("HasSeveralVersionsTests"))
-            {
-                var book = Path.Combine(folder.FolderPath, "Book");
-                Directory.CreateDirectory(book);
-                foreach (var name in fileNames)
-                    File.WriteAllText(Path.Combine(book, name), "");
-                Assert.That(CommandLineBookUploader.HasSeveralVersions(book), Is.EqualTo(expected));
-                // Windows accepts the folder's name in any capitalization, so a person may type it so.
-                Assert.That(
-                    CommandLineBookUploader.HasSeveralVersions(book.ToUpperInvariant()),
-                    Is.EqualTo(expected)
-                );
-            }
-        }
-
-        /// <summary>
-        /// A book can have the name that a template's setup page has, and still have two versions.
-        /// </summary>
-        [Test]
-        public void HasSeveralVersions_BookIsNamedConfiguration_StillSeesOtherVersion()
-        {
-            using (var folder = new TemporaryFolder("HasSeveralVersionsTests"))
-            {
-                var book = Path.Combine(folder.FolderPath, "Configuration");
-                Directory.CreateDirectory(book);
-                File.WriteAllText(Path.Combine(book, "Configuration.htm"), "");
-                Assert.That(CommandLineBookUploader.HasSeveralVersions(book), Is.False);
-
-                File.WriteAllText(Path.Combine(book, "Configuration_conflict.htm"), "");
-                Assert.That(CommandLineBookUploader.HasSeveralVersions(book), Is.True);
-            }
-        }
-
-        /// <summary>
         /// Make the model for a book that the Publish > Web screen would allow to be uploaded, except
         /// for what the parameters leave out.
         /// </summary>

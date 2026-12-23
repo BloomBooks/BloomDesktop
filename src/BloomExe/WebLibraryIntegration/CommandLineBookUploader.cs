@@ -59,30 +59,6 @@ namespace Bloom.WebLibraryIntegration
         }
 
         /// <summary>
-        /// Whether the book's folder has another HTML file that could be a version of the book, such as
-        /// the copy that a sync conflict leaves. Opening the book for upload would delete the pictures
-        /// that only the other version uses, so such a book must not be uploaded.
-        /// </summary>
-        internal static bool HasSeveralVersions(string bookFolder)
-        {
-            var theBook = Path.GetFileName(BookStorage.FindBookHtmlInFolder(bookFolder))
-                .ToLowerInvariant();
-            // This looks at every HTML file, however its extension is capitalized. BookStorage's own
-            // searches skip .HTM, so they would miss a second version that is named that way.
-            return Directory
-                .GetFiles(bookFolder)
-                .Select(path => Path.GetFileName(path).ToLowerInvariant())
-                .Where(name => Path.GetExtension(name) is ".htm" or ".html")
-                .Any(name =>
-                    name != theBook
-                    // files that macOS makes, and the setup page and instructions of a template
-                    && !name.StartsWith('.')
-                    && !name.StartsWith("readme-", StringComparison.Ordinal)
-                    && Path.GetFileNameWithoutExtension(name) != "configuration"
-                );
-        }
-
-        /// <summary>
         /// Returns null if the subscription allows uploading a single book from the command line (see
         /// FeatureName.CommandLineBookUpload), and otherwise says what is wrong with it.
         /// </summary>
@@ -113,10 +89,6 @@ namespace Bloom.WebLibraryIntegration
         public async Task<bool> UploadBook(ApplicationContainer container, UploadParameters options)
         {
             var bookFolder = Path.GetFullPath(options.Path);
-            if (HasSeveralVersions(bookFolder))
-                return Refuse(
-                    "Its folder has more than one HTML file, so it may hold two versions of the book. Remove the one you do not want, then try again."
-                );
             if (
                 !CollectionSettings.TryGetSettingsFilePath(
                     Path.GetDirectoryName(bookFolder),
