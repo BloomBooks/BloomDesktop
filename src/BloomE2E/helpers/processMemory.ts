@@ -6,6 +6,7 @@
 
 import { execFile } from "node:child_process";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * The private memory of Bloom and the processes it started, read once the page's JavaScript has
@@ -59,7 +60,7 @@ foreach ($p in $all) { if ($inTree.ContainsKey([int]$p.ProcessId)) { $total += [
                 encoding: "utf8",
                 // Passed in the environment so that nothing needs quoting for PowerShell.
                 env: { ...process.env, BLOOM_E2E_PID: String(pid) },
-                timeout: 60000,
+                timeout: slowed(60000),
             },
             (error, stdout, stderr) =>
                 error
