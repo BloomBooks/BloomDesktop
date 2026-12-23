@@ -279,6 +279,7 @@ namespace Bloom
                     "--help",
                     "hydrate",
                     "upload",
+                    "login",
                     "download",
                     "getfonts",
                     "changeLayout",
@@ -1367,6 +1368,7 @@ namespace Bloom
                     {
                         typeof(HydrateParameters),
                         typeof(UploadParameters),
+                        typeof(LoginParameters),
                         typeof(DownloadBookOptions),
                         typeof(GetUsedFontsParameters),
                         typeof(ChangeLayoutParameters),
@@ -1379,6 +1381,7 @@ namespace Bloom
                 .MapResult(
                     (HydrateParameters opts) => HydrateBookCommand.Handle(opts),
                     (UploadParameters opts) => HandleUpload(opts),
+                    (LoginParameters opts) => LoginCommand.Handle(opts),
                     (DownloadBookOptions opts) => DownloadBookCommand.HandleSilentDownload(opts),
                     (GetUsedFontsParameters opts) => GetUsedFontsCommand.Handle(opts),
                     (ChangeLayoutParameters opts) => ChangeLayoutCommand.Handle(opts),

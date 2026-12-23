@@ -187,6 +187,8 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/spreadsheet.ts` — `exportSelectedBookToSpreadsheet` and
   `importSpreadsheetIntoSelectedBook`, the More submenu's spreadsheet commands, with their choosers
   answered through Bloom's e2e hook and what the progress box said.
+- `helpers/commandLine.ts` — `runBloomCommand` runs one of Bloom.exe's command-line verbs and returns
+  its output and exit code; `runLoginCommand` runs `login` and signs in as the website would.
 - `helpers/bloomLibraryDownload.ts` — `downloadBookFromBloomLibrary`: copy a public book's files
   from bloomlibrary.org, or from its sandbox dev.bloomlibrary.org, as Bloom's own download does,
   for a test that needs a real book.
@@ -586,6 +588,17 @@ suite follows the same rule.
 | `1` | On, even on CI. |
 
 The first launch of a run logs which it chose.
+
+### Whether you hear the run: `BLOOM_E2E_MUTE_AUDIO`
+
+Under `--e2e` Bloom mutes its browsers, so narration, music and videos play without reaching your
+speakers. To hear a run, turn that off:
+
+```bash
+BLOOM_E2E_MUTE_AUDIO=0 pnpm exec playwright test tests/<file>.spec.ts
+```
+
+A Bloom that a test starts without `--e2e` is not muted.
 
 The suite needs a built `Bloom.exe` under `output/{Debug,Release}/{x64,AnyCPU,}/` and the test
 inputs at `output/testing-inputs`, fetched by `node build/get-testing-inputs.mjs` at the commit

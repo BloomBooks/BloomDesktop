@@ -2,6 +2,8 @@
 // library, decides. Edit-only: loaded by tableEditing.ts, so none of it reaches a
 // published book.
 
+@import (reference) "../../bloomUI.less";
+
 // Change Layout mode puts origami-layout-mode on the marginBox. A table there is
 // background, like the faded text of a text box: out of the way of the mouse, and
 // showing nothing that suggests it can be edited. The table stays attached; the
@@ -28,4 +30,11 @@
 // marginBox, so only a rule on the body can reach them.
 body:has(.origami-layout-mode) [data-table-overlay] {
     display: none !important;
+}
+
+// Left to itself, the library draws its controls with the highest z-index there is,
+// on top of everything Bloom puts on the page: the Format dialog, the "..." menu of
+// a canvas element in a cell, a picture's toolbar. This puts them below those.
+body {
+    --btable-overlay-z-index: @tableControlsZIndex;
 }
