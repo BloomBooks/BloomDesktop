@@ -9,6 +9,7 @@ import { test } from "../fixtures/bloomTest";
 import { turnPreviewPage } from "../helpers/bloomPlayer";
 import { addPage, makeBookFromTemplate } from "../helpers/bookMaking";
 import {
+    publishProgressMessages,
     selectPublishDestination,
     showBloomPubPreview,
 } from "../helpers/publish";
@@ -34,7 +35,16 @@ test("the BloomPUB preview's Next arrow turns the page at the first click after 
     });
 
     await selectPublishDestination(page, "BloomPUB");
+    // showBloomPubPreview closes the dialog, so the warning is watched for while it runs. Without
+    // the warning the dialog would not stay open, and this test would check nothing.
+    const warned = publishProgressMessages(page)
+        .getByText("Times New Roman")
+        .first()
+        .waitFor({ timeout: slowed(120000) });
     const player = await showBloomPubPreview(page);
+    await step("Making the preview warned about Times New Roman", async () => {
+        await warned;
+    });
 
     // turnPreviewPage fails unless this one click turns the page.
     await step("Turn the page with one click on Next", async () => {
