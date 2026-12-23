@@ -4006,7 +4006,24 @@ export default class AudioRecording implements IAudioRecorder {
             return null;
         }
 
-        const firstSentence = firstSentenceArray[0];
+        // Start in the text box that has the focus (CKEditor gives it to the box the person clicked
+        // or typed in, even before this tool can follow the click), else in the first text box.
+        // Choose the box before the sentence: while the tool is setting the page up, only the box
+        // last typed in may have its sentences marked, wherever it is on the page.
+        const recordableBoxes = this.getRecordableDivs();
+        const focused = pageDocBody.ownerDocument.activeElement;
+        const startBox =
+            (focused && recordableBoxes.find((box) => box.contains(focused))) ??
+            recordableBoxes[0];
+        // When the start box has no marked sentence yet, the box itself is current: falling back
+        // to a sentence in another box would send the next import or recording there.
+        // setupAndUpdateMarkupAsync marks the page up next and then chooses again.
+        const firstSentence =
+            firstSentenceArray.find(
+                (element) => this.getTextBoxOfElement(element) === startBox,
+            ) ??
+            startBox ??
+            firstSentenceArray[0];
 
         // If in Hard Split mode, should actually set it to the Text Box, not the Sentence.
         let nextHighlight: Element = firstSentence;
