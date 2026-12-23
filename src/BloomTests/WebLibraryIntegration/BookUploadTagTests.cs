@@ -6,30 +6,20 @@ using Bloom.WebLibraryIntegration;
 using BloomTemp;
 using NUnit.Framework;
 using SIL.IO;
+using SIL.Progress;
 
 namespace BloomTests.WebLibraryIntegration
 {
     /// <summary>
-    /// The tags that an upload puts in the book's metadata. A dry run works them out and saves them
-    /// without contacting any server.
+    /// The tags that an upload puts in the book's metadata. An upload saves them in the book's folder
+    /// before it looks at whether the user has cancelled, so a cancelled upload shows them without
+    /// contacting any server.
     /// </summary>
     [TestFixture]
     public class BookUploadTagTests
     {
         private const string kPlainDragPage =
             "<div class='bloom-page' data-activity='drag-image-to-target'><div data-target-of='a'></div></div>";
-
-        [SetUp]
-        public void Setup()
-        {
-            BookUpload.IsDryRun = true;
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            BookUpload.IsDryRun = false;
-        }
 
         private static readonly string[] kPagesWithGames2027Features = BookStorage
             .GameMarkAttributes.Select(mark =>
@@ -72,7 +62,7 @@ namespace BloomTests.WebLibraryIntegration
             );
         }
 
-        // Does a dry run of uploading a book with this page and these tags, and returns the tags
+        // Starts and cancels an upload of a book with this page and these tags, and returns the tags
         // that the book then has.
         private static async Task<string[]> GetTagsAfterUpload(
             string page,
@@ -93,7 +83,8 @@ namespace BloomTests.WebLibraryIntegration
                 }.WriteToFolder(folder.FolderPath);
 
                 await new BookUpload(null, null, null).UploadBook_ForUnitTestAsync(
-                    folder.FolderPath
+                    folder.FolderPath,
+                    new NullProgress { CancelRequested = true }
                 );
 
                 return BookMetaData.FromFolder(folder.FolderPath).Tags;
