@@ -40,6 +40,7 @@ their books can be converted to the new system." So:
 - **A picture cut from an original picture that has a credit carries that credit unchanged.** ImageMagick keeps it in most cuts. When it is gone, `copyPictureCredit.mjs <original JPEG> <cut-out> <new file>` puts it back; it reads only
   a JPEG, so report a cut-out of a PNG that lost its credit. A button or a letter that you draw with code gets none.
 - **What Bloom writes when it makes a book from another stays as Bloom wrote it**, such as the line "This book is an adaptation of the original" and the empty copyright.
+- **Bloom does not upload a book whose copyright is empty.** When someone asks for the upload, open the copyright dialog and choose "Continue to use the same copyright and license as the original book".
 - **Nothing in a conversion uploads or shares a book.** That is for the publishers.
 
 Steps 1 to 3 need no Bloom. Let what is slow run beside them: the setup of a new worktree, the start of Bloom, and the making of the pictures and sounds, as soon as you know which you need.

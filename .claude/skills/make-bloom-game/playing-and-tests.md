@@ -24,8 +24,10 @@ that is right in one can be wrong in the other.
 
    **Before you publish, look for a black caption box:** a `fill="url(#x)"` in the `.htm` with no element that has the id `x` (`traps.md`, "A heading turned into a black box").
 
-   In a published book, some pictures are
-   the background of a `div` and have no `img`, so do not look for a picture by its `img`.
+   **A script must find a picture in both of its forms.** In the Play tab a picture is an `img`. Publishing removes many of the `img` elements and makes
+   each picture the `background-image` of its `.bloom-imageContainer`. So a script that reads `querySelector("img").src` plays in the Play tab, and in the published book the
+   page says "The game on this page cannot be played". Take the `img` when there is one, and otherwise the container's background, as `pictureOf` in `example-fillTheBowl.js` does.
+   Play every page that has a script in the published book, to a wrong and a right answer.
 
    **Look for your recordings in it.** `createArtifacts` and an upload obey `bloomLibrary.audioLangs` in the book's `publish-settings.json`. When that says
    `Exclude` for a language, its recordings and their marks are dropped with no message. To include them, POST

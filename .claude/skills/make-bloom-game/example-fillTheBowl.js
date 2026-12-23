@@ -53,7 +53,16 @@ export function startGame(page, host, task) {
     const most = words.size
         ? Math.min(Math.max(...words.keys()), heap.length)
         : heap.length;
-    const beanSrc = heap[0].querySelector("img").src;
+    // A bean's picture. In the editor it is an img; a published book has no img, and the picture is the
+    // background of the image container.
+    const pictureOf = (bean) => {
+        const img = bean.querySelector("img");
+        if (img) return img.src;
+        const container = bean.querySelector(".bloom-imageContainer");
+        const background =
+            doc.defaultView.getComputedStyle(container).backgroundImage;
+        return background.match(/^url\("(.*)"\)$/)[1];
+    };
     // Beans in the bowl are a little smaller than the heap's, so that ten fit without touching.
     const beanW = heap[0].offsetWidth * 0.85;
     const beanH = heap[0].offsetHeight * 0.85;
@@ -108,7 +117,7 @@ export function startGame(page, host, task) {
             top: p.y - beanH / 2 + "px",
         });
         const img = doc.createElement("img");
-        img.src = beanSrc;
+        img.src = pictureOf(home);
         img.draggable = false;
         Object.assign(img.style, {
             width: "100%",
