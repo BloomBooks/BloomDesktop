@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
-import gamesCss from "../../../../content/templates/template books/Games/Games.less?inline";
+import gamesCss from "../../../../content/templates/template books/Games/Games2027.less?inline";
 import { preparePageForPlay, takePageOutOfPlayMode } from "./gamePlayMode";
 
 // A question can be asked in sign language, so the player must be able to play its video again on the
 // Correct and Wrong screens, without being able to change the answer that was checked. What a press
-// reaches comes from Games.less, so this needs real layout, the real stylesheet and the real mouse.
+// reaches comes from Games2027.less, so this needs real layout, the real stylesheet and the real mouse.
 
 let wrapper: HTMLElement | undefined;
 let style: HTMLStyleElement | undefined;

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import gamesCss from "../../../../content/templates/template books/Games/Games.less?inline";
+import gamesCss from "../../../../content/templates/template books/Games/Games2027.less?inline";
 import { findChoiceWithMarkerAt } from "./choiceMarkerClicks";
 import { preparePageForPlay, takePageOutOfPlayMode } from "./gamePlayMode";
 
 // Game pages whose text reads from right to left. bloom-player works out the direction and marks the
-// page in play; Games.less puts things in their places. Nothing around the page has a direction, as in
+// page in play; Games2027.less puts things in their places. Nothing around the page has a direction, as in
 // Bloom's Edit tab, so it can only come from the text. In the browser project because the places come
 // from real layout with the real stylesheet.
 
