@@ -146,7 +146,12 @@ test("a long book's page list scrolls by its scroll bar and stays put when a pag
         "Drag the scroll bar to the bottom and click the back cover twice",
         async () => {
             const scroll = await dragPageListScrollBar(page, 1);
-            expect(scroll.scrollTop).toBe(scroll.maxScrollTop);
+            // The two heights that maxScrollTop comes from are whole numbers, but at a display scaling
+            // such as 150% the list itself ends at a fraction of a pixel.
+            expect(
+                Math.abs(scroll.scrollTop - scroll.maxScrollTop),
+                `The page list should be at its end, ${scroll.maxScrollTop}, but is at ${scroll.scrollTop}.`,
+            ).toBeLessThan(1);
             expect(scroll.pageIdsFullyShown).toContain(backCover.id);
             for (let i = 0; i < 2; i++)
                 await selectPageWithoutScrolling(page, backCover.id);

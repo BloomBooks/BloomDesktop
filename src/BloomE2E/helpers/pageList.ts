@@ -609,7 +609,8 @@ async function waitForPageListToStopScrolling(
 /**
  * Drag the page list's scroll bar with the mouse, the way a person moves through a long book's
  * thumbnails: press on the bar's thumb, move it until its top is `fraction` of the way down the
- * track (0 the top, 1 the bottom), and let go. Returns where the list came to rest.
+ * track (0 the top, 1 the bottom), and let go. Returns where the list came to rest. A drag to 0 or 1
+ * goes a little past that end of the track, so the list reaches its end if it can.
  *
  * The thumb's place is worked out from the list's scroll position, as the browser draws it: the
  * track runs between the bar's two arrow buttons, each as tall as the bar is wide, and the thumb's
@@ -647,10 +648,19 @@ export async function dragPageListScrollBar(
     const x = box.x + box.width - bar.width / 2;
     const startY =
         trackTop + (travel * bar.scrollTop) / maxScrollTop + thumbLength / 2;
+    // To reach an end of the list, go on by the width of the bar when the thumb is at the end of its
+    // track, as a person's hand does. The browser rounds the places of the mouse and the thumb, and one
+    // pixel of the thumb is worth several pixels of a long list. So a drag that stopped exactly where
+    // the thumb should end could leave the list a few pixels short of its end. At 150% display scaling,
+    // one in five to one in ten did.
+    let pastTheEnd = 0;
+    if (fraction <= 0) pastTheEnd = -bar.width;
+    else if (fraction >= 1) pastTheEnd = bar.width;
     const endY =
         trackTop +
         travel * Math.min(1, Math.max(0, fraction)) +
-        thumbLength / 2;
+        thumbLength / 2 +
+        pastTheEnd;
     await page.mouse.move(x, startY);
     await page.mouse.down();
     await page.mouse.move(x, endY, { steps: 10 });
