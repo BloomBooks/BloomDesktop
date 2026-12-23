@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using Bloom;
 using Bloom.Book;
@@ -687,11 +688,17 @@ namespace BloomTests.ImageProcessing
             Assert.That(bottom.B, Is.GreaterThan(200), $"the bottom should be blue, not {bottom}");
         }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateHardLink(
+            string newName,
+            string existingFile,
+            IntPtr securityAttributes
+        );
+
         /// <summary>
         /// The photo in the book may be the only copy, so writing its upright pixels must leave the
-        /// old file whole until the new one is complete. A reader that has the old file open shows
-        /// that it does: the save succeeds, and the reader still reads every old byte. Writing into
-        /// the open file would fail, or change what the reader reads.
+        /// old file whole until the new one is complete. A second name for the old file (a hard
+        /// link) shows that it does: writing into the file would change what that name shows too.
         /// </summary>
         [Test]
         public void SavingATurnedPhotoOverItself_ReplacesTheFileRatherThanWritingIntoIt(
@@ -700,12 +707,9 @@ namespace BloomTests.ImageProcessing
         {
             var path = MakeTurnedPhoto("turned.jpg");
             var oldBytes = RobustFile.ReadAllBytes(path);
-            using var reader = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete
-            );
+            using var otherFolder = new TemporaryFolder("SavingATurnedPhotoOverItself");
+            var oldFile = otherFolder.Combine("old.jpg");
+            Assert.That(CreateHardLink(oldFile, path, IntPtr.Zero), Is.True, "setup: a hard link");
 
             if (byPasting)
             {
@@ -726,13 +730,60 @@ namespace BloomTests.ImageProcessing
                 Is.EqualTo(new Size(100, 200)),
                 "it should be saved upright"
             );
-            var bytesInOldFile = new byte[reader.Length];
-            reader.ReadExactly(bytesInOldFile);
-            Assert.That(bytesInOldFile, Is.EqualTo(oldBytes));
+            Assert.That(RobustFile.ReadAllBytes(oldFile), Is.EqualTo(oldBytes));
             Assert.That(
                 Directory.GetFiles(_folder.Path),
                 Is.EqualTo(new[] { path }),
                 "it should leave no other file in the book"
+            );
+        }
+
+        /// <summary>
+        /// XMP can name the orientation with any prefix or with none, as an element or as an
+        /// attribute, and TagLib reads them all. So all of them must be corrected when the pixels are
+        /// turned; otherwise writing the credits would turn the picture again.
+        /// </summary>
+        [TestCase(
+            "<rdf:Description xmlns:tiff='http://ns.adobe.com/tiff/1.0/' tiff:Orientation='6'/>"
+        )]
+        [TestCase(
+            "<rdf:Description><tiff:Orientation xmlns:tiff='http://ns.adobe.com/tiff/1.0/'>6</tiff:Orientation></rdf:Description>"
+        )]
+        [TestCase(
+            "<rdf:Description><t:Orientation xmlns:t='http://ns.adobe.com/tiff/1.0/'>6</t:Orientation></rdf:Description>"
+        )]
+        [TestCase(
+            "<rdf:Description><Orientation xmlns='http://ns.adobe.com/tiff/1.0/'>6</Orientation></rdf:Description>"
+        )]
+        public void WritingCreditsOfTurnedPhoto_HoweverItsXmpNamesTheOrientation_LeavesItUpright(
+            string description
+        )
+        {
+            var path = MakeTurnedPhoto("turned.jpg");
+            using (var photo = new MagickImage(path))
+            {
+                var xmp =
+                    "<x:xmpmeta xmlns:x='adobe:ns:meta/'>"
+                    + "<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+                    + description
+                    + "</rdf:RDF></x:xmpmeta>";
+                photo.SetProfile(new XmpProfile(Encoding.UTF8.GetBytes(xmp)));
+                photo.Write(path);
+            }
+
+            using (var picture = BloomImage.FromFile(path))
+            {
+                Assert.That(picture.FileIsTurnedByItsOrientation, Is.True, "setup: it is turned");
+                picture.Metadata.CopyrightNotice = "Copyright 2026 Somebody";
+                picture.SaveUpdatedMetadataIfItMakesSense();
+            }
+
+            using (var saved = new MagickImage(path))
+                AssertIsShownUpright(saved);
+            Assert.That(GetSize(path), Is.EqualTo(new Size(100, 200)));
+            Assert.That(
+                RobustFileIO.MetadataFromFile(path).CopyrightNotice,
+                Is.EqualTo("Copyright 2026 Somebody")
             );
         }
 
@@ -810,6 +861,24 @@ namespace BloomTests.ImageProcessing
                 AssertIsShownUpright(saved);
             Assert.That(GetSize(path), Is.EqualTo(new Size(100, 200)));
             AssertMostlyRed(ReadPixel(path, 50, 50), "the top of the picture");
+        }
+
+        /// <summary>
+        /// The file conversions turn a picture upright too, and must not fail on one because its
+        /// XMP is damaged.
+        /// </summary>
+        [Test]
+        public void TurnUpright_XmpIsNotXml_StillTurnsThePicture()
+        {
+            using var photo = new MagickImage(MakeTurnedPhoto("turned.jpg"));
+            photo.SetProfile(new XmpProfile(Encoding.UTF8.GetBytes("<x:xmpmeta> not XML")));
+
+            var xmpMayBeTurned = ImageUtils.TurnUpright(photo);
+
+            Assert.That(xmpMayBeTurned, Is.True, "it cannot tell what the XMP says");
+            AssertIsShownUpright(photo);
+            Assert.That(photo.Width, Is.EqualTo(100));
+            Assert.That(photo.Height, Is.EqualTo(200));
         }
 
         /// <summary>
@@ -1214,7 +1283,7 @@ namespace BloomTests.ImageProcessing
             );
             Assert.That(
                 GetXmp(image),
-                Does.Not.Match("Orientation.{1,3}[2-8]"),
+                Does.Not.Match(@"Orientation(=.|[^>]*>)[2-8]"),
                 "the XMP should not turn the picture either"
             );
         }

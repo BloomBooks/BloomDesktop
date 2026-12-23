@@ -147,10 +147,10 @@ namespace Bloom
 
         /// <summary>
         /// Get the image metadata from a file whose bytes are known to be in the given format and
-        /// whose XMP says that its picture is turned, for a picture whose pixels are upright: the
-        /// metadata says so too. MetadataCore.NormalizeOrientation is not enough for such a file. It
-        /// resets only the EXIF orientation, and writing the metadata then copies the XMP one back
-        /// into the EXIF.
+        /// whose XMP says, or may say, that its picture is turned, for a picture whose pixels are
+        /// upright: the metadata says so too. MetadataCore.NormalizeOrientation is not enough for
+        /// such a file. It resets only the EXIF orientation, and writing the metadata then copies
+        /// the XMP one back into the EXIF.
         /// </summary>
         public static MetadataCore MetadataFromFileWithTurnedXmp(
             string path,
@@ -213,6 +213,27 @@ namespace Bloom
         public static void SaveTaglibFile(TagLib.File file)
         {
             MetadataCore.RunUnderTagLibLock(() => RetryUtility.Retry(() => file.Save()));
+        }
+
+        /// <summary>
+        /// Put the file at newPath, which must be in the same folder, in the place of the one at
+        /// path, in one step: whatever goes wrong, the old file is still there, whole. That is more
+        /// than RobustFile.Replace and RobustFile.Move promise, which can remove the old file and
+        /// then fail to put the new one in its place.
+        /// </summary>
+        public static void ReplaceInOneStep(string newPath, string path)
+        {
+            RetryUtility.Retry(
+                () =>
+                {
+                    // Moving over a file that something else has open fails with "access denied".
+                    // So open it alone first, which fails in the way that IsFileInUseError
+                    // recognizes.
+                    using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                    File.Move(newPath, path, overwrite: true);
+                },
+                memo: "Replace " + path
+            );
         }
 
         /// <summary>

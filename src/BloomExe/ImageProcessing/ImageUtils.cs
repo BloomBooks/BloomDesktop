@@ -8,8 +8,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using System.Xml;
+using System.Xml.Linq;
 using Bloom.Book;
 using Bloom.ErrorReporter;
 using Bloom.FreezeDoctor;
@@ -2540,26 +2541,39 @@ namespace Bloom.ImageProcessing
         /// AutoOrient leaves alone. Some programs would turn the picture again because of it, and
         /// so would writing a MetadataCore read from the file, which copies it into the EXIF.
         /// </summary>
-        /// <returns>true if the XMP said anything but upright</returns>
+        /// <returns>true if the XMP said anything but upright, or could not be understood</returns>
         internal static bool TurnUpright(IMagickImage<byte> image)
         {
             image.AutoOrient();
-            var xmp = image.GetXmpProfile()?.ToByteArray();
-            if (xmp == null)
+            var profile = image.GetXmpProfile();
+            if (profile == null)
                 return false;
-            // Latin1 gives back every byte as it was, whatever the XMP holds.
-            var oldXmp = Encoding.Latin1.GetString(xmp);
-            var newXmp = s_turnedXmpOrientation.Replace(oldXmp, "${1}1");
-            if (newXmp == oldXmp)
+            XDocument xmp;
+            try
+            {
+                xmp = profile.ToXDocument();
+            }
+            catch (XmlException)
+            {
+                return true;
+            }
+            // XMP can give a property as an element or as an attribute.
+            var name = XName.Get("Orientation", XmpTag.TIFF_NS);
+            var turnedElements = xmp.Descendants(name).Where(e => e.Value.Trim() != "1").ToList();
+            var turnedAttributes = xmp.Descendants()
+                .Attributes(name)
+                .Where(a => a.Value.Trim() != "1")
+                .ToList();
+            if (turnedElements.Count == 0 && turnedAttributes.Count == 0)
                 return false;
-            image.SetProfile(new XmpProfile(Encoding.Latin1.GetBytes(newXmp)));
+            turnedElements.ForEach(e => e.Value = "1");
+            turnedAttributes.ForEach(a => a.Value = "1");
+            // XmpProfile can take the XDocument itself, but may then put an XML declaration in front.
+            image.SetProfile(
+                new XmpProfile(Encoding.UTF8.GetBytes(xmp.ToString(SaveOptions.DisableFormatting)))
+            );
             return true;
         }
-
-        // An XMP orientation other than 1 (upright), as an attribute or an element.
-        private static readonly Regex s_turnedXmpOrientation = new Regex(
-            @"(:Orientation(?:\s*=\s*[""']|>)\s*)[2-8]"
-        );
 
         /// <summary>
         /// Change one picture (or one frame of an animated one) as <paramref name="options"/> says,

@@ -190,7 +190,7 @@ namespace Bloom.ImageProcessing
         {
             using var newFile = TempFile.InFolderOf(path);
             SaveAs(newFile.Path, format);
-            RobustFile.Replace(newFile.Path, path, null);
+            RobustFileIO.ReplaceInOneStep(newFile.Path, path);
         }
 
         private static MagickFormat GetMagickFormat(ImageFileFormat format)
@@ -313,8 +313,8 @@ namespace Bloom.ImageProcessing
             image.FileIsTurnedByItsOrientation = ImageUtils.IsTurnedByItsOrientation(
                 image._picture
             );
-            var xmpWasTurned = ImageUtils.TurnUpright(image._picture);
-            image.Metadata = xmpWasTurned
+            var xmpMayBeTurned = ImageUtils.TurnUpright(image._picture);
+            image.Metadata = xmpMayBeTurned
                 ? RobustFileIO.MetadataFromFileWithTurnedXmp(path, image.Format)
                 : RobustFileIO.MetadataFromFile(path, image.Format);
             image.Metadata.NormalizeOrientation();
