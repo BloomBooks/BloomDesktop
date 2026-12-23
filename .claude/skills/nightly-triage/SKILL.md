@@ -129,11 +129,11 @@ else would take it up; the comment names the person whom this takes off the card
 One cause can break several tests at once; give them one card and list each test on its
 `**Test:**` line.
 
-**A card that had been accepted is accepted no longer.** A card can have been accepted as
-something to live with: its Bot Recommendation is "Live with for now", or its Kanban Board is
+**A card that fails the nightly is no longer one to live with or close.** A card can have been set
+aside: its Bot Recommendation is "Live with for now" or "Close", or its Kanban Board is
 "Issues We'll Live With for now". When you comment on, tag or reopen such a card because its
-failure failed the nightly (step 2), take the acceptance away, because a person sorting the board
-with the Card Sorter reads those fields and could park a card that is breaking the nightly. Clear
+failure failed the nightly (step 2), take that away, because a person sorting the board with the
+Card Sorter reads those fields and could park or close a card that is breaking the nightly. Clear
 Bot Recommendation, and when the card is on "Issues We'll Live With for now", move it to the
 current sprint of the Bloom Kanban board, read as for a new card (step 4). One POST to
 `/issues/<id>` does both; leave out the Kanban Board entry when the card is on another board:
@@ -146,8 +146,9 @@ current sprint of the Bloom Kanban board, read as for a new card (step 4). One P
 
 Then add a sentence to the card's comment, such as: "It had been accepted as one to live with,
 but it now fails the nightly, so this triage cleared its Bot Recommendation and moved it to
-<current sprint>." A test that is marked to fail (`test.fail()`) and passed instead does not count
-here: leave that card's acceptance as it is.
+<current sprint>." For a "Close" card, write "It had been recommended for closing" instead, and
+name the move only when you made one. A test that is marked to fail (`test.fail()`) and passed
+instead does not count here: leave that card's fields as they are.
 
 A first look means about one level down, no deeper. Usually that is the error and the trace,
 plus the screenshot or the Bloom log from the run's artifacts (`e2e-report-shard-<n>`,
