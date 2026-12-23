@@ -141,6 +141,24 @@ test("the login command saves a login that the upload command uses, and a dry ru
     const wholeCollection = await upload(collection, "--accept-agreements");
     expect(wholeCollection.output).toContain("no default bookshelf");
     expect(wholeCollection.exitCode).toBe(1);
+
+    // Contentful says which bookshelves a subscription has.
+    const uploadToBookshelf = async (bookshelf: string) => {
+        writeNewCollection(workFolder, {
+            name: "command-line",
+            languages: ["en"],
+            subscriptionCode: kEnterpriseSubscriptionCode,
+            bookshelf,
+        });
+        return upload(book, "--accept-agreements");
+    };
+    const wrongBookshelf = await uploadToBookshelf("not-a-test-bookshelf");
+    expect(wrongBookshelf.output).toContain("not one of the bookshelves");
+    expect(wrongBookshelf.exitCode).toBe(1);
+    const rightBookshelf = await uploadToBookshelf(kTestBookshelves[0]);
+    expect(rightBookshelf.output).toContain("Would upload");
+    expect(rightBookshelf.output).not.toContain("could not check");
+    expect(rightBookshelf.exitCode).toBe(0);
 });
 
 test("a book with two versions, or that Bloom cannot read, is refused and keeps its pictures", async () => {

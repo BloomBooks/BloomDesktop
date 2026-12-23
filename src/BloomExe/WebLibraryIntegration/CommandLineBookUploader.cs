@@ -65,10 +65,18 @@ namespace Bloom.WebLibraryIntegration
         /// </summary>
         internal static bool HasSeveralVersions(string bookFolder)
         {
-            // Names that start with a period are files that macOS makes, not versions of the book.
-            return BookStorage
-                .FindDeletableHtmFiles(bookFolder)
-                .Any(path => !Path.GetFileName(path).StartsWith('.'));
+            // This looks at every HTML file, however its extension is capitalized. BookStorage's own
+            // searches skip .HTM, so they would miss a second version that is named that way.
+            return Directory
+                    .GetFiles(bookFolder)
+                    .Select(path => Path.GetFileName(path).ToLowerInvariant())
+                    .Where(name => Path.GetExtension(name) is ".htm" or ".html")
+                    // files that macOS makes, and the setup page and instructions of a template
+                    .Count(name =>
+                        !name.StartsWith('.')
+                        && !name.StartsWith("readme-", StringComparison.Ordinal)
+                        && Path.GetFileNameWithoutExtension(name) != "configuration"
+                    ) > 1;
         }
 
         /// <summary>
@@ -114,9 +122,8 @@ namespace Bloom.WebLibraryIntegration
             )
                 return Refuse("The book is not in a collection.");
 
-            var subscriptionProblem = GetReasonSubscriptionIsNotEnough(
-                new CollectionSettings(collectionPath).Subscription
-            );
+            var settings = new CollectionSettings(collectionPath);
+            var subscriptionProblem = GetReasonSubscriptionIsNotEnough(settings.Subscription);
             if (subscriptionProblem != null)
                 return Refuse(subscriptionProblem);
 
@@ -134,6 +141,13 @@ namespace Bloom.WebLibraryIntegration
                 )
             )
                 return false; // that reported the reason
+
+            var bookshelfProblem = await SubscriptionBookshelves.GetProblemWithDefaultBookshelf(
+                settings,
+                _progress
+            );
+            if (bookshelfProblem != null)
+                return Refuse(bookshelfProblem);
 
             using (var context = container.CreateProjectContext(collectionPath))
             {

@@ -104,7 +104,9 @@ namespace BloomTests.WebLibraryIntegration
         [TestCase(false, "Book.html")]
         [TestCase(false, "Book.htm", "._Book.htm", "Book.pdf")]
         [TestCase(false, "Book.htm", "ReadMe-en.htm", "configuration.htm")]
+        [TestCase(false, "Book.htm", "configuration.html")]
         [TestCase(true, "Book.htm", "Book_conflict.htm")]
+        [TestCase(true, "Book.htm", "Book_conflict.HTM")]
         [TestCase(true, "Book.htm", "Book.html")]
         public void HasSeveralVersions_CountsHtmlFiles(bool expected, params string[] fileNames)
         {
@@ -115,6 +117,11 @@ namespace BloomTests.WebLibraryIntegration
                 foreach (var name in fileNames)
                     File.WriteAllText(Path.Combine(book, name), "");
                 Assert.That(CommandLineBookUploader.HasSeveralVersions(book), Is.EqualTo(expected));
+                // Windows accepts the folder's name in any capitalization, so a person may type it so.
+                Assert.That(
+                    CommandLineBookUploader.HasSeveralVersions(book.ToUpperInvariant()),
+                    Is.EqualTo(expected)
+                );
             }
         }
 

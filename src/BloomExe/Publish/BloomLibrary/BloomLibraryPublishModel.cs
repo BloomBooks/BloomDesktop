@@ -371,9 +371,9 @@ namespace Bloom.Publish.BloomLibrary
         /// allow the upload, and otherwise the reason that it would not, in English.
         /// The screen itself makes most of these checks in TypeScript (LibraryPublishSteps.tsx and
         /// PublishTabPane.tsx), so a change to either has to be made in both.
-        /// Two of the screen's checks are not here. The agreements are the caller's business. The
-        /// check that the subscription owns the collection's bookshelf needs a query to Contentful
-        /// that only the front end can make.
+        /// Two of the screen's checks are left to the caller: the
+        /// agreements, and that the subscription owns the collection's bookshelf
+        /// (SubscriptionBookshelves).
         /// </summary>
         /// <remarks>
         /// This is stricter than MetadataIsReadyToPublish, which bulk upload uses: here, as on the
