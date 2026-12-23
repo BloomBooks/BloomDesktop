@@ -1,6 +1,7 @@
 using Bloom.Properties;
 using Bloom.WebLibraryIntegration;
 using NUnit.Framework;
+using SIL.Progress;
 
 namespace BloomTests.WebLibraryIntegration
 {
@@ -105,6 +106,40 @@ namespace BloomTests.WebLibraryIntegration
             Assert.That(_client.LoggedIn, Is.True);
             Assert.That(_client.Account, Is.EqualTo("someone@example.com"));
             Assert.That(_client.UserId, Is.EqualTo("savedUserId"));
+        }
+
+        [TestCase("", "someone@example.com", "dev", "You are not signed in")]
+        [TestCase(
+            "savedToken",
+            "other@example.com",
+            "dev",
+            "signed in to Bloom Library as someone@"
+        )]
+        [TestCase(
+            "savedToken",
+            "someone@example.com",
+            "production",
+            "does not match the -d argument"
+        )]
+        public void AttemptSignInAgainForCommandLine_CannotUseSavedLogin_SaysWhyAndHowToSignIn(
+            string savedToken,
+            string userEmail,
+            string destination,
+            string expectedReason
+        )
+        {
+            Settings.Default.WebUserId = "someone@example.com";
+            Settings.Default.LastLoginSessionToken = savedToken;
+            Settings.Default.LastLoginUserId = "savedUserId";
+            Settings.Default.LastLoginDest = "dev";
+            var progress = new StringBuilderProgress();
+
+            var result = _client.AttemptSignInAgainForCommandLine(userEmail, destination, progress);
+
+            Assert.That(result, Is.False);
+            Assert.That(_client.LoggedIn, Is.False);
+            Assert.That(progress.Text, Does.Contain(expectedReason));
+            Assert.That(progress.Text, Does.Contain($"Bloom.exe login -d {destination}"));
         }
 
         [Test]

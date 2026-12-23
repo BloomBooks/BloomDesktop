@@ -187,6 +187,8 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/spreadsheet.ts` — `exportSelectedBookToSpreadsheet` and
   `importSpreadsheetIntoSelectedBook`, the More submenu's spreadsheet commands, with their choosers
   answered through Bloom's e2e hook and what the progress box said.
+- `helpers/commandLine.ts` — `runBloomCommand` runs one of Bloom.exe's command-line verbs and returns
+  its output and exit code; `runLoginCommand` runs `login` and signs in as the website would.
 - `helpers/bloomLibraryDownload.ts` — `downloadBookFromBloomLibrary`: copy a public book's files
   from bloomlibrary.org, or from its sandbox dev.bloomlibrary.org, as Bloom's own download does,
   for a test that needs a real book.

@@ -321,6 +321,9 @@ namespace Bloom.Publish.BloomLibrary
         internal bool OkToUploadWithNoLanguages =>
             Book.BookInfo.IsSuitableForMakingShells || Book.HasOnlyPictureOnlyPages();
 
+        /// <summary>
+        /// Upload a single book, for the Publish > Web screen or the command line.
+        /// </summary>
         /// <returns>On success, returns the book objectId; on failure, returns empty string</returns>
         internal async Task<string> UploadOneBook(
             BookInstance book,
@@ -328,9 +331,14 @@ namespace Bloom.Publish.BloomLibrary
             PublishModel publishModel,
             bool excludeMusic,
             string existingBookObjectIdOrNull,
-            bool changeUploader
+            bool changeUploader,
+            bool preserveThumbnails = false
         )
         {
+            UpdateBookMetadataFeatures(
+                Book.BookInfo.PublishSettings.BloomLibrary.AudioLangs.Any(),
+                IsPublishingSignLanguageVideos
+            );
             using (
                 var tempFolder = new TemporaryFolder(
                     Path.Combine("BloomUpload", Path.GetFileName(book.FolderPath))
@@ -348,7 +356,7 @@ namespace Bloom.Publish.BloomLibrary
                 var bookParams = new BookUploadParameters
                 {
                     ExcludeMusic = excludeMusic,
-                    PreserveThumbnails = false,
+                    PreserveThumbnails = preserveThumbnails,
                 };
                 return await _uploader.FullUpload(
                     book,
@@ -359,6 +367,70 @@ namespace Bloom.Publish.BloomLibrary
                     changeUploader
                 );
             }
+        }
+
+        /// <summary>
+        /// The checks that the Publish > Web screen makes before it lets the user upload the selected
+        /// book, for uploading a single book from the command line. Returns null if the screen would
+        /// allow the upload, and otherwise the reason that it would not, in English.
+        /// The screen itself makes most of these checks in TypeScript (LibraryPublishSteps.tsx and
+        /// PublishTabPane.tsx), so a change to either has to be made in both.
+        /// Two of the screen's checks are not here. The agreements are the caller's business. The
+        /// check that the subscription owns the collection's bookshelf needs a query to Contentful
+        /// that only the front end can make.
+        /// </summary>
+        /// <remarks>
+        /// This is stricter than MetadataIsReadyToPublish, which bulk upload uses: here, as on the
+        /// screen, the copyright of the original does not stand in for the book's own.
+        /// </remarks>
+        internal string GetReasonCannotUploadSingleBook()
+        {
+            if (!Book.BookInfo.AllowUploading)
+                return "This book does not allow uploading to Bloom Library.";
+            if (Book.IsPlayground)
+                return "A book made from the Playground template cannot be uploaded.";
+            var feature = _publishModel.GetFeaturePreventingPublishingOrNull();
+            if (feature != null)
+                return $"Page {feature.FirstPageNumber} uses the feature {feature.FeatureName}, which requires a Bloom subscription tier of at least {feature.SubscriptionTier}.";
+            if (!IsTitleOKToPublish)
+                return "The book has no title in the collection's main language.";
+            if (!IsTemplate && string.IsNullOrWhiteSpace(Copyright))
+                return "The book has no copyright.";
+            return CheckSubscriptionMatchBeforeUpload() ?? CheckBookBeforeUpload();
+        }
+
+        /// <summary>
+        /// Decide whether a single book uploaded from the command line may go to Bloom Library, given
+        /// what is already there. Returns null if it may, and otherwise the reason that it may not.
+        /// </summary>
+        /// <param name="existingBook">The result of GetInfoAboutOneConflictingBookFromServer(0), which
+        /// is null when Bloom Library has no book with this ID</param>
+        /// <param name="update">whether the user asked to replace the book that is there</param>
+        /// <param name="userEmail">the account doing the upload</param>
+        internal static string GetReasonCannotReplaceExistingBook(
+            JObject existingBook,
+            bool update,
+            string userEmail
+        )
+        {
+            if (existingBook == null)
+                return null;
+            var uploader = existingBook["uploader"]?["email"]?.ToString();
+            var url = BloomLibraryUrls.BloomLibraryDetailPageUrlFromBookId(
+                existingBook["id"].ToString()
+            );
+            var description =
+                $"\"{existingBook["titleFromUpload"]}\", uploaded by {uploader}: {url}";
+            if (existingBook["permissions"]?["reupload"]?.ToObject<bool>() != true)
+                return $"Bloom Library already has this book, and {userEmail} does not have permission to replace it. It is {description}";
+            // The first book is the best match of several, but unless it is the user's own, we would be
+            // guessing which one they mean. The Publish > Web screen shows them all and asks.
+            var count = existingBook["count"].ToObject<int>();
+            if (count > 1 && uploader != userEmail)
+                return $"Bloom Library has {count} books with the same ID as this one, and {userEmail} did not upload any of them. Use Bloom's Publish > Web screen to choose which one to replace. The best match is {description}";
+            if (!update)
+                return $"Bloom Library already has this book. To replace it, add --update. It is {description}";
+            return null;
         }
 
         internal LicenseState LicenseType
@@ -615,6 +687,12 @@ namespace Bloom.Publish.BloomLibrary
             };
             Book.BookInfo.Save();
         }
+
+        /// <summary>
+        /// Whether the book has sign language videos that are to be published as such.
+        /// </summary>
+        internal bool IsPublishingSignLanguageVideos =>
+            Book.HasSignLanguageVideos() && IsPublishSignLanguage();
 
         public bool IsPublishSignLanguage()
         {

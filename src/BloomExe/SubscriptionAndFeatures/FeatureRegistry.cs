@@ -26,6 +26,7 @@ namespace Bloom.SubscriptionAndFeatures
         ExportAudioVideo,
         PrintShopReady,
         BulkUpload,
+        CommandLineBookUpload, // one book; uploading collections from the command line is BulkUpload
         BulkBloomPub,
         Bookshelf,
         AppBuilder,
@@ -199,6 +200,11 @@ namespace Bloom.SubscriptionAndFeatures
                 // book must not unlock the Apps screen; it shows its "requires a subscription"
                 // overlay as for any other book. See UnlockedByPlayground (BL-16855).
                 UnlockedByPlayground = false,
+            },
+            new FeatureInfo
+            {
+                Feature = FeatureName.CommandLineBookUpload,
+                SubscriptionTier = SubscriptionTier.Pro,
             },
             new FeatureInfo
             {

@@ -825,6 +825,17 @@ namespace Bloom.WebLibraryIntegration
             Destination == UploadDestination.Production && !IsDryRun;
 
         /// <summary>
+        /// While Bloom is running e2e tests (the --e2e flag), it may upload only to the sandbox,
+        /// whether from the Publish > Web screen or the command line, so that no automated run can
+        /// ever publish a book where the public would see it.
+        /// </summary>
+        public static bool IsUploadForbiddenInE2eRun => Program.RunningE2eTests && IsProductionRun;
+
+        /// <summary>What to say when IsUploadForbiddenInE2eRun is why we are not uploading.</summary>
+        public const string kUploadForbiddenInE2eRunMessage =
+            "Uploading to bloomlibrary.org is disabled while Bloom is running e2e tests (--e2e); an automated run may upload only to dev.bloomlibrary.org.";
+
+        /// <summary>
         /// Are we supposed to upload to the sandbox, either explicitly or by default?  (could be a dry run)
         /// </summary>
         public static bool UseSandbox

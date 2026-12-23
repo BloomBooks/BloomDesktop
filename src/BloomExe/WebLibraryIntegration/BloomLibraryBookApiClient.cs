@@ -301,12 +301,19 @@ namespace Bloom.WebLibraryIntegration
             // Not the website's (Firebase) sign-out: that opens a browser page, and signing in
             // again through the website is what gets Bloom a new session token.
             Logout(includeFirebaseLogout: false);
-            throw new SessionRejectedException(
-                LocalizationManager.GetString(
-                    "PublishTab.Upload.SignInRejected",
-                    "BloomLibrary.org did not accept your sign-in. It has probably expired. Please sign in again, then try again."
-                )
+            var message = LocalizationManager.GetString(
+                "PublishTab.Upload.SignInRejected",
+                "BloomLibrary.org did not accept your sign-in. It has probably expired. Please sign in again, then try again."
             );
+            if (Program.RunningInConsoleMode)
+            {
+                var destination = UsesSandbox
+                    ? UploadDestination.Development
+                    : UploadDestination.Production;
+                message +=
+                    $" (To sign in, run: {BloomLibraryAuthentication.GetLoginCommand(destination)})";
+            }
+            throw new SessionRejectedException(message);
         }
 
         // This calls an azure function which does the following:
@@ -544,10 +551,9 @@ namespace Bloom.WebLibraryIntegration
         }
 
         /// <summary>
-        /// Used by the command-line uploader (BulkUploader) to sign in using the login most recently
-        /// performed from the Bloom UI, since the command line itself has no way to log in
-        /// interactively. Delegates the settings-only restore logic to TryRestoreSavedLogin, but adds
-        /// the extra validation and progress reporting that the command-line caller needs: the saved
+        /// Used by the command-line upload to sign in using the login most recently saved by the
+        /// "login" command or from the Bloom UI. Delegates the settings-only restore logic to
+        /// TryRestoreSavedLogin, but adds the extra validation and progress reporting that the command-line caller needs: the saved
         /// email must match the -u argument, and failures are reported to the given IProgress.
         /// </summary>
         public bool AttemptSignInAgainForCommandLine(
@@ -556,24 +562,20 @@ namespace Bloom.WebLibraryIntegration
             IProgress progress
         )
         {
-            if (string.IsNullOrEmpty(Settings.Default.LastLoginSessionToken))
+            var howToSignIn =
+                $"To sign in, run: {BloomLibraryAuthentication.GetLoginCommand(destination)}";
+            if (
+                string.IsNullOrEmpty(Settings.Default.LastLoginSessionToken)
+                || string.IsNullOrEmpty(Settings.Default.LastLoginUserId)
+            )
             {
-                progress.WriteError(
-                    "Please first log in from Bloom:Publish:Web, then quit and try again. (LastLoginSessionToken)"
-                );
-                return false;
-            }
-            if (string.IsNullOrEmpty(Settings.Default.LastLoginUserId))
-            {
-                progress.WriteError(
-                    "Please first log in from Bloom:Publish:Web, then quit and try again. (LastLoginUserId)"
-                );
+                progress.WriteError($"You are not signed in to Bloom Library. {howToSignIn}");
                 return false;
             }
             if (Settings.Default.WebUserId != userEmail)
             {
                 progress.WriteError(
-                    "The email from the last login from the Bloom UI does not match the -u argument."
+                    $"You are signed in to Bloom Library as {Settings.Default.WebUserId}, which does not match the -u argument, {userEmail}. {howToSignIn}"
                 );
                 return false;
             }
@@ -583,7 +585,7 @@ namespace Bloom.WebLibraryIntegration
                 // token will be whatever we logged into last here, and it won't work if it is from one Parse server and
                 // we're using the other.
                 progress.WriteError(
-                    $"The destination of the last login from Bloom {ApplicationUpdateSupport.ChannelName} was '{Settings.Default.LastLoginDest}' which does not match the -d argument, '{destination}'"
+                    $"The destination of the last login from Bloom {ApplicationUpdateSupport.ChannelName} was '{Settings.Default.LastLoginDest}' which does not match the -d argument, '{destination}'. {howToSignIn}"
                 );
                 return false;
             }

@@ -488,7 +488,7 @@ let freshnessChecked = false;
  * the React controls and the editable page from the working tree (but not bookPreviewBundle.js; see
  * README.md, "Testing a front-end change"). Checked once per worker process.
  */
-function assertBuildIsNotStale(exe: string): void {
+export function assertBuildIsNotStale(exe: string): void {
     if (freshnessChecked) return;
     freshnessChecked = true;
     const complaints: string[] = [];

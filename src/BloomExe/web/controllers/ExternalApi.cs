@@ -120,65 +120,76 @@ namespace Bloom.web.controllers
             return false;
         }
 
+        /// <summary>
+        /// Handle external/login, which bloomlibrary.org posts to after the user signs in there:
+        /// record the login in the client, which also saves it in the user's settings.
+        /// </summary>
+        /// <param name="avatarCache">where to register the user's picture, or null if this Bloom
+        /// will not show it (the "login" command)</param>
+        internal static void HandleLogin(
+            ApiRequest request,
+            BloomLibraryBookApiClient bloomLibraryBookApiClient,
+            AvatarCache avatarCache
+        )
+        {
+            if (request.HttpMethod == HttpMethods.Post)
+            {
+                var requestData = DynamicJson.Parse(request.RequiredPostJson());
+                string token = requestData.sessionToken;
+                string email = requestData.email;
+                string userId = requestData.userId;
+                // photoUrl (the user's Google/Firebase profile picture) is OPTIONAL and read
+                // defensively: the website and desktop deploy independently, so an older blorg
+                // build will not send this field at all. A missing/null value is normal and
+                // simply means "no picture" (the avatar falls back to Gravatar/initials). Only
+                // THIS field gets this lenient treatment; the others keep the fail-fast behavior.
+                //
+                // Accept either casing. Firebase's own user property is `photoURL` (capital URL)
+                // while our other fields are camelCase, so a website build that forwards
+                // `user.photoURL` verbatim is an easy and likely mismatch. Tolerating both spellings
+                // (checking IsDefined, which is case-sensitive, for each) means the nicer avatar
+                // lights up regardless of which the website happens to send.
+                string photoUrl = null;
+                if (requestData.IsDefined("photoUrl"))
+                    photoUrl = (string)requestData.photoUrl;
+                else if (requestData.IsDefined("photoURL"))
+                    photoUrl = (string)requestData.photoURL;
+                //Debug.WriteLine("Got login data " + email + " with token " + token + " and id " + userId);
+
+                // Register the logged-in user's profile picture (if any) in the person-keyed
+                // avatar cache BEFORE SetLoginData, because SetLoginData broadcasts the new login
+                // state, which prompts the front end to request the avatar. Registering first
+                // guarantees that request resolves to the Google photo rather than racing ahead
+                // and caching Gravatar. When photoUrl is absent/empty this is a no-op and the
+                // avatar falls back to Gravatar/initials.
+                if (!string.IsNullOrEmpty(photoUrl) && avatarCache != null)
+                {
+                    avatarCache.SetKnownPhotoUrl(AvatarCache.Md5OfEmail(email), photoUrl);
+                }
+
+                bloomLibraryBookApiClient.SetLoginData(
+                    email,
+                    userId,
+                    token,
+                    BookUpload.Destination
+                );
+
+                request.PostSucceeded();
+
+                Shell.ComeToFront();
+            }
+            else if (request.HttpMethod == HttpMethods.Options)
+            {
+                // blorg will send an OPTIONS request; if we don't respond successfully, things go badly.
+                request.PostSucceeded();
+            }
+        }
+
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            // This is called from bloomlibrary.org after a successful login.
             apiHandler.RegisterEndpointHandler(
                 "external/login",
-                request =>
-                {
-                    if (request.HttpMethod == HttpMethods.Post)
-                    {
-                        var requestData = DynamicJson.Parse(request.RequiredPostJson());
-                        string token = requestData.sessionToken;
-                        string email = requestData.email;
-                        string userId = requestData.userId;
-                        // photoUrl (the user's Google/Firebase profile picture) is OPTIONAL and read
-                        // defensively: the website and desktop deploy independently, so an older blorg
-                        // build will not send this field at all. A missing/null value is normal and
-                        // simply means "no picture" (the avatar falls back to Gravatar/initials). Only
-                        // THIS field gets this lenient treatment; the others keep the fail-fast behavior.
-                        //
-                        // Accept either casing. Firebase's own user property is `photoURL` (capital URL)
-                        // while our other fields are camelCase, so a website build that forwards
-                        // `user.photoURL` verbatim is an easy and likely mismatch. Tolerating both spellings
-                        // (checking IsDefined, which is case-sensitive, for each) means the nicer avatar
-                        // lights up regardless of which the website happens to send.
-                        string photoUrl = null;
-                        if (requestData.IsDefined("photoUrl"))
-                            photoUrl = (string)requestData.photoUrl;
-                        else if (requestData.IsDefined("photoURL"))
-                            photoUrl = (string)requestData.photoURL;
-                        //Debug.WriteLine("Got login data " + email + " with token " + token + " and id " + userId);
-
-                        // Register the logged-in user's profile picture (if any) in the person-keyed
-                        // avatar cache BEFORE SetLoginData, because SetLoginData broadcasts the new login
-                        // state, which prompts the front end to request the avatar. Registering first
-                        // guarantees that request resolves to the Google photo rather than racing ahead
-                        // and caching Gravatar. When photoUrl is absent/empty this is a no-op and the
-                        // avatar falls back to Gravatar/initials.
-                        if (!string.IsNullOrEmpty(photoUrl))
-                        {
-                            _avatarCache.SetKnownPhotoUrl(AvatarCache.Md5OfEmail(email), photoUrl);
-                        }
-
-                        _bloomLibraryBookApiClient.SetLoginData(
-                            email,
-                            userId,
-                            token,
-                            BookUpload.Destination
-                        );
-
-                        request.PostSucceeded();
-
-                        Shell.ComeToFront();
-                    }
-                    else if (request.HttpMethod == HttpMethods.Options)
-                    {
-                        // blorg will send an OPTIONS request; if we don't respond successfully, things go badly.
-                        request.PostSucceeded();
-                    }
-                },
+                request => HandleLogin(request, _bloomLibraryBookApiClient, _avatarCache),
                 false
             );
 

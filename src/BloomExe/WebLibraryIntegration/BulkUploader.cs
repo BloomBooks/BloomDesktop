@@ -489,17 +489,8 @@ namespace Bloom.WebLibraryIntegration
                 context = container.CreateProjectContext(collectionPath);
                 Program.SetProjectContext(context);
             }
-            var server = context.BookServer;
-            var bookInfo = new BookInfo(
-                uploadParams.Folder,
-                true,
-                context.TeamCollectionManager.CurrentCollectionEvenIfDisconnected
-                    ?? new AlwaysEditSaveContext() as ISaveContext
-            );
-            var book = server.GetBookFromBookInfo(bookInfo);
-            book.BringBookUpToDate(new NullProgress());
+            var book = OpenBookForUpload(context, uploadParams.Folder);
             uploadParams.Folder = book.FolderPath; // BringBookUpToDate can change the title and folder (see BL-10330)
-            book.Storage.CleanupUnusedSupportFiles(isForPublish: false); // we are publishing, but this is the real folder not a copy, so play safe.
 
             var existingBook = _singleBookUploader.GetBookOnServer(
                 book.BookInfo.Id,
@@ -581,34 +572,13 @@ namespace Bloom.WebLibraryIntegration
             // save local copy of hashes file: it will be uploaded with the other book files
             RobustFile.WriteAllText(pathToLocalHashInfoFromLastUpload, currentHashes);
 
-            bookInfo.Bookshelf = book.CollectionSettings.DefaultBookshelf;
+            book.BookInfo.Bookshelf = book.CollectionSettings.DefaultBookshelf;
             var bookshelfName = String.IsNullOrWhiteSpace(book.CollectionSettings.DefaultBookshelf)
                 ? "(none)"
                 : book.CollectionSettings.DefaultBookshelf;
             progress.WriteMessage($"Bookshelf is '{bookshelfName}'");
 
-            // Assemble the various arguments needed to make the objects normally involved in an upload.
-            // We leave some constructor arguments not actually needed for this purpose null.
-            var bookSelection = new BookSelection();
-            bookSelection.SelectBook(book);
-            var currentEditableCollectionSelection = new CurrentEditableCollectionSelection();
-
-            var collection = new BookCollection(
-                collectionPath,
-                BookCollection.CollectionType.SourceCollection,
-                bookSelection,
-                context.TeamCollectionManager
-            );
-            currentEditableCollectionSelection.SelectCollection(collection);
-
-            var publishModel = new PublishModel(
-                bookSelection,
-                new PdfMaker(),
-                currentEditableCollectionSelection,
-                context.Settings,
-                server,
-                _thumbnailer
-            );
+            var publishModel = MakePublishModel(context, book, _thumbnailer);
             var blPublishModel = new BloomLibraryPublishModel(
                 _singleBookUploader,
                 book,
@@ -650,7 +620,7 @@ namespace Bloom.WebLibraryIntegration
                 {
                     BookUpload.PrepareBookForUpload(
                         ref book,
-                        server,
+                        context.BookServer,
                         tempFolder.FolderPath,
                         progress
                     );
@@ -693,6 +663,56 @@ namespace Bloom.WebLibraryIntegration
             }
 
             return context;
+        }
+
+        /// <summary>
+        /// Open a book in order to upload it, with its files brought up to date. That can rename the
+        /// book's folder, so afterwards use the book's FolderPath rather than bookFolder.
+        /// </summary>
+        internal static Book.Book OpenBookForUpload(ProjectContext context, string bookFolder)
+        {
+            var bookInfo = new BookInfo(
+                bookFolder,
+                true,
+                context.TeamCollectionManager.CurrentCollectionEvenIfDisconnected
+                    ?? new AlwaysEditSaveContext() as ISaveContext
+            );
+            var book = context.BookServer.GetBookFromBookInfo(bookInfo);
+            book.BringBookUpToDate(new NullProgress());
+            book.Storage.CleanupUnusedSupportFiles(isForPublish: false); // we are publishing, but this is the real folder not a copy, so play safe.
+            return book;
+        }
+
+        /// <summary>
+        /// Assemble the objects normally involved in an upload, which the Publish tab would otherwise
+        /// provide, and return the PublishModel that has this book selected.
+        /// </summary>
+        internal static PublishModel MakePublishModel(
+            ProjectContext context,
+            Book.Book book,
+            BookThumbNailer thumbnailer
+        )
+        {
+            var bookSelection = new BookSelection();
+            bookSelection.SelectBook(book);
+            var currentEditableCollectionSelection = new CurrentEditableCollectionSelection();
+
+            var collection = new BookCollection(
+                context.SettingsPath,
+                BookCollection.CollectionType.SourceCollection,
+                bookSelection,
+                context.TeamCollectionManager
+            );
+            currentEditableCollectionSelection.SelectCollection(collection);
+
+            return new PublishModel(
+                bookSelection,
+                new PdfMaker(),
+                currentEditableCollectionSelection,
+                context.Settings,
+                context.BookServer,
+                thumbnailer
+            );
         }
 
         /// <summary>
