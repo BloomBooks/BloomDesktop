@@ -1,5 +1,7 @@
+using Bloom.Book;
 using Bloom.SafeXml;
 using Bloom.web;
+using Moq;
 using NUnit.Framework;
 
 namespace BloomTests.web
@@ -102,6 +104,36 @@ namespace BloomTests.web
             Assert.AreEqual(
                 $"background-image:url('{encodedName}?thumbnail=1')",
                 marginBox.GetAttribute("style")
+            );
+        }
+
+        // BL-17612: a widget must not run in a thumbnail, where it has no size: some then use up
+        // all the memory of the process that shows Bloom's window. The container stays, because
+        // its background is the picture that stands for the widget.
+        [Test]
+        public void GetPageContentForThumbnail_PageWithWidget_HasNoWidget()
+        {
+            var dom = SafeXmlDocument.Create();
+            dom.LoadXml(
+                "<div class='bloom-page' id='page1' data-activity='iframe'><div class='bloom-widgetContainer'><iframe src='activities/game/index.html'> </iframe></div></div>"
+            );
+            var pageElement = (SafeXmlElement)dom.FirstChild;
+            Assert.That(
+                pageElement.SafeSelectNodes(".//iframe").Length,
+                Is.EqualTo(1),
+                "Sanity check: the page starts with its widget"
+            );
+            var page = new Mock<IPage>();
+            page.Setup(p => p.GetDivNodeForThisPage()).Returns(pageElement);
+
+            var content = PageListApi.GetPageContentForThumbnail(page.Object);
+
+            Assert.That(content, Does.Not.Contain("<iframe"));
+            Assert.That(content, Does.Contain("bloom-widgetContainer"));
+            Assert.That(
+                pageElement.SafeSelectNodes(".//iframe").Length,
+                Is.EqualTo(1),
+                "The book's own page must keep its widget"
             );
         }
     }

@@ -310,7 +310,23 @@ namespace Bloom.web
             request.ReplyWithJson(answer);
         }
 
-        private static string GetPageContentForThumbnail(IPage page)
+        /// <summary>
+        /// Remove the iframes that run the page's widgets (see widgetContainer in the Edit tab), so that
+        /// a thumbnail shows the picture that stands for a widget. Hiding them with CSS is not enough: a
+        /// hidden iframe still loads and runs, in a window of no size. A widget made by ActivePresenter
+        /// divides by that size and then adds to a list without end, until the renderer process that
+        /// shows Bloom's whole window runs out of memory and dies.
+        /// </summary>
+        private static void RemoveWidgetFrames(SafeXmlElement pageElement)
+        {
+            pageElement.DeleteNodes(".//iframe");
+        }
+
+        /// <summary>
+        /// The page's HTML as a page thumbnail shows it: read-only, without its videos and widgets
+        /// (see RemoveWidgetFrames), and with its pictures marked to be served small.
+        /// </summary>
+        internal static string GetPageContentForThumbnail(IPage page)
         {
             if (page == null)
             {
@@ -324,6 +340,7 @@ namespace Bloom.web
                 video.ParentNode.RemoveChild(video);
             }
 
+            RemoveWidgetFrames(pageElement);
             MarkImageNodesForThumbnail(pageElement);
 
             var pageNeedsTransparent = HtmlDom.PageNeedsTransparentImages(pageElement);
