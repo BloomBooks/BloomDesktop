@@ -126,6 +126,24 @@ namespace BloomTests.WebLibraryIntegration
         }
 
         /// <summary>
+        /// A book can have the name that a template's setup page has, and still have two versions.
+        /// </summary>
+        [Test]
+        public void HasSeveralVersions_BookIsNamedConfiguration_StillSeesOtherVersion()
+        {
+            using (var folder = new TemporaryFolder("HasSeveralVersionsTests"))
+            {
+                var book = Path.Combine(folder.FolderPath, "Configuration");
+                Directory.CreateDirectory(book);
+                File.WriteAllText(Path.Combine(book, "Configuration.htm"), "");
+                Assert.That(CommandLineBookUploader.HasSeveralVersions(book), Is.False);
+
+                File.WriteAllText(Path.Combine(book, "Configuration_conflict.htm"), "");
+                Assert.That(CommandLineBookUploader.HasSeveralVersions(book), Is.True);
+            }
+        }
+
+        /// <summary>
         /// Make the model for a book that the Publish > Web screen would allow to be uploaded, except
         /// for what the parameters leave out.
         /// </summary>

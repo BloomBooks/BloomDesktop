@@ -65,18 +65,21 @@ namespace Bloom.WebLibraryIntegration
         /// </summary>
         internal static bool HasSeveralVersions(string bookFolder)
         {
+            var theBook = Path.GetFileName(BookStorage.FindBookHtmlInFolder(bookFolder))
+                .ToLowerInvariant();
             // This looks at every HTML file, however its extension is capitalized. BookStorage's own
             // searches skip .HTM, so they would miss a second version that is named that way.
             return Directory
-                    .GetFiles(bookFolder)
-                    .Select(path => Path.GetFileName(path).ToLowerInvariant())
-                    .Where(name => Path.GetExtension(name) is ".htm" or ".html")
+                .GetFiles(bookFolder)
+                .Select(path => Path.GetFileName(path).ToLowerInvariant())
+                .Where(name => Path.GetExtension(name) is ".htm" or ".html")
+                .Any(name =>
+                    name != theBook
                     // files that macOS makes, and the setup page and instructions of a template
-                    .Count(name =>
-                        !name.StartsWith('.')
-                        && !name.StartsWith("readme-", StringComparison.Ordinal)
-                        && Path.GetFileNameWithoutExtension(name) != "configuration"
-                    ) > 1;
+                    && !name.StartsWith('.')
+                    && !name.StartsWith("readme-", StringComparison.Ordinal)
+                    && Path.GetFileNameWithoutExtension(name) != "configuration"
+                );
         }
 
         /// <summary>
