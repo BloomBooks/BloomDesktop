@@ -619,9 +619,11 @@ namespace Bloom.Spreadsheet
 
         // This dictionary is progressively built from our collection of possible template books
         // as we need to process them in order to find a page with a requested label.
-        // For each label we've encountered in one of the processed template books, it contains
-        // the page SafeXmlElement and a note of which book it came from.
-        Dictionary<string, PageRecord> _labelToPageRecord = new Dictionary<string, PageRecord>();
+        // For each page type (see GetPageType) we've encountered in one of the processed template
+        // books, it contains the page SafeXmlElement and a note of which book it came from.
+        Dictionary<string, PageRecord> _typeToPageRecord = new Dictionary<string, PageRecord>(
+            StringComparer.OrdinalIgnoreCase
+        );
 
         // A list of books in which we will look for template pages referred to in page types
         // I thought it might be useful to set this in testing; otherwise, a default is used.
@@ -652,6 +654,26 @@ namespace Bloom.Spreadsheet
             { "Choose Picture from Word", "Choose Image from Word" },
             { "Choose Word from Picture", "Choose Word from Image" },
         };
+
+        // The template pages whose label alone does not say which page is meant, by each label that
+        // they have had. (Their older "Picture" labels go through _legacyPageLabelMap first.) "Choose
+        // Word from Image" and "Choose Image from Word" are now the labels of canvas games in the
+        // Games template, but in a spreadsheet they mean the older pages of the Activity template:
+        // Bloom does not export a canvas game (see SpreadsheetExporter.Export).
+        private static readonly Dictionary<string, string> _labelToTemplatePageId = new Dictionary<
+            string,
+            string
+        >(StringComparer.OrdinalIgnoreCase)
+        {
+            { "Choose Word from Image", kLegacyChooseWordPageId },
+            { "Choose Word from Image (legacy)", kLegacyChooseWordPageId },
+            { "Choose Image from Word", kLegacyChooseImagePageId },
+            { "Choose Image from Word (legacy)", kLegacyChooseImagePageId },
+        };
+
+        // The ids of those pages in simple-dom-choice-activities.pug.
+        internal const string kLegacyChooseWordPageId = "3325A8B6-EA15-4FB7-9F8D-271D7B3C8D33";
+        internal const string kLegacyChooseImagePageId = "fe7acd9d-c05c-449b-9f99-841d54856924";
 
         // Books from which we've already used a page, and therefore, have imported any
         // special stylesheets it uses.
@@ -688,13 +710,48 @@ namespace Bloom.Spreadsheet
         }
 
         /// <summary>
-        /// Get a page with the specified label. We look at books that would currently
-        /// show in the Add Page dialog for a page that has a div with class pageLabel
-        /// and lang en whose content is the requested label (ignoring case).
+        /// What we compare to decide whether a page is of the type that a spreadsheet asks for by
+        /// this label: the id of the template page that the label means, if it is one of
+        /// _labelToTemplatePageId, and otherwise the label.
         /// </summary>
-        private SafeXmlElement GetPageForLabel(string label1)
+        private static string GetPageTypeForLabel(string label)
         {
-            var label = NormalizePageLabel(label1)?.ToLowerInvariant();
+            var normalized = NormalizePageLabel(label);
+            return
+                normalized != null
+                && _labelToTemplatePageId.TryGetValue(normalized, out var templatePageId)
+                ? templatePageId
+                : normalized;
+        }
+
+        /// <summary>
+        /// The type of a page in a book or a template, to compare with what GetPageTypeForLabel gives.
+        /// A page with one of the labels in _labelToTemplatePageId is of the type that the label means
+        /// only if it is that template page or was made from it. Any other page with that label, such
+        /// as a canvas game, gets its label as its type, which no label in a spreadsheet asks for.
+        /// </summary>
+        private static string GetPageType(SafeXmlElement page)
+        {
+            var label = GetLabelFromPage(page);
+            if (page == null)
+                return label;
+            var id = page.GetAttribute("id");
+            if (_labelToTemplatePageId.Values.Contains(id))
+                return id;
+            var typeForLabel = GetPageTypeForLabel(label);
+            var wasMadeFromThatPage = page.GetAttribute("data-pagelineage")
+                .Split(';')
+                .Contains(typeForLabel);
+            return wasMadeFromThatPage ? typeForLabel : label;
+        }
+
+        /// <summary>
+        /// Get a page of the type that the specified label means. We look at books that would
+        /// currently show in the Add Page dialog for a page of that type (see GetPageType).
+        /// </summary>
+        private SafeXmlElement GetPageForLabel(string label)
+        {
+            var pageTypeNeeded = GetPageTypeForLabel(label);
             if (_bookTemplatePaths == null)
             {
                 if (BookTemplatePaths == null)
@@ -721,7 +778,8 @@ namespace Bloom.Spreadsheet
 
             PageRecord result;
             while (
-                !_labelToPageRecord.TryGetValue(label, out result) && _bookTemplatePaths.Count > 0
+                !_typeToPageRecord.TryGetValue(pageTypeNeeded, out result)
+                && _bookTemplatePaths.Count > 0
             )
             {
                 // Process one more book. This is fairly time-consuming, so we only process as many
@@ -732,14 +790,14 @@ namespace Bloom.Spreadsheet
                 var pages = SafeSelectNodesByClassName(dom, "//div", "bloom-page");
                 foreach (SafeXmlElement page in pages)
                 {
-                    var pageLabel = GetLabelFromPage(page)?.ToLowerInvariant();
-                    // If we already found a page with this label, keep using the one we found first.
+                    var pageType = GetPageType(page);
+                    // If we already found a page of this type, keep using the one we found first.
                     // This is so that if some random template contains a page with an unchanged
                     // label from one of our built-in templates, we will use the original on import.
-                    if (pageLabel != null && !_labelToPageRecord.TryGetValue(pageLabel, out _))
+                    if (pageType != null && !_typeToPageRecord.TryGetValue(pageType, out _))
                     {
-                        _labelToPageRecord.Add(
-                            pageLabel,
+                        _typeToPageRecord.Add(
+                            pageType,
                             new PageRecord() { Page = page, SourceBookPath = bookPath }
                         );
                     }
@@ -1575,7 +1633,7 @@ namespace Bloom.Spreadsheet
             // it and these variables are fixed at the values for the last content page.
             _lastContentPage = _currentPage;
             _blockTypesAvailableOnLastPage = BlockTypesAvailableOnPage;
-            _pageTypeOfLastPage = GetLabelFromPage(_lastContentPage);
+            _pageTypeOfLastPage = GetPageType(_lastContentPage);
 
             if (
                 InsertDefaultPageIfNeeded(
@@ -1715,7 +1773,7 @@ namespace Bloom.Spreadsheet
         )
         {
             if (
-                pageTypeWeHave == pageTypeNeeded
+                pageTypeWeHave == GetPageTypeForLabel(pageTypeNeeded)
                 && !string.IsNullOrEmpty(pageTypeNeeded)
                 && (blocksNeeded & blocksWeHave) != BlockTypes.None
             )
