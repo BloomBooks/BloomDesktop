@@ -196,9 +196,7 @@ fi
 # change can break it too, but does not trigger it: that would make every front-end commit
 # need an install in src/BloomE2E.
 #
-# Run the package's "typecheck" script, not tsc alone: it also runs the suite's own checks, such
-# as scripts/checkTimeouts.mjs. `node --run`, not `pnpm run`, because pnpm may install first,
-# which can rewrite package.json mid-commit.
+# typecheckStaged.mjs runs the package's "typecheck" script on the staged files.
 staged_e2e=$(git -c core.quotePath=false diff --cached --no-renames --name-only -z --diff-filter=ACMD |
     tr '\0' '\n' |
     grep -E '^src/BloomE2E/(.*\.(ts|tsx|mts|cts|js|mjs|cjs)|tsconfig\.json|package\.json|pnpm-lock\.yaml)$')
@@ -211,9 +209,7 @@ if [ -n "$staged_e2e" ]; then
         exit 1
     fi
 
-    cd src/BloomE2E || exit 1
-    node --run typecheck || exit 1
-    cd "$repo_root" || exit 1
+    node src/BloomE2E/scripts/typecheckStaged.mjs || exit 1
 fi
 
 # C# checks (run from the repo root)

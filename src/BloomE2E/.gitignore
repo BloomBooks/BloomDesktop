@@ -10,6 +10,9 @@ playwright-report
 blob-report
 .playwright
 
+# scripts/typecheckStaged.mjs's copy of the staged files, which it deletes when it ends.
+.staged-*
+
 # Logs
 *.log
 pnpm-debug.log*

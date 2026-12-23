@@ -56,7 +56,8 @@ reach:
   everything resolves against. These two tools genuinely are confined to that directory, so a
   commit of only workflows, docs or C# gives them nothing to do.
 - **E2e typecheck** — the `typecheck` script of `src/BloomE2E/package.json` (`tsc` plus the
-  suite's own checks), **only when the commit stages a source or config file of `src/BloomE2E`**.
+  suite's own checks), run on the staged files, **only when the commit stages a source or config
+  file of `src/BloomE2E`**.
 - **C#** — the `build/check-csharp-*.sh` scripts and `build/run-csharpier.sh`. Every commit;
   they need only dotnet, never the front-end dependencies.
 
