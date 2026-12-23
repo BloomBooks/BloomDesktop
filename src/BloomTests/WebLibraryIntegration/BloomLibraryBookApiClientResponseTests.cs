@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using Bloom;
 using Bloom.Properties;
 using Bloom.WebLibraryIntegration;
 using NUnit.Framework;
@@ -245,6 +246,38 @@ namespace BloomTests.WebLibraryIntegration
             });
             Assert.That(client.LoggedIn, Is.False, "should have signed the user out");
             Assert.That(Settings.Default.LastLoginSessionToken, Is.EqualTo(""));
+        }
+
+        /// <summary>
+        /// A command-line user has no "Sign in" button, so there the message about a refused sign-in
+        /// names the command that signs in.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Call_SessionRejected_NamesLoginCommandOnlyOnCommandLine(bool commandLine)
+        {
+            var client = new ClientWithCannedResponses(
+                new RestResponse
+                {
+                    ResponseStatus = ResponseStatus.Completed,
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Content = kUnableToValidateUser,
+                }
+            );
+            client.SetLoginData("someone@example.com", "someUserId", "expiredToken", "production");
+            Assert.That(Program.RunningInConsoleMode, Is.False, "sanity check");
+            Program.RunningInConsoleMode = commandLine;
+            try
+            {
+                var e = Assert.Throws<SessionRejectedException>(() =>
+                    client.GetBookPermissions("someBookId")
+                );
+                Assert.That(e.Message.Contains("Bloom.exe login -d "), Is.EqualTo(commandLine));
+            }
+            finally
+            {
+                Program.RunningInConsoleMode = false;
+            }
         }
 
         /// <summary>

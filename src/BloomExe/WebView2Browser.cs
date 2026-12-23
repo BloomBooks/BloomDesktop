@@ -479,6 +479,16 @@ namespace Bloom
             && Environment.GetEnvironmentVariable("BLOOM_E2E_FAKE_CAMERA") == "1";
 
         /// <summary>
+        /// True in an e2e run, so that its narration and music do not come out of the speakers of
+        /// whoever is at the machine, unless they ask to hear it with BLOOM_E2E_MUTE_AUDIO=0.
+        /// Audio and video still play, and report their progress, as they do with the sound on.
+        /// Never true for a user, who does not run Bloom with --e2e.
+        /// </summary>
+        internal static bool MuteAudioForE2eTests =>
+            Program.RunningE2eTests
+            && Environment.GetEnvironmentVariable("BLOOM_E2E_MUTE_AUDIO") != "0";
+
+        /// <summary>
         /// The Chromium switch that makes an e2e run's browsers draw at the display scaling its test
         /// asked for, or null when it asked for none. The BloomE2E fixture sets
         /// BLOOM_E2E_DEVICE_SCALE_FACTOR (1.25 for Windows' 125%) for a test that draws at a
@@ -747,6 +757,8 @@ namespace Bloom
                 additionalBrowserArgs +=
                     " --use-fake-device-for-media-stream --use-fake-ui-for-media-stream";
             }
+            if (MuteAudioForE2eTests)
+                additionalBrowserArgs += " --mute-audio";
             var deviceScaleFactorSwitch = DeviceScaleFactorSwitchForE2eTests;
             if (deviceScaleFactorSwitch != null)
                 additionalBrowserArgs += " " + deviceScaleFactorSwitch;

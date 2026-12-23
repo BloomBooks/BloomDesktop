@@ -33,6 +33,7 @@ import { bookHtmlPath } from "../helpers/bookHtml";
 import { copyToClipboard, pasteFromClipboard } from "../helpers/clipboard";
 import { getMegabytesAfterGarbageCollection } from "../helpers/processMemory";
 import * as fs from "node:fs";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "replace-all-pages-from-word", languages: ["en"] },
@@ -172,7 +173,7 @@ async function replaceTextOnPage(
     await pasteFromClipboard(page);
     await expect(box, "The paste did not replace the box's text.").toHaveText(
         plainText(pasted),
-        { timeout: 15000, useInnerText: true },
+        { timeout: slowed(15000), useInnerText: true },
     );
     expect(await getShownFormatting(box, pasted)).toEqual(RIGHTLY_FORMATTED);
     await waitForSnapshotStreamIdle(page);
@@ -265,7 +266,7 @@ test("replacing every page's text with formatted text from Word keeps each paste
     bloomApp,
     step,
 }) => {
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
     let bookFolder = "";
     let pages: IBookPage[] = [];
 
