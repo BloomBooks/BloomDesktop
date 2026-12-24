@@ -1,106 +1,107 @@
 ---
 name: bloom-books
-description: Work on books made with Bloom (the SIL book-making program) that are on this computer. Use when the person asks to change, check, copy, clean up, illustrate, record or report on their Bloom books or a Bloom collection, for one book or for hundreds.
+description: Work on books made with Bloom (the SIL book-making program) that are on this computer. Use when the person asks to change, check, copy, clean up, illustrate, record, publish or report on their Bloom books or a Bloom collection, for one book or for hundreds.
 ---
 
 # Working on somebody's Bloom books
 
+## Can you run commands here?
+
+You need to run programs and read and write files on this person's computer. If you cannot, for example because this is
+an ordinary chat, stop here and tell the person: "I can't reach the books on your computer from this chat. Please open
+the Claude app on the computer that has your books, choose **Code** at the top, start a new session there, and paste the
+same words." Without that you can only talk about a text or a picture that they put in the chat. Say so, rather than
+describing changes as if you had made them.
+
+## What Bloom is
+
 Bloom is a Windows program in which people make simple books, mostly for children and mostly in languages that few
-publishers serve. A book is a folder with a web page, pictures and recordings in it. Books sit together in a
-collection, which is a folder too. The person makes a book in Bloom's Edit tab, then prints it, or publishes it for
-phones or on bloomlibrary.org. They may work in three languages at once: the local one, a national one and a regional one.
+publishers serve. A book is a folder with a web page, pictures and recordings in it. Books sit together in a collection,
+which is a folder too. The person makes a book in Bloom's Edit tab, then prints it, or publishes it for phones or on
+bloomlibrary.org. They may work in three languages at once: the local one, a national one and a regional one.
 
 The person you work for knows their books, their language and their readers. They are not a programmer. You know how to
-do the same careful thing to 400 books. In this folder, `<package>` means the folder that holds this file.
+do the same careful thing to 400 books.
+
+You change the book's files with a program that you write, and then Bloom does its own part. These pages tell you what a
+program cannot find out by looking at the files.
 
 ## First, look around
 
 Do this once in a conversation, before you promise anything.
 
-1. **Check your tools.** `node --version` must say 20 or later, and `git --version` must answer. Without them you
-   cannot save a copy of the books first, so do not change any. Say: "I need two free programs before I can
-   work safely on your books. May I install them?" With a yes, run `winget install OpenJS.NodeJS.LTS` and
-   `winget install Git.Git`, then use a new shell, because an open one does not see them. If that fails, send the
-   person to https://nodejs.org and https://git-scm.com.
-2. **Find the collections, and see which Bloom this is.** In PowerShell:
+1. **Settle three paths.** The words that the person pasted name this file, the folder of the collection that was open
+   in Bloom, and the Node program that came with Bloom. In these pages, `<package>` is the folder that holds this file
+   and `node` means that Node program; in PowerShell, `& "<its path>"`. If the words name no Node, use one that is on
+   the PATH (`node --version` must say 20 or later), and tell the person that you are using their own. If there is none,
+   say: "This copy of Bloom didn't bring the helper program that I need to work safely, so I can look at your books but
+   not change them." If the words name no collection, `node <package>/tools/survey/survey.mjs "<Documents>/Bloom"` lists
+   those in the usual place, with their languages. If several could be meant, ask.
+2. **See which Bloom is here and whether it is open:** `node <package>/tools/bloom/bloom.mjs find`. The version matters,
+   because an older Bloom cannot finish a book for you. [core/what-bloom-does.md](core/what-bloom-does.md) says what
+   differs.
+3. **Survey the collection:** `node <package>/tools/survey/survey.mjs "<collection>"`. It gives each book's languages,
+   size, look, recordings and pictures, and warns with CAREFUL. If it says TEAM COLLECTION, read
+   [core/shared-books-and-uploading.md](core/shared-books-and-uploading.md) before you change a book.
 
-   ```powershell
-   # The collections in the usual place. "Documents" may really be in OneDrive.
-   Get-ChildItem "$([Environment]::GetFolderPath('MyDocuments'))\Bloom\*\*.bloomCollection" | ForEach-Object FullName
-   # Those opened lately, which may be anywhere. The first is the latest.
-   Get-ChildItem "$env:LOCALAPPDATA\SIL\Bloom*\*\user.config" | Sort-Object LastWriteTime -Descending |
-     Select-Object -First 1 | ForEach-Object { ([xml](Get-Content $_.FullName -Raw)).SelectNodes('//Path') } |
-     ForEach-Object InnerText
-   # Installed versions. BloomAlpha and BloomBeta are test versions that can be there as well.
-   Get-ChildItem "$env:LOCALAPPDATA\Bloom*\current\Bloom*.exe" -Exclude *Pdf*, *Doctor* | ForEach-Object { "$($_.VersionInfo.FileVersion)  $_" }
-   # Running now?
-   Get-Process Bloom* -ErrorAction SilentlyContinue | Select-Object Id, Path, MainWindowTitle
-   ```
+## The way of working
 
-   If more than one collection could be meant, ask, with the names. **The version matters: Bloom 6.5 and later can
-   lay out a whole book again when you ask, and has the AI Image Editor. Bloom 6.4 has neither.**
-3. **Look for `TeamCollectionLink.txt` beside the `.bloomCollection` file.** If it is there, the books are shared with
-   a team. Read [team-collections-and-uploading.md](know-how/team-collections-and-uploading.md) before you change one.
+If the job changes nothing (a list, a count, a question), do steps 1, 2 and 8 only.
 
-## The way of working, for any job
-
-1. **Say back what you understood, in their words**, with what you will leave alone. "I'll take out the blank strips
-   between picture and text. I won't touch the words, the pictures or blank pages." Ask only what you cannot find out
-   from the books and what would change the work.
-2. **Look before you change.** Write a small program that only reads. Count what the request covers, and sort it:
-   clearly yes, unclear, clearly no. Tell the person the numbers, and show one or two of the unclear cases. A request
-   made from memory rarely fits all the books, and this is the cheapest time to find out. This step is done when you
-   can say how many books and places will change and which kinds you will leave.
-3. **Choose how to act**: change the files yourself, ask Bloom, or leave a step to the person.
-   See [choosing-how-to-act.md](know-how/choosing-how-to-act.md).
-4. **Save a copy** with `tools/snapshot/snapshot.mjs take`. How, and what to do when something goes wrong, is in
-   [safety.md](know-how/safety.md). Read that page before your first change.
-5. **Try two or three books that differ**, record it with `snapshot.mjs done`, check it (step 7), and show before and
-   after: [looking-at-pages.md](know-how/looking-at-pages.md) makes pictures of pages. Wait for the person's answer.
-6. **Do the rest with the same program**, in stages. **Run `snapshot.mjs done` after each stage**, before anything else
-   touches the books. An undo puts back only what `done` recorded as yours, so work that was not recorded cannot be
-   undone, and next time it is taken for the person's own.
-7. **Check, in three ways, since each one misses what the others find:**
-   - `tools/validate/validate-book.mjs`: is each book still one that Bloom can open? Run it before and after, and compare.
-   - `tools/compare/compare-books.mjs`: did only the intended things change? It finds a lost sentence, which leaves a
-     perfectly valid book.
-   - Pictures of some changed pages: does it look right? We once removed all 121 blank panes from six test books. Both
-     tools were content, and in one book the text had moved to the very edge of the paper.
-8. **Let Bloom finish** when the panes, the page size or the shape of a picture changed, since only Bloom can work
-   out some positions. [choosing-how-to-act.md](know-how/choosing-how-to-act.md) says how.
-9. **Report briefly**: what changed, in how many books; what you left and why; and a short list of pages that the
-   person should look at themselves, with the oddest cases first. Say plainly what you could not check.
+1. **Say back what you understood, in the person's words**, with what you will leave alone. Ask only what you cannot
+   find out from the books and what would change the work.
+2. **Look before you change.** Count what the request covers, and sort it: clearly yes, unclear, clearly no. Tell the
+   person the numbers, and show one or two of the unclear cases. A request made from memory rarely fits all the books,
+   and now is the cheapest time to find out. You are done when you can say how many books and places will change, which
+   kinds you will leave, and what Bloom will do to those books afterwards.
+3. **Save a copy** with `tools/snapshot/snapshot.mjs take`. Read [core/working-safely.md](core/working-safely.md) before
+   your first change.
+4. **Rehearse on a scratch copy**, outside the collection, when the change touches layout or many books. There you can
+   change everything, have Bloom finish it, and measure, before you ask the person anything.
+5. **Change two or three books that differ**, record it with `snapshot.mjs done`, check it (step 7), and show the person
+   pictures of before and after. Wait for the answer.
+6. **Do the rest with the same program**, in stages, with `snapshot.mjs done` after each stage. An undo puts back only
+   what `done` recorded as yours.
+7. **Have Bloom finish the books, then check.** `tools/bloom/bloom.mjs finish` lays out pages after a change to panes,
+   page size, margins or the shape of a picture. Then check in four ways, since each misses what the others find:
+   - `tools/validate/validate-book.mjs`: is each book still one that Bloom can open? Run it before and after.
+   - `tools/compare/compare-books.mjs`: did only the intended things change? A lost sentence leaves a valid book.
+   - `tools/pictures/check-fit.mjs --before` and `page-pictures.mjs --before`: does the text fit, did it come too close
+     to a picture, did a picture shrink, and does it look right?
+   - `tools/bloom/bloom.mjs check`, when you added a page or a language: would a reader get it?
+8. **Report briefly**: what changed, in how many books; what you left and why; the pages that the person should look at
+   themselves, the oddest first; and what you could not check. A forecast or a guess is reported as one.
 
 **Uploading to bloomlibrary.org, checking in to a Team Collection, and spending the person's money wait** until the
 person has seen the result and asks for that step. The first two reach other people at once, and none can be taken back.
 
-## Which page to read
+## The core pages
 
-| The job | Read |
+| Page | Read it |
 | --- | --- |
-| Before the first change to any book | [safety.md](know-how/safety.md) |
-| Files, Bloom, or the person? | [choosing-how-to-act.md](know-how/choosing-how-to-act.md) |
-| Writing the program that changes the books | [writing-the-program.md](know-how/writing-the-program.md) |
-| Making pictures of pages | [looking-at-pages.md](know-how/looking-at-pages.md) |
-| Empty panes, spacing, margins, layout in many books | [layout-changes.md](know-how/layout-changes.md) |
-| Word lists, spelling, consistency, search and replace | [text-across-books.md](know-how/text-across-books.md) |
-| Adding a page, questions, a glossary, a translation | [adding-pages-and-content.md](know-how/adding-pages-and-content.md) |
-| Big book, black and white, another page size, any variant | [new-versions-of-a-book.md](know-how/new-versions-of-a-book.md) |
-| Poor scans, replacing pictures, AI pictures, credits | [pictures.md](know-how/pictures.md) |
-| Voices, noise, loudness, talking books | [recordings.md](know-how/recordings.md) |
-| Shared books, bloomlibrary.org | [team-collections-and-uploading.md](know-how/team-collections-and-uploading.md) |
-| What a file, class or attribute means | [format/README.md](format/README.md), which has its own table |
+| [core/what-bloom-does.md](core/what-bloom-does.md) | before the first change to any book: what Bloom will rebuild, rename, delete or restyle, and when |
+| [core/working-safely.md](core/working-safely.md) | before the first change to any book: copies, checks, undoing |
+| [core/tools.md](core/tools.md) | to find the tool for a question, with an example of each |
+| [core/writing-a-program.md](core/writing-a-program.md) | when you write a program that changes books |
+| [core/talking-with-the-person.md](core/talking-with-the-person.md) | before you ask, show or hand over anything |
+| [core/looking-at-pages.md](core/looking-at-pages.md) | when you make or judge pictures of pages, when text does not fit, or when you need to know how a book will look after Bloom has updated it |
+| [core/what-a-reader-misses.md](core/what-a-reader-misses.md) | when the person asks what is missing or unfinished, and before a book is published or uploaded |
+| [core/where-in-bloom.md](core/where-in-bloom.md) | when the person has to do something in Bloom themselves: the names of the tabs, buttons and boxes |
+| [core/pictures-and-sound.md](core/pictures-and-sound.md) | when a picture or a recording changes: credits, the programs that come with Bloom, its AI Image Editor |
+| [core/shared-books-and-uploading.md](core/shared-books-and-uploading.md) | for a Team Collection, or anything about bloomlibrary.org |
+| [format/README.md](format/README.md) | to learn what a file, class or attribute means. It has a table of its own pages |
 
-When no page covers the request, the way of working above still holds. Read the format pages for the parts of the book
-that you will touch, find the same thing done by Bloom in one of the person's books, and copy that.
+A job that changes books needs the first two, and one or two format pages for the part of the book that it touches. A
+job that only reads needs `core/tools.md` and perhaps [format/translation-groups.md](format/translation-groups.md).
 
-## Talking with the person
+## Skills for some common jobs
 
-- Use Bloom's own words: book, page, collection, front cover, Edit tab, "Change Layout". Say what a thing looks like:
-  "the blank strip above the text", not "an empty split-pane-component".
-- Leave out HTML, Git, Node, API, JSON and folder paths, unless they ask. They cannot act on them, and may think that
-  they should.
-- Name a page as they see it: the book's title and the number printed on the page.
-- Say when you do not know their language. They can judge a sentence; you can only point to it.
-- Say what they will see and need to do in Bloom: "Please close Bloom now", "Open the Collection tab and click the book".
-- A mistake: say it at once, with the names of the books and what you did about it.
+Each has worked-out steps, and most have a tool of their own. Open one only when the request is that job. No other job
+needs them: the core pages are enough for a request that nobody planned for.
+
+| Skill | Open it when the person wants |
+| --- | --- |
+| [skills/remove-empty-panes/SKILL.md](skills/remove-empty-panes/SKILL.md) | the blank strips or empty boxes gone from their pages |
+| [skills/find-misspellings/SKILL.md](skills/find-misspellings/SKILL.md) | possible misspellings found, in a language that you do not know |
+| [skills/big-book/SKILL.md](skills/big-book/SKILL.md) | a big book, or a paper version of a book made for phones |
+| [skills/black-and-white/SKILL.md](skills/black-and-white/SKILL.md) | a black and white version of a color book, for printing or copying |

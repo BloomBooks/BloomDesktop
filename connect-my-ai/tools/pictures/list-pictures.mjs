@@ -9,6 +9,7 @@ import {
     hasCredit,
     licenseName,
     readCredit,
+    readEmptyPictures,
     readPictures,
 } from "../lib/pictures.mjs";
 import { openBook, withBrowser } from "./browser.mjs";
@@ -19,7 +20,8 @@ const kUsage = `Lists the pictures of a book or a collection. It only reads.
 
 For each picture on the book's own pages, and the cover's: the file, its size in dots, how large it is on
 the page, the resolution that this gives, and who made it. As a guide, a printed picture looks sharp from
-near by at 150 dots per inch or more, and well printed books use 300.
+near by at 150 dots per inch or more, and well printed books use 300. Places that still wait for a picture
+(Bloom's placeHolder.png) are listed too. Page numbers are the ones printed on the pages.
 
 A credit (artist, copyright, license) is kept twice: in the picture file and on the page. Bloom takes the
 one in the file, and writes it over the one on the page. So a file without a credit loses the credit.
@@ -147,6 +149,7 @@ async function main(given, options) {
             list.push({
                 book: path.basename(folder),
                 pictures: await readBook(folder, browser),
+                emptyPictures: options.below ? [] : readEmptyPictures(folder),
             });
         return list;
     };
@@ -158,10 +161,14 @@ async function main(given, options) {
             );
     if (options.json) console.log(JSON.stringify(books, null, 1));
     else {
-        for (const { book, pictures } of books) {
-            if (!pictures.length) continue;
+        for (const { book, pictures, emptyPictures } of books) {
+            if (!pictures.length && !emptyPictures.length) continue;
             console.log(`== ${book}: ${plural(pictures.length, "picture")}`);
             for (const p of pictures) console.log(describe(p));
+            for (const { page, count } of emptyPictures)
+                console.log(
+                    `   ${page}: NO PICTURE YET: ${plural(count, "empty picture box", "empty picture boxes")}`,
+                );
         }
         const all = books.flatMap((b) => b.pictures);
         const licenses = [

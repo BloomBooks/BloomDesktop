@@ -1,17 +1,16 @@
 # The Bloom book format
 
-These pages say what a Bloom book is on disk: its files, its HTML, and what makes it well formed.
-Read them before you change a book's files. Each page can be read on its own.
+These pages say what a Bloom book is on disk: its files, its HTML, and what makes it well formed. Read them before you
+change a book's files. Each page can be read on its own.
 
 ## A book in one paragraph
 
-A book is a **folder**. It holds one HTML file with the same name as the folder (`My Book/My Book.htm`),
-the pictures, an `audio/` and a `video/` folder if there are recordings and videos, some CSS files,
-`meta.json` and `appearance.json`. The HTML file is the book: its text, its layout and its
-languages. The `<body>` is a hidden block of book-wide data, [the data div](data-div.md), followed by
-a flat list of [pages](pages.md). Bloom builds the front and back pages ([xMatter](xmatter.md)) again
-each time it updates the book, from the data div. The pages between them belong to the author. Books
-sit side by side in a [collection folder](collection-folder.md).
+A book is a **folder**. It holds one HTML file with the same name as the folder (`My Book/My Book.htm`), the pictures,
+an `audio/` and a `video/` folder if there are recordings and videos, some CSS files, `meta.json` and `appearance.json`.
+The HTML file is the book: its text, its layout and its languages. The `<body>` is a hidden block of book-wide data,
+[the data div](data-div.md), followed by a flat list of [pages](pages.md). Bloom builds the front and back pages
+([xMatter](xmatter.md)) again each time it updates the book, from the data div. The pages between them belong to the
+author. Books sit side by side in a [collection folder](collection-folder.md).
 
 ## Which page to read
 
@@ -27,8 +26,9 @@ sit side by side in a [collection folder](collection-folder.md).
 | [talking-books.md](talking-books.md) | the book has recordings, even if you change only the text |
 | [origami.md](origami.md) | you change how a page is divided, or remove empty panes |
 | [canvas.md](canvas.md) | you change pictures, or text that lies over a picture |
+| [picture-descriptions.md](picture-descriptions.md) | you look for missing descriptions of pictures, or change one |
 | [xmatter.md](xmatter.md) | the change is on the cover, title or credits page |
-| [appearance.md](appearance.md) | you change margins, colors or the theme |
+| [appearance.md](appearance.md) | you change margins, colors, the cover's color or the theme |
 | [styles.md](styles.md) | you change fonts, sizes or alignment |
 | [styling-rule.md](styling-rule.md) | you are about to write a `style` attribute |
 | [meta-json.md](meta-json.md) | you copy a book, or read its title, languages or tags in bulk |
@@ -36,33 +36,24 @@ sit side by side in a [collection folder](collection-folder.md).
 
 ## Rules that hold for every change
 
-1. **Bloom must not have the book open.** Bloom keeps the book in memory and writes its own copy over
-   the file. Close Bloom, or at least leave the Edit tab and select another book, before you write.
-2. **Change only what the job needs.** Do not reformat the file, reorder attributes or "clean up"
-   wrappers that look redundant. Change the text of the file in place where you can.
-3. **Copy a pattern from the same book** when you need new markup. A book made with an older Bloom has
-   older markup, and its own pages show it.
-4. **Never repeat an `id`.** Give each page, `<p>`, `<img>` and recorded sentence that you add or copy
-   a new one.
+1. **Bloom must not hold the book.** Bloom keeps the selected book in memory and writes its own copy over the file. See
+   [../core/what-bloom-does.md](../core/what-bloom-does.md).
+2. **Change only what the job needs.** Do not reformat the file, reorder attributes or "clean up" wrappers that look
+   redundant. Change the text of the file in place where you can.
+3. **Copy a pattern from the same book** when you need new markup. A book made with an older Bloom has older markup, and
+   its own pages show it.
+4. **Never repeat an `id`.** Give each page, `<p>`, `<img>` and recorded sentence that you add or copy a new one.
 5. **Run the validator before and after**, and compare the reports. See [validation.md](validation.md).
-6. **Let Bloom finish the job.** Bloom updates the book when it is next opened: it rebuilds the front
-   and back pages, sets page numbers, side classes and language classes, and writes `meta.json` and
-   `appearance.css`. So do not work those out yourself.
+6. **Leave to Bloom what Bloom works out**: the front and back pages, page numbers, side classes, language classes,
+   places in pixels, `meta.json` and `appearance.css`.
 
 ## If Bloom finds the book broken
 
-When Bloom loads a book it checks that there is a page, that each page is directly in `<body>`, and
-that no two `<p>`, `<img>` or `<textarea>` elements have the same `id`. If the check fails and the
-folder has a good `bookhtml.bak`, **Bloom puts that older copy back**, and keeps the broken file as
-`_broken_….htm`. Your change then seems to have vanished. If there is no good backup, Bloom shows an
-error in place of the book. The validator reports all of these as errors.
+When Bloom loads a book it checks that there is a page, that each page is directly in `<body>`, and that no two `<p>`,
+`<img>` or `<textarea>` elements have the same `id`. If the check fails and the folder has a good `bookhtml.bak`,
+**Bloom puts that older copy back**, and keeps the broken file as `_broken_….htm`. Your change then seems to have
+vanished. If there is no good backup, Bloom shows an error in place of the book. The validator reports all of these as
+errors.
 
-A page whose margin box is missing or empty is worse: Bloom **replaces the page** with one that says
-its contents were lost.
-
-## For maintainers
-
-These pages began as `docs/bloom-format` in the BloomBridge repo and were checked against the Bloom
-source in December 2026. Paths such as `src/BloomExe/Book/HtmlDom.cs` are in the BloomDesktop repo.
-When a page and the source disagree, the source is right. `validation.md` is generated: change
-`tools/validate/lib/rules.mjs` and run `tools/validate/write-rule-docs.mjs`.
+A page whose margin box is missing or empty is worse: Bloom **replaces the page** with one that says its contents were
+lost.

@@ -123,7 +123,8 @@ See [book-folder.md](book-folder.md).
 
 See [talking-books.md](talking-books.md).
 
-- **`audio/file-missing`** (warning): In a book that has recordings, every `audio-sentence` has `audio/<its id>.mp3` or `.wav`. *The reader hears nothing for that sentence. A sentence that nobody has recorded yet looks the same, so compare with the count before the edit.*
+- **`audio/file-missing`** (warning): In a book that has recordings, every `audio-sentence` of the story that shows has `audio/<its id>.mp3` or `.wav`. *The reader hears nothing for that sentence. A sentence that nobody has recorded yet looks the same, so compare with the count before the edit.*
+- **`audio/unseen-file-missing`** (info): Notes the same for text that is not story text in view: hidden languages, picture descriptions, and the front and back pages. *Often nobody meant to record these, and a book whose whole story is recorded can still have many.*
 - **`audio/has-id`** (warning): Every `audio-sentence` has an `id`. *The id is the name of the recording's file. Bloom gives a sentence without one a new id, which has no recording.*
 - **`audio/unique-id`** (error): No two `audio-sentence` elements on content pages have the same `id`. *Both would play the same recording. Bloom gives one of them a new id and tells the user that the book needs to be checked. Give a copied sentence a new id, and copy its audio file to match.*
 - **`audio/text-changed`** (info): Notes a recorded sentence whose text is not the text that was recorded (its `recordingmd5` does not match). *The recording may need to be made again.*

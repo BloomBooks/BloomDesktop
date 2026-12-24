@@ -6,6 +6,7 @@ import { ZoomControl } from "./ZoomControl";
 import { UiLanguageMenu } from "./UiLanguageMenu";
 import { HelpMenu } from "./HelpMenu";
 import { AccountMenu } from "./AccountMenu";
+import { ConnectMyAiButton } from "./ConnectMyAiButton";
 
 // Every affordance in this group -- text, menu-button labels, the help icon, and all
 // the dropdown arrows -- is drawn in black at 80% opacity. (The avatar image is not
@@ -61,6 +62,7 @@ export const WorkspaceTopRightControls: React.FunctionComponent<{
                     }
                 `}
             >
+                <ConnectMyAiButton />
                 {/* The language chooser, help menu, and zoom control sit together on the
                     left so that the account menu can stand by itself on the right. */}
                 <div

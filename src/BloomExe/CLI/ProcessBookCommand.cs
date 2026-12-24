@@ -256,7 +256,7 @@ namespace Bloom.CLI
         /// <summary>
         /// Whether this is the folder of a book, judged by the two files that every book has.
         /// </summary>
-        private static bool IsBookFolder(string folder) =>
+        internal static bool IsBookFolder(string folder) =>
             RobustFile.Exists(Path.Combine(folder, "meta.json"))
             && Directory.EnumerateFiles(folder, "*.htm").Any(); // This also finds *.html.
 

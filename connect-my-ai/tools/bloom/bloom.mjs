@@ -20,10 +20,13 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books.
                                            it does not save its older copy over the change.
   node bloom.mjs check <book folder>       Have Bloom publish a temporary copy, and say which pages and
                                            languages a reader would get. Changes nothing.
+  node bloom.mjs connect [collection folder]
+                                           Print the words that a person pastes into their AI, as
+                                           "Use my own AI" in Bloom shows them. Bloom must be running.
 
   --bloom <Bloom.exe>    Use this Bloom to finish or check. The environment variable BLOOM_EXE does the
-                         same. Otherwise it is the Bloom that has the collection open, or else the
-                         installed release (never a beta or alpha, unless there is nothing else).
+                         same. Otherwise it is the Bloom that has the collection open, or else the one
+                         that this tool came with, or else the installed release.
   --json                 Everything, for a program to read.
 
 Exit code: 0 done, 1 something failed, 2 the person has to do something first (it says what).`;
@@ -68,6 +71,7 @@ function describeExe(exe) {
         canProcessBookWhenRunning: says("external/process-book"),
         canBeToldOfChanges: says("external/update-book"),
         canCheck: names("CreateArtifactsCommand") && names("NoAnalytics"),
+        canSayWhyPagesAreDropped: names("CheckBookCommand"),
         answersInstanceInfo: says("common/instanceInfo"),
         acceptsSettingsFolder: says("--user-settings-folder"),
     };
@@ -277,11 +281,26 @@ const bloomWithCollection = (running, collection) =>
         (b) => b.collectionFolder && sameFolder(b.collectionFolder, collection),
     );
 
+/** The Bloom that this tool came with: the one whose program folder holds the connect-my-ai folder, if any. */
+function bloomWeCameWith() {
+    const programFolder = path.resolve(
+        path.dirname(fileURLToPath(import.meta.url)),
+        "../../..",
+    );
+    if (!fs.existsSync(path.join(programFolder, "Bloom.dll"))) return undefined;
+    const name = fs
+        .readdirSync(programFolder)
+        .find((f) => /^bloom.*\.exe$/i.test(f) && !/pdfmaker|doctor/i.test(f));
+    return name && describeExe(path.join(programFolder, name));
+}
+
 /** The Bloom program to run commands with. `openIn` is the running Bloom that has the collection open. */
 function chooseBloom(option, openIn) {
     const named = option ?? process.env.BLOOM_EXE;
     if (named) return describeExe(named);
     if (openIn) return openIn;
+    const ours = bloomWeCameWith();
+    if (ours) return ours;
     const installed = installedBlooms();
     // A beta or alpha may save a book in a way that the person's own Bloom can't read, so it is
     // theirs to choose, unless it is all they have.
@@ -435,8 +454,34 @@ async function finishInRunningBloom(bloom, folder) {
     }
 }
 
-/** Finish the books of one collection in whichever way works. Returns the result of each book. */
-async function finishCollection(collection, books, running, options, report) {
+/**
+ * If Bloom refused to finish a book because of what the person has open, say what to do about it.
+ * Otherwise return undefined. `refusal` is what Bloom said (see WhyNotProcessBookNow in ExternalApi.cs).
+ */
+function whatPersonMustDo(refusal, book) {
+    const name = path.basename(book);
+    // Bloom 6.5 finishes books only while the Collection tab is showing.
+    if (/only allowed while the Collection tab/.test(refusal))
+        return `"${name}": ask the person to click Bloom's Collection tab, and leave it there while Bloom works. If "${name}" is open in the Edit tab and you have changed its files, run "refresh" first, or Bloom will save its older copy over your change.`;
+    if (/open in Bloom's Edit tab/.test(refusal))
+        return `"${name}" is open in Bloom's Edit tab, and Bloom would save its own copy over your change. Ask the person whether they have typed something on that page that they want to keep. If not, run "refresh" for this book, which takes Bloom to the Collection tab, then "finish" again. If they have, ask them to click the Collection tab, then make your change again.`;
+    if (/open in Bloom's Publish tab|^Bloom is busy/.test(refusal))
+        return `"${name}": ${refusal}`;
+    return undefined;
+}
+
+/**
+ * Finish the books of one collection in whichever way works. Returns the result of each book that was
+ * tried, and adds to `messages` what the person has to do about the others.
+ */
+async function finishCollection(
+    collection,
+    books,
+    running,
+    options,
+    report,
+    messages,
+) {
     if (isTeamCollection(collection))
         throw new PersonMustAct(
             `"${path.basename(collection)}" is a Team Collection. Ask the person to check out the book in Bloom, right-click it, and choose More > Update Book.`,
@@ -448,28 +493,15 @@ async function finishCollection(collection, books, running, options, report) {
                 `Bloom ${openIn.version} has this collection open and cannot lay out a whole book. Ask the person to open every page of the book in the Edit tab, or to install Bloom 6.5 or later.`,
             );
         const results = [];
-        const askForCollectionTab = async () => {
-            // If one of the books is open in the Edit tab, leaving that tab would save Bloom's older copy
-            // over our change. So have Bloom read them again before we ask the person to leave it.
-            for (const book of books.slice(results.length))
-                await ask(openIn.httpPort, "external/update-book", {
-                    id: bookId(book),
-                });
-            const sofar = results.length
-                ? ` (${results.length} of ${books.length} books are finished.)`
-                : "";
-            return new PersonMustAct(
-                `Ask the person to click Bloom's Collection tab, and leave it there while Bloom works. Then run this again.${sofar}`,
-            );
-        };
-        if (openIn.activeTab && openIn.activeTab !== "collection")
-            throw await askForCollectionTab();
         for (const book of books) {
             try {
                 results.push(await finishInRunningBloom(openIn, book));
             } catch (e) {
-                if (/Collection tab/.test(e.message))
-                    throw await askForCollectionTab();
+                const personMustDo = whatPersonMustDo(e.message, book);
+                if (personMustDo) {
+                    messages.push(personMustDo);
+                    continue;
+                }
                 results.push({ bookFolder: book, ok: false, error: e.message });
             }
             report(finishedLines(results.at(-1)));
@@ -535,6 +567,7 @@ async function finish(folders, options) {
                     running,
                     options,
                     report,
+                    messages,
                 )),
             );
         } catch (e) {
@@ -655,8 +688,6 @@ export function comparePublished(source, published) {
     const content = source.filter((p) => !p.isFrontOrBackMatter);
     const kept = content.filter((p) => byId.has(p.id));
     return {
-        pagesInBook: content.length,
-        pagesPublished: kept.length,
         dropped: content
             .filter((p) => !byId.has(p.id))
             .map((p) => ({
@@ -676,6 +707,31 @@ export function comparePublished(source, published) {
     };
 }
 
+/** Have a Bloom that can do so check a book: through its API if it has the collection open. */
+async function checkInBloom(bloom, book) {
+    if (bloom.externalEndpoints?.includes("external/check-book"))
+        return ask(
+            bloom.httpPort,
+            "external/check-book",
+            { path: book },
+            180000,
+        ).then((result) => {
+            if (result.error) throw new BloomError(result.error);
+            return result;
+        });
+    const run = await runBloom(bloom, ["checkBook", book]);
+    let result;
+    try {
+        result = JSON.parse(run.stdout);
+    } catch {
+        throw new BloomError(
+            `Bloom's checkBook stopped with exit code ${run.code} and no answer. ${run.stderr.slice(-1000)}`,
+        );
+    }
+    if (result.error) throw new BloomError(result.error);
+    return result;
+}
+
 async function check(folders, options) {
     const [book, ...others] = findBooks(folders);
     if (others.length) throw new BloomError("Check one book at a time.");
@@ -690,6 +746,14 @@ async function check(folders, options) {
         throw new PersonMustAct(
             `Bloom ${bloom.version} is too old to check a book this way.`,
         );
+    if (bloom.canSayWhyPagesAreDropped) {
+        const result = {
+            bloom: bloom.exe,
+            ...(await checkInBloom(bloom, book)),
+        };
+        return { exitCode: 0, result, lines: checkLines(book, result) };
+    }
+    // From here on is for a Bloom that has createArtifacts, but not checkBook, which does all this itself.
 
     // Bloom brings the book up to date as it goes, so it gets a copy, in a copy of the collection's own
     // files. (Its settings, and any style sheet that it gives all its books.)
@@ -749,13 +813,13 @@ function checkLines(book, result) {
     const list = (codes) => codes.join(", ") || "none";
     const lines = [
         `${path.basename(book)}, as Bloom ${result.bloomVersion} would publish it for phones and bloomlibrary.org:`,
-        `  Pages: ${result.pagesPublished} of ${result.pagesInBook}, not counting front and back matter`,
+        `  Pages: ${result.pages.length} of ${result.pages.length + result.dropped.length}, not counting front and back matter`,
     ];
     for (const p of result.dropped)
         lines.push(
-            `  DROPPED: page ${p.page || p.id}. It has ${p.languagesWithText.length ? "text only in: " + list(p.languagesWithText) : "no text"}.`,
+            `  DROPPED: page ${p.page || p.id}. ${p.why ?? `It has ${p.languagesWithText.length ? "text only in: " + list(p.languagesWithText) : "no text"}.`}`,
         );
-    if (result.dropped.some((p) => p.languagesWithText.length))
+    if (result.dropped.some((p) => !p.why && p.languagesWithText.length))
         lines.push(
             "    Bloom drops a page when none of its languages is chosen for publishing. See Text Languages in the Publish tab.",
         );
@@ -779,6 +843,29 @@ function checkLines(book, result) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// connect
+
+/** Print what Bloom's "Use my own AI" gives the person to paste. The words are Bloom's own. */
+async function connect([collection]) {
+    const running = (await runningBlooms()).filter((b) =>
+        b.externalEndpoints?.includes("external/connect-my-ai"),
+    );
+    const matches = collection
+        ? running.filter((b) => bloomWithCollection([b], collection))
+        : running;
+    if (!matches.length)
+        throw new PersonMustAct(
+            `Ask the person to open ${collection ? `"${collection}"` : "their collection"} in a Bloom that has the "Use my own AI" button, then run this again.`,
+        );
+    if (matches.length > 1)
+        throw new PersonMustAct(
+            `More than one Bloom is running. Name one of their collections: ${matches.map((b) => b.collectionFolder).join(", ")}`,
+        );
+    const result = await ask(matches[0].httpPort, "external/connect-my-ai");
+    return { exitCode: 0, result, lines: [result.words] };
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /** Read the command line, run the command, print, and return the exit code. */
 async function main(args) {
@@ -793,8 +880,8 @@ async function main(args) {
         } else positional.push(args[i]);
     }
     const [command, ...folders] = positional;
-    const run = { find, finish, refresh, check }[command];
-    if (!run || (run !== find && !folders.length)) {
+    const run = { find, finish, refresh, check, connect }[command];
+    if (!run || (run !== find && run !== connect && !folders.length)) {
         console.log(kUsage);
         return command === undefined || command === "--help" ? 0 : 1;
     }

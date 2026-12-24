@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { take } from "../snapshot/snapshot.mjs";
-import { compare, writeReport } from "./compare-books.mjs";
+import { brokenExpectations, compare, writeReport } from "./compare-books.mjs";
 
 const script = fileURLToPath(new URL("./compare-books.mjs", import.meta.url));
 let temp;
@@ -37,8 +37,8 @@ const page = (
     { classes = "numberedPage customPage A5Portrait", attributes = "" } = {},
 ) =>
     `<div class="bloom-page ${classes}" id="${id}" ${attributes}><div class="pageLabel" lang="en">Label</div><div class="marginBox">${content}</div></div>`;
-const html = ({ data = "", pages, styles = "" }) =>
-    `<!DOCTYPE html>\n<html><head><meta charset="UTF-8"><style type="text/css" title="userModifiedStyles">${styles}</style></head><body><div id="bloomDataDiv"><div data-book="bookTitle" lang="en"><p>My Cat</p></div><div data-book="coverImage" lang="*">cover.png</div>${data}</div>${pages.join("")}</body></html>`;
+const html = ({ data = "", pages, styles = "", head = "" }) =>
+    `<!DOCTYPE html>\n<html><head><meta charset="UTF-8"><style type="text/css" title="userModifiedStyles">${styles}</style>${head}</head><body><div id="bloomDataDiv"><div data-book="bookTitle" lang="en"><p>My Cat</p></div><div data-book="coverImage" lang="*">cover.png</div>${data}</div>${pages.join("")}</body></html>`;
 
 const kPages = {
     one: page(
@@ -68,6 +68,7 @@ function makeBook(
         pages = Object.values(kPages),
         data,
         styles,
+        head,
         files = kFiles,
         id = "id-1",
         meta = {},
@@ -79,7 +80,7 @@ function makeBook(
         fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
         fs.writeFileSync(path.join(root, rel), content);
     };
-    write(`${path.basename(folder)}.htm`, html({ pages, data, styles }));
+    write(`${path.basename(folder)}.htm`, html({ pages, data, styles, head }));
     write(
         "meta.json",
         JSON.stringify({ bookInstanceId: id, title: "My Cat", ...meta }),
@@ -676,6 +677,47 @@ test("the command line: expectations set the exit code", () => {
     const nowhere = run(path.join(temp, "nowhere"), after);
     assert.equal(nowhere.status, 1);
     assert.doesNotMatch(nowhere.stderr, /at .*\.mjs/);
+});
+
+test("--help prints the usage, and --summary only the summary", () => {
+    const before = makeCollection("before", { Cat: { id: "c" } });
+    const run = (...args) =>
+        spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    const help = run("--help");
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /^Says what changed/);
+    assert.match(run(before, before, "--summary").stdout, /^SUMMARY/);
+});
+
+test("a new page size is one line and is not called a changed page", () => {
+    const { outcome } = changeBook({
+        pages: [one, two, three].map((p) =>
+            p.replace("A5Portrait", "A3Portrait"),
+        ),
+    });
+    const report = writeReport(outcome);
+    assert.match(report, /3 pages page size: A5Portrait to A3Portrait/);
+    assert.match(report, /Page size changed in 1 books/);
+    assert.match(report, /changed in kind in 0 books/);
+});
+
+test("--expect-only-added-pages allows a new page and nothing else", () => {
+    const extra = page("p9", textBox("Qui court ?", { lang: "fr" }));
+    const kOnlyAdded = ["pages that were there before"];
+    const added = changeBook({ pages: [one, two, three, extra] }).outcome;
+    assert.equal(added.books[0].pages.content.length, 1);
+    assert.deepEqual(brokenExpectations(added, kOnlyAdded), []);
+    const alsoLost = changeBook({ pages: [one, three, extra] }).outcome;
+    assert.equal(brokenExpectations(alsoLost, kOnlyAdded).length, 1);
+});
+
+test("the color of the cover in the head is compared", () => {
+    const withColor = (color) => ({
+        head: `<style type="text/css">DIV.bloom-page.coverColor { background-color: ${color} !important; }</style>`,
+    });
+    const { styles } = changeBook(withColor("#FFFFFF"), withColor("#EE3644"));
+    assert.equal(styles.length, 1);
+    assert.match(styles[0].after, /#FFFFFF/);
 });
 
 test("the report shows the details of a book that lost something", () => {

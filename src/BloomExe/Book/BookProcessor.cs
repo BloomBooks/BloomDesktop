@@ -170,7 +170,7 @@ namespace Bloom.Book
             //    be missing. See BookStorage.EnsureHasLinksToStylesheets.
             // Log the book's identity so a developer can replay this exact run without BloomBridge,
             // e.g.  POST http://localhost:<port>/bloom/api/external/process-book  {"id":"<id>"}
-            // (Bloom must be on the Collection tab.) The id is the book's bookInstanceId.
+            // (The book must not be open in the Edit or Publish tab.) The id is the book's bookInstanceId.
             Log(
                 $"book id={book.ID} folder=\"{book.FolderPath}\" title=\"{book.NameBestForUserDisplay}\""
             );
@@ -254,24 +254,23 @@ namespace Bloom.Book
                     {
                         pageIndex++;
                         var pageIdentity = PageIdentity.Of(page, pageIndex);
+                        PageTextFit textFit;
                         try
                         {
-                            ProcessOnePage(book, browser, page, fitImageTextSplits);
+                            textFit = ProcessOnePage(
+                                book,
+                                browser,
+                                page,
+                                pageIdentity,
+                                fitImageTextSplits
+                            );
                         }
                         catch (Exception e)
                         {
                             throw new PageProcessingException(pageIdentity, e);
                         }
-                        if (textFitProblems != null)
-                        {
-                            // The page is still in the browser, laid out as it was captured.
-                            var fit = PageTextFit.FromScriptResult(
-                                pageIdentity,
-                                browser.RunJavascript(PageTextFit.kScript)
-                            );
-                            if (fit.IsWorthReporting)
-                                textFitProblems.Add(fit);
-                        }
+                        if (textFit.IsWorthReporting)
+                            textFitProblems?.Add(textFit);
 
                         // We deliberately do NOT write a per-page status message here. The progress
                         // dialog is determinate, so the percent bar already shows how far we are; a
@@ -699,10 +698,15 @@ namespace Bloom.Book
             SIL.Reporting.Logger.WriteEvent(line);
         }
 
-        private static void ProcessOnePage(
+        /// <summary>
+        /// Load one page off-screen, let its own code lay it out, and put the result in the book.
+        /// Returns whether its text fits.
+        /// </summary>
+        private static PageTextFit ProcessOnePage(
             Book book,
             OffScreenBrowser browser,
             IPage page,
+            PageIdentity pageIdentity,
             bool fitImageTextSplits
         )
         {
@@ -763,20 +767,25 @@ namespace Bloom.Book
                 $"window.editablePageBundle.captureContentForExternalProcessing({(fitImageTextSplits ? "true" : "false")})"
             );
 
-            var pageContent = WaitForJavascriptResult(
+            var captured = WaitForJavascriptResult(
                 browser,
                 "window.__bloomExternalPageContent || ''",
                 "the page content to be captured",
                 page.Id
             );
 
-            if (pageContent.StartsWith("ERROR:", StringComparison.Ordinal))
+            if (captured.StartsWith("ERROR:", StringComparison.Ordinal))
             {
                 throw new ApplicationException(
-                    $"process-book: failed to capture page {page.Id}: {pageContent}"
+                    $"process-book: failed to capture page {page.Id}: {captured}"
                 );
             }
 
+            var textFit = PageTextFit.FromCapturedContent(
+                pageIdentity,
+                captured,
+                out var pageContent
+            );
             var editedDom = EditingModel.GetEditedPageDomFromBrowserContent(pageContent);
             // Force a full update so shared/derived data (titles, metadata) is sucked in, matching
             // what the live editor does when leaving a page that changed such data. We delay the
@@ -787,6 +796,7 @@ namespace Bloom.Book
                 needToDoFullSave: true,
                 anythingChanged: out _
             );
+            return textFit;
         }
 
         /// <summary>

@@ -7,6 +7,9 @@ using Bloom.Api;
 using Bloom.Book;
 using Bloom.CLI;
 using Bloom.Collection;
+using Bloom.SubscriptionAndFeatures;
+using Bloom.web.controllers;
+using Bloom.Workspace;
 using BloomTemp;
 using NUnit.Framework;
 using SIL.IO;
@@ -144,26 +147,116 @@ namespace BloomTests.CLI
         }
 
         [Test]
-        public void PageTextFit_FromScriptResult_ReportsOnlyPagesWithSomethingToSay()
+        public void PageTextFit_FromCapturedContent_ReportsOnlyPagesWithSomethingToSay()
         {
             var page = new PageIdentity { Name = "3", Position = 5 };
-            var fits = PageTextFit.FromScriptResult(
+            var fits = PageTextFit.FromCapturedContent(
                 page,
-                "{\"readerCanScroll\":true,\"boxes\":[]}"
+                "<div/><SPLIT-DATA>.a{}<SPLIT-DATA>{\"readerCanScroll\":true,\"boxes\":[]}",
+                out var content
             );
+            Assert.That(content, Is.EqualTo("<div/><SPLIT-DATA>.a{}"));
             Assert.That(fits.IsWorthReporting, Is.False);
             Assert.That(fits.ReaderCanScroll, Is.False);
 
-            var tooLong = PageTextFit.FromScriptResult(
+            var tooLong = PageTextFit.FromCapturedContent(
                 page,
-                "{\"readerCanScroll\":true,\"boxes\":[{\"lang\":\"fr\",\"textStart\":\"Il\"}]}"
+                "<div/><SPLIT-DATA><SPLIT-DATA>{\"readerCanScroll\":true,\"boxes\":[{\"lang\":\"fr\",\"textStart\":\"Il\"}]}",
+                out content
             );
+            Assert.That(content, Is.EqualTo("<div/><SPLIT-DATA>"), "a page with no user styles");
             Assert.That(tooLong.IsWorthReporting, Is.True);
             Assert.That(tooLong.ReaderCanScroll, Is.True);
             Assert.That(tooLong.Boxes.Single().Lang, Is.EqualTo("fr"));
             Assert.That(tooLong.Page, Is.SameAs(page));
+        }
 
-            Assert.That(PageTextFit.FromScriptResult(page, "").NotCheckedBecause, Is.Not.Null);
+        [Test]
+        public void PageTextFit_FromCapturedContent_WithoutTextFit_Throws()
+        {
+            Assert.Throws<System.ApplicationException>(() =>
+                PageTextFit.FromCapturedContent(new PageIdentity(), "<div/><SPLIT-DATA>", out _)
+            );
+        }
+
+        [TestCase(WorkspaceTab.edit, true, null, false, "Edit tab")]
+        [TestCase(WorkspaceTab.publish, true, null, false, "Publish tab")]
+        [TestCase(WorkspaceTab.publish, false, "making an ePUB", false, "making an ePUB")]
+        [TestCase(WorkspaceTab.publish, false, null, true, "Try again")]
+        [TestCase(WorkspaceTab.collection, true, null, false, null)]
+        [TestCase(WorkspaceTab.edit, false, null, false, null)]
+        [TestCase(WorkspaceTab.publish, false, null, false, null)]
+        public void WhyNotProcessBookNow_RefusesOnlyWhatIsUnsafe(
+            WorkspaceTab tab,
+            bool isSelectedBook,
+            string otherWork,
+            bool busy,
+            string expected
+        )
+        {
+            var whyNot = ExternalApi.WhyNotProcessBookNow(tab, isSelectedBook, otherWork, busy);
+            Assert.That(whyNot, expected == null ? Is.Null : Does.Contain(expected));
+        }
+
+        [Test]
+        public void CheckBook_Compare_SaysWhatShowsAndWhyPagesAreDropped()
+        {
+            string Page(string id, string content, string moreClasses = "") =>
+                $"<div class='bloom-page {moreClasses}' id='{id}' data-page-number='{id}'>{content}</div>";
+            string Box(string lang, string text, bool visible) =>
+                $"<div class='bloom-editable {(visible ? "bloom-visibility-code-on" : "")}' lang='{lang}'><p>{text}</p></div>";
+            HtmlDom Book(params string[] pages) =>
+                new HtmlDom(
+                    "<html><body><div class='bloom-page' id='cover' data-xmatter-page='frontCover'>"
+                        + Box("es", "cover", true)
+                        + "</div>"
+                        + string.Join("", pages)
+                        + "</body></html>"
+                );
+            var both = Page(
+                "1",
+                Box("en", "Hi", true) + Box("fr", "Salut", false) + Box("z", "", false)
+            );
+            var source = Book(
+                both,
+                Page("2", Box("fr", "Salut", true) + Box("en", "", false)),
+                Page("3", ""),
+                Page("4", Box("en", "Translate this", true), "bloom-noreader")
+            );
+
+            var report = CheckBookCommand.Compare(
+                source,
+                Book(both),
+                Subscription.CreateTempSubscriptionForTier(SubscriptionTier.Basic),
+                false
+            );
+
+            Assert.That(report.Pages.Select(p => p.Number), Is.EqualTo(new[] { "1" }));
+            Assert.That(report.Pages[0].Shows, Is.EqualTo(new[] { "en" }));
+            Assert.That(report.Pages[0].LanguagesWithText, Is.EqualTo(new[] { "en", "fr" }));
+            Assert.That(report.Dropped.Select(p => p.Number), Is.EqualTo(new[] { "2", "3", "4" }));
+            Assert.That(report.Dropped[0].WhyDropped, Does.Contain("only in fr"));
+            Assert.That(report.Dropped[1].WhyDropped, Does.Contain("no text"));
+            Assert.That(report.Dropped[2].WhyDropped, Does.Contain("not for readers"));
+            Assert.That(report.LanguagesPublished, Is.EqualTo(new[] { "en", "fr" }));
+        }
+
+        [TestCase(null, "use the one on this computer")]
+        [TestCase(@"C:\Bloom\node.exe", @"C:\Bloom\node.exe")]
+        public void ConnectMyAi_MakeWordsToPaste_HoldsWhatTheAiNeeds(string node, string expected)
+        {
+            var words = ConnectMyAi.MakeWordsToPaste(
+                @"C:\Bloom\connect-my-ai\SKILL.md",
+                @"C:\Books\Mine",
+                node,
+                "6.7.1",
+                "http://localhost:8092"
+            );
+            Assert.That(words, Does.Contain(@"C:\Bloom\connect-my-ai\SKILL.md"));
+            Assert.That(words, Does.Contain(@"C:\Books\Mine"));
+            Assert.That(words, Does.Contain(expected));
+            Assert.That(words, Does.Contain("6.7.1"));
+            Assert.That(words, Does.Contain("http://localhost:8092"));
         }
 
         [Test]

@@ -219,6 +219,12 @@ function writeStoreInfo(store) {
     );
 }
 
+/** Whether a folder is in the computer's folder for temporary files, as the scratch copies of a test are. */
+const isTemporary = (folder) => {
+    const inside = path.relative(fs.realpathSync.native(os.tmpdir()), folder);
+    return !inside.startsWith("..") && !path.isAbsolute(inside);
+};
+
 /**
  * Finds the copies kept for a collection. The folder path is the main key. When the collection has
  * been renamed or moved, its CollectionId finds it; but a copy of a collection has the same id as
@@ -259,11 +265,17 @@ function findStore(collection, movedFrom, notes) {
         writeStoreInfo(moved);
         return moved;
     }
-    const lost = stores.filter(isGone);
+    // Only those that may be this collection under another path. An id tells; older collections have none.
+    const lost = stores.filter(
+        (s) =>
+            isGone(s) &&
+            (isTemporary(collection) || !isTemporary(s.collection)) &&
+            (s.id ?? "") === id,
+    );
     if (lost.length)
         notes.push(
-            "There are snapshots of collections that are no longer where they were. If this is one " +
-                `of them, use --moved-from: ${lost.map((s) => s.collection).join("; ")}`,
+            "There are snapshots of a collection that is no longer where it was, and it may be this one. If so, " +
+                `use --moved-from: ${lost.map((s) => s.collection).join("; ")}`,
         );
     return undefined;
 }
@@ -1096,6 +1108,10 @@ function parseArguments(argv) {
 }
 
 function main(argv) {
+    if (argv.includes("--help") || argv.includes("-h")) {
+        console.log(kUsage);
+        return 0;
+    }
     const { positional, options } = parseArguments(argv);
     const [command, collection, ...rest] = positional;
     const need = (value, what) => {

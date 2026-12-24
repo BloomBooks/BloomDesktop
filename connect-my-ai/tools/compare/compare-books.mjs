@@ -27,18 +27,48 @@ the snapshot is a number from "snapshot.mjs list", or "latest".
                                only got more or less room on the page does not count.
   --expect-no-audio-change     Exit with 3 if any recording, sound or video changed, or no longer
                                matches its text.
+  --expect-only-added-pages    Exit with 3 if anything on the pages that were there before changed: text,
+                               pictures, recordings, layout, or a page removed or moved.
   --book <folder name>         Compare only this book. May be repeated.
+  --summary                    Print only the summary, and not what changed in each book.
   --all                        Show every difference. Otherwise each list is cut to 12, and books in
                                which only the layout or files changed get one line each.
   --json                       Everything, for a program to read.
 
+It reads the credits (artist, copyright, license) that are written on the pages. It does not look inside
+the picture files, where Bloom takes them from: after a change to pictures, run pictures/check-credits.mjs.
+
 Exit code: 0 compared, 1 could not compare, 3 an expectation was broken.`;
 
 /** The three things that a person minds losing, and how to find changes to them in a result. */
-const kExpectations = {
+const kLosses = {
     text: (f) => [...f.text.wording, ...f.text.moved],
     pictures: (f) => f.pictures.changed,
     audio: (f) => f.audio.changed,
+};
+const kExpectations = {
+    ...kLosses,
+    "pages that were there before": (f) => {
+        const added = new Set(
+            f.pages.content
+                .filter((p) => p.change === "added")
+                .map((p) => p.page),
+        );
+        return [
+            ...Object.values(kLosses)
+                .flatMap((find) => find(f))
+                .filter(
+                    (d) =>
+                        !(
+                            /^((sound|video|activity) )?added$/.test(
+                                d.change,
+                            ) && added.has(d.page)
+                        ),
+                ),
+            ...f.pages.content.filter((p) => p.change !== "added"),
+            ...f.layout.pages,
+        ];
+    },
 };
 
 export function compare(beforePath, afterPath, { books: onlyBooks = [] } = {}) {
@@ -99,6 +129,8 @@ export function compare(beforePath, afterPath, { books: onlyBooks = [] } = {}) {
     return { ...outcome, summary: summarize(outcome, pairs.length) };
 }
 
+const kPageSize = "page size";
+
 const hasDifferences = (value) => {
     if (Array.isArray(value)) return value.length > 0;
     if (value && typeof value === "object")
@@ -132,7 +164,12 @@ function summarize(outcome, compared) {
         picturesChanged: count(kExpectations.pictures),
         picturesPlacedDifferently: count((b) => b.pictures.placed),
         audioChanged: count(kExpectations.audio),
-        pagesChanged: count((b) => b.pages.content),
+        pagesChanged: count((b) =>
+            b.pages.content.filter((p) => p.change !== kPageSize),
+        ),
+        pageSizeChanged: count((b) =>
+            b.pages.content.filter((p) => p.change === kPageSize),
+        ),
         stylesChanged: count((b) => b.styles),
         settingsChanged: count((b) => b.settings),
         problems: count((b) => b.problems),
@@ -168,6 +205,25 @@ const change = (d) =>
         : quote(d.before ?? d.after);
 const lang = (d) => (d.lang && d.lang !== "*" ? ` (${d.lang})` : "");
 const optional = (text) => (text ? `: ${text}` : "");
+
+/** The changes to pages, with one line for a new page size where many pages have the same. */
+function pagesInFewLines(changes) {
+    const sizes = new Map();
+    for (const d of changes)
+        if (d.change === kPageSize)
+            sizes.set(d.detail, (sizes.get(d.detail) ?? 0) + 1);
+    const isShared = (d) => d.change === kPageSize && sizes.get(d.detail) > 2;
+    return [
+        ...[...sizes]
+            .filter(([, count]) => count > 2)
+            .map(([detail, count]) => ({
+                page: `${count} pages`,
+                change: kPageSize,
+                detail,
+            })),
+        ...changes.filter((d) => !isShared(d)),
+    ];
+}
 
 /** The headings of a book's report, with how to write one line of each. */
 const kSections = [
@@ -205,7 +261,7 @@ const kSections = [
     ],
     [
         "Pages",
-        (b) => b.pages.content,
+        (b) => pagesInFewLines(b.pages.content),
         (d) => `${d.page} ${d.change}${optional(d.detail)}`,
         true,
     ],
@@ -242,7 +298,7 @@ const kSections = [
     ],
     [
         "Front and back matter pages (Bloom makes these)",
-        (b) => b.pages.matter,
+        (b) => pagesInFewLines(b.pages.matter),
         (d) => `${d.page} ${d.change}${optional(d.detail)}`,
     ],
     [
@@ -255,7 +311,8 @@ const kSections = [
     ["Files changed", (b) => b.files.changed, (d) => d],
 ];
 
-export function writeReport(outcome, { all = false } = {}) {
+export function writeReport(outcome, { all = false, summary = false } = {}) {
+    if (summary) return writeSummary(outcome.summary).join("\n");
     const out = [`Before: ${outcome.before}`, `After: ${outcome.after}`, ""];
     const max = all ? Infinity : 12;
     const showEach = (names) =>
@@ -322,10 +379,15 @@ function writeSummary(s) {
         `  Pictures changed ${inBooks(s.picturesChanged)}`,
         `  Recordings, sounds or videos changed ${inBooks(s.audioChanged)}`,
         `  Pages added, removed, moved or changed in kind ${inBooks(s.pagesChanged)}`,
-        `  Layout changed ${inBooks(s.layoutChanged)}: ${s.panesRemoved} panes removed (${s.emptyPanesRemoved} of them empty), ${s.panesAdded} added; ${s.emptyPanesLeftInChangedBooks} empty panes left in the changed books`,
+        `  Layout changed ${inBooks(s.layoutChanged)}: ${s.panesRemoved} panes removed (${s.emptyPanesRemoved} of them empty), ${s.panesAdded} added; ${s.emptyPanesLeftInChangedBooks} panes with nothing in them left in the changed books`,
         `  Pictures given more or less room, or moved, ${inBooks(s.picturesPlacedDifferently)}`,
     ];
+    if (s.picturesChanged.books)
+        lines.push(
+            "  Credits inside the picture files are not compared here: run pictures/check-credits.mjs",
+        );
     const rest = [
+        ["Page size changed", s.pageSizeChanged],
         ["Text shown or hidden", s.visibilityChanged],
         ["Text formatting only", s.formattingChanged],
         ["Spacing only", s.spacingChanged],
@@ -339,6 +401,10 @@ function writeSummary(s) {
 }
 
 function main(argv) {
+    if (argv.includes("--help") || argv.includes("-h")) {
+        console.log(kUsage);
+        return 0;
+    }
     const options = { books: [], expect: [] };
     const paths = [];
     for (let i = 0; i < argv.length; i++) {
@@ -347,10 +413,12 @@ function main(argv) {
             "--expect-no-text-change": "text",
             "--expect-no-picture-change": "pictures",
             "--expect-no-audio-change": "audio",
+            "--expect-only-added-pages": "pages that were there before",
         }[arg];
         if (expectation) options.expect.push(expectation);
         else if (arg === "--json") options.json = true;
         else if (arg === "--all") options.all = true;
+        else if (arg === "--summary") options.summary = true;
         else if (arg === "--book" && argv[i + 1]) options.books.push(argv[++i]);
         else if (arg.startsWith("--"))
             throw new CompareError(`Unknown option ${arg}\n\n${kUsage}`);

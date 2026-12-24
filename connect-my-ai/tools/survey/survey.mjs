@@ -58,6 +58,41 @@ function median(numbers) {
         : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
 }
 
+const pagesText = (names) =>
+    `${names.length === 1 ? "page" : "pages"} ${names.map((n) => n.replace(/^page /, "")).join(", ")}`;
+
+/** The named styles of the story text that shows: [{ style, lang, pages }], the most used first. */
+function storyStyles(book) {
+    const found = new Map();
+    for (const { style, lang, page } of book.texts.filter(
+        (t) => t.kind === kKinds.story && t.shown,
+    )) {
+        const key = `${style} ${lang}`;
+        if (!found.has(key)) found.set(key, { style, lang, pages: new Set() });
+        found.get(key).pages.add(page);
+    }
+    return [...found.values()]
+        .map((f) => ({ ...f, pages: [...f.pages] }))
+        .sort((a, b) => b.pages.length - a.pages.length);
+}
+
+function describeRecordings({ marked, recorded, story }) {
+    if (!recorded) return "no recordings";
+    const left = story.pagesNotRecorded;
+    let ofStory = "no story text shows";
+    if (story.pagesWithText)
+        ofStory = left.length
+            ? `story text that shows is recorded on ${story.pagesWithText - left.length} of ${plural(story.pagesWithText, "page")} (not in full: ${pagesText(left)})`
+            : `all the story text that shows is recorded`;
+    return `${ofStory}; with hidden languages, descriptions and credits, ${recorded} of ${marked} marked sentences`;
+}
+
+const describeStyles = (styles) => {
+    const [first, ...others] = styles;
+    const one = (s) => `${s.style} in ${s.lang}`;
+    return `story text uses ${one(first)}${others.length ? `; also ${others.map((s) => `${one(s)} (${pagesText(s.pages)})`).join(", ")}` : ""}`;
+};
+
 /** Everything that the survey says about one book. */
 export function surveyBook(book) {
     const words = {};
@@ -111,7 +146,8 @@ export function surveyBook(book) {
             branding !== "Default" &&
             !!book.collection &&
             branding !== book.collection.branding,
-        recordings: book.sentences,
+        recordings: { ...book.sentences, story: book.storyRecording },
+        storyStyles: storyStyles(book),
         pictures: {
             count: new Set(pictures.map((p) => p.name)).size,
             missing: [
@@ -202,9 +238,7 @@ export function describeBook(b) {
     const { recordings: r, pictures: p } = b;
     const titles = Object.entries(b.titles).filter(([, t]) => t !== b.name);
     const paper = pageMillimeters(b.sizes[0] ?? "");
-    const recorded = r.marked
-        ? `${r.recorded} of ${r.marked} marked sentences recorded`
-        : "no recordings";
+    const recorded = describeRecordings(r);
     const matter =
         b.matterPack === b.collectionMatterPack || !b.collectionMatterPack
             ? b.matterPack
@@ -214,6 +248,7 @@ export function describeBook(b) {
             `titles: ${titles.map(([l, t]) => `${l} "${shorten(t, 60)}"`).join(", ")}`,
         `words: ${describeWords(b.words)}; shows ${b.shows.join(", ") || "?"}`,
         `pages: ${b.pages} + ${b.matterPages} front/back, ${b.sizes.join(" and ")}${paper && b.sizes.length === 1 ? ` (${Math.round(paper.width)} x ${Math.round(paper.height)} mm)` : ""}; words shown on a page: ${b.wordsPerPage.median} usually, ${b.wordsPerPage.largest} at most${b.wordsPerPage.on ? ` (${b.wordsPerPage.on})` : ""}${b.pagesWithNoWords ? `; ${b.pagesWithNoWords} with no words` : ""}`,
+        b.storyStyles.length && describeStyles(b.storyStyles),
         `look: ${describeTheme(b.theme)}; front/back pages ${matter}; made with Bloom ${b.madeWith ?? "?"}`,
         `${recorded}; ${plural(p.count, "picture")}${p.smallest ? `, the coarsest about ${p.smallest.dotsPerInch} dots per inch (${p.smallest.file}, ${p.smallest.width}x${p.smallest.height}, ${p.smallest.page})` : ""}; license ${b.license ?? "?"}`,
         b.losesBranding &&

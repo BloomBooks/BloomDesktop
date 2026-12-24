@@ -4,7 +4,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import zlib from "node:zlib";
-import { all, parseBook, readBook, readCollection } from "./books.mjs";
+import {
+    all,
+    applyEdits,
+    attr,
+    layoutAgainEdit,
+    parseBook,
+    readBook,
+    readCollection,
+} from "./books.mjs";
 import { hasCredit, pageMillimeters, pictureSize, readCredit } from "./pictures.mjs";
 import {
     bookHtml,
@@ -14,8 +22,11 @@ import {
     kCredit,
     makeCollection,
     page,
+    split,
     textBox,
 } from "./testing.mjs";
+import { pathWithout, shareEdits } from "./panes.mjs";
+import { styleSize, styleSizeEdit } from "./styles.mjs";
 import { cssChecksum, themeOf } from "./theme.mjs";
 import { sentenceAround, splitWords } from "./words.mjs";
 import { makeXlsx } from "./xlsx.mjs";
@@ -72,6 +83,72 @@ test("one paragraph is one text, also when recording marks divide a word", (t) =
     assert.equal(story[0].text, "The cat sat.\nIt ran.");
     assert.equal(story[0].recording, "some");
 });
+
+test("page numbers follow what is printed, and else Bloom's way to count", (t) => {
+    const { makeBook } = makeCollection(t);
+    const numbered = (written, classes) =>
+        page(1, "").replace(/id="page-1" data-page-number="1"/, written).replace("numberedPage", classes);
+    const names = (...pages) => readBook({ folder: makeBook("Cat", { pages }) }).pages.map((p) => p.name);
+    assert.deepEqual(names(numbered('data-page-number="2"', "numberedPage")), ["page 2"]);
+    assert.deepEqual(
+        names(
+            numbered("", "countPageButDoNotShowNumber"),
+            numbered("", "numberedPage"),
+            numbered("", "numberedPage bloom-startPageNumbering"),
+        ),
+        ["page at position 1", "page 2", "page 1"],
+    );
+});
+
+// ---- styles and dividers ----
+
+const kRules =
+    '.normal-style { font-size: 20pt !important; color: red; }\n.normal-style[lang="fr"] { font-family: Andika !important }\n';
+const styled = (rules) =>
+    bookHtml({
+        pages: [page(1, "")],
+        head: rules === undefined ? "" : `<style title="userModifiedStyles">/*<![CDATA[*/${rules}/*]]>*/</style>`,
+    });
+const resize = (html, sizes) => {
+    const edit = styleSizeEdit(parseBook(html, true), html, sizes);
+    return edit ? applyEdits(html, [edit]) : html;
+};
+for (const { name, rules, lang, others } of [
+    { name: "a rule that has a size", rules: kRules },
+    { name: "a rule that has none", rules: kRules, lang: "fr" },
+    { name: "no rule for the language", rules: kRules, lang: "en" },
+    { name: "no block at all", rules: undefined, lang: "en" },
+])
+    test(`a style gets another size: ${name}`, () => {
+        const sizes = [{ style: "normal-style", lang, points: 24 }];
+        const after = resize(styled(rules), sizes);
+        assert.equal(styleSize(parseBook(after), "normal-style", lang), 24);
+        assert.equal(resize(after, sizes), after, "the second time changes nothing");
+        if (rules && lang) assert.equal(styleSize(parseBook(after), "normal-style"), 20);
+        if (rules) assert.match(after, /color: red;[\s\S]*font-family: Andika !important[\s\S]*\/\*\]\]>\*\/<\/style>/);
+    });
+
+test("moving a divider changes its three numbers and nothing else", () => {
+    const before = bookHtml({ pages: [page(1, split("one", split("two", "three", 30), 40))] });
+    const move = (path, second) => {
+        const node = all(parseBook(before, true), (n) => attr(n, "id") === "page-1")[0];
+        return applyEdits(before, shareEdits(node, path, second, before));
+    };
+    assert.equal(move("", 55), before.replaceAll("40%", "55%"));
+    assert.equal(move("B", 55), before.replaceAll("30%", "55%"));
+    assert.throws(() => move("T", 55), /not divided/);
+    assert.throws(() => move("BR", 55), /no pane/);
+});
+
+for (const { path: way, gone, expected } of [
+    { path: "BB", gone: ["BT"], expected: "B" },
+    { path: "BBT", gone: ["BT"], expected: "BT" },
+    { path: "BB", gone: ["TT"], expected: "BB" },
+])
+    test(`without ${gone}, the pane ${way} is ${expected}`, () => {
+        const areas = ["TT", "TB", "BT", ...(way === "BBT" ? ["BBT", "BBB"] : ["BB"])];
+        assert.equal(pathWithout(way, gone, areas.map((p) => ({ path: p }))), expected);
+    });
 
 // ---- the theme that Bloom will give ----
 
@@ -214,3 +291,23 @@ test("a spreadsheet keeps special letters, numbers and characters that XML canno
     assert.match(sheet, /<c r="AB2"[^>]*><is><t[^>]*>last</);
     assert.match(files["xl/workbook.xml"], /name="Words  snk"/);
 });
+
+test("edits go into the text at their places, and two that overlap are refused", () => {
+    const edits = [
+        { start: 0, end: 1, text: "A" },
+        { start: 4, end: 4, text: "!" },
+    ];
+    assert.equal(applyEdits("abcd", edits), "Abcd!");
+    assert.throws(() => applyEdits("abcd", [...edits, { start: 0, end: 2, text: "" }]), /overlap/);
+});
+
+for (const [name, head] of [
+    ["with no mark", ""],
+    ["with a mark of 1", '<meta name="pageLayoutUpdateLevel" content="1"></meta>'],
+])
+    test(`a book ${name} is marked once for a new layout, behind its byte-order mark`, () => {
+        const html = `\uFEFF<html><head>${head}</head><body></body></html>`;
+        const marked = applyEdits(html, [layoutAgainEdit(parseBook(html, true))]);
+        assert.equal(marked.match(/pageLayoutUpdateLevel/g).length, 1);
+        assert.match(marked, /^\uFEFF<html><head><meta name="pageLayoutUpdateLevel" content="-1"><\/meta>\s*<\/head>/);
+    });

@@ -17,11 +17,11 @@ Each page is a `<div>` with the class `bloom-page`, directly in `<body>`.
 </div>
 ```
 
-- **`.marginBox`** holds the content, laid out with [origami](origami.md). It must exist, and it must have
-  an element in it. If it does not, Bloom replaces the page with an apology. A page that is meant to be
-  blank has an empty `<div class="split-pane-component-inner"></div>` in it.
-- **`.pageLabel`** names the kind of page, for the user of Bloom. It goes before the margin box, never in
-  it. It does not print.
+- **`.marginBox`** holds the content, laid out with [origami](origami.md). It must exist, and it must have an element in
+  it. If it does not, Bloom replaces the page with an apology. A page that is meant to be blank has an empty `<div
+  class="split-pane-component-inner"></div>` in it.
+- **`.pageLabel`** names the kind of page, for the user of Bloom. It goes before the margin box, never in it. It does
+  not print.
 
 ## Kinds of page
 
@@ -39,18 +39,17 @@ Each page is a `<div>` with the class `bloom-page`, directly in `<body>`.
 
 ## Page numbers and sides
 
-**Bloom works these out for the whole book** whenever it updates the book, so you can leave them out or
-wrong:
+**Bloom works these out for the whole book** whenever it updates the book, so you can leave them out or wrong:
 
-- `side-right` and `side-left` alternate, starting with `side-right` on the first page of the file, the
-  front cover. (In a right-to-left book they start with `side-left`.) Every page gets one, also the front
-  and back matter. They decide which edge has the gutter.
-- `data-page-number` is the printed number. It counts pages with `numberedPage` or
-  `countPageButDoNotShowNumber`, and it is empty on a page without `numberedPage`. A page with
-  `bloom-startPageNumbering` is number 1. The digits may be those of another script.
+- `side-right` and `side-left` alternate, starting with `side-right` on the first page of the file, the front cover. (In
+  a right-to-left book they start with `side-left`.) Every page gets one, also the front and back matter. They decide
+  which edge has the gutter.
+- `data-page-number` is the printed number. It counts pages with `numberedPage` or `countPageButDoNotShowNumber`, and it
+  is empty on a page without `numberedPage`. A page with `bloom-startPageNumbering` is number 1. The digits may be those
+  of another script.
 
-So **the printed number is not the position in the file**. When a user says "page 5", they mean the
-number they see: find the page with `data-page-number="5"`.
+So **the printed number is not the position in the file**. When a user says "page 5", they mean the number they see:
+find the page with `data-page-number="5"`.
 
 ## Page size and orientation
 
@@ -63,24 +62,26 @@ One class on each page gives both, and all the pages of a book have the same one
 | Square, 13 cm | `Cm13Landscape` |
 | Screens | `Device16x9Portrait` `Device16x9Landscape` `Ebook2x3Portrait` `Ebook7x5Landscape` |
 
-`Device16x9` is the size for phones. Bloom calls it "Ebook 9x16 Portrait" and "Ebook 16x9 Landscape" in its
-menus. The two `Ebook…` sizes are new in 2026, and older versions of Bloom do not know them. A template can offer
-fewer sizes. **A book with a size that this Bloom does not know becomes `A5Portrait`.**
+`Device16x9` is the size for phones. Bloom calls it "Ebook 9x16 Portrait" and "Ebook 16x9 Landscape" in its menus. The
+two `Ebook…` sizes are new in 2026, and older versions of Bloom do not know them. A template can offer fewer sizes. **A
+book with a size that this Bloom does not know becomes `A5Portrait`.**
 
-To change the size, replace the class on **every** page, the front and back matter too. That is only the
-start:
+To change the size, replace the class on **every** page, the front and back matter too. That is only the start:
 
 - Panes have their sizes in percent, so they stretch with the page.
-- Text does not change size. From a phone page to A4, it is far too small; from A4 to a phone page, it
-  overflows. Font sizes are in [styles](styles.md).
-- A canvas and what lies on it have positions in pixels, measured on the old page. Only Bloom can work them
-  out again. See "What only Bloom can do" in [canvas.md](canvas.md).
-- An xMatter pack for paper and one for devices differ. Bloom chooses the pages when it rebuilds them.
-- A panes-side-by-side layout that suits a landscape page is too narrow on a portrait one. See
-  [origami.md](origami.md).
+- Text does not change size. From a phone page to A4, it is far too small; from A4 to a phone page, it overflows. Font
+  sizes are in [styles](styles.md).
+- A canvas and what lies on it have positions in pixels, measured on the old page. Only Bloom can work them out again.
+  See "What only Bloom can do" in [canvas.md](canvas.md).
+- The collection's front and back matter set does not change with the page size, so a book for paper in a collection for
+  devices still gets the pages for devices. See [xmatter.md](xmatter.md).
+- A theme for screens has no margins that a printer could use. See [appearance.md](appearance.md).
+- Pictures made for a phone may be too coarse for paper: `tools/pictures/list-pictures.mjs`.
+- Quizzes, videos, music and buttons do nothing on paper.
+- A panes-side-by-side layout that suits a landscape page is too narrow on a portrait one. See [origami.md](origami.md).
 
-The class `layout-style-Default` or `layout-style-SplitAcrossPages` can stand next to the size. Older books
-have the first; it means nothing special.
+The class `layout-style-Default` or `layout-style-SplitAcrossPages` can stand next to the size. Older books have the
+first; it means nothing special.
 
 ## Attributes
 
@@ -98,7 +99,3 @@ have the first; it means nothing special.
 
 [adding-a-page.md](adding-a-page.md), [origami.md](origami.md), [translation-groups.md](translation-groups.md),
 [canvas.md](canvas.md).
-
-For maintainers: `SizeAndOrientation.cs` (`GetSizeAndOrientationChoices`), `Layout.cs`,
-`HtmlDom.UpdatePageNumberAndSideClassOfPages`, `BookStorage.RepairEmptyPages`. BloomBridge's page listed an
-`EbookNarrow` size; this source has `Ebook2x3Portrait` and `Ebook7x5Landscape`.

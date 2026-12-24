@@ -42,7 +42,7 @@ const whereText = (finding) => {
     const { page } = finding;
     return [
         page &&
-            `page ${page.position}${page.number ? ` (numbered ${page.number})` : ""} id=${page.id ?? "(none)"}`,
+            `${page.number ? `page ${page.number}` : `page at position ${page.position}`} id=${page.id ?? "(none)"}`,
         finding.element,
         finding.line && `line ${finding.line}`,
     ]

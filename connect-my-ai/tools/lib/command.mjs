@@ -82,7 +82,7 @@ export function writeOutput(file, content) {
     return absolute;
 }
 
-export const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+export const plural = (count, word, words = `${word}s`) => `${count} ${count === 1 ? word : words}`;
 export const escapeHtml = (text) =>
     String(text)
         .replace(/&/g, "&amp;")

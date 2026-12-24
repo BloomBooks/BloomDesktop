@@ -63,7 +63,152 @@ test("the words of a book are counted by language and by kind", (t) => {
     });
     assert.equal(book.pages, 2);
     assert.equal(book.matterPages, 1);
-    assert.deepEqual(book.recordings, { marked: 2, recorded: 1 });
+    assert.deepEqual(book.recordings, {
+        marked: 2,
+        recorded: 1,
+        story: { pagesWithText: 2, pagesNotRecorded: ["page 2"] },
+    });
+    assert.deepEqual(book.storyStyles, [
+        { style: "normal-style", lang: "en", pages: ["page 1", "page 2"] },
+    ]);
+});
+
+test("a story that is recorded is called so, whatever is hidden", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    makeBook("Cat", {
+        pages: [
+            page(
+                1,
+                group(
+                    textBox("en", "It ran.", { id: "s1" }),
+                    textBox("fr", "Il court.", { id: "s2", isShown: false }),
+                ),
+            ),
+        ],
+        files: { "audio/s1.mp3": "x" },
+    });
+    assert.match(
+        survey(folder).out,
+        /all the story text that shows is recorded; with hidden languages, descriptions and credits, 1 of 2 marked/,
+    );
+});
+
+// ---- whats-missing ----
+
+const missing = (...args) =>
+    runCli(import.meta.url, "./whats-missing.mjs", args);
+test("whats-missing: usage", () =>
+    checkUsage(import.meta.url, "./whats-missing.mjs"));
+
+for (const { name, content, files = {}, expected } of [
+    {
+        name: "nothing",
+        content: group(textBox("en", "It ran.", { id: "s1" })),
+        expected: [],
+    },
+    {
+        name: "a sentence without a sound",
+        content: group(textBox("en", "It ran.")),
+        expected: ["no recording"],
+    },
+    {
+        name: "a sentence without a sound in a hidden language",
+        content: group(
+            textBox("en", "It ran.", { id: "s1" }),
+            textBox("fr", "Il court.", { isShown: false }),
+        ),
+        expected: [],
+    },
+    {
+        name: "a picture without a description",
+        content: picture(
+            "cat.png",
+            description(textBox("en", ""), textBox("fr", "Un chat")),
+        ),
+        expected: ["no description"],
+    },
+    {
+        name: "a picture that needs none",
+        content: picture("cat.png").replace(
+            "<div ",
+            '<div aria-hidden="true" ',
+        ),
+        expected: ["marked not to be described"],
+    },
+    {
+        name: "a description and the tick",
+        content: picture(
+            "cat.png",
+            description(textBox("en", "A cat", { id: "s1" })),
+        ).replace("<div ", '<div aria-hidden="true" '),
+        expected: ["described and marked"],
+    },
+    {
+        name: "a description without a sound, in the older markup",
+        content: picture(
+            "cat.png",
+            description(textBox("en", "A cat")),
+        ).replace("bloom-canvas", "bloom-imageContainer"),
+        expected: ["description not recorded"],
+    },
+    {
+        name: "a picture without a credit",
+        content: picture(
+            "cat.png",
+            description(textBox("en", "A cat", { id: "s1" })),
+        ).replace(/data-\w+="[^"]*"/g, ""),
+        expected: ["no credit"],
+    },
+    {
+        name: "a picture with a stricter license",
+        content: picture(
+            "cat.png",
+            description(textBox("en", "A cat", { id: "s1" })),
+        ).replace("cc-by", "cc-by-nc"),
+        expected: ["stricter license than the book"],
+    },
+    {
+        name: "a place that waits for a picture",
+        content: picture("placeHolder.png"),
+        expected: ["no picture yet", "blank page"],
+    },
+])
+    test(`whats-missing: ${name}`, (t) => {
+        const { folder, makeBook } = makeCollection(t);
+        makeBook("Cat", {
+            pages: [
+                page(1, content),
+                page(2, group(textBox("en", "End.", { id: "s1" }))),
+            ],
+            files: {
+                "cat.png": fakePng(10, 10),
+                "audio/s1.mp3": "x",
+                ...files,
+            },
+            meta: { license: "cc-by", summary: "x" },
+            data: '<div data-book="topic" lang="en">Health</div><div data-book="copyright" lang="*">© Ana</div>',
+        });
+        const [book] = missing(folder, "--json").json().books;
+        assert.deepEqual(
+            book.missing.map((m) => m.what),
+            expected,
+        );
+        assert.ok(book.missing.every((m) => m.page === "page 1"));
+    });
+
+test("whats-missing: what the whole book lacks is said once", (t) => {
+    const { root, folder, makeBook } = makeCollection(t);
+    makeBook("Cat", {
+        pages: [page(1, group(textBox("en", "It ran.")))],
+        title: "",
+    });
+    assert.match(
+        missing(folder).out,
+        /== Cat \(en\)\n {3}the book: no title; no topic; no summary; no copyright for the book; no recordings at all\n$/,
+    );
+    const file = path.join(root, "list.xlsx");
+    missing(folder, "--out", file);
+    assert.equal(fs.readFileSync(file).toString("latin1", 0, 2), "PK");
 });
 
 test("a picture's resolution follows from the part of the page that it has", (t) => {

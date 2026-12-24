@@ -30,37 +30,39 @@ One HTML document: a `<head>` with metadata and styles, and a `<body>` with the 
 ## The head
 
 - `BloomFormatVersion` says which versions of Bloom can open the book. Do not change it.
-- `maintenanceLevel` says how far Bloom has converted the book to newer markup. **Below 7, the pictures
-  have an older structure** (see [canvas.md](canvas.md)). Most books on Bloom Library are below 7. Do not
-  change this number: Bloom would then skip conversions that the book needs.
-- `pageLayoutUpdateLevel` (Bloom 6.5 and later) says whether Bloom has laid out every page since the
-  layout last changed. See "What only Bloom can do" in [canvas.md](canvas.md).
-- `<style title="userModifiedStyles">` holds the user's changes to text styles. See
-  [styles.md](styles.md). Keep the `/*<![CDATA[*/` and `/*]]>*/` comments around the rules.
+- `maintenanceLevel` says how far Bloom has converted the book to newer markup. **Below 7, the pictures have an older
+  structure** (see [canvas.md](canvas.md)). Most books on Bloom Library are below 7. Do not change this number: Bloom
+  would then skip conversions that the book needs.
+- `pageLayoutUpdateLevel` (Bloom 6.5 and later) says whether Bloom has laid out every page since the layout last
+  changed. Set it to `-1` after a change to the layout: see [../core/what-bloom-does.md](../core/what-bloom-does.md).
+- `<style title="userModifiedStyles">` holds the user's changes to text styles. See [styles.md](styles.md). Keep the
+  `/*<![CDATA[*/` and `/*]]>*/` comments around the rules.
 - Bloom sorts the `<link>` elements and adds any that are missing.
 - Very old books have `<meta name="bloomBookId">`. Bloom moves it to `meta.json`.
+- `<meta name="lockedDownAsShell" content="true">` has no effect in present versions of Bloom.
+- In a book without `appearance.json`, a `<style>` with `coverColor` sets the cover's color. See
+  [appearance.md](appearance.md).
 
 ## The body
 
-Its direct children are the data div and the pages, in reading order, and nothing else. No page is inside
-another page or any other element. One missing or extra `</div>` breaks this for every page after it.
+Its direct children are the data div and the pages, in reading order, and nothing else. No page is inside another page
+or any other element. One missing or extra `</div>` breaks this for every page after it.
 
 `<body>` itself has classes and attributes that Bloom works out, such as `data-l1`. Leave them.
 
 ## Reading and writing the file
 
-- The file is **UTF-8**. Check that your tool writes it as UTF-8, above all on Windows. Many books have
-  letters that other encodings lose.
-- Bloom writes every end tag. It writes `<img … />` and `<br />`, and it accepts `<br></br>`. Never
-  write `<div … />` or `<p/>`: a browser reads that as a start tag.
-- The file is close to XML but **may fail in a strict XML parser**. It has entities such as `&nbsp;`,
-  and style blocks with raw characters. Use an HTML parser. If the parser writes the file back, check
-  that it kept attributes with JSON in them (`data-bubble`) and the style block, and did not move
-  anything out of `<svg>`.
-- The safest edit replaces a piece of the text of the file and leaves every other byte as it was. Then a
-  comparison with the old file shows just your change.
-- Bloom indents the file. Spaces and line breaks between block elements mean nothing. Inside a `<p>` they
-  can count, so do not reformat text.
+- The file is **UTF-8**, and it begins with a byte-order mark. Many HTML parsers take that mark for text, and then put
+  what is in the head into the body. `parseBook` in `tools/lib/books.mjs` handles it. Keep the mark when you write.
+- Bloom writes every end tag. It writes `<img … />` and `<br />`, and it accepts `<br></br>`. Never write `<div … />` or
+  `<p/>`: a browser reads that as a start tag.
+- The file is close to XML but **may fail in a strict XML parser**. It has entities such as `&nbsp;`, and style blocks
+  with raw characters. Use an HTML parser. If the parser writes the file back, check that it kept attributes with JSON
+  in them (`data-bubble`) and the style block, and did not move anything out of `<svg>`.
+- The safest edit replaces a piece of the text of the file and leaves every other byte as it was. Then a comparison with
+  the old file shows just your change.
+- Bloom indents the file. Spaces and line breaks between block elements mean nothing. Inside a `<p>` they can count, so
+  do not reformat text.
 
 ## What Bloom checks when it loads a book
 
@@ -68,12 +70,9 @@ another page or any other element. One missing or extra `</div>` breaks this for
 2. Every page is a direct child of `<body>`.
 3. No two `<p>`, `<img>` or `<textarea>` elements have the same `id`, and at most one has an empty id.
 
-If one fails, Bloom puts back its backup copy of the book, or shows an error in place of the book. Ids on
-other elements, such as the shapes in a speech bubble's drawing, may repeat within the book.
+If one fails, Bloom puts back its backup copy of the book, or shows an error in place of the book. Ids on other
+elements, such as the shapes in a speech bubble's drawing, may repeat within the book.
 
 ## See also
 
 [data-div.md](data-div.md), [pages.md](pages.md), [validation.md](validation.md).
-
-For maintainers: `XmlHtmlConverter.cs` (Bloom reads with HtmlAgilityPack), `HtmlDom.ValidateBook`, and the
-history of the maintenance levels above `kMaintenanceLevel` in `BookStorage.cs`.

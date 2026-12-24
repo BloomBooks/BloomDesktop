@@ -54,6 +54,10 @@ import theOneLocalizationManager from "../../lib/localizationManager/localizatio
 import { languageNameForBox, storedAiLanguageName } from "./languageName";
 import StyleEditor from "../StyleEditor/StyleEditor";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
+import {
+    findTextThatDoesNotFit,
+    IPageTextFit,
+} from "../OverflowChecker/textThatDoesNotFit";
 import BloomField from "../bloomField/BloomField";
 import BloomNotices from "./bloomNotices";
 import BloomSourceBubbles from "../sourceBubbles/BloomSourceBubbles";
@@ -1728,10 +1732,29 @@ function resizeCanvasElementsToFitContent(): void {
     }
 }
 
+// Whether the text on this page fits. Never throws: a failure to find out must not block capturing the
+// page. Call it only after gathering the page's content, because it puts overflow marks on the page.
+function getTextFitOfPage(): IPageTextFit {
+    try {
+        return findTextThatDoesNotFit(
+            document.querySelector<HTMLElement>(".bloom-page")!,
+        );
+    } catch (e) {
+        console.error("findTextThatDoesNotFit failed: ", e);
+        return {
+            boxes: [],
+            readerCanScroll: false,
+            notCheckedBecause: "the check failed: " + (e && e.message),
+        };
+    }
+}
+
 // Used by the off-screen "process whole book" path (C# BookProcessor, driven by the
 // external/process-book API). It gathers the same page content a save would (via the shared
 // getPageContentForSave()), but instead of posting it to an API that feeds the LIVE EditingModel,
-// it stashes the result on window.__bloomExternalPageContent for the C# caller to poll. It first
+// it stashes the result on window.__bloomExternalPageContent for the C# caller to poll. A third part,
+// after another <SPLIT-DATA>, is an IPageTextFit in JSON, which says whether the page's text fits. It
+// first
 // waits on whenNoActiveDelays(), longer than the live editor since nobody is waiting at the
 // keyboard (kExternalCaptureMaxWaitMs), and if the one piece of work that must not be captured
 // half-done, the background image conversion, is still pending at the cap, it reports an ERROR
@@ -1786,7 +1809,9 @@ export function captureContentForExternalProcessing(
         }
         try {
             resizeCanvasElementsToFitContent();
-            window.__bloomExternalPageContent = getPageContentForSave();
+            const content = getPageContentForSave();
+            window.__bloomExternalPageContent =
+                content + "<SPLIT-DATA>" + JSON.stringify(getTextFitOfPage());
         } catch (e) {
             window.__bloomExternalPageContent =
                 "ERROR: " + (e && e.message) + "\n" + (e && e.stack);

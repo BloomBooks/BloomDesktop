@@ -88,41 +88,38 @@ namespace Bloom.Book
         [JsonIgnore]
         public bool IsWorthReporting => Boxes.Count > 0 || NotCheckedBecause != null;
 
-        // Has the page's own code check every text box, just as it does in the Edit tab, and returns
-        // what it marked. The marks go on the live page, so this must run after the page's content has
-        // been captured. An empty box can be marked too, when its pane is lower than a line of text; we
-        // leave that out, since no words are lost.
-        // checkOverflowAfterMove is private in CanvasElementManager.ts. It is the one thing that the
-        // page's bundle exposes that checks every box in an element together and immediately (a check of
-        // the page as it loads waits a second). A real version of this belongs in
-        // captureContentForExternalProcessing in bloomEditing.ts.
-        internal const string kScript =
-            @"(() => { try {
-    const page = document.querySelector('.bloom-page');
-    const boxes = Array.from(page.querySelectorAll('.bloom-editable.bloom-visibility-code-on'));
-    if (boxes.length > 30) return JSON.stringify({ notCheckedBecause:
-        'Bloom does not check pages with more than 30 text boxes' });
-    window.editablePageBundle.getTheOneCanvasElementManager().checkOverflowAfterMove(page);
-    return JSON.stringify({
-        readerCanScroll: !page.classList.contains('pageOverflows'),
-        boxes: boxes
-            .filter((b) => b.matches('.overflow, .thisOverflowingParent') && b.textContent.trim())
-            .map((b) => ({
-                lang: b.getAttribute('lang'),
-                textStart: b.textContent.replace(/\s+/g, ' ').trim().substring(0, 60),
-                boxRunsPastItsContainer: b.classList.contains('thisOverflowingParent'),
-            })),
-    });
-} catch (e) { return JSON.stringify({ notCheckedBecause: 'the check failed: ' + (e && e.message) }); } })()";
+        private const string kDelimiter = "<SPLIT-DATA>";
 
         /// <summary>
-        /// Make sense of what <see cref="kScript"/> returned for <paramref name="page"/>.
+        /// Take apart what captureContentForExternalProcessing (bloomEditing.ts) gave us for
+        /// <paramref name="page"/>: "page html&lt;SPLIT-DATA&gt;user css&lt;SPLIT-DATA&gt;text fit".
+        /// Returns the text fit, which is an IPageTextFit (textThatDoesNotFit.ts) in JSON.
         /// </summary>
-        internal static PageTextFit FromScriptResult(PageIdentity page, string json)
+        /// <param name="pageContent">the first two parts, still joined, as
+        /// EditingModel.GetEditedPageDomFromBrowserContent wants them</param>
+        internal static PageTextFit FromCapturedContent(
+            PageIdentity page,
+            string captured,
+            out string pageContent
+        )
         {
-            var result = string.IsNullOrEmpty(json)
-                ? new PageTextFit { NotCheckedBecause = "the page did not answer" }
-                : JsonConvert.DeserializeObject<PageTextFit>(json);
+            var endHtml = captured.IndexOf(kDelimiter, StringComparison.Ordinal);
+            var endCss =
+                endHtml < 0
+                    ? -1
+                    : captured.IndexOf(
+                        kDelimiter,
+                        endHtml + kDelimiter.Length,
+                        StringComparison.Ordinal
+                    );
+            if (endCss < 0)
+                throw new ApplicationException(
+                    "the captured page did not have the three parts that we expect"
+                );
+            pageContent = captured.Substring(0, endCss);
+            var result = JsonConvert.DeserializeObject<PageTextFit>(
+                captured.Substring(endCss + kDelimiter.Length)
+            );
             result.Page = page;
             // A page where everything fits has no overflow mark either, but "can scroll" says nothing
             // useful about it.

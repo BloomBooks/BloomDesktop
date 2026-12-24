@@ -127,6 +127,84 @@ export const licenseName = (url) => {
 /** Whether anything in the credit is filled in. */
 export const hasCredit = (credit) => Boolean(credit.artist || credit.copyright || credit.license);
 
+const makeXmpSegment = (xmp) => {
+    const inside = Buffer.concat([Buffer.from(kXmpHeader, "latin1"), Buffer.from(xmp)]);
+    if (inside.length > 65533) throw new Error("The credit is too long for a JPEG file");
+    const head = Buffer.from([0xff, 0xe1, 0, 0]);
+    head.writeUInt16BE(inside.length + 2, 2);
+    return Buffer.concat([head, inside]);
+};
+const makeXmpChunk = (xmp) => {
+    // No compression, no language and no translated keyword: five zeros after the keyword's own.
+    const data = Buffer.concat([
+        Buffer.from("iTXt" + kXmpKeyword, "latin1"),
+        Buffer.alloc(4),
+        Buffer.from(xmp),
+    ]);
+    const chunk = Buffer.alloc(data.length + 8);
+    chunk.writeUInt32BE(data.length - 4, 0);
+    data.copy(chunk, 4);
+    chunk.writeUInt32BE(crc32(data), chunk.length - 4);
+    return chunk;
+};
+function crc32(bytes) {
+    let crc = -1;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+    }
+    return ~crc >>> 0;
+}
+
+/**
+ * The picture `made`, carrying the credit of the picture `original` and none of its own. Between two
+ * files of one type, everything that holds a credit is copied as it is (for JPEG also EXIF, with the
+ * way up of the picture, and IPTC). Between two types, the XMP is, which is what Bloom reads.
+ */
+export function withCreditOf(original, made) {
+    const xmp = readXmp(original);
+    if (isPng(made)) {
+        const isText = (c) => /^(iTXt|tEXt|zTXt|eXIf)$/.test(c.type);
+        const credit = isPng(original)
+            ? pngChunks(original).filter(isText).map((c) => c.bytes)
+            : xmp
+              ? [makeXmpChunk(xmp)]
+              : [];
+        const [header, ...others] = pngChunks(made).filter((c) => !isText(c)).map((c) => c.bytes);
+        return Buffer.concat([made.subarray(0, 8), header, ...credit, ...others]);
+    }
+    if (isJpeg(made)) {
+        // APP1 holds EXIF and XMP, APP13 holds IPTC.
+        const isAbout = (s) => s.marker === 0xe1 || s.marker === 0xed;
+        const credit = isJpeg(original)
+            ? jpegSegments(original).segments.filter(isAbout).map((s) => s.bytes)
+            : xmp
+              ? [makeXmpSegment(xmp)]
+              : [];
+        const { segments, rest } = jpegSegments(made);
+        const isJfif = (s) => s.marker === 0xe0;
+        return Buffer.concat([
+            made.subarray(0, 2),
+            ...segments.filter(isJfif).map((s) => s.bytes),
+            ...credit,
+            ...segments.filter((s) => !isJfif(s) && !isAbout(s)).map((s) => s.bytes),
+            rest,
+        ]);
+    }
+    throw new Error("Only PNG and JPEG pictures can carry a credit here");
+}
+
+/** A PNG without the notes on gamma and color that make some programs lighten a gray picture twice. */
+export const withoutPngColorNotes = (bytes) =>
+    isPng(bytes)
+        ? Buffer.concat([
+              bytes.subarray(0, 8),
+              ...pngChunks(bytes)
+                  .filter((c) => !/^(gAMA|cHRM|iCCP|sRGB)$/.test(c.type))
+                  .map((c) => c.bytes),
+          ])
+        : bytes;
+
 // ---- pictures on the page ----
 
 const mm = (w, h) => ({ width: w, height: h });
@@ -167,8 +245,7 @@ const kInch = 25.4;
  * `estimate` is the dots per inch worked out from the share of the page that the picture's pane has.
  */
 export function readPictures(folder) {
-    const { file } = findBookHtml(folder);
-    const model = readBookModel(fs.readFileSync(file, "utf8"));
+    const model = readModel(folder);
     const files = new Map();
     const read = (name) => {
         if (!files.has(name)) {
@@ -187,7 +264,7 @@ export function readPictures(folder) {
                 const bytes = read(p.name);
                 const size = bytes && pictureSize(bytes);
                 return {
-                    page: page.matter === "frontCover" ? "front cover" : page.name,
+                    page: pageName(page),
                     pageId: page.id,
                     name: p.name,
                     exists: !!bytes,
@@ -199,6 +276,16 @@ export function readPictures(folder) {
             }),
     );
 }
+
+const readModel = (folder) =>
+    readBookModel(fs.readFileSync(findBookHtml(folder).file, "utf8"));
+const pageName = (page) => (page.matter === "frontCover" ? "front cover" : page.name);
+
+/** The places that wait for a picture, where Bloom shows its placeHolder.png: [{ page, pageId, count }]. */
+export const readEmptyPictures = (folder) =>
+    readModel(folder)
+        .pages.filter((page) => page.placeholders && (!page.matter || page.matter === "frontCover"))
+        .map((page) => ({ page: pageName(page), pageId: page.id, count: page.placeholders }));
 
 function estimateResolution(pageSize, picture, size) {
     const page = pageMillimeters(pageSize);

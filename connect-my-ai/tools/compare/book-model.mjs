@@ -179,6 +179,7 @@ function readContent(root, isDataDiv) {
         videos: [],
         widgets: [],
         emptyPictures: 0,
+        placeholders: 0,
     };
     const visit = (node, pane, canvasElement) => {
         const list = classes(node);
@@ -242,8 +243,10 @@ function readContent(root, isDataDiv) {
             !isDataDiv
         ) {
             const name = fileNameFromUrl(background ?? source ?? "");
-            if (kNotAPicture.test(name)) content.emptyPictures++;
-            else
+            if (kNotAPicture.test(name)) {
+                content.emptyPictures++;
+                if (/placeHolder\.png$/i.test(name)) content.placeholders++;
+            } else
                 content.pictures.push({
                     ...readPicture(
                         node,
@@ -366,6 +369,22 @@ export function describeLayout(layout) {
     return `${one} ${layout.share}% ${nested(layout.first)} + ${two} ${round(100 - layout.share)}% ${nested(layout.second)}`;
 }
 
+/**
+ * The number printed on each page, "" for a page without one, by Bloom's own rule
+ * (HtmlDom.GetPageNumberOfPage). Each page is { classes, number }, where `number` is its
+ * data-page-number: what Bloom last wrote there wins, since that is what the person sees.
+ */
+export function printedNumbers(pages) {
+    let number = 0;
+    return pages.map(({ classes: list, number: written }) => {
+        const isNumbered = list.includes("numberedPage");
+        if (isNumbered || list.includes("countPageButDoNotShowNumber"))
+            number++;
+        if (list.includes("bloom-startPageNumbering")) number = 1;
+        return isNumbered ? written || String(number) : "";
+    });
+}
+
 const kPageSize = /(Portrait|Landscape|Square)$/;
 // Bloom works these out again whenever it opens the book, or uses them only while editing.
 const kPassingPageClass =
@@ -445,13 +464,18 @@ function readBookData(node) {
     return entries;
 }
 
-/** The style definitions that a person made with Bloom's Format dialog: Map of selector to rules. */
+/**
+ * The style definitions in the head that belong to the book: those that a person made with Bloom's Format
+ * dialog, and the color of the cover in a book without appearance.json. Map of selector to rules.
+ */
 function readUserStyles(document) {
     const rules = new Map();
     for (const style of findAll(
         document,
         (n) =>
-            n.tagName === "style" && attr(n, "title") === "userModifiedStyles",
+            n.tagName === "style" &&
+            (attr(n, "title") === "userModifiedStyles" ||
+                n.childNodes.some((c) => c.value?.includes("coverColor"))),
     )) {
         const css = style.childNodes
             .map((n) => n.value ?? "")
@@ -478,18 +502,19 @@ export function readBook(html) {
         document,
         (n) => attr(n, "id") === "bloomDataDiv",
     )[0];
-    const pages = findAll(document, (n) => hasClass(n, "bloom-page")).map(
-        readPage,
+    const nodes = findAll(document, (n) => hasClass(n, "bloom-page"));
+    const pages = nodes.map(readPage);
+    const printed = printedNumbers(
+        nodes.map((n) => ({
+            classes: classes(n),
+            number: attr(n, "data-page-number"),
+        })),
     );
-    let number = 0;
     pages.forEach((page, index) => {
         page.position = index + 1;
-        if (page.isNumbered) number++;
+        page.name = `page at position ${index + 1}`;
         if (page.matter) page.name = page.matter;
-        else
-            page.name = page.isNumbered
-                ? `page ${number}`
-                : `page at position ${index + 1}`;
+        else if (printed[index]) page.name = `page ${printed[index]}`;
     });
     const nothing = {
         texts: [],

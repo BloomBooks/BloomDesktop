@@ -3,7 +3,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { readableText } from "../compare/book-model.mjs";
+import { fileNameFromUrl, printedNumbers, readableText } from "../compare/book-model.mjs";
 import { parse } from "../compare/vendor/parse5.mjs";
 import { booksInCollection, findBookHtml } from "../validate/lib/check-book.mjs";
 import { ToolError } from "./command.mjs";
@@ -30,6 +30,29 @@ export function closest(node, test) {
  */
 export const parseBook = (html, positions = false) =>
     parse(html.replace(/^\uFEFF/, " "), { sourceCodeLocationInfo: positions });
+
+/** Puts changes into the text of a file: each is { start, end, text }, and none may overlap another. */
+export function applyEdits(html, edits) {
+    const inOrder = [...edits].sort((a, b) => b.start - a.start);
+    inOrder.forEach((edit, i) => {
+        if (i && edit.end > inOrder[i - 1].start) throw new Error("Two changes overlap in the file");
+    });
+    return inOrder.reduce(
+        (text, edit) => text.slice(0, edit.start) + edit.text + text.slice(edit.end),
+        html,
+    );
+}
+
+/** The change that tells Bloom 6.5 and later to lay out all the pages again (pageLayoutUpdateLevel -1). */
+export function layoutAgainEdit(document) {
+    const text = '<meta name="pageLayoutUpdateLevel" content="-1">';
+    const is = (n) => n.tagName === "meta" && attr(n, "name") === "pageLayoutUpdateLevel";
+    const existing = all(document, is)[0]?.sourceCodeLocation;
+    if (existing) return { start: existing.startOffset, end: existing.endOffset, text };
+    const head = all(document, (n) => n.tagName === "head")[0];
+    const at = head.sourceCodeLocation.endTag.startOffset;
+    return { start: at, end: at, text: `${text}</meta>\n` };
+}
 
 // ---- collections ----
 
@@ -168,6 +191,7 @@ const kMatterNames = {
     insideBackCover: "inside back cover",
     outsideBackCover: "outside back cover",
 };
+const styleOf = (node) => classes(node).find((c) => c.endsWith("-style"));
 const isLanguage = (tag) => tag && tag !== "z" && tag !== "*";
 
 /** Kinds of text, as the tools name them. */
@@ -180,7 +204,7 @@ export const kKinds = {
 
 /**
  * Reads a book for its words and settings. Texts are in the order of the book:
- * { page, pageId, kind, key, lang, shown, text, recording } with one entry for each paragraph, where
+ * { page, pageId, kind, key, lang, shown, style, text, recording } with one entry for each paragraph, where
  * `recording` is "yes", "some", "none yet" (marked for recording, but no sound file) or "not marked".
  */
 export function readBook({ folder, collection }) {
@@ -230,9 +254,11 @@ export function readBook({ folder, collection }) {
     for (const node of data) {
         const key = attr(node, "data-book");
         if (kNotWords.test(key) || !isLanguage(attr(node, "lang"))) continue;
-        const kind = key === "bookTitle" ? kKinds.title : kKinds.matter;
+        let kind = kKinds.matter;
+        if (key === "bookTitle") kind = kKinds.title;
+        else if (key === "coverImageDescription") kind = kKinds.description;
         add(node, {
-            page: kind === kKinds.title ? "title" : key,
+            page: { [kKinds.title]: "title", [kKinds.description]: "front cover" }[kind] ?? key,
             pageId: "",
             kind,
             key,
@@ -240,15 +266,16 @@ export function readBook({ folder, collection }) {
         });
     }
 
-    let number = 0;
-    const pages = all(document, (n) => has(n, "bloom-page")).map((node, index) => {
+    const pageNodes = all(document, (n) => has(n, "bloom-page"));
+    const numbers = printedNumbers(
+        pageNodes.map((n) => ({ classes: classes(n), number: attr(n, "data-page-number") })),
+    );
+    const pages = pageNodes.map((node, index) => {
         const isMatter =
             attr(node, "data-xmatter-page") !== undefined ||
             has(node, "bloom-frontMatter") ||
             has(node, "bloom-backMatter");
-        if (has(node, "numberedPage")) number++;
-        const printed =
-            attr(node, "data-page-number") || (has(node, "numberedPage") ? String(number) : "");
+        const printed = numbers[index];
         const matterName = attr(node, "data-xmatter-page") ?? "";
         const page = {
             position: index + 1,
@@ -260,6 +287,13 @@ export function readBook({ folder, collection }) {
                   ? `page ${printed}`
                   : `page at position ${index + 1}`,
             size: classes(node).find((c) => /(Portrait|Landscape|Square)$/.test(c)) ?? "",
+            hasMedia: !!all(
+                node,
+                (n) =>
+                    /^(video|iframe)$/.test(n.tagName) ||
+                    has(n, "bloom-widgetContainer") ||
+                    has(n, "bloom-interactive-page"),
+            ).length,
             node,
         };
         for (const box of all(node, (n) => has(n, "bloom-editable"))) {
@@ -269,12 +303,13 @@ export function readBook({ folder, collection }) {
                 closest(box, (n) => attr(n, "data-target-of") !== undefined)
             )
                 continue;
-            if (attr(box, "data-book")) continue; // It is in the data div.
+            if (closest(box, (n) => attr(n, "data-book"))) continue; // It is in the data div.
             const isDescription = closest(box, (n) => has(n, "bloom-imageDescription"));
             let kind = kKinds.story;
             if (isDescription) kind = kKinds.description;
             else if (isMatter) kind = kKinds.matter;
             add(box, {
+                style: styleOf(box) ?? styleOf(box.parentNode) ?? "",
                 page: page.name,
                 pageId: page.id,
                 kind,
@@ -291,6 +326,8 @@ export function readBook({ folder, collection }) {
             attr(n, "content") ?? "",
         ]),
     );
+    const story = texts.filter((t) => t.kind === kKinds.story && t.shown);
+    const pagesOf = (list) => [...new Set(list.map((t) => t.page))];
     const sentences = pages
         .flatMap((p) => all(p.node, isSentence))
         .map((n) => ({
@@ -312,15 +349,53 @@ export function readBook({ folder, collection }) {
         titles: texts
             .filter((t) => t.kind === kKinds.title)
             .map((t) => ({ lang: t.lang, text: t.text })),
+        topic: dataValue("topic"),
+        copyright: dataValue("copyright"),
         shownLanguages: [1, 2, 3].map((n) => dataValue(`contentLanguage${n}`)).filter(Boolean),
         sentences: {
             marked: sentences.length,
             recorded: sentences.filter((s) => isRecorded(s.id)).length,
         },
+        // The same for what a reader sees: the story, in the languages that show.
+        storyRecording: {
+            pagesWithText: pagesOf(story).length,
+            pagesNotRecorded: pagesOf(story.filter((t) => t.recording !== "yes")),
+        },
         meta: readJson(path.join(folder, "meta.json")),
         appearance: readJson(path.join(folder, "appearance.json")),
         publishSettings: readJson(path.join(folder, "publish-settings.json")),
     };
+}
+
+/**
+ * The pictures of a page that can have a description: [{ file, isPlaceholder, isNotToBeDescribed, described }].
+ * `described` has the languages with a description, and `isNotToBeDescribed` is the tick "This image should
+ * not be described". Pictures that lie over another one have no description of their own.
+ */
+export function readDescribedPictures(page) {
+    const isHolder = (n) => has(n, "bloom-canvas") || has(n, "bloom-imageContainer");
+    const isOver = (n) =>
+        isHolder(n) || has(n, "bloom-canvas-element") || has(n, "bloom-textOverPicture");
+    const holders = all(page, (n) => isHolder(n) && !closest(n.parentNode, isOver));
+    return holders.map((holder) => {
+        const isInDescription = (n) => closest(n, (e) => has(e, "bloom-imageDescription"));
+        const sources = [holder, ...all(holder, (n) => !isInDescription(n))].map((n) =>
+            n.tagName === "img"
+                ? attr(n, "src")
+                : attr(n, "style")?.match(/background-image:\s*url\(\s*['"]?([^'")]+)/)?.[1],
+        );
+        const file = fileNameFromUrl(sources.find(Boolean) ?? "");
+        const boxes = all(
+            holder,
+            (n) => has(n, "bloom-editable") && isLanguage(attr(n, "lang")) && isInDescription(n),
+        );
+        return {
+            file,
+            isPlaceholder: !file || /placeHolder\.png$/i.test(file),
+            isNotToBeDescribed: attr(holder, "aria-hidden") === "true",
+            described: boxes.filter((n) => readParagraphs(n).length).map((n) => attr(n, "lang")),
+        };
+    });
 }
 
 /** Reads the books, leaving out those that cannot be read. Returns { books, problems }. */

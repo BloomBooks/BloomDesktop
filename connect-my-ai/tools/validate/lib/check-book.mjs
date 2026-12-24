@@ -185,17 +185,31 @@ const checkMedia = (folder, book, findings) => {
     const byPage = new Map();
     for (const el of missing)
         byPage.set(pageOf(el), [...(byPage.get(pageOf(el)) ?? []), el]);
-    for (const [page, those] of byPage) {
-        const onPage = sentences.filter((el) => pageOf(el) === page).length;
-        findings.add(
-            "audio/file-missing",
-            `${those.length} of the ${onPage} audio-sentences on this page have no recording: ${those
-                .slice(0, 5)
-                .map((el) => `${el.attrs.id} ("${snippet(el)}")`)
-                .join(", ")}${those.length > 5 ? ", …" : ""}.`,
-            { el: those[0], page },
-        );
-    }
+    // Whether a reader sees the sentence as part of the story. A hidden language, the description of a
+    // picture and the credits are often left without a sound on purpose.
+    const isStory = (el) =>
+        !!el.closest((e) => e.has("bloom-visibility-code-on")) &&
+        !el.closest((e) => e.has("bloom-imageDescription")) &&
+        !el.closest((e) => e.attrs["data-xmatter-page"] !== undefined);
+    for (const [page, those] of byPage)
+        for (const [rule, some, what] of [
+            ["audio/file-missing", those.filter(isStory), "of the text that shows"],
+            [
+                "audio/unseen-file-missing",
+                those.filter((el) => !isStory(el)),
+                "in a hidden language, a picture description or the front and back pages",
+            ],
+        ]) {
+            if (!some.length) continue;
+            findings.add(
+                rule,
+                `${some.length} ${some.length === 1 ? "sentence has" : "sentences have"} no recording, ${what}: ${some
+                    .slice(0, 5)
+                    .map((el) => `${el.attrs.id} ("${snippet(el)}")`)
+                    .join(", ")}${some.length > 5 ? ", …" : ""}.`,
+                { el: some[0], page },
+            );
+        }
 };
 
 const checkMetadata = (folder, book, findings) => {

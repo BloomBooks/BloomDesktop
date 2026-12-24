@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ToolError } from "../lib/command.mjs";
+import { printedNumbers } from "../compare/book-model.mjs";
 import { bloomFonts } from "../lib/installed-bloom.mjs";
 import { findBookHtml } from "../validate/lib/check-book.mjs";
 
@@ -298,8 +299,24 @@ export async function openBook(
             .replace(/<\/head>/i, () => `${styles}</head>`),
     );
     const tab = await browser.open(copy);
-    const { pages, missingFonts } = await tab.run(prepareBook, show, hide);
-    return { tab, pages, missingFonts, isRefitted, close: () => tab.close() };
+    const found = await tab.run(prepareBook, show, hide);
+    const numbers = printedNumbers(found.pages);
+    const pages = found.pages.map(({ id, matter, box }, i) => {
+        let name = `page at position ${i + 1}`;
+        if (matter)
+            name = matter.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`);
+        else if (numbers[i]) name = `page ${numbers[i]}`;
+        return { id, name, number: matter ? "" : numbers[i], ...box };
+    });
+    const { missingFonts, namelessFont } = found;
+    return {
+        tab,
+        pages,
+        missingFonts,
+        namelessFont,
+        isRefitted,
+        close: () => tab.close(),
+    };
 }
 
 /** Runs in the page: turns languages on and off, waits for the fonts, and lists the pages and missing fonts. */
@@ -318,20 +335,30 @@ async function prepareBook(show, hide) {
                 box.style.setProperty("display", "block", "important");
         }
     }
+    // A label such as "ISBN" with nothing beside it. Bloom's preview and print hide it, and phones never show it.
+    for (const label of document.querySelectorAll(
+        ".bloom-doNotPublishIfParentOtherwiseEmpty",
+    ))
+        if (label.parentElement.querySelector("*:empty"))
+            label.style.setProperty("visibility", "hidden", "important");
     const pages = [...document.querySelectorAll(".bloom-page")];
     const used = new Set();
+    const namelessFont = new Set();
     for (const page of pages)
         for (const e of page.querySelectorAll("*")) {
             const hasText = [...e.childNodes].some(
                 (n) => n.nodeType === 3 && n.data.trim(),
             );
             if (!hasText || !e.getClientRects().length) continue;
-            used.add(
-                getComputedStyle(e)
-                    .fontFamily.split(",")[0]
-                    .trim()
-                    .replace(/^["']|["']$/g, ""),
-            );
+            const family = getComputedStyle(e)
+                .fontFamily.split(",")[0]
+                .trim()
+                .replace(/^["']|["']$/g, "");
+            if (family) used.add(family);
+            else
+                namelessFont.add(
+                    e.closest("[lang]")?.getAttribute("lang") || "?",
+                );
         }
     await Promise.all(
         [...used].map((f) =>
@@ -352,36 +379,32 @@ async function prepareBook(show, hide) {
     const isThere = (f) =>
         generic.includes(f) ||
         generic.some((g) => width(`"${f}", ${g}`) !== width(g));
-    let number = 0;
     return {
+        namelessFont: [...namelessFont],
         missingFonts: [...used].filter((f) => !isThere(f)),
-        pages: pages.map((page, i) => {
-            if (page.classList.contains("numberedPage")) number++;
+        pages: pages.map((page) => {
             const r = page.getBoundingClientRect();
-            const matter = page.dataset.xmatterPage;
-            const printed =
-                page.dataset.pageNumber ||
-                (page.classList.contains("numberedPage") ? String(number) : "");
-            let name = `page at position ${i + 1}`;
-            if (matter)
-                name = matter.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`);
-            else if (printed) name = `page ${printed}`;
             return {
                 id: page.id,
-                name,
-                number: matter ? "" : printed,
-                x: r.left + scrollX,
-                y: r.top + scrollY,
-                width: r.width,
-                height: r.height,
+                matter: page.dataset.xmatterPage,
+                classes: [...page.classList],
+                number: page.dataset.pageNumber,
+                box: {
+                    x: r.left + scrollX,
+                    y: r.top + scrollY,
+                    width: r.width,
+                    height: r.height,
+                },
             };
         }),
     };
 }
 
 /** The notes that belong under every picture and measurement. */
-export function cautions({ missingFonts, isRefitted }) {
+export function cautions({ missingFonts, namelessFont, isRefitted }) {
     return [
+        namelessFont.length &&
+            `NO FONT NAME for text in ${namelessFont.join(", ")}: defaultLangStyles.css has an empty font-family, as after "Bloom.exe hydrate". The browser's own font stands in, so "it fits" is not certain. Put the collection's font there, in this copy, and measure again.`,
         missingFonts.length &&
             `MISSING FONTS: ${missingFonts.join(", ")}. Another font stands in, so lines break elsewhere, and "it fits" is not certain.`,
         isRefitted &&

@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { pictureSize } from "../lib/pictures.mjs";
+import { pictureSize, readCredit } from "../lib/pictures.mjs";
 import {
     checkUsage,
     coverPage,
+    fakeJpeg,
     fakePng,
     group,
     kCredit,
@@ -50,6 +51,8 @@ for (const tool of [
     "check-fit",
     "list-pictures",
     "check-credits",
+    "copy-credit",
+    "text-sizes",
 ])
     test(`${tool}: usage`, () => checkUsage(import.meta.url, `./${tool}.mjs`));
 
@@ -88,6 +91,29 @@ for (const { name, style = "", pages = kTwoPages, expected } of [
         ],
         expected: ["page 1: runs over"],
     },
+    {
+        name: "a page that is not divided, whose pane has no height of its own",
+        style: ".split-pane-component-inner{height:0}",
+        pages: [
+            page(
+                1,
+                `<div class="split-pane-component-inner">${group(textBox("en", "The cat sat."))}</div>`,
+            ),
+        ],
+        expected: [],
+    },
+    {
+        name: "two texts on each other",
+        style: ".bloom-translationGroup{position:absolute;top:0}",
+        pages: [
+            page(
+                1,
+                group(textBox("en", "The cat sat.")) +
+                    group(textBox("en", "It ran.")),
+            ),
+        ],
+        expected: ["page 1: overlaps"],
+    },
 ])
     test(`check-fit: ${name}`, (t) => {
         const { folder, makeBook } = makeCollection(t);
@@ -95,6 +121,113 @@ for (const { name, style = "", pages = kTwoPages, expected } of [
         const { code, json } = run("check-fit", folder, "--json");
         assert.deepEqual(faultsOf(json()), expected);
         assert.equal(code, expected.length ? 3 : 0);
+    });
+
+const kCreditsPage = (isbn) =>
+    `<div class="bloom-page bloom-frontMatter A5Portrait" id="credits" data-xmatter-page="credits"><div class="marginBox"><div style="position:absolute"><span class="bloom-doNotPublishIfParentOtherwiseEmpty">ISBN</span><p>${isbn}</p></div><div>Thanks to all.</div></div></div>`;
+for (const { name, isbn, expected } of [
+    {
+        name: "with something beside it is a text like others",
+        isbn: "123",
+        expected: ["credits: overlaps"],
+    },
+    {
+        name: "with nothing beside it is hidden, as Bloom does",
+        isbn: "",
+        expected: [],
+    },
+])
+    test(`check-fit --matter: the label ISBN ${name}`, (t) => {
+        const { folder, makeBook } = makeCollection(t);
+        makeBook("Cat", { pages: [kCreditsPage(isbn)], head: kStyle() });
+        const { json } = run("check-fit", folder, "--matter", "--json");
+        assert.deepEqual(faultsOf(json()), expected);
+    });
+
+test("check-fit: a margin for a printer does not count on a page for a screen", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    const pages = kTwoPages.map((p) =>
+        p.replace("A5Portrait", "Device16x9Portrait"),
+    );
+    const near = (left) =>
+        makeBook("Cat", {
+            pages,
+            head: kStyle(`.marginBox{left:${left}px}`),
+        });
+    near(8); // 2 mm
+    assert.deepEqual(faultsOf(run("check-fit", folder, "--json").json()), []);
+    const strict = run("check-fit", folder, "--edge", "3", "--json").json();
+    assert.equal(faultsOf(strict).length, 2);
+    near(0);
+    assert.equal(faultsOf(run("check-fit", folder, "--json").json()).length, 2);
+});
+
+test("check-fit --hide leaves a language out", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    makeBook("Cat", { pages: kTwoPages, head: kStyle() });
+    const options = ["--show", "fr", "--hide", "en", "--json"];
+    const { books } = run("check-fit", folder, ...options).json();
+    assert.deepEqual(
+        books[0].pages.flatMap((p) => p.boxes.map((b) => b.lang)),
+        ["fr"],
+    );
+});
+
+// Pages with a picture 60 pixels high, and a text below it at some distance.
+const kSquare =
+    '<img src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2260%22 height=%2260%22/%3E" style="display:block" class="pic"/>';
+const pagesWithPicture = [1, 2, 3].map((n) =>
+    page(n, kSquare + group(textBox("en", "The cat sat."))),
+);
+const gapStyle = (gaps, more = "") =>
+    kStyle(
+        gaps
+            .map(
+                (g, i) =>
+                    `#page-${i + 1} .bloom-translationGroup{margin-top:${g}px}`,
+            )
+            .join("") + more,
+    );
+for (const { name, before = [60, 60, 60], after, more, expected } of [
+    {
+        name: "every text half as far away, and not crowded",
+        after: [30, 30, 30],
+        expected: [],
+    },
+    {
+        name: "one text that lost much more than the others",
+        after: [40, 10, 40],
+        expected: ["page 2: much closer"],
+    },
+    {
+        name: "every text crowded",
+        after: [5, 5, 5],
+        expected: [
+            "page 1: much closer",
+            "page 2: much closer",
+            "page 3: much closer",
+        ],
+    },
+    {
+        name: "a picture of a third of its height",
+        after: [60, 60, 60],
+        more: "#page-3 .pic{height:20px;width:20px}",
+        expected: ["page 3: picture smaller"],
+    },
+])
+    test(`check-fit --before: ${name}`, (t) => {
+        const { old, now } = makePair(t, {
+            before: { pages: pagesWithPicture, head: gapStyle(before) },
+            after: { pages: pagesWithPicture, head: gapStyle(after, more) },
+        });
+        const options = ["--before", old.folder];
+        const { json } = run("check-fit", now.folder, ...options, "--json");
+        assert.deepEqual(faultsOf(json()), expected);
+        const { out } = run("check-fit", now.folder, ...options);
+        assert.match(
+            out,
+            /Cat: usually [\d.]+ mm, the smallest .*; before: usually/,
+        );
     });
 
 test("check-fit --before leaves out what was so already, and reads a snapshot", (t) => {
@@ -124,6 +257,38 @@ test("check-fit names a font that is not on the computer", (t) => {
         head: kStyle('p{font-family:"No Such Font",Arial}'),
     });
     assert.match(run("check-fit", folder).out, /MISSING FONTS: No Such Font/);
+});
+
+test("check-fit says so when a font has no name", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    makeBook("Cat", { pages: kTwoPages, head: kStyle("p{font-family:''}") });
+    const { out } = run("check-fit", folder);
+    assert.match(out, /NO FONT NAME for text in en/);
+    assert.doesNotMatch(out, /MISSING FONTS/);
+});
+
+// ---- text-sizes ----
+
+test("text-sizes gives the size that a reader sees, and names the stylesheet that decides it", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    const rules = (points) =>
+        `<style title="userModifiedStyles">.normal-style{font-size:${points}pt !important}</style><link rel="stylesheet" href="customCollectionStyles.css"/>`;
+    const css = ".normal-style{font-size:16pt !important}";
+    const style = kStyle().replace("font:20px/24px Arial", "");
+    makeBook("Cat", {
+        pages: kTwoPages,
+        head: style + rules(20),
+        files: { "customCollectionStyles.css": css },
+    });
+    makeBook("Dog", { pages: kTwoPages, head: style + rules(20) });
+    const [cat, dog] = run("text-sizes", folder, "--json").json();
+    const [size] = cat.sizes;
+    assert.equal(size.points, 16);
+    assert.equal(size.ownSize, 20);
+    assert.equal(size.overriddenBy, "customCollectionStyles.css");
+    assert.deepEqual(size.pages, ["page 1", "page 2"]);
+    assert.equal(dog.sizes[0].points, 20);
+    assert.equal(dog.sizes[0].overriddenBy, null);
 });
 
 // ---- page-pictures ----
@@ -233,6 +398,23 @@ test("list-pictures tells the credit in the file from the one on the page", (t) 
     );
 });
 
+test("list-pictures uses printed page numbers, and lists places without a picture", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    const numbered = (n, content) =>
+        page(n, content).replace(`id="page-${n}"`, `id="id-${n}"`);
+    makeBook("Cat", {
+        // The first page of the file is printed as 2.
+        pages: [
+            numbered(2, picture("cat.png")),
+            numbered(3, picture("placeHolder.png")),
+        ],
+        files: { "cat.png": fakePng(600, 400) },
+    });
+    const { out } = run("list-pictures", folder, "--estimate");
+    assert.match(out, / page 2: cat\.png/);
+    assert.match(out, / page 3: NO PICTURE YET: 1 empty picture box\n/);
+});
+
 for (const { name, credit, code, message } of [
     {
         name: "kept",
@@ -262,3 +444,39 @@ for (const { name, credit, code, message } of [
         assert.match(result.out, message);
         assert.equal(result.code, code);
     });
+
+// ---- copy-credit ----
+
+for (const [from, to] of [
+    [fakePng, fakePng],
+    [fakeJpeg, fakeJpeg],
+    [fakePng, fakeJpeg],
+    [fakeJpeg, fakePng],
+])
+    test(`copy-credit: ${from.name} to ${to.name}`, (t) => {
+        const { root } = makeCollection(t);
+        const [original, made] = ["original", "made"].map((n) =>
+            path.join(root, n),
+        );
+        fs.writeFileSync(original, from(30, 20, kCredit));
+        fs.writeFileSync(made, to(10, 5));
+        assert.equal(run("copy-credit", original, made).code, 0);
+        const result = fs.readFileSync(made);
+        assert.deepEqual(
+            readCredit(result),
+            readCredit(fs.readFileSync(original)),
+        );
+        assert.equal(readCredit(result).artist, "Ana & Bo");
+        assert.deepEqual(pictureSize(result), { width: 10, height: 5 });
+    });
+
+test("copy-credit: an original without a credit changes nothing", (t) => {
+    const { root } = makeCollection(t);
+    const [original, made] = ["original", "made"].map((n) =>
+        path.join(root, n),
+    );
+    fs.writeFileSync(original, fakePng(30, 20));
+    fs.writeFileSync(made, fakePng(10, 5, kCredit));
+    assert.match(run("copy-credit", original, made).out, /no credit/);
+    assert.equal(readCredit(fs.readFileSync(made)).artist, "Ana & Bo");
+});

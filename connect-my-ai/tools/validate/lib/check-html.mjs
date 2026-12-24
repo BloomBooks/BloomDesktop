@@ -311,7 +311,7 @@ export const checkHtml = (html, { customCss = [], findings } = {}) => {
             if (pageById.has(id))
                 add(
                     "page/unique-id",
-                    `Pages ${pageById.get(id).position} and ${page.position} have the same id. Give the new one a new GUID.`,
+                    `The pages at positions ${pageById.get(id).position} and ${page.position} have the same id. Give the new one a new GUID.`,
                     el,
                 );
             else pageById.set(id, page);

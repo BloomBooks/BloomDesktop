@@ -8,6 +8,7 @@ import { numberOption, plural, runTool, ToolError } from "../lib/command.mjs";
 import { awaitsLayout, cautions, openBook, withBrowser } from "./browser.mjs";
 import { openBooks, pairWithBefore } from "./sources.mjs";
 
+const kRoomy = 5; // mm: with this much between them, nobody finds text and picture crowded
 const kUsage = `Measures whether the text on each page fits. It never changes a book.
 
   node check-fit.mjs <book or collection>
@@ -19,16 +20,27 @@ so after a change use --before. It reports, for each page:
   cut off            words of which a part does not show, because something around them hides what sticks out,
                      or because they are beyond the page
   runs over          text that goes beyond its own pane or box, and may cover something else
+  overlaps           words of two texts that lie on each other
   near the edge      text closer to the edge of the page than --edge
   touches a picture  text closer to a picture than --gap
-  words gone, words appeared   (with --before) the page shows fewer or more words than it did
+With --before also:
+  much closer        a text lost a good part of its gap to a picture: it has less than half, and under ${kRoomy} mm; or
+                     it lost more than a third, and clearly more than other pages of the book did
+  picture smaller    a picture has less than two thirds of the height that it had
+  words gone, words appeared   the page shows fewer or more words than it did
 
-  --edge <mm>        3 unless you say otherwise. Many printers cannot print the outer 4 to 5 mm.
+For each book it also prints the usual and the smallest gap between text and picture.
+
+  --edge <mm>        3 on paper, since many printers cannot print the outer 4 to 5 mm, and 1 on page sizes
+                     for screens, where nothing is printed. A number here counts for both.
   --gap <mm>         1
   --book <name>      only this book (its folder name). May be repeated.
   --show <tags>      also turn on these languages, such as fr
+  --hide <tags>      turn these off: --show fr --hide snk measures what a reader sees who chooses French
   --matter           measure the front and back pages too. Bloom builds those anew when it updates a book.
-  --json             every measurement, for a program to read
+  --json             every measurement, for a program to read. For each text also its style, its size in points,
+                     and \`roomBelow\`, the mm between its last line and the end of its pane; for each page the
+                     size of its pictures in mm
 
 It measures the ink of each word with Bloom's own fonts, in the files as they are now. When it names a missing
 font, the lines break elsewhere, and a result near the limit is not certain. Look at the pages that it names
@@ -39,6 +51,10 @@ function measurePages(withMatter) {
     /* global document, getComputedStyle, NodeFilter */
     const mm = (pixels) => Math.round((pixels * 25.4 * 10) / 96) / 10;
     const pen = document.createElement("canvas").getContext("2d");
+    /** Whether two boxes share more than a hair in both directions. */
+    const overlap = (a, b) =>
+        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
     const pictureBox = (img) => {
         const r = img.getBoundingClientRect();
         let [x, y, width, height] = [r.left, r.top, r.width, r.height];
@@ -139,6 +155,26 @@ function measurePages(withMatter) {
                 )
                 .map(pictureBox);
             const boxes = [];
+            const texts = []; // the words of each text, to find those that lie on each other
+            const isMatter = page.matches(
+                "[data-xmatter-page], .bloom-frontMatter, .bloom-backMatter",
+            );
+            // The front and back pages also have texts that are not in a box: copyright, license, the sponsor's.
+            if (isMatter)
+                for (const e of page.querySelectorAll(".marginBox *")) {
+                    const isText = [...e.childNodes].some(
+                        (n) => n.nodeType === 3 && n.data.trim(),
+                    );
+                    if (
+                        isText &&
+                        e.getClientRects().length &&
+                        !e.closest(
+                            ".bloom-editable, textarea, script, style",
+                        ) &&
+                        !texts.some((t) => t.element.contains(e))
+                    )
+                        texts.push({ element: e, words: readWords(e) });
+                }
             for (const box of page.querySelectorAll(
                 ".bloom-editable, textarea",
             )) {
@@ -149,6 +185,7 @@ function measurePages(withMatter) {
                     continue;
                 const words = readWords(box);
                 if (!words.length) continue;
+                texts.push({ element: box, words });
                 const hiders = [];
                 for (let e = box; e !== page; e = e.parentElement) {
                     const s = getComputedStyle(e);
@@ -162,7 +199,19 @@ function measurePages(withMatter) {
                 const place = box.closest(
                     ".bloom-canvas-element, .bloom-textOverPicture, .split-pane-component-inner, .marginBox",
                 );
-                const room = place.getBoundingClientRect();
+                // The pane of a page that is not divided has no height of its own in the newer look.
+                let holder = place;
+                while (
+                    holder.getBoundingClientRect().height < 1 &&
+                    holder !== page
+                )
+                    holder = holder.parentElement;
+                const room = holder.getBoundingClientRect();
+                const style = getComputedStyle(
+                    [...box.querySelectorAll("p")].find((p) =>
+                        p.textContent.trim(),
+                    ) ?? box,
+                );
                 const gaps = isOnPicture
                     ? []
                     : words.flatMap(({ ink }) =>
@@ -185,6 +234,12 @@ function measurePages(withMatter) {
                 const nearest = Math.min(...edges);
                 boxes.push({
                     lang: box.getAttribute("lang"),
+                    style: [...box.classList].find((c) => /-style$/.test(c)),
+                    points: Math.round(parseFloat(style.fontSize) * 7.5) / 10,
+                    roomBelow: mm(
+                        room.bottom -
+                            Math.max(...words.map((w) => w.ink.bottom)),
+                    ),
                     words: words.length,
                     cutOff: words
                         .filter((_, i) => lost[i] > 2)
@@ -198,8 +253,26 @@ function measurePages(withMatter) {
                     toPicture: gaps.length ? mm(Math.min(...gaps)) : null,
                 });
             }
+            const overlaps = texts.flatMap((a, i) =>
+                texts.slice(i + 1).flatMap((b) => {
+                    for (const one of a.words)
+                        for (const two of b.words)
+                            if (overlap(one.ink, two.ink))
+                                return [[one.text, two.text]];
+                    return [];
+                }),
+            );
             return {
                 id: page.id,
+                isScreen:
+                    /\b(Device|Ebook|PictureStory)\w*(Portrait|Landscape)\b/.test(
+                        page.className,
+                    ),
+                pictures: pictures.map((p) => ({
+                    width: mm(p.right - p.left),
+                    height: mm(p.bottom - p.top),
+                })),
+                overlaps,
                 words: boxes.reduce((sum, b) => sum + b.words, 0),
                 boxes,
             };
@@ -212,7 +285,13 @@ const few = (words) =>
 
 /** What is wrong with a page: [{ kind, size, text }], where a larger size is worse. */
 export function findFaults(page, limits) {
-    return page.boxes.flatMap((b) => {
+    const edge = limits.edge ?? (page.isScreen ? 1 : 3);
+    const overlaps = page.overlaps.map(([one, two]) => ({
+        kind: "overlaps",
+        size: 1,
+        text: `“${one}” and “${two}”, from two texts, lie on each other`,
+    }));
+    const inBoxes = page.boxes.flatMap((b) => {
         const where = b.lang ? ` (${b.lang})` : "";
         const faults = [];
         if (b.cutOff.length)
@@ -227,10 +306,10 @@ export function findFaults(page, limits) {
                 size: b.runsOverBy,
                 text: `the text${where} goes ${b.runsOverBy} mm beyond its box`,
             });
-        if (b.toEdge !== null && b.toEdge < limits.edge)
+        if (b.toEdge !== null && b.toEdge < edge)
             faults.push({
                 kind: "near the edge",
-                size: limits.edge - b.toEdge,
+                size: edge - b.toEdge,
                 text: `“${b.nearestEdgeWord}”${where} is ${b.toEdge} mm from the edge of the page`,
             });
         if (b.toPicture !== null && b.toPicture < limits.gap)
@@ -244,10 +323,83 @@ export function findFaults(page, limits) {
             });
         return faults;
     });
+    return [...inBoxes, ...overlaps];
 }
 
-/** The faults of a page that it did not have before, or had less. */
-export function findWorse(page, earlier, limits) {
+const middle = (numbers) =>
+    [...numbers].sort((a, b) => a - b)[numbers.length >> 1];
+
+/** Each text of a page that has a picture, now and before: [{ gap, was, lang }]. */
+function pairGaps(page, earlier) {
+    const isSame = page.boxes.length === earlier.boxes.length;
+    // When the texts cannot be paired, the nearest one stands for the page.
+    const nearest = Math.min(
+        ...earlier.boxes.map((e) => e.toPicture ?? Infinity),
+    );
+    return page.boxes
+        .map((b, i) => ({
+            gap: b.toPicture,
+            was: isSame ? earlier.boxes[i].toPicture : nearest,
+            lang: b.lang,
+        }))
+        .filter((p) => p.gap !== null && p.was > 0 && p.was !== Infinity);
+}
+
+/** How much of its gap to a picture a text of this book usually kept: 1 when nothing moved. */
+function usualShareKept(pairs) {
+    const shares = pairs.flatMap(({ page, earlier }) => {
+        const gaps = pairGaps(page, earlier).map((g) => g.gap / g.was);
+        return gaps.length ? [Math.min(...gaps)] : [];
+    });
+    return shares.length ? middle(shares) : 1;
+}
+
+/** What shrank on a page: the gap between a text and a picture, or a picture itself. */
+function findShrunk(page, earlier, usualShare) {
+    const faults = [];
+    for (const { gap, was, lang } of pairGaps(page, earlier)) {
+        const share = gap / was;
+        const isCrowded = share < 1 / 2 && gap < kRoomy;
+        const isUnlikeOthers = share < 2 / 3 && share < usualShare * 0.9;
+        if (isCrowded || isUnlikeOthers)
+            faults.push({
+                kind: "much closer",
+                size: was - gap,
+                text: `the text${lang ? ` (${lang})` : ""} is ${gap} mm from a picture, and was ${was} mm${isUnlikeOthers ? ". Other pages of this book lost less" : ""}`,
+            });
+    }
+    if (page.pictures.length === earlier.pictures.length)
+        page.pictures.forEach((p, i) => {
+            const was = earlier.pictures[i].height;
+            if (p.height < (was * 2) / 3)
+                faults.push({
+                    kind: "picture smaller",
+                    size: was - p.height,
+                    text: `a picture is ${p.height} mm high, and was ${was} mm`,
+                });
+        });
+    return faults;
+}
+
+/** The usual and the smallest gap between text and picture in a book, or undefined. */
+function gapsOf(pages) {
+    const gaps = pages
+        .flatMap((p) => p.boxes.map((b) => ({ gap: b.toPicture, on: p.name })))
+        .filter((g) => g.gap !== null && g.gap !== undefined)
+        .sort((a, b) => a.gap - b.gap);
+    return (
+        gaps.length && {
+            usual: gaps[gaps.length >> 1].gap,
+            smallest: gaps[0].gap,
+            on: gaps[0].on,
+        }
+    );
+}
+const describeGaps = (g) =>
+    `usually ${g.usual} mm, the smallest ${g.smallest} mm (${g.on})`;
+
+/** The faults of a page that it did not have before, or had less. `usualShare`: see usualShareKept. */
+export function findWorse(page, earlier, limits, usualShare) {
     const old = findFaults(earlier, limits);
     const worst = (kind) =>
         Math.max(0, ...old.filter((f) => f.kind === kind).map((f) => f.size));
@@ -261,6 +413,7 @@ export function findWorse(page, earlier, limits) {
                 ? "it was so before, but less"
                 : "it was not so before",
         }));
+    worse.push(...findShrunk(page, earlier, usualShare));
     if (page.words < earlier.words)
         worse.push({
             kind: "words gone",
@@ -291,12 +444,13 @@ async function main([given, ...others], options) {
     if (others.length)
         throw new ToolError(`Name one book or collection.\n\n${kUsage}`);
     const limits = {
-        edge: numberOption(options, "edge", 3),
+        edge: numberOption(options, "edge", undefined),
         gap: numberOption(options, "gap", 1),
     };
     const choice = {
         matter: !!options.matter,
         show: options.show?.split(",").map((s) => s.trim()),
+        hide: options.hide?.split(",").map((s) => s.trim()),
     };
     const results = await withBrowser(async (browser) => {
         const temp = path.join(browser.folder, "snapshot");
@@ -324,10 +478,17 @@ async function main([given, ...others], options) {
             const both = { ...choice, isRefitted: folders.some(awaitsLayout) };
             const now = await measure(browser, folders[0], both);
             const old = before && (await measure(browser, folders[1], both));
+            const earlierOf = (page) =>
+                old?.pages.find((p) => p.id === page.id);
+            const usualShare = usualShareKept(
+                now.pages
+                    .map((page) => ({ page, earlier: earlierOf(page) }))
+                    .filter((p) => p.earlier),
+            );
             const pages = now.pages.map((page) => {
-                const earlier = old?.pages.find((p) => p.id === page.id);
+                const earlier = earlierOf(page);
                 const faults = earlier
-                    ? findWorse(page, earlier, limits)
+                    ? findWorse(page, earlier, limits, usualShare)
                     : findFaults(page, limits);
                 return {
                     ...page,
@@ -337,7 +498,13 @@ async function main([given, ...others], options) {
                     faults,
                 };
             });
-            list.push({ book: after.name, notes: now.notes, pages });
+            list.push({
+                book: after.name,
+                notes: now.notes,
+                gaps: gapsOf(now.pages) || null,
+                ...(old ? { gapsBefore: gapsOf(old.pages) || null } : {}),
+                pages,
+            });
         }
         return list;
     });
@@ -355,6 +522,12 @@ async function main([given, ...others], options) {
                         `   ${page.name}: ${f.kind.toUpperCase()}: ${f.text}${f.was ? `; ${f.was}` : ""}`,
                     );
         }
+        const withGaps = results.filter((b) => b.gaps);
+        if (withGaps.length) console.log("\nGap between text and picture:");
+        for (const { book, gaps, gapsBefore } of withGaps)
+            console.log(
+                `   ${book}: ${describeGaps(gaps)}${gapsBefore ? `; before: ${describeGaps(gapsBefore)}` : ""}`,
+            );
         const kinds = new Map();
         for (const f of faulty.flatMap((b) => b.pages.flatMap((p) => p.faults)))
             kinds.set(f.kind, (kinds.get(f.kind) ?? 0) + 1);
@@ -369,13 +542,13 @@ async function main([given, ...others], options) {
                 "page",
             )} in ${plural(faulty.length, "book")}.${[...kinds].map(([k, n]) => ` ${k}: ${n}.`).join("")}`,
         );
-        // A missing font makes "nothing found" uncertain too, so name it for the books without faults.
+        // A missing font makes "nothing found" uncertain too, so name it once for the books without faults.
         const byNote = new Map();
         for (const { book, notes } of results.filter(
             (b) => !faulty.includes(b),
         ))
             for (const note of notes.filter((n) =>
-                n.startsWith("MISSING FONTS"),
+                /^(MISSING FONTS|NO FONT NAME)/.test(n),
             ))
                 byNote.set(note, [...(byNote.get(note) ?? []), book]);
         for (const [note, books] of byNote)
@@ -390,6 +563,7 @@ const kOptions = {
     edge: text,
     gap: text,
     show: text,
+    hide: text,
     book: { ...text, multiple: true },
     matter: { type: "boolean" },
 };

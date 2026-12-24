@@ -823,13 +823,22 @@ describe("the files of the book", () => {
             `${SPLIT}<div class="bloom-videoContainer"><video><source src="video/x.mp4#t=1,2"/></video></div>`,
         ]),
     );
+    const twoSentences = [
+        "Hello.</span>",
+        'Hello.</span> <span id="s2" class="audio-sentence">Bye.</span>',
+    ];
     breaks(
         "one recording of two",
         ["audio/file-missing"],
-        change(GOOD, [
-            "Hello.</span>",
-            'Hello.</span> <span id="s2" class="audio-sentence">Bye.</span>',
+        change(GOOD, twoSentences, [
+            'class="bloom-editable normal-style" lang="en"',
+            'class="bloom-editable normal-style bloom-visibility-code-on" lang="en"',
         ]),
+    );
+    breaks(
+        "the same in a language that does not show",
+        ["audio/unseen-file-missing"],
+        change(GOOD, twoSentences),
     );
     breaks(
         "a sentence with no id",
@@ -947,7 +956,7 @@ describe("the command", () => {
     test("names the page, the element and the line", () => {
         assert.match(
             run(broken).out,
-            /layout\/two-panes[\s\S]*page 2 \(numbered 1\) id=page-1, div\.split-pane\.horizontal-percent, line \d+/,
+            /layout\/two-panes[\s\S]*page 1 id=page-1, div\.split-pane\.horizontal-percent, line \d+/,
         );
     });
     test("accepts the .htm file itself", () => {

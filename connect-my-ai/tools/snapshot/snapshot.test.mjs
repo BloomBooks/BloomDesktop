@@ -371,6 +371,9 @@ test("the command line: messages, exit codes, and a missing Git", () => {
     assert.equal(refused.status, 2);
     assert.match(refused.stdout, /Nothing was put back[\s\S]*Cat/);
     assert.equal(run(["nonsense"]).status, 1);
+    const help = run(["--help"]);
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /^Keeps copies/);
     assert.equal(run(["take", collection]).status, 1);
     assert.equal(
         JSON.parse(run(["list", collection, "--json"]).stdout).snapshots.length,

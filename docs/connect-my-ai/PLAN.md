@@ -1,78 +1,240 @@
-# Connect my AI (BL-17639): proof of concept
+# Connect my AI (BL-17639): the plan
 
-John Hatton and the lead session agreed on this direction in chat on 24 December 2026. It
-replaces the direction in the original brief (a sparkle in Bloom, a one-time code and three
-permissions), which was designed for an AI that does everything through Bloom.
+This is the current plan, as John Hatton and the lead session settled it in conversation on 24 December 2026, after a proof of
+concept and five trials. Statements here are marked **built** (on this branch), **decided** (agreed, perhaps not built), **proposed**
+or **not verified**. [WAYS-TO-ACT.md](WAYS-TO-ACT.md) has the measurements behind the architecture.
 
-## What we are trying to find out
+## What we are finding out
 
-In a year, many people will work with an AI partner beside their desktop apps. The Bloom team has
-spent a year teaching Claude to drive Bloom for development. This experiment asks how to package
-that knowledge so that an advanced Bloom user, with a Claude subscription and a Claude desktop app
-that can run commands (Claude Code, or the Code tab of Claude Desktop), can get real work done on
-their own books. Other AI services come later.
+In a year, many people will work with an AI partner beside their desktop apps. The Bloom team has spent a year teaching Claude to
+drive Bloom for development. This effort asks how to give that knowledge to an advanced Bloom user, so that the user's own AI can get
+real work done on the user's own books.
 
-The user has an installed Bloom. They have no git knowledge, no build and no command line habits.
+The first users (decided) are people with a Claude subscription and a Claude desktop app that can run commands: Claude Code, or the
+Code tab of Claude Desktop. Other AI services come later. These users have an installed Bloom, and they have no build, no knowledge of
+Git and no command-line habits.
 
-## The scenarios, in John's words
+## The architecture
 
-- "I have all these empty divs in my 400 books, remove them." Bloom once needed an empty origami
-  pane between a picture and text to make space. It no longer does. A person spent most of a year
-  removing them by hand.
-- "Go through all my books and create a word list and look for possible misspellings."
-- "Read through this book and add a page with comprehension questions written in French", though
-  the book is in a local language.
-- "Take these ten nice, colorfully illustrated books and make me simple black and white ones that
-  will look good on a printer."
-- "Make a 'big book' version of this book that was originally designed for viewing on phones."
-- "The quality of this book is really poor because it's a bunch of old scans. Make it look clean
-  and crisp." The AI should know that Bloom has an AI image editor without being told.
-- "The voice for Myra is supposed to be a little girl, but it sounds like an adult woman. Use my
-  ElevenLabs key to replace her voice." A voice changer that works on the recording keeps the
-  pronunciation and the timing; text to speech would not.
-- "Let's add some comprehension games to this book", and "make the girl wave at the player" in a
-  scripted game. These two need the games-2027 branch, so they are outside this proof of concept.
+### A generic core, and a scenario skill only where it earns its place
 
-## What the proof of concept contains
+**Decided.** The package, `connect-my-ai/` at the root of the repo, holds generic knowledge: the book format, what Bloom does to a
+book and when, the tools that an AI has, and how to work safely. A general fact about Bloom that we find while doing one job goes into
+this core, where every other job can use it.
 
-Everything the user's Claude needs is in one folder, `connect-my-ai/` at the repo root, so that it
-can ship with Bloom and match that Bloom's version:
+**Decided.** A skill for one scenario is added only for a request that real users make often, and only where the skill saves real time
+or prevents a mistake that we have seen. The AI can do such a job without the skill, because the core is enough. The skill makes it more
+efficient.
 
-- `SKILL.md`: the entry point that Claude reads first.
-- `format/`: what a Bloom book is on disk. It starts from the 14 pages in
-  `D:/BloomBridge/docs/bloom-format`.
-- `know-how/`: which method fits which request, what goes wrong, and what to check before calling
-  a job done.
-- `tools/`: scripts that Claude runs.
-  - A validator that says whether a book is a well-formed Bloom book. It combines the validator in
-    `D:/BloomBridge/packages/lib/src/validate` with `.claude/skills/edit-bloom-book/validateBloomBook.mjs`.
-  - A comparison tool that says what a job changed in a book's text, pictures and recordings, so
-    that a valid but damaged book is caught.
-  - A way to hand a book to the running Bloom to finish, as BloomBridge does with
-    `external/process-book`.
+### Three kinds of ability, by where the code must live
 
-Safety comes from an instruction, with no change to Bloom: Claude takes a Git snapshot before it
-changes anything and after each stage, with Git's own folder kept outside the collection. Claude
-tries a change on two or three books and shows them before doing the rest, makes a new book when
-the request allows it, and leaves uploads and Team Collection check-ins until the person has looked.
+**Decided.** Each thing that the person's AI can do belongs to one of three kinds, and the kind says where we write it.
 
-## The question the experiment must answer
+| Kind of ability | Examples | Where it lives | How the AI reaches it |
+| --- | --- | --- | --- |
+| Needs Bloom's own code | Finishing the layout of a changed book; saying what Bloom would show and publish; uploading | Written once, in Bloom | A `Bloom.exe` command with no window, and an endpoint of a running Bloom's local API. A small script chooses between them |
+| Does not need Bloom's code | The validator, the before-and-after comparison, the survey, pictures of pages | Node scripts in the package | The AI runs the script |
+| Only a running Bloom can do it | Reading again a book that Bloom holds in memory; saying which collection, tab and book are open | Bloom's local API | The API only |
 
-An AI can act on the Bloom world in at least these ways: the CDP port of Bloom's WebView2, Bloom's
-HTTP API, direct changes to the files, `Bloom.exe` command-line verbs, a command line for
-bloomlibrary.org, an MCP server, and skills. A key outcome is a principled way to decide which to
-use for a given job, and which ones the team should invest in. `WAYS-TO-ACT.md` in this folder
-will hold the answer, with the evidence from running the scenarios.
+**Why abilities of the first kind get both a command and an endpoint.** John wants fully scripted use of Bloom to stay possible without
+running the whole UI, for example to upload a book or to validate one. He also wants a person who keeps Bloom open to see the books
+update. Therefore the script uses the API when a Bloom has that collection open, so that what Bloom holds in memory stays right, and it
+uses the command otherwise.
 
-## How it is tested
+Nearly all changes are made by a program that the AI writes, which changes the book's files directly. Bloom's part comes afterward.
 
-An agent that has only `connect-my-ai/` and a request in a user's words plays the user's Claude,
-on copies of real books under `D:/connect-my-ai-poc/`. What it gets wrong is fixed in the package,
-and a fresh agent tries again. No money is spent: the image scenario uses the AI image editor's
-free dummy model, and the voice scenario is written up but not run.
+```mermaid
+flowchart TB
+    person["The person"]
+    claude["The person's Claude"]
+    person -->|"asks for a job"| claude
 
-## Limits
+    subgraph package["The package, shipped inside Bloom with node.exe"]
+        knowledge["Pages about Bloom<br/>SKILL.md, core, format, skills"]
+        checks["Does not need Bloom's code<br/>validator, comparison, survey, page pictures"]
+        chooser["The script that chooses<br/>tools/bloom/bloom.mjs"]
+    end
 
-- Nothing merges to `master` until John says that `master` is open for 6.7.
-- A real undo system inside Bloom is outside this effort.
-- The original repo `D:/BloomBridge` is read, never changed.
+    claude -->|"reads"| knowledge
+    claude -->|"runs"| checks
+    claude -->|"runs"| chooser
+    claude -->|"changes with its own programs"| files[("The book's files")]
+    checks -->|"read"| files
+
+    subgraph bloom["Bloom"]
+        command["Bloom.exe command<br/>no window"]
+        api["Local API<br/>of a running Bloom"]
+        own["Needs Bloom's own code<br/>finish layout, what would show and publish, upload"]
+        live["Only a running Bloom can do it<br/>reload a book, say what is open"]
+        command --> own
+        api --> own
+        api --> live
+    end
+
+    chooser -->|"no Bloom has the collection open"| command
+    chooser -->|"a Bloom has the collection open"| api
+    own -->|"reads and saves"| files
+```
+
+The diagram shows the decided design. Of the abilities that need Bloom's own code, only finishing the layout has both a command and an
+endpoint today. Uploading has only a command, and "what Bloom would show and publish" has no command or endpoint of its own yet.
+
+### Node ships with Bloom
+
+**Decided.** Bloom will bring `node.exe` with it, because a user's computer will not have Node and the person should not have to
+install it. The reasons are:
+
+- The tools of this proof of concept, as committed in a7be89ccb7, are about 10,300 lines of Node, without their tests and the HTML parser that they include. The
+  validator and the comparison are about 4,350 of those lines. Rewriting them in C# would buy nothing that a user can see.
+- Claude writes a new program for nearly every job, and it writes such programs best in Node.
+- A future Bloom built on Electron contains Node. It can run a Node script with its own binary, through the `ELECTRON_RUN_AS_NODE`
+  switch, unless the build disables that switch.
+
+.NET is the right home only for what needs Bloom's own code. We considered running the scripts in WebView2 and set it aside: a web page
+cannot touch files, so Bloom would need a custom runner, which Claude has never seen.
+
+**Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. Compressed by itself, it is 34.7 MB with gzip and 23.6 MB with xz. **Not
+verified:** how much it adds to Bloom's installer, because nobody has built an installer with it.
+
+### How it reaches the person's Claude
+
+**Decided, not built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. A sparkle button
+in Bloom gives the person words to paste into their AI. The words name the path of the guide (`SKILL.md`), the open collection and the
+path of Node.
+
+**Decided.** This version has no one-time code and no choice of permissions, because Claude works on files and Bloom is not guarding a
+connection. Bloom cannot know that the person pasted the words, so it shows no "connected" indicator.
+
+### Safety
+
+**Decided and built.** Before Claude changes anything, and after each stage, it takes a Git snapshot that is kept outside the
+collection. This is an instruction in the package plus a script, `tools/snapshot/snapshot.mjs`. Claude also tries a change on two or
+three books and shows them before doing the rest, and it leaves uploads and Team Collection check-ins until the person has looked. A
+real undo inside Bloom is outside this effort.
+
+**A known risk, not addressed.** Any program or web page on the computer can call Bloom's local API. As more abilities go behind that API,
+this matters more. One answer is a key that travels in the words that the person pastes. It is not built, and it is an open question
+below.
+
+### The other ways of acting
+
+- **CDP** (driving Bloom's window through its WebView2) stays a tool for the team's own tests and development (decided).
+- **An MCP server** adds no ability. It would be a second way to reach the same commands, worth building only to reach AI apps that
+  cannot run commands (decided; none exists).
+- **[`blorg`](https://github.com/BloomBooks/blorg-cli)**, the command line for bloomlibrary.org, belongs to a separate world from the
+  books on the computer. When the person's AI should act there, it gets the same treatment: commands, plus a section of the skill
+  (decided; not started).
+
+## What is built on this branch
+
+**In the package, `connect-my-ai/`:**
+
+- `SKILL.md`, the page that Claude reads first; `core/`, the generic pages (what Bloom does to a book and when, working safely, the
+  tools, looking at pages); and `format/`, what a Bloom book is on disk, which started from BloomBridge's format pages.
+- `skills/`, four scenario skills that Claude opens only when the request matches: removing empty panes, finding misspellings, black
+  and white versions, and big books. That users ask for these often is an assumption that the first users should confirm.
+- In Bloom: a "Use my own AI" button in the top bar, whose dialog gives the words to paste; `Bloom.exe checkBook` and
+  `external/check-book`; and `external/process-book` from any tab.
+- Tools for checking and safety: the validator, the comparison, the snapshots.
+- Tools for looking: the survey of a collection, text and word lists, pictures of pages, a check that text fits and a check of picture
+  credits.
+- `tools/copy-book`, which makes a new book from an existing one.
+- `tools/bloom/bloom.mjs`, the script that chooses between a running Bloom and the command. `find` says which Blooms are here and what
+  each can do. `finish` lays out changed books. `refresh` makes a running Bloom read a book again. `check` has Bloom publish a
+  temporary copy, and reports the pages and languages that a reader would get.
+
+**In Bloom, 785 added lines in 11 files, and 191 lines of tests:**
+
+- `Bloom.exe processBook`, new on this branch, does with no window what `external/process-book` does in a running Bloom.
+- Both now report the pages where text does not fit. On master, `external/process-book` replies with only a page count.
+- `common/instanceInfo` now also gives Bloom's version, its `external/` endpoints, the active tab, the selected book, and whether the
+  collection is a Team Collection.
+- A call to an `external/` endpoint that does not exist now gets a 404 reply and shows the person nothing. On master, developer, alpha
+  and beta builds show a dialog.
+- `external/process-book` now refuses a book folder in any Team Collection. On master it looks only at the collection that is open.
+
+**Decided but not built:** shipping the package and Node inside Bloom, the sparkle button and its words, a report from Bloom itself of
+what it would show and publish, and an endpoint for uploading. As committed in a7be89ccb7, `SKILL.md` tells Claude to install Node with
+`winget`, and the package's `README.md` calls the delivery undecided, so both pages must change.
+
+## What the trials showed
+
+In each trial, an agent that had only the package played the user's Claude. It got a request in a user's words and worked on copies of real
+books. The package has been improved since, so these results describe the package as it was during the trials.
+
+| Request | Result | What stayed open |
+| --- | --- | --- |
+| Remove the empty boxes from 63 books | 216 panes removed from 11 books. Scored independently against an answer key: none removed wrongly, all structurally correct | One wrong fact told to the person, so 40 strips in 3 books stayed that could have gone |
+| A Soninke word list with possible misspellings | A spreadsheet of 1,086 words and 23 words to look at; no book changed | Nobody who knows Soninke has judged the 23 |
+| French comprehension questions in two books | Both pages added, with a style for their text, and nothing else changed | One book's page is left out of the published book until the person chooses French for publishing |
+| A big book from a phone book | A new A4 book, with text, pictures and recordings intact | Bloom has still to lay it out, and Bloom's update will probably remove the sponsors' logos |
+| Black and white versions of four books | Four new books, with the originals unchanged | Nobody has opened them in Bloom or printed them |
+
+Only the first trial was scored by somebody else. The other four results come from the trial agents' own reports and checks.
+
+**No wrong edit to a book was found in any trial, and the weak point was knowing what Bloom would do next.** The one wrong fact in the scored
+trial was a guess about which theme Bloom gives three old books. By contrast, two agents had an installed Bloom process a copy, and learned
+what no other check had shown. One learned that Bloom would leave the French page out of the published book. The other saw the sponsors'
+logos disappear from the big book, though through `hydrate`, which does not read the collection's branding, so that needs a look with
+`processBook`. **This is the reason to invest in letting the AI ask Bloom.**
+
+Two faults in the trials had nothing to do with Bloom. The package's commands for black and white pictures gave poor results, so that agent
+worked out its own. In the empty boxes job, a "before and after" picture was cropped through a line of text and worried the person, until
+the agent measured the page and made the picture again.
+
+## Example requests
+
+These came to John's mind as examples. **We use them as tests. They are not a list of things to build.**
+
+- "I have all these empty divs in my 400 books, remove them." Bloom once needed an empty origami pane to make space between a picture and
+  its text. Newer themes make that space. A person spent most of a year removing such panes by hand. *(Tried)*
+- "Go through all my books and create a word list and look for possible misspellings." *(Tried)*
+- "Read through this book and add a page with comprehension questions written in French", though the book is in a local language. *(Tried)*
+- "Take these ten nice, colorfully illustrated books and make me simple black and white ones that will look good on a printer." *(Tried)*
+- "Make a 'big book' version of this book that was originally designed for viewing on phones." *(Tried)*
+- "The quality of this book is really poor because it's a bunch of old scans. Make it look clean and crisp." The AI should know that
+  Bloom has an AI image editor without being told. *(Not tried)*
+- "The voice for Myra is supposed to be a little girl, but it sounds like an adult woman. Use my ElevenLabs key to replace her voice." A
+  voice changer that works on the recording keeps the pronunciation and the timing, and text to speech would not. *(Written up in the package,
+  not tried)*
+- "Let's add some comprehension games to this book", and "make the girl wave at the player" in a scripted game. These need the games-2027
+  branch, so they are outside this proof of concept.
+
+## Open questions
+
+- **How much does Node add to Bloom's installer?** Compressed by itself it is 24 to 35 MB. Building an installer with it will settle this.
+  We should also see what a Bloom update does while the person's Claude is running that `node.exe`, since Windows locks a running program's
+  file.
+- **How does Git get to the user?** The snapshots need Git, most users do not have it, and Claude Code on Windows no longer requires it.
+  Shipping Node does not answer this. The choices are to ship a small Git too, to have Claude install it, or to keep the copies some other
+  way.
+- **Should the local API require a key?** The pasted words could carry it. BloomBridge and Bloom's own pages call the same API, so a key
+  affects them too.
+- **Can `external/process-book` run from any tab?** Today it refuses unless the Collection tab is showing, so that it never writes a
+  book out from under the editor. Because the command also refuses a collection that is open, a person in the Edit tab has to change
+  tabs before Claude can finish a book.
+- **What do we do about Team Collections?** Today both the command and the `external/` endpoints refuse to change their books, and the
+  person must check the book out and work in Bloom. Nothing stops an AI from changing the files directly, which can lose the work.
+- **What about Mac and Linux?** Bloom, `node.exe` and `tools/bloom/bloom.mjs` are for Windows today. Some of the package's other scripts
+  allow for the other systems, but they have been run only on Windows.
+- **Which scenario skills meet the bar?** None is chosen. We need to learn which requests real users make often.
+
+## Before any of this merges
+
+This work targets Bloom 6.7. **Nothing merges to `master` until John says that `master` is open for 6.7.** Before a merge, these must happen:
+
+- Build what is decided and unbuilt: the package and Node in the installer, the button and its words, and the remaining abilities that the
+  first version needs.
+- Bring `SKILL.md` and the package's `README.md` in line with the decisions here.
+- Answer the questions above about installer size, Git and the API key.
+- Test every new behavior in Bloom. The unit tests so far cover how `processBook` finds and refuses books, the form of the text report and
+  the 404 reply. Have CI run the package's own Node tests too.
+- Write e2e tests for the button, and for finishing a book both with Bloom open and with Bloom closed.
+- Localize what the button and its dialog show.
+- Try the whole path on a computer with an installed Bloom, a Claude app and no developer tools.
+
+## How the package is tested
+
+An agent that has only `connect-my-ai/` and a request in a user's words plays the user's Claude, on copies of real books under
+`D:/connect-my-ai-poc/`. We fix in the package whatever it got wrong, and a fresh agent tries again. The proof of concept spends no
+money. The original repo `D:/BloomBridge` is read and never changed.

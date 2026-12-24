@@ -18,8 +18,9 @@ Write a rule for the style instead (see [styles.md](styles.md)):
 <div class="bloom-editable Question-style" lang="en">
 ```
 
-The reason: the user cannot change a look that is on the element. Bloom's Format dialog changes the style, and the `style` attribute wins over
-it. And the look is on one box in one language, so the next page and the translation do not have it.
+The reason: the user cannot change a look that is on the element. Bloom's Format dialog changes the style, and the
+`style` attribute wins over it. And the look is on one box in one language, so the next page and the translation do not
+have it.
 
 ## What a `style` attribute is for
 
@@ -32,17 +33,19 @@ Position and size, which are different for every element:
 | A cropped `<img>` | `left`, `top`, `width` |
 | A page | CSS variables, such as `--page-background-color` |
 
-Bloom also writes some by itself: `min-height` on a text box, `font-size` in pixels on a translation group (a measurement, which Bloom makes again when it opens the
-page), and `color` on text over a picture. Leave what is there, and do not add more.
+Bloom also writes some by itself: `min-height` on a text box, `font-size` in pixels on a translation group (a
+measurement, which Bloom makes again when it opens the page), and `color` on text over a picture. Leave what is there,
+and do not add more.
 
 ## In the text
 
-When a user colors a few words, Bloom writes `<span style="color: #ff1616">`. Keep these. For bold and italic it uses `<strong>` and `<em>`. Do not
-use a `<span>` with a style to give a whole paragraph a look.
+When a user colors a few words, Bloom writes `<span style="color: #ff1616">`. Keep these. For bold and italic it uses
+`<strong>` and `<em>`. Do not use a `<span>` with a style to give a whole paragraph a look.
 
 ## Activity pages
 
-Pages with the class `bloom-interactive-page` have their own markup, with more styles on elements. The validator does not apply this rule to them.
+Pages with the class `bloom-interactive-page` have their own markup, with more styles on elements. The validator does
+not apply this rule to them.
 
 ## See also
 

@@ -87,7 +87,7 @@ function getElementsThatCanOverflowOrNeedToBeResized(
 }
 
 // BL-1260: a page with more boxes than this is not checked for overflow at all, and shows no marks.
-const kMaxBoxesToCheck = 30;
+export const kMaxBoxesToCheck = 30;
 
 // Whether the page was cleared because it had more than kMaxBoxesToCheck boxes, when it loaded or
 // since, so that, once it is back under the limit, all of its boxes are checked again. One flag is

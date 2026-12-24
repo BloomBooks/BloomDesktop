@@ -1,0 +1,77 @@
+using System.IO;
+using Bloom.Api;
+using SIL.IO;
+
+namespace Bloom
+{
+    /// <summary>
+    /// What a person gives to their own AI so that it can work on the books on this computer: where the
+    /// guide is that ships with this Bloom (the connect-my-ai folder), and how to find this Bloom.
+    /// </summary>
+    public static class ConnectMyAi
+    {
+        /// <summary>
+        /// The guide that the AI reads first. The connect-my-ai folder is in the program folder of an
+        /// installed Bloom, and at the root of the repo when a developer runs Bloom.
+        /// </summary>
+        public static string GuidePath =>
+            Path.Combine(
+                FileLocationUtilities.GetDirectoryDistributedWithApplication("connect-my-ai"),
+                "SKILL.md"
+            );
+
+        /// <summary>
+        /// The Node that came with this Bloom to run the guide's tools, or null if none did (as when a
+        /// developer runs Bloom).
+        /// </summary>
+        public static string NodePath =>
+            FileLocationUtilities.GetFileDistributedWithApplication(true, "node.exe");
+
+        /// <summary>
+        /// The words to paste into the AI, about the collection in <paramref name="collectionFolder"/>.
+        /// </summary>
+        public static string GetWordsToPaste(string collectionFolder) =>
+            MakeWordsToPaste(
+                GuidePath,
+                collectionFolder,
+                NodePath,
+                Shell.GetShortVersionInfo(),
+                BloomServer.ServerUrl
+            );
+
+        /// <summary>
+        /// Write the words to paste. They are for the AI, so they are not localized.
+        /// </summary>
+        /// <param name="nodePath">null if no Node came with this Bloom</param>
+        internal static string MakeWordsToPaste(
+            string guidePath,
+            string collectionFolder,
+            string nodePath,
+            string bloomVersion,
+            string serverUrl
+        )
+        {
+            var node =
+                nodePath == null
+                    ? "use the one on this computer, version 20 or later (none came with this Bloom)"
+                    : nodePath;
+            return $@"Please help me work on the books that I make with Bloom, a program on this computer. Bloom wrote this message for you.
+
+Before you do anything else, read this guide, which came with my Bloom. It says how Bloom books work, how to change them safely, and which tools you have:
+{guidePath}
+
+My collection of books: {collectionFolder}
+Node, to run the guide's tools: {node}
+My Bloom: version {bloomVersion}, running now at {serverUrl}
+
+Save a copy of the collection, in the way that the guide describes, before you change anything in it.
+
+If you cannot run commands on this computer, or cannot read that file, stop there and tell me so. Say that I need to paste this message into an AI app that can run commands on my computer, such as the Code tab of the Claude desktop app, or Claude Code.
+
+When you have read the guide, tell me briefly what you can do with my books, and ask me what I would like to do.".Replace(
+                "\r\n",
+                "\n"
+            );
+        }
+    }
+}

@@ -394,8 +394,15 @@ export const RULES = [
         id: "audio/file-missing",
         severity: "warning",
         page: "talking-books.md",
-        rule: "In a book that has recordings, every `audio-sentence` has `audio/<its id>.mp3` or `.wav`.",
+        rule: "In a book that has recordings, every `audio-sentence` of the story that shows has `audio/<its id>.mp3` or `.wav`.",
         why: "The reader hears nothing for that sentence. A sentence that nobody has recorded yet looks the same, so compare with the count before the edit.",
+    },
+    {
+        id: "audio/unseen-file-missing",
+        severity: "info",
+        page: "talking-books.md",
+        rule: "Notes the same for text that is not story text in view: hidden languages, picture descriptions, and the front and back pages.",
+        why: "Often nobody meant to record these, and a book whose whole story is recorded can still have many.",
     },
     {
         id: "audio/has-id",

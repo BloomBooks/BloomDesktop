@@ -1,7 +1,7 @@
 # Text and languages
 
-All the text that a reader sees is in a **translation group**: a container with one box for each language. Bloom
-shows the boxes of the languages that the book is set to show, and hides the others.
+All the text that a reader sees is in a **translation group**: a container with one box for each language. Bloom shows
+the boxes of the languages that the book is set to show, and hides the others.
 
 ```html
 <div class="bloom-translationGroup normal-style" data-default-languages="auto">
@@ -16,8 +16,8 @@ shows the boxes of the languages that the book is set to show, and hides the oth
 </div>
 ```
 
-- `.bloom-editable` is one language's text. It is always a `<div>`, a direct child of the group, with a `lang`
-  that is not empty. Bloom never shows a box with no language.
+- `.bloom-editable` is one language's text. It is always a `<div>`, a direct child of the group, with a `lang` that is
+  not empty. Bloom never shows a box with no language.
 - A group has only one box for each language. Bloom joins the text of two into one.
 - One group never contains another.
 - A `<label class="bubble">` in a group is a hint for the person who edits.
@@ -27,14 +27,33 @@ shows the boxes of the languages that the book is set to show, and hides the oth
 - Take the boxes on pages, not those in the data div, or you will count the title twice.
 - Choose the language by `lang`. **Hidden languages are there too.** The book's main language is the value of
   `contentLanguage1` in the [data div](data-div.md).
+- `tools/text/extract-text.mjs` and `word-list.mjs` follow these rules. Use them, or `readBooks` in
+  `tools/lib/books.mjs`, before you write your own.
 - Leave out `lang="z"`. It is the pattern that Bloom copies to add a language, and `lang="*"` marks text that has no
   language, such as a number.
-- Text on the front and back matter is mostly names, credits and Bloom's own words. For a word list, take content
-  pages and the title.
-- A group with the class `bloom-imageDescription` describes a picture for people who cannot see it. It is text of
-  the book, but it is not printed.
-- Words are not always whole: `<span>` elements for recordings can begin and end anywhere, and a word may have a
-  soft hyphen or a joiner (such as U+200D) that belongs to the script. Join the text of the whole `<p>` first.
+- Text on the front and back matter is mostly names, credits and Bloom's own words. For a word list, take content pages
+  and the title.
+- A group with the class `bloom-imageDescription` describes a picture for people who cannot see it. It is text of the
+  book, but it is not printed: [picture-descriptions.md](picture-descriptions.md). In one collection these were a third of all the words, so say whether you counted them.
+- Text that is part of a picture, or of a scanned page, is in no box.
+- Words are not always whole: `<span>` elements for recordings can begin and end anywhere, and a word may have a soft
+  hyphen or a joiner (such as U+200D) that belongs to the script. Join the text of the whole `<p>` first.
+
+## What a book says, when you do not know its language
+
+Look in this order, and tell the person how sure you are of the story and from what:
+
+1. The same text in another language, hidden in the book: `survey.mjs "<book>" --pages` shows it all.
+2. `summary` and `originalTitle` in `meta.json`, and the picture descriptions.
+3. The pictures, every one of them.
+4. Other books of the collection that have both languages, which serve as a small dictionary.
+5. The person: "From the pictures I think that the hyena is tricked over a melon. Is that right?"
+
+If you write something about the story, such as questions, base each on a page, and give the person the page numbers and
+the answers that you expect. A wrong question in a printed school book costs far more than asking.
+
+If you translate, text that you add has no recording, and somebody who speaks the language must read it before it is
+shared.
 
 ## Changing text
 
@@ -85,12 +104,10 @@ book, `bloom-visibility-code-on` says so.
 
 ## Style
 
-A class that ends in `-style` says how the text looks. See [styles.md](styles.md), and [styling-rule.md](styling-rule.md) for
-why there is no `style` attribute with a font here. A `min-height` in the `style` of a box is Bloom's own.
+A class that ends in `-style` says how the text looks. See [styles.md](styles.md), and
+[styling-rule.md](styling-rule.md) for why there is no `style` attribute with a font here. A `min-height` in the `style`
+of a box is Bloom's own.
 
 ## See also
 
 [data-div.md](data-div.md), [talking-books.md](talking-books.md), [pages.md](pages.md).
-
-For maintainers: `TranslationGroupManager.cs` (`ShouldNormallyShowEditable`, `UpdateContentLanguageClassesOnElement`,
-`FixDuplicateLanguageDivs`), and `src/BloomBrowserUI/bookEdit/js/translationGroupLanguages.ts`.

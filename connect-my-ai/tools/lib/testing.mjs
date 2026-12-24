@@ -40,6 +40,13 @@ export function makeCollection(t, { settings = "", name = "Cats" } = {}) {
     t.after(() =>
         fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
     );
+    // Snapshots of test collections must not land among the person's own.
+    const before = process.env.CONNECT_MY_AI_SNAPSHOTS;
+    process.env.CONNECT_MY_AI_SNAPSHOTS = path.join(root, "snapshots");
+    t.after(() => {
+        if (before === undefined) delete process.env.CONNECT_MY_AI_SNAPSHOTS;
+        else process.env.CONNECT_MY_AI_SNAPSHOTS = before;
+    });
     const folder = path.join(root, name);
     fs.mkdirSync(folder);
     fs.writeFileSync(
