@@ -4030,6 +4030,34 @@ namespace BloomTests.Book
             Assert.That(GetFirstEditableParagraph(dom).InnerXml, Is.EqualTo("abcd"));
         }
 
+        // Nested character markup that holds only zero-width characters is removed completely,
+        // not just its innermost element (BL-17642).
+        [Test]
+        public void UpdateCharacterStyleMarkup_RemovesNestedEmptyMarkup()
+        {
+            var dom = new HtmlDom(
+                "<html><body><div class='bloom-editable'><p><strong><em><sup>\u200B\u200B</sup></em></strong><strong>A SUMMARY</strong></p></div></body></html>"
+            );
+            Bloom.Book.Book.UpdateCharacterStyleMarkup(dom);
+            Assert.That(
+                GetFirstEditableParagraph(dom).InnerXml,
+                Is.EqualTo("<strong>A SUMMARY</strong>")
+            );
+        }
+
+        // A book's .htm is read into empty elements, which the DOM writes as <em />, not <em></em>.
+        [Test]
+        public void UpdateCharacterStyleMarkup_RemovesEmptyMarkupReadFromABookFile()
+        {
+            var dom = new HtmlDom(
+                XmlHtmlConverter.GetXmlDomFromHtml(
+                    "<html><head></head><body><div class='bloom-editable'><p>a<strong><em></em></strong>b<u></u>c</p></div></body></html>"
+                )
+            );
+            Bloom.Book.Book.UpdateCharacterStyleMarkup(dom);
+            Assert.That(GetFirstEditableParagraph(dom).InnerXml.Trim(), Is.EqualTo("abc"));
+        }
+
         [Test]
         public void UpdateCharacterStyleMarkup_RemovesAttributesFromNonSpanParagraphChildren()
         {

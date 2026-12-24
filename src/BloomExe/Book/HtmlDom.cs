@@ -4212,23 +4212,29 @@ namespace Bloom.Book
             return CleanupHtml5(output.ToString());
         }
 
-        // xml output will produce things like <title /> or <div /> for empty elements, which are not valid HTML 5 and produce
-        // weird results; for example, the browser interprets <title /> as the beginning of an element that is not terminated
-        // until the end of the whole document. Thus, everything becomes part of the title. This then causes errors in our
-        // thumbnail generation because gecko thinks the document has an empty  body (the real one is lost inside the title).
-        // Also, embedded controls (like ReaderTools.htm) now pass through this xml-to-html conversion, and this file contains
-        // several more kinds of empty element, some of which have attributes.
-        // There are probably more elements than these which may not be empty. However we can't just use [^ ]* in place of title|div
-        // because there are some elements that never have content like <br /> which should NOT be converted.
-        // It seems safest to just list the ones that can occur empty in Bloom...if we can't find a more reliable way to convert to HTML5.
+        // xml output writes an empty element as <title /> or <em />, and HTML has no self-closing tags
+        // except on its void elements (<br />, <img />...). A browser reads any other one as an open
+        // tag, and puts everything after it inside the element: <title /> swallows the whole body, and
+        // <em /> puts the rest of a paragraph into italics, which the page then saves (BL-17642). So
+        // every empty element that is not void gets an end tag. (In SVG, <path /> and <path></path>
+        // mean the same.) The attributes are matched one by one, because a value may hold "/>": the
+        // writer always quotes a value with double quotes and escapes any double quote in it. A CDATA
+        // section or a comment is matched whole and left as it is, since its text is not markup: the
+        // user stylesheet is CDATA, and a CSS string in it may hold "<em />".
         private static readonly Regex s_regexEmptyElementNeedingEndTag = new Regex(
-            "<(title|div|i|table|td|span|style|script|textarea|button) ([^<]*)/>",
-            RegexOptions.Compiled
+            "<!\\[CDATA\\[.*?\\]\\]>|<!--.*?-->|<(?!(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)[\\s/>])([A-Za-z][\\w:.-]*)((?:\\s+[^\\s=/>\"]+=\"[^\"]*\")*)\\s*/>",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline
         );
 
         private static string CleanupHtml5(string xhtml)
         {
-            xhtml = s_regexEmptyElementNeedingEndTag.Replace(xhtml, "<$1 $2></$1>");
+            xhtml = s_regexEmptyElementNeedingEndTag.Replace(
+                xhtml,
+                match =>
+                    match.Groups[1].Success
+                        ? $"<{match.Groups[1].Value}{match.Groups[2].Value}></{match.Groups[1].Value}>"
+                        : match.Value
+            );
             //now insert the non-xml-ish <!doctype html>
             return string.Format("<!DOCTYPE html>{0}{1}", Environment.NewLine, xhtml);
         }
