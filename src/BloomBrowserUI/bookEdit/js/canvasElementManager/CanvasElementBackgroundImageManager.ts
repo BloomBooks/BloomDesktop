@@ -19,6 +19,10 @@ import {
     kHasCanvasElementClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { pxToNumber } from "../../toolbox/canvas/canvasElementCssUtils";
+import {
+    sizeBackgroundImageWasFittedTo,
+    updateBloomCanvasSizeData,
+} from "./CanvasElementResizeAdjustments";
 import { getImageContentTransform } from "../imageContentTransform";
 import {
     getBackgroundImageSizeWithBleed,
@@ -99,15 +103,36 @@ export function handleResizeAdjustments(
     getActiveElement: () => HTMLElement | undefined,
     alignControlFrameWithActiveElement: () => void,
 ): void {
+    const conversions: Promise<void>[] = [];
     bloomCanvases.forEach((bloomCanvas) => {
-        switchBackgroundToCanvasElementIfNeeded(
+        const conversion = switchBackgroundToCanvasElementIfNeeded(
             state,
             bloomCanvas,
             getActiveElement,
             alignControlFrameWithActiveElement,
         );
+        if (conversion) conversions.push(conversion);
         adjustChildrenIfSizeChanged(bloomCanvas);
     });
+    if (conversions.length === 0) return;
+    // Taking an old img out when its conversion ends can change the size of other bloom-canvases
+    // on the page as well as its own: the buttons of a game share a row, and each is as wide as
+    // its content needs. A picture fitted before that sits in a frame of another size, off centre
+    // and cut off (BL-17640). So once every conversion on the page has ended, fit again whatever
+    // they left misfitted, whether or not each conversion succeeded. This holds the conversion
+    // delay, so a save waits for it.
+    void wrapWithRequestPageContentDelay(
+        () =>
+            Promise.allSettled(conversions).then(() =>
+                refitBackgroundImagesFittedToAnotherSize(
+                    state,
+                    bloomCanvases,
+                    getActiveElement,
+                    alignControlFrameWithActiveElement,
+                ),
+            ),
+        kBackgroundConversionDelayId,
+    );
 }
 
 // If a bloom-canvas has a non-placeholder background image, we switch the
@@ -123,7 +148,7 @@ function switchBackgroundToCanvasElementIfNeeded(
     bloomCanvas: HTMLElement,
     getActiveElement: () => HTMLElement | undefined,
     alignControlFrameWithActiveElement: () => void,
-) {
+): Promise<void> | undefined {
     const bgCanvasElement =
         getBackgroundCanvasElementFromBloomCanvas(bloomCanvas);
     if (bgCanvasElement) {
@@ -133,7 +158,7 @@ function switchBackgroundToCanvasElementIfNeeded(
         repairInterruptedBackgroundConversion(bloomCanvas, bgCanvasElement);
         return; // already have one.
     }
-    switchBackgroundToCanvasElement(
+    return switchBackgroundToCanvasElement(
         state,
         bloomCanvas,
         getActiveElement,
@@ -175,7 +200,7 @@ function switchBackgroundToCanvasElement(
     bloomCanvas: HTMLElement,
     getActiveElement: () => HTMLElement | undefined,
     alignControlFrameWithActiveElement: () => void,
-) {
+): Promise<void> {
     const oldBgImage = getImageFromContainer(bloomCanvas);
     let bgCanvasElement =
         getBackgroundCanvasElementFromBloomCanvas(bloomCanvas);
@@ -247,7 +272,7 @@ function switchBackgroundToCanvasElement(
     // bloom-canvas alongside a new, still-hidden background canvas element: a page whose image
     // can't be cropped or deleted (BL-16870). Holding an outer delay across the cleanup means
     // such a save waits until the old img is gone and the new element is visible.
-    void wrapWithRequestPageContentDelay(
+    return wrapWithRequestPageContentDelay(
         () =>
             setupBackgroundImageAttributes(
                 state,
@@ -256,14 +281,97 @@ function switchBackgroundToCanvasElement(
                 alignControlFrameWithActiveElement,
                 bgCanvasElement,
                 true,
-            ).finally(() => {
-                bgCanvasElement.style.visibility = "";
-                SetupMetadataButton(bloomCanvas);
-                if (oldBgImage) {
-                    oldBgImage.remove();
-                }
-            }),
+            )
+                .finally(() => {
+                    bgCanvasElement.style.visibility = "";
+                    SetupMetadataButton(bloomCanvas);
+                    if (oldBgImage) {
+                        oldBgImage.remove();
+                    }
+                })
+                .then(() => undefined),
         kBackgroundConversionDelayId,
+    );
+}
+
+// True if the background canvas element was fitted to a bloom-canvas of another size than its
+// bloom-canvas has now (see sizeBackgroundImageWasFittedTo).
+function backgroundImageWasFittedToAnotherSize(
+    bloomCanvas: HTMLElement,
+    bgElement: HTMLElement,
+): boolean {
+    const style = bgElement.style;
+    if (
+        ![style.left, style.top, style.width, style.height].every((v) =>
+            v.endsWith("px"),
+        )
+    ) {
+        return false; // not a size Bloom wrote, so not one we know how to judge
+    }
+    const { width: canvasWidth, height: canvasHeight } =
+        getExactClientSize(bloomCanvas);
+    if (canvasWidth <= 0 || canvasHeight <= 0) {
+        return false; // adjustBackgroundImageSizeToFit cannot fit anything to it either
+    }
+    // More than the browser's rounding of the values that Bloom wrote can explain.
+    const kTolerancePx = 1;
+    const fittedTo = sizeBackgroundImageWasFittedTo(bgElement);
+    return (
+        Math.abs(fittedTo.width - canvasWidth) > kTolerancePx ||
+        Math.abs(fittedTo.height - canvasHeight) > kTolerancePx
+    );
+}
+
+// Fit again each background picture in `bloomCanvases` that was fitted to a bloom-canvas of another
+// size than its bloom-canvas has now, and record the size it is now fitted to.
+//
+// Only a bloom-canvas whose one canvas element is its background picture qualifies. When other
+// canvas elements (bubbles, text) sit on the picture, the resize code
+// (adjustCanvasElementChildrenIfSizeChanged) scales them and the picture as one group, which may
+// rightly leave the picture off centre, and refitting the picture alone would move it away from
+// them. A picture whose conversion is still under way (its canvas element is still hidden) is left
+// to that conversion, which fits it once it has loaded. So is a picture that has not loaded (a
+// missing file may never load, and then the fit would wait for it for ever); a placeholder has
+// nothing to load.
+export function refitBackgroundImagesFittedToAnotherSize(
+    state: BackgroundImageManagerState,
+    bloomCanvases: HTMLElement[],
+    getActiveElement: () => HTMLElement | undefined,
+    alignControlFrameWithActiveElement: () => void,
+): Promise<void> {
+    const refits = bloomCanvases.map((bloomCanvas) => {
+        const bgElement =
+            getBackgroundCanvasElementFromBloomCanvas(bloomCanvas);
+        if (
+            !bgElement ||
+            bgElement.style.visibility === "hidden" ||
+            bloomCanvas.getElementsByClassName(kCanvasElementClass).length !==
+                1 ||
+            !pictureHasLoadedOrIsPlaceholder(bgElement) ||
+            !backgroundImageWasFittedToAnotherSize(bloomCanvas, bgElement)
+        ) {
+            return Promise.resolve();
+        }
+        return adjustBackgroundImageSize(
+            state,
+            bloomCanvas,
+            bgElement,
+            false,
+            getActiveElement,
+            alignControlFrameWithActiveElement,
+        ).then(() => updateBloomCanvasSizeData(bloomCanvas));
+    });
+    return Promise.all(refits).then(() => undefined);
+}
+
+// True if the picture of a background canvas element can be fitted now, without waiting for it
+// to load.
+function pictureHasLoadedOrIsPlaceholder(bgElement: HTMLElement): boolean {
+    const img = getImageFromCanvasElement(bgElement);
+    if (!img) return false;
+    return (
+        isPlaceHolderImage(img.getAttribute("src")) ||
+        (img.complete && img.naturalWidth > 0)
     );
 }
 
