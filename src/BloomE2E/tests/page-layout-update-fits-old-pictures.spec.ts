@@ -29,6 +29,7 @@ import {
     retitleBook,
 } from "../helpers/bookMaking";
 import { bookHtmlPath } from "../helpers/bookHtml";
+import { getCanvasElementPlacement } from "../helpers/canvasElements";
 import { chooseChoicePictures } from "../helpers/choiceActivities";
 import { selectBook } from "../helpers/collection";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
@@ -99,6 +100,13 @@ interface IPictureFit {
     top: number;
     width: number;
     height: number;
+}
+
+// Within the half pixel that the browser's rounding of what Bloom wrote can explain.
+function samePlace(a: IPictureFit, b: IPictureFit): boolean {
+    return (["left", "top", "width", "height"] as const).every(
+        (key) => Math.abs(a[key] - b[key]) <= 0.5,
+    );
 }
 
 /** Where the saved book puts each background picture, in the order of the book. */
@@ -178,13 +186,9 @@ test("a second page layout update moves no picture that the first converted from
         bookFolder,
     );
 
-    // Within the half pixel that the browser's rounding of what Bloom wrote can explain.
-    const moved = afterSecondUpdate.filter((second, i) => {
-        const first = afterFirstUpdate[i];
-        return (["left", "top", "width", "height"] as const).some(
-            (key) => !(Math.abs(second[key] - first[key]) <= 0.5),
-        );
-    });
+    const moved = afterSecondUpdate.filter(
+        (second, i) => !samePlace(second, afterFirstUpdate[i]),
+    );
     expect(
         moved,
         `The second page layout update moved pictures that the first had fitted. After the first: ${JSON.stringify(afterFirstUpdate)}; after the second: ${JSON.stringify(afterSecondUpdate)}`,
@@ -213,25 +217,12 @@ test("a second page layout update moves no picture that the first converted from
         )
         .not.toBe("");
     const coverPicture = cover.locator(".bloom-backgroundImage").first();
-    const coverPictureInEditTab = () =>
-        coverPicture.evaluate((element) => {
-            const style = (element as HTMLElement).style;
-            return {
-                left: parseFloat(style.left),
-                top: parseFloat(style.top),
-                width: parseFloat(style.width),
-                height: parseFloat(style.height),
-            };
-        });
     const savedCoverPicture = afterSecondUpdate[0];
     await expect
         .poll(
             async () => {
-                const shown = await coverPictureInEditTab();
-                return (["left", "top", "width", "height"] as const).every(
-                    (key) =>
-                        Math.abs(shown[key] - savedCoverPicture[key]) <= 0.5,
-                )
+                const shown = await getCanvasElementPlacement(coverPicture);
+                return samePlace(shown, savedCoverPicture)
                     ? "where the update put it"
                     : JSON.stringify(shown);
             },

@@ -14,7 +14,10 @@ import {
     refitBackgroundImagesFittedToAnotherSize,
 } from "./CanvasElementBackgroundImageManager";
 import type { BackgroundImageManagerState } from "./CanvasElementBackgroundImageManager";
-import { adjustCanvasElementChildrenIfSizeChanged } from "./CanvasElementResizeAdjustments";
+import {
+    adjustCanvasElementChildrenIfSizeChanged,
+    sizeBackgroundImageWasFittedTo,
+} from "./CanvasElementResizeAdjustments";
 import { getBackgroundCanvasElementFromBloomCanvas } from "../bloomImages";
 import { whenNoActiveDelays } from "../pageContentDelays";
 import { getExactClientSize } from "../../../utils/elementUtils";
@@ -117,20 +120,18 @@ function convertPicturesAsThePageOpens(bloomCanvases: HTMLElement[]): void {
     );
 }
 
-// How far, in px, the frame each picture was fitted to is from the frame it is in now.
-function fitErrors(bloomCanvases: HTMLElement[]) {
-    return bloomCanvases.map((bloomCanvas) => {
-        const bg = getBackgroundCanvasElementFromBloomCanvas(bloomCanvas)!;
+// The pictures that were fitted to a frame more than half a pixel (more than the browser's
+// rounding of what Bloom wrote can explain) from the frame that they are in now.
+function misfittedPictures(bloomCanvases: HTMLElement[]) {
+    return bloomCanvases.filter((bloomCanvas) => {
         const frame = getExactClientSize(bloomCanvas);
-        const fittedToWidth =
-            parseFloat(bg.style.width) + 2 * parseFloat(bg.style.left);
-        const fittedToHeight =
-            parseFloat(bg.style.height) + 2 * parseFloat(bg.style.top);
-        return {
-            width: Math.round(Math.abs(fittedToWidth - frame.width) * 10) / 10,
-            height:
-                Math.round(Math.abs(fittedToHeight - frame.height) * 10) / 10,
-        };
+        const fittedTo = sizeBackgroundImageWasFittedTo(
+            getBackgroundCanvasElementFromBloomCanvas(bloomCanvas)!,
+        );
+        return (
+            Math.abs(fittedTo.width - frame.width) > 0.5 ||
+            Math.abs(fittedTo.height - frame.height) > 0.5
+        );
     });
 }
 
@@ -155,12 +156,7 @@ describe("converting the pictures of a page with old picture markup", () => {
 
         const widthsAfter = bloomCanvases.map((c) => c.clientWidth);
         expect(widthsAfter).not.toEqual(widthsBefore);
-        // Within the half pixel that the browser's rounding of what Bloom wrote can explain.
-        expect(
-            fitErrors(bloomCanvases).filter(
-                (error) => error.width > 0.5 || error.height > 0.5,
-            ),
-        ).toEqual([]);
+        expect(misfittedPictures(bloomCanvases)).toEqual([]);
     });
 });
 
@@ -201,7 +197,7 @@ async function makeMisfittedCanvas(
 function refitPage(): Promise<void> {
     return refitBackgroundImagesFittedToAnotherSize(
         makeState(),
-        page!,
+        Array.from(page!.querySelectorAll<HTMLElement>(".bloom-canvas")),
         () => undefined,
         () => {},
     );
@@ -214,7 +210,7 @@ describe("refitBackgroundImagesFittedToAnotherSize", () => {
             false,
         );
         await refitPage();
-        expect(fitErrors([bloomCanvas])).toEqual([{ width: 0, height: 0 }]);
+        expect(misfittedPictures([bloomCanvas])).toEqual([]);
         expect(bloomCanvas.getAttribute("data-imgsizebasedon")).toBe("300,200");
     });
 

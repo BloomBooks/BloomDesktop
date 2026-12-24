@@ -1809,22 +1809,19 @@ function captureOnceSettled(): void {
 // descenders need on a timer (OverflowChecker.AdjustSizeOrMarkOverflowSoon) that the capture's
 // wait does not track, and that padding changes how much room the front cover's picture has
 // (BL-17504). Without this, the capture saves the cover picture fitted to the room it had before
-// the padding, and the next visit in the Edit tab fits it again (BL-17640). Then fit again any
-// background picture whose bloom-canvas changed size after the picture was fitted, as the
-// conversion of old picture markup does on the Edit tab. The refits register their own delays,
+// the padding, and the next visit in the Edit tab fits it again (BL-17640). A change of padding
+// refits the pictures (AdjustSizeAndMarkSelfOverflow), and the refits register their own delays,
 // so the caller waits for them before it captures.
 // Never throws out: a failure here must not block capturing the page.
 function settlePictureFitsBeforeExternalCapture(): void {
     try {
-        Array.from(
-            document.querySelectorAll<HTMLElement>(
+        document
+            .querySelectorAll<HTMLElement>(
                 ".bloom-padForOverflow.bloom-visibility-code-on",
-            ),
-        ).forEach((box) => OverflowChecker.AdjustSizeAndMarkSelfOverflow(box));
-        // While canvas element editing is suspended, a bloom-canvas may not have its usual size.
-        if (theOneCanvasElementManager.isCanvasElementEditingOn) {
-            void theOneCanvasElementManager.refitBackgroundImagesFittedToAnotherSize();
-        }
+            )
+            .forEach((box) =>
+                OverflowChecker.AdjustSizeAndMarkSelfOverflow(box),
+            );
     } catch (e) {
         console.error("settlePictureFitsBeforeExternalCapture failed: ", e);
     }
