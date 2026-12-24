@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Bloom.Api;
@@ -233,6 +234,8 @@ namespace Bloom.web.controllers
             // current state of that book: a brand-new book is added to the collection list; a re-imported
             // existing book has its display refreshed. If the re-imported book happens to be the one open
             // in the Edit tab, we throw away any unsaved edits and reload it from disk.
+            // With keepPlace: true, for a small change to a book that the user is working on, we then
+            // go back to the page that was open, and show no toast.
             //
             // This must run on the UI thread because it can reload the Edit tab's view.
             apiHandler.RegisterEndpointHandler(
@@ -326,7 +329,7 @@ namespace Bloom.web.controllers
             );
 
             // GET the words that the user pastes into their own AI so that it can work on the books in
-            // this collection (see ConnectMyAi). The top bar's dialog shows them, and connect-my-ai's
+            // this collection (see ConnectMyAi). The AI Helper sidebar copies them, and connect-my-ai's
             // bloom.mjs prints them.
             apiHandler.RegisterEndpointHandler(
                 "external/connect-my-ai",
@@ -1098,6 +1101,12 @@ namespace Bloom.web.controllers
             }
         }
 
+        /// <summary>The folder of the book with this id, looking only at the disk.</summary>
+        private static string FindBookFolder(string collectionPath, string id) =>
+            System
+                .IO.Directory.EnumerateDirectories(collectionPath)
+                .FirstOrDefault(folder => BookMetaData.FromFolder(folder)?.Id == id);
+
         private void HandleUpdateBook(ApiRequest request)
         {
             if (request.HttpMethod == HttpMethods.Options)
@@ -1129,39 +1138,40 @@ namespace Bloom.web.controllers
                 if (RefuseIfTeamCollection(request, "external/update-book"))
                     return;
 
+                var keepPlace = (bool?)data["keepPlace"] ?? false;
+                string pageToReturnTo = null;
+
                 var editableCollection = _collectionModel.TheOneEditableCollection;
                 var collectionPath = editableCollection.PathToDirectory;
                 var bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
 
                 bool added = bookInfo == null;
 
-                if (added)
+                // Look at the selected book even if the collection does not know the book: when the
+                // folder of the selected book has been renamed, the collection may have lost it.
+                var selected = _collectionModel.GetSelectedBookOrNull();
+                if (selected != null && selected.ID == id)
                 {
-                    // A new book appeared on disk. Rescan the collection so it shows up in the list,
-                    // then locate it so we can name it in the toast and build its thumbnail.
-                    _collectionModel.ReloadEditableCollection();
-                    bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
+                    // It's the book currently open in the Edit tab. Discard any unsaved edits to it
+                    // and reload it from disk. We do NOT touch the editor for any other book, so a
+                    // user editing an unrelated book never loses work.
+                    // Note: when the Edit tab is live this schedules an async tab-switch (the actual
+                    // switch completes via CompleteTheChange after the browser returns page content). The
+                    // collection reload below is safe to run immediately only because it doesn't read
+                    // tab/selection state.
+                    if (keepPlace && _tabSelection.ActiveTab == WorkspaceTab.edit)
+                        pageToReturnTo = _editingModel.CurrentPage?.Id;
+                    _editingModel.ReloadCurrentBookDiscardingEdits(
+                        System.IO.Directory.Exists(selected.FolderPath)
+                            ? null
+                            : FindBookFolder(collectionPath, id)
+                    );
                 }
-                else
-                {
-                    // The book already existed and has been re-imported/overwritten on disk.
-                    var selected = _collectionModel.GetSelectedBookOrNull();
-                    if (selected != null && selected.ID == id)
-                    {
-                        // It's the book currently open in the Edit tab. Discard any unsaved edits to it
-                        // and reload it from disk. We do NOT touch the editor for any other book, so a
-                        // user editing an unrelated book never loses work.
-                        // Note: when the Edit tab is live this schedules an async tab-switch (the actual
-                        // switch completes via CompleteTheChange after the browser returns page content). The
-                        // collection reload below is safe to run immediately only because it doesn't read
-                        // tab/selection state.
-                        _editingModel.ReloadCurrentBookDiscardingEdits();
-                    }
-                    // Re-read the collection so the list (titles, sort order) reflects the new content,
-                    // then refresh the thumbnail below.
-                    _collectionModel.ReloadEditableCollection();
-                    bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
-                }
+                // Re-read the collection so the list (titles, sort order) reflects the new content, and
+                // a new book shows up in it. Then we can name the book in the toast and refresh the
+                // thumbnail below.
+                _collectionModel.ReloadEditableCollection();
+                bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
 
                 if (bookInfo == null)
                 {
@@ -1179,6 +1189,14 @@ namespace Bloom.web.controllers
                 _collectionModel.UpdateThumbnailAsync(
                     _collectionModel.GetBookFromBookInfo(bookInfo)
                 );
+
+                if (pageToReturnTo != null)
+                    _editingModel.ReturnToPageAfterReload(pageToReturnTo);
+                if (keepPlace)
+                {
+                    request.PostSucceeded();
+                    return;
+                }
 
                 // Intentionally NOT localized: this is a developer/operator-facing notification driven by
                 // an external automation tool. We include a timestamp and keep the toast up for a few

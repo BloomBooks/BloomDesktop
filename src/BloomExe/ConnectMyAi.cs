@@ -40,15 +40,33 @@ namespace Bloom
             );
 
         /// <summary>
+        /// The same words for the AI that Bloom itself runs in its sidebar (see AiChatApi), with what
+        /// is different there: how to show something, and what Bloom adds to the person's messages.
+        /// </summary>
+        /// <param name="workFolder">where the AI may put files that it wants to show</param>
+        public static string GetWordsForSidebar(string collectionFolder, string workFolder) =>
+            MakeWordsToPaste(
+                GuidePath,
+                collectionFolder,
+                NodePath,
+                Shell.GetShortVersionInfo(),
+                BloomServer.ServerUrl,
+                $@"I am talking to you in a narrow panel inside Bloom, beside my book, and I can paste pictures into it. When a picture would help me, show me one: save it as a .png, .jpg or .svg file, or a web page (.html, about 340 pixels wide, no scripts) that holds pictures and words, in {workFolder}. Then write its full path on a line of its own. The panel shows it there, and I can click a picture to see it large. Do not open a window for it. The line in square brackets at the start of a message comes from Bloom and says what I was looking at when I wrote, so that you know what ""this page"" means. Beside your report of a change, the panel gives me an Undo button for what you recorded as done."
+            );
+
+        /// <summary>
         /// Write the words to paste. They are for the AI, so they are not localized.
         /// </summary>
         /// <param name="nodePath">null if no Node came with this Bloom</param>
+        /// <param name="aboutTheChat">a paragraph on what the place where the person talks with the AI
+        /// can do, or null for an app that we know nothing about</param>
         internal static string MakeWordsToPaste(
             string guidePath,
             string collectionFolder,
             string nodePath,
             string bloomVersion,
-            string serverUrl
+            string serverUrl,
+            string aboutTheChat = null
         )
         {
             var node =
@@ -68,7 +86,7 @@ Keep a copy of my books as they are, in the way that the guide describes, before
 
 Keep what you say to me short. Say in one sentence what you are about to do, naming the book and the page as I would. Then do it, and tell me when it is done. Leave out your steps, the guide and its tools, and anything that I did not ask about. Ask me a question only when my answer would change what you do.
 
-If you cannot run commands on this computer, or cannot read that file, stop there and tell me so. Say that I need to paste this message into an AI app that can run commands on my computer, such as the Code tab of the Claude desktop app, or Claude Code.
+{(aboutTheChat == null ? "" : aboutTheChat + "\n\n")}If you cannot run commands on this computer, or cannot read that file, stop there and tell me so. Say that I need to paste this message into an AI app that can run commands on my computer, such as the Code tab of the Claude desktop app, or Claude Code.
 
 When you have read the guide, tell me in two or three sentences that you are ready, that you keep a copy of my books, and that you can undo whatever you do on this computer if I ask. Then ask me what I would like to do.".Replace(
                 "\r\n",

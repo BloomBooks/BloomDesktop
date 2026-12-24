@@ -89,8 +89,10 @@ right. Otherwise it runs a `Bloom.exe` command that opens no window. You need no
 person has to do something first, and says what.
 
 **The person has Bloom open during the job.** Bloom holds the selected book in memory and saves that over your change
-without a word. Ask them to go to the Collection tab and click some other book. Run `bloom.mjs refresh "<book>"` right
-after you change a book that is or may be selected. The person sees the result at once, and a progress window covers
+without a word. For a small change to the book that they are looking at, let them stay where they are: make the change
+in one go, and run `bloom.mjs refresh "<book>"` at once. The Bloom that brought this package comes back to the same page.
+For a longer job, ask them to go to the Collection tab and click some other book. Run `refresh` right after you change a
+book that is or may be selected. The person sees the result at once, and a progress window covers
 Bloom while it finishes a book.
 
 **Bloom is closed.** This is simplest for a long job. Ask the person not to open that collection until you are done. New

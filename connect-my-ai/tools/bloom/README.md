@@ -18,7 +18,7 @@ failed, and **2** means that the person has to do something first: tell them wha
 | `finish` | After you changed panes, the page size, or the shape of a picture | Bloom closed: a Bloom that has the `processBook` command, **which no release has yet**. Bloom open on this collection: any tab, but not a book that is open in the Edit or Publish tab; 6.5 needs the Collection tab. 6.4: not possible, and it says what the person can do |
 | `refresh` | Right after you change a book's files while Bloom is running | 6.5 or later. In 6.4, Bloom must be closed before you change files |
 | `check` | Before you call a job done, above all if you added a page or a language | Any version that can publish without a window; tried with 6.4.5. Newer ones also say why a page is left out |
-| `connect` | To see the words that Bloom gives a person to paste into their AI | A running Bloom that has the "Use my own AI" button |
+| `connect` | To see the words that Bloom gives a person to paste into their AI | A running Bloom that has the "AI Helper" tab |
 
 ## `finish`
 
@@ -40,8 +40,9 @@ failed, and **2** means that the person has to do something first: tell them wha
 ## `refresh`
 
 Bloom keeps the selected book in memory, and saves its own copy over your change without a word. `refresh` makes it read the book
-again. Do it before the person leaves the page or the tab. Anything that they typed on that page and that is not yet saved is lost, so
-it is better to ask them to go to the Collection tab before you change anything.
+again. If the book is open in the Edit tab, the Bloom that brought this package shows the same page again, and Bloom 6.5 and 6.6 go
+to the Collection tab. Do it before the person leaves the page or the tab. Anything that they typed on that page and that is not yet saved is lost, so
+for anything longer than one quick change, ask them to go to the Collection tab before you start.
 
 ## `check`
 

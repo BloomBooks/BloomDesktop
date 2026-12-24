@@ -1,0 +1,232 @@
+import { css } from "@emotion/react";
+import * as React from "react";
+import AddCommentOutlinedIcon from "@mui/icons-material/AddCommentOutlined";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import CloseIcon from "@mui/icons-material/Close";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import { IconButton, ThemeProvider } from "@mui/material";
+import {
+    kBloomBlueTextBackground,
+    kDarkestBackground,
+    kPanelBackground,
+    kUiFontStack,
+} from "../../bloomMaterialUITheme";
+import { post, postString } from "../../utils/bloomApi";
+import { AiAssistantId, useAiChatConversation } from "./aiChatConversation";
+import { useGetFeatureStatus } from "../featureStatus";
+import { RequiresSubscriptionNotice } from "../requiresSubscription";
+import { AiChatComposer } from "./AiChatComposer";
+import { AiChatMessages } from "./AiChatMessages";
+import { AiChatSettings } from "./AiChatSettings";
+import { AiChatUsage } from "./AiChatUsage";
+import { aiChatTheme, kChatText } from "./aiChatTheme";
+import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
+
+export const kAiChatSidebarWidth = 380;
+
+// See FeatureRegistry.cs.
+const kFeatureName = "AiChat";
+
+// The panel at the right of Bloom's window in which a person talks with their own AI (Claude Code or
+// Codex) about their books. AiChatApi.cs runs the AI and keeps the conversation.
+// While this is a prototype, the strings in this folder are not localized.
+export const AiChatSidebar: React.FunctionComponent = () => {
+    const open = useAiChatOpen();
+    // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
+    // the chat.
+    return open ? <OpenSidebar /> : <OpenerTab />;
+};
+
+// The tab that opens the sidebar. It lies over the right edge of whatever Bloom is showing, so that it
+// takes no room from it. It is low because the Edit tab's toolbox is
+// usually empty there. The parent must be positioned.
+const OpenerTab: React.FunctionComponent = () => (
+    <button
+        type="button"
+        data-testid="ai-helper-tab"
+        onClick={() => setAiChatOpen(true)}
+        css={css`
+            position: absolute;
+            right: 0;
+            bottom: 90px;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            writing-mode: vertical-rl;
+            width: 28px;
+            padding: 14px 0;
+            border: none;
+            border-radius: 8px 0 0 8px;
+            background: ${kBloomBlueTextBackground};
+            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+            color: white;
+            font-family: ${kUiFontStack};
+            font-size: 13px;
+            cursor: pointer;
+            &:hover {
+                filter: brightness(1.15);
+            }
+            &:focus-visible {
+                outline: 2px solid white;
+                outline-offset: -3px;
+            }
+            svg {
+                font-size: 17px;
+            }
+        `}
+    >
+        <AutoAwesomeIcon />
+        AI Helper
+    </button>
+);
+
+const OpenSidebar: React.FunctionComponent = () => {
+    const { conversation, reload } = useAiChatConversation();
+    const [settingsOpen, setSettingsOpen] = React.useState(false);
+    const featureStatus = useGetFeatureStatus(kFeatureName);
+
+    // Start the AI when the person first opens the sidebar, so that it can read the guide while they
+    // are still thinking about what to say. This is an effect because it reacts to the state that we
+    // get from C#. After a problem, the person has to start it again.
+    const shouldStart =
+        !!featureStatus?.enabled &&
+        !!conversation?.assistant &&
+        conversation.status === "off" &&
+        conversation.messages.length === 0;
+    React.useEffect(() => {
+        if (shouldStart) post("aiChat/start");
+    }, [shouldStart]);
+
+    if (!conversation || !featureStatus) return null;
+
+    const choose = (assistant: AiAssistantId) => {
+        setSettingsOpen(false);
+        // Choosing the one that we are using must not lose the conversation.
+        if (assistant !== conversation.assistant)
+            postString("aiChat/choose", assistant).then(reload);
+    };
+    const showSettings = settingsOpen || !conversation.assistant;
+
+    let content: React.ReactNode;
+    if (!featureStatus.enabled) {
+        content = (
+            <div
+                css={css`
+                    margin: 40px auto;
+                `}
+            >
+                <RequiresSubscriptionNotice
+                    darkTheme={true}
+                    featureName={kFeatureName}
+                />
+            </div>
+        );
+    } else if (showSettings) {
+        content = (
+            <AiChatSettings
+                chosen={conversation.assistant}
+                models={conversation.models}
+                choose={choose}
+                close={() => setSettingsOpen(false)}
+            />
+        );
+    } else {
+        content = (
+            <>
+                <AiChatMessages conversation={conversation} />
+                <AiChatComposer conversation={conversation} />
+                <AiChatUsage usage={conversation.usage} />
+            </>
+        );
+    }
+
+    return (
+        <ThemeProvider theme={aiChatTheme}>
+            <aside
+                aria-label="Chat with your AI"
+                data-testid="ai-chat-sidebar"
+                css={css`
+                    width: ${kAiChatSidebarWidth}px;
+                    flex-shrink: 0;
+                    box-sizing: border-box;
+                    height: 100%;
+                    display: flex;
+                    flex-direction: column;
+                    // Sets it off from the Edit tab's toolbox, which is the same grey.
+                    border-left: 4px solid ${kDarkestBackground};
+                    background: ${kPanelBackground};
+                    color: ${kChatText};
+                    color-scheme: dark;
+                    font-family: ${kUiFontStack};
+                    font-size: 14px;
+                    line-height: 1.45;
+                    animation: ai-chat-arrive 180ms ease-out;
+                    @keyframes ai-chat-arrive {
+                        from {
+                            opacity: 0;
+                            transform: translateX(24px);
+                        }
+                    }
+                    @media (prefers-reduced-motion: reduce) {
+                        animation: none;
+                    }
+                `}
+            >
+                <header
+                    css={css`
+                        display: flex;
+                        align-items: center;
+                        padding: 8px 6px 4px 16px;
+                    `}
+                >
+                    <div
+                        css={css`
+                            flex: 1;
+                            font-size: 15px;
+                            font-weight: 600;
+                        `}
+                    >
+                        AI Helper
+                    </div>
+                    {/* Until the person has said something, a new chat would be the same as this one. */}
+                    {featureStatus.enabled &&
+                        conversation.messages.some(
+                            (m) => m.kind === "person",
+                        ) && (
+                            <IconButton
+                                size="small"
+                                title="Start a new chat"
+                                data-testid="ai-chat-new"
+                                onClick={() => {
+                                    setSettingsOpen(false);
+                                    post("aiChat/start");
+                                }}
+                            >
+                                <AddCommentOutlinedIcon fontSize="small" />
+                            </IconButton>
+                        )}
+                    {featureStatus.enabled && (
+                        <IconButton
+                            size="small"
+                            title="Settings"
+                            data-testid="ai-chat-settings"
+                            aria-pressed={showSettings}
+                            onClick={() => setSettingsOpen(!settingsOpen)}
+                        >
+                            <SettingsOutlinedIcon fontSize="small" />
+                        </IconButton>
+                    )}
+                    <IconButton
+                        size="small"
+                        title="Close"
+                        onClick={() => setAiChatOpen(false)}
+                    >
+                        <CloseIcon fontSize="small" />
+                    </IconButton>
+                </header>
+                {content}
+            </aside>
+        </ThemeProvider>
+    );
+};

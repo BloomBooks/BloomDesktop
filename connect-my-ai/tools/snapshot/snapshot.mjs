@@ -945,15 +945,19 @@ function writeFiles(snapshots, tree, plan) {
     if (batch.length) flush();
 }
 
-/** Deletes a folder that holds no files, or only files that Bloom keeps for itself. */
+/** Whether a folder holds no files, or only files that Bloom keeps for itself. */
+function isNothingLeft(folder, relative) {
+    return fs.readdirSync(folder, { withFileTypes: true }).every((e) => {
+        const rel = `${relative}/${e.name}`;
+        return e.isDirectory()
+            ? isNothingLeft(path.join(folder, e.name), rel)
+            : e.isFile() && isNeverSaved(rel);
+    });
+}
+
+/** Deletes a folder if nothing is left in it. */
 function removeIfNothingIsLeft(folder, relative) {
-    const entries = fs.readdirSync(folder, { withFileTypes: true });
-    if (
-        !entries.every(
-            (e) => e.isFile() && isNeverSaved(`${relative}/${e.name}`),
-        )
-    )
-        return false;
+    if (!isNothingLeft(folder, relative)) return false;
     fs.rmSync(folder, { recursive: true, force: true });
     return true;
 }

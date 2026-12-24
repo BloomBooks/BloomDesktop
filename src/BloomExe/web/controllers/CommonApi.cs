@@ -320,6 +320,10 @@ namespace Bloom.web.controllers
                     // over a change made to the files.
                     selectedBookIsOpenInEditTab = activeTab == WorkspaceTab.edit
                         && selectedBookFolder != null,
+                    // The id of the page that is open in the Edit tab, and the tool that the Publish
+                    // tab is showing; null when that tab is not active.
+                    openPageId = AiChat.WhatBloomShows.Current?.PageId,
+                    publishTool = AiChat.WhatBloomShows.Current?.PublishTool,
                     processId = Process.GetCurrentProcess().Id,
                     executablePath,
                     executableDirectory = Path.GetDirectoryName(executablePath),
