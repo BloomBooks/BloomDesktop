@@ -520,25 +520,44 @@ class Snapshots {
 
     /** The files that differ between two states: [{ status: "added"|"removed"|"changed", path }]. */
     diff(fromTree, toTree) {
-        if (fromTree === toTree) return [];
-        const out = this.git([
-            "diff-tree",
-            "-r",
-            "-z",
-            "--no-renames",
-            "--name-status",
-            fromTree,
-            toTree,
-        ]);
-        const parts = out.split("\0");
+        return this.diffs([[fromTree, toTree]])[0];
+    }
+
+    /**
+     * The changes between the two states of each pair, in one run of Git, since starting Git takes
+     * longer than the comparing.
+     */
+    diffs(pairs) {
+        const out = this.git(
+            [
+                "diff-tree",
+                "-r",
+                "-z",
+                "--no-renames",
+                "--name-status",
+                "--stdin",
+            ],
+            { input: pairs.map((pair) => pair.join(" ") + "\n").join("") },
+        );
         const names = { A: "added", D: "removed" };
-        const changes = [];
-        for (let i = 0; i + 1 < parts.length; i += 2)
-            changes.push({
-                status: names[parts[i]] ?? "changed",
-                path: parts[i + 1],
-            });
-        return changes;
+        const all = [];
+        let position = 0;
+        const readTo = (end) => {
+            const start = position;
+            position = out.indexOf(end, start) + 1;
+            return out.slice(start, position - 1);
+        };
+        while (position < out.length) {
+            // Git writes the two states on a line before the changes between them.
+            if (/^[0-9a-f]{40}/.test(out.slice(position, position + 40))) {
+                readTo("\n");
+                all.push([]);
+                continue;
+            }
+            const status = names[readTo("\0")] ?? "changed";
+            all.at(-1).push({ status, path: readTo("\0") });
+        }
+        return all;
     }
 
     /** Every file in a state: Map of path to { sha, size }. */
@@ -703,14 +722,15 @@ function applyChanges(snapshots, from, to, changes) {
 export function list(given, options = {}) {
     const snapshots = openSnapshots(given, options);
     const all = snapshots.all();
+    const changes = snapshots.diffs(
+        all.slice(1).map((s, i) => [all[i].tree, s.tree]),
+    );
     const rows = all.map((s, i) => ({
         snapshot: s.number,
         when: s.when,
         kind: s.kind,
         description: s.description,
-        booksChanged: i
-            ? groupByBook(snapshots.diff(all[i - 1].tree, s.tree)).length
-            : 0,
+        booksChanged: i ? groupByBook(changes[i - 1]).length : 0,
     }));
     return result(snapshots, { snapshots: rows });
 }

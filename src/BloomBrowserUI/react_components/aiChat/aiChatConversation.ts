@@ -141,8 +141,13 @@ function addOrReplace(
         : [...messages, message];
 }
 
-export function sendToAi(text: string, images: string[]) {
-    postJson("aiChat/send", { text, images });
+// Returns whether Bloom took the message. If not, the chat says why.
+export async function sendToAi(
+    text: string,
+    images: string[],
+): Promise<boolean> {
+    const result = await postJson("aiChat/send", { text, images });
+    return !!result && result.data;
 }
 
 // The URL by which Bloom's server gives us a file on this computer.

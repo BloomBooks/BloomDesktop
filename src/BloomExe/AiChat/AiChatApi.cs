@@ -338,8 +338,12 @@ namespace Bloom.AiChat
             var data = JObject.Parse(request.RequiredPostJson());
             // What the person just typed on the page must be in the file, where the AI will look, and
             // is lost when Bloom reads the book again after the AI has changed it.
-            if (!SavePageBefore(request, "your message was not sent"))
+            // The reply says whether we took the message, so that the sidebar can keep it if not.
+            if (!SavePageBefore("your message was not sent"))
+            {
+                request.ReplyWithBoolean(false);
                 return;
+            }
             var text = (string)data["text"];
             var showing = _whatBloomShows.DescribeForAi();
             lock (_lock)
@@ -358,7 +362,7 @@ namespace Bloom.AiChat
                 if (_status == "idle")
                     SendNextWaiting();
             }
-            request.PostSucceeded();
+            request.ReplyWithBoolean(true);
         }
 
         /// <summary>Save a picture that the person pasted, and return its path.</summary>
@@ -405,8 +409,11 @@ namespace Bloom.AiChat
             var data = JObject.Parse(request.RequiredPostJson());
             var overwrite = (bool)data["overwriteLaterEdits"];
             // If the person typed something since, the tool can only see it in the file.
-            if (!SavePageBefore(request, "nothing was undone"))
+            if (!SavePageBefore("nothing was undone"))
+            {
+                request.PostSucceeded();
                 return;
+            }
             AiChatMessage message;
             string undoBefore;
             string statusBefore;
@@ -453,16 +460,15 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Save the page that is open. If that fails, answer the request, say in the chat what we did not
-        /// do because of it, and return false.
+        /// Save the page that is open. If that fails, say in the chat what we did not do because of it, and
+        /// return false.
         /// </summary>
-        private bool SavePageBefore(ApiRequest request, string whatWeDidNotDo)
+        private bool SavePageBefore(string whatWeDidNotDo)
         {
             if (_editingModel.SaveCurrentPageAndBook())
                 return true;
             lock (_lock)
                 ShowProblem($"Bloom could not save the page that is open, so {whatWeDidNotDo}.");
-            request.PostSucceeded();
             return false;
         }
 

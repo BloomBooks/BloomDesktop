@@ -32,12 +32,15 @@ export const AiChatComposer: React.FunctionComponent<{
         (text.trim() !== "" || images.length > 0);
     const working = props.conversation.status === "working";
 
-    const send = () => {
+    const send = async () => {
         if (!canSend) return;
-        sendToAi(text.trim(), images);
         setText("");
         setImages([]);
         textArea.current!.focus();
+        if (await sendToAi(text.trim(), images)) return;
+        // Give it back, before anything that the person has typed since.
+        setText((newer) => text + newer);
+        setImages((newer) => [...images, ...newer]);
     };
 
     // Returns whether there were any pictures.

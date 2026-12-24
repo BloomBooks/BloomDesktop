@@ -176,43 +176,50 @@ describe("AiChatMessages", () => {
 });
 
 describe("AiChatComposer", () => {
-    it.each<[AiChatStatus, boolean]>([
-        ["idle", true],
-        ["starting", true],
-        ["off", false],
-    ])("when the AI is %s, whether it sends is %s", (status, sends) => {
-        const post = vi
-            .spyOn(bloomApi, "postJson")
-            .mockImplementation(() => undefined as never);
-        const page = show(
-            <AiChatComposer
-                conversation={{
-                    assistant: "claude",
-                    status,
-                    messages: [],
-                    usage: [],
-                    models: { models: [], model: "", thinking: "" },
-                }}
-            />,
-        );
-        const input = page.querySelector("textarea")!;
-        act(() => {
-            // React notices a change only through the element's own setter.
-            Object.getOwnPropertyDescriptor(
-                HTMLTextAreaElement.prototype,
-                "value",
-            )!.set!.call(input, "hello");
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-        });
-        act(() => {
-            input.dispatchEvent(
-                new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    it.each<[AiChatStatus, boolean, boolean, string]>([
+        ["idle", true, true, ""],
+        ["starting", true, true, ""],
+        // Bloom could not save the page, so it did not take the message.
+        ["idle", false, true, "hello"],
+        ["off", true, false, "hello"],
+    ])(
+        "while the AI is %s and Bloom's answer is %s: sends %s, keeps '%s'",
+        async (status, taken, sends, kept) => {
+            const post = vi
+                .spyOn(bloomApi, "postJson")
+                .mockResolvedValue({ data: taken } as never);
+            const page = show(
+                <AiChatComposer
+                    conversation={{
+                        assistant: "claude",
+                        status,
+                        messages: [],
+                        usage: [],
+                        models: { models: [], model: "", thinking: "" },
+                    }}
+                />,
             );
-        });
-        expect(post.mock.calls.length).toBe(sends ? 1 : 0);
-        // What was not sent must not be lost.
-        expect(input.value).toBe(sends ? "" : "hello");
-    });
+            const input = page.querySelector("textarea")!;
+            act(() => {
+                // React notices a change only through the element's own setter.
+                Object.getOwnPropertyDescriptor(
+                    HTMLTextAreaElement.prototype,
+                    "value",
+                )!.set!.call(input, "hello");
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => {
+                input.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "Enter",
+                        bubbles: true,
+                    }),
+                );
+            });
+            expect(post.mock.calls.length).toBe(sends ? 1 : 0);
+            expect(input.value).toBe(kept);
+        },
+    );
 });
 
 describe("AiChatUsage", () => {
