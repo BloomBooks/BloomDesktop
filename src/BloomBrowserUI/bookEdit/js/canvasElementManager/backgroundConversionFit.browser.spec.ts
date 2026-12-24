@@ -11,6 +11,7 @@ vi.mock("./CanvasElementContextControls", () => ({
 import {
     adjustBackgroundImageSize,
     handleResizeAdjustments,
+    refitBackgroundImagesFittedToAnotherSize,
 } from "./CanvasElementBackgroundImageManager";
 import type { BackgroundImageManagerState } from "./CanvasElementBackgroundImageManager";
 import { adjustCanvasElementChildrenIfSizeChanged } from "./CanvasElementResizeAdjustments";
@@ -160,5 +161,78 @@ describe("converting the pictures of a page with old picture markup", () => {
                 (error) => error.width > 0.5 || error.height > 0.5,
             ),
         ).toEqual([]);
+    });
+});
+
+// A 300 x 200 bloom-canvas holding a converted background picture placed as if it had been
+// fitted to a 400 x 200 one, and optionally a text box on the picture.
+async function makeMisfittedCanvas(
+    src: string,
+    withTextBox: boolean,
+): Promise<{ bloomCanvas: HTMLElement; bg: HTMLElement }> {
+    page = document.createElement("div");
+    page.innerHTML = `
+        <style>${kCanvasElementTestCss}</style>
+        <div class="bloom-page">
+            <div class="bloom-canvas bloom-has-canvas-element" data-imgsizebasedon="400,200"
+                style="position: relative; width: 300px; height: 200px;">
+                <div class="bloom-canvas-element bloom-backgroundImage"
+                    style="left: 50px; top: -1px; width: 300px; height: 202px;">
+                    <div class="bloom-imageContainer"><img src="${src}" /></div>
+                </div>
+                ${
+                    withTextBox
+                        ? `<div class="bloom-canvas-element" style="left: 10px; top: 10px; width: 80px; height: 40px;"></div>`
+                        : ""
+                }
+            </div>
+        </div>`;
+    document.body.appendChild(page);
+    const img = page.getElementsByTagName("img")[0];
+    // A picture that cannot load is the case to wait for; the others must have loaded.
+    await img.decode().catch(() => undefined);
+    const bloomCanvas = page.querySelector<HTMLElement>(".bloom-canvas")!;
+    return {
+        bloomCanvas,
+        bg: getBackgroundCanvasElementFromBloomCanvas(bloomCanvas)!,
+    };
+}
+
+function refitPage(): Promise<void> {
+    return refitBackgroundImagesFittedToAnotherSize(
+        makeState(),
+        page!,
+        () => undefined,
+        () => {},
+    );
+}
+
+describe("refitBackgroundImagesFittedToAnotherSize", () => {
+    it("fits a lone picture to its bloom-canvas and records that size", async () => {
+        const { bloomCanvas } = await makeMisfittedCanvas(
+            pictureOfSize(300, 200),
+            false,
+        );
+        await refitPage();
+        expect(fitErrors([bloomCanvas])).toEqual([{ width: 0, height: 0 }]);
+        expect(bloomCanvas.getAttribute("data-imgsizebasedon")).toBe("300,200");
+    });
+
+    it("leaves a picture that has a text box on it where it is", async () => {
+        const { bloomCanvas, bg } = await makeMisfittedCanvas(
+            pictureOfSize(300, 200),
+            true,
+        );
+        const before = bg.getAttribute("style");
+        await refitPage();
+        expect(bg.getAttribute("style")).toBe(before);
+        expect(bloomCanvas.getAttribute("data-imgsizebasedon")).toBe("400,200");
+    });
+
+    it("does not wait for a picture that never loads", async () => {
+        const { bg } = await makeMisfittedCanvas("no-such-picture.png", false);
+        const before = bg.getAttribute("style");
+        await refitPage();
+        expect(bg.getAttribute("style")).toBe(before);
     });
 });

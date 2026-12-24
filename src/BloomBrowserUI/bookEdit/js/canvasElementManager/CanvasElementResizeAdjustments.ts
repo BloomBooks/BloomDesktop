@@ -14,7 +14,9 @@ import {
 import { pxToNumber } from "../../toolbox/canvas/canvasElementCssUtils";
 import { adjustCanvasElementAlternates } from "./CanvasElementAlternates";
 
-function updateBloomCanvasSizeData(bloomCanvas: HTMLElement): void {
+// Record the size the bloom-canvas has now as the size its canvas elements were placed for, which
+// adjustCanvasElementChildrenIfSizeChanged compares with the size it has later.
+export function updateBloomCanvasSizeData(bloomCanvas: HTMLElement): void {
     bloomCanvas.setAttribute(
         // originally data-imgSizeBasedOn, but that is technically invalid
         // since data-* attributes must be lowercase. JS converts it to

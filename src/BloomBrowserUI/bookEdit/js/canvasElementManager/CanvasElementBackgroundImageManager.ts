@@ -20,6 +20,7 @@ import {
     kHasCanvasElementClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { pxToNumber } from "../../toolbox/canvas/canvasElementCssUtils";
+import { updateBloomCanvasSizeData } from "./CanvasElementResizeAdjustments";
 import { getImageContentTransform } from "../imageContentTransform";
 import {
     getBackgroundImageSizeWithBleed,
@@ -314,8 +315,16 @@ export function backgroundImageWasFittedToAnotherSize(
 }
 
 // Fit again each background picture in `container` that was fitted to a bloom-canvas of another
-// size than its bloom-canvas has now. A picture whose conversion is still under way (its canvas
-// element is still hidden) is left to that conversion, which fits it once it has loaded.
+// size than its bloom-canvas has now, and record the size it is now fitted to.
+//
+// Only a bloom-canvas whose one canvas element is its background picture qualifies. When other
+// canvas elements (bubbles, text) sit on the picture, the resize code
+// (adjustCanvasElementChildrenIfSizeChanged) scales them and the picture as one group, which may
+// rightly leave the picture off centre, and refitting the picture alone would move it away from
+// them. A picture whose conversion is still under way (its canvas element is still hidden) is left
+// to that conversion, which fits it once it has loaded. So is a picture that has not loaded (a
+// missing file may never load, and then the fit would wait for it for ever); a placeholder has
+// nothing to load.
 export function refitBackgroundImagesFittedToAnotherSize(
     state: BackgroundImageManagerState,
     container: ParentNode,
@@ -330,6 +339,9 @@ export function refitBackgroundImagesFittedToAnotherSize(
         if (
             !bgElement ||
             bgElement.style.visibility === "hidden" ||
+            bloomCanvas.getElementsByClassName(kCanvasElementClass).length !==
+                1 ||
+            !pictureHasLoadedOrIsPlaceholder(bgElement) ||
             !backgroundImageWasFittedToAnotherSize(bloomCanvas, bgElement)
         ) {
             return Promise.resolve();
@@ -341,9 +353,22 @@ export function refitBackgroundImagesFittedToAnotherSize(
             false,
             getActiveElement,
             alignControlFrameWithActiveElement,
-        );
+        ).then(() => updateBloomCanvasSizeData(bloomCanvas));
     });
     return Promise.all(refits).then(() => undefined);
+}
+
+// True if the picture of a background canvas element can be fitted now, without waiting for it
+// to load.
+function pictureHasLoadedOrIsPlaceholder(bgElement: HTMLElement): boolean {
+    const img = getImageFromCanvasElement(bgElement) as
+        | HTMLImageElement
+        | undefined;
+    if (!img) return false;
+    return (
+        isPlaceHolderImage(img.getAttribute("src")) ||
+        (img.complete && img.naturalWidth > 0)
+    );
 }
 
 // True if the background canvas element fills (or very nearly fills) its bloom-canvas in some
