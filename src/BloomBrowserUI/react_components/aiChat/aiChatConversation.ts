@@ -50,7 +50,8 @@ export interface IAiUsageLimit {
     resetsAt?: number;
 }
 
-export type AiChatStatus = "off" | "starting" | "working" | "idle";
+// See _status in AiChatApi.cs.
+export type AiChatStatus = "off" | "starting" | "working" | "undoing" | "idle";
 
 export interface IAiChatConversation {
     // Empty until the person has chosen one.
@@ -64,6 +65,8 @@ export interface IAiChatConversation {
 
 const kWebSocketContext = "aiChat";
 
+type Change = (old: IAiChatConversation) => IAiChatConversation;
+
 // The conversation as Bloom's C# side has it (AiChatApi.cs), kept up to date as it goes on. Undefined
 // until we have got it. Call `reload` after choosing another assistant.
 export function useAiChatConversation(): {
@@ -73,9 +76,26 @@ export function useAiChatConversation(): {
     const [conversation, setConversation] =
         React.useState<IAiChatConversation>();
 
+    // The changes that have come since we asked for the conversation, which it may not have yet. Null
+    // when we are not waiting for it.
+    const changesWhileLoading = React.useRef<Change[] | null>(null);
+
     const reload = React.useCallback(() => {
-        get("aiChat/conversation", (result) => setConversation(result.data));
+        changesWhileLoading.current = [];
+        get("aiChat/conversation", (result) => {
+            const changes = changesWhileLoading.current ?? [];
+            changesWhileLoading.current = null;
+            // To make a change twice does no harm.
+            setConversation(
+                changes.reduce((c, change) => change(c), result.data),
+            );
+        });
     }, []);
+
+    const apply = (change: Change) => {
+        changesWhileLoading.current?.push(change);
+        setConversation((old) => old && change(old));
+    };
 
     // An effect, because this gets the initial state from outside of React.
     React.useEffect(reload, [reload]);
@@ -83,36 +103,31 @@ export function useAiChatConversation(): {
     useSubscribeToWebSocketForObject(
         kWebSocketContext,
         "conversationStarted",
-        () => setConversation((old) => old && { ...old, messages: [] }),
+        () => apply((old) => ({ ...old, messages: [] })),
     );
     useSubscribeToWebSocketForObject<{ status: AiChatStatus }>(
         kWebSocketContext,
         "status",
-        (data) =>
-            setConversation((old) => old && { ...old, status: data.status }),
+        (data) => apply((old) => ({ ...old, status: data.status })),
     );
     useSubscribeToWebSocketForObject<{ message: IAiChatMessage }>(
         kWebSocketContext,
         "message",
         (data) =>
-            setConversation(
-                (old) =>
-                    old && {
-                        ...old,
-                        messages: addOrReplace(old.messages, data.message),
-                    },
-            ),
+            apply((old) => ({
+                ...old,
+                messages: addOrReplace(old.messages, data.message),
+            })),
     );
     useSubscribeToWebSocketForObject<{ usage: IAiUsageLimit[] }>(
         kWebSocketContext,
         "usage",
-        (data) =>
-            setConversation((old) => old && { ...old, usage: data.usage }),
+        (data) => apply((old) => ({ ...old, usage: data.usage })),
     );
     useSubscribeToWebSocketForObject<IAiModels>(
         kWebSocketContext,
         "models",
-        (data) => setConversation((old) => old && { ...old, models: data }),
+        (data) => apply((old) => ({ ...old, models: data })),
     );
     return { conversation, reload };
 }

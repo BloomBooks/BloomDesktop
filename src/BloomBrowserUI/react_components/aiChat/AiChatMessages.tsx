@@ -7,6 +7,7 @@ import {
     kBloomBlue,
     kBloomBlueTextBackground,
 } from "../../bloomMaterialUITheme";
+import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
 import { post, postJson, postString } from "../../utils/bloomApi";
 import {
@@ -34,8 +35,9 @@ const kAvatarColumn = kClaudeAvatarSize + 8;
 // How far from the end, in pixels, still counts as reading the end.
 const kNearEnd = 80;
 
-const isFromAi = (message?: IAiChatMessage) =>
-    message?.kind === "assistant" || message?.kind === "permission";
+function isFromAi(message?: IAiChatMessage): boolean {
+    return message?.kind === "assistant" || message?.kind === "permission";
+}
 
 // The conversation so far, newest at the bottom.
 export const AiChatMessages: React.FunctionComponent<{
@@ -50,7 +52,7 @@ export const AiChatMessages: React.FunctionComponent<{
     const content = React.useRef<HTMLDivElement>(null);
     const followEnd = React.useRef(true);
     const previousTop = React.useRef(0);
-    React.useEffect(() => {
+    useMountEffect(() => {
         const observer = new ResizeObserver(() => {
             if (followEnd.current)
                 scroller.current!.scrollTop = scroller.current!.scrollHeight;
@@ -58,7 +60,7 @@ export const AiChatMessages: React.FunctionComponent<{
         observer.observe(content.current!);
         observer.observe(scroller.current!);
         return () => observer.disconnect();
-    }, []);
+    });
 
     // Only the latest change can be undone, since undoing an older one also takes back what came after.
     const undoable = [...messages]
@@ -129,6 +131,8 @@ export const AiChatMessages: React.FunctionComponent<{
                         <Message
                             message={message}
                             canUndo={message === undoable}
+                            // While the AI works, it may be changing the same books.
+                            busy={status !== "idle" && status !== "off"}
                             canStartAgain={
                                 status === "off" &&
                                 index === messages.length - 1
@@ -207,6 +211,7 @@ const AvatarAtLeft: React.FunctionComponent = () => (
 const Message = React.memo<{
     message: IAiChatMessage;
     canUndo: boolean;
+    busy: boolean;
     canStartAgain: boolean;
     enlarge: (url: string) => void;
 }>((props) => {
@@ -261,7 +266,11 @@ const Message = React.memo<{
                             />
                         );
                     })}
-                    <UndoRow message={message} canUndo={props.canUndo} />
+                    <UndoRow
+                        message={message}
+                        canUndo={props.canUndo}
+                        busy={props.busy}
+                    />
                 </>
             );
         case "permission":
@@ -455,6 +464,7 @@ const WebPage: React.FunctionComponent<{
 const UndoRow: React.FunctionComponent<{
     message: IAiChatMessage;
     canUndo: boolean;
+    busy: boolean;
 }> = (props) => {
     const { id, undo } = props.message;
     if (undo === "undone")
@@ -487,7 +497,7 @@ const UndoRow: React.FunctionComponent<{
                 size="small"
                 variant="outlined"
                 startIcon={<UndoIcon />}
-                disabled={undo === "undoing"}
+                disabled={props.busy}
                 onClick={() =>
                     postJson("aiChat/undo", {
                         id,

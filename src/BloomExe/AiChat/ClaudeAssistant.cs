@@ -82,6 +82,7 @@ namespace Bloom.AiChat
         protected override void OnStarted(string collectionFolder, string workFolder) =>
             Request(kInitializeRequest);
 
+        /// <inheritdoc />
         public override void Use(string model, string thinking)
         {
             base.Use(model, thinking);
@@ -94,6 +95,7 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <inheritdoc />
         public override void Send(string text, IReadOnlyList<string> imagePaths)
         {
             _interrupted = false;
@@ -120,12 +122,14 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <inheritdoc />
         public override void Interrupt()
         {
             _interrupted = true;
             Request("interrupt");
         }
 
+        /// <inheritdoc />
         public override void AskForUsage() => Request(kUsageRequest);
 
         private void Request(string subtype, JObject details = null)
@@ -143,6 +147,7 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <inheritdoc />
         public override void AnswerPermission(string permissionId, bool allow)
         {
             PermissionRequests.TryRemove(permissionId, out var input);

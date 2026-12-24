@@ -237,6 +237,7 @@ namespace Bloom.AiChat
             Listener.OnExited(this, errors);
         }
 
+        /// <summary>Stop the program, or keep it from starting. Nothing can be sent to it any more.</summary>
         public void Dispose()
         {
             lock (_startLock)

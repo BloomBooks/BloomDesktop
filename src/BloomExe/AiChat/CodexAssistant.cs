@@ -69,6 +69,7 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <inheritdoc />
         public override void Send(string text, IReadOnlyList<string> imagePaths)
         {
             lock (_lock)
@@ -110,6 +111,7 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <inheritdoc />
         public override void Interrupt()
         {
             if (_turnId == null)
@@ -121,9 +123,11 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <inheritdoc />
         public override void AskForUsage() =>
             Request(kUsageRequest, "account/rateLimits/read", new JObject());
 
+        /// <inheritdoc />
         public override void AnswerPermission(string permissionId, bool allow)
         {
             // The id in the form (number or string) that Codex used.

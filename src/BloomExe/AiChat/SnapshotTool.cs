@@ -101,6 +101,21 @@ namespace Bloom.AiChat
                 .Any(states => HasRealChange(states, books));
         }
 
+        // What the person can choose that is only in meta.json. The rest of that file repeats what is in the
+        // book, or is Bloom's own.
+        private static readonly string[] kChoicesInMetaJson =
+        {
+            "draft",
+            "nameLocked",
+            "a11y_NoEssentialInfoByColor",
+            "a11y_NoTextIncludedInAnyImages",
+            "hazards",
+            "a11yFeatures",
+            "a11yLevel",
+            "a11yCertifier",
+            "internetLimits",
+        };
+
         /// <summary>
         /// Whether somebody who reads or edits one of these books would find a difference between two
         /// states of the collection.
@@ -113,17 +128,26 @@ namespace Bloom.AiChat
             );
             if (code != 0)
                 throw new ApplicationException(errors);
-            return JObject
-                .Parse(output)["books"]
+            var comparison = JObject.Parse(output);
+            if (
+                comparison["booksAdded"]
+                    .Concat(comparison["booksRemoved"])
+                    .Any(b => books.Contains((string)b))
+            )
+                return true;
+            return comparison["books"]
                 .Where(b =>
                     books.Contains((string)b["book"]) || books.Contains((string)b["renamedFrom"])
                 )
                 .Any(b =>
-                    // meta.json repeats what is in the book itself.
                     b["files"]["changed"].Any(file => (string)file != "meta.json")
                     || b["files"]["added"].Any()
                     || b["files"]["removed"].Any()
-                    || b["settings"].Any(s => (string)s["file"] != "meta.json")
+                    || b["settings"]
+                        .Any(s =>
+                            (string)s["file"] != "meta.json"
+                            || kChoicesInMetaJson.Contains(((string)s["field"]).Split('.')[0])
+                        )
                     || b["styles"].Any()
                     || b["audio"]["changed"].Any()
                     || b["layout"]["pages"].Any()

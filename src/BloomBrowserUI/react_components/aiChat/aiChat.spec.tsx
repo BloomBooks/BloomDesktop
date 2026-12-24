@@ -76,12 +76,13 @@ describe("AiChatMessages", () => {
     const showMessages = (
         messages: IAiChatMessage[],
         assistant: AiAssistantId = "claude",
+        status: AiChatStatus = "idle",
     ) =>
         show(
             <AiChatMessages
                 conversation={{
                     assistant,
-                    status: "idle",
+                    status,
                     messages,
                     usage: [],
                     models: { models: [], model: "", thinking: "" },
@@ -139,10 +140,21 @@ describe("AiChatMessages", () => {
         });
     });
 
+    it("offers no Undo while the AI may be changing the same books", () => {
+        const button = showMessages(
+            [message("a", "assistant", { undo: "available" })],
+            "claude",
+            "working",
+        ).querySelector<HTMLButtonElement>('[data-testid="ai-chat-undo"]')!;
+        expect(button.disabled).toBe(true);
+    });
+
     it("cannot be told to undo again while it is undoing", () => {
-        const button = showMessages([
-            message("a", "assistant", { undo: "undoing" }),
-        ]).querySelector<HTMLButtonElement>('[data-testid="ai-chat-undo"]')!;
+        const button = showMessages(
+            [message("a", "assistant", { undo: "undoing" })],
+            "claude",
+            "undoing",
+        ).querySelector<HTMLButtonElement>('[data-testid="ai-chat-undo"]')!;
         expect(button.disabled).toBe(true);
         expect(button.textContent).toBe("Undoing…");
     });

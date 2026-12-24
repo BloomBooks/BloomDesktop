@@ -64,15 +64,23 @@ namespace BloomTests.AiChat
             _webSocketServer.Dispose();
         }
 
-        private async Task<string> Request(string name, HttpMethods method)
+        private async Task<PretendRequestInfo> Send(
+            string name,
+            HttpMethods method,
+            Dictionary<string, string> headers = null
+        )
         {
             var request = new PretendRequestInfo(
                 BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/aiChat/" + name,
-                method
+                method,
+                headers: headers
             );
             await _handler.ProcessRequestAsync(request, "api/aiChat/" + name);
-            return request.ReplyContents;
+            return request;
         }
+
+        private async Task<string> Request(string name, HttpMethods method) =>
+            (await Send(name, method)).ReplyContents;
 
         private async Task<JArray> GetMessages() =>
             (JArray)JObject.Parse(await Request("conversation", HttpMethods.Get))["messages"];
@@ -121,6 +129,77 @@ namespace BloomTests.AiChat
 
             Assert.That((string)(await GetMessages()).Single()["answer"], Is.EqualTo("refused"));
             Assert.That(_assistant.Asked, Is.EqualTo(new[] { "answer p False", "interrupt" }));
+        }
+
+        private static List<JObject> Snapshots(params string[] kinds) =>
+            kinds
+                .Select(
+                    (kind, index) =>
+                        new JObject
+                        {
+                            ["snapshot"] = index + 1,
+                            ["kind"] = kind,
+                            ["booksChanged"] = 1,
+                        }
+                )
+                .ToList();
+
+        [Test]
+        public async Task OfferUndo_FinishedWork_CanBeUndoneFromTheLatestReply()
+        {
+            _api.OnText(_assistant, "a", "I will do it");
+            _api.OnText(_assistant, "b", "Done");
+            _api.OfferUndo(Snapshots("before", "done"));
+
+            Assert.That(
+                (await GetMessages()).Select(m => (string)m["undo"]),
+                Is.EqualTo(new[] { null, "available" })
+            );
+
+            // Nothing new since then, so a later reply gets no button.
+            _api.OnText(_assistant, "c", "Anything else?");
+            _api.OfferUndo(Snapshots("before", "done"));
+            Assert.That((string)(await GetMessages()).Last()["undo"], Is.Null);
+        }
+
+        [Test]
+        public async Task OfferUndo_AiSaidNothing_GetsAMessageOfItsOwn()
+        {
+            _api.OfferUndo(Snapshots("before", "done"));
+
+            var message = (await GetMessages()).Single();
+            Assert.That((string)message["undo"], Is.EqualTo("available"));
+            Assert.That((string)message["text"], Does.Contain("stopped"));
+        }
+
+        [Test]
+        public async Task OfferUndo_AiPutThingsBack_TakesTheEarlierButtonsAway()
+        {
+            _api.OnText(_assistant, "a", "Done");
+            _api.OfferUndo(Snapshots("before", "done"));
+            Assert.That(
+                (string)(await GetMessages()).Single()["undo"],
+                Is.EqualTo("available"),
+                "sanity check"
+            );
+
+            _api.OfferUndo(Snapshots("before", "done", "restored"));
+
+            Assert.That((string)(await GetMessages()).Single()["undo"], Is.Null);
+        }
+
+        [TestCase("Origin", "https://example.com", false)]
+        [TestCase("Sec-Fetch-Site", "cross-site", false)]
+        [TestCase("Origin", "http://localhost:5173", true)]
+        public async Task RequestFromAnotherWebPage_IsRefused(
+            string header,
+            string value,
+            bool allowed
+        )
+        {
+            var headers = new Dictionary<string, string> { [header] = value };
+            await Send("stop", HttpMethods.Post, headers);
+            Assert.That(_assistant.Asked.Contains("interrupt"), Is.EqualTo(allowed));
         }
 
         [Test]

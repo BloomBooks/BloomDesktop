@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using Bloom.Api;
 using Bloom.Collection;
@@ -9,6 +10,7 @@ using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
+using Bloom.web.controllers;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
@@ -76,7 +78,8 @@ namespace Bloom.AiChat
         private readonly List<AiChatMessage> _messages = new List<AiChatMessage>();
 
         // "off" before the conversation, "starting" until the AI has read the guide and greeted the
-        // person, then "working" or "idle".
+        // person, then "working", "undoing" (when we put books back, so the AI must not change them) or
+        // "idle".
         private string _status = "off";
 
         // What the person can choose from, once the AI has told us.
@@ -84,6 +87,9 @@ namespace Bloom.AiChat
 
         // How much of the person's AI plan is used, as of the end of the AI's latest work.
         private List<AiUsageLimit> _usage = new List<AiUsageLimit>();
+
+        // The latest thing that the AI has said since we last sent it something, or null.
+        private AiChatMessage _latestReply;
 
         // What the person said while the AI was still busy with something else.
         private readonly Queue<(string text, List<string> images)> _waiting =
@@ -110,13 +116,31 @@ namespace Bloom.AiChat
             _webSocketServer = webSocketServer;
         }
 
+        /// <summary>Register the endpoints that the sidebar uses.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
+            // Another web page must not be able to tell the person's AI what to do on this computer.
+            EndpointHandler OnlyForBloom(EndpointHandler handler) =>
+                request =>
+                {
+                    if (
+                        GatewayApi.IsFromBloomsOwnPage(
+                            request.GetHeader("Origin"),
+                            request.GetHeader("Sec-Fetch-Site")
+                        )
+                    )
+                        handler(request);
+                    else
+                        request.Failed(
+                            HttpStatusCode.Forbidden,
+                            "Only Bloom's own pages may use the AI chat."
+                        );
+                };
             // None of these needs the API lock, and an AI at work calls the API itself.
             void Register(string name, EndpointHandler handler, bool onUiThread = false) =>
                 apiHandler.RegisterEndpointHandler(
                     "aiChat/" + name,
-                    handler,
+                    OnlyForBloom(handler),
                     onUiThread,
                     requiresSync: false
                 );
@@ -252,6 +276,7 @@ namespace Bloom.AiChat
             {
                 _assistant?.Dispose();
                 _messages.Clear();
+                _latestReply = null;
                 _waiting.Clear();
                 _noteForAi = "";
                 _workFolder = Path.Combine(
@@ -313,7 +338,8 @@ namespace Bloom.AiChat
             var data = JObject.Parse(request.RequiredPostJson());
             // What the person just typed on the page must be in the file, where the AI will look, and
             // is lost when Bloom reads the book again after the AI has changed it.
-            _editingModel.SaveCurrentPageAndBook();
+            if (!SavePageBefore(request, "your message was not sent"))
+                return;
             var text = (string)data["text"];
             var showing = _whatBloomShows.DescribeForAi();
             lock (_lock)
@@ -352,6 +378,7 @@ namespace Bloom.AiChat
             if (!_waiting.TryDequeue(out var next))
                 return;
             SetStatus("working");
+            _latestReply = null;
             _assistant.Send(_noteForAi + next.text, next.images);
             _noteForAi = "";
         }
@@ -378,11 +405,21 @@ namespace Bloom.AiChat
             var data = JObject.Parse(request.RequiredPostJson());
             var overwrite = (bool)data["overwriteLaterEdits"];
             // If the person typed something since, the tool can only see it in the file.
-            _editingModel.SaveCurrentPageAndBook();
+            if (!SavePageBefore(request, "nothing was undone"))
+                return;
             AiChatMessage message;
             string undoBefore;
+            string statusBefore;
             lock (_lock)
             {
+                // The sidebar does not offer it then, but the AI can have started in this moment.
+                if (_status != "idle" && _status != "off")
+                {
+                    request.PostSucceeded();
+                    return;
+                }
+                statusBefore = _status;
+                SetStatus("undoing");
                 message = _messages.Single(m => m.id == (string)data["id"]);
                 undoBefore = message.undo;
                 SetUndo(message, "undoing");
@@ -403,7 +440,30 @@ namespace Bloom.AiChat
                         ShowProblem(e.Message);
                     }
                 }
+                lock (_lock)
+                {
+                    // Otherwise the AI has stopped, or the person has started another conversation.
+                    if (_status != "undoing")
+                        return;
+                    SetStatus(statusBefore);
+                    if (statusBefore == "idle")
+                        SendNextWaiting();
+                }
             });
+        }
+
+        /// <summary>
+        /// Save the page that is open. If that fails, answer the request, say in the chat what we did not
+        /// do because of it, and return false.
+        /// </summary>
+        private bool SavePageBefore(ApiRequest request, string whatWeDidNotDo)
+        {
+            if (_editingModel.SaveCurrentPageAndBook())
+                return true;
+            lock (_lock)
+                ShowProblem($"Bloom could not save the page that is open, so {whatWeDidNotDo}.");
+            request.PostSucceeded();
+            return false;
         }
 
         /// <summary>
@@ -480,22 +540,25 @@ namespace Bloom.AiChat
             }
         }
 
+        /// <inheritdoc />
         public void OnText(AiAssistant from, string textId, string textSoFar)
         {
             IfCurrent(
                 from,
                 () =>
-                    AddOrUpdate(
-                        new AiChatMessage
-                        {
-                            id = textId,
-                            kind = "assistant",
-                            text = textSoFar,
-                        }
-                    )
+                {
+                    _latestReply = new AiChatMessage
+                    {
+                        id = textId,
+                        kind = "assistant",
+                        text = textSoFar,
+                    };
+                    AddOrUpdate(_latestReply);
+                }
             );
         }
 
+        /// <inheritdoc />
         public void OnPermissionNeeded(
             AiAssistant from,
             string permissionId,
@@ -519,6 +582,7 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <inheritdoc />
         public void OnTurnEnded(AiAssistant from, string problem)
         {
             var snapshots = SnapshotTool.List(_collectionSettings.FolderPath);
@@ -528,7 +592,10 @@ namespace Bloom.AiChat
                 {
                     if (problem != null)
                         ShowProblem(problem);
-                    OfferUndo(snapshots);
+                    // In a Team Collection, Bloom does not read a book again when we ask it to (see
+                    // external/update-book), so it would write the undone work back.
+                    if (!_collectionModel.IsEditableCollectionATeamCollection)
+                        OfferUndo(snapshots);
                     SetStatus("idle");
                     _assistant.AskForUsage();
                     SendNextWaiting();
@@ -541,7 +608,7 @@ namespace Bloom.AiChat
         /// thing that the AI said. The AI does not have to tell us which of its replies reports a
         /// change, because the snapshot tool knows.
         /// </summary>
-        private void OfferUndo(List<JObject> snapshots)
+        internal void OfferUndo(List<JObject> snapshots)
         {
             var newOnes = snapshots.Where(s => (int)s["snapshot"] > _latestSnapshot).ToList();
             _latestSnapshot = GetLatestSnapshot(snapshots);
@@ -562,13 +629,24 @@ namespace Bloom.AiChat
             var firstDone = newOnes.FirstOrDefault(s =>
                 (string)s["kind"] == "done" && (int)s["booksChanged"] > 0
             );
-            var report = _messages.LastOrDefault(m => m.kind == "assistant");
-            if (firstDone == null || report == null)
+            if (firstDone == null)
                 return;
+            // When the person pressed Stop, the AI may have changed something and not said so. An earlier
+            // reply must not get this button, since it reports something else.
+            var report =
+                _latestReply
+                ?? new AiChatMessage
+                {
+                    id = Guid.NewGuid().ToString(),
+                    kind = "assistant",
+                    text = "I stopped, but I had already changed something.",
+                };
+            AddOrUpdate(report);
             report.SnapshotBefore = (int)firstDone["snapshot"] - 1;
             SetUndo(report, "available");
         }
 
+        /// <inheritdoc />
         public void OnModels(AiAssistant from, List<AiModel> models) =>
             IfCurrent(from, () => SetModels(models));
 
@@ -578,6 +656,7 @@ namespace Bloom.AiChat
             SendToSidebar("models", DescribeModels());
         }
 
+        /// <inheritdoc />
         public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) =>
             IfCurrent(from, () => SetUsage(limits));
 
@@ -587,6 +666,7 @@ namespace Bloom.AiChat
             SendToSidebar("usage", new JObject { ["usage"] = JArray.FromObject(limits) });
         }
 
+        /// <inheritdoc />
         public void OnExited(AiAssistant from, string problem)
         {
             IfCurrent(
@@ -631,6 +711,7 @@ namespace Bloom.AiChat
         private void SendToSidebar(string eventId, JObject data) =>
             _webSocketServer.SendBundle(kWebsocketContext, eventId, data);
 
+        /// <summary>End the conversation, and stop the AI program.</summary>
         public void Dispose()
         {
             lock (_lock)
