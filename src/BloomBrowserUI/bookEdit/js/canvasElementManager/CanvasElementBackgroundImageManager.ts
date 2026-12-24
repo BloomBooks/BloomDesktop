@@ -15,6 +15,7 @@ import {
     kBackgroundConversionDelayId,
     kBackgroundImageClass,
     kBloomCanvasClass,
+    kBloomCanvasSelector,
     kCanvasElementClass,
     kHasCanvasElementClass,
 } from "../../toolbox/canvas/canvasElementConstants";
@@ -256,15 +257,93 @@ function switchBackgroundToCanvasElement(
                 alignControlFrameWithActiveElement,
                 bgCanvasElement,
                 true,
-            ).finally(() => {
-                bgCanvasElement.style.visibility = "";
-                SetupMetadataButton(bloomCanvas);
-                if (oldBgImage) {
-                    oldBgImage.remove();
-                }
-            }),
+            )
+                .finally(() => {
+                    bgCanvasElement.style.visibility = "";
+                    SetupMetadataButton(bloomCanvas);
+                    if (oldBgImage) {
+                        oldBgImage.remove();
+                    }
+                })
+                // Taking the old img out can change the size of this bloom-canvas and of others
+                // on the page: the buttons of a game share a row, and each is as wide as its
+                // content needs. A picture fitted before that sits in a frame of another size,
+                // off centre and cut off (BL-17640). This runs inside the conversion's delay, so
+                // a save waits for it.
+                .then(() =>
+                    refitBackgroundImagesFittedToAnotherSize(
+                        state,
+                        bloomCanvas.closest(".bloom-page") ?? document,
+                        getActiveElement,
+                        alignControlFrameWithActiveElement,
+                    ),
+                ),
         kBackgroundConversionDelayId,
     );
+}
+
+// True if the background canvas element was fitted to a bloom-canvas of another size than its
+// bloom-canvas has now. Bloom always centres a background picture in the bloom-canvas that it
+// fits it to (adjustBackgroundImageSizeToFit), and a person cannot move it, so the size that it
+// was fitted to is its own size plus twice its offset.
+export function backgroundImageWasFittedToAnotherSize(
+    bloomCanvas: HTMLElement,
+    bgElement: HTMLElement,
+): boolean {
+    const style = bgElement.style;
+    if (
+        ![style.left, style.top, style.width, style.height].every((v) =>
+            v.endsWith("px"),
+        )
+    ) {
+        return false; // not a size Bloom wrote, so not one we know how to judge
+    }
+    const { width: canvasWidth, height: canvasHeight } =
+        getExactClientSize(bloomCanvas);
+    if (canvasWidth <= 0 || canvasHeight <= 0) {
+        return false; // adjustBackgroundImageSizeToFit cannot fit anything to it either
+    }
+    // More than the browser's rounding of the values that Bloom wrote can explain.
+    const kTolerancePx = 1;
+    const fittedToWidth = pxToNumber(style.width) + 2 * pxToNumber(style.left);
+    const fittedToHeight = pxToNumber(style.height) + 2 * pxToNumber(style.top);
+    return (
+        Math.abs(fittedToWidth - canvasWidth) > kTolerancePx ||
+        Math.abs(fittedToHeight - canvasHeight) > kTolerancePx
+    );
+}
+
+// Fit again each background picture in `container` that was fitted to a bloom-canvas of another
+// size than its bloom-canvas has now. A picture whose conversion is still under way (its canvas
+// element is still hidden) is left to that conversion, which fits it once it has loaded.
+export function refitBackgroundImagesFittedToAnotherSize(
+    state: BackgroundImageManagerState,
+    container: ParentNode,
+    getActiveElement: () => HTMLElement | undefined,
+    alignControlFrameWithActiveElement: () => void,
+): Promise<void> {
+    const refits = Array.from(
+        container.querySelectorAll<HTMLElement>(kBloomCanvasSelector),
+    ).map((bloomCanvas) => {
+        const bgElement =
+            getBackgroundCanvasElementFromBloomCanvas(bloomCanvas);
+        if (
+            !bgElement ||
+            bgElement.style.visibility === "hidden" ||
+            !backgroundImageWasFittedToAnotherSize(bloomCanvas, bgElement)
+        ) {
+            return Promise.resolve();
+        }
+        return adjustBackgroundImageSize(
+            state,
+            bloomCanvas,
+            bgElement,
+            false,
+            getActiveElement,
+            alignControlFrameWithActiveElement,
+        );
+    });
+    return Promise.all(refits).then(() => undefined);
 }
 
 // True if the background canvas element fills (or very nearly fills) its bloom-canvas in some

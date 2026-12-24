@@ -136,6 +136,7 @@ import {
     adjustBackgroundImageSize as adjustCanvasBackgroundImageSize,
     backgroundImageAlreadyFillsCanvas,
     handleResizeAdjustments as handleBackgroundResizeAdjustments,
+    refitBackgroundImagesFittedToAnotherSize,
     setupBackgroundImageAttributes,
     type BackgroundImageManagerState,
 } from "./CanvasElementBackgroundImageManager";
@@ -3500,6 +3501,20 @@ export class CanvasElementManager {
             bloomCanvas,
             bgCanvasElement,
             false,
+        );
+    }
+
+    /**
+     * Re-fit each background image on the page that was fitted to a bloom-canvas of another
+     * size than its bloom-canvas has now, as happens when a page lays itself out again after
+     * its pictures were fitted. The promise settles once every refit has.
+     */
+    public refitBackgroundImagesFittedToAnotherSize(): Promise<void> {
+        return refitBackgroundImagesFittedToAnotherSize(
+            this.backgroundImageManagerState,
+            document,
+            () => this.activeElement,
+            this.alignControlFrameWithActiveElement,
         );
     }
 
