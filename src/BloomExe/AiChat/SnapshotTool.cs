@@ -134,8 +134,11 @@ namespace Bloom.AiChat
         }
 
         /// <summary>Have this Bloom read again some books that changed on the disk.</summary>
-        public static void Refresh(IEnumerable<string> bookFolders)
+        public static void Refresh(IReadOnlyCollection<string> bookFolders)
         {
+            // The tool takes that for a mistake, but undoing the making of a book leaves none.
+            if (bookFolders.Count == 0)
+                return;
             var (code, _, errors) = RunTool(
                 "bloom/bloom.mjs",
                 new[] { "refresh" }.Concat(bookFolders).ToArray()

@@ -20,13 +20,6 @@ namespace Bloom.AiChat
         /// </summary>
         public static WhatBloomShows Current { get; set; }
 
-        /// <summary>
-        /// The Publish tab's tool that the person chose, as the front end names it ("pdf", "web",
-        /// "bloompub", "apps", "epub", "video"), or null if they have not chosen one since they came
-        /// to that tab.
-        /// </summary>
-        public static string PublishToolLastChosen { get; set; }
-
         public WhatBloomShows(
             WorkspaceTabSelection tabSelection,
             BookSelection bookSelection,
@@ -50,7 +43,9 @@ namespace Bloom.AiChat
         /// The tool that the Publish tab is showing, or null if that tab is not showing.
         /// </summary>
         public string PublishTool =>
-            _tabSelection.ActiveTab == WorkspaceTab.publish ? PublishToolLastChosen : null;
+            _tabSelection.ActiveTab == WorkspaceTab.publish
+                ? _tabSelection.PublishToolLastChosen
+                : null;
 
         /// <summary>
         /// A line for an AI, to go with something that the person said. Call it on the UI thread,

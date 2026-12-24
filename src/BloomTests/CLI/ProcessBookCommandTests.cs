@@ -260,6 +260,55 @@ namespace BloomTests.CLI
         }
 
         [Test]
+        public void ConnectMyAi_MakeWordsToPaste_SaysWhatTheChatCanDoOnlyWhenWeKnowIt()
+        {
+            string MakeWords(string aboutTheChat) =>
+                ConnectMyAi.MakeWordsToPaste(
+                    @"C:\Bloom\connect-my-ai\SKILL.md",
+                    @"C:\Books\Mine",
+                    null,
+                    "6.7.1",
+                    "http://localhost:8092",
+                    aboutTheChat: aboutTheChat
+                );
+            var plain = MakeWords(null);
+            const string about = "The panel shows pictures.";
+            Assert.That(plain, Does.Not.Contain(about));
+            // Nothing else may differ, since the AI should behave the same everywhere.
+            Assert.That(MakeWords(about).Replace(about + "\n\n", ""), Is.EqualTo(plain));
+        }
+
+        [TestCase(SubscriptionTier.Basic, false)]
+        [TestCase(SubscriptionTier.Pro, true)]
+        public async Task ConnectMyAi_NeedsSubscription(SubscriptionTier tier, bool expectWords)
+        {
+            var settings = new CollectionSettings
+            {
+                Subscription = Subscription.CreateTempSubscriptionForTier(tier),
+            };
+            var handler = new BloomApiHandler(new BookSelection());
+            handler.RegisterEndpointHandler(
+                "external/connect-my-ai",
+                r => ExternalApi.HandleConnectMyAi(r, settings),
+                handleOnUiThread: false,
+                requiresSync: false
+            );
+            var request = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/external/connect-my-ai"
+            );
+
+            await handler.ProcessRequestAsync(request, "api/external/connect-my-ai");
+
+            if (expectWords)
+                Assert.That(request.ReplyContents, Does.Contain("SKILL.md"));
+            else
+            {
+                Assert.That(request.ReplyContents, Is.Null.Or.Not.Contains("SKILL.md"));
+                Assert.That(request.StatusDescription, Does.Contain("Pro tier"));
+            }
+        }
+
+        [Test]
         public async Task MissingExternalEndpoint_Answers404WithJson_AndReportsNothing()
         {
             var handler = new BloomApiHandler(new BookSelection());

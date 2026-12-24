@@ -46,10 +46,6 @@ namespace Bloom.Edit
         // page is discarded in favor of the new on-disk content rather than clobbering it.
         private bool _reloadFromDiskOnLeavingEditTab;
 
-        // With _reloadFromDiskOnLeavingEditTab: where the book's folder is now, or null if that is
-        // where it was.
-        private string _folderToReloadFrom;
-
         /// <summary>
         /// What the browser last told us the edited page contains; see PageSnapshot.
         /// </summary>
@@ -392,8 +388,7 @@ namespace Bloom.Edit
                 if (reloadFromDiskInsteadOfSaving)
                 {
                     // Discard the page the user was editing; what the external process wrote wins.
-                    CurrentBook?.ReloadFromDisk(_folderToReloadFrom);
-                    _folderToReloadFrom = null;
+                    ReloadCurrentBookFromDisk();
                     // Force OnBecomeVisible to re-display from the freshly-loaded book if the user
                     // returns to the Edit tab.
                     _currentlyDisplayedBook = null;
@@ -1233,8 +1228,7 @@ namespace Bloom.Edit
         /// kick the user back to the Collection tab (discarding edits and reloading from disk on the
         /// way out); the fresh book is shown if/when they return to the Edit tab.
         /// </summary>
-        /// <param name="renamedTo">the book's folder, if the external process renamed it</param>
-        public void ReloadCurrentBookDiscardingEdits(string renamedTo = null)
+        public void ReloadCurrentBookDiscardingEdits()
         {
             var book = CurrentBook;
             if (book == null)
@@ -1250,7 +1244,7 @@ namespace Bloom.Edit
                 // The Edit tab isn't showing, so the book isn't live in the browser and there's no
                 // editing state to unwind. Just reload from disk; OnBecomeVisible will display the
                 // fresh version when the user next switches to the Edit tab.
-                book.ReloadFromDisk(renamedTo);
+                ReloadCurrentBookFromDisk();
                 _currentlyDisplayedBook = null;
                 return;
             }
@@ -1264,8 +1258,23 @@ namespace Bloom.Edit
             // would clobber the external tool's content). When the user returns to the Edit tab,
             // OnBecomeVisible will display the freshly-loaded book.
             _reloadFromDiskOnLeavingEditTab = true;
-            _folderToReloadFrom = renamedTo;
             _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.collection);
+        }
+
+        /// <summary>
+        /// Read the current book again from the disk, also if another program has renamed its folder.
+        /// </summary>
+        private void ReloadCurrentBookFromDisk()
+        {
+            var book = CurrentBook;
+            if (book == null)
+                return;
+            var renamedTo = Directory.Exists(book.FolderPath)
+                ? null
+                : Directory
+                    .EnumerateDirectories(Path.GetDirectoryName(book.FolderPath))
+                    .FirstOrDefault(folder => BookMetaData.FromFolder(folder)?.Id == book.ID);
+            book.ReloadFromDisk(renamedTo);
         }
 
         /// <summary>

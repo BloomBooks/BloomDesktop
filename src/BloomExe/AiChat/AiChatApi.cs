@@ -29,7 +29,7 @@ namespace Bloom.AiChat
         public List<string> images = new List<string>();
 
         /// <summary>
-        /// For a report of finished work that the person can undo: "available", "undone", or
+        /// For a report of finished work that the person can undo: "available", "undoing", "undone", or
         /// "changedSince" when they changed one of the same books afterwards, so that we must ask.
         /// Null if there is nothing to undo.
         /// </summary>
@@ -64,9 +64,15 @@ namespace Bloom.AiChat
         private readonly WhatBloomShows _whatBloomShows;
         private readonly BloomWebSocketServer _webSocketServer;
 
-        // Protects everything below.
+        // Protects everything below. The methods that send something to the sidebar expect their caller to
+        // hold it.
         private readonly object _lock = new object();
         private AiAssistant _assistant;
+
+        internal AiAssistant AssistantForTests
+        {
+            set => _assistant = value;
+        }
         private readonly List<AiChatMessage> _messages = new List<AiChatMessage>();
 
         // "off" before the conversation, "starting" until the AI has read the guide and greeted the
@@ -133,9 +139,7 @@ namespace Bloom.AiChat
                 "signIn",
                 request =>
                 {
-                    AiAssistantFinder.StartSigningIn(
-                        AiAssistantFinder.Find(request.RequiredPostString())
-                    );
+                    AiAssistantFinder.StartSigningIn(request.RequiredPostString());
                     request.PostSucceeded();
                 }
             );
@@ -147,7 +151,8 @@ namespace Bloom.AiChat
                     Settings.Default.AiChatAssistant = request.RequiredPostString();
                     Settings.Default.Save();
                     // What we have is about the other AI.
-                    OnUsage(new List<AiUsageLimit>());
+                    lock (_lock)
+                        SetUsage(new List<AiUsageLimit>());
                     StartConversation();
                     request.PostSucceeded();
                 }
@@ -189,6 +194,9 @@ namespace Bloom.AiChat
                     lock (_lock)
                     {
                         _waiting.Clear();
+                        // What it asked is off the table, and it may wait for the answer.
+                        foreach (var message in _messages.Where(m => m.answer == "asking").ToList())
+                            AnswerPermission(message, false);
                         _assistant?.Interrupt();
                     }
                     request.PostSucceeded();
@@ -264,7 +272,7 @@ namespace Bloom.AiChat
                 if (GetModelChoices()[id] is JObject choice)
                     assistant.Use((string)choice["model"], (string)choice["thinking"]);
                 _assistant = assistant;
-                OnModels(new List<AiModel>());
+                SetModels(new List<AiModel>());
                 var workFolder = _workFolder;
                 Task.Run(() =>
                 {
@@ -276,7 +284,7 @@ namespace Bloom.AiChat
                         lock (_lock)
                             _latestSnapshot = latestSnapshot;
                         assistant.Start(
-                            AiAssistantFinder.Find(id).exePath,
+                            AiAssistantFinder.FindProgram(id),
                             _collectionSettings.FolderPath,
                             workFolder
                         );
@@ -291,7 +299,7 @@ namespace Bloom.AiChat
                     catch (Exception e)
                     {
                         Logger.WriteError("AI chat could not start " + id, e);
-                        OnExited(e.Message);
+                        OnExited(assistant, e.Message);
                     }
                 });
             }
@@ -353,13 +361,16 @@ namespace Bloom.AiChat
             var data = JObject.Parse(request.RequiredPostJson());
             var allow = (bool)data["allow"];
             lock (_lock)
-            {
-                var message = _messages.Single(m => m.id == (string)data["id"]);
-                message.answer = allow ? "allowed" : "refused";
-                AddOrUpdate(message);
-                _assistant.AnswerPermission(message.id, allow);
-            }
+                AnswerPermission(_messages.Single(m => m.id == (string)data["id"]), allow);
             request.PostSucceeded();
+        }
+
+        /// <summary>Tell the AI whether it may do what it asked. Call it inside the lock.</summary>
+        private void AnswerPermission(AiChatMessage message, bool allow)
+        {
+            message.answer = allow ? "allowed" : "refused";
+            AddOrUpdate(message);
+            _assistant.AnswerPermission(message.id, allow);
         }
 
         private void HandleUndo(ApiRequest request)
@@ -368,59 +379,76 @@ namespace Bloom.AiChat
             var overwrite = (bool)data["overwriteLaterEdits"];
             // If the person typed something since, the tool can only see it in the file.
             _editingModel.SaveCurrentPageAndBook();
+            AiChatMessage message;
+            string undoBefore;
+            lock (_lock)
+            {
+                message = _messages.Single(m => m.id == (string)data["id"]);
+                undoBefore = message.undo;
+                SetUndo(message, "undoing");
+            }
             request.PostSucceeded();
             Task.Run(() =>
             {
                 try
                 {
-                    Undo((string)data["id"], overwrite);
+                    Undo(message, overwrite);
                 }
                 catch (Exception e)
                 {
                     Logger.WriteError("AI chat could not undo", e);
-                    ShowProblem(e.Message);
+                    lock (_lock)
+                    {
+                        SetUndo(message, undoBefore);
+                        ShowProblem(e.Message);
+                    }
                 }
             });
         }
 
-        /// <summary>Put the books back as they were before the work that a message reported.</summary>
-        private void Undo(string messageId, bool overwriteLaterEdits)
+        /// <summary>
+        /// Change how far the undoing of a message's work is. Does nothing if the person has started
+        /// another conversation in the meantime.
+        /// </summary>
+        private void SetUndo(AiChatMessage message, string undo)
         {
-            AiChatMessage message;
-            lock (_lock)
-                message = _messages.Single(m => m.id == messageId);
-            var result = SnapshotTool.Restore(
-                _collectionSettings.FolderPath,
-                message.SnapshotBefore,
-                overwriteLaterEdits
-            );
-            if (
-                (bool?)result["refused"] == true
-                && !SnapshotTool.DidPersonChange(
+            message.undo = undo;
+            if (_messages.Contains(message))
+                AddOrUpdate(message);
+        }
+
+        /// <summary>Put the books back as they were before the work that a message reported.</summary>
+        private void Undo(AiChatMessage message, bool overwriteLaterEdits)
+        {
+            JObject Restore(bool overwrite) =>
+                SnapshotTool.Restore(
                     _collectionSettings.FolderPath,
                     message.SnapshotBefore,
-                    result["inTheWay"].Select(b => (string)b["book"]).ToHashSet()
-                )
-            )
-                result = SnapshotTool.Restore(
-                    _collectionSettings.FolderPath,
-                    message.SnapshotBefore,
-                    overwriteLaterEdits: true
+                    overwrite
                 );
-            if ((bool?)result["refused"] == true)
+            var result = Restore(overwriteLaterEdits);
+            if (result["refused"] != null && (bool)result["refused"])
             {
-                lock (_lock)
+                var booksInTheWay = result["inTheWay"].Select(b => (string)b["book"]).ToHashSet();
+                if (
+                    SnapshotTool.DidPersonChange(
+                        _collectionSettings.FolderPath,
+                        message.SnapshotBefore,
+                        booksInTheWay
+                    )
+                )
                 {
-                    message.undo = "changedSince";
-                    AddOrUpdate(message);
+                    lock (_lock)
+                        SetUndo(message, "changedSince");
+                    return;
                 }
-                return;
+                result = Restore(true);
             }
             var bookFolders = result["restored"]
                 .Select(b => Path.Combine(_collectionSettings.FolderPath, (string)b["book"]))
                 .ToList();
             SnapshotTool.Refresh(
-                bookFolders.Where(f => RobustFile.Exists(Path.Combine(f, "meta.json")))
+                bookFolders.Where(f => RobustFile.Exists(Path.Combine(f, "meta.json"))).ToList()
             );
             // A book that the AI had made is gone now, so there is nothing to refresh but the list.
             if (bookFolders.Any(f => !Directory.Exists(f)))
@@ -433,54 +461,79 @@ namespace Bloom.AiChat
             lock (_lock)
             {
                 _latestSnapshot = latestSnapshot;
-                message.undo = "undone";
-                AddOrUpdate(message);
+                SetUndo(message, "undone");
                 _noteForAi =
                     "[The person pressed Undo, and Bloom has put the books back as they were "
                     + $"before the work that you reported with \"{message.text}\"]\n";
             }
         }
 
-        public void OnText(string textId, string textSoFar)
+        /// <summary>
+        /// Do something with what an assistant tells us, unless another conversation has started since.
+        /// </summary>
+        private void IfCurrent(AiAssistant from, Action action)
         {
-            lock (_lock)
-                AddOrUpdate(
-                    new AiChatMessage
-                    {
-                        id = textId,
-                        kind = "assistant",
-                        text = textSoFar,
-                    }
-                );
-        }
-
-        public void OnPermissionNeeded(string permissionId, string whatItWantsToDo, string details)
-        {
-            lock (_lock)
-                AddOrUpdate(
-                    new AiChatMessage
-                    {
-                        id = permissionId,
-                        kind = "permission",
-                        text = whatItWantsToDo,
-                        details = details,
-                        answer = "asking",
-                    }
-                );
-        }
-
-        public void OnTurnEnded(string problem)
-        {
-            var snapshots = SnapshotTool.List(_collectionSettings.FolderPath);
             lock (_lock)
             {
-                if (problem != null)
-                    ShowProblem(problem);
-                OfferUndo(snapshots);
-                SetStatus("idle");
-                _assistant.AskForUsage();
-                SendNextWaiting();
+                if (from == _assistant)
+                    action();
             }
+        }
+
+        public void OnText(AiAssistant from, string textId, string textSoFar)
+        {
+            IfCurrent(
+                from,
+                () =>
+                    AddOrUpdate(
+                        new AiChatMessage
+                        {
+                            id = textId,
+                            kind = "assistant",
+                            text = textSoFar,
+                        }
+                    )
+            );
+        }
+
+        public void OnPermissionNeeded(
+            AiAssistant from,
+            string permissionId,
+            string whatItWantsToDo,
+            string details
+        )
+        {
+            IfCurrent(
+                from,
+                () =>
+                    AddOrUpdate(
+                        new AiChatMessage
+                        {
+                            id = permissionId,
+                            kind = "permission",
+                            text = whatItWantsToDo,
+                            details = details,
+                            answer = "asking",
+                        }
+                    )
+            );
+        }
+
+        public void OnTurnEnded(AiAssistant from, string problem)
+        {
+            var snapshots = SnapshotTool.List(_collectionSettings.FolderPath);
+            IfCurrent(
+                from,
+                () =>
+                {
+                    if (problem != null)
+                        ShowProblem(problem);
+                    OfferUndo(snapshots);
+                    SetStatus("idle");
+                    _assistant.AskForUsage();
+                    SendNextWaiting();
+                }
+            );
         }
 
         /// <summary>
@@ -496,10 +549,13 @@ namespace Bloom.AiChat
             // put back may be gone already.
             if (newOnes.Any(s => (string)s["kind"] == "restored"))
             {
-                foreach (var message in _messages.Where(m => m.undo != null && m.undo != "undone"))
+                foreach (
+                    var message in _messages
+                        .Where(m => m.undo != null && m.undo != "undone")
+                        .ToList()
+                )
                 {
-                    message.undo = null;
-                    AddOrUpdate(message);
+                    SetUndo(message, null);
                 }
                 return;
             }
@@ -510,49 +566,48 @@ namespace Bloom.AiChat
             if (firstDone == null || report == null)
                 return;
             report.SnapshotBefore = (int)firstDone["snapshot"] - 1;
-            report.undo = "available";
-            AddOrUpdate(report);
+            SetUndo(report, "available");
         }
 
-        public void OnModels(List<AiModel> models)
+        public void OnModels(AiAssistant from, List<AiModel> models) =>
+            IfCurrent(from, () => SetModels(models));
+
+        private void SetModels(List<AiModel> models)
         {
-            lock (_lock)
-            {
-                _models = models;
-                SendToSidebar("models", DescribeModels());
-            }
+            _models = models;
+            SendToSidebar("models", DescribeModels());
         }
 
-        public void OnUsage(List<AiUsageLimit> limits)
+        public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) =>
+            IfCurrent(from, () => SetUsage(limits));
+
+        private void SetUsage(List<AiUsageLimit> limits)
         {
-            lock (_lock)
-            {
-                _usage = limits;
-                SendToSidebar("usage", new JObject { ["usage"] = JArray.FromObject(limits) });
-            }
+            _usage = limits;
+            SendToSidebar("usage", new JObject { ["usage"] = JArray.FromObject(limits) });
         }
 
-        public void OnExited(string problem)
+        public void OnExited(AiAssistant from, string problem)
         {
-            lock (_lock)
-            {
-                ShowProblem(problem);
-                SetStatus("off");
-            }
+            IfCurrent(
+                from,
+                () =>
+                {
+                    ShowProblem(problem);
+                    SetStatus("off");
+                }
+            );
         }
 
-        private void ShowProblem(string problem)
-        {
-            lock (_lock)
-                AddOrUpdate(
-                    new AiChatMessage
-                    {
-                        id = Guid.NewGuid().ToString(),
-                        kind = "problem",
-                        text = problem,
-                    }
-                );
-        }
+        private void ShowProblem(string problem) =>
+            AddOrUpdate(
+                new AiChatMessage
+                {
+                    id = Guid.NewGuid().ToString(),
+                    kind = "problem",
+                    text = problem,
+                }
+            );
 
         /// <summary>
         /// Show a message in the sidebar, in place of the one with the same id if there is one.

@@ -22,7 +22,7 @@ import { AiChatUsage } from "./AiChatUsage";
 import { aiChatTheme, kChatText } from "./aiChatTheme";
 import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
-export const kAiChatSidebarWidth = 380;
+const kAiChatSidebarWidth = 380;
 
 // See FeatureRegistry.cs.
 const kFeatureName = "AiChat";

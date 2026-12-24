@@ -26,7 +26,10 @@ export const AiChatComposer: React.FunctionComponent<{
     const [images, setImages] = React.useState<string[]>([]);
     const textArea = React.useRef<HTMLTextAreaElement>(null);
 
-    const canSend = text.trim() !== "" || images.length > 0;
+    // While no AI is running, there is nobody to send it to; what the person typed stays here.
+    const canSend =
+        props.conversation.status !== "off" &&
+        (text.trim() !== "" || images.length > 0);
     const working = props.conversation.status === "working";
 
     const send = () => {

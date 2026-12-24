@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
@@ -33,7 +34,8 @@ namespace Bloom.AiChat
     }
 
     /// <summary>
-    /// What an AiAssistant tells the chat as it works. The calls come on a background thread.
+    /// What an AiAssistant tells the chat as it works. The calls come on a background thread, and one can
+    /// still come from an assistant that has just been disposed, so each says which assistant it is from.
     /// </summary>
     public interface IAiAssistantListener
     {
@@ -41,30 +43,35 @@ namespace Bloom.AiChat
         /// The assistant is saying something. Called again with the same id, and all of the text so
         /// far, each time that more of it arrives.
         /// </summary>
-        void OnText(string textId, string textSoFar);
+        void OnText(AiAssistant from, string textId, string textSoFar);
 
         /// <summary>
         /// The assistant wants to do something that its own rules do not let it do unasked. It waits
         /// until AnswerPermission is called with the same id.
         /// </summary>
-        void OnPermissionNeeded(string permissionId, string whatItWantsToDo, string details);
+        void OnPermissionNeeded(
+            AiAssistant from,
+            string permissionId,
+            string whatItWantsToDo,
+            string details
+        );
 
         /// <summary>
         /// The assistant has finished with the message that it was sent. <paramref name="problem"/>
         /// is null unless something went wrong.
         /// </summary>
-        void OnTurnEnded(string problem);
+        void OnTurnEnded(AiAssistant from, string problem);
 
         /// <summary>
         /// The models that the person can choose from. By now the assistant's Model and Thinking are set.
         /// </summary>
-        void OnModels(List<AiModel> models);
+        void OnModels(AiAssistant from, List<AiModel> models);
 
         /// <summary>The answer to AskForUsage. Empty for an account that has no such limits.</summary>
-        void OnUsage(List<AiUsageLimit> limits);
+        void OnUsage(AiAssistant from, List<AiUsageLimit> limits);
 
         /// <summary>The program stopped although nobody asked it to.</summary>
-        void OnExited(string problem);
+        void OnExited(AiAssistant from, string problem);
     }
 
     /// <summary>
@@ -74,8 +81,15 @@ namespace Bloom.AiChat
     public abstract class AiAssistant : IDisposable
     {
         protected readonly IAiAssistantListener Listener;
+
+        // What the answer to each request for permission must repeat, by the id that we gave the request.
+        protected readonly ConcurrentDictionary<string, JToken> PermissionRequests =
+            new ConcurrentDictionary<string, JToken>();
         private Process _process;
         private readonly object _writeLock = new object();
+
+        // So that Dispose either finds the process or keeps it from starting.
+        private readonly object _startLock = new object();
         private readonly StringBuilder _errorOutput = new StringBuilder();
         private volatile bool _disposed;
 
@@ -103,7 +117,8 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Start the program. <paramref name="workFolder"/> is where it may put its own files.
+        /// Start the program, unless we have been disposed. <paramref name="workFolder"/> is where it may
+        /// put its own files.
         /// </summary>
         public void Start(string exePath, string collectionFolder, string workFolder)
         {
@@ -126,7 +141,12 @@ namespace Bloom.AiChat
             // Windows gives a program another folder for its local data.
             start.Environment["CONNECT_MY_AI_SNAPSHOTS"] = SnapshotTool.StoresFolder;
             AdjustEnvironment(start.Environment);
-            _process = Process.Start(start);
+            lock (_startLock)
+            {
+                if (_disposed)
+                    return;
+                _process = Process.Start(start);
+            }
             _process.ErrorDataReceived += (sender, args) =>
             {
                 if (args.Data != null)
@@ -174,9 +194,11 @@ namespace Bloom.AiChat
         /// <summary>Handle one line that the program wrote.</summary>
         protected abstract void HandleOutput(JObject line);
 
-        /// <summary>Send the program one line.</summary>
+        /// <summary>Send the program one line, unless we have been disposed.</summary>
         protected void Write(JObject message)
         {
+            if (_disposed)
+                return;
             lock (_writeLock)
             {
                 _process.StandardInput.WriteLine(message.ToString(Newtonsoft.Json.Formatting.None));
@@ -212,14 +234,17 @@ namespace Bloom.AiChat
             lock (_errorOutput)
                 errors = _errorOutput.ToString().Trim();
             Logger.WriteEvent("AI chat: the AI program stopped. {0}", errors);
-            Listener.OnExited(errors);
+            Listener.OnExited(this, errors);
         }
 
         public void Dispose()
         {
-            if (_disposed)
-                return;
-            _disposed = true;
+            lock (_startLock)
+            {
+                if (_disposed)
+                    return;
+                _disposed = true;
+            }
             try
             {
                 if (_process != null && !_process.HasExited)

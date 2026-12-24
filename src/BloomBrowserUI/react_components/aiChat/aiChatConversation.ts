@@ -22,13 +22,13 @@ export interface IAiChatMessage {
     kind: "person" | "assistant" | "permission" | "problem";
     text: string;
     images: string[];
-    undo?: "available" | "undone" | "changedSince";
+    undo?: "available" | "undoing" | "undone" | "changedSince";
     details?: string;
     answer?: "asking" | "allowed" | "refused";
 }
 
 // See AiModel in AiAssistant.cs, which explains the fields.
-export interface IAiModel {
+interface IAiModel {
     id: string;
     name: string;
     description: string;
@@ -139,7 +139,7 @@ export function urlOfLocalFile(path: string): string {
 }
 
 // Something that an assistant said, in the order in which to show it.
-export type AiChatPart =
+type AiChatPart =
     | { kind: "words"; text: string }
     | { kind: "picture"; path: string }
     | { kind: "webPage"; path: string };

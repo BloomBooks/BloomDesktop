@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Bloom.Api;
@@ -10,6 +9,7 @@ using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.FreezeDoctor;
+using Bloom.SubscriptionAndFeatures;
 using Bloom.TeamCollection;
 using Bloom.web;
 using Bloom.WebLibraryIntegration;
@@ -330,13 +330,10 @@ namespace Bloom.web.controllers
 
             // GET the words that the user pastes into their own AI so that it can work on the books in
             // this collection (see ConnectMyAi). The AI Helper sidebar copies them, and connect-my-ai's
-            // bloom.mjs prints them.
+            // bloom.mjs prints them. This needs the same subscription as the sidebar.
             apiHandler.RegisterEndpointHandler(
                 "external/connect-my-ai",
-                request =>
-                    request.ReplyWithJson(
-                        new { words = ConnectMyAi.GetWordsToPaste(_collectionSettings.FolderPath) }
-                    ),
+                request => HandleConnectMyAi(request, _collectionSettings),
                 handleOnUiThread: false,
                 requiresSync: false
             );
@@ -351,6 +348,22 @@ namespace Bloom.web.controllers
                 handleOnUiThread: false,
                 requiresSync: false
             );
+        }
+
+        /// <summary>
+        /// Answer external/connect-my-ai, or say, to an AI or a person, that it needs a subscription.
+        /// </summary>
+        internal static void HandleConnectMyAi(ApiRequest request, CollectionSettings settings)
+        {
+            var feature = FeatureStatus.GetFeatureStatus(settings.Subscription, FeatureName.AiChat);
+            if (feature.Enabled)
+                request.ReplyWithJson(
+                    new { words = ConnectMyAi.GetWordsToPaste(settings.FolderPath) }
+                );
+            else
+                request.Failed(
+                    $"Using your own AI with Bloom needs a Bloom subscription of the {feature.SubscriptionTier} tier or higher, and this collection does not have one. A person can enter a subscription code in Bloom, under Settings."
+                );
         }
 
         /// <summary>
@@ -1101,12 +1114,6 @@ namespace Bloom.web.controllers
             }
         }
 
-        /// <summary>The folder of the book with this id, looking only at the disk.</summary>
-        private static string FindBookFolder(string collectionPath, string id) =>
-            System
-                .IO.Directory.EnumerateDirectories(collectionPath)
-                .FirstOrDefault(folder => BookMetaData.FromFolder(folder)?.Id == id);
-
         private void HandleUpdateBook(ApiRequest request)
         {
             if (request.HttpMethod == HttpMethods.Options)
@@ -1143,9 +1150,8 @@ namespace Bloom.web.controllers
 
                 var editableCollection = _collectionModel.TheOneEditableCollection;
                 var collectionPath = editableCollection.PathToDirectory;
-                var bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
-
-                bool added = bookInfo == null;
+                var added =
+                    _collectionModel.BookInfoFromCollectionAndId(collectionPath, id) == null;
 
                 // Look at the selected book even if the collection does not know the book: when the
                 // folder of the selected book has been renamed, the collection may have lost it.
@@ -1155,23 +1161,16 @@ namespace Bloom.web.controllers
                     // It's the book currently open in the Edit tab. Discard any unsaved edits to it
                     // and reload it from disk. We do NOT touch the editor for any other book, so a
                     // user editing an unrelated book never loses work.
-                    // Note: when the Edit tab is live this schedules an async tab-switch (the actual
-                    // switch completes via CompleteTheChange after the browser returns page content). The
-                    // collection reload below is safe to run immediately only because it doesn't read
-                    // tab/selection state.
+                    // When the Edit tab is live, this leaves it for the Collection tab.
                     if (keepPlace && _tabSelection.ActiveTab == WorkspaceTab.edit)
                         pageToReturnTo = _editingModel.CurrentPage?.Id;
-                    _editingModel.ReloadCurrentBookDiscardingEdits(
-                        System.IO.Directory.Exists(selected.FolderPath)
-                            ? null
-                            : FindBookFolder(collectionPath, id)
-                    );
+                    _editingModel.ReloadCurrentBookDiscardingEdits();
                 }
                 // Re-read the collection so the list (titles, sort order) reflects the new content, and
                 // a new book shows up in it. Then we can name the book in the toast and refresh the
                 // thumbnail below.
                 _collectionModel.ReloadEditableCollection();
-                bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
+                var bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
 
                 if (bookInfo == null)
                 {

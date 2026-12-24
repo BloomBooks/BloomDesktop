@@ -29,10 +29,6 @@ namespace Bloom.AiChat
         // The text so far of each thing that Codex is saying, by its id.
         private readonly Dictionary<string, string> _texts = new Dictionary<string, string>();
 
-        // The ids of Codex's requests for permission, in the form (number or string) that it used.
-        private readonly Dictionary<string, JToken> _permissionIds =
-            new Dictionary<string, JToken>();
-
         public CodexAssistant(IAiAssistantListener listener)
             : base(listener) { }
 
@@ -130,9 +126,8 @@ namespace Bloom.AiChat
 
         public override void AnswerPermission(string permissionId, bool allow)
         {
-            JToken id;
-            lock (_permissionIds)
-                _permissionIds.Remove(permissionId, out id);
+            // The id in the form (number or string) that Codex used.
+            PermissionRequests.TryRemove(permissionId, out var id);
             Write(
                 new JObject
                 {
@@ -161,7 +156,7 @@ namespace Bloom.AiChat
                 // An account that pays by use has no limits to tell us.
                 if ((int)reply["id"] == kUsageRequest)
                     return;
-                Listener.OnTurnEnded((string)reply["error"]["message"]);
+                Listener.OnTurnEnded(this, (string)reply["error"]["message"]);
                 return;
             }
             switch ((int)reply["id"])
@@ -195,6 +190,7 @@ namespace Bloom.AiChat
                 case kUsageRequest:
                     var limits = reply["result"]["rateLimits"];
                     Listener.OnUsage(
+                        this,
                         new[] { limits["primary"], limits["secondary"] }
                             .OfType<JObject>()
                             .Select(limit => new AiUsageLimit
@@ -228,6 +224,7 @@ namespace Bloom.AiChat
                 Use((string)defaultModel["id"], (string)defaultModel["defaultReasoningEffort"]);
             }
             Listener.OnModels(
+                this,
                 models
                     .Select(m => new AiModel
                     {
@@ -268,9 +265,9 @@ namespace Bloom.AiChat
                 return;
             }
             var permissionId = id.ToString();
-            lock (_permissionIds)
-                _permissionIds[permissionId] = id;
+            PermissionRequests[permissionId] = id;
             Listener.OnPermissionNeeded(
+                this,
                 permissionId,
                 (string)parameters["reason"] ?? "Do something outside this collection",
                 (string)parameters["command"] ?? ""
@@ -288,18 +285,19 @@ namespace Bloom.AiChat
                     var textId = (string)parameters["itemId"];
                     _texts[textId] =
                         _texts.GetValueOrDefault(textId, "") + (string)parameters["delta"];
-                    Listener.OnText(textId, _texts[textId]);
+                    Listener.OnText(this, textId, _texts[textId]);
                     break;
                 case "item/completed":
                     var item = parameters["item"];
                     if ((string)item["type"] == "agentMessage")
-                        Listener.OnText((string)item["id"], (string)item["text"]);
+                        Listener.OnText(this, (string)item["id"], (string)item["text"]);
                     break;
                 case "turn/completed":
                     _turnId = null;
                     _texts.Clear();
                     var turn = parameters["turn"];
                     Listener.OnTurnEnded(
+                        this,
                         (string)turn["status"] == "failed"
                             ? (string)turn.SelectToken("error.message") ?? "Codex stopped."
                             : null

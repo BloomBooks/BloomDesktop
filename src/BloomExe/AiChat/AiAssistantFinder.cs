@@ -12,9 +12,6 @@ namespace Bloom.AiChat
     {
         /// <summary>"claude" or "codex"</summary>
         public string id;
-
-        /// <summary>null if it is not on this computer</summary>
-        public string exePath;
         public bool installed;
         public bool signedIn;
     }
@@ -29,13 +26,10 @@ namespace Bloom.AiChat
         /// <param name="id">"claude" or "codex"</param>
         public static AiAssistantInfo Find(string id)
         {
-            var exePath = (id == "claude" ? GetPlacesForClaude() : GetPlacesForCodex())
-                .Concat(GetPlacesOnPath(id + ".exe"))
-                .FirstOrDefault(RobustFile.Exists);
+            var exePath = FindProgram(id);
             return new AiAssistantInfo
             {
                 id = id,
-                exePath = exePath,
                 installed = exePath != null,
                 // Both of these exit with 0 only when somebody is signed in.
                 signedIn =
@@ -44,16 +38,23 @@ namespace Bloom.AiChat
             };
         }
 
+        /// <summary>The path of the program, or null if it is not on this computer.</summary>
+        /// <param name="id">"claude" or "codex"</param>
+        public static string FindProgram(string id) =>
+            (id == "claude" ? GetPlacesForClaude() : GetPlacesForCodex())
+                .Concat(GetPlacesOnPath(id + ".exe"))
+                .FirstOrDefault(RobustFile.Exists);
+
         /// <summary>
         /// Open a command window in which the program signs the person in, through their web browser.
         /// </summary>
-        public static void StartSigningIn(AiAssistantInfo assistant)
+        public static void StartSigningIn(string id)
         {
             Process.Start(
                 new ProcessStartInfo
                 {
-                    FileName = assistant.exePath,
-                    Arguments = assistant.id == "claude" ? "auth login" : "login",
+                    FileName = FindProgram(id),
+                    Arguments = id == "claude" ? "auth login" : "login",
                     UseShellExecute = true,
                 }
             );

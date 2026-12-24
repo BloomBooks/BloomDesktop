@@ -26,10 +26,6 @@ namespace Bloom.AiChat
         private int _requestCount;
         private volatile bool _interrupted;
 
-        // What Claude asked to do, by the id of the request, because an answer must repeat it.
-        private readonly Dictionary<string, JToken> _permissionInputs =
-            new Dictionary<string, JToken>();
-
         public ClaudeAssistant(IAiAssistantListener listener)
             : base(listener)
         {
@@ -149,9 +145,7 @@ namespace Bloom.AiChat
 
         public override void AnswerPermission(string permissionId, bool allow)
         {
-            JToken input;
-            lock (_permissionInputs)
-                _permissionInputs.Remove(permissionId, out input);
+            PermissionRequests.TryRemove(permissionId, out var input);
             var answer = allow
                 ? new JObject { ["behavior"] = "allow", ["updatedInput"] = input }
                 : new JObject
@@ -190,6 +184,7 @@ namespace Bloom.AiChat
                             continue;
                         // The complete text of what we have been getting in pieces.
                         Listener.OnText(
+                            this,
                             _currentTextId ?? Guid.NewGuid().ToString(),
                             (string)block["text"]
                         );
@@ -205,6 +200,7 @@ namespace Bloom.AiChat
                 case "result":
                     _currentTextId = null;
                     Listener.OnTurnEnded(
+                        this,
                         (bool)line["is_error"] && !_interrupted ? DescribeProblem(line) : null
                     );
                     break;
@@ -230,7 +226,7 @@ namespace Bloom.AiChat
             )
             {
                 _currentText += (string)streamEvent["delta"]["text"];
-                Listener.OnText(_currentTextId, _currentText);
+                Listener.OnText(this, _currentTextId, _currentText);
             }
         }
 
@@ -241,9 +237,10 @@ namespace Bloom.AiChat
             if ((string)reply["subtype"] != "success")
                 Logger.WriteEvent("AI chat: {0} failed: {1}", requestId, reply["error"]);
             else if (requestId.StartsWith(kUsageRequest, StringComparison.Ordinal))
-                Listener.OnUsage(GetUsage(reply["response"]["rate_limits"]));
+                Listener.OnUsage(this, GetUsage(reply["response"]["rate_limits"]));
             else if (requestId.StartsWith(kInitializeRequest, StringComparison.Ordinal))
                 Listener.OnModels(
+                    this,
                     reply["response"]
                         ["models"]
                         .Where(m =>
@@ -275,9 +272,9 @@ namespace Bloom.AiChat
             if ((string)request["subtype"] != "can_use_tool")
                 return;
             var input = request["input"];
-            lock (_permissionInputs)
-                _permissionInputs[requestId] = input;
+            PermissionRequests[requestId] = input;
             Listener.OnPermissionNeeded(
+                this,
                 requestId,
                 (string)input["description"] ?? (string)request["tool_name"],
                 (string)input["command"]

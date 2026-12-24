@@ -30,13 +30,14 @@ namespace Bloom
         /// <summary>
         /// The words to paste into the AI, about the collection in <paramref name="collectionFolder"/>.
         /// </summary>
-        public static string GetWordsToPaste(string collectionFolder) =>
+        public static string GetWordsToPaste(string collectionFolder, string aboutTheChat = null) =>
             MakeWordsToPaste(
                 GuidePath,
                 collectionFolder,
                 NodePath,
                 Shell.GetShortVersionInfo(),
-                BloomServer.ServerUrl
+                BloomServer.ServerUrl,
+                aboutTheChat: aboutTheChat
             );
 
         /// <summary>
@@ -45,12 +46,8 @@ namespace Bloom
         /// </summary>
         /// <param name="workFolder">where the AI may put files that it wants to show</param>
         public static string GetWordsForSidebar(string collectionFolder, string workFolder) =>
-            MakeWordsToPaste(
-                GuidePath,
+            GetWordsToPaste(
                 collectionFolder,
-                NodePath,
-                Shell.GetShortVersionInfo(),
-                BloomServer.ServerUrl,
                 $@"I am talking to you in a narrow panel inside Bloom, beside my book, and I can paste pictures into it. When a picture would help me, show me one: save it as a .png, .jpg or .svg file, or a web page (.html, about 340 pixels wide, no scripts) that holds pictures and words, in {workFolder}. Then write its full path on a line of its own. The panel shows it there, and I can click a picture to see it large. Do not open a window for it. The line in square brackets at the start of a message comes from Bloom and says what I was looking at when I wrote, so that you know what ""this page"" means. Beside your report of a change, the panel gives me an Undo button for what you recorded as done."
             );
 

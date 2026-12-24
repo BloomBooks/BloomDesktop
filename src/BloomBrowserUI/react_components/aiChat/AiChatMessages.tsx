@@ -202,12 +202,14 @@ const AvatarAtLeft: React.FunctionComponent = () => (
     </div>
 );
 
-const Message: React.FunctionComponent<{
+// Memoized, because the conversation changes with every few words that the AI says, and working out the
+// Markdown of all the earlier messages each time makes a long one stutter.
+const Message = React.memo<{
     message: IAiChatMessage;
     canUndo: boolean;
     canStartAgain: boolean;
     enlarge: (url: string) => void;
-}> = (props) => {
+}>((props) => {
     const message = props.message;
     switch (message.kind) {
         case "person":
@@ -290,7 +292,8 @@ const Message: React.FunctionComponent<{
                 </div>
             );
     }
-};
+});
+Message.displayName = "Message";
 
 const Bubble: React.FunctionComponent<{
     fromPerson?: boolean;
@@ -453,15 +456,8 @@ const UndoRow: React.FunctionComponent<{
     message: IAiChatMessage;
     canUndo: boolean;
 }> = (props) => {
-    const [undoing, setUndoing] = React.useState(false);
-    const undo = (overwriteLaterEdits: boolean) => {
-        setUndoing(true);
-        postJson("aiChat/undo", { id: props.message.id, overwriteLaterEdits });
-    };
-    // The answer comes as a change to the message. An effect, because that comes from outside.
-    React.useEffect(() => setUndoing(false), [props.message]);
-
-    if (props.message.undo === "undone")
+    const { id, undo } = props.message;
+    if (undo === "undone")
         return (
             <div
                 css={css`
@@ -474,54 +470,43 @@ const UndoRow: React.FunctionComponent<{
             </div>
         );
     if (!props.canUndo) return null;
-    if (props.message.undo === "changedSince")
-        return (
-            <div
+    const changedSince = undo === "changedSince";
+    return (
+        <>
+            {changedSince && (
+                <div
+                    css={css`
+                        padding-left: 13px;
+                    `}
+                >
+                    You have changed this book since then. Undoing this would
+                    undo your changes too.
+                </div>
+            )}
+            <Button
+                size="small"
+                variant="outlined"
+                startIcon={<UndoIcon />}
+                disabled={undo === "undoing"}
+                onClick={() =>
+                    postJson("aiChat/undo", {
+                        id,
+                        overwriteLaterEdits: changedSince,
+                    })
+                }
+                data-testid="ai-chat-undo"
                 css={css`
-                    padding-left: 13px;
+                    border-radius: 16px;
+                    padding: 2px 12px;
                 `}
             >
-                You have changed this book since then. Undoing this would undo
-                your changes too.
-                <div>
-                    <UndoButton
-                        label={undoing ? "Undoing…" : "Undo both"}
-                        disabled={undoing}
-                        onClick={() => undo(true)}
-                    />
-                </div>
-            </div>
-        );
-    return (
-        <UndoButton
-            label={undoing ? "Undoing…" : "Undo"}
-            disabled={undoing}
-            onClick={() => undo(false)}
-        />
+                {undo === "undoing" && "Undoing…"}
+                {undo === "available" && "Undo"}
+                {changedSince && "Undo both"}
+            </Button>
+        </>
     );
 };
-
-const UndoButton: React.FunctionComponent<{
-    label: string;
-    disabled: boolean;
-    onClick: () => void;
-}> = (props) => (
-    <Button
-        size="small"
-        variant="outlined"
-        startIcon={<UndoIcon />}
-        disabled={props.disabled}
-        onClick={props.onClick}
-        data-testid="ai-chat-undo"
-        css={css`
-            border-radius: 16px;
-            text-transform: none;
-            padding: 2px 12px;
-        `}
-    >
-        {props.label}
-    </Button>
-);
 
 // The AI asks to do something that its own rules do not let it do unasked.
 const Permission: React.FunctionComponent<{ message: IAiChatMessage }> = (

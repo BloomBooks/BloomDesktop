@@ -104,24 +104,24 @@ export const AiChatSettings: React.FunctionComponent<{
                     >
                         Look again
                     </Button>
-                    {props.chosen && (
-                        <>
-                            <AiChatModelChooser models={props.models} />
-                            <Button
-                                variant="contained"
-                                data-testid="ai-chat-settings-done"
-                                onClick={props.close}
-                                css={css`
-                                    align-self: flex-start;
-                                `}
-                            >
-                                Back to the chat
-                            </Button>
-                        </>
-                    )}
-                    <AnotherAi />
                 </>
             )}
+            {props.chosen && (
+                <>
+                    <AiChatModelChooser models={props.models} />
+                    <Button
+                        variant="contained"
+                        data-testid="ai-chat-settings-done"
+                        onClick={props.close}
+                        css={css`
+                            align-self: flex-start;
+                        `}
+                    >
+                        Back to the chat
+                    </Button>
+                </>
+            )}
+            <AnotherAi />
         </div>
     );
 };
