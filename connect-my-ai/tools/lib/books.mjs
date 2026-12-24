@@ -1,0 +1,342 @@
+// Reads collections and books for the tools that only look: their settings, pages and texts.
+// It uses the same parser as the comparison tool, and Bloom's own rules for what is a book.
+
+import fs from "node:fs";
+import path from "node:path";
+import { readableText } from "../compare/book-model.mjs";
+import { parse } from "../compare/vendor/parse5.mjs";
+import { booksInCollection, findBookHtml } from "../validate/lib/check-book.mjs";
+import { ToolError } from "./command.mjs";
+
+// ---- the parser's nodes ----
+
+export const attr = (node, name) => node.attrs?.find((a) => a.name === name)?.value;
+export const classes = (node) => (attr(node, "class") ?? "").split(/\s+/).filter(Boolean);
+export const has = (node, name) => classes(node).includes(name);
+export const kids = (node) => (node.childNodes ?? []).filter((n) => n.tagName);
+/** Every element below the node that passes the test, in the order of the file. */
+export const all = (node, test) =>
+    kids(node).flatMap((k) => [...(test(k) ? [k] : []), ...all(k, test)]);
+/** The node or the nearest one above it that passes the test. */
+export function closest(node, test) {
+    for (let n = node; n; n = n.parentNode) if (test(n)) return n;
+    return undefined;
+}
+
+/**
+ * Parses a page file. With `positions`, each element knows its place in the file (`sourceCodeLocation`).
+ * The parser takes a byte-order mark for text, which would push the head into the body. A space in its
+ * place does no harm and keeps the positions right.
+ */
+export const parseBook = (html, positions = false) =>
+    parse(html.replace(/^\uFEFF/, " "), { sourceCodeLocationInfo: positions });
+
+// ---- collections ----
+
+const readText = (file) => fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+
+/** The JSON in a file, `undefined` when there is no such file, or `{ damaged }`, the reason it cannot be read. */
+export function readJson(file) {
+    if (!fs.existsSync(file)) return undefined;
+    try {
+        return JSON.parse(readText(file));
+    } catch (error) {
+        return { damaged: error.message };
+    }
+}
+
+const unescapeXml = (text) =>
+    text.replace(
+        /&(lt|gt|quot|apos|amp);/g,
+        (_, n) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[n],
+    );
+
+/** The branding that a subscription stands for. Bloom 6.1 and later read it from the code: "PNG-RISE-123456-1234" is PNG-RISE. */
+function brandingOf(code, brandingProjectName) {
+    const fromCode = code?.match(/^(.+)-(?:[^-]+)-(?:[^-]+)$/)?.[1];
+    return fromCode || brandingProjectName || "Default";
+}
+
+/** A collection's settings, or undefined when the folder has no settings file. */
+export function readCollection(folder) {
+    const file = fs.readdirSync(folder).find((n) => /\.bloomCollection$/i.test(n));
+    if (!file) return undefined;
+    const xml = readText(path.join(folder, file));
+    const value = (name) =>
+        unescapeXml(xml.match(new RegExp(`<${name}>([^<]*)</${name}>`))?.[1] ?? "").trim();
+    return {
+        name: file.replace(/\.bloomCollection$/i, ""),
+        folder: path.resolve(folder),
+        languages: [1, 2, 3]
+            .map((n) => ({ tag: value(`Language${n}Iso639Code`), name: value(`Language${n}Name`) }))
+            .filter((l) => l.tag),
+        xmatter: value("XMatterPack"),
+        branding: brandingOf(value("SubscriptionCode"), value("BrandingProjectName")),
+        isTeamCollection: fs.existsSync(path.join(folder, "TeamCollectionLink.txt")),
+    };
+}
+
+const isFolder = (p) => fs.statSync(p).isDirectory();
+
+/**
+ * Turns what the caller named into book folders. Each may be a book folder, a book's .htm file, a
+ * collection, or a folder of collections. Returns [{ folder, collection }].
+ */
+export function findBooks(given) {
+    return given.flatMap((p) => {
+        if (!fs.existsSync(p))
+            throw new ToolError(
+                `There is nothing at ${p}. Folder names can hold invisible characters, so list the parent folder and take the name from there.`,
+            );
+        const folder = path.resolve(isFolder(p) ? p : path.dirname(p));
+        const collectionOf = (f) => {
+            try {
+                return readCollection(f);
+            } catch {
+                return undefined; // The folder above cannot be read, so there is nothing to say about it.
+            }
+        };
+        const books = booksInCollection(folder);
+        if (!books) return [{ folder, collection: collectionOf(path.dirname(folder)) }];
+        const collection = readCollection(folder);
+        return books.map((book) => ({ folder: book, collection }));
+    });
+}
+
+/** The collections directly inside a folder, or undefined when it holds none or is one itself. */
+export function collectionsIn(folder) {
+    if (!isFolder(folder) || readCollection(folder)) return undefined;
+    const inside = fs
+        .readdirSync(folder, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+        .map((e) => path.join(folder, e.name))
+        .filter((f) => readCollection(f));
+    return inside.length ? inside : undefined;
+}
+
+// ---- texts ----
+
+const kBlocks = /^(p|div|li|ul|ol|tr|td|h[1-6]|blockquote)$/;
+const kNotText = /^(script|style|svg|label)$/;
+const isSentence = (n) => has(n, "audio-sentence") && attr(n, "id");
+
+/**
+ * The paragraphs of a text box: [{ text, sentences }]. `text` is as a reader sees it, with a newline
+ * where the box has a line break, and `sentences` are the ids of the recordings that cover it.
+ */
+function readParagraphs(box) {
+    const paragraphs = [];
+    let raw = "";
+    let ids = new Set();
+    const end = () => {
+        const text = raw.split("\n").map(readableText).filter(Boolean).join("\n");
+        if (text) paragraphs.push({ text, sentences: [...ids] });
+        raw = "";
+        ids = new Set();
+    };
+    const visit = (node, sentence) => {
+        if (node.nodeName === "#text") {
+            // A line break in the file is only a space to a reader.
+            raw += node.value.replace(/[\r\n]+/g, " ");
+            if (sentence && node.value.trim()) ids.add(sentence);
+            return;
+        }
+        if (!node.tagName || kNotText.test(node.tagName) || has(node, "bloom-ui")) return;
+        if (node.tagName === "br" || has(node, "bloom-linebreak")) {
+            raw += "\n";
+            return;
+        }
+        const id = isSentence(node) ? attr(node, "id") : sentence;
+        const isBlock = kBlocks.test(node.tagName);
+        if (isBlock) end();
+        for (const child of node.childNodes ?? []) visit(child, id);
+        if (isBlock) end();
+    };
+    visit(box, undefined);
+    end();
+    return paragraphs;
+}
+
+// Values in the data div that are settings or are put there by Bloom, and so are not the book's own words.
+const kNotWords =
+    /^(topic|copyright|license.*|ISBN|contentLanguage.*|languagesOfBook|styleNumberSequence|coverImage|.*branding.*|customOutside.*|customInside.*)$/i;
+const kMatterNames = {
+    frontCover: "front cover",
+    insideFrontCover: "inside front cover",
+    titlePage: "title page",
+    credits: "credits page",
+    insideBackCover: "inside back cover",
+    outsideBackCover: "outside back cover",
+};
+const isLanguage = (tag) => tag && tag !== "z" && tag !== "*";
+
+/** Kinds of text, as the tools name them. */
+export const kKinds = {
+    story: "story",
+    description: "picture description",
+    title: "title",
+    matter: "front or back matter",
+};
+
+/**
+ * Reads a book for its words and settings. Texts are in the order of the book:
+ * { page, pageId, kind, key, lang, shown, text, recording } with one entry for each paragraph, where
+ * `recording` is "yes", "some", "none yet" (marked for recording, but no sound file) or "not marked".
+ */
+export function readBook({ folder, collection }) {
+    const { file, candidates } = findBookHtml(folder);
+    if (!file)
+        throw new ToolError(
+            `Bloom would find no book in ${folder}: ${candidates.length ? `it has ${candidates.length} HTML files and none has the folder's name` : "it has no HTML file"}.`,
+        );
+    const html = readText(file);
+    const document = parseBook(html);
+    const audioFolder = path.join(folder, "audio");
+    const sounds = new Set(
+        (fs.existsSync(audioFolder) ? fs.readdirSync(audioFolder) : [])
+            .filter((n) => /\.(mp3|wav)$/i.test(n))
+            .map((n) => n.replace(/\.\w+$/, "").toLowerCase()),
+    );
+    const isRecorded = (id) => sounds.has(id.toLowerCase());
+    const recordingOf = (ids) => {
+        if (!ids.length) return "not marked";
+        const count = ids.filter(isRecorded).length;
+        if (!count) return "none yet";
+        return count === ids.length ? "yes" : "some";
+    };
+
+    const texts = [];
+    const add = (box, about) => {
+        for (const { text, sentences } of readParagraphs(box))
+            texts.push({
+                ...about,
+                lang: attr(box, "lang"),
+                text,
+                recording: recordingOf(sentences),
+            });
+    };
+
+    const dataDiv = all(document, (n) => attr(n, "id") === "bloomDataDiv")[0];
+    const data = dataDiv ? kids(dataDiv).filter((n) => attr(n, "data-book")) : [];
+    const textOf = (n) =>
+        readParagraphs(n)
+            .map((p) => p.text)
+            .join(" ");
+    const dataValue = (key) => {
+        const node = data.find((n) => attr(n, "data-book") === key);
+        return node ? textOf(node) : "";
+    };
+    // The data div wins over the copies on the front and back pages, and has each value once.
+    for (const node of data) {
+        const key = attr(node, "data-book");
+        if (kNotWords.test(key) || !isLanguage(attr(node, "lang"))) continue;
+        const kind = key === "bookTitle" ? kKinds.title : kKinds.matter;
+        add(node, {
+            page: kind === kKinds.title ? "title" : key,
+            pageId: "",
+            kind,
+            key,
+            shown: undefined,
+        });
+    }
+
+    let number = 0;
+    const pages = all(document, (n) => has(n, "bloom-page")).map((node, index) => {
+        const isMatter =
+            attr(node, "data-xmatter-page") !== undefined ||
+            has(node, "bloom-frontMatter") ||
+            has(node, "bloom-backMatter");
+        if (has(node, "numberedPage")) number++;
+        const printed =
+            attr(node, "data-page-number") || (has(node, "numberedPage") ? String(number) : "");
+        const matterName = attr(node, "data-xmatter-page") ?? "";
+        const page = {
+            position: index + 1,
+            id: attr(node, "id") ?? "",
+            isMatter,
+            name: isMatter
+                ? (kMatterNames[matterName] ?? (matterName || "front or back page"))
+                : printed
+                  ? `page ${printed}`
+                  : `page at position ${index + 1}`,
+            size: classes(node).find((c) => /(Portrait|Landscape|Square)$/.test(c)) ?? "",
+            node,
+        };
+        for (const box of all(node, (n) => has(n, "bloom-editable"))) {
+            // A game keeps a second copy of each text that can be dragged.
+            if (
+                !isLanguage(attr(box, "lang")) ||
+                closest(box, (n) => attr(n, "data-target-of") !== undefined)
+            )
+                continue;
+            if (attr(box, "data-book")) continue; // It is in the data div.
+            const isDescription = closest(box, (n) => has(n, "bloom-imageDescription"));
+            let kind = kKinds.story;
+            if (isDescription) kind = kKinds.description;
+            else if (isMatter) kind = kKinds.matter;
+            add(box, {
+                page: page.name,
+                pageId: page.id,
+                kind,
+                key: "",
+                shown: has(box, "bloom-visibility-code-on") && !isDescription,
+            });
+        }
+        return page;
+    });
+
+    const metas = new Map(
+        all(document, (n) => n.tagName === "meta" && attr(n, "name")).map((n) => [
+            attr(n, "name"),
+            attr(n, "content") ?? "",
+        ]),
+    );
+    const sentences = pages
+        .flatMap((p) => all(p.node, isSentence))
+        .map((n) => ({
+            lang: attr(closest(n, (e) => attr(e, "lang")) ?? n, "lang"),
+            id: attr(n, "id"),
+            hasText: !!textOf(n),
+        }))
+        .filter((s) => s.hasText);
+    return {
+        name: path.basename(folder),
+        folder,
+        file,
+        html,
+        collection,
+        document,
+        metas,
+        pages,
+        texts,
+        titles: texts
+            .filter((t) => t.kind === kKinds.title)
+            .map((t) => ({ lang: t.lang, text: t.text })),
+        shownLanguages: [1, 2, 3].map((n) => dataValue(`contentLanguage${n}`)).filter(Boolean),
+        sentences: {
+            marked: sentences.length,
+            recorded: sentences.filter((s) => isRecorded(s.id)).length,
+        },
+        meta: readJson(path.join(folder, "meta.json")),
+        appearance: readJson(path.join(folder, "appearance.json")),
+        publishSettings: readJson(path.join(folder, "publish-settings.json")),
+    };
+}
+
+/** Reads the books, leaving out those that cannot be read. Returns { books, problems }. */
+export function readBooks(given) {
+    const books = [];
+    const problems = [];
+    for (const found of findBooks(given)) {
+        try {
+            books.push(readBook(found));
+        } catch (error) {
+            problems.push(
+                error instanceof ToolError ? error.message : `${found.folder}: ${error.message}`,
+            );
+        }
+    }
+    if (!books.length)
+        throw new ToolError(problems.join("\n") || `There are no books in ${given.join(", ")}`);
+    return { books, problems };
+}

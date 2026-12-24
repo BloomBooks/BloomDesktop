@@ -494,6 +494,7 @@ namespace Bloom
             // constructor) report this collection's folder via common/instanceInfo, so external tools
             // can pick the right running Bloom when several are open.
             web.controllers.CommonApi.CurrentCollectionSettings = collectionSettings;
+            web.controllers.CommonApi.CurrentTabSelection = _scope.Resolve<WorkspaceTabSelection>();
             server.EnsureListening();
 
             // A few APIs are now registered in the constructor of ApplicationContainer
@@ -1059,6 +1060,7 @@ namespace Bloom
             // server's copy, this one is read as "which collection is current", and the collection
             // chooser uses it to decide what to highlight.
             web.controllers.CommonApi.CurrentCollectionSettings = null;
+            web.controllers.CommonApi.CurrentTabSelection = null;
 
             try
             {

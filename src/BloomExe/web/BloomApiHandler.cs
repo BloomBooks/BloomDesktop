@@ -114,6 +114,21 @@ namespace Bloom.Api
         }
 
         /// <summary>
+        /// The names of the endpoints now registered whose names start with <paramref name="prefix"/>
+        /// (lower case, e.g. "external/"), sorted.
+        /// </summary>
+        internal string[] GetRegisteredEndpoints(string prefix)
+        {
+            lock (_endpointRegistrationsLock)
+            {
+                return _exactEndpointRegistrations
+                    .Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal))
+                    .OrderBy(key => key, StringComparer.Ordinal)
+                    .ToArray();
+            }
+        }
+
+        /// <summary>
         /// Clear all handlers that were not marked as application level handlers
         /// </summary>
         public void ClearProjectLevelHandlers()
@@ -343,6 +358,11 @@ namespace Bloom.Api
                 {
                     return await ProcessRequestAsync(epRegistration, info, localPathLc);
                 }
+                if (endpointPath.StartsWith(kExternalPrefix, StringComparison.Ordinal))
+                {
+                    WriteMissingExternalEndpointError(info, endpointPath);
+                    return true;
+                }
                 if (exactCount <= appLevelCount)
                 {
                     // There is some history (BL-15716) of a request...specifically api/edit/pageControls/cleanup... (now removed in BL-15934)
@@ -373,6 +393,38 @@ namespace Bloom.Api
                 return true;
             }
             return false;
+        }
+
+        // Endpoints that programs other than Bloom call.
+        internal const string kExternalPrefix = "external/";
+
+        /// <summary>
+        /// Tell a program that asked for an external/ endpoint we don't have that there is no such
+        /// thing. Unlike a missing endpoint that Bloom's own code asked for, this is not a bug in
+        /// Bloom: an outside program may be guessing, or written for another version of Bloom, or
+        /// early (these endpoints exist only while a collection is open). So the user hears nothing.
+        /// </summary>
+        private static void WriteMissingExternalEndpointError(
+            IRequestInfo info,
+            string endpointPath
+        )
+        {
+            SIL.Reporting.Logger.WriteEvent($"No such external API endpoint: {endpointPath}");
+            info.ResponseContentType = "application/json";
+            // WriteError also sends this as the HTTP status description, which must be short.
+            info.WriteError(
+                404,
+                Newtonsoft.Json.JsonConvert.SerializeObject(
+                    new
+                    {
+                        error = "No such endpoint",
+                        endpoint = endpointPath.Length > 100
+                            ? endpointPath.Substring(0, 100)
+                            : endpointPath,
+                        help = "GET common/instanceInfo lists externalEndpoints",
+                    }
+                )
+            );
         }
 
         private static bool ShouldReportMissingApiEndpoint(string endpointPath)

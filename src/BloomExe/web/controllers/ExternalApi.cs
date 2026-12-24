@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
+using Bloom.TeamCollection;
 using Bloom.web;
 using Bloom.WebLibraryIntegration;
 using Bloom.Workspace;
@@ -69,6 +71,13 @@ namespace Bloom.web.controllers
             public string BookFolderPath;
             public string HtmPath;
             public string Error;
+
+            // The page that the job failed on, or null if it did not fail or not on a page.
+            public PageIdentity FailedPage;
+
+            // Errors in the book that kept Bloom from processing its pages, or null.
+            public string BookErrors;
+            public List<PageTextFit> TextFitProblems = new List<PageTextFit>();
         }
 
         private struct ProcessBookResult
@@ -76,6 +85,8 @@ namespace Bloom.web.controllers
             public int Processed;
             public string BookFolderPath;
             public string HtmPath;
+            public string BookErrors;
+            public List<PageTextFit> TextFitProblems;
         }
 
         // Called by autofac, which creates the one instance and registers it with the server.
@@ -391,6 +402,16 @@ namespace Bloom.web.controllers
 
                 if (RefuseIfTeamCollection(request, "external/process-book"))
                     return;
+                if (
+                    !string.IsNullOrEmpty(folderPath)
+                    && TeamCollectionManager.IsBookFolderInTeamCollection(folderPath)
+                )
+                {
+                    request.Failed(
+                        "external/process-book cannot change this book, because its folder is in a Team Collection"
+                    );
+                    return;
+                }
             }
             catch (Exception e)
             {
@@ -488,6 +509,8 @@ namespace Bloom.web.controllers
                             _processBookJob.Processed = result.Processed;
                             _processBookJob.BookFolderPath = result.BookFolderPath;
                             _processBookJob.HtmPath = result.HtmPath;
+                            _processBookJob.BookErrors = result.BookErrors;
+                            _processBookJob.TextFitProblems = result.TextFitProblems;
                         }
                     }
                 }
@@ -505,6 +528,7 @@ namespace Bloom.web.controllers
                     {
                         _processBookJob.State = "failed";
                         _processBookJob.Error = e.Message;
+                        _processBookJob.FailedPage = (e as PageProcessingException)?.Page;
                     }
                 }
             }
@@ -572,6 +596,12 @@ namespace Bloom.web.controllers
                         bookFolderPath = _processBookJob.BookFolderPath,
                         htmPath = _processBookJob.HtmPath,
                         error = _processBookJob.Error,
+                        failedPage = _processBookJob.FailedPage,
+                        bookErrors = _processBookJob.BookErrors,
+                        pagesWhereTextDoesNotFit = PageTextFit.WhereTextDoesNotFit(
+                            _processBookJob.TextFitProblems
+                        ),
+                        pagesNotChecked = PageTextFit.NotChecked(_processBookJob.TextFitProblems),
                     }
                 );
             }
@@ -623,7 +653,13 @@ namespace Bloom.web.controllers
 
             var bookInfo = new BookInfo(folderPath, true, new AlwaysEditSaveContext());
             var book = _bookServer.GetBookFromBookInfo(bookInfo);
-            var pageCount = BookProcessor.ProcessBook(book, fitImageTextSplits, progress);
+            var textFitProblems = new List<PageTextFit>();
+            var pageCount = BookProcessor.ProcessBook(
+                book,
+                fitImageTextSplits,
+                progress,
+                textFitProblems
+            );
 
             // If the folder we just rewrote is the book currently open in the Edit tab, the live
             // EditingModel still holds the pre-processed in-memory DOM; the next time the user leaves the
@@ -661,6 +697,9 @@ namespace Bloom.web.controllers
                 Processed = pageCount,
                 BookFolderPath = book.FolderPath,
                 HtmPath = book.GetPathHtmlFile(),
+                // ProcessBook processes no pages when the book has errors, and does not throw.
+                BookErrors = pageCount == 0 ? book.CheckForErrors() : null,
+                TextFitProblems = textFitProblems,
             };
         }
 
@@ -733,7 +772,13 @@ namespace Bloom.web.controllers
             // Process a fresh Book read from disk rather than any in-memory selection, so we
             // don't disturb the state of the currently-selected book object.
             var book = _bookServer.GetBookFromBookInfo(bookInfo);
-            var pageCount = BookProcessor.ProcessBook(book, fitImageTextSplits, progress);
+            var textFitProblems = new List<PageTextFit>();
+            var pageCount = BookProcessor.ProcessBook(
+                book,
+                fitImageTextSplits,
+                progress,
+                textFitProblems
+            );
 
             // The book is now processed and saved on disk: the operation the caller asked for has
             // succeeded. Everything below only reconciles in-memory UI state, so wrap it so a refresh
@@ -781,6 +826,9 @@ namespace Bloom.web.controllers
                 Processed = pageCount,
                 BookFolderPath = book.FolderPath,
                 HtmPath = book.GetPathHtmlFile(),
+                // ProcessBook processes no pages when the book has errors, and does not throw.
+                BookErrors = pageCount == 0 ? book.CheckForErrors() : null,
+                TextFitProblems = textFitProblems,
             };
         }
 

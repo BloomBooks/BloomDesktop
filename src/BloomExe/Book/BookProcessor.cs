@@ -142,11 +142,18 @@ namespace Bloom.Book
         /// the dialog's log (BL-16893). A caller that wants the dialog to say what is happening
         /// writes that itself before calling (see UpdatePageLayoutIfNeededThen). It may be called on
         /// whatever thread this runs on; the progress objects we use marshal for themselves.
+        ///
+        /// <paramref name="textFitProblems"/>, if given, receives an entry for each page that has text
+        /// that does not fit, or that could not be checked for it. (The marks that show this in the
+        /// Edit tab are not saved in the book by this pass.)
+        ///
+        /// A page that fails throws a PageProcessingException, which says which page.
         /// </summary>
         public static int ProcessBook(
             Book book,
             bool fitImageTextSplits = false,
-            IProgress progress = null
+            IProgress progress = null,
+            List<PageTextFit> textFitProblems = null
         )
         {
             // Drop the status lines (see the summary); the percent, warnings and errors still get
@@ -246,7 +253,25 @@ namespace Bloom.Book
                     foreach (var page in pages)
                     {
                         pageIndex++;
-                        ProcessOnePage(book, browser, page, fitImageTextSplits);
+                        var pageIdentity = PageIdentity.Of(page, pageIndex);
+                        try
+                        {
+                            ProcessOnePage(book, browser, page, fitImageTextSplits);
+                        }
+                        catch (Exception e)
+                        {
+                            throw new PageProcessingException(pageIdentity, e);
+                        }
+                        if (textFitProblems != null)
+                        {
+                            // The page is still in the browser, laid out as it was captured.
+                            var fit = PageTextFit.FromScriptResult(
+                                pageIdentity,
+                                browser.RunJavascript(PageTextFit.kScript)
+                            );
+                            if (fit.IsWorthReporting)
+                                textFitProblems.Add(fit);
+                        }
 
                         // We deliberately do NOT write a per-page status message here. The progress
                         // dialog is determinate, so the percent bar already shows how far we are; a

@@ -56,6 +56,29 @@ namespace Bloom.Collection
             }
         }
 
+        /// <summary>
+        /// Whether some other process has this .bloomCollection file open, as every running Bloom does
+        /// (see Lock) for as long as it has the collection open. Bloom's command-line verbs that open a
+        /// collection do so too. This must be asked before our own Lock.
+        /// </summary>
+        /// <remarks>
+        /// Asking for the file to ourselves fails if anybody at all has it open, and we can't tell
+        /// who. A virus scanner or a backup program lets go of it soon, and RobustFile.Open asks
+        /// again several times before it gives up.
+        /// </remarks>
+        public static bool IsOpenInAnotherBloom(string filePath)
+        {
+            try
+            {
+                using (RobustFile.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.None))
+                    return false;
+            }
+            catch (IOException)
+            {
+                return true;
+            }
+        }
+
         public void Unlock()
         {
             if (_filePath == null)
