@@ -20,7 +20,7 @@ These files are beside this one, and each step says when to read them.
 
 | File | What it holds |
 |---|---|
-| `page-html.md` | every attribute and class of a game page, and what each setting really does |
+| `page-html.md` | every attribute and class of a game page, what each setting really does, and puzzle pieces: a picture with a knob, and its name with a notch |
 | `layouts.md` | layouts that worked, text sizes, crops, gaps in a sentence, a closing page |
 | `scripts.md` | how to write a game script, and what Bloom offers it |
 | `playing-and-tests.md` | how to get bloom-player and the published book, and how to write tests in both repositories |

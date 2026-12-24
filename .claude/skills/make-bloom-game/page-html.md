@@ -142,6 +142,33 @@ shows a copy of that piece in the target on the Start and Correct tabs. On a pag
 
 **A `border` in the style of a canvas element is saved, and no player draws it.** Use `box-shadow: <color> 0px 0px 0px 2px`.
 
+## Puzzle pieces
+
+A picture on a card with a knob at its bottom edge, and its name on a tile with a notch that the knob fits, as in many games of Education for Life. The words stay
+ordinary text that can be translated. Three classes make them, and `gamePieces.less` in the Games template book draws them, in Bloom and in bloom-player:
+
+| Class | Goes on | What it does |
+|---|---|---|
+| `game-piece-knob` | the canvas element of a picture that does not move | Draws the card around the picture, 10 px beyond it on every side, and the knob below, 20 px more. |
+| `game-piece-notch` | a draggable text (`draggable-text`), **and its target** | Draws the tile with its notch. On the target it draws the outline, which shows only on the Start tab: in play the knob shows where the word goes. |
+| `game-piece-wood` | beside either of the first two, on the picture and the text | Natural wood with dark words. Without it a piece has `--game-draggable-bg-color` and `--game-draggable-color` of the page's theme. |
+
+```html
+<div class="bloom-canvas-element game-piece-knob game-piece-wood" style="left: 38px; top: 52px; width: 97px; height: 117px;">...<img src="bus.png" />...</div>
+<div class="game-piece-notch" data-target-of="bus" style="left: 24px; top: 177px; width: 121px; height: 64px;">...</div>
+<div class="bloom-canvas-element draggable-text bloom-noAutoHeight game-piece-notch game-piece-wood" data-draggable-id="bus"
+     style="left: 26px; top: 256px; width: 121px; height: 64px;">...</div>
+```
+
+- **In a list for `buildPages.mjs`**, write `puzzlePieces: "wood"` (or `"theme"`) on a drag page, and `knob: "<id of the piece>"` on each of its `pictures`. The builder adds the classes, and makes the
+  target in the right place. In HTML that you write yourself, the target's top is the picture's bottom + 8, and its left is the picture's middle − half the tile − 2: a piece lands inside the target's 2 px border.
+- **The box of a picture is the picture, without its card.** For a tile as wide as the card, make the tile 20 px wider than the picture. Leave 10 px around the picture for the card.
+- **Use pictures without a card or knob of their own.** A picture with a transparent background stands on the wood. Do not add an outline of the empty place.
+- **The knob and notch keep their size** in a wider or higher tile. The top 17 px of a tile hold no words, so one line of 20 pt needs a tile about 64 high.
+- The author cannot choose these pieces in the Game tool yet. A copy of a tile that the author makes in Bloom keeps its classes, but its new target has no `game-piece-notch`.
+- On the Correct tab the author sees the words in place without their tiles. The player sees the tiles.
+- Not yet tried on Chrome 54 or iOS 12.2.
+
 ## A recording on a text box
 
 **A recorded text of more than one line needs a style with a line height of 1.3** (`layouts.md`, "A style of the book's own"). The game styles have a line height of 1, and the yellow highlight of each line then cuts off the tails

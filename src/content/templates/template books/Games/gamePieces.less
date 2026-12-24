@@ -1,0 +1,188 @@
+// Puzzle pieces for games: a picture on a card with a knob at its bottom edge, and a word on a tile
+// with a notch in its top edge that the knob fits.
+// game-piece-knob: put on the canvas element of a picture. The card is drawn around the picture, and
+//    sticks out @piece-frame on every side, so the element keeps the size of the picture.
+// game-piece-notch: put on a draggable text, and on its target, which then shows the outline of the tile.
+// game-piece-wood: put beside either of them for natural wood, in place of the theme's colors.
+// To make a pair fit, the inside of the target's border starts @piece-frame below the bottom of the picture,
+// and its middle is under the picture's middle.
+// The knob and the notch are pictures of a fixed size, drawn from one curve. Only the straight parts of a
+// tile grow with it. The pieces have to show in Chrome 54 and iOS 12.2, so there is no clip-path, inset or
+// unprefixed mask here.
+
+@import (reference) "../../../../BloomBrowserUI/bloomUI.less";
+
+// Games2027.less, which imports this file, gives every target a border of this width.
+@target-border-width: 2px;
+@piece-frame: 10px;
+@knob-width: 26px;
+@knob-height: 20px;
+@knob-shape: ~'url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2744%27%20height%3D%2734%27%20viewBox%3D%270%200%2044%2034%27%3E%3Cpath%20d%3D%27M4%2C0%20C12%2C0%2016%2C2%2016%2C6%20C16%2C11%207%2C12%207%2C20%20C7%2C27%2014%2C30%2022%2C30%20C30%2C30%2037%2C27%2037%2C20%20C37%2C12%2028%2C11%2028%2C6%20C28%2C2%2032%2C0%2040%2C0Z%27%2F%3E%3C%2Fsvg%3E")';
+@notch-shape: ~'url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2744%27%20height%3D%2734%27%20viewBox%3D%270%200%2044%2034%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M0%2C0H44V34H0Z%20M4%2C0%20C12%2C0%2016%2C2%2016%2C6%20C16%2C11%207%2C12%207%2C20%20C7%2C27%2014%2C30%2022%2C30%20C30%2C30%2037%2C27%2037%2C20%20C37%2C12%2028%2C11%2028%2C6%20C28%2C2%2032%2C0%2040%2C0Z%27%2F%3E%3C%2Fsvg%3E")';
+@notch-outline: ~'url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2744%27%20height%3D%2734%27%20viewBox%3D%270%200%2044%2034%27%3E%3Cpath%20d%3D%27M0%2C1.5%20H4%20C12%2C0%2016%2C2%2016%2C6%20C16%2C11%207%2C12%207%2C20%20C7%2C27%2014%2C30%2022%2C30%20C30%2C30%2037%2C27%2037%2C20%20C37%2C12%2028%2C11%2028%2C6%20C28%2C2%2032%2C0%2040%2C1.5%20H44%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.5%27%2F%3E%3C%2Fsvg%3E")';
+@knob-edge: ~'url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2744%27%20height%3D%2734%27%20viewBox%3D%270%200%2044%2034%27%3E%3Cpath%20d%3D%27M4%2C0%20C12%2C0%2016%2C2%2016%2C6%20C16%2C11%207%2C12%207%2C20%20C7%2C27%2014%2C30%2022%2C30%20C30%2C30%2037%2C27%2037%2C20%20C37%2C12%2028%2C11%2028%2C6%20C28%2C2%2032%2C0%2040%2C0%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-opacity%3D%27.28%27%20stroke-width%3D%274%27%2F%3E%3C%2Fsvg%3E")';
+@notch-edge: ~'url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2744%27%20height%3D%2734%27%20viewBox%3D%270%200%2044%2034%27%3E%3Cpath%20d%3D%27M4%2C0%20C12%2C0%2016%2C2%2016%2C6%20C16%2C11%207%2C12%207%2C20%20C7%2C27%2014%2C30%2022%2C30%20C30%2C30%2037%2C27%2037%2C20%20C37%2C12%2028%2C11%2028%2C6%20C28%2C2%2032%2C0%2040%2C0%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-opacity%3D%27.65%27%20stroke-width%3D%275%27%2F%3E%3C%2Fsvg%3E")';
+@wood-grain: ~'url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27220%27%20height%3D%27104%27%20viewBox%3D%270%200%20220%20104%27%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%236b3000%27%20stroke-opacity%3D%27.17%27%3E%3Cpath%20d%3D%27M0%2C3%20C40%2C0%2070%2C6%20110%2C3%20S180%2C0%20220%2C3%27%20stroke-width%3D%272.2%27%2F%3E%3Cpath%20d%3D%27M0%2C9%20C40%2C11%2070%2C7%20110%2C9%20S180%2C11%20220%2C9%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C15%20C40%2C15%2070%2C15%20110%2C15%20S180%2C15%20220%2C15%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C18%20C40%2C16%2070%2C20%20110%2C18%20S180%2C16%20220%2C18%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C24%20C40%2C27%2070%2C21%20110%2C24%20S180%2C27%20220%2C24%27%20stroke-width%3D%272.2%27%2F%3E%3Cpath%20d%3D%27M0%2C30%20C40%2C31%2070%2C29%20110%2C30%20S180%2C31%20220%2C30%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C33%20C40%2C32%2070%2C34%20110%2C33%20S180%2C32%20220%2C33%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C39%20C40%2C36%2070%2C42%20110%2C39%20S180%2C36%20220%2C39%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C45%20C40%2C47%2070%2C43%20110%2C45%20S180%2C47%20220%2C45%27%20stroke-width%3D%272.2%27%2F%3E%3Cpath%20d%3D%27M0%2C48%20C40%2C48%2070%2C48%20110%2C48%20S180%2C48%20220%2C48%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C54%20C40%2C52%2070%2C56%20110%2C54%20S180%2C52%20220%2C54%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C60%20C40%2C63%2070%2C57%20110%2C60%20S180%2C63%20220%2C60%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C63%20C40%2C64%2070%2C62%20110%2C63%20S180%2C64%20220%2C63%27%20stroke-width%3D%272.2%27%2F%3E%3Cpath%20d%3D%27M0%2C69%20C40%2C68%2070%2C70%20110%2C69%20S180%2C68%20220%2C69%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C75%20C40%2C72%2070%2C78%20110%2C75%20S180%2C72%20220%2C75%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C78%20C40%2C80%2070%2C76%20110%2C78%20S180%2C80%20220%2C78%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C84%20C40%2C84%2070%2C84%20110%2C84%20S180%2C84%20220%2C84%27%20stroke-width%3D%272.2%27%2F%3E%3Cpath%20d%3D%27M0%2C90%20C40%2C88%2070%2C92%20110%2C90%20S180%2C88%20220%2C90%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C93%20C40%2C96%2070%2C90%20110%2C93%20S180%2C96%20220%2C93%27%20stroke-width%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M0%2C99%20C40%2C100%2070%2C98%20110%2C99%20S180%2C100%20220%2C99%27%20stroke-width%3D%270.8%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")';
+
+.game-piece-knob,
+.game-piece-notch {
+    --game-piece-color: var(--game-draggable-bg-color);
+}
+.game-piece-wood {
+    --game-piece-color: #efbf98;
+}
+
+// A canvas element is not a stacking context in Bloom's editor, so a z-index of -1 would put the drawing
+// behind the page. What the piece holds is positioned instead, and so is painted after the drawing.
+.bloom-canvas-element.game-piece-knob > *,
+.bloom-canvas-element.game-piece-notch > .bloom-translationGroup {
+    position: relative;
+}
+
+.piece-edges() {
+    box-shadow:
+        inset -1px 2px 2px rgba(255, 250, 225, 0.85),
+        inset 1px -2px 2px rgba(80, 30, 0, 0.5);
+}
+
+.bloom-canvas-element.game-piece-knob {
+    &:before {
+        content: "";
+        position: absolute;
+        top: -@piece-frame;
+        right: -@piece-frame;
+        bottom: -@piece-frame;
+        left: -@piece-frame;
+        background-color: var(--game-piece-color);
+        border-radius: 7px 7px 0 0;
+        .piece-edges();
+        pointer-events: none;
+    }
+    &:after {
+        content: "";
+        position: absolute;
+        left: ~"calc(50% - @{knob-width} / 2)";
+        // The half pixel keeps a line of the page from showing between the card and its knob.
+        top: ~"calc(100% + @{piece-frame} - 0.5px)";
+        width: @knob-width;
+        height: @knob-height;
+        background-color: var(--game-piece-color);
+        background-image: @knob-edge;
+        background-size: 100% 100%;
+        -webkit-mask-image: @knob-shape;
+        -webkit-mask-size: 100% 100%;
+        pointer-events: none;
+    }
+    &.game-piece-wood:before {
+        background-image: @wood-grain;
+    }
+}
+
+.bloom-canvas-element.draggable-text.game-piece-notch {
+    background-color: transparent;
+    // The words stay clear of the notch.
+    padding-top: @knob-height - 3px;
+    box-sizing: border-box;
+    &:before {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        background-color: var(--game-piece-color);
+        background-image: @notch-edge;
+        background-position: 50% 0;
+        background-size: @knob-width @knob-height;
+        background-repeat: no-repeat;
+        border-radius: 0 0 7px 7px;
+        .piece-edges();
+        // The notch, the straight edges left and right of it, and all that is below. They overlap by
+        // 2px so that no line shows between them.
+        -webkit-mask-image:
+            @notch-shape, linear-gradient(#000, #000),
+            linear-gradient(#000, #000), linear-gradient(#000, #000);
+        -webkit-mask-position:
+            50% 0,
+            0 0,
+            100% 0,
+            0 100%;
+        -webkit-mask-size:
+            @knob-width @knob-height,
+            ~"calc(50% - @{knob-width} / 2 + 2px)" @knob-height,
+            ~"calc(50% - @{knob-width} / 2 + 2px)" @knob-height,
+            100% ~"calc(100% - @{knob-height} + 2px)";
+        -webkit-mask-repeat: no-repeat;
+        pointer-events: none;
+    }
+    &.game-piece-wood {
+        color: #2b2016;
+        &:before {
+            background-image: @notch-edge, @wood-grain;
+            background-position:
+                50% 0,
+                0 0;
+            background-size:
+                @knob-width @knob-height,
+                auto;
+            background-repeat: no-repeat, repeat;
+        }
+    }
+}
+
+[data-target-of].game-piece-notch {
+    // The straight parts of the top edge and the notch are drawn below, in one row.
+    border-top-color: transparent;
+    border-radius: 0 0 7px 7px;
+    &:before {
+        content: "";
+        position: absolute;
+        top: -@target-border-width;
+        right: -@target-border-width;
+        left: -@target-border-width;
+        height: @knob-height;
+        background-color: var(--game-draggable-target-outline-color);
+        -webkit-mask-image:
+            @notch-outline,
+            repeating-linear-gradient(
+                90deg,
+                #000 0,
+                #000 5px,
+                transparent 5px,
+                transparent 8px
+            ),
+            repeating-linear-gradient(
+                90deg,
+                #000 0,
+                #000 5px,
+                transparent 5px,
+                transparent 8px
+            );
+        -webkit-mask-position:
+            50% 0,
+            0 0,
+            100% 0;
+        -webkit-mask-size:
+            @knob-width @knob-height,
+            ~"calc(50% - @{knob-width} / 2)" @target-border-width,
+            ~"calc(50% - @{knob-width} / 2)" @target-border-width;
+        -webkit-mask-repeat: no-repeat;
+    }
+}
+// In play the card is in front of the outline of the empty place, so that its knob shows whole. In the other
+// tabs the target stays in front, because the author has to be able to press it.
+.drag-activity-play .bloom-canvas-element.game-piece-knob {
+    z-index: @canvasElementCanvasZIndex + 2;
+}
+// The knob shows the player where the word goes, so the outline shows only in the Start tab, where the author
+// places it. The border stays, unseen, because a dropped piece lands inside it.
+.drag-activity-play,
+.drag-activity-correct,
+.drag-activity-wrong {
+    [data-target-of].game-piece-notch {
+        border-color: transparent;
+        &:before {
+            display: none;
+        }
+    }
+}

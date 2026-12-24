@@ -12,6 +12,7 @@ y 330-370 on the landscape page, and x 410-555, y 735-790 on the portrait one.
 | A question of 60 letters under the title bar, landscape | 636 wide, 50 high for two lines of 16 pt, at y 38 |
 | Four pictures to put in order, landscape | numbers at y 76, 32 high, **above** the places; places 96 x 96 at y 119; pieces at y 232; all at x 56, 206, 356, 506; result picture at (36, 226) and words at (150, 236) |
 | One place and a column of four pieces, landscape | pieces 84 x 69 at x 536, y 40, 72 apart. Their column takes the result |
+| Four puzzle pieces with words (`page-html.md`, "Puzzle pieces"), landscape | pictures 97 x 117 at y 52 and x 38, 204, 370, 536; tiles 121 x 64 at y 256 and x 26, 192, 358, 524; results at y 278 |
 | Four pictures and their pieces, 150 x 150, portrait | header 0-35, with room to 72 for a second line; picture over target in two columns, x 14 and 178 (picture top 72, target 226; picture 406, target 560); pieces in a column at x 390; results in that column at y 232-532, and the Wrong line at y 540 |
 
 - **The lower left is the place for results** on a landscape page: a picture at (24, 270), 108 x 94, and words at (140, 276), 330 x 92. It is clear of the buttons, and only

@@ -121,6 +121,8 @@ Follow `make-bloom-game` from its step 4, in the new book. A conversion adds:
 
 - **Pictures.** Copy them from the original, never from the new book, and name each for what it shows. When a question shows a picture of the story, use the story's file, which is larger. When a slide mirrors, turns, dims or covers its
   pictures, or a scene fills up step by step, do not rebuild it: photograph the slide before and after the step, and let `cutOutChange.mjs` cut out what changed (`original.md`, "Pictures").
+- **Puzzle pieces.** Where the original has a picture on a wooden card with a knob, and its name on a tile with a notch, use Bloom's own puzzle pieces and keep the words as text: `puzzlePieces` in the list
+  (`make-bloom-game`'s `page-html.md`, "Puzzle pieces"). Copy only the picture on the card, and leave out the original's card, tile and outline of the empty place. Never make the names plain rectangles.
 - **Sounds.** Turn `.m4a` into `.mp3` for the book's `audio` folder: `ffmpeg -i res_139.m4a correct.mp3`. A recorded
   instruction goes on the text box that shows its words (`page-html.md`, "A recording on a text box"). The new book inherits the original's publishing settings, which can drop
   recordings, so look for them in the published book.

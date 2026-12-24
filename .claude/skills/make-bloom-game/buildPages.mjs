@@ -31,6 +31,9 @@
 //   targets                   { box, id, holds, count, accepts }: `id` is the id of the pieces that belong there
 //   choices                   the answers of a Multiple Choice page, each a picture, a video or words, `right` or not
 //   sentence                  the sentence of an Order Words page
+//   puzzlePieces              "wood" or "theme": every piece that has a picture with its `knob` is a puzzle piece
+//                             (page-html.md, "Puzzle pieces"). `knob`, on an item of `pictures`, is the id of
+//                             the piece that fits under it. Leave out the target: it goes under the knob
 //   correct, wrong            what each result shows: { picture: {...}, words: {...} }
 //
 // An item is { box: [left, top, width, height] } in the page's own pixels, with one of:
@@ -54,6 +57,64 @@ import {
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as g from "./bloomGame.mjs";
+
+/** How far the card of a puzzle piece sticks out around its picture: @piece-frame in gamePieces.less. */
+const kPieceFrame = 10;
+/** The width of a target's border, inside which a piece lands: @target-border-width in gamePieces.less. */
+const kTargetBorder = 2;
+
+/**
+ * Gives the pictures, pieces and targets of a page with `puzzlePieces` their classes, and makes the target of
+ * each piece under the knob of its picture. Returns any other page as it is.
+ */
+export function layPuzzlePieces(page) {
+    if (!page.puzzlePieces) {
+        if (page.pictures?.some((picture) => picture.knob))
+            throw new Error(`${page.name}: \`knob\` needs \`puzzlePieces\``);
+        return page;
+    }
+    if (!["wood", "theme"].includes(page.puzzlePieces))
+        throw new Error(`${page.name}: puzzlePieces is "wood" or "theme"`);
+    const surface = page.puzzlePieces === "wood" ? ["game-piece-wood"] : [];
+    const fitted = new Set();
+    const targets = [...(page.targets ?? [])];
+    const pictures = (page.pictures ?? []).map((picture) => {
+        if (!picture.knob) return picture;
+        const piece = page.pieces?.find((p) => p.id === picture.knob);
+        if (!piece?.text)
+            throw new Error(
+                `${page.name}: no piece with words has the id "${picture.knob}"`,
+            );
+        if (targets.some((t) => t.id === picture.knob))
+            throw new Error(
+                `${page.name}: leave out the target of "${picture.knob}", or use its knob once`,
+            );
+        fitted.add(picture.knob);
+        const [left, top, width, height] = picture.box;
+        const [, , pieceWidth, pieceHeight] = piece.box;
+        targets.push({
+            id: picture.knob,
+            classes: ["game-piece-notch"],
+            box: [
+                left + (width - pieceWidth) / 2 - kTargetBorder,
+                top + height + kPieceFrame - kTargetBorder,
+                pieceWidth,
+                pieceHeight,
+            ],
+        });
+        return { ...picture, classes: ["game-piece-knob", ...surface] };
+    });
+    if (!fitted.size)
+        throw new Error(
+            `${page.name}: puzzlePieces needs a picture with a \`knob\``,
+        );
+    const pieces = page.pieces.map((piece) =>
+        fitted.has(piece.id)
+            ? { ...piece, classes: ["game-piece-notch", ...surface] }
+            : piece,
+    );
+    return { ...page, pictures, pieces, targets };
+}
 
 /** The items of a page that come from the palette, by the names that arrangePage finds them by. */
 export function listItems(page, dragsPictures, hasTitleBar) {
@@ -214,6 +275,7 @@ export function arrangePage({ page, language }) {
     };
     const fill = (e, item) => {
         if (item.box) place(e, item.box);
+        e.classList.add(...(item.classes ?? []));
         setAll(e, item.attributes);
         if (item.image) {
             const img = e.querySelector(".bloom-imageContainer img");
@@ -301,6 +363,7 @@ export function arrangePage({ page, language }) {
         target.replaceChildren();
         place(target, item.box);
         target.setAttribute("data-target-of", item.id);
+        target.classList.add(...(item.classes ?? []));
         for (const mark of ["holds", "count", "accepts"])
             if (item[mark] === undefined)
                 target.removeAttribute(`data-target-${mark}`);
@@ -392,7 +455,9 @@ export async function readList(file) {
     const list = full.endsWith(".json")
         ? JSON.parse(readFileSync(full, "utf8"))
         : (await import(pathToFileURL(full).href)).default;
-    const pages = list.pages.map((page) => ({ ...list.defaults, ...page }));
+    const pages = list.pages.map((page) =>
+        layPuzzlePieces({ ...list.defaults, ...page }),
+    );
     const names = pages.map((page) => page.name);
     const twice = names.find((name, i) => !name || names.indexOf(name) !== i);
     if (twice !== undefined)

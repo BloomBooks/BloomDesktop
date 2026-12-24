@@ -8,6 +8,7 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | ActivePresenter question | Books | Bloom page | Proven? |
 |---|---|---|---|
 | Drag-n-Drop, each piece to its place | 157 | Drag Images to Targets, Drag Images to Words, Drag Sound to Word, or Custom Game | **proven** (Cat and Dog, Mayúsculas, Mayor que, Wild Cats, Los números) |
+| the same, wooden puzzle pieces: a picture on a card with a knob, and its name on a tile with a notch | in the 157 | Drag Images to Targets, with `puzzlePieces` in the list (`make-bloom-game`'s `page-html.md`, "Puzzle pieces") | tried on copies of pages, not yet in a conversion |
 | the same, letters into the places of a word | in the 157 | a drag page, with letters as pieces | **proven** (Mayor que) |
 | the same, with one place and several words | in the 157 | Match Word with Image | **proven** (Mayúsculas) |
 | the same, where a target takes only some pieces | 43 | add `data-target-accepts` | **proven** (Cat and Dog) |
