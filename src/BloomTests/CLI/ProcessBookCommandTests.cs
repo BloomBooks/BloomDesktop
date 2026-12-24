@@ -278,9 +278,15 @@ namespace BloomTests.CLI
             Assert.That(MakeWords(about).Replace(about + "\n\n", ""), Is.EqualTo(plain));
         }
 
-        [TestCase(SubscriptionTier.Basic, false)]
-        [TestCase(SubscriptionTier.Pro, true)]
-        public async Task ConnectMyAi_NeedsSubscription(SubscriptionTier tier, bool expectWords)
+        [TestCase(SubscriptionTier.Basic, false, "Pro tier")]
+        [TestCase(SubscriptionTier.Pro, false, null)]
+        [TestCase(SubscriptionTier.Pro, true, "Team Collection")]
+        [TestCase(SubscriptionTier.Basic, true, "Team Collection")]
+        public async Task ConnectMyAi_NeedsSubscriptionAndNoTeamCollection(
+            SubscriptionTier tier,
+            bool inTeamCollection,
+            string expectedRefusal
+        )
         {
             var settings = new CollectionSettings
             {
@@ -289,7 +295,7 @@ namespace BloomTests.CLI
             var handler = new BloomApiHandler(new BookSelection());
             handler.RegisterEndpointHandler(
                 "external/connect-my-ai",
-                r => ExternalApi.HandleConnectMyAi(r, settings),
+                r => ExternalApi.HandleConnectMyAi(r, settings, inTeamCollection),
                 handleOnUiThread: false,
                 requiresSync: false
             );
@@ -299,12 +305,12 @@ namespace BloomTests.CLI
 
             await handler.ProcessRequestAsync(request, "api/external/connect-my-ai");
 
-            if (expectWords)
+            if (expectedRefusal == null)
                 Assert.That(request.ReplyContents, Does.Contain("SKILL.md"));
             else
             {
                 Assert.That(request.ReplyContents, Is.Null.Or.Not.Contains("SKILL.md"));
-                Assert.That(request.StatusDescription, Does.Contain("Pro tier"));
+                Assert.That(request.StatusDescription, Does.Contain(expectedRefusal));
             }
         }
 

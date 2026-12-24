@@ -18,7 +18,7 @@ failed, and **2** means that the person has to do something first: tell them wha
 | `finish` | After you changed panes, the page size, or the shape of a picture | Bloom closed: a Bloom that has the `processBook` command, **which no release has yet**. Bloom open on this collection: any tab, but not a book that is open in the Edit or Publish tab; 6.5 needs the Collection tab. 6.4: not possible, and it says what the person can do |
 | `refresh` | Right after you change a book's files while Bloom is running | 6.5 or later. In 6.4, Bloom must be closed before you change files |
 | `check` | Before you call a job done, above all if you added a page or a language | Any version that can publish without a window; tried with 6.4.5. Newer ones also say why a page is left out |
-| `connect` | To see the words that Bloom gives a person to paste into their AI | A running Bloom that has the "AI Helper" tab |
+| `connect` | To see the words that Bloom gives a person to paste into their AI | A running Bloom that has the "AI Helper" tab, with a collection that is not a Team Collection. If Bloom refuses, the script prints Bloom's reason |
 
 ## `finish`
 
@@ -30,8 +30,9 @@ failed, and **2** means that the person has to do something first: tell them wha
 - If one page fails, Bloom keeps none of that book's new layout. The other books are still done.
 - With Bloom closed, no window appears. In a running Bloom, a progress window covers Bloom until each book is done, so
   somebody who is typing in the Edit tab is interrupted at every book. Tell the person first. What they typed is safe.
-- **It leaves a book that is open in the Edit tab**, and says what to ask the person. `refresh` takes Bloom out of the Edit tab
-  and drops what they typed on that page since Bloom last saved it, so ask before you run it.
+- **It leaves a book that is open in the Edit tab**, and says what to ask the person. There `refresh` is enough:
+  Bloom shows the book again and lays out its pages if the book has the note `pageLayoutUpdateLevel` with `-1`. It drops what they
+  typed on that page since Bloom last saved it, so ask before you run it.
 - If Bloom is publishing or uploading, it says so and does nothing. Run it again later.
 - It refuses a Team Collection. The person checks the book out and chooses More > Update Book.
 - **Ask the person not to open the collection in Bloom until it is done.** It refuses to start if they have it open, but

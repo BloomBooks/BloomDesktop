@@ -19,7 +19,7 @@ import { AiChatComposer } from "./AiChatComposer";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
-import { aiChatTheme, kChatText } from "./aiChatTheme";
+import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
 import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
@@ -81,17 +81,41 @@ const OpenerTab: React.FunctionComponent = () => (
     </button>
 );
 
+// What the sidebar shows instead of a chat while the open collection is a Team Collection.
+const NotInTeamCollections: React.FunctionComponent = () => (
+    <div
+        data-testid="ai-chat-not-in-team-collections"
+        css={css`
+            padding: 20px 16px;
+        `}
+    >
+        The AI Helper does not work with Team Collections yet.
+        <div
+            css={css`
+                margin-top: 8px;
+                color: ${kChatQuietText};
+            `}
+        >
+            You can use it in a collection that is not a Team Collection.
+        </div>
+    </div>
+);
+
 const OpenSidebar: React.FunctionComponent = () => {
     const { conversation, reload } = useAiChatConversation();
     const [settingsOpen, setSettingsOpen] = React.useState(false);
     const featureStatus = useGetFeatureStatus(kFeatureName);
+    const canUseAi =
+        !!featureStatus?.enabled &&
+        !!conversation &&
+        !conversation.inTeamCollection;
 
     // Start the AI when the person first opens the sidebar, so that it can read the guide while they
     // are still thinking about what to say. This is an effect because it reacts to the state that we
     // get from C#. After a problem, the person has to start it again.
     const shouldStart =
-        !!featureStatus?.enabled &&
-        !!conversation?.assistant &&
+        canUseAi &&
+        !!conversation.assistant &&
         conversation.status === "off" &&
         conversation.messages.length === 0;
     React.useEffect(() => {
@@ -109,7 +133,10 @@ const OpenSidebar: React.FunctionComponent = () => {
     const showSettings = settingsOpen || !conversation.assistant;
 
     let content: React.ReactNode;
-    if (!featureStatus.enabled) {
+    if (conversation.inTeamCollection) {
+        // This comes before the subscription, which would not help here.
+        content = <NotInTeamCollections />;
+    } else if (!featureStatus.enabled) {
         content = (
             <div
                 css={css`
@@ -190,7 +217,7 @@ const OpenSidebar: React.FunctionComponent = () => {
                         AI Helper
                     </div>
                     {/* Until the person has said something, a new chat would be the same as this one. */}
-                    {featureStatus.enabled &&
+                    {canUseAi &&
                         conversation.messages.some(
                             (m) => m.kind === "person",
                         ) && (
@@ -206,7 +233,7 @@ const OpenSidebar: React.FunctionComponent = () => {
                                 <AddCommentOutlinedIcon fontSize="small" />
                             </IconButton>
                         )}
-                    {featureStatus.enabled && (
+                    {canUseAi && (
                         <IconButton
                             size="small"
                             title="Settings"

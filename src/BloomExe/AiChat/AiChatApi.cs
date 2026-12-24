@@ -145,6 +145,23 @@ namespace Bloom.AiChat
                     requiresSync: false
                 );
 
+            // For everything that starts an AI or tells it to do something.
+            void RegisterForAi(string name, EndpointHandler handler, bool onUiThread = false) =>
+                Register(
+                    name,
+                    request =>
+                    {
+                        if (_collectionModel.IsEditableCollectionATeamCollection)
+                            request.Failed(
+                                HttpStatusCode.Forbidden,
+                                "The AI Helper does not work with Team Collections yet."
+                            );
+                        else
+                            handler(request);
+                    },
+                    onUiThread
+                );
+
             // GET the whole conversation, for a sidebar that has just appeared.
             Register("conversation", HandleConversation);
             // GET which AI programs are on this computer. This takes a second or two.
@@ -159,7 +176,7 @@ namespace Bloom.AiChat
                             .ToArray()
                     )
             );
-            Register(
+            RegisterForAi(
                 "signIn",
                 request =>
                 {
@@ -168,7 +185,7 @@ namespace Bloom.AiChat
                 }
             );
             // POST the id of the AI to use from now on. Starts a new conversation with it.
-            Register(
+            RegisterForAi(
                 "choose",
                 request =>
                 {
@@ -182,7 +199,7 @@ namespace Bloom.AiChat
                 }
             );
             // POST the model to use, and how much it should think, from the next message on.
-            Register(
+            RegisterForAi(
                 "useModel",
                 request =>
                 {
@@ -201,7 +218,7 @@ namespace Bloom.AiChat
                 }
             );
             // POST to start a conversation, dropping the one that there is.
-            Register(
+            RegisterForAi(
                 "start",
                 request =>
                 {
@@ -210,7 +227,7 @@ namespace Bloom.AiChat
                 }
             );
             // On the UI thread because it saves the page that is open, and describes it.
-            Register("send", HandleSend, onUiThread: true);
+            RegisterForAi("send", HandleSend, onUiThread: true);
             Register(
                 "stop",
                 request =>
@@ -226,9 +243,9 @@ namespace Bloom.AiChat
                     request.PostSucceeded();
                 }
             );
-            Register("answerPermission", HandleAnswerPermission);
+            RegisterForAi("answerPermission", HandleAnswerPermission);
             // On the UI thread because it saves the page that is open.
-            Register("undo", HandleUndo, onUiThread: true);
+            RegisterForAi("undo", HandleUndo, onUiThread: true);
         }
 
         private void HandleConversation(ApiRequest request)
@@ -242,6 +259,10 @@ namespace Bloom.AiChat
                         messages = _messages,
                         usage = _usage,
                         models = DescribeModels(),
+                        // Then the sidebar says that it does not work there yet. Bloom cannot
+                        // read a changed book again in a Team Collection (see
+                        // external/update-book), so its next save could undo the AI's work.
+                        inTeamCollection = _collectionModel.IsEditableCollectionATeamCollection,
                     }
                 );
         }
@@ -598,10 +619,7 @@ namespace Bloom.AiChat
                 {
                     if (problem != null)
                         ShowProblem(problem);
-                    // In a Team Collection, Bloom does not read a book again when we ask it to (see
-                    // external/update-book), so it would write the undone work back.
-                    if (!_collectionModel.IsEditableCollectionATeamCollection)
-                        OfferUndo(snapshots);
+                    OfferUndo(snapshots);
                     SetStatus("idle");
                     _assistant.AskForUsage();
                     SendNextWaiting();

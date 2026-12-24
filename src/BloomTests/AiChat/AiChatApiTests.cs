@@ -1,10 +1,15 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Bloom;
 using Bloom.AiChat;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.CollectionTab;
+using Bloom.TeamCollection;
+using BloomTemp;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -50,7 +55,39 @@ namespace BloomTests.AiChat
             _webSocketServer = new BloomWebSocketServer();
             _handler = new BloomApiHandler(new BookSelection());
             _assistant = new FakeAssistant();
-            _api = new AiChatApi(new CollectionSettings(), null, null, null, _webSocketServer)
+            UseCollection(null);
+        }
+
+        /// <summary>
+        /// Make the API anew, for a collection that is a Team Collection if tcManager says so.
+        /// </summary>
+        private void UseCollection(TeamCollectionManager tcManager)
+        {
+            _api?.Dispose();
+            _handler.ClearEndpointHandlers();
+            var collectionModel = new CollectionModel(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new CreateFromSourceBookCommand(),
+                null,
+                null,
+                null,
+                tcManager,
+                null,
+                null,
+                null
+            );
+            _api = new AiChatApi(
+                new CollectionSettings(),
+                collectionModel,
+                null,
+                null,
+                _webSocketServer
+            )
             {
                 AssistantForTests = _assistant,
             };
@@ -200,6 +237,58 @@ namespace BloomTests.AiChat
             var headers = new Dictionary<string, string> { [header] = value };
             await Send("stop", HttpMethods.Post, headers);
             Assert.That(_assistant.Asked.Contains("interrupt"), Is.EqualTo(allowed));
+        }
+
+        [Test]
+        public async Task InTeamCollection_WhatStartsOrDrivesAnAi_IsRefused()
+        {
+            Assert.That(
+                (bool)
+                    JObject.Parse(await Request("conversation", HttpMethods.Get))[
+                        "inTeamCollection"
+                    ],
+                Is.False,
+                "sanity check"
+            );
+            using var folder = new TemporaryFolder("AiChatApiTests_TeamCollection");
+            // It need not be connected to the shared folder.
+            FolderTeamCollection.CreateTeamCollectionLinkFile(
+                folder.FolderPath,
+                Path.Combine(folder.FolderPath, "no such folder")
+            );
+            UseCollection(
+                new TeamCollectionManager(
+                    CollectionSettings.GetDefaultSettingsFilePath(folder.FolderPath),
+                    null,
+                    new BookStatusChangeEvent(),
+                    null,
+                    null,
+                    null
+                )
+            );
+
+            foreach (
+                var name in new[]
+                {
+                    "start",
+                    "choose",
+                    "send",
+                    "useModel",
+                    "answerPermission",
+                    "undo",
+                    "signIn",
+                }
+            )
+            {
+                var request = await Send(name, HttpMethods.Post);
+                Assert.That(request.StatusCode, Is.EqualTo(403), name);
+                Assert.That(request.StatusDescription, Does.Contain("Team Collections"), name);
+            }
+
+            Assert.That(_assistant.Asked, Is.Empty);
+            var conversation = JObject.Parse(await Request("conversation", HttpMethods.Get));
+            Assert.That((string)conversation["status"], Is.EqualTo("off"));
+            Assert.That((bool)conversation["inTeamCollection"], Is.True);
         }
 
         [Test]

@@ -4,10 +4,13 @@ import * as ReactDOM from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as bloomApi from "../../utils/bloomApi";
+import * as featureStatus from "../featureStatus";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
 import { AiChatComposer } from "./AiChatComposer";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatModelChooser } from "./AiChatModelChooser";
+import { setAiChatOpen } from "./aiChatOpen";
+import { AiChatSidebar } from "./AiChatSidebar";
 import { AiChatUsage } from "./AiChatUsage";
 import {
     AiAssistantId,
@@ -86,6 +89,7 @@ describe("AiChatMessages", () => {
                     messages,
                     usage: [],
                     models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
                 }}
             />,
         );
@@ -175,6 +179,45 @@ describe("AiChatMessages", () => {
     });
 });
 
+describe("AiChatSidebar", () => {
+    it.each([
+        ["in a Team Collection says so and starts no AI", true],
+        ["in another collection starts the AI", false],
+    ])("%s", (_, inTeamCollection) => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+            callback({
+                data: {
+                    assistant: "claude",
+                    status: "off",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection,
+                },
+            } as never),
+        );
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            enabled: true,
+        } as featureStatus.FeatureStatus);
+        setAiChatOpen(true);
+        const page = show(<AiChatSidebar />);
+
+        const has = (selector: string) => !!page.querySelector(selector);
+        expect(has('[data-testid="ai-chat-sidebar"]')).toBe(true);
+        expect(has('[data-testid="ai-chat-not-in-team-collections"]')).toBe(
+            inTeamCollection,
+        );
+        expect(has("textarea")).toBe(!inTeamCollection);
+        expect(has('[data-testid="ai-chat-settings"]')).toBe(!inTeamCollection);
+        expect(post.mock.calls.map((call) => call[0])).toEqual(
+            inTeamCollection ? [] : ["aiChat/start"],
+        );
+    });
+});
+
 describe("AiChatComposer", () => {
     it.each<[AiChatStatus, boolean, boolean, string]>([
         ["idle", true, true, ""],
@@ -196,6 +239,7 @@ describe("AiChatComposer", () => {
                         messages: [],
                         usage: [],
                         models: { models: [], model: "", thinking: "" },
+                        inTeamCollection: false,
                     }}
                 />,
             );

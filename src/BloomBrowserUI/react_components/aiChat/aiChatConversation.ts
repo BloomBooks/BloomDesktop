@@ -61,6 +61,8 @@ export interface IAiChatConversation {
     // Empty until we know it, and for an account that has no limits.
     usage: IAiUsageLimit[];
     models: IAiModels;
+    // If so, Bloom refuses to start an AI.
+    inTeamCollection: boolean;
 }
 
 const kWebSocketContext = "aiChat";

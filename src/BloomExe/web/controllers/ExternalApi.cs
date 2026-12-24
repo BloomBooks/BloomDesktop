@@ -333,7 +333,12 @@ namespace Bloom.web.controllers
             // bloom.mjs prints them. This needs the same subscription as the sidebar.
             apiHandler.RegisterEndpointHandler(
                 "external/connect-my-ai",
-                request => HandleConnectMyAi(request, _collectionSettings),
+                request =>
+                    HandleConnectMyAi(
+                        request,
+                        _collectionSettings,
+                        _collectionModel.IsEditableCollectionATeamCollection
+                    ),
                 handleOnUiThread: false,
                 requiresSync: false
             );
@@ -351,10 +356,23 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Answer external/connect-my-ai, or say, to an AI or a person, that it needs a subscription.
+        /// Answer external/connect-my-ai, or say, to an AI or a person, that it needs a subscription or
+        /// does not work in a Team Collection.
         /// </summary>
-        internal static void HandleConnectMyAi(ApiRequest request, CollectionSettings settings)
+        internal static void HandleConnectMyAi(
+            ApiRequest request,
+            CollectionSettings settings,
+            bool inTeamCollection
+        )
         {
+            // The AI Helper sidebar is off there for the same reason (see AiChatApi).
+            if (inTeamCollection)
+            {
+                request.Failed(
+                    "Using your own AI with Bloom does not work with Team Collections yet, and the collection that is open in Bloom is a Team Collection. An AI must not change the books in it, because Bloom could save its older copy of a book over the AI's work. A person can open a collection that is not a Team Collection, and use their AI there."
+                );
+                return;
+            }
             var feature = FeatureStatus.GetFeatureStatus(settings.Subscription, FeatureName.AiChat);
             if (feature.Enabled)
                 request.ReplyWithJson(
