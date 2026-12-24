@@ -2,21 +2,27 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import CheckIcon from "@mui/icons-material/Check";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import CircularProgress from "@mui/material/CircularProgress";
 import {
     BloomDialog,
     DialogBottomButtons,
     DialogMiddle,
     DialogTitle,
 } from "../../BloomDialog/BloomDialog";
-import { DialogCloseButton } from "../../BloomDialog/commonDialogComponents";
+import {
+    DialogCancelButton,
+    DialogCloseButton,
+} from "../../BloomDialog/commonDialogComponents";
 import BloomButton from "../../bloomButton";
 import { Div, P } from "../../l10nComponents";
 import { useL10n } from "../../l10nHooks";
 import { postJson, useApiObject } from "../../../utils/bloomApi";
+import { useSubscribeToWebSocketForEvent } from "../../../utils/WebSocketManager";
 
 // Tells a person how to have their own AI work on their books, and gives them the words to paste into
 // it. Mount it to open it. Bloom composes the words (ConnectMyAi.cs), in English, because they are for
-// the AI. While this is a prototype, its own strings are not in the XLF files, hence
+// the AI. They hold a token made for this opening of the dialog, and ask the AI to send it back to Bloom.
+// When it does, the dialog closes, and Bloom shows a toast. While this is a prototype, its own strings are not in the XLF files, hence
 // temporarilyDisableI18nWarning.
 export const ConnectMyAiDialog: React.FunctionComponent<{
     closeDialog: () => void;
@@ -29,9 +35,12 @@ export const ConnectMyAiDialog: React.FunctionComponent<{
         undefined,
         true, // temporarilyDisableI18nWarning
     );
-    const words = useApiObject<{ words: string }>("external/connect-my-ai", {
-        words: "",
-    }).words;
+    // Asking for the words makes the token, which replaces that of any earlier opening.
+    const { words, token } = useApiObject(
+        "external/connect-my-ai?waiting=true",
+        { words: "", token: "" },
+    );
+    // Once the words have been copied, we are waiting to hear from the AI.
     const [copied, setCopied] = React.useState(false);
 
     const copyWords = () => {
@@ -39,11 +48,24 @@ export const ConnectMyAiDialog: React.FunctionComponent<{
         setCopied(true);
     };
 
+    // The person closes the dialog before the AI has called, so Bloom must refuse the call if it comes.
+    const giveUp = () => {
+        postJson("external/connect-my-ai", { stopWaitingFor: token });
+        props.closeDialog();
+    };
+
+    // This can come before Copy is clicked, if the person copied the words by hand.
+    useSubscribeToWebSocketForEvent(
+        "connectMyAi",
+        "aiConnected",
+        props.closeDialog,
+    );
+
     return (
         <BloomDialog
             open={true}
-            onClose={props.closeDialog}
-            onCancel={props.closeDialog}
+            onClose={giveUp}
+            onCancel={giveUp}
             maxWidth={false}
         >
             <DialogTitle title={title} />
@@ -107,21 +129,25 @@ export const ConnectMyAiDialog: React.FunctionComponent<{
                     <BloomButton
                         id="copyConnectMyAiWords"
                         className="initialFocus"
-                        l10nKey="Common.Copy"
+                        l10nKey={
+                            copied ? "ConnectMyAi.CopyAgain" : "Common.Copy"
+                        }
+                        temporarilyDisableI18nWarning={true}
                         enabled={words !== ""}
                         hasText={true}
                         startIcon={<ContentCopyIcon />}
                         onClick={copyWords}
                     >
-                        Copy
+                        {copied ? "Copy again" : "Copy"}
                     </BloomButton>
                     {copied && (
                         <div
                             role="status"
                             css={css`
-                                display: flex;
+                                display: grid;
+                                grid-template-columns: 20px auto;
                                 align-items: center;
-                                gap: 4px;
+                                gap: 4px 6px;
                             `}
                         >
                             <CheckIcon color="success" fontSize="small" />
@@ -130,6 +156,18 @@ export const ConnectMyAiDialog: React.FunctionComponent<{
                                 temporarilyDisableI18nWarning={true}
                             >
                                 Copied. Now paste it into your AI.
+                            </Div>
+                            <CircularProgress
+                                size={16}
+                                css={css`
+                                    justify-self: center;
+                                `}
+                            />
+                            <Div
+                                l10nKey="ConnectMyAi.Waiting"
+                                temporarilyDisableI18nWarning={true}
+                            >
+                                Waiting to hear from your AI…
                             </Div>
                         </div>
                     )}
@@ -146,10 +184,11 @@ export const ConnectMyAiDialog: React.FunctionComponent<{
                 </P>
             </DialogMiddle>
             <DialogBottomButtons>
-                <DialogCloseButton
-                    onClick={props.closeDialog}
-                    default={false}
-                />
+                {copied ? (
+                    <DialogCancelButton />
+                ) : (
+                    <DialogCloseButton onClick={giveUp} default={false} />
+                )}
             </DialogBottomButtons>
         </BloomDialog>
     );

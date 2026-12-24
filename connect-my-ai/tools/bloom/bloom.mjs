@@ -23,6 +23,10 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books.
   node bloom.mjs connect [collection folder]
                                            Print the words that a person pastes into their AI, as
                                            "Use my own AI" in Bloom shows them. Bloom must be running.
+  node bloom.mjs connected <token> <Bloom's address>
+                                           Tell Bloom that you have read the guide, so that it can close
+                                           the window that the words came from. The words that the person
+                                           pasted give both values.
 
   --bloom <Bloom.exe>    Use this Bloom to finish or check. The environment variable BLOOM_EXE does the
                          same. Otherwise it is the Bloom that has the collection open, or else the one
@@ -865,6 +869,33 @@ async function connect([collection]) {
     return { exitCode: 0, result, lines: [result.words] };
 }
 
+/** Tell the Bloom at `address` (e.g. http://localhost:8092) that the words with this token reached an AI. */
+async function connected([token, address]) {
+    if (!URL.canParse(address))
+        throw new BloomError(
+            "Give the token and Bloom's address, as in the words that the person pasted.",
+        );
+    let result;
+    try {
+        result = await ask(
+            new URL(address).port,
+            `external/ai-connected?token=${encodeURIComponent(token)}`,
+        );
+    } catch (e) {
+        if (e instanceof BloomError) throw e;
+        throw new BloomError(
+            `No Bloom answers at ${address}. It may have been closed. Carry on without this step.`,
+        );
+    }
+    return {
+        exitCode: 0,
+        result,
+        lines: [
+            `Bloom ${result.bloomVersion} knows that you are connected. Its collection: ${result.collectionFolder}`,
+        ],
+    };
+}
+
 // ---------------------------------------------------------------------------------------------
 
 /** Read the command line, run the command, print, and return the exit code. */
@@ -880,7 +911,7 @@ async function main(args) {
         } else positional.push(args[i]);
     }
     const [command, ...folders] = positional;
-    const run = { find, finish, refresh, check, connect }[command];
+    const run = { find, finish, refresh, check, connect, connected }[command];
     if (!run || (run !== find && run !== connect && !folders.length)) {
         console.log(kUsage);
         return command === undefined || command === "--help" ? 0 : 1;
