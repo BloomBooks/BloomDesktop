@@ -309,6 +309,7 @@ namespace Bloom
                 //	}
                 //};
                 _webview.CoreWebView2.ContextMenuRequested += ContextMenuRequested;
+                _webview.CoreWebView2.ProcessFailed += HandleProcessFailed;
 
                 // This is only really needed for the print tab. But it is harmless elsewhere.
                 // It removes some unwanted controls from the toolbar that WebView2 inserts when
@@ -361,6 +362,30 @@ namespace Bloom
                 SlowComputerSimulation.RegisterWebView(_webview);
                 _readyToNavigate = true;
             };
+        }
+
+        /// <summary>
+        /// Called when one of the processes behind this browser has died or stopped answering.
+        /// </summary>
+        private void HandleProcessFailed(object sender, CoreWebView2ProcessFailedEventArgs e)
+        {
+            if (Disposing || _inDisposeMethod || IsDisposed)
+                return;
+            var message =
+                $"A process of the WebView2 browser failed: {e.ProcessFailedKind} ({e.Reason}, exit code 0x{e.ExitCode:x8}), while showing {_webview?.Source}";
+            Logger.WriteEvent(message);
+            if (LeavesBrowserDead(e.ProcessFailedKind))
+                OnBrowserDied(message);
+        }
+
+        /// <summary>
+        /// Whether the browser shows nothing any more after this kind of failure. The others are
+        /// processes that WebView2 starts again by itself, or a page that may yet answer.
+        /// </summary>
+        internal static bool LeavesBrowserDead(CoreWebView2ProcessFailedKind kind)
+        {
+            return kind == CoreWebView2ProcessFailedKind.RenderProcessExited
+                || kind == CoreWebView2ProcessFailedKind.BrowserProcessExited;
         }
 
         public override void SetBuiltInBrowserZoomEnabled(bool enabled)

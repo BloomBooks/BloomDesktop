@@ -1239,6 +1239,28 @@ export function peekWouldBeDialogProblems(): string[] {
     return [...wouldBeDialogProblems];
 }
 
+/** How a Bloom process that this worker started ended. */
+export interface IBloomExit {
+    code: number | null;
+    signal: string | null;
+    /** The last of what it wrote to stdout and stderr (MAX_BLOOM_OUTPUT characters). */
+    output: string;
+}
+
+// How each Bloom process that this worker started ended, by its process id, recorded once all that
+// it wrote has arrived. A copy that Bloom relaunched itself is not our child, so it is not here.
+// Only the last MAX_BLOOM_EXITS are kept, since a worker starts many Blooms in a long run.
+const bloomExits = new Map<number, IBloomExit>();
+const MAX_BLOOM_EXITS = 10;
+
+/**
+ * How the Bloom with this process id ended: undefined while it runs, until all that it wrote has
+ * arrived, and for a Bloom that this worker did not start.
+ */
+export function bloomExitOf(pid: number): IBloomExit | undefined {
+    return bloomExits.get(pid);
+}
+
 // What Bloom writes to stderr, under --e2e, when it finds a change to the book that it held in
 // memory but never wrote (EditingModel.ReportUnwrittenBookChanges), which is lost work whatever
 // the test is about. The differences follow it on the same line.
@@ -1527,6 +1549,19 @@ async function startBloomOn(
     );
     bloomProcess.on("exit", (code, signal) => {
         exitStatus = { code, signal };
+    });
+    // "close", not "exit": by then everything that Bloom wrote has arrived.
+    bloomProcess.on("close", (code, signal) => {
+        if (bloomProcess.pid === undefined) return;
+        bloomExits.delete(bloomProcess.pid);
+        bloomExits.set(bloomProcess.pid, {
+            code,
+            signal,
+            output: bloomOutput,
+        });
+        // A Map keeps insertion order, so its first key is the oldest exit.
+        if (bloomExits.size > MAX_BLOOM_EXITS)
+            bloomExits.delete(bloomExits.keys().next().value!);
     });
 
     let found: { httpPort: number; info: IInstanceInfo } | undefined;

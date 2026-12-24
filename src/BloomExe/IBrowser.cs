@@ -64,6 +64,27 @@ namespace Bloom
         public event EventHandler OnBrowserClick;
         public event EventHandler DocumentCompleted;
 
+        /// <summary>
+        /// Raised, with what is known of the failure, when a process behind the browser has died and
+        /// nothing in the browser can work again. Whoever made the browser knows what that means for
+        /// the user: see ReactControl.
+        /// </summary>
+        public event EventHandler<string> BrowserDied;
+
+        /// <summary>
+        /// Raise BrowserDied. When nobody listens, only record the failure. That suits a browser that
+        /// works behind the scenes, since whatever is waiting for it has a time limit of its own, and
+        /// one in a WinForms dialog (LicenseDialog, RecordVideoWindow, ConfigurationDialog), which can
+        /// still be closed.
+        /// </summary>
+        protected void OnBrowserDied(string details)
+        {
+            if (BrowserDied == null)
+                NonFatalProblem.Report(ModalIf.None, PassiveIf.None, details);
+            else
+                BrowserDied(this, details);
+        }
+
         public abstract string Url { get; }
 
         /// <summary>
