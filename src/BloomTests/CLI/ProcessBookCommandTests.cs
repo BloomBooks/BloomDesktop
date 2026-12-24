@@ -8,12 +8,9 @@ using Bloom.Book;
 using Bloom.CLI;
 using Bloom.Collection;
 using Bloom.SubscriptionAndFeatures;
-using Bloom.web;
 using Bloom.web.controllers;
 using Bloom.Workspace;
 using BloomTemp;
-using Moq;
-using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SIL.IO;
 
@@ -260,155 +257,6 @@ namespace BloomTests.CLI
             Assert.That(words, Does.Contain(expected));
             Assert.That(words, Does.Contain("6.7.1"));
             Assert.That(words, Does.Contain("http://localhost:8092"));
-            // Nothing is waiting to hear from the AI, so do not ask it to call.
-            Assert.That(words, Does.Not.Contain("connected"));
-        }
-
-        [TestCase(null, "\nnode")]
-        [TestCase(@"C:\Bloom\node.exe", "\n\"C:\\Bloom\\node.exe\"")]
-        public void ConnectMyAi_MakeWordsToPaste_WithToken_SaysHowToTellBloom(
-            string node,
-            string expectedNode
-        )
-        {
-            var words = ConnectMyAi.MakeWordsToPaste(
-                @"C:\Bloom\connect-my-ai\SKILL.md",
-                @"C:\Books\Mine",
-                node,
-                "6.7.1",
-                "http://localhost:8092",
-                "abc123"
-            );
-            Assert.That(
-                words,
-                Does.Contain(
-                    expectedNode
-                        + " \"C:\\Bloom\\connect-my-ai\\tools\\bloom\\bloom.mjs\" connected abc123 http://localhost:8092\n"
-                )
-            );
-            Assert.That(
-                words,
-                Does.Contain(
-                    "GET http://localhost:8092/bloom/api/external/ai-connected?token=abc123\n"
-                )
-            );
-        }
-
-        // Send a request to the endpoints of an ExternalApi for the collection C:\Books\Mine.
-        private static async Task<PretendRequestInfo> AskConnectMyAi(
-            BloomApiHandler handler,
-            string endpoint,
-            string postJson = null
-        )
-        {
-            var request = new PretendRequestInfo(
-                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endpoint,
-                postJson == null ? HttpMethods.Get : HttpMethods.Post
-            );
-            if (postJson != null)
-                request.SetPostJson(postJson);
-            await handler.ProcessRequestAsync(request, "api/" + endpoint.Split('?')[0]);
-            return request;
-        }
-
-        // Do what the dialog does when it opens, and return the token that it gets.
-        private static async Task<string> OpenDialog(BloomApiHandler handler)
-        {
-            var request = await AskConnectMyAi(handler, "external/connect-my-ai?waiting=true");
-            var reply = JObject.Parse(request.ReplyContents);
-            var token = (string)reply["token"];
-            Assert.That(token, Is.Not.Null.And.Not.Empty);
-            Assert.That((string)reply["words"], Does.Contain("connected " + token));
-            return token;
-        }
-
-        [Test]
-        public async Task ConnectMyAi_AiConnected_AcceptsOnlyTheTokenOfTheOpenDialog_Once()
-        {
-            var handler = new BloomApiHandler(new BookSelection());
-            new ExternalApi(
-                null,
-                null,
-                null,
-                null,
-                null,
-                new CollectionSettings(
-                    Path.Combine(_root.FolderPath, "Mine", "Mine.bloomCollection")
-                ),
-                null
-            ).RegisterWithApiHandler(handler);
-            var webSocket = new Mock<IBloomWebSocketServer>();
-            var previousWebSocketServer = BloomWebSocketServer.Instance;
-            BloomWebSocketServer.Instance = webSocket.Object;
-            NonFatalProblem.LastNonFatalProblemReported = null;
-            // How many times the dialog has been told to close.
-            var announced = 0;
-            webSocket
-                .Setup(s => s.SendEvent("connectMyAi", "aiConnected"))
-                .Callback(() => announced++);
-
-            // Make the AI's call, and check that it is refused without a word to the user.
-            async Task ExpectRefused(string query, string why)
-            {
-                var before = announced;
-                var refused = await AskConnectMyAi(handler, "external/ai-connected" + query);
-                Assert.That(refused.StatusCode, Is.EqualTo(409), why);
-                Assert.That(refused.ReplyContents, Does.Contain("carry on"), why);
-                Assert.That(announced, Is.EqualTo(before), why);
-            }
-
-            try
-            {
-                await ExpectRefused("", "no token, and no dialog has opened");
-
-                var firstToken = await OpenDialog(handler);
-                await ExpectRefused("", "no token");
-                await ExpectRefused("?token=wrong", "wrong token");
-
-                var secondToken = await OpenDialog(handler);
-                Assert.That(secondToken, Is.Not.EqualTo(firstToken));
-                await ExpectRefused("?token=" + firstToken, "token of an earlier dialog");
-
-                // The words for something that is not waiting leave the dialog's token alone.
-                var plain = JObject.Parse(
-                    (await AskConnectMyAi(handler, "external/connect-my-ai")).ReplyContents
-                );
-                Assert.That((string)plain["token"], Is.Null);
-                Assert.That((string)plain["words"], Does.Not.Contain("ai-connected"));
-                // So does an earlier dialog that is late to say that it closed.
-                await AskConnectMyAi(
-                    handler,
-                    "external/connect-my-ai",
-                    $"{{\"stopWaitingFor\":\"{firstToken}\"}}"
-                );
-
-                var accepted = await AskConnectMyAi(
-                    handler,
-                    "external/ai-connected?token=" + secondToken
-                );
-                Assert.That(accepted.StatusCode, Is.Not.EqualTo(409));
-                var reply = JObject.Parse(accepted.ReplyContents);
-                Assert.That((bool)reply["connected"], Is.True);
-                Assert.That((string)reply["collectionFolder"], Does.EndWith("Mine"));
-                Assert.That((string)reply["bloomVersion"], Is.Not.Empty);
-                Assert.That(announced, Is.EqualTo(1));
-                await ExpectRefused("?token=" + secondToken, "token already used");
-
-                var cancelledToken = await OpenDialog(handler);
-                await AskConnectMyAi(
-                    handler,
-                    "external/connect-my-ai",
-                    $"{{\"stopWaitingFor\":\"{cancelledToken}\"}}"
-                );
-                await ExpectRefused("?token=" + cancelledToken, "the dialog was cancelled");
-
-                Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
-            }
-            finally
-            {
-                BloomWebSocketServer.Instance = previousWebSocketServer;
-                ConnectMyAi.StopWaitingForAnyAi();
-            }
         }
 
         [Test]

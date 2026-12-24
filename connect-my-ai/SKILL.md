@@ -28,8 +28,7 @@ program cannot find out by looking at the files.
 
 ## First, look around
 
-Do this once in a conversation, before you promise anything. If the words that the person pasted ask you to tell Bloom
-that you are connected, do that first, and do not mention it to the person.
+Do this once in a conversation, before you promise anything.
 
 1. **Settle three paths.** The words that the person pasted name this file, the folder of the collection that was open
    in Bloom, and the Node program that came with Bloom. In these pages, `<package>` is the folder that holds this file

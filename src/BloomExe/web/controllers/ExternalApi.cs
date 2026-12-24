@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Net;
 using System.Text;
 using System.Threading.Tasks;
 using Bloom.Api;
@@ -328,21 +327,13 @@ namespace Bloom.web.controllers
 
             // GET the words that the user pastes into their own AI so that it can work on the books in
             // this collection (see ConnectMyAi). The top bar's dialog shows them, and connect-my-ai's
-            // bloom.mjs prints them. The dialog also uses this to say when it starts and stops waiting
-            // to hear from the AI; see HandleConnectMyAi.
+            // bloom.mjs prints them.
             apiHandler.RegisterEndpointHandler(
                 "external/connect-my-ai",
-                request => HandleConnectMyAi(request),
-                handleOnUiThread: false,
-                requiresSync: false
-            );
-
-            ConnectMyAi.StopWaitingForAnyAi();
-            // GET with ?token=, by the user's own AI, once it has read the guide that those words point
-            // to. The dialog that shows the words then closes.
-            apiHandler.RegisterEndpointHandler(
-                "external/ai-connected",
-                HandleAiConnected,
+                request =>
+                    request.ReplyWithJson(
+                        new { words = ConnectMyAi.GetWordsToPaste(_collectionSettings.FolderPath) }
+                    ),
                 handleOnUiThread: false,
                 requiresSync: false
             );
@@ -356,62 +347,6 @@ namespace Bloom.web.controllers
                 HandleCheckBook,
                 handleOnUiThread: false,
                 requiresSync: false
-            );
-        }
-
-        /// <summary>
-        /// Answer external/connect-my-ai. GET replies with { words }. GET with ?waiting=true is for the
-        /// dialog: its words also ask the AI to call external/ai-connected, and the reply has the token
-        /// that the AI will give. POST { stopWaitingFor: token } when the dialog closes without having
-        /// heard from the AI.
-        /// </summary>
-        private void HandleConnectMyAi(ApiRequest request)
-        {
-            if (request.HttpMethod == HttpMethods.Post)
-            {
-                var post = Newtonsoft.Json.Linq.JObject.Parse(request.RequiredPostJson());
-                ConnectMyAi.StopWaitingForAi((string)post["stopWaitingFor"]);
-                request.PostSucceeded();
-                return;
-            }
-            var token =
-                request.GetParamOrNull("waiting") == "true"
-                    ? ConnectMyAi.StartWaitingForAi()
-                    : null;
-            request.ReplyWithJson(
-                new
-                {
-                    words = ConnectMyAi.GetWordsToPaste(_collectionSettings.FolderPath, token),
-                    token,
-                }
-            );
-        }
-
-        /// <summary>
-        /// Answer external/ai-connected. If the token is the one that we are waiting for, tell the front
-        /// end, which closes the dialog, and show the user a toast. Otherwise only the AI hears about it.
-        /// </summary>
-        private void HandleAiConnected(ApiRequest request)
-        {
-            if (!ConnectMyAi.TryAcceptAi(request.GetParamOrNull("token")))
-            {
-                request.Failed(
-                    HttpStatusCode.Conflict,
-                    "Bloom is not waiting for this token. Either you have already told Bloom, or the person has closed the window that the words came from. Nothing is wrong: carry on, and do not mention this to the person."
-                );
-                return;
-            }
-            // Keep in step with ConnectMyAiDialog.tsx.
-            BloomWebSocketServer.Instance?.SendEvent("connectMyAi", "aiConnected");
-            // Not localized while this is a prototype.
-            ToastService.ShowToast(text: "Your AI is connected to Bloom.", durationSeconds: 5);
-            request.ReplyWithJson(
-                new
-                {
-                    connected = true,
-                    collectionFolder = _collectionSettings.FolderPath,
-                    bloomVersion = Shell.GetShortVersionInfo(),
-                }
             );
         }
 
