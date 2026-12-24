@@ -87,8 +87,10 @@ If the job changes nothing (a list, a count, a question), do steps 1, 2 and 8 on
 8. **Report briefly**: what changed, in how many books; what you left and why; the pages that the person should look at
    themselves, the oddest first; and what you could not check. A forecast or a guess is reported as one.
 
-**Uploading to bloomlibrary.org, checking in to a Team Collection, and spending the person's money wait** until the
-person has seen the result and asks for that step. The first two reach other people at once, and none can be taken back.
+**Uploading to bloomlibrary.org and checking in to a Team Collection wait** until the person has seen the result and
+asks for that step. They reach other people at once and cannot be taken back. **Spending more than 1 US dollar of the
+person's money on a job waits for their yes**; a job that costs less needs no question
+([core/talking-with-the-person.md](core/talking-with-the-person.md), "Money and other people's services").
 
 ## The core pages
 

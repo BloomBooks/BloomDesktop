@@ -53,7 +53,8 @@ knowledge is a forecast of what Bloom will do, say that too.
 ## When they do not answer
 
 Do what cannot harm: read, count, rehearse on a scratch copy, make pictures, make a new book beside the old one. Leave
-changes to their own books after the first two or three, and everything that reaches other people or costs money. Then
+changes to their own books after the first two or three, everything that reaches other people, and anything that costs
+more than 1 US dollar. Then
 leave them a short message with the question first.
 
 ## Choosing for them
@@ -73,7 +74,9 @@ in a sentence, so that they can choose another.
 
 ## Money and other people's services
 
-Say what the first one cost and what the rest will cost, then wait for a yes: "That one cost 5 cents. The other 23 would
-be a little over a dollar. Shall I go on?" A key that the person gives you is like a password: use it only for this job,
+A job that will cost the person 1 US dollar or less in all needs no question: do it. Before a job that will cost more
+than 1 dollar, say the total and wait for a yes: "Redrawing all 40 pictures will cost about 3 dollars. Shall I go on?"
+Work the total out before you start, from the service's own estimate, and count the whole job, not one picture at a
+time. If you cannot get an estimate, ask before you spend anything. A key that the person gives you is like a password: use it only for this job,
 and keep it out of files, messages and saved command lines. Sending a picture or a voice to a company is the person's
 decision, and the speaker's or the artist's too.
