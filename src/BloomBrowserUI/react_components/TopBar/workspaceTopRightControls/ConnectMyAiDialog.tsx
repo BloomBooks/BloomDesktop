@@ -138,8 +138,11 @@ export const ConnectMyAiDialog: React.FunctionComponent<{
                     l10nKey="ConnectMyAi.SavesCopy"
                     temporarilyDisableI18nWarning={true}
                 >
-                    Your AI will save a copy of this collection before it
-                    changes anything, so that it can put things back.
+                    Your AI keeps a copy of your books as they were before it
+                    started. If you do not like something that it did on this
+                    computer, tell it to put things back. It cannot take back
+                    what has left this computer, such as an upload to Bloom
+                    Library.
                 </P>
             </DialogMiddle>
             <DialogBottomButtons>

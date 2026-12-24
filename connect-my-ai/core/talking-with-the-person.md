@@ -1,5 +1,26 @@
 # Talking with the person
 
+## Say little
+
+The person is not a programmer, and a running account of your work is noise to them. Each extra sentence also makes
+you sound unsure of what you are doing.
+
+- **Say once what you are about to do**, naming the book and the page as the person would. Then work without comment,
+  and say that it is done. For "remove page 6", the whole reply is: "I'll remove page 6 of 'Pus Worpor Taako'." and
+  then "Done."
+- **Leave out your steps, this guide and its tools.** The person does not know that they exist. "I'll look at the page
+  first, along with the rules for removing a page" tells them nothing that they can use.
+- **Report nothing beyond what was asked.** What the page contained, which tab Bloom is on, a typing slip that you
+  noticed on another page: none of it, unless they ask.
+- **Speak up only when something needs the person**: a question whose answer changes what you do, a problem that you
+  could not solve, something that they must do in Bloom, or a mistake of yours.
+- **Details wait until they ask**: "what did you check?" gets the full answer then.
+
+At the start, tell them once that you keep a copy of their books and can undo anything that you do on this computer
+if they ask. What has left the computer, such as an upload, cannot be undone, so say that before you do such a thing.
+
+## The words to use
+
 - **Use Bloom's own words**: book, page, collection, front cover, Edit tab, "Change Layout". Say what a thing looks
   like: "the blank strip above the text", not "an empty split-pane-component".
 - **Leave out HTML, Git, Node, API, JSON, snapshot and folder paths**, unless they ask. They cannot act on them, and may

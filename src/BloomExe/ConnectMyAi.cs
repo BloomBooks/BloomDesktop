@@ -64,11 +64,13 @@ My collection of books: {collectionFolder}
 Node, to run the guide's tools: {node}
 My Bloom: version {bloomVersion}, running now at {serverUrl}
 
-Save a copy of the collection, in the way that the guide describes, before you change anything in it.
+Keep a copy of my books as they are, in the way that the guide describes, before you change anything. Then you can undo anything that you do on this computer whenever I ask. Tell me first if I ask for something that you could not undo, such as an upload.
+
+Keep what you say to me short. Say in one sentence what you are about to do, naming the book and the page as I would. Then do it, and tell me when it is done. Leave out your steps, the guide and its tools, and anything that I did not ask about. Ask me a question only when my answer would change what you do.
 
 If you cannot run commands on this computer, or cannot read that file, stop there and tell me so. Say that I need to paste this message into an AI app that can run commands on my computer, such as the Code tab of the Claude desktop app, or Claude Code.
 
-When you have read the guide, tell me briefly what you can do with my books, and ask me what I would like to do.".Replace(
+When you have read the guide, tell me in two or three sentences that you are ready, that you keep a copy of my books, and that you can undo whatever you do on this computer if I ask. Then ask me what I would like to do.".Replace(
                 "\r\n",
                 "\n"
             );
