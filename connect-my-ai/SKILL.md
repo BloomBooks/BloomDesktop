@@ -47,9 +47,13 @@ Do this once in a conversation, before you promise anything.
 ## The way of working
 
 **A small change that the person named exactly** (remove this page, change this word, in one book) needs none of the
-steps below. Say in one sentence what you will do, save a copy (step 3), make the change, and say that it is done. Your
-edit changes only the span of the file that it names, so there is nothing else in the book to check. How much to say is
-in [core/talking-with-the-person.md](core/talking-with-the-person.md), "Say little".
+steps below. Say in one sentence what you will do, save a copy (step 3), make the change, record it with
+`snapshot.mjs done` so that it can be undone, run `bloom.mjs refresh "<book>"` if Bloom is open so that the person sees
+it, and say that it is done. Your edit changes only the span of the file that it names, so there is nothing else in the
+book to check. How much to say is in [core/talking-with-the-person.md](core/talking-with-the-person.md), "Say little".
+
+**When the person says "this page" or "this book"**, they mean what Bloom is showing at that moment. If their message
+does not come with a line from Bloom that says what that is, `bloom.mjs find` tells you.
 
 The steps are for a job that covers many books, or whose effects spread: layout, page size, styles, pictures.
 If the job changes nothing (a list, a count, a question), do steps 1, 2 and 8 only.

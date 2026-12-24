@@ -281,6 +281,8 @@ namespace Bloom
                                 typeof(WorkspaceTabSelection),
                                 typeof(CopyrightAndLicenseApi),
                                 typeof(ExternalApi),
+                                typeof(AiChat.WhatBloomShows),
+                                typeof(AiChat.AiChatApi),
                                 typeof(BrandingPreviewApi),
                                 typeof(PublishView),
                             }.Contains(t)
@@ -495,6 +497,7 @@ namespace Bloom
             // can pick the right running Bloom when several are open.
             web.controllers.CommonApi.CurrentCollectionSettings = collectionSettings;
             web.controllers.CommonApi.CurrentTabSelection = _scope.Resolve<WorkspaceTabSelection>();
+            AiChat.WhatBloomShows.Current = _scope.Resolve<AiChat.WhatBloomShows>();
             server.EnsureListening();
 
             // A few APIs are now registered in the constructor of ApplicationContainer
@@ -566,6 +569,7 @@ namespace Bloom
             _scope.Resolve<FontsApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<WorkspaceApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<ExternalApi>().RegisterWithApiHandler(server.ApiHandler);
+            _scope.Resolve<AiChat.AiChatApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<BrandingPreviewApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<LoggerApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<AnalyticsApi>().RegisterWithApiHandler(server.ApiHandler);
@@ -1061,6 +1065,7 @@ namespace Bloom
             // chooser uses it to decide what to highlight.
             web.controllers.CommonApi.CurrentCollectionSettings = null;
             web.controllers.CommonApi.CurrentTabSelection = null;
+            AiChat.WhatBloomShows.Current = null;
 
             try
             {

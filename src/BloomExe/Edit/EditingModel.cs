@@ -388,7 +388,7 @@ namespace Bloom.Edit
                 if (reloadFromDiskInsteadOfSaving)
                 {
                     // Discard the page the user was editing; what the external process wrote wins.
-                    CurrentBook?.ReloadFromDisk(null);
+                    ReloadCurrentBookFromDisk();
                     // Force OnBecomeVisible to re-display from the freshly-loaded book if the user
                     // returns to the Edit tab.
                     _currentlyDisplayedBook = null;
@@ -1244,7 +1244,7 @@ namespace Bloom.Edit
                 // The Edit tab isn't showing, so the book isn't live in the browser and there's no
                 // editing state to unwind. Just reload from disk; OnBecomeVisible will display the
                 // fresh version when the user next switches to the Edit tab.
-                book.ReloadFromDisk(null);
+                ReloadCurrentBookFromDisk();
                 _currentlyDisplayedBook = null;
                 return;
             }
@@ -1259,6 +1259,32 @@ namespace Bloom.Edit
             // OnBecomeVisible will display the freshly-loaded book.
             _reloadFromDiskOnLeavingEditTab = true;
             _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.collection);
+        }
+
+        /// <summary>
+        /// Read the current book again from the disk, also if another program has renamed its folder.
+        /// </summary>
+        private void ReloadCurrentBookFromDisk()
+        {
+            var book = CurrentBook;
+            if (book == null)
+                return;
+            var renamedTo = Directory.Exists(book.FolderPath)
+                ? null
+                : Directory
+                    .EnumerateDirectories(Path.GetDirectoryName(book.FolderPath))
+                    .FirstOrDefault(folder => BookMetaData.FromFolder(folder)?.Id == book.ID);
+            book.ReloadFromDisk(renamedTo);
+        }
+
+        /// <summary>
+        /// Go to the Edit tab, on the page with this id, after ReloadCurrentBookDiscardingEdits left the
+        /// tab. If the reloaded book no longer has that page, show the page that is now in its place.
+        /// </summary>
+        public void ReturnToPageAfterReload(string pageId)
+        {
+            _pageIdToShowWhenVisible = pageId;
+            _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.edit);
         }
 
         /// <summary>

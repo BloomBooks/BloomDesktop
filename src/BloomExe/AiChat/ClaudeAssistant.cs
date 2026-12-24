@@ -1,0 +1,326 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using SIL.IO;
+using SIL.Reporting;
+
+namespace Bloom.AiChat
+{
+    /// <summary>
+    /// A conversation with Claude Code. See https://code.claude.com/docs/en/headless for the messages.
+    /// Those of type control_request are not documented there; they are what Anthropic's own Agent SDK
+    /// uses (https://github.com/anthropics/claude-agent-sdk-python).
+    /// </summary>
+    public class ClaudeAssistant : AiAssistant
+    {
+        private const string kInitializeRequest = "initialize";
+        private const string kUsageRequest = "get_usage";
+
+        // Claude Code's name for the latest model of a family.
+        private const string kDefaultModel = "opus";
+        private const string kDefaultThinking = "medium";
+        private string _currentTextId;
+        private string _currentText;
+        private int _requestCount;
+        private volatile bool _interrupted;
+
+        public ClaudeAssistant(IAiAssistantListener listener)
+            : base(listener)
+        {
+            Use(kDefaultModel, kDefaultThinking);
+        }
+
+        protected override IEnumerable<string> GetArguments(string workFolder)
+        {
+            return new[]
+            {
+                "-p",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--include-partial-messages",
+                // Without the instructions, hooks and connections that the person set up for other
+                // work. (--bare would do that too, but it ignores the person's Claude subscription.)
+                "--setting-sources=",
+                "--strict-mcp-config",
+                "--tools",
+                "Bash,PowerShell,Read,Edit,Write,Glob,Grep,WebSearch,WebFetch",
+                // Claude Code judges for itself which actions are safe, and asks about the others.
+                "--permission-mode",
+                "auto",
+                "--permission-prompt-tool",
+                "stdio",
+                "--model",
+                Model,
+                "--effort",
+                Thinking,
+                "--add-dir",
+                Path.GetDirectoryName(ConnectMyAi.GuidePath),
+                workFolder,
+            };
+        }
+
+        protected override void AdjustEnvironment(IDictionary<string, string> environment)
+        {
+            // When Claude Code started Bloom, as in development, these would make this one think that
+            // it is part of that session.
+            foreach (
+                var name in environment
+                    .Keys.Where(k =>
+                        k == "CLAUDECODE" || k.StartsWith("CLAUDE_CODE_", StringComparison.Ordinal)
+                    )
+                    .ToList()
+            )
+                environment.Remove(name);
+            environment["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1";
+        }
+
+        protected override void OnStarted(string collectionFolder, string workFolder) =>
+            Request(kInitializeRequest);
+
+        /// <inheritdoc />
+        public override void Use(string model, string thinking)
+        {
+            base.Use(model, thinking);
+            if (!IsStarted)
+                return; // GetArguments will pass them.
+            Request("set_model", new JObject { ["model"] = model });
+            Request(
+                "apply_flag_settings",
+                new JObject { ["settings"] = new JObject { ["effortLevel"] = thinking } }
+            );
+        }
+
+        /// <inheritdoc />
+        public override void Send(string text, IReadOnlyList<string> imagePaths)
+        {
+            _interrupted = false;
+            var content = new JArray(
+                imagePaths.Select(path => new JObject
+                {
+                    ["type"] = "image",
+                    ["source"] = new JObject
+                    {
+                        ["type"] = "base64",
+                        ["media_type"] = "image/" + Path.GetExtension(path).TrimStart('.'),
+                        ["data"] = Convert.ToBase64String(RobustFile.ReadAllBytes(path)),
+                    },
+                })
+            );
+            content.Add(new JObject { ["type"] = "text", ["text"] = text });
+            Write(
+                new JObject
+                {
+                    ["type"] = "user",
+                    ["message"] = new JObject { ["role"] = "user", ["content"] = content },
+                    ["parent_tool_use_id"] = null,
+                }
+            );
+        }
+
+        /// <inheritdoc />
+        public override void Interrupt()
+        {
+            _interrupted = true;
+            Request("interrupt");
+        }
+
+        /// <inheritdoc />
+        public override void AskForUsage() => Request(kUsageRequest);
+
+        private void Request(string subtype, JObject details = null)
+        {
+            var request = details ?? new JObject();
+            request["subtype"] = subtype;
+            Write(
+                new JObject
+                {
+                    ["type"] = "control_request",
+                    // The reply repeats this, so it also tells us what the reply is about.
+                    ["request_id"] = subtype + ++_requestCount,
+                    ["request"] = request,
+                }
+            );
+        }
+
+        /// <inheritdoc />
+        public override void AnswerPermission(string permissionId, bool allow)
+        {
+            PermissionRequests.TryRemove(permissionId, out var input);
+            var answer = allow
+                ? new JObject { ["behavior"] = "allow", ["updatedInput"] = input }
+                : new JObject
+                {
+                    ["behavior"] = "deny",
+                    ["message"] = "The person said no to this.",
+                };
+            Write(
+                new JObject
+                {
+                    ["type"] = "control_response",
+                    ["response"] = new JObject
+                    {
+                        ["subtype"] = "success",
+                        ["request_id"] = permissionId,
+                        ["response"] = answer,
+                    },
+                }
+            );
+        }
+
+        protected override void HandleOutput(JObject line)
+        {
+            // Something that a helper of Claude's says is not for the person.
+            if (line["parent_tool_use_id"]?.Type == JTokenType.String)
+                return;
+            switch ((string)line["type"])
+            {
+                case "stream_event":
+                    HandleStreamEvent((JObject)line["event"]);
+                    break;
+                case "assistant":
+                    foreach (var block in line["message"]["content"])
+                    {
+                        if ((string)block["type"] != "text")
+                            continue;
+                        // The complete text of what we have been getting in pieces.
+                        Listener.OnText(
+                            this,
+                            _currentTextId ?? Guid.NewGuid().ToString(),
+                            (string)block["text"]
+                        );
+                        _currentTextId = null;
+                    }
+                    break;
+                case "control_request":
+                    HandleControlRequest((string)line["request_id"], (JObject)line["request"]);
+                    break;
+                case "control_response":
+                    HandleReply((JObject)line["response"]);
+                    break;
+                case "result":
+                    _currentTextId = null;
+                    Listener.OnTurnEnded(
+                        this,
+                        (bool)line["is_error"] && !_interrupted ? DescribeProblem(line) : null
+                    );
+                    break;
+            }
+        }
+
+        /// <summary>Handle a piece of something that Claude is in the middle of saying.</summary>
+        private void HandleStreamEvent(JObject streamEvent)
+        {
+            var type = (string)streamEvent["type"];
+            if (
+                type == "content_block_start"
+                && (string)streamEvent["content_block"]["type"] == "text"
+            )
+            {
+                _currentTextId = Guid.NewGuid().ToString();
+                _currentText = "";
+            }
+            else if (
+                type == "content_block_delta"
+                && (string)streamEvent["delta"]["type"] == "text_delta"
+                && _currentTextId != null
+            )
+            {
+                _currentText += (string)streamEvent["delta"]["text"];
+                Listener.OnText(this, _currentTextId, _currentText);
+            }
+        }
+
+        /// <summary>Handle Claude Code's reply to one of our requests.</summary>
+        private void HandleReply(JObject reply)
+        {
+            var requestId = (string)reply["request_id"];
+            if ((string)reply["subtype"] != "success")
+                Logger.WriteEvent("AI chat: {0} failed: {1}", requestId, reply["error"]);
+            else if (requestId.StartsWith(kUsageRequest, StringComparison.Ordinal))
+                Listener.OnUsage(this, GetUsage(reply["response"]["rate_limits"]));
+            else if (requestId.StartsWith(kInitializeRequest, StringComparison.Ordinal))
+                Listener.OnModels(
+                    this,
+                    reply["response"]
+                        ["models"]
+                        .Where(m =>
+                            // "default" is one of the others, and "overflow" marks the older ones.
+                            (string)m["value"] != "default"
+                            && (bool?)m["overflow"] != true
+                            // It says that it did things that it did not do, and spoils the record
+                            // that Undo needs.
+                            && (string)m["value"] != "haiku"
+                        )
+                        .Select(m => new AiModel
+                        {
+                            id = (string)m["value"],
+                            name = (string)m["displayName"],
+                            description = (string)m["description"],
+                            thinkingLevels = ThinkingLevels
+                                .Intersect(
+                                    m["supportedEffortLevels"]?.Values<string>() ?? new string[0]
+                                )
+                                .ToList(),
+                        })
+                        .ToList()
+                );
+        }
+
+        /// <summary>Handle a question that Claude Code waits for us to answer.</summary>
+        private void HandleControlRequest(string requestId, JObject request)
+        {
+            if ((string)request["subtype"] != "can_use_tool")
+                return;
+            var input = request["input"];
+            PermissionRequests[requestId] = input;
+            Listener.OnPermissionNeeded(
+                this,
+                requestId,
+                (string)input["description"] ?? (string)request["tool_name"],
+                (string)input["command"]
+                    ?? (string)input["file_path"]
+                    ?? (string)input["url"]
+                    ?? input.ToString()
+            );
+        }
+
+        /// <summary>
+        /// Get the limits that apply to everything that the person does with Claude. There can be others,
+        /// for one model. <paramref name="limits"/> is null for an account that pays by use.
+        /// </summary>
+        private static List<AiUsageLimit> GetUsage(JToken limits)
+        {
+            var result = new List<AiUsageLimit>();
+            foreach (var (name, hours) in new[] { ("five_hour", 5), ("seven_day", 7 * 24) })
+            {
+                if (limits?.SelectToken(name) is not JObject limit)
+                    continue;
+                var resetsAt = (DateTime?)limit["resets_at"];
+                result.Add(
+                    new AiUsageLimit
+                    {
+                        minutes = hours * 60,
+                        percentUsed = (double)limit["utilization"],
+                        resetsAt = resetsAt.HasValue
+                            ? new DateTimeOffset(resetsAt.Value).ToUnixTimeMilliseconds()
+                            : null,
+                    }
+                );
+            }
+            return result;
+        }
+
+        private static string DescribeProblem(JObject result)
+        {
+            var text = (string)result["result"];
+            if (!string.IsNullOrEmpty(text))
+                return text;
+            return string.Join("\n", result["errors"]?.Values<string>() ?? new string[0]);
+        }
+    }
+}

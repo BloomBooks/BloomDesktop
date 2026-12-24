@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using SIL.Reporting;
+
+namespace Bloom.AiChat
+{
+    /// <summary>One of the models that the person's account offers.</summary>
+    public class AiModel
+    {
+        public string id;
+        public string name;
+
+        /// <summary>What the maker of the AI says that it is good for, in English.</summary>
+        public string description;
+
+        /// <summary>How much it can think, from least to most, such as "low".</summary>
+        public List<string> thinkingLevels;
+    }
+
+    /// <summary>How much of one of the limits of the person's AI plan is used.</summary>
+    public class AiUsageLimit
+    {
+        /// <summary>The length of the period that the limit is for, such as 300 for 5 hours.</summary>
+        public int minutes;
+        public double percentUsed;
+
+        /// <summary>When the period ends, in milliseconds since 1970 as JavaScript has it.</summary>
+        public long? resetsAt;
+    }
+
+    /// <summary>
+    /// What an AiAssistant tells the chat as it works. The calls come on a background thread, and one can
+    /// still come from an assistant that has just been disposed, so each says which assistant it is from.
+    /// </summary>
+    public interface IAiAssistantListener
+    {
+        /// <summary>
+        /// The assistant is saying something. Called again with the same id, and all of the text so
+        /// far, each time that more of it arrives.
+        /// </summary>
+        void OnText(AiAssistant from, string textId, string textSoFar);
+
+        /// <summary>
+        /// The assistant wants to do something that its own rules do not let it do unasked. It waits
+        /// until AnswerPermission is called with the same id.
+        /// </summary>
+        void OnPermissionNeeded(
+            AiAssistant from,
+            string permissionId,
+            string whatItWantsToDo,
+            string details
+        );
+
+        /// <summary>
+        /// The assistant has finished with the message that it was sent. <paramref name="problem"/>
+        /// is null unless something went wrong.
+        /// </summary>
+        void OnTurnEnded(AiAssistant from, string problem);
+
+        /// <summary>
+        /// The models that the person can choose from. By now the assistant's Model and Thinking are set.
+        /// </summary>
+        void OnModels(AiAssistant from, List<AiModel> models);
+
+        /// <summary>The answer to AskForUsage. Empty for an account that has no such limits.</summary>
+        void OnUsage(AiAssistant from, List<AiUsageLimit> limits);
+
+        /// <summary>The program stopped although nobody asked it to.</summary>
+        void OnExited(AiAssistant from, string problem);
+    }
+
+    /// <summary>
+    /// One conversation with an AI program that the person already has on this computer and is signed
+    /// in to. We run the program with no window, and exchange one JSON object per line with it.
+    /// </summary>
+    public abstract class AiAssistant : IDisposable
+    {
+        protected readonly IAiAssistantListener Listener;
+
+        // What the answer to each request for permission must repeat, by the id that we gave the request.
+        protected readonly ConcurrentDictionary<string, JToken> PermissionRequests =
+            new ConcurrentDictionary<string, JToken>();
+        private Process _process;
+        private readonly object _writeLock = new object();
+
+        // So that Dispose either finds the process or keeps it from starting.
+        private readonly object _startLock = new object();
+        private readonly StringBuilder _errorOutput = new StringBuilder();
+        private volatile bool _disposed;
+
+        // The ways to think that we offer. Codex also has some that are for long work by many agents.
+        protected static readonly string[] ThinkingLevels =
+        {
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+        };
+
+        /// <summary>The id of the model in use. Can be null until OnModels.</summary>
+        public string Model { get; private set; }
+
+        /// <summary>How much the model thinks: one of its thinkingLevels.</summary>
+        public string Thinking { get; private set; }
+
+        protected bool IsStarted => _process != null;
+
+        protected AiAssistant(IAiAssistantListener listener)
+        {
+            Listener = listener;
+        }
+
+        /// <summary>
+        /// Start the program, unless we have been disposed. <paramref name="workFolder"/> is where it may
+        /// put its own files.
+        /// </summary>
+        public void Start(string exePath, string collectionFolder, string workFolder)
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = exePath,
+                WorkingDirectory = collectionFolder,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardInputEncoding = new UTF8Encoding(false),
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+            foreach (var argument in GetArguments(workFolder))
+                start.ArgumentList.Add(argument);
+            // The snapshot tool finds this folder by itself, except where Codex shuts it in, because there
+            // Windows gives a program another folder for its local data.
+            start.Environment["CONNECT_MY_AI_SNAPSHOTS"] = SnapshotTool.StoresFolder;
+            AdjustEnvironment(start.Environment);
+            lock (_startLock)
+            {
+                if (_disposed)
+                    return;
+                _process = Process.Start(start);
+            }
+            _process.ErrorDataReceived += (sender, args) =>
+            {
+                if (args.Data != null)
+                    lock (_errorOutput)
+                        _errorOutput.AppendLine(args.Data);
+            };
+            _process.BeginErrorReadLine();
+            OnStarted(collectionFolder, workFolder);
+            Task.Run(ReadOutput);
+        }
+
+        /// <summary>The arguments of the command line that starts the program.</summary>
+        protected abstract IEnumerable<string> GetArguments(string workFolder);
+
+        /// <summary>Change the environment variables that the program gets from Bloom.</summary>
+        protected virtual void AdjustEnvironment(IDictionary<string, string> environment) { }
+
+        /// <summary>For a program that needs some conversation before the first message.</summary>
+        protected virtual void OnStarted(string collectionFolder, string workFolder) { }
+
+        /// <summary>Send what the person said, with the pictures that they pasted.</summary>
+        public abstract void Send(string text, IReadOnlyList<string> imagePaths);
+
+        /// <summary>
+        /// Use this model, thinking this much, from the next message on. The conversation continues.
+        /// </summary>
+        public virtual void Use(string model, string thinking)
+        {
+            Model = model;
+            Thinking = thinking;
+        }
+
+        /// <summary>Stop working on the last message, but keep the conversation.</summary>
+        public abstract void Interrupt();
+
+        /// <summary>
+        /// Ask how much of the person's plan is used. OnUsage gets the answer. Call it only after the
+        /// program has finished with a message.
+        /// </summary>
+        public abstract void AskForUsage();
+
+        /// <summary>Answer what OnPermissionNeeded asked.</summary>
+        public abstract void AnswerPermission(string permissionId, bool allow);
+
+        /// <summary>Handle one line that the program wrote.</summary>
+        protected abstract void HandleOutput(JObject line);
+
+        /// <summary>Send the program one line, unless we have been disposed.</summary>
+        protected void Write(JObject message)
+        {
+            if (_disposed)
+                return;
+            lock (_writeLock)
+            {
+                _process.StandardInput.WriteLine(message.ToString(Newtonsoft.Json.Formatting.None));
+                _process.StandardInput.Flush();
+            }
+        }
+
+        /// <summary>Handle what the program writes, until it stops.</summary>
+        private async Task ReadOutput()
+        {
+            string line;
+            while ((line = await _process.StandardOutput.ReadLineAsync()) != null)
+            {
+                if (_disposed)
+                    return;
+                // Some programs also print plain messages.
+                if (!line.StartsWith('{'))
+                    continue;
+                try
+                {
+                    HandleOutput(JObject.Parse(line));
+                }
+                catch (Exception e)
+                {
+                    // One line that we could not make sense of must not end the conversation.
+                    Logger.WriteError("AI chat could not handle: " + line, e);
+                }
+            }
+            if (_disposed)
+                return;
+            await _process.WaitForExitAsync();
+            string errors;
+            lock (_errorOutput)
+                errors = _errorOutput.ToString().Trim();
+            Logger.WriteEvent("AI chat: the AI program stopped. {0}", errors);
+            Listener.OnExited(this, errors);
+        }
+
+        /// <summary>Stop the program, or keep it from starting. Nothing can be sent to it any more.</summary>
+        public void Dispose()
+        {
+            lock (_startLock)
+            {
+                if (_disposed)
+                    return;
+                _disposed = true;
+            }
+            try
+            {
+                if (_process != null && !_process.HasExited)
+                    _process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It ended by itself in the meantime.
+            }
+        }
+    }
+}

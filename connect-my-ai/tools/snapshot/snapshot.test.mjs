@@ -217,6 +217,21 @@ test("undoing a renamed book leaves one copy of it, with its history", () => {
     assert.equal(read("Cat/history.db"), "history");
 });
 
+test("undoing a renamed book also removes the empty folders that Bloom made in it", () => {
+    take(collection, "before");
+    fs.renameSync(
+        path.join(collection, "Cat"),
+        path.join(collection, "Kitten"),
+    );
+    done(collection, "renamed");
+    fs.mkdirSync(path.join(collection, "Kitten", "activities", "empty"), {
+        recursive: true,
+    });
+    restore(collection, 1);
+    assert.equal(exists("Kitten"), false);
+    assert.match(read("Cat/Cat.htm"), /original/);
+});
+
 test("a book that the person renamed after the AI changed it is not restored beside itself", () => {
     take(collection, "before");
     write("Cat/Cat.htm", "by AI");

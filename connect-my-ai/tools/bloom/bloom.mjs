@@ -22,7 +22,7 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books.
                                            languages a reader would get. Changes nothing.
   node bloom.mjs connect [collection folder]
                                            Print the words that a person pastes into their AI, as
-                                           "Use my own AI" in Bloom shows them. Bloom must be running.
+                                           "Copy prompt" in Bloom's AI Helper tab gives them. Bloom must be running.
 
   --bloom <Bloom.exe>    Use this Bloom to finish or check. The environment variable BLOOM_EXE does the
                          same. Otherwise it is the Bloom that has the collection open, or else the one
@@ -185,6 +185,8 @@ async function runningBlooms() {
                 bloom.selectedBookFolder = info.selectedBookFolder;
                 bloom.selectedBookIsOpenInEditTab =
                     info.selectedBookIsOpenInEditTab;
+                bloom.openPageId = info.openPageId;
+                bloom.publishTool = info.publishTool;
                 bloom.externalEndpoints = info.externalEndpoints;
                 // Older ones don't say, but we can see it in the files.
                 if (
@@ -369,10 +371,17 @@ async function find() {
         lines.push(
             `      collection: ${b.collectionName ?? "not known"}  ${folder}${b.isTeamCollection ? "  (Team Collection)" : ""}`,
         );
-        if (b.activeTab) lines.push(`      tab: ${b.activeTab}`);
+        if (b.activeTab)
+            lines.push(
+                `      tab: ${b.activeTab}${b.publishTool ? `, tool: ${b.publishTool}` : ""}`,
+            );
         if (b.selectedBookFolder)
             lines.push(
                 `      selected book: ${b.selectedBookFolder}${b.selectedBookIsOpenInEditTab ? "  (open in the Edit tab)" : ""}`,
+            );
+        if (b.openPageId)
+            lines.push(
+                `      open page: the one whose id in the book's file is ${b.openPageId}`,
             );
         const missing = missingFacts(b);
         if (missing.length)
@@ -618,6 +627,7 @@ async function refresh(folders) {
         } else {
             await ask(bloom.httpPort, "external/update-book", {
                 id: bookId(book),
+                keepPlace: true,
             });
             done = true;
             message = `Bloom read "${name}" again from the disk.`;
@@ -845,7 +855,7 @@ function checkLines(book, result) {
 // ---------------------------------------------------------------------------------------------
 // connect
 
-/** Print what Bloom's "Use my own AI" gives the person to paste. The words are Bloom's own. */
+/** Print what "Copy prompt" in Bloom's AI Helper tab gives the person to paste. The words are Bloom's own. */
 async function connect([collection]) {
     const running = (await runningBlooms()).filter((b) =>
         b.externalEndpoints?.includes("external/connect-my-ai"),
@@ -855,7 +865,7 @@ async function connect([collection]) {
         : running;
     if (!matches.length)
         throw new PersonMustAct(
-            `Ask the person to open ${collection ? `"${collection}"` : "their collection"} in a Bloom that has the "Use my own AI" button, then run this again.`,
+            `Ask the person to open ${collection ? `"${collection}"` : "their collection"} in a Bloom that has the "AI Helper" tab, then run this again.`,
         );
     if (matches.length > 1)
         throw new PersonMustAct(

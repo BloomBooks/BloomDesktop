@@ -1,0 +1,195 @@
+import * as React from "react";
+import { get, postJson } from "../../utils/bloomApi";
+import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
+
+export type AiAssistantId = "claude" | "codex";
+
+export const kAssistantNames: Record<AiAssistantId, string> = {
+    claude: "Claude",
+    codex: "Codex",
+};
+
+// See AiAssistantInfo in AiAssistantFinder.cs.
+export interface IAiAssistantInfo {
+    id: AiAssistantId;
+    installed: boolean;
+    signedIn: boolean;
+}
+
+// See AiChatMessage in AiChatApi.cs, which explains the fields.
+export interface IAiChatMessage {
+    id: string;
+    kind: "person" | "assistant" | "permission" | "problem";
+    text: string;
+    images: string[];
+    undo?: "available" | "undoing" | "undone" | "changedSince";
+    details?: string;
+    answer?: "asking" | "allowed" | "refused";
+}
+
+// See AiModel in AiAssistant.cs, which explains the fields.
+interface IAiModel {
+    id: string;
+    name: string;
+    description: string;
+    thinkingLevels: string[];
+}
+
+export interface IAiModels {
+    // Empty until the AI has told us.
+    models: IAiModel[];
+    // The id of the one in use, and how much it thinks.
+    model: string;
+    thinking: string;
+}
+
+// See AiUsageLimit in AiAssistant.cs, which explains the fields.
+export interface IAiUsageLimit {
+    minutes: number;
+    percentUsed: number;
+    resetsAt?: number;
+}
+
+// See _status in AiChatApi.cs.
+export type AiChatStatus = "off" | "starting" | "working" | "undoing" | "idle";
+
+export interface IAiChatConversation {
+    // Empty until the person has chosen one.
+    assistant: AiAssistantId | "";
+    status: AiChatStatus;
+    messages: IAiChatMessage[];
+    // Empty until we know it, and for an account that has no limits.
+    usage: IAiUsageLimit[];
+    models: IAiModels;
+}
+
+const kWebSocketContext = "aiChat";
+
+type Change = (old: IAiChatConversation) => IAiChatConversation;
+
+// The conversation as Bloom's C# side has it (AiChatApi.cs), kept up to date as it goes on. Undefined
+// until we have got it. Call `reload` after choosing another assistant.
+export function useAiChatConversation(): {
+    conversation: IAiChatConversation | undefined;
+    reload: () => void;
+} {
+    const [conversation, setConversation] =
+        React.useState<IAiChatConversation>();
+
+    // The changes that have come since we asked for the conversation, which it may not have yet. Null
+    // when we are not waiting for it.
+    const changesWhileLoading = React.useRef<Change[] | null>(null);
+
+    const reload = React.useCallback(() => {
+        changesWhileLoading.current = [];
+        get("aiChat/conversation", (result) => {
+            const changes = changesWhileLoading.current ?? [];
+            changesWhileLoading.current = null;
+            // To make a change twice does no harm.
+            setConversation(
+                changes.reduce((c, change) => change(c), result.data),
+            );
+        });
+    }, []);
+
+    const apply = (change: Change) => {
+        changesWhileLoading.current?.push(change);
+        setConversation((old) => old && change(old));
+    };
+
+    // An effect, because this gets the initial state from outside of React.
+    React.useEffect(reload, [reload]);
+
+    useSubscribeToWebSocketForObject(
+        kWebSocketContext,
+        "conversationStarted",
+        () => apply((old) => ({ ...old, messages: [] })),
+    );
+    useSubscribeToWebSocketForObject<{ status: AiChatStatus }>(
+        kWebSocketContext,
+        "status",
+        (data) => apply((old) => ({ ...old, status: data.status })),
+    );
+    useSubscribeToWebSocketForObject<{ message: IAiChatMessage }>(
+        kWebSocketContext,
+        "message",
+        (data) =>
+            apply((old) => ({
+                ...old,
+                messages: addOrReplace(old.messages, data.message),
+            })),
+    );
+    useSubscribeToWebSocketForObject<{ usage: IAiUsageLimit[] }>(
+        kWebSocketContext,
+        "usage",
+        (data) => apply((old) => ({ ...old, usage: data.usage })),
+    );
+    useSubscribeToWebSocketForObject<IAiModels>(
+        kWebSocketContext,
+        "models",
+        (data) => apply((old) => ({ ...old, models: data })),
+    );
+    return { conversation, reload };
+}
+
+function addOrReplace(
+    messages: IAiChatMessage[],
+    message: IAiChatMessage,
+): IAiChatMessage[] {
+    return messages.some((m) => m.id === message.id)
+        ? messages.map((m) => (m.id === message.id ? message : m))
+        : [...messages, message];
+}
+
+// Returns whether Bloom took the message. If not, the chat says why.
+export async function sendToAi(
+    text: string,
+    images: string[],
+): Promise<boolean> {
+    const result = await postJson("aiChat/send", { text, images });
+    return !!result && result.data;
+}
+
+// The URL by which Bloom's server gives us a file on this computer.
+export function urlOfLocalFile(path: string): string {
+    return (
+        "/bloom/" +
+        path.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/")
+    );
+}
+
+// Something that an assistant said, in the order in which to show it.
+type AiChatPart =
+    | { kind: "words"; text: string }
+    | { kind: "picture"; path: string }
+    | { kind: "webPage"; path: string };
+
+// The words that Bloom starts the AI with (ConnectMyAi.GetWordsForSidebar) tell it to show something
+// by writing the path of a file on a line of its own. AIs like to decorate such a line, as code or as a
+// Markdown link or picture, so we allow for that.
+const kLineWithPath =
+    /^[\s>*-]*(?:!?\[[^\]]*\]\()?[`"<]*(?:file:\/\/\/)?([A-Za-z]:[\\/][^`"<>|]*?\.(png|jpe?g|gif|webp|svg|html?))[`">]*\)?[\s.]*$/i;
+
+export function splitIntoParts(text: string): AiChatPart[] {
+    const parts: AiChatPart[] = [];
+    let words: string[] = [];
+    const finishWords = () => {
+        const joined = words.join("\n").trim();
+        if (joined) parts.push({ kind: "words", text: joined });
+        words = [];
+    };
+    for (const line of text.split("\n")) {
+        const match = kLineWithPath.exec(line);
+        if (!match) {
+            words.push(line);
+            continue;
+        }
+        finishWords();
+        parts.push({
+            kind: /^html?$/i.test(match[2]) ? "webPage" : "picture",
+            path: match[1],
+        });
+    }
+    finishWords();
+    return parts;
+}

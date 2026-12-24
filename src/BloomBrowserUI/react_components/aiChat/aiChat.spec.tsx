@@ -1,0 +1,300 @@
+import * as React from "react";
+import { act } from "react";
+import * as ReactDOM from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import * as bloomApi from "../../utils/bloomApi";
+import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
+import { AiChatComposer } from "./AiChatComposer";
+import { AiChatMessages } from "./AiChatMessages";
+import { AiChatModelChooser } from "./AiChatModelChooser";
+import { AiChatUsage } from "./AiChatUsage";
+import {
+    AiAssistantId,
+    AiChatStatus,
+    IAiChatMessage,
+    splitIntoParts,
+    urlOfLocalFile,
+} from "./aiChatConversation";
+
+let root: ReactDOM.Root | undefined;
+
+function show(element: React.ReactElement): HTMLElement {
+    root = ReactDOM.createRoot(getTestRoot());
+    act(() => root!.render(element));
+    return getTestRoot();
+}
+
+afterEach(() => {
+    act(() => root?.unmount());
+    root = undefined;
+    removeTestRoot();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+describe("splitIntoParts", () => {
+    it("shows a path on a line of its own, between the words around it", () => {
+        expect(
+            splitIntoParts("Here it is:\n\nC:\\work\\page 1.png\n\nDone."),
+        ).toEqual([
+            { kind: "words", text: "Here it is:" },
+            { kind: "picture", path: "C:\\work\\page 1.png" },
+            { kind: "words", text: "Done." },
+        ]);
+    });
+
+    it.each([
+        "`C:\\work\\a.html`",
+        "[the page](C:/work/a.html)",
+        "- file:///C:/work/a.html",
+    ])("sees a web page through the decoration of %s", (line) => {
+        const parts = splitIntoParts(line);
+        expect(parts.length).toBe(1);
+        expect(parts[0].kind).toBe("webPage");
+    });
+
+    it("leaves a path inside a sentence alone", () => {
+        const text = "I saved C:\\work\\a.png for you";
+        expect(splitIntoParts(text)).toEqual([{ kind: "words", text }]);
+    });
+});
+
+it("urlOfLocalFile encodes what a URL cannot hold", () => {
+    expect(urlOfLocalFile("C:\\my work\\a#1.png")).toBe(
+        "/bloom/C%3A/my%20work/a%231.png",
+    );
+});
+
+describe("AiChatMessages", () => {
+    const message = (
+        id: string,
+        kind: IAiChatMessage["kind"],
+        more?: Partial<IAiChatMessage>,
+    ): IAiChatMessage => ({ id, kind, text: id, images: [], ...more });
+
+    const showMessages = (
+        messages: IAiChatMessage[],
+        assistant: AiAssistantId = "claude",
+        status: AiChatStatus = "idle",
+    ) =>
+        show(
+            <AiChatMessages
+                conversation={{
+                    assistant,
+                    status,
+                    messages,
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                }}
+            />,
+        );
+
+    beforeEach(() => {
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+    });
+
+    it("offers Undo only for the latest change that is not undone", () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(() => undefined as never);
+        const page = showMessages([
+            message("first", "assistant", { undo: "available" }),
+            message("second", "assistant", { undo: "available" }),
+            message("third", "assistant", { undo: "undone" }),
+        ]);
+        const buttons = page.querySelectorAll<HTMLElement>(
+            '[data-testid="ai-chat-undo"]',
+        );
+        expect(buttons.length).toBe(1);
+        act(() => buttons[0].click());
+        expect(post).toHaveBeenCalledWith("aiChat/undo", {
+            id: "second",
+            overwriteLaterEdits: false,
+        });
+    });
+
+    it("asks before it also undoes what the person changed", () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(() => undefined as never);
+        const page = showMessages([
+            message("a", "assistant", { undo: "changedSince" }),
+        ]);
+        expect(page.textContent).toContain("You have changed this book");
+        act(() =>
+            page
+                .querySelector<HTMLElement>('[data-testid="ai-chat-undo"]')!
+                .click(),
+        );
+        expect(post).toHaveBeenCalledWith("aiChat/undo", {
+            id: "a",
+            overwriteLaterEdits: true,
+        });
+    });
+
+    it("offers no Undo while the AI may be changing the same books", () => {
+        const button = showMessages(
+            [message("a", "assistant", { undo: "available" })],
+            "claude",
+            "working",
+        ).querySelector<HTMLButtonElement>('[data-testid="ai-chat-undo"]')!;
+        expect(button.disabled).toBe(true);
+    });
+
+    it("cannot be told to undo again while it is undoing", () => {
+        const button = showMessages(
+            [message("a", "assistant", { undo: "undoing" })],
+            "claude",
+            "undoing",
+        ).querySelector<HTMLButtonElement>('[data-testid="ai-chat-undo"]')!;
+        expect(button.disabled).toBe(true);
+        expect(button.textContent).toBe("Undoing…");
+    });
+
+    it("puts Claude's symbol beside the first of its messages in a row, and never beside Codex's", () => {
+        const messages = [
+            message("a", "assistant"),
+            message("b", "assistant"),
+            message("c", "person"),
+            message("d", "assistant"),
+        ];
+        const avatars = '[data-testid="claude-avatar"]';
+        expect(showMessages(messages).querySelectorAll(avatars).length).toBe(2);
+        act(() => root!.unmount());
+        expect(
+            showMessages(messages, "codex").querySelectorAll(avatars).length,
+        ).toBe(0);
+    });
+});
+
+describe("AiChatComposer", () => {
+    it.each<[AiChatStatus, boolean, boolean, string]>([
+        ["idle", true, true, ""],
+        ["starting", true, true, ""],
+        // Bloom could not save the page, so it did not take the message.
+        ["idle", false, true, "hello"],
+        ["off", true, false, "hello"],
+    ])(
+        "while the AI is %s and Bloom's answer is %s: sends %s, keeps '%s'",
+        async (status, taken, sends, kept) => {
+            const post = vi
+                .spyOn(bloomApi, "postJson")
+                .mockResolvedValue({ data: taken } as never);
+            const page = show(
+                <AiChatComposer
+                    conversation={{
+                        assistant: "claude",
+                        status,
+                        messages: [],
+                        usage: [],
+                        models: { models: [], model: "", thinking: "" },
+                    }}
+                />,
+            );
+            const input = page.querySelector("textarea")!;
+            act(() => {
+                // React notices a change only through the element's own setter.
+                Object.getOwnPropertyDescriptor(
+                    HTMLTextAreaElement.prototype,
+                    "value",
+                )!.set!.call(input, "hello");
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => {
+                input.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "Enter",
+                        bubbles: true,
+                    }),
+                );
+            });
+            expect(post.mock.calls.length).toBe(sends ? 1 : 0);
+            expect(input.value).toBe(kept);
+        },
+    );
+});
+
+describe("AiChatUsage", () => {
+    it("shows nothing for an account without limits", () => {
+        expect(show(<AiChatUsage usage={[]} />).textContent).toBe("");
+    });
+
+    it("counts a limit that has started over since we asked as unused", () => {
+        const hour = 60 * 60 * 1000;
+        const page = show(
+            <AiChatUsage
+                usage={[
+                    {
+                        minutes: 300,
+                        percentUsed: 80,
+                        resetsAt: Date.now() - hour,
+                    },
+                    {
+                        minutes: 7 * 24 * 60,
+                        percentUsed: 16.6,
+                        resetsAt: Date.now() + hour,
+                    },
+                ]}
+            />,
+        );
+        expect(page.textContent).toBe(
+            "5-hour limit0% usedWeekly limit17% used",
+        );
+    });
+});
+
+describe("AiChatModelChooser", () => {
+    it("keeps the thinking level only if the new model has it", () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(() => undefined as never);
+        const model = (id: string, thinkingLevels: string[]) => ({
+            id,
+            name: id,
+            description: "",
+            thinkingLevels,
+        });
+        const page = show(
+            <AiChatModelChooser
+                models={{
+                    models: [
+                        model("big", ["low", "max"]),
+                        model("same", ["low", "max"]),
+                        model("small", ["low", "medium"]),
+                    ],
+                    model: "big",
+                    thinking: "max",
+                }}
+            />,
+        );
+        const choose = (name: string) => {
+            act(() => {
+                page.querySelector('[role="combobox"]')!.dispatchEvent(
+                    new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+                );
+            });
+            const option = Array.from(
+                document.querySelectorAll<HTMLElement>('[role="option"]'),
+            ).find((o) => o.textContent === name)!;
+            act(() => option.click());
+        };
+        choose("small");
+        expect(post).toHaveBeenLastCalledWith("aiChat/useModel", {
+            model: "small",
+            thinking: "low",
+        });
+        choose("same");
+        expect(post).toHaveBeenLastCalledWith("aiChat/useModel", {
+            model: "same",
+            thinking: "max",
+        });
+    });
+});

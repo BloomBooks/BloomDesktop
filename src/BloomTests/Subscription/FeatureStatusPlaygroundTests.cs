@@ -34,6 +34,7 @@ namespace BloomTests.FeatureStatusTests
         }
 
         [TestCase(FeatureName.AppBuilder)]
+        [TestCase(FeatureName.AiChat)]
         [TestCase(FeatureName.TeamCollection)]
         public void GetFeatureStatus_PlaygroundBook_StillRequiresSubscriptionForExemptFeature(
             FeatureName featureName
