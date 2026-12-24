@@ -1,0 +1,289 @@
+{
+    "id": "publish",
+    "title": "Publish tab: paper, phones, ePUB, video and apps",
+    "sources": ["src/BloomBrowserUI/publish", "src/BloomExe/Publish"],
+    "entries": [
+        {
+            "id": "pdf",
+            "name": "Make a PDF",
+            "says": [
+                "PDF file",
+                "file for the printer",
+                "send a printable book"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > choose [Simple](PublishTab.OnePagePerPaperRadio) or a booklet > [Save PDF...](PublishTab.SaveButton)",
+            "agent": "person",
+            "note": "No Bloom.exe command makes a PDF."
+        },
+        {
+            "id": "print",
+            "name": "Print the book",
+            "says": ["print it on my printer", "paper copy"],
+            "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Print...](PublishTab.PrintButton)",
+            "agent": "person"
+        },
+        {
+            "id": "booklet",
+            "name": "Print a booklet to fold and staple",
+            "says": [
+                "fold the pages into a book",
+                "staple",
+                "two pages on one sheet",
+                "the pages come out in the wrong order"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Booklet Mode](PublishTab.PdfPrint.BookletModes): [Booklet Cover](PublishTab.CoverOnlyRadio) and [Booklet Insides](PublishTab.BodyOnlyRadio)",
+            "agent": "person",
+            "note": "Bloom shows the settings that the printer needs. Some page sizes cannot be made into booklets."
+        },
+        {
+            "id": "pdf-color",
+            "name": "Color of a PDF for a print shop (CMYK)",
+            "says": ["the print shop wants CMYK", "professional printing"],
+            "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Prepare for Printshop](PublishTab.PdfPrint.PrintshopOptions) > [CMYK](PublishTab.PdfMaker.Cmyk)",
+            "agent": "person",
+            "feature": "PrintShopReady",
+            "tier": "Enterprise"
+        },
+        {
+            "id": "pdf-bleed",
+            "name": "Print bleed in a PDF",
+            "says": [
+                "trim marks",
+                "extra millimeters around the page for cutting",
+                "the print shop wants 3 mm bleed",
+                "leave out the bleed"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Prepare for Printshop](PublishTab.PdfPrint.PrintshopOptions) > [Exclude print bleed around page edges](PublishTab.PdfMaker.ExcludePrintBleed)",
+            "agent": "person",
+            "feature": "PrintShopReady",
+            "tier": "Enterprise",
+            "since": "6.3",
+            "note": "Only for a book with full bleed turned on in Book and Page Settings."
+        },
+        {
+            "id": "pdf-background",
+            "name": "Colored backgrounds in a PDF",
+            "says": ["the colored pages are white when printed", "save ink"],
+            "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Include background colors](PublishTab.PdfMaker.IncludeBackgroundColors)",
+            "agent": "person",
+            "since": "6.4"
+        },
+        {
+            "id": "bloompub",
+            "name": "Make a BloomPUB for phones and tablets",
+            "says": [
+                "read the book on a phone",
+                "ebook",
+                "share by WhatsApp",
+                "file for Bloom Reader",
+                "book for Android"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Save BloomPUB File](PublishTab.Android.ChooseBloomPUBFile) > [Save...](PublishTab.Save)",
+            "stores": "one .bloompub file",
+            "agent": "command",
+            "how": "Bloom.exe createArtifacts --bloompubOutputPath, on a copy of the book: core/what-bloom-does.md",
+            "note": "Readers need the free app Bloom Reader (Android), BloomPUB Viewer (Windows, Linux) or a browser at bloomlibrary.org."
+        },
+        {
+            "id": "send-to-phone",
+            "name": "Send the book to a phone over Wi-Fi or cable",
+            "says": [
+                "put it on my phone now",
+                "try the book on a tablet",
+                "send over the network"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Share over Wi-Fi](PublishTab.Android.ChooseWifi) or [Send over USB Cable](PublishTab.Android.ChooseUSB)",
+            "agent": "person",
+            "note": "The phone needs Bloom Reader."
+        },
+        {
+            "id": "text-languages-published",
+            "name": "Languages that readers can choose",
+            "says": [
+                "readers should see French too",
+                "a language is missing on the phone",
+                "leave out the English",
+                "a page is missing in the published book"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Text Languages](PublishTab.Android.TextLanguages)",
+            "stores": "bloomPUB.textLangs and bloomLibrary.textLangs in publish-settings.json",
+            "see": "core/shared-books-and-uploading.md#what-a-reader-would-get",
+            "agent": "files",
+            "how": "tools/bloom/bloom.mjs check shows what a reader would get"
+        },
+        {
+            "id": "audio-languages-published",
+            "name": "Recordings that are published",
+            "says": [
+                "do not include the English voice",
+                "the book has no sound on the phone"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Talking Book Languages](PublishTab.Android.TalkingBookLanguages)",
+            "stores": "audioLangs in publish-settings.json",
+            "see": "core/shared-books-and-uploading.md#what-a-reader-would-get",
+            "agent": "files"
+        },
+        {
+            "id": "published-features",
+            "name": "Features of the published book: talking book, sign language, motion",
+            "says": [
+                "is it marked as a talking book",
+                "turn off motion on phones"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Features](PublishTab.Android.Features): [Talking Book](PublishTab.TalkingBook), [Sign Language](PublishTab.Upload.SignLanguage), [Motion Book](PublishTab.Android.MotionBookMode)",
+            "agent": "person"
+        },
+        {
+            "id": "all-bloompubs",
+            "name": "Make BloomPUBs of the whole collection at once",
+            "says": [
+                "all books for phones in one go",
+                "one file with all our books",
+                "SD cards for schools",
+                "bloombundle"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Make All BloomPUBs from Collection](PublishTab.BulkBloomPub.MakeAllBloomPubs): [Produce a .bloomshelf file](PublishTab.BulkBloomPub.ProduceBloomShelf), [Compress into a single .bloombundle file](PublishTab.BulkBloomPub.MakeBloomBundle)",
+            "agent": "person",
+            "feature": "BulkBloomPub",
+            "tier": "Enterprise"
+        },
+        {
+            "id": "epub",
+            "name": "Make an ePUB",
+            "says": [
+                "ebook for other readers",
+                "Kindle or Google Play Books",
+                "epub file"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Save...](PublishTab.Save)",
+            "agent": "command",
+            "how": "Bloom.exe createArtifacts --epubOutputPath, on a copy of the book",
+            "feature": "ExportEPUB",
+            "tier": "Pro",
+            "note": "Games, widgets and many other features are left out, and links between pages do not work."
+        },
+        {
+            "id": "epub-mode",
+            "name": "ePUB mode: fixed or flowable",
+            "says": [
+                "text should flow",
+                "pages should look the same in the ePUB",
+                "readers want to enlarge the text"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [ePUB mode](PublishTab.Epub.Mode): [Fixed – ePUB 3](PublishTab.Epub.Fixed) or [Flowable](PublishTab.Epub.Flowable)",
+            "stores": "epub.mode in publish-settings.json",
+            "agent": "files",
+            "feature": "ExportEPUB",
+            "tier": "Pro",
+            "note": "A book with bubbles or other items on pictures can only be fixed."
+        },
+        {
+            "id": "epub-descriptions",
+            "name": "Picture descriptions on the pages of an ePUB",
+            "says": ["show the descriptions below the pictures"],
+            "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Accessibility](PublishTab.Epub.Accessibility) > [Include image descriptions on page](PublishTab.Epub.IncludeOnPage)",
+            "stores": "epub.howToPublishImageDescriptions in publish-settings.json",
+            "see": "format/picture-descriptions.md",
+            "agent": "files",
+            "feature": "ExportEPUB",
+            "tier": "Pro",
+            "note": "Only in the flowable mode."
+        },
+        {
+            "id": "epub-metadata",
+            "name": "Book Metadata of an ePUB",
+            "says": [
+                "author and subject in the ebook",
+                "age range",
+                "accessibility level"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Book Metadata](PublishTab.BookMetadata): [Author](BookMetadata.author), [Subjects](BookMetadata.subjects), [Typical age range](BookMetadata.typicalAgeRange), [Reading level](BookMetadata.level)",
+            "agent": "person",
+            "feature": "ExportEPUB",
+            "tier": "Pro"
+        },
+        {
+            "id": "video",
+            "name": "Make a video or audio file of the book",
+            "says": [
+                "put the story on YouTube",
+                "Facebook video",
+                "mp4",
+                "mp3 of the story",
+                "film of the book"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [Audio or Video](PublishTab.RecordVideoButton) > [Format](PublishTab.RecordVideo.Format): [Facebook](PublishTab.RecordVideo.Facebook), [YouTube](PublishTab.RecordVideo.YouTube), [Feature Phone](PublishTab.RecordVideo.FeaturePhone) or [Mp3 Audio](PublishTab.RecordVideo.Mp3) > [Record](PublishTab.RecordVideo.Record) > [Save...](PublishTab.Save)",
+            "stores": "audioVideo.format in publish-settings.json",
+            "agent": "person",
+            "feature": "ExportAudioVideo",
+            "tier": "Pro",
+            "note": "Only on Windows. Games are skipped."
+        },
+        {
+            "id": "video-timing",
+            "name": "How long a page stays in a video",
+            "says": ["pages turn too fast", "more time to look at the picture"],
+            "where": "The [Publish](PublishTab.Publish) tab > [Audio or Video](PublishTab.RecordVideoButton) > [Options](Common.Options): [After playing narration on a page, pause for:](PublishTab.RecordVideo.PauseAfterNarration) and [If a page does not have any narration, turn after:](PublishTab.RecordVideo.TurnPageAfterNoNarration)",
+            "stores": "audioVideo.pauseAfterNarration and audioVideo.pageTurnDelay in publish-settings.json",
+            "agent": "files",
+            "feature": "ExportAudioVideo",
+            "tier": "Pro"
+        },
+        {
+            "id": "video-pages",
+            "name": "Only some pages in a video",
+            "says": ["leave the credits out of the film"],
+            "where": "The [Publish](PublishTab.Publish) tab > [Audio or Video](PublishTab.RecordVideoButton) > [Record These Pages:](PublishTab.RecordVideo.RecordThesePages)",
+            "stores": "audioVideo.pageRange in publish-settings.json",
+            "agent": "person",
+            "feature": "ExportAudioVideo",
+            "tier": "Pro"
+        },
+        {
+            "id": "android-app",
+            "name": "Build an Android app with our books",
+            "says": [
+                "our own app",
+                "APK",
+                "Play Store",
+                "app with all our books"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [Apps](PublishTab.Apps) > [Prepare](PublishTab.Apps.PrepareButton), [Customize...](PublishTab.Apps.CustomizeButton), [Choose Books...](PublishTab.Apps.ChooseBooks), [Build](PublishTab.Apps.Build)",
+            "agent": "person",
+            "feature": "AppBuilder",
+            "tier": "Pro",
+            "since": "6.4",
+            "note": "Bloom installs and uses Reading App Builder. Putting the app in the Play Store takes steps outside Bloom."
+        },
+        {
+            "id": "app-books",
+            "name": "Choose the books of an app, and see its size",
+            "says": ["which books go into the app", "the app is too large"],
+            "where": "The [Publish](PublishTab.Publish) tab > [Apps](PublishTab.Apps) > [Choose Books...](PublishTab.Apps.ChooseBooks); [Measure exact sizes](PublishTab.Apps.MeasureBooks) gives exact sizes",
+            "agent": "person",
+            "feature": "AppBuilder",
+            "tier": "Pro",
+            "since": "6.4"
+        },
+        {
+            "id": "app-settings",
+            "name": "Name, icon and colors of an app",
+            "says": ["change the app icon", "name of the app", "package name"],
+            "where": "The [Publish](PublishTab.Publish) tab > [Apps](PublishTab.Apps) > [Customize...](PublishTab.Apps.CustomizeButton): [App Name](PublishTab.Apps.SettingsDialog.AppName), [Icon](PublishTab.Apps.SettingsDialog.Icon), [Color Scheme](PublishTab.Apps.SettingsDialog.ColorScheme), [Package Name](PublishTab.Apps.SettingsDialog.PackageName)",
+            "agent": "person",
+            "feature": "AppBuilder",
+            "tier": "Pro",
+            "since": "6.4"
+        },
+        {
+            "id": "app-on-phone",
+            "name": "Try the app on a phone",
+            "says": ["install our app on my phone", "USB debugging"],
+            "where": "The [Publish](PublishTab.Publish) tab > [Apps](PublishTab.Apps) > [Try on phone](PublishTab.Apps.TryOnPhone)",
+            "agent": "person",
+            "feature": "AppBuilder",
+            "tier": "Pro",
+            "since": "6.4"
+        }
+    ]
+}

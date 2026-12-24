@@ -198,6 +198,23 @@ describe("a valid book", () => {
         ]),
     );
     allows(
+        "the language name and a sponsor's logo as elements of a cover that is laid out freely",
+        change(
+            GOOD,
+            [
+                "frontCover side-right",
+                "frontCover bloom-customLayout side-right",
+            ],
+            [
+                '<div class="bloom-translationGroup" data-default-languages="V,N1">',
+                `<div class="bloom-canvas bloom-has-canvas-element">
+                <div class="bloom-canvas-element"><div class="coverBottomLangName" data-derived="languagesOfBook">Tok Pisin</div></div>
+                <div class="bloom-canvas-element"><div data-book="cover-branding-bottom-html">SIL</div></div>
+                </div><div class="bloom-translationGroup" data-default-languages="V,N1">`,
+            ],
+        ),
+    );
+    allows(
         "a rectangle as a canvas element",
         change(GOOD, [
             '<div class="bloom-canvas bloom-has-canvas-element">',
@@ -747,6 +764,14 @@ describe("canvases", () => {
         change(GOOD, [
             '<div class="bloom-canvas bloom-has-canvas-element">',
             '<div class="bloom-canvas bloom-has-canvas-element"><div class="bloom-canvas-element"></div>',
+        ]),
+    );
+    breaks(
+        "an element on an ordinary page that holds only what belongs on a cover",
+        ["canvas/element-content"],
+        change(GOOD, [
+            '<div class="bloom-canvas bloom-has-canvas-element">',
+            '<div class="bloom-canvas bloom-has-canvas-element"><div class="bloom-canvas-element"><div data-derived="languagesOfBook">Tok Pisin</div></div>',
         ]),
     );
     breaks(

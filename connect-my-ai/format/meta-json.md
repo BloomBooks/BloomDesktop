@@ -25,7 +25,7 @@ way to list many books.
 | --- | --- |
 | `bookInstanceId` | the book's identity, a GUID. **Never change it on a book that stays the same book**: Bloom Library uses it to know which book an upload replaces, and Team Collections use it too. **Always give a copy a new one** |
 | `bookLineage` | the `bookInstanceId` of each ancestor, oldest first, divided by commas. `056B6F11-4A6C-4942-B2BC-8861E62B03B3` is Bloom's Basic Book |
-| `nameLocked` | true if the user gave the folder its name. Bloom then leaves the name alone, and shows it in the Collection tab. Otherwise Bloom names the folder after the title |
+| `nameLocked` | true if the folder keeps its name when the title changes. Bloom shows that name in the Collection tab. The user may have chosen it with Rename, or a tool did (`copy-book.mjs` sets this too), so do not tell the person that they chose the name. Otherwise Bloom names the folder after the title |
 | `tags` | bookshelves and other tags; the topic comes from the data div |
 | `summary` | the description on Bloom Library. It often tells the story in English or another big language, which helps when you cannot read the book |
 | `draft` | true if an upload is to be a draft |

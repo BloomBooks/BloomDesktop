@@ -8,6 +8,13 @@ description: Make a black and white version of a color Bloom book that looks goo
 The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs`, and work on that. Read
 [../../core/working-safely.md](../../core/working-safely.md) first.
 
+**Offer to have the pictures redrawn first.** Bloom's AI Image Editor has the style "Black & White for Printing" (Change
+Style), which gives ink drawings that print best. You cannot run it, and it costs a little for each picture. So make the
+copy with its pictures still in color, guide the person to the editor, and do the rest of this page around it:
+[../../core/pictures-and-sound.md](../../core/pictures-and-sound.md). When they asked for pictures that are *redrawn*, a
+conversion is not what they asked for. Convert, as below, when they have no account for the editor and do not want one, or
+when the drawings have dark outlines and free is what matters.
+
 An ordinary conversion to gray turns bright colors into a dark mud that swallows ink, and a hard cut to pure black and
 white breaks thin lines. `to-gray.mjs` takes the brightest of red, green and blue instead, so strong colors go nearly
 white and ink lines stay dark. It keeps each picture's shape and credit.
@@ -15,8 +22,7 @@ white and ink lines stay dark. It keeps each picture's shape and credit.
 ## 1. Choose the books, if the person leaves it to you
 
 `page-pictures.mjs "<collection>" --out <folder>` shows some pages of every book. **Drawings with dark outlines work
-best.** Pale paintings come out faint, and dark paintings and photos eat ink. For those, offer Bloom's AI Image Editor
-(Change Style, Coloring Book), which costs money: [../../core/pictures-and-sound.md](../../core/pictures-and-sound.md).
+best.** Pale paintings come out faint, and dark paintings and photos eat ink. Those need the AI Image Editor.
 
 ## 2. Find the setting for each book
 

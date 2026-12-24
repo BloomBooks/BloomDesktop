@@ -1,0 +1,273 @@
+{
+    "id": "collection-settings",
+    "title": "Collection settings and subscription",
+    "sources": [
+        "src/BloomBrowserUI/collection",
+        "src/BloomExe/Collection/CollectionSettings.cs",
+        "src/BloomExe/SubscriptionAndFeatures"
+    ],
+    "entries": [
+        {
+            "id": "collection-languages",
+            "name": "Set the languages of the collection",
+            "says": [
+                "change my language",
+                "add English next to our language",
+                "the wrong language is set",
+                "add a national language",
+                "third language"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1), [Written Language 2](CollectionSettingsDialog.LanguagesPage.WrittenLanguage2) or [Written Language 3](CollectionSettingsDialog.LanguagesPage.WrittenLanguage3) > [Change...](CollectionSettingsDialog.LanguageTab.ChangeLanguageLink)",
+            "stores": "Language1Iso639Code, Language1Name and the same for 2 and 3 in the .bloomCollection file",
+            "see": "format/collection-folder.md#the-settings-file",
+            "agent": "person"
+        },
+        {
+            "id": "language-name",
+            "name": "Change how a language's name is written",
+            "says": [
+                "the name of our language is spelled wrong on the cover",
+                "show the local name of the language"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Change...](CollectionSettingsDialog.LanguageTab.ChangeLanguageLink), where the name to show can be typed",
+            "stores": "Language1Name in the .bloomCollection file",
+            "see": "format/collection-folder.md#the-settings-file",
+            "agent": "person"
+        },
+        {
+            "id": "sign-language-of-collection",
+            "name": "Set the sign language of the collection",
+            "says": [
+                "we make books in sign language",
+                "choose the sign language of our country"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Sign Language](PublishTab.Upload.SignLanguage)",
+            "stores": "the sign language's code and name in the .bloomCollection file",
+            "agent": "person"
+        },
+        {
+            "id": "default-font",
+            "name": "Set the default font of a language",
+            "says": [
+                "use another font in all books",
+                "change the letters everywhere",
+                "my script needs a special font",
+                "Andika"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Default Font](CollectionSettingsDialog.LanguagesPage.DefaultFont)",
+            "stores": "DefaultLanguage1FontName in the .bloomCollection file; Bloom writes it to defaultLangStyles.css of each book",
+            "see": "format/styles.md#the-other-stylesheets",
+            "agent": "person"
+        },
+        {
+            "id": "script-direction",
+            "name": "Right-to-left script",
+            "says": [
+                "Arabic script",
+                "text should start at the right",
+                "write from right to left",
+                "RTL"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > the language > [More](CollectionSettingsDialog.LanguagesPage.More) > [Script](CollectionSettingsDialog.LanguagesPage.Script) > [This is a right to left script](CollectionSettingsDialog.LanguagesPage.RightToLeft)",
+            "stores": "IsLanguage1Rtl in the .bloomCollection file",
+            "see": "format/collection-folder.md#the-settings-file",
+            "agent": "person"
+        },
+        {
+            "id": "default-line-spacing",
+            "name": "Default line spacing of a language",
+            "says": [
+                "letters with marks above are cut off",
+                "lines are too close in our script",
+                "tall script"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > the language > [More](CollectionSettingsDialog.LanguagesPage.More) > [Default line spacing](ScriptSettingsDialog.DefaultLineSpacing)",
+            "stores": "Language1LineHeight in the .bloomCollection file",
+            "see": "format/collection-folder.md#the-settings-file",
+            "agent": "person"
+        },
+        {
+            "id": "asian-line-breaks",
+            "name": "Turn off special Asian word breaking",
+            "says": [
+                "lines break in the wrong place in our script",
+                "Lao or Thai or Khmer or Burmese line breaking"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > the language > [More](CollectionSettingsDialog.LanguagesPage.More) > [Script](CollectionSettingsDialog.LanguagesPage.Script) > [Do not use special Asian script word breaking](ScriptSettingsDialog.LineBreakCheckBox)",
+            "agent": "person"
+        },
+        {
+            "id": "tool-font-size",
+            "name": "Font size of a language in Bloom's tools",
+            "says": [
+                "the letters in the tools are too small",
+                "text in the side panel is tiny in our script"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > the language > [More](CollectionSettingsDialog.LanguagesPage.More) > [Font size when displayed in tools](CollectionSettingsDialog.LanguagesPage.ToolFontSize)",
+            "agent": "person"
+        },
+        {
+            "id": "page-number-digits",
+            "name": "Page numbering style: digits of another script",
+            "says": [
+                "page numbers in Arabic digits",
+                "use our own numerals",
+                "Devanagari numbers"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1) > [More](CollectionSettingsDialog.LanguagesPage.More) > [Page Numbering Style](CollectionSettingsDialog.BookMakingTab.PageNumberingStyle.PageNumberingStyleLabel)",
+            "stores": "PageNumberStyle in the .bloomCollection file",
+            "see": "format/collection-folder.md#the-settings-file",
+            "agent": "person"
+        },
+        {
+            "id": "alphabet",
+            "name": "Alphabet of the language, for the reader tools",
+            "says": [
+                "tell Bloom which letters we have",
+                "list of letters and digraphs"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1) > [More](CollectionSettingsDialog.LanguagesPage.More) > [Alphabet](CollectionSettingsDialog.LanguagesPage.Alphabet), or in the set-up window of the Decodable Reader Tool",
+            "stores": "ReaderToolsSettings-<lang>.json in the collection folder",
+            "see": "format/collection-folder.md",
+            "agent": "person",
+            "note": "Only for the first language."
+        },
+        {
+            "id": "sentence-ending-marks",
+            "name": "Sentence-ending punctuation",
+            "says": [
+                "Bloom does not know where our sentences end",
+                "record by sentence takes the whole paragraph",
+                "our language uses another full stop",
+                "Thai has no full stop"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1) > [More](CollectionSettingsDialog.LanguagesPage.More) > [Sentence ending punctuation](CollectionSettingsDialog.LanguagesPage.SentenceEndingPunctuation)",
+            "stores": "ReaderToolsSettings-<lang>.json in the collection folder",
+            "agent": "person"
+        },
+        {
+            "id": "xmatter-pack",
+            "name": "Front/Back Matter Pack: which front and back pages books get",
+            "says": [
+                "too many pages at the front",
+                "credits page should be at the back",
+                "save paper",
+                "remove the title page",
+                "change the order of the first pages"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Front & Back Matter](CollectionSettingsDialog.FrontBackMatterPage) > [Style](CollectionSettingsDialog.FrontBackMatterPage.Style). The choices include [Paper Saver](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Paper Saver), [Super Paper Saver](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Super Paper Saver), [Traditional](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Traditional) and [Device](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Device)",
+            "stores": "XMatterPack in the .bloomCollection file",
+            "see": "format/xmatter.md",
+            "agent": "person",
+            "note": "It changes all books of the collection. It is locked when the subscription's branding chooses it."
+        },
+        {
+            "id": "collection-places",
+            "name": "Country, province and district",
+            "says": [
+                "put our province on the title page",
+                "where the language is spoken"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Front & Back Matter](CollectionSettingsDialog.FrontBackMatterPage) > [Places](CollectionSettingsDialog.FrontBackMatterPage.Places)",
+            "stores": "Country, Province, District in the .bloomCollection file",
+            "agent": "person",
+            "note": "Only some front/back matter packs show them."
+        },
+        {
+            "id": "qr-codes",
+            "name": "QR code on the back cover that leads to more books in the language (the badge that Bloom puts there)",
+            "says": [
+                "QR code",
+                "link to more books on the printed book",
+                "code to scan with a phone",
+                "remove the square code on the last page"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Front & Back Matter](CollectionSettingsDialog.FrontBackMatterPage) > [QR Codes](CollectionSettingsDialog.AdvancedTab.QrCodes) > [Show QR Codes](CollectionSettingsDialog.AdvancedTab.ShowQrCodes); the text beside it is [Caption](CollectionSettingsDialog.AdvancedTab.Caption)",
+            "stores": "ShowBlorgLanguageQrCode, BadgeQrCodeLabel in the .bloomCollection file",
+            "agent": "person",
+            "since": "6.4",
+            "note": "It leads to the page of the language on bloomlibrary.org. Bloom makes no QR code for another address or for one book. Some brandings put the badge elsewhere."
+        },
+        {
+            "id": "subscription",
+            "name": "Enter or check the Bloom subscription",
+            "says": [
+                "Bloom says I need a subscription",
+                "subscription code",
+                "Pro or Enterprise",
+                "unlock features",
+                "my subscription expired",
+                "logo of our organization"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Subscription](CollectionSettingsDialog.SubscriptionPage) > [Subscription Code:](Settings.Subscription.SubscriptionCodeLabel)",
+            "stores": "SubscriptionCode, BrandingProjectName in the .bloomCollection file. Never change these in the file",
+            "see": "format/collection-folder.md#the-settings-file",
+            "agent": "person",
+            "note": "The tiers are [Basic](Subscription.Tier.Basic) (free), [Pro](Subscription.Tier.Pro), [Local Community](Subscription.Tier.LocalCommunity) and [Enterprise](Subscription.Tier.Enterprise)."
+        },
+        {
+            "id": "branding",
+            "name": "Logos and branding of an organization in all books",
+            "says": [
+                "put our logo on the cover",
+                "the sponsor's logo is missing",
+                "logos disappeared",
+                "remove the logo"
+            ],
+            "where": "Comes with the code at the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Subscription](CollectionSettingsDialog.SubscriptionPage). There is no place to add a logo oneself",
+            "stores": "branding.css, and the data-div keys with 'branding' in their names, which Bloom writes",
+            "see": "format/data-div.md",
+            "agent": "person",
+            "note": "The Bloom team sets up a new branding for a subscriber. A picture of a logo can be put on a page by hand."
+        },
+        {
+            "id": "bookshelf",
+            "name": "Bookshelf on Bloom Library for all books of the collection",
+            "says": [
+                "put our books on a shelf on the website",
+                "group our books online",
+                "our own page on Bloom Library"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Bloom Library](CollectionSettingsDialog.BloomLibraryPage) > [Bookshelf](CollectionSettingsDialog.BloomLibraryPage.Bookshelf)",
+            "stores": "DefaultBookTags in the .bloomCollection file",
+            "agent": "person",
+            "feature": "Bookshelf",
+            "tier": "Enterprise",
+            "note": "The Bloom team makes the bookshelf first."
+        },
+        {
+            "id": "auto-update",
+            "name": "Update Bloom automatically",
+            "says": ["stop Bloom from updating", "get new versions by itself"],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Advanced](Common.Advanced) > [Automatically Update Bloom](CollectionSettingsDialog.AdvancedTab.AutoUpdate)",
+            "agent": "person"
+        },
+        {
+            "id": "experimental-features",
+            "name": "Turn experimental features on or off",
+            "says": [
+                "experimental",
+                "where do I switch on tables",
+                "turn on team collections",
+                "a feature is not showing"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage): [Team Collections](TeamCollection.TeamCollections) and [Tables](CollectionSettingsDialog.AdvancedTab.Experimental.Tables)",
+            "agent": "person",
+            "note": "The boxes are gray without the subscription: Local Community for Team Collections, Pro for tables."
+        },
+        {
+            "id": "collection-styles",
+            "name": "Look of all books of a collection, by CSS",
+            "says": [
+                "change all books with CSS",
+                "customCollectionStyles",
+                "special letter shapes of a font",
+                "font features"
+            ],
+            "where": "No place in Bloom's window",
+            "stores": "customCollectionStyles.css in the collection folder",
+            "see": "format/styles.md#the-other-stylesheets",
+            "agent": "files"
+        }
+    ]
+}

@@ -11,6 +11,7 @@ All the tools with a "before" accept that.
 
 | What you want to know | Tool, with an example |
 | --- | --- |
+| Can Bloom do this, what is it called, where is it in the window, and can I do it myself? | `features/find-feature.mjs "make the words bigger"`; with a quoted label, `--label "Outil Musique" --ui-lang fr` |
 | Which collections are there, and in which languages? | `survey/survey.mjs "<Documents>/Bloom"` |
 | What are these books like: languages, words, size, theme, recordings, pictures, license, what the Publish tab has ticked? What will Bloom change? | `survey/survey.mjs "<collection>"` |
 | What does this book say, page by page, in every language, hidden ones too? | `survey/survey.mjs "<book>" --pages` |
@@ -47,6 +48,8 @@ All the tools with a "before" accept that.
 
 ## What each check misses
 
+- **`find-feature`** knows the features of the Bloom that this package came with. "Nothing fits" says nothing about
+  Bloom: try other words, or `--areas`. What Bloom cannot do has entries that say so.
 - **The validator** knows the form of a book. It does not know that a sentence used to be there, or that the page looks
   crowded.
 - **The comparison** knows what changed in the files. It does not look inside picture files, and does not know how a

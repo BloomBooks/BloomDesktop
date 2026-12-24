@@ -1,0 +1,136 @@
+[
+    {
+        "person": "The kids at the back can't read it. Can the story be printed with bigger letters?",
+        "words": "bigger letters for the story",
+        "wants": "text-size"
+    },
+    {
+        "person": "How do I get rid of the page that has nothing on it?",
+        "words": "get rid of a page that has nothing on it",
+        "wants": "remove-page"
+    },
+    {
+        "person": "I want my name to be on the front as the person who wrote it.",
+        "words": "my name on the front as the person who wrote it",
+        "wants": "cover-credits"
+    },
+    {
+        "person": "Our printer says he needs three extra millimeters all around.",
+        "words": "print shop needs three extra millimeters around the page",
+        "wants": "pdf-bleed",
+        "or": ["full-bleed"]
+    },
+    {
+        "person": "Can Bloom turn the whole story into Hausa for me?",
+        "words": "translate the whole story into Hausa automatically",
+        "wants": "no-machine-translation"
+    },
+    {
+        "person": "My mother can't see well. What can we do so that her phone tells her what is in the pictures?",
+        "words": "tell a blind person what is in the pictures",
+        "wants": "image-description"
+    },
+    {
+        "person": "There is an ugly white square around the elephant.",
+        "words": "white square around the drawing",
+        "wants": "transparency"
+    },
+    {
+        "person": "I sent the book to the website last week, but there's a typo. How do I fix the one online?",
+        "words": "fix a mistake in the book that is already online",
+        "wants": "upload-update"
+    },
+    {
+        "person": "Three of us are working on the same set of books, in different towns. How do we share?",
+        "words": "three people work on the same collection from different towns",
+        "wants": "team-collection-create"
+    },
+    {
+        "person": "Pictures are lying on their side since I took them with my phone.",
+        "words": "photo is lying on its side, turn it",
+        "wants": "rotate-flip"
+    },
+    {
+        "person": "How do I put the arithmetic, like 3 + 4, for first grade?",
+        "words": "arithmetic exercises for first grade",
+        "wants": "template-arithmetic"
+    },
+    {
+        "person": "Where did they hide the thing that shows how the pages looked before I changed the settings? I mean the old design with wide edges.",
+        "words": "old design of the book with wide margins",
+        "wants": "page-theme"
+    },
+    {
+        "person": "Our school wants all 40 books on one memory card for tablets.",
+        "words": "all books on a memory card for tablets",
+        "wants": "all-bloompubs"
+    },
+    {
+        "person": "Can the children hear a lion roar when they touch it?",
+        "words": "hear a lion roar when they touch the picture",
+        "wants": "sound-on-tap"
+    },
+    {
+        "person": "I want a list at the front with chapter names and page numbers.",
+        "words": "list at the front with chapter names and page numbers",
+        "wants": "no-footnotes"
+    },
+    {
+        "person": "Does Bloom show me which words are written wrong?",
+        "words": "show which words are misspelled",
+        "wants": "no-spell-check"
+    },
+    {
+        "person": "À quoi sert « Outil Description d'Image » ?",
+        "words": "what is this tool for",
+        "label": "Outil Description d'Image",
+        "uiLang": "fr",
+        "wants": "image-description"
+    },
+    {
+        "person": "J'ai cliqué sur « Modifier la mise en page » et maintenant tout est gris. Comment ajouter une deuxième image ?",
+        "words": "add a second picture to the page",
+        "label": "Modifier la mise en page",
+        "uiLang": "fr",
+        "wants": "change-layout"
+    },
+    {
+        "person": "Je ne trouve pas « Mettre à jour le livre ».",
+        "words": "",
+        "label": "mettre a jour le livre",
+        "uiLang": "fr",
+        "wants": "update-book"
+    },
+    {
+        "person": "El botón «Cargar libro» está gris. ¿Por qué?",
+        "words": "the button is disabled",
+        "label": "Cargar libro",
+        "uiLang": "es",
+        "wants": "upload"
+    },
+    {
+        "person": "¿Dónde está la «Herramienta de Audiolibros»? Quiero grabar mi voz.",
+        "words": "record my voice",
+        "label": "Herramienta de Audiolibros",
+        "uiLang": "es",
+        "wants": "talking-book"
+    },
+    {
+        "person": "¿Para qué es «Tema de la página»?",
+        "words": "",
+        "label": "Tema de la página",
+        "uiLang": "es",
+        "wants": "page-theme"
+    },
+    {
+        "person": "Can I use Bloom on my Mac?",
+        "words": "use Bloom on a Mac",
+        "wants": "no-mac-editor"
+    },
+    {
+        "person": "I typed everything in Word already. Do I have to type it again?",
+        "words": "text is already typed in Word, bring it in",
+        "wants": "no-import-word-pdf",
+        "or": ["copy-paste-text"]
+    }
+]

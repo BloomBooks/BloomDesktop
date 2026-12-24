@@ -46,6 +46,11 @@ Do this once in a conversation, before you promise anything.
 
 ## The way of working
 
+**Before you tell the person that Bloom cannot do something, or guess how a feature works or where it is, look it up:**
+`node <package>/tools/features/find-feature.mjs "<what they want, in English>"`. It says where the thing is in Bloom's
+window, whether you can do it yourself, and which subscription it needs. If the person quotes a label from their Bloom,
+add `--label "<the label>" --ui-lang <code>`, and you get the labels back as their Bloom shows them.
+
 **A small change that the person named exactly** (remove this page, change this word, in one book) needs none of the
 steps below. Say in one sentence what you will do, save a copy (step 3), make the change, record it with
 `snapshot.mjs done` so that it can be undone, run `bloom.mjs refresh "<book>"` if Bloom is open so that the person sees

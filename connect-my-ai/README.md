@@ -90,7 +90,7 @@ December 2026. When a page and the source disagree, the source is right. Where t
 | `format/adding-a-page.md` | `Book.InsertPageAfter`, `BookStarter.SetupPage`, `SetupIdAndLineage`, `UniqueifyIds`, `PublishHelper.cs` |
 | `format/appearance.md` | `AppearanceSettings.cs`, `src/content/appearanceThemes/`. The names of the settings were checked, and not that each has an effect in every theme |
 | `format/book-folder.md` | `BookStorage.cs` (`FindBookHtmlInFolder`, `CleanupUnusedSupportFiles`, `SanitizeNameForFileSystem`), `ImageUpdater.cs`, `UrlPathString.cs` |
-| `format/canvas.md` | `src/BloomBrowserUI/bookEdit/js/canvasElementManager/`, `canvasElementConstants.ts`, `BookStorage.MigrateToLevel5CanvasElement`, `MigrateToLevel7BloomCanvas` |
+| `format/canvas.md` | `src/BloomBrowserUI/bookEdit/js/canvasElementManager/`, `canvasElementConstants.ts`, `getDefaultBubbleSpec` and `makeTail` in comicaljs, `FeatureRegistry.cs` (`Canvas`), `BookStorage.MigrateToLevel5CanvasElement`, `MigrateToLevel7BloomCanvas` |
 | `format/collection-folder.md` | `CollectionSettings.cs`, `BookCollection.LoadBooks`, `BookInfo.CheckForDuplicateInstanceIdsAndRepair`, `BookStorage.Duplicate`, `src/BloomExe/TeamCollection/` |
 | `format/data-div.md` | `BookData.cs`. Its opening comment is the best description. `BookStarter.SetOriginalCopyrightAndLicense`, `BookCopyrightAndLicense.cs` |
 | `format/html-structure.md` | `XmlHtmlConverter.cs`, `HtmlDom.ValidateBook`, the history above `kMaintenanceLevel` in `BookStorage.cs` |
@@ -101,4 +101,4 @@ December 2026. When a page and the source disagree, the source is right. Where t
 | `format/styles.md` | `StyleEditor.ts` (`getPointSizes`), `StyleSheetLinkSorter.cs`, `BookStorage.OrderedPrefixesOfCssFilesToSort…`, `EnsureHasLinksToStylesheets`, `Book.UpdateCollectionRelatedStylesAndSettings`, `AppearanceSettings.ShouldUseCustomBookStyles` |
 | `format/talking-books.md` | `audioRecording.ts`, `recordable.ts`, `AudioProcessor.cs`, `Book.AddMissingAudioDurations`, `Book.FixDuplicateAudioIdInBookPages`. `recordingmd5` is made from the browser's `innerText` without `\|`. Of 946 recorded sentences from Bloom Library, 80% matched the text in the file, and we do not know whether the rest were really changed |
 | `format/translation-groups.md` | `TranslationGroupManager.cs`, `translationGroupLanguages.ts` |
-| `format/xmatter.md` | `XMatterHelper.cs`, `Book.BringXmatterHtmlUpToDate`, `src/content/templates/xMatter/bloom-xmatter-mixins.pug` |
+| `format/xmatter.md` | `XMatterHelper.cs`, `Book.BringXmatterHtmlUpToDate`, `customXmatterPage.tsx`, `BookData.UpdateOneElementFromDataSet`, `adjustBackgroundImageSizeToFit`, `src/content/templates/xMatter/bloom-xmatter-mixins.pug` |

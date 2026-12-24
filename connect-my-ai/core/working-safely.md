@@ -69,6 +69,9 @@ node <package>/tools/snapshot/snapshot.mjs restore "<collection>" <number> ["<bo
 - `restore` puts back only what `done` recorded as yours. So run `done` first, even for a failed attempt.
 - It exits with 2 and changes nothing when the person has edited one of those books since. Tell them which books those
   are and ask which version they want. Add `--overwrite-later-edits` only on their word.
+- **Bloom's own work can look like the person's.** After you change the layout of a book that Bloom has open, Bloom lays out
+  the pages a little later and saves them, so `restore` refuses. If `compare-books.mjs "<collection>@latest"` shows only
+  places and sizes of pictures, run `done` once more, and then `restore`.
 - If the person worked on a book while you worked on others, name it in `done` with `--except "<book>"`, so that their
   work is never undone as if it were yours.
 - It saves the present state first, so an undo can itself be undone.

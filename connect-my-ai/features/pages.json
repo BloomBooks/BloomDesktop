@@ -1,0 +1,348 @@
+{
+    "id": "pages",
+    "title": "Edit tab: pages, layouts, sizes and templates",
+    "sources": [
+        "src/BloomBrowserUI/bookEdit/pageThumbnailList",
+        "src/BloomBrowserUI/bookEdit/topbar",
+        "src/BloomBrowserUI/bookEdit/js/origami.ts",
+        "src/BloomBrowserUI/pageChooser",
+        "src/content/templates/template books"
+    ],
+    "entries": [
+        {
+            "id": "add-page",
+            "name": "Add a page",
+            "says": [
+                "put in another page",
+                "new page",
+                "insert a page",
+                "add a page with a picture and text"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > choose a layout > [Add Page](EditTab.AddPageDialog.AddPageButton). The new page comes after the page that is selected. [Number of pages to add](EditTab.AddPageDialog.NumberOfPagesTooltip) adds several at once",
+            "stores": "a div with the class bloom-page",
+            "see": "format/adding-a-page.md",
+            "agent": "files"
+        },
+        {
+            "id": "remove-page",
+            "name": "Remove a page",
+            "says": [
+                "delete a page",
+                "take out a page",
+                "get rid of an empty page"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > right-click the page in the list at the left > [Remove Page](EditTab.DeletePageButton), or the button below the list",
+            "see": "format/adding-a-page.md#deleting-a-page",
+            "agent": "files",
+            "note": "Pages of the front and back matter cannot be removed one by one. Another front/back matter pack has other pages."
+        },
+        {
+            "id": "duplicate-page",
+            "name": "Duplicate a page, once or many times",
+            "says": [
+                "copy a page",
+                "the same page again",
+                "ten pages like this one",
+                "repeat a page"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > right-click the page in the list at the left > [Duplicate Page](EditTab.DuplicatePageButton) or [Duplicate Page Many Times...](EditTab.DuplicatePageMultiple)",
+            "see": "format/adding-a-page.md#copying-a-page-inside-the-book",
+            "agent": "files"
+        },
+        {
+            "id": "copy-paste-page",
+            "name": "Copy a page to another book",
+            "says": [
+                "take a page from one book to another",
+                "reuse a page in a different book",
+                "copy page"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > right-click the page in the list at the left > [Copy Page](EditTab.CopyPage); then in the other book right-click a page > [Paste Page](EditTab.PastePage)",
+            "see": "format/adding-a-page.md#copying-a-page-from-another-book",
+            "agent": "files"
+        },
+        {
+            "id": "move-page",
+            "name": "Change the order of pages",
+            "says": [
+                "move a page",
+                "pages are in the wrong order",
+                "swap two pages",
+                "put this page earlier",
+                "reorder"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > drag the page in the list at the left",
+            "stores": "the order of the bloom-page divs",
+            "see": "format/pages.md",
+            "agent": "files",
+            "note": "Front and back matter pages stay where they are."
+        },
+        {
+            "id": "choose-layout",
+            "name": "Choose a different layout for a page",
+            "says": [
+                "put the text under the picture instead",
+                "another arrangement for this page",
+                "change the template of the page",
+                "all pages should have the same layout"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > right-click the page in the list at the left > [Choose Different Layout](EditTab.ChooseLayoutButton). The tick [Change all similar pages in this book to this layout.](EditTab.AddPageDialog.ChooseLayoutConvertBookCheckbox) does all pages like it",
+            "see": "format/origami.md#changing-the-layout",
+            "agent": "files",
+            "note": "Not for game pages, nor for front and back matter pages."
+        },
+        {
+            "id": "change-layout",
+            "name": "Change Layout: divide a page into boxes, move or remove them",
+            "says": [
+                "add a second picture to the page",
+                "split the page",
+                "remove an empty box",
+                "make the picture bigger",
+                "design my own page",
+                "move the line between picture and text",
+                "add a text box"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the switch [Change Layout](EditTab.CustomPage.ChangeLayout) above the page. The + buttons split a box, the x takes one away, and an empty box offers [Image](EditTab.CustomPage.Image), [Text](EditTab.CustomPage.Text), [Video](EditTab.CustomPage.Video), [Canvas](EditTab.CustomPage.Canvas) and [HTML Widget](EditTab.CustomPage.HtmlWidget). The line between two boxes can be dragged at any time",
+            "stores": "split-pane divs in the .marginBox",
+            "see": "format/origami.md",
+            "agent": "files",
+            "note": "Not possible on front and back matter pages. [Canvas](EditTab.CustomPage.Canvas) and [HTML Widget](EditTab.CustomPage.HtmlWidget) show only with the Pro subscription."
+        },
+        {
+            "id": "snap-divider",
+            "name": "Line up the divider with the page before, or fit it to the picture",
+            "says": [
+                "same picture size on every page",
+                "no white space beside the picture",
+                "make the box fit the picture"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > drag the line between two boxes. Bloom shows [Matches previous page](EditTab.Snap.MatchPreviousPage) or [Fit image](EditTab.Snap.MatchImageAspect) when it snaps; CTRL turns snapping off",
+            "see": "format/origami.md#a-split",
+            "agent": "files",
+            "how": "shareEdits in tools/lib/panes.mjs"
+        },
+        {
+            "id": "page-size",
+            "name": "Page size and orientation",
+            "says": [
+                "make the book A4",
+                "landscape instead of portrait",
+                "turn the page",
+                "size for phones",
+                "bigger paper",
+                "square book",
+                "Letter size"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the menu at the top that shows the present size, such as [A5 Portrait](LayoutChoices.A5Portrait)",
+            "stores": "a class such as A5Portrait on every page",
+            "see": "format/pages.md#page-size-and-orientation",
+            "agent": "files",
+            "how": "change the class on every page, then tools/bloom/bloom.mjs finish. For a big book see skills/big-book/SKILL.md",
+            "note": "It is for the whole book. One page cannot have a size of its own."
+        },
+        {
+            "id": "ebook-sizes",
+            "name": "Sizes for screens",
+            "says": [
+                "book for phones",
+                "16 by 9",
+                "ebook size",
+                "StoryWeaver size",
+                "tablet"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the page size menu > [Ebooks](EditTab.LayoutChoicesMenu.Ebooks)",
+            "stores": "Device16x9Portrait, Device16x9Landscape, Ebook2x3Portrait or Ebook7x5Landscape on every page",
+            "see": "format/pages.md#page-size-and-orientation",
+            "agent": "files",
+            "note": "The 2x3 and 7x5 sizes are new in Bloom 6.4."
+        },
+        {
+            "id": "undo",
+            "name": "Undo",
+            "says": [
+                "take back what I did",
+                "I made a mistake",
+                "go back a step"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Undo](EditTab.UndoButton), or Ctrl+Z",
+            "agent": "person",
+            "note": "It does not know what a program changed in the files. tools/snapshot/snapshot.mjs undoes that."
+        },
+        {
+            "id": "one-or-all-pages",
+            "name": "See one page or all pages while editing",
+            "says": [
+                "see two pages side by side",
+                "view the whole book while I work",
+                "facing pages"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the two small buttons at the top right: [Show one page at a time](EditTab.PageView.OnePage.Tooltip) and [Show all pages](EditTab.PageView.AllPages.Tooltip)",
+            "agent": "person",
+            "since": "6.6"
+        },
+        {
+            "id": "page-numbers-of-page",
+            "name": "Which pages have a number",
+            "says": [
+                "page 1 should be the first story page",
+                "numbering starts at the wrong page",
+                "where does numbering start"
+            ],
+            "where": "No place in Bloom's window. Bloom numbers the pages itself",
+            "stores": "the classes numberedPage and bloom-startPageNumbering",
+            "see": "format/pages.md#page-numbers-and-sides",
+            "agent": "files"
+        },
+        {
+            "id": "template-basic",
+            "name": "Basic Book template",
+            "says": [
+                "ordinary story book",
+                "normal book for printing",
+                "simple book"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Basic Book](TemplateBooks.BookName.Basic Book) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "agent": "person"
+        },
+        {
+            "id": "template-ebook",
+            "name": "eBook template",
+            "says": ["book for phones and tablets", "book only for screens"],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Templates](CollectionTab.Templates) > eBook > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "agent": "person"
+        },
+        {
+            "id": "template-big-book",
+            "name": "Big Book template",
+            "says": [
+                "large book for reading to a class",
+                "teacher holds the book up",
+                "giant book"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Big Book](TemplateBooks.BookName.Big Book) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "agent": "files",
+            "how": "to turn an existing book into a big one: skills/big-book/SKILL.md",
+            "note": "It is A4 with large letters. A print shop can enlarge it to A3."
+        },
+        {
+            "id": "template-calendar",
+            "name": "Wall Calendar template",
+            "says": ["make a calendar", "months and days in our language"],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Wall Calendar](TemplateBooks.BookName.Wall Calendar) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate). Bloom asks for the year and the names of days and months",
+            "stores": "configuration.txt in the collection folder keeps the names",
+            "see": "format/collection-folder.md",
+            "agent": "person"
+        },
+        {
+            "id": "template-picture-dictionary",
+            "name": "Picture Dictionary template",
+            "says": ["make a dictionary with pictures", "words with pictures"],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Picture Dictionary](TemplateBooks.BookName.Picture Dictionary) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "agent": "person",
+            "note": "Bloom calls it experimental."
+        },
+        {
+            "id": "template-arithmetic",
+            "name": "Arithmetic pages",
+            "says": ["sums", "math exercises", "addition problems"],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Arithmetic Template](TemplateBooks.BookName.Arithmetic Template) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate), or in any book the [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Arithmetic Pages](TemplateBooks.BookName.Arithmetic Pages)",
+            "agent": "person"
+        },
+        {
+            "id": "template-sign-language",
+            "name": "Sign Language template",
+            "says": ["book for deaf readers", "pages with signed videos"],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Sign Language](TemplateBooks.BookName.Sign Language) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "agent": "person"
+        },
+        {
+            "id": "template-comic",
+            "name": "Comic book templates",
+            "says": [
+                "make a comic",
+                "graphic novel",
+                "speech balloons on full pictures"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Paper Comic Book](TemplateBooks.BookName.Paper Comic Book) (for print) or [Digital Comic Book](TemplateBooks.BookName.Digital Comic Book) (for screens) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "agent": "person",
+            "feature": "Canvas",
+            "tier": "Pro"
+        },
+        {
+            "id": "template-readers",
+            "name": "Decodable Reader and Leveled Reader templates",
+            "says": [
+                "early reading book",
+                "book for beginning readers",
+                "phonics book"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Decodable Reader](TemplateBooks.BookName.Decodable Reader) or [Leveled Reader](TemplateBooks.BookName.Leveled Reader) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "agent": "person"
+        },
+        {
+            "id": "template-starter",
+            "name": "Template Starter: make your own template",
+            "says": [
+                "make my own page layouts for others",
+                "design a template",
+                "standard pages for our authors"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Template Starter](TemplateBooks.BookName.Template Starter) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "see": "format/pages.md#attributes",
+            "agent": "person"
+        },
+        {
+            "id": "playground",
+            "name": "Playground: try the features that need a subscription",
+            "says": [
+                "try before we pay",
+                "what would I get with a subscription",
+                "test the paid features"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Specialized Templates](CollectionTab.Specialized Templates) > Playground > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
+            "agent": "person",
+            "since": "6.2",
+            "note": "Such a book has a watermark and cannot be printed, published or uploaded. Team Collections, Apps and the AI Helper stay locked."
+        },
+        {
+            "id": "page-instructions-to-translators",
+            "name": "Translation Instructions page",
+            "says": [
+                "tell translators what to do",
+                "a page with notes that readers do not see"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > [Special Pages](TemplateBooks.BookName.Special Pages) > [Translation Instructions](TemplateBooks.PageLabel.Translation Instructions)",
+            "agent": "person",
+            "note": "It shows only in the Edit tab."
+        },
+        {
+            "id": "page-image-and-text-layouts",
+            "name": "Page layouts with picture and text",
+            "says": [
+                "picture on the left and text on the right",
+                "picture in the middle",
+                "one language above and the other below the picture",
+                "a word under a picture"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > [Basic Pages](TemplateBooks.BookName.Basic Pages): [Basic Text & Image](TemplateBooks.PageLabel.Basic Text & Image), [Image in Middle](TemplateBooks.PageLabel.Image in Middle), [Image on Left](TemplateBooks.PageLabel.Image on Left), [Image on Right](TemplateBooks.PageLabel.Image on Right), [Image on Bottom](TemplateBooks.PageLabel.Image on Bottom), [Bilingual & Image in Middle](TemplateBooks.PageLabel.Bilingual & Image in Middle), [Image & Word](TemplateBooks.PageLabel.Image & Word), [Just Text](TemplateBooks.PageLabel.Just Text), [Just an Image](TemplateBooks.PageLabel.Just an Image), [Custom](TemplateBooks.PageLabel.Custom)",
+            "see": "format/adding-a-page.md",
+            "agent": "files"
+        },
+        {
+            "id": "table-of-contents-page",
+            "name": "A contents page with pictures of books that readers can tap",
+            "says": [
+                "table of contents for several books",
+                "menu page of an app",
+                "list of all our books that people can click"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > [Special Pages](TemplateBooks.BookName.Special Pages) > [Page with Simple Book Grid](TemplateBooks.PageLabel.Page with Simple Book Grid)",
+            "agent": "person",
+            "feature": "Canvas",
+            "tier": "Pro",
+            "since": "6.3",
+            "note": "It lists books. Bloom does not make a list of the chapters or pages of one book."
+        }
+    ]
+}

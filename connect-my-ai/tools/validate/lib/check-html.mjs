@@ -882,7 +882,16 @@ const checkCanvases = ({
                     c.attrs["data-book-inactive"] !== undefined ||
                     c.attrs["data-derived-inactive"] !== undefined,
             );
-        if (!hasContent && !isStored)
+        // On a cover that is laid out freely, Bloom puts such things as the language name, the topic
+        // and the sponsor's logo straight into an element.
+        const isCoverField =
+            el.closest((e) => e.has("bloom-customLayout")) !== undefined &&
+            el.children.some(
+                (c) =>
+                    c.attrs["data-book"] !== undefined ||
+                    c.attrs["data-derived"] !== undefined,
+            );
+        if (!hasContent && !isStored && !isCoverField)
             add(
                 "canvas/element-content",
                 `This .bloom-canvas-element has no content that Bloom knows${el.children.length > 0 ? ` (it has ${el.children.map(describe).join(", ")})` : ""}.`,

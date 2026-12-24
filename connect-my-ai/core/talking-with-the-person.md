@@ -14,6 +14,8 @@ you sound unsure of what you are doing.
   noticed on another page: none of it, unless they ask.
 - **Speak up only when something needs the person**: a question whose answer changes what you do, a problem that you
   could not solve, something that they must do in Bloom, or a mistake of yours.
+- **Before you ask which book, run `bloom.mjs find`.** A request that names no book means the one that is selected in Bloom.
+  Your one sentence names it, so the person can stop you.
 - **Details wait until they ask**: "what did you check?" gets the full answer then.
 
 At the start, tell them once that you keep a copy of their books and can undo anything that you do on this computer

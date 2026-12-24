@@ -29,9 +29,9 @@ such as speech bubbles, labels and more pictures.
 - A `.bloom-imageContainer` has exactly one `<img>`.
 - `style` on a canvas element is its place and size in pixels. New background pictures have `width:100%; height:100%`
   until Bloom lays the page out.
-- `data-bubble` is JSON with backquotes in place of quotes. It says what bubble to draw, and its color and tails. The
-  one change to make by hand is a color, and then in two places: the value here, and the `fill` in the drawing below.
-  Leave shapes and places to Bloom.
+- `data-bubble` is JSON with backquotes in place of quotes. It says what bubble to draw, and its color and tails. To
+  change a color, change it in two places: the value here, and the `fill` in the drawing below. For a new bubble, see
+  "Adding a speech bubble or a caption".
 - `svg.comical-generated` is the drawing of the bubbles, which Bloom makes from `data-bubble`. Do not remove it: readers
   that are not Bloom's editor show it. `svg.comical-alternate` are drawings for the other languages.
 - `aria-hidden="true"` on the `.bloom-canvas` is the user's tick "This image should not be described". The description of
@@ -56,6 +56,30 @@ bloom-backgroundImage" style="background-image:url('lost%20dog.png')">`. So to f
 
 Bloom converts a book to the new structure when it updates it. Do not convert one by hand, and do not mix the two
 structures. If a job is easier with the new one, have Bloom finish the book first (`tools/bloom/bloom.mjs finish`).
+
+## Adding a speech bubble or a caption
+
+Put a `.bloom-canvas-element` with a text group in it at the end of the `.bloom-canvas`, before the drawing, and give the
+canvas the class `bloom-has-canvas-element`. Then have Bloom finish the book, which draws the bubble. For a speech bubble:
+
+```html
+<div class="bloom-canvas-element" style="left: 20px; top: 20px; width: 150px; height: 40px;"
+     data-bubble="{`version`:`1.0`,`style`:`speech`,`tails`:[{`tipX`:150,`tipY`:150,`midpointX`:115,`midpointY`:100,`autoCurve`:true}],`level`:2}">
+  <div class="bloom-translationGroup bloom-leadingElement" data-default-languages="V">
+    <div class="bloom-editable Bubble-style" lang="tpi" contenteditable="true"><p>Helpim mi!</p></div>
+  </div>
+</div>
+```
+
+- **The tail** ends at `tipX`, `tipY`, near the mouth of the speaker, and bends through the midpoint. Like the element's
+  `left` and `top`, they are pixels from the corner of the canvas. The balloon is drawn around the text box, and larger.
+- **A caption**, a box without a tail: `{`version`:`1.0`,`style`:`caption`,`tails`:[],`level`:3,`backgroundColors`:[`#FFFFFF`,`#DFB28B`],`shadowOffset`:5}`.
+- The other styles are `thought`, `pointedArcs` (an exclamation), `ellipse`, `circle`, `rectangle` and `none` (only the words).
+- **Each has its own `level`**, one higher than the last. Bloom takes two with the same level for parts of one bubble.
+- To make a page of several panels, put more pictures on the canvas the same way: an element with style `none`, and in it a
+  `.bloom-imageContainer` with an `<img>` that is cropped.
+- **A book that somebody made from nothing cannot be published with these unless the collection has a subscription** of the
+  Pro level or higher. A translation of another book can. Tell the person before you add the first one.
 
 ## Changing a picture
 

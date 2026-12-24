@@ -33,22 +33,30 @@ permission to use.
 - **`ffmpeg.exe`**, a small one, changes loudness (`-af volume=6dB`), cuts and joins. It cannot write `.wav`, measure
   loudness or remove noise. The full program can (`loudnorm`, `afftdn`): ask the person, then `winget install
   Gyan.FFmpeg`.
+- **A file named `.mp3` can hold another kind of sound.** Neither of these programs reads Opus, which `ffmpeg.exe` calls
+  "no decoder found". Edge and Chrome do: `decodeAudioData` in a page that `tools/pictures/browser.mjs` opens.
 - **`lame.exe`**: `lame --decode in.mp3 out.wav` gives plain sound that your own program can measure.
 - **`fonts\`** has Andika and other fonts that books name and the computer may lack. The page tools use them by
   themselves.
 
 ## Bloom's AI Image Editor
 
-Bloom 6.5 and later has one, and many people do not know it. Tell them when they talk of poor scans, missing pictures,
+**When the person wants a picture drawn, redrawn, cleaned up or given another look, this is the way**, and not a program
+of yours that changes its colors. Unless you have a tool that makes pictures, say at once that you cannot draw, and guide
+them to this editor before you do anything else. If they have no account for it yet, tell them how to set it up.
+
+Bloom 6.5 and later has it, and many people do not know it. Offer it also when they talk of poor scans, missing pictures,
 or a picture that almost fits. The person selects a picture in the Edit tab, opens its menu and chooses **"Edit with
 AI…"**. Among its tools:
 
 - **Improve Quality** makes a picture sharp, clean and large enough for its page. This is the one for old scans.
-- **Change Style** and **Coloring Book** redraw it. **Create an Image**, **Custom Edit**, **Remove Object**, **Remove
+- **Change Style** and **Coloring Book** redraw it. The style "Black & White for Printing" is for ordinary printers and
+  copiers. **Create an Image**, **Custom Edit**, **Remove Object**, **Remove
   Background** and **Change Text** do what they say.
 
-It needs a Bloom subscription of the Pro level or higher, and an account at OpenRouter, which the person pays for each
-picture. It shows an estimate before each run, and can do several of a book's pictures in one run.
+It needs a Bloom subscription of the Pro level or higher, and an account with credits at OpenRouter, from which each picture
+is paid. The editor says when it is not connected, and has a box to paste the key from OpenRouter. You cannot see whether
+that is done, so ask. It shows an estimate before each run, and can do several of a book's pictures in one run.
 
 It is a window for a person, and no other program can start a run in it. Your part is around it: find the pictures that
 need it, suggest the tool and the words to type, and check afterwards. Bloom keeps the OpenRouter key for its own use,

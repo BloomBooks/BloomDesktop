@@ -262,7 +262,7 @@ export function describeBook(b) {
         b.isLocked &&
             "old lock mark (lockedDownAsShell): no obstacle, since present versions of Bloom ignore it",
         b.nameLocked &&
-            "the folder name was chosen by the user (nameLocked), and does not follow the title",
+            "the folder name does not follow the title (nameLocked)",
         describePublishing(b.publishing) &&
             `publishing: ${describePublishing(b.publishing)}`,
         b.originalTitle &&

@@ -57,8 +57,8 @@ If no page of the book suits, this is Bloom's own "Just Text" page. Use the size
 
 Here `tpi` stands for the book's own language. Bloom adds the classes that make the box visible
 (`bloom-visibility-code-on` and those that start with `bloom-content`) when it brings the book up to date, and takes off
-any that you add. So leave them out. Until then the page looks blank in a picture of the file: `page-pictures.mjs` turns
-a language on with `--show tpi`.
+any that you add. So leave them out. Until then the page looks blank in a picture of the file, and **`check-fit.mjs` finds
+no words on it and nothing wrong**. Give both `--show tpi`, or `--show tpi,fr` for two languages.
 
 For a picture above text, take the split from [origami.md](origami.md).
 

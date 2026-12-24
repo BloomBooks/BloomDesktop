@@ -1,0 +1,73 @@
+{
+    "id": "accessibility",
+    "title": "Accessibility",
+    "sources": [
+        "src/BloomBrowserUI/bookEdit/toolbox/imageDescription",
+        "src/BloomBrowserUI/bookEdit/toolbox/impairmentVisualizer",
+        "src/BloomBrowserUI/publish/accessibilityCheck"
+    ],
+    "entries": [
+        {
+            "id": "image-description",
+            "name": "Image Description Tool: say in words what a picture shows",
+            "says": [
+                "alt text",
+                "the box that describes the picture",
+                "for blind readers",
+                "tell a blind person what is in the picture",
+                "describe the pictures"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Image Description Tool](EditTab.Toolbox.ImageDescriptionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)), then type in the box beside the picture",
+            "stores": "a group with the class bloom-imageDescription in the canvas",
+            "see": "format/picture-descriptions.md",
+            "agent": "files",
+            "how": "tools/survey/whats-missing.mjs lists pictures without one"
+        },
+        {
+            "id": "skip-description",
+            "name": "Mark a picture that needs no description",
+            "says": ["decorative picture", "this picture says nothing new"],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Image Description Tool](EditTab.Toolbox.ImageDescriptionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [This image should not be described.](EditTab.Toolbox.ImageDescriptionTool.ShouldNotDescribe)",
+            "stores": "aria-hidden=\"true\" on the canvas",
+            "see": "format/picture-descriptions.md#this-image-should-not-be-described",
+            "agent": "files",
+            "note": "Not on front and back matter pages."
+        },
+        {
+            "id": "impairment-visualizer",
+            "name": "Impairment Visualizer: see pictures as people with poor sight do",
+            "says": [
+                "color blind",
+                "cataracts",
+                "can everyone see this picture"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Impairment Visualizer](EditTab.Toolbox.ImpairmentVisualizer) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Cataracts](EditTab.Toolbox.ImpairmentVisualizer.Cataracts) or [Color Blindness](EditTab.Toolbox.ImpairmentVisualizer.ColorBlindness)",
+            "agent": "person",
+            "note": "It only shows; it changes nothing in the book."
+        },
+        {
+            "id": "accessibility-checker",
+            "name": "Accessibility Checker",
+            "says": [
+                "is my book good for blind people",
+                "accessibility report",
+                "Ace by DAISY",
+                "check the ePUB"
+            ],
+            "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Accessibility Checker](AccessibilityCheck.AccessibilityChecker): [Accessibility Checklist](AccessibilityCheck.Checklist) and [Ace by DAISY Automated Checks](AccessibilityCheck.ACEByDaisy)",
+            "see": "core/what-a-reader-misses.md",
+            "agent": "files",
+            "how": "tools/survey/whats-missing.mjs for recordings and descriptions. Ace must be installed by the person",
+            "feature": "ExportEPUB",
+            "tier": "Pro"
+        },
+        {
+            "id": "accessible-to-visually-impaired",
+            "name": "List a book as accessible to the visually impaired",
+            "says": ["mark the book for blind readers on the website"],
+            "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) or [BloomPUB](PublishTab.bloomPUBButton) > [Features](PublishTab.Android.Features) > [Accessible to the Visually Impaired in %0](PublishTab.AccessibleVisually)",
+            "agent": "person",
+            "note": "It is off until the book has picture descriptions."
+        }
+    ]
+}
