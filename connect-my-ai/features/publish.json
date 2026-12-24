@@ -76,7 +76,8 @@
                 "ebook",
                 "share by WhatsApp",
                 "file for Bloom Reader",
-                "book for Android"
+                "book for Android",
+                "put the book on a phone"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Save BloomPUB File](PublishTab.Android.ChooseBloomPUBFile) > [Save...](PublishTab.Save)",
             "stores": "one .bloompub file",
@@ -90,7 +91,9 @@
             "says": [
                 "put it on my phone now",
                 "try the book on a tablet",
-                "send over the network"
+                "send over the network",
+                "transfer the book to a phone wirelessly",
+                "Wi-Fi"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Share over Wi-Fi](PublishTab.Android.ChooseWifi) or [Send over USB Cable](PublishTab.Android.ChooseUSB)",
             "agent": "person",

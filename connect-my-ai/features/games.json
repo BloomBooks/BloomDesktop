@@ -43,7 +43,10 @@
         {
             "id": "choose-image",
             "name": "Choose Image from Word",
-            "says": ["read the word and tap the right picture"],
+            "says": [
+                "read the word and tap the right picture",
+                "pick the correct picture for a word"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Choose Image from Word](TemplateBooks.PageLabel.Choose Image from Word)",
             "stores": "data-activity=\"simple-dom-choice\" on the page",
             "agent": "person",
@@ -112,7 +115,9 @@
             "says": [
                 "words in the right order",
                 "make a sentence from mixed words",
-                "jumbled sentence"
+                "jumbled sentence",
+                "scrambled sentence",
+                "mixed up words activity"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Order Words](TemplateBooks.PageLabel.Order Words)",
             "stores": "data-activity=\"drag-sort-sentence\" on the page",
@@ -152,7 +157,8 @@
             "says": [
                 "clapping when correct",
                 "change the buzzer",
-                "no sound for wrong answers"
+                "no sound for wrong answers",
+                "applause for a correct answer"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Correct Sound](EditTab.Toolbox.DragActivity.CorrectSound) and [Wrong Sound](EditTab.Toolbox.DragActivity.WrongSound). For a game with dragging, first the tab [Correct](EditTab.Toolbox.DragActivity.Correct) or [Wrong](EditTab.Toolbox.DragActivity.Wrong) above the page",
             "stores": "data-correct-sound and data-wrong-sound on the page",

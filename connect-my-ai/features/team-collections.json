@@ -106,7 +106,8 @@
             "says": [
                 "history of a book",
                 "who worked on this",
-                "what changed last week"
+                "what changed last week",
+                "who edited this book"
             ],
             "where": "One book: the [Collections](CollectionTab.CollectionTabLabel) tab > click the book > [History](TeamCollection.History). All books: the [Collections](CollectionTab.CollectionTabLabel) tab > the Team Collection button at the top > [History](TeamCollection.History)",
             "stores": "history.db in the book folder",

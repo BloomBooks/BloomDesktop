@@ -98,9 +98,10 @@ verified:** how much it adds to Bloom's installer, because nobody has built an i
 
 ### How it reaches the person's Claude
 
-**Decided, not built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. A sparkle button
-in Bloom gives the person words to paste into their AI. The words name the path of the guide (`SKILL.md`), the open collection and the
-path of Node.
+**Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The AI Helper
+tab gives the guide to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
+paste into the app. Both say where the guide (`SKILL.md`), the open collection and Node are. The tab and "Copy prompt" are built; putting
+the package and Node in the installer is not.
 
 **Decided.** This version has no one-time code and no choice of permissions, because Claude works on files and Bloom is not guarding a
 connection. Bloom cannot know that the person pasted the words, so it shows no "connected" indicator.
@@ -133,7 +134,8 @@ below.
   tools, looking at pages); and `format/`, what a Bloom book is on disk, which started from BloomBridge's format pages.
 - `skills/`, four scenario skills that Claude opens only when the request matches: removing empty panes, finding misspellings, black
   and white versions, and big books. That users ask for these often is an assumption that the first users should confirm.
-- In Bloom: a "Use my own AI" button in the top bar, whose dialog gives the words to paste; `Bloom.exe checkBook` and
+- `features/`, an index of what Bloom can do and where it is in the window, which Claude searches with `tools/features/find-feature.mjs`.
+- In Bloom: the AI Helper tab, with "Copy prompt" in its settings for people who use another AI app; `Bloom.exe checkBook` and
   `external/check-book`; and `external/process-book` from any tab.
 - Tools for checking and safety: the validator, the comparison, the snapshots.
 - Tools for looking: the survey of a collection, text and word lists, pictures of pages, a check that text fits and a check of picture
@@ -153,7 +155,7 @@ below.
   and beta builds show a dialog.
 - `external/process-book` now refuses a book folder in any Team Collection. On master it looks only at the collection that is open.
 
-**Decided but not built:** shipping the package and Node inside Bloom, the sparkle button and its words, a report from Bloom itself of
+**Decided but not built:** shipping the package and Node inside Bloom, a report from Bloom itself of
 what it would show and publish, and an endpoint for uploading. As committed in a7be89ccb7, `SKILL.md` tells Claude to install Node with
 `winget`, and the package's `README.md` calls the delivery undecided, so both pages must change.
 
@@ -223,14 +225,14 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 
 This work targets Bloom 6.7. **Nothing merges to `master` until John says that `master` is open for 6.7.** Before a merge, these must happen:
 
-- Build what is decided and unbuilt: the package and Node in the installer, the button and its words, and the remaining abilities that the
+- Build what is decided and unbuilt: the package and Node in the installer, and the remaining abilities that the
   first version needs.
 - Bring `SKILL.md` and the package's `README.md` in line with the decisions here.
 - Answer the questions above about installer size, Git and the API key.
 - Test every new behavior in Bloom. The unit tests so far cover how `processBook` finds and refuses books, the form of the text report and
   the 404 reply. Have CI run the package's own Node tests too.
-- Write e2e tests for the button, and for finishing a book both with Bloom open and with Bloom closed.
-- Localize what the button and its dialog show.
+- Write e2e tests for the AI Helper tab, and for finishing a book both with Bloom open and with Bloom closed.
+- Localize what the AI Helper tab shows.
 - Try the whole path on a computer with an installed Bloom, a Claude app and no developer tools.
 
 ## How the package is tested

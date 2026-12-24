@@ -14,7 +14,8 @@
                 "switch to my other project",
                 "where did my books go",
                 "see my other set of books",
-                "change collection"
+                "change collection",
+                "switch to a different collection"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Other Collection](CollectionTab.Open/CreateCollectionButton) (or the arrow beside the collection's name > [Open or Create Another Collection](CollectionTab.OpenCreateCollectionMenuItem)). [Browse on this computer](OpenCreateNewCollectionsDialog.BrowseOnThisComputer) finds one that is not listed",
             "stores": "a collection is a folder with a .bloomCollection file, normally in Documents/Bloom",
@@ -152,7 +153,9 @@
                 "throw a book away",
                 "remove a book from my collection",
                 "get rid of a book",
-                "get back a book that I deleted"
+                "get back a book that I deleted",
+                "restore a deleted book",
+                "Recycle Bin"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [Delete Book](CollectionTab.BookMenu.DeleteBook)",
             "agent": "person",
@@ -227,7 +230,9 @@
             "says": [
                 "open my book in Word",
                 "get a doc file",
-                "edit the book in a word processor"
+                "edit the book in a word processor",
+                "send the text to Microsoft Word",
+                "docx file"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Export to Word or LibreOffice...](CollectionTab.BookMenu.ExportToWordOrLibreOffice)",
             "stores": "the book's HTML and pictures in a folder that the person chooses, with the ending .doc",
@@ -241,7 +246,8 @@
                 "get the text in Excel",
                 "send the text to a translator",
                 "translate outside Bloom",
-                "list all sentences in a table"
+                "list all sentences in a table",
+                "get the text of the book into Excel for translators"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Export to Spreadsheet...](CollectionTab.BookMenu.ExportToSpreadsheet)",
             "stores": "a folder with an .xlsx file and the pictures, outside the collection",
@@ -298,7 +304,8 @@
             "says": [
                 "give a set of books to other teams to translate",
                 "package my books for others",
-                "share books for translation"
+                "share books for translation",
+                "bundle shell books for a workshop"
             ],
             "where": "All books: the [Collections](CollectionTab.CollectionTabLabel) tab > the arrow beside the collection's name > [Make Bloom Pack of Shell Books](CollectionTab.MakeBloomPackOfShellBooks). One book: right-click it > [More](CollectionTab.ContextMenu.More) > [Save as Bloom Pack (*.BloomPack)](CollectionTab.BookMenu.SaveAsBloomPackContextMenuItem)",
             "stores": "a .BloomPack file",

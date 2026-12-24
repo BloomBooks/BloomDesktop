@@ -354,7 +354,9 @@
                 "the text is cut off",
                 "red text at the bottom",
                 "words disappear below the picture",
-                "too much text on the page"
+                "too much text on the page",
+                "the text is too long for the box",
+                "text does not fit"
             ],
             "where": "The [Edit](EditTab.Edit) tab: text that does not fit is marked on the page, with [Overflowing](EditTab.Overflow.Overflowing) or [Page overflowing](EditTab.Overflow.PageOverflowing)",
             "stores": "the classes overflow and pageOverflows, which Bloom sets",

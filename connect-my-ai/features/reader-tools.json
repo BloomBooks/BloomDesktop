@@ -10,7 +10,8 @@
                 "which words can they read already",
                 "phonics",
                 "stages of letters",
-                "book for beginners with few letters"
+                "book for beginners with few letters",
+                "use only the letters taught so far"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More))",
             "stores": "the stage in tools of meta.json",

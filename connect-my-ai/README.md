@@ -10,6 +10,7 @@ their books. It will ship inside Bloom, so that it matches that version of Bloom
 | `SKILL.md` | what Claude reads first: the first look, the way of working for any job, and an index of everything else |
 | `core/` | what holds for every job: what Bloom does to a book and when, the tools, working safely, talking with the person |
 | `format/` | what a Bloom book is on disk |
+| `features/` | an index of what Bloom can do and where it is in the window. Claude reads it only through `tools/features/find-feature.mjs`. `features/README.md` says how to keep it true |
 | `tools/` | Node scripts that any job can use. `core/tools.md` lists them by the question that they answer |
 | `skills/` | one folder for each common job, with its steps and perhaps a tool of its own |
 
@@ -85,7 +86,6 @@ December 2026. When a page and the source disagree, the source is right. Where t
 | --- | --- |
 | `core/looking-at-pages.md` | `basePage.less` (`overflow`); in the bloom-player repo `scrolling.ts` and `bloom-player-content.less`; `HydrateBookCommand.cs` |
 | `core/what-a-reader-misses.md` | `AccessibilityCheckers.cs`, `accessibilityChecklist.tsx`, `LibraryPublishSteps.tsx`, `Book.RemoveBlankPages` |
-| `core/where-in-bloom.md` | `DistFiles/localization/en/Bloom.xlf` and `BloomMediumPriority.xlf`, and the component that uses each string |
 | `core/what-bloom-does.md` | `Book.EnsureUpToDate`, `BookSelection.SelectBook`, `BookProcessor.cs`, `AppearanceMigrator`, `AppearanceSettings.GetThemeAndSubstituteCss`, `CreateArtifactsCommand.cs`, `PublishHelper.MakeDeviceXmatterTempBook` |
 | `format/adding-a-page.md` | `Book.InsertPageAfter`, `BookStarter.SetupPage`, `SetupIdAndLineage`, `UniqueifyIds`, `PublishHelper.cs` |
 | `format/appearance.md` | `AppearanceSettings.cs`, `src/content/appearanceThemes/`. The names of the settings were checked, and not that each has an effect in every theme |

@@ -64,7 +64,9 @@
             "says": [
                 "the bubble points to the wrong person",
                 "remove the tail",
-                "who is speaking"
+                "who is speaking",
+                "pointer of the speech bubble",
+                "move the tail"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the bubble > drag the end of its tail. In the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) > [Show Tail](EditTab.Toolbox.ComicTool.Options.ShowTail) turns it on or off",
             "stores": "`tails` in data-bubble on the .bloom-canvas-element",
@@ -145,7 +147,9 @@
             "says": [
                 "the bubble is behind the picture",
                 "layers",
-                "one thing covers the other"
+                "one thing covers the other",
+                "move a picture in front of another",
+                "put the picture behind the text"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the item > its ... menu > [Layer](EditTab.Toolbox.CanvasTool.Layer) > [Bring to Front](EditTab.Toolbox.CanvasTool.Layer.BringToFront) and others",
             "stores": "the order of the elements and `level` in data-bubble on the .bloom-canvas-element",

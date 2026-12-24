@@ -101,7 +101,9 @@
             "says": [
                 "update Bloom",
                 "which Bloom do I have",
-                "is there a newer version"
+                "is there a newer version",
+                "is my Bloom up to date",
+                "latest version"
             ],
             "where": "The [Help](HelpMenu.Help Menu) menu (?) at the top right > [About Bloom...](HelpMenu.CreditsMenuItem), [Check For New Version](HelpMenu.CheckForNewVersionMenuItem) or [Release Notes (Web)](HelpMenu.ReleaseNotesWebMenuItem)",
             "agent": "command",

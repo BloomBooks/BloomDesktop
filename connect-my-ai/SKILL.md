@@ -103,7 +103,6 @@ person's money on a job waits for their yes**; a job that costs less needs no qu
 | [core/talking-with-the-person.md](core/talking-with-the-person.md) | before you ask, show or hand over anything |
 | [core/looking-at-pages.md](core/looking-at-pages.md) | when you make or judge pictures of pages, when text does not fit, or when you need to know how a book will look after Bloom has updated it |
 | [core/what-a-reader-misses.md](core/what-a-reader-misses.md) | when the person asks what is missing or unfinished, and before a book is published or uploaded |
-| [core/where-in-bloom.md](core/where-in-bloom.md) | when the person has to do something in Bloom themselves: the names of the tabs, buttons and boxes |
 | [core/pictures-and-sound.md](core/pictures-and-sound.md) | when a picture or a recording changes: credits, the programs that come with Bloom, its AI Image Editor |
 | [core/shared-books-and-uploading.md](core/shared-books-and-uploading.md) | for a Team Collection, or anything about bloomlibrary.org |
 | [format/README.md](format/README.md) | to learn what a file, class or attribute means. It has a table of its own pages |

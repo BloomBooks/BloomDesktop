@@ -121,7 +121,11 @@
         {
             "id": "picture-size",
             "name": "Make a picture bigger or smaller on the page",
-            "says": ["the picture is too small", "enlarge the image"],
+            "says": [
+                "the picture is too small",
+                "enlarge the image",
+                "enlarge the picture on the page"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > drag the line between the picture and the text. A picture fills its box as far as its shape allows",
             "stores": "the sizes of the split-pane",
             "see": "format/origami.md#a-split",
@@ -150,7 +154,8 @@
                 "name the artist",
                 "set the license of an image",
                 "copyright is missing",
-                "picture has a warning sign"
+                "picture has a warning sign",
+                "record the illustrator and copyright of an image"
             ],
             "where": "The [Edit](EditTab.Edit) tab > hold the mouse over the picture > the small button at its top left, [Edit image credits, copyright, & license](EditTab.Image.EditMetadata); or its ... menu > [Set image information...](EditTab.Image.EditMetadataOverlay)",
             "stores": "inside the picture file; Bloom copies it to data-copyright, data-creator and data-license",
@@ -163,7 +168,8 @@
             "name": "Give all pictures of the book the same credit",
             "says": [
                 "the same artist drew everything",
-                "set the copyright for all images at once"
+                "set the copyright for all images at once",
+                "one illustrator for every image"
             ],
             "where": "The [Edit](EditTab.Edit) tab > hold the mouse over a picture > [Edit image credits, copyright, & license](EditTab.Image.EditMetadata) > [Add this info to all images in this book](CopyrightAndLicense.CopyToAllImages)",
             "see": "core/pictures-and-sound.md#changing-a-picture-file",
@@ -233,7 +239,9 @@
             "says": [
                 "make all pictures look like watercolor",
                 "turn photos into drawings",
-                "black and white line drawing from a color picture"
+                "black and white line drawing from a color picture",
+                "print the book in black and white",
+                "black and white copy for printing"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Change Style](AiImageEditor.Tool.change_style.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -248,7 +256,9 @@
             "says": [
                 "draw a picture of a dog",
                 "I have no illustrator",
-                "make a new illustration"
+                "make a new illustration",
+                "generate an illustration from a prompt",
+                "make a picture from a description"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Create an Image](AiImageEditor.Tool.generate_image.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -373,7 +383,11 @@
         {
             "id": "ai-coloring-book",
             "name": "AI: [Coloring Book](AiImageEditor.Tool.coloring_book.Title)",
-            "says": ["make a coloring book", "outlines for children to color"],
+            "says": [
+                "make a coloring book",
+                "outlines for children to color",
+                "line drawings for kids to color in"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Coloring Book](AiImageEditor.Tool.coloring_book.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
             "agent": "person",

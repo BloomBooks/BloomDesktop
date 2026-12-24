@@ -15,7 +15,8 @@
                 "the box that describes the picture",
                 "for blind readers",
                 "tell a blind person what is in the picture",
-                "describe the pictures"
+                "describe the pictures",
+                "pictures for blind children"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Image Description Tool](EditTab.Toolbox.ImageDescriptionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)), then type in the box beside the picture",
             "stores": "a group with the class bloom-imageDescription in the canvas",
@@ -52,7 +53,9 @@
                 "is my book good for blind people",
                 "accessibility report",
                 "Ace by DAISY",
-                "check the ePUB"
+                "check the ePUB",
+                "test whether blind people can use the ebook",
+                "find accessibility problems"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Accessibility Checker](AccessibilityCheck.AccessibilityChecker): [Accessibility Checklist](AccessibilityCheck.Checklist) and [Ace by DAISY Automated Checks](AccessibilityCheck.ACEByDaisy)",
             "see": "core/what-a-reader-misses.md",

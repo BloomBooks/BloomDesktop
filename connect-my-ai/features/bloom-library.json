@@ -55,7 +55,9 @@
             "says": [
                 "let reviewers look first",
                 "hide the book on the website",
-                "only people with the link"
+                "only people with the link",
+                "share with reviewers before it is public",
+                "private link"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > [Visibility](PublishTab.Upload.Visibility) > [Do not show this book to the public yet. I will share its URL with reviewers for feedback.](PublishTab.Upload.Draft)",
             "stores": "draft in meta.json",

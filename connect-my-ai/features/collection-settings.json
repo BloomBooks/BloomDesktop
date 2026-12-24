@@ -15,7 +15,8 @@
                 "add English next to our language",
                 "the wrong language is set",
                 "add a national language",
-                "third language"
+                "third language",
+                "add a second language to the collection"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1), [Written Language 2](CollectionSettingsDialog.LanguagesPage.WrittenLanguage2) or [Written Language 3](CollectionSettingsDialog.LanguagesPage.WrittenLanguage3) > [Change...](CollectionSettingsDialog.LanguageTab.ChangeLanguageLink)",
             "stores": "Language1Iso639Code, Language1Name and the same for 2 and 3 in the .bloomCollection file",
@@ -52,7 +53,9 @@
                 "use another font in all books",
                 "change the letters everywhere",
                 "my script needs a special font",
-                "Andika"
+                "Andika",
+                "default typeface",
+                "one font for all books"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Default Font](CollectionSettingsDialog.LanguagesPage.DefaultFont)",
             "stores": "DefaultLanguage1FontName in the .bloomCollection file; Bloom writes it to defaultLangStyles.css of each book",
@@ -212,7 +215,8 @@
                 "put our logo on the cover",
                 "the sponsor's logo is missing",
                 "logos disappeared",
-                "remove the logo"
+                "remove the logo",
+                "our organization's logo on every book"
             ],
             "where": "Comes with the code at the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Subscription](CollectionSettingsDialog.SubscriptionPage). There is no place to add a logo oneself",
             "stores": "branding.css, and the data-div keys with 'branding' in their names, which Bloom writes",

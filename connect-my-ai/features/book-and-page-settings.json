@@ -60,7 +60,9 @@
             "says": [
                 "text disappears in the middle of the book",
                 "room for the staples",
-                "binding edge"
+                "binding edge",
+                "more room at the binding",
+                "wider inner margin"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Theme & Layout](BookSettings.ThemeAndLayoutGroupLabel) > [Advanced Layout](BookSettings.AdvancedLayoutLabel) > [Page Gutter](BookSettings.Gutter.Label)",
             "stores": "page-gutter in appearance.json",
@@ -92,7 +94,9 @@
             "says": [
                 "remove the page numbers",
                 "page number in the middle",
-                "number on the left"
+                "number on the left",
+                "hide the page numbers",
+                "no page numbers"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Theme & Layout](BookSettings.ThemeAndLayoutGroupLabel) > [Page Numbers](BookSettings.PageNumbers)",
             "stores": "pageNumber-show, pageNumber-position in appearance.json",
@@ -118,7 +122,12 @@
         {
             "id": "cover-color",
             "name": "Color of the cover",
-            "says": ["change the cover color", "I want a blue cover"],
+            "says": [
+                "change the cover color",
+                "I want a blue cover",
+                "yellow cover",
+                "the cover in another color"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Cover](BookSettings.CoverGroupLabel) > [All Cover Pages](BookSettings.AllCoverPagesGroupLabel) > [Background Color](Common.BackgroundColor)",
             "stores": "cover-background-color in appearance.json",
             "see": "format/appearance.md#settings",

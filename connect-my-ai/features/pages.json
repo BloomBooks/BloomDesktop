@@ -218,7 +218,8 @@
             "says": [
                 "large book for reading to a class",
                 "teacher holds the book up",
-                "giant book"
+                "giant book",
+                "make a big book"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Big Book](TemplateBooks.BookName.Big Book) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
             "agent": "files",
@@ -262,7 +263,8 @@
             "says": [
                 "make a comic",
                 "graphic novel",
-                "speech balloons on full pictures"
+                "speech balloons on full pictures",
+                "turn my book into a comic"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Paper Comic Book](TemplateBooks.BookName.Paper Comic Book) (for print) or [Digital Comic Book](TemplateBooks.BookName.Digital Comic Book) (for screens) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
             "agent": "person",
