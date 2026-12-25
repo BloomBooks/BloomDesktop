@@ -45,9 +45,12 @@ const kUsage = `Keeps copies of a Bloom collection so that changes can be undone
       Where the copies are kept and how much disk space they use.
 
 <collection> is the folder that holds the .bloomCollection file. <snapshot> is a number from list, or
-"latest". Bloom uses --chat <id>, to list and restore only what the AI of one conversation did; what
-another AI did then counts as the person's edits. Options: --json; --moved-from <old folder> when the collection was moved and is not
-recognised. Exit code: 0 done, 1 failed, 2 refused in order to protect the person's edits.`;
+"latest". Options: --json; --moved-from <old folder> when the collection was moved and is not
+recognised; --chat <id>, see below.
+
+In a chat in Bloom's AI Helper, "yours" means what this chat did. What another chat or another AI did counts
+like the person's edits, so restore leaves it alone, or refuses. To put back the work of an earlier chat, give
+restore that chat's id with --chat; list shows the ids. Exit code: 0 done, 1 failed, 2 refused in order to protect the person's edits.`;
 
 // ---------------------------------------------------------------------------------------------
 // What is saved
@@ -377,7 +380,11 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
 class Snapshots {
     /** @param chat the conversation of Bloom's AI Helper that the caller belongs to, or undefined */
     constructor(collection, store, notes, chat) {
-        this.chat = chat;
+        // Bloom sets this for the AI of its AI Helper.
+        const callersChat = process.env.CONNECT_MY_AI_CHAT;
+        // Whose work the caller asks about, and to whom new snapshots belong.
+        this.chat = chat ?? callersChat;
+        this.owner = callersChat ?? chat;
         this.collection = collection;
         this.store = store;
         this.notes = notes;
@@ -480,7 +487,7 @@ class Snapshots {
     commit(tree, kind, description) {
         const parent = this.all().at(-1);
         let message = `${kind}: ${description.replaceAll("\0", " ").trim()}`;
-        if (this.chat) message += `\n\nChat: ${this.chat}`;
+        if (this.owner) message += `\n\nChat: ${this.owner}`;
         const args = ["commit-tree", tree, "-F", "-"];
         if (parent) args.push("-p", parent.sha);
         const sha = this.git(args, {
@@ -617,11 +624,7 @@ const inMegabytes = (bytes) =>
     `${Math.max(1, Math.round(bytes / kMegabyte)).toLocaleString("en-US")} MB`;
 
 /** Opens the copies kept for a collection. Used by the comparison tool too. */
-export function openSnapshots(
-    given,
-    // Bloom sets that variable for the AI of its AI Helper.
-    { create = false, movedFrom, chat = process.env.CONNECT_MY_AI_CHAT } = {},
-) {
+export function openSnapshots(given, { create = false, movedFrom, chat } = {}) {
     const collection = findCollection(given);
     // Checked here so that a missing Git is the first thing reported, before any folder is made.
     runGit(["--version"]);
@@ -774,7 +777,8 @@ export function list(given, options = {}) {
         when: s.when,
         kind: s.kind,
         // Whether another AI recorded it than the one of the conversation that the caller asks about.
-        byOther: options.chat ? s.chat !== options.chat : undefined,
+        byOther: snapshots.chat ? s.chat !== snapshots.chat : undefined,
+        chat: s.chat,
         description: s.description,
         booksChanged: i ? groupByBook(changes[i - 1]).length : 0,
     }));
@@ -823,7 +827,7 @@ export function restore(given, name, only = [], options = {}) {
         const snapshot = since[i]; // None holds what has changed after the latest one.
         const isByAi =
             snapshot?.kind === "done" || snapshot?.kind === "restored";
-        if (isByAi && (!options.chat || snapshot.chat === options.chat)) {
+        if (isByAi && (!snapshots.chat || snapshot.chat === snapshots.chat)) {
             changes.forEach((c) => byAi.add(bookOf(c.path)));
             return;
         }
@@ -1128,6 +1132,9 @@ const describe = {
                     `${s.snapshot}. ${new Date(s.when).toLocaleString("sv")}  [${kKinds[s.kind]}] ${s.description}` +
                     (s.booksChanged
                         ? ` (${plural(s.booksChanged, "book or file")} changed since the one before)`
+                        : "") +
+                    (s.byOther && s.kind === "done"
+                        ? ` (${s.chat ? `by chat ${s.chat}` : "by another AI"})`
                         : ""),
             )
             .join("\n"),

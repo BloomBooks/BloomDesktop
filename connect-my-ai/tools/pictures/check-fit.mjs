@@ -76,7 +76,13 @@ function measurePages(withMatter) {
                 img.naturalHeight * scale,
             ];
         }
-        return { left: x, top: y, right: x + width, bottom: y + height };
+        return {
+            file: img.src.startsWith("data:") ? "" : img.src.split("/").at(-1),
+            left: x,
+            top: y,
+            right: x + width,
+            bottom: y + height,
+        };
     };
     /** How far one box sticks out of another, at its worst side. */
     const beyond = (ink, box) =>
@@ -233,6 +239,7 @@ function measurePages(withMatter) {
                 );
                 const nearest = Math.min(...edges);
                 boxes.push({
+                    text: texts.length - 1,
                     lang: box.getAttribute("lang"),
                     style: [...box.classList].find((c) => /-style$/.test(c)),
                     points: Math.round(parseFloat(style.fontSize) * 7.5) / 10,
@@ -278,11 +285,15 @@ function measurePages(withMatter) {
                         page.className,
                     ),
                 pictures: pictures.map((p) => ({
+                    file: p.file,
                     width: mm(p.right - p.left),
                     height: mm(p.bottom - p.top),
                 })),
                 overlaps,
-                texts: texts.length,
+                texts: texts.map(({ element, words }) => ({
+                    lang: element.closest("[lang]")?.getAttribute("lang"),
+                    words: words.map((w) => w.text),
+                })),
                 words: boxes.reduce((sum, b) => sum + b.words, 0),
                 boxes,
             };
@@ -294,20 +305,20 @@ const few = (words) =>
     `“${words.slice(0, 8).join(" ")}${words.length > 8 ? " …" : ""}”`;
 
 /**
- * What is wrong with a page: [{ kind, size, text, of }], where a larger size is worse, and `of` says which text of
- * the page it is about, or which two.
+ * What is wrong with a page: [{ kind, size, text, of }], where a larger size is worse, and `of` has the numbers of
+ * the texts of the page that it is about.
  */
 export function findFaults(page, limits) {
     const edge = limits.edge ?? (page.isScreen ? 1 : 3);
     const overlaps = page.overlaps.map(
         ({ texts, words: [one, two], times }) => ({
             kind: "overlaps",
-            of: texts.join(" and "),
+            of: texts,
             size: times,
             text: `“${one}” and “${two}”, from two texts, lie on each other`,
         }),
     );
-    const inBoxes = page.boxes.flatMap((b, i) => {
+    const inBoxes = page.boxes.flatMap((b) => {
         const where = b.lang ? ` (${b.lang})` : "";
         const faults = [];
         if (b.cutOff.length)
@@ -337,7 +348,7 @@ export function findFaults(page, limits) {
                         ? `the text${where} lies ${-b.toPicture} mm over a picture`
                         : `the text${where} is ${b.toPicture} mm from a picture`,
             });
-        return faults.map((f) => ({ ...f, of: `${i}` }));
+        return faults.map((f) => ({ ...f, of: [b.text] }));
     });
     return [...inBoxes, ...overlaps];
 }
@@ -345,17 +356,57 @@ export function findFaults(page, limits) {
 const middle = (numbers) =>
     [...numbers].sort((a, b) => a - b)[numbers.length >> 1];
 
+/**
+ * Which item of `before` each item of `now` was: a list of numbers, undefined for a new one. The items are the texts or
+ * the pictures of a page, { words, lang }. Those that share the most words belong together, because the order in the file
+ * changes when somebody brings a thing on a picture to the front. The language, and then the order, decide between equals.
+ */
+function pairUp(now, before) {
+    const shareOf = (a, b) => {
+        const left = [...b.words];
+        for (const word of a.words)
+            if (left.includes(word)) left.splice(left.indexOf(word), 1);
+        const common = b.words.length - left.length;
+        return (2 * common) / (a.words.length + b.words.length);
+    };
+    const pairs = now
+        .flatMap((a, i) =>
+            before.map((b, j) => ({
+                i,
+                j,
+                share: shareOf(a, b),
+                isOtherLanguage: a.lang !== b.lang,
+            })),
+        )
+        // With nothing in common, a text can be a new one, unless there are as many as before.
+        .filter((p) => p.share > 0 || now.length === before.length)
+        .sort(
+            (p, q) =>
+                q.share - p.share ||
+                p.isOtherLanguage - q.isOtherLanguage ||
+                Math.abs(p.i - p.j) - Math.abs(q.i - q.j),
+        );
+    const partners = now.map(() => undefined);
+    for (const { i, j } of pairs)
+        if (partners[i] === undefined && !partners.includes(j)) partners[i] = j;
+    return partners;
+}
+
 /** Each text of a page that has a picture, now and before: [{ gap, was, lang }]. */
 function pairGaps(page, earlier) {
-    const isSame = page.boxes.length === earlier.boxes.length;
-    // When the texts cannot be paired, the nearest one stands for the page.
+    const partners = pairUp(page.texts, earlier.texts);
+    // For a new text, the nearest one stands for the page.
     const nearest = Math.min(
         ...earlier.boxes.map((e) => e.toPicture ?? Infinity),
     );
+    const gapBefore = (box) => {
+        const was = earlier.boxes.find((e) => e.text === partners[box.text]);
+        return was ? was.toPicture : nearest;
+    };
     return page.boxes
-        .map((b, i) => ({
+        .map((b) => ({
             gap: b.toPicture,
-            was: isSame ? earlier.boxes[i].toPicture : nearest,
+            was: gapBefore(b),
             lang: b.lang,
         }))
         .filter((p) => p.gap !== null && p.was > 0 && p.was !== Infinity);
@@ -384,9 +435,13 @@ function findShrunk(page, earlier, usualShare) {
                 text: `the text${lang ? ` (${lang})` : ""} is ${gap} mm from a picture, and was ${was} mm${isUnlikeOthers ? ". Other pages of this book lost less" : ""}`,
             });
     }
-    if (page.pictures.length === earlier.pictures.length)
+    if (page.pictures.length === earlier.pictures.length) {
+        const [now, before] = [page, earlier].map((x) =>
+            x.pictures.map((p) => ({ words: [p.file] })),
+        );
+        const partners = pairUp(now, before);
         page.pictures.forEach((p, i) => {
-            const was = earlier.pictures[i].height;
+            const was = earlier.pictures[partners[i]].height;
             if (p.height < (was * 2) / 3)
                 faults.push({
                     kind: "picture smaller",
@@ -394,6 +449,7 @@ function findShrunk(page, earlier, usualShare) {
                     text: `a picture is ${p.height} mm high, and was ${was} mm`,
                 });
         });
+    }
     return faults;
 }
 
@@ -413,33 +469,24 @@ function gapsOf(pages) {
 const describeGaps = (g) =>
     `usually ${g.usual} mm, the smallest ${g.smallest} mm (${g.on})`;
 
-/** The same faults, with `of` as the place in the row of those of its kind, the worst first. */
-const byRank = (faults) =>
-    [...faults]
-        .sort((a, b) => b.size - a.size)
-        .map((f, _, all) => ({
-            ...f,
-            of: `${all.filter((o) => o.kind === f.kind).indexOf(f)}`,
-        }));
-
 /** The faults of a page that it did not have before, or had less. `usualShare`: see usualShareKept. */
 export function findWorse(page, earlier, limits, usualShare) {
-    // When the texts cannot be paired, the worst fault is held against the worst one before, and so on.
-    const isSame =
-        page.texts === earlier.texts &&
-        page.boxes.length === earlier.boxes.length;
-    const [now, old] = [page, earlier].map((p) => {
-        const faults = findFaults(p, limits);
-        return isSame ? faults : byRank(faults);
-    });
-    const sizeBefore = ({ kind, of }) =>
-        Math.max(
+    const partners = pairUp(page.texts, earlier.texts);
+    const old = findFaults(earlier, limits);
+    const nameOf = (kind, texts) => `${kind} ${[...texts].sort()}`;
+    const sizeBefore = ({ kind, of }) => {
+        const name = nameOf(
+            kind,
+            of.map((i) => partners[i] ?? "new"),
+        );
+        return Math.max(
             0,
             ...old
-                .filter((f) => f.kind === kind && f.of === of)
+                .filter((f) => nameOf(f.kind, f.of) === name)
                 .map((f) => f.size),
         );
-    const worse = now
+    };
+    const worse = findFaults(page, limits)
         .filter(
             (f) => f.size > sizeBefore(f) + (f.kind === "cut off" ? 0 : 0.3),
         )

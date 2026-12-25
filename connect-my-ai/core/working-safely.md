@@ -14,7 +14,8 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
 2. **Lock the books that you are about to change**: `node <package>/tools/bloom/bloom.mjs lock "<book>" ...`. Bloom saves
    what the person typed, and until you run `bloom.mjs refresh` for the book, neither they nor Bloom can change it. Without
    the lock, Bloom writes the open book back from memory, over your change, without a warning. If Bloom is closed or older,
-   `lock` says so and you go on: [what-bloom-does.md](what-bloom-does.md) says what to ask of the person then.
+   `lock` says so and you go on: [what-bloom-does.md](what-bloom-does.md) says what to ask of the person then. If `lock`
+   says that another AI is changing the book, leave the book alone and tell the person.
 3. **Save a copy of the collection as it is now**, however small the change:
 
    ```
@@ -75,6 +76,8 @@ node <package>/tools/snapshot/snapshot.mjs restore "<collection>" <number> ["<bo
   it can still name Bloom's work as theirs.
 - If the person worked on a book while you worked on others, name it in `done` with `--except "<book>"`, so that their
   work is never undone as if it were yours.
+- In Bloom's AI Helper, "yours" means the work of this chat. When the person wants the work of an earlier chat undone,
+  `list` shows which chat did it: add `--chat <id>` to `restore`.
 - It saves the present state first, so an undo can itself be undone.
 - Run `bloom.mjs lock` for the books before you put them back, and `bloom.mjs refresh` afterwards.
 - The copies are on this computer only, so they are no backup against a lost or broken computer. `snapshot.mjs where

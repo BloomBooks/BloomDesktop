@@ -1035,12 +1035,12 @@ function flatten(value, prefix = "", into = new Map()) {
     return into;
 }
 
-// What Bloom assumes for a book that lacks the file, and writes into the first one that it makes
+// What Bloom assumes for a setting that the file lacks, and writes when it saves the book
 // (AppearanceSettings.cs and PublishSettings.cs).
 const kAssumedSettings = {
     "meta.json": {},
     "appearance.json": {
-        cssThemeName: "legacy-5-6",
+        cssThemeName: "default",
         fullBleed: false,
         "pageNumber-position": "automatic",
         "pageNumber-show": true,
@@ -1058,6 +1058,7 @@ const kAssumedSettings = {
         audioVideo: {
             format: "facebook",
             pageTurnDelay: 3000,
+            pauseAfterNarration: 0,
             motion: false,
             playerSettings: "",
             pageRange: [],
@@ -1074,10 +1075,43 @@ const kAssumedSettings = {
     },
 };
 
-/** What Bloom assumes for a book that lacks this settings file: a Map as from flatten. */
-function assumedSettings(name, book) {
-    const assumed = flatten(kAssumedSettings[name]);
-    if (name === "appearance.json") {
+/** What Bloom takes from the meta.json of a book that has no publish-settings.json (MigrateFromOldMetaJson). */
+function publishSettingsInOldMeta(book) {
+    let meta;
+    try {
+        meta = JSON.parse(book.find("meta.json").readText());
+    } catch {
+        return {}; // No meta.json, or a damaged one. Bloom keeps its defaults then too.
+    }
+    const languagesFor = (target) => ({
+        textLangs: meta.textLangsToPublish?.[target] ?? {},
+        audioLangs: meta.audioLangsToPublish?.[target] ?? {},
+        signLangs: meta.signLangsToPublish?.[target] ?? {},
+    });
+    return {
+        audioVideo: { motion: Boolean(meta.features?.includes("motion")) },
+        epub: {
+            howToPublishImageDescriptions:
+                meta.epub_HowToPublishImageDescriptions ? 1 : 0,
+            removeFontSizes: Boolean(meta.epub_RemoveFontStyles),
+        },
+        bloomPUB: languagesFor("bloomPUB"),
+        bloomLibrary: languagesFor("bloomLibrary"),
+    };
+}
+
+/** The settings of a book in one of its settings files, with what Bloom assumes for those that are not there. */
+function readSettings(name, book) {
+    const file = book.find(name);
+    const settings = flatten(kAssumedSettings[name]);
+    const add = (values) =>
+        flatten(values).forEach((value, field) => settings.set(field, value));
+    if (file) add(JSON.parse(file.readText()));
+    else if (name === "appearance.json") add({ cssThemeName: "legacy-5-6" });
+    else if (name === "publish-settings.json")
+        add(publishSettingsInOldMeta(book));
+    const kCoverColor = "cover-background-color";
+    if (name === "appearance.json" && !settings.has(kCoverColor)) {
         // The color of the cover is in the page file then.
         const color = book.files
             .get(book.pageFile)
@@ -1085,12 +1119,9 @@ function assumedSettings(name, book) {
             .match(
                 /\.bloom-page\.coverColor\s*\{[^}]*?background-color:\s*(#[0-9a-f]*|[a-z]+)/i,
             )?.[1];
-        assumed.set(
-            "cover-background-color",
-            JSON.stringify(color ?? "#FFFFFF"),
-        );
+        add({ [kCoverColor]: color ?? "#FFFFFF" });
     }
-    return assumed;
+    return settings;
 }
 
 function compareSettings(before, after, found) {
@@ -1098,17 +1129,9 @@ function compareSettings(before, after, found) {
         const files = [before.find(name), after.find(name)];
         const isEither = files[0] || files[1];
         if (!isEither || (files[0] && files[1]?.isSameAs(files[0]))) continue;
-        const bookWithout = [before, after].find((_, i) => !files[i]);
-        const assumed = bookWithout ? assumedSettings(name, bookWithout) : [];
         let values;
         try {
-            values = files.map(
-                (f) =>
-                    new Map([
-                        ...assumed,
-                        ...flatten(f ? JSON.parse(f.readText()) : {}),
-                    ]),
-            );
+            values = [before, after].map((book) => readSettings(name, book));
         } catch (error) {
             found.problems.push(`${name} is not valid JSON: ${error.message}`);
             continue;

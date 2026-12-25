@@ -61,6 +61,7 @@ yet saved is lost.
 
 It copies the book to a temporary folder, has Bloom publish the copy as it would for phones and bloomlibrary.org, and reports:
 
+- whether Bloom would refuse to publish the book at all, because a page needs a higher subscription;
 - pages that Bloom leaves out, and why: for example, a page has text only in a language that is not chosen for publishing;
 - the languages that a reader can choose, and which of them show on each page at first;
 - fonts that Bloom could not include.

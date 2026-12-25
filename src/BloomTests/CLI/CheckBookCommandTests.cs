@@ -13,6 +13,23 @@ namespace BloomTests.CLI
     [TestFixture]
     public class CheckBookCommandTests
     {
+        [TestCase(null, null, 0)]
+        [TestCase("no such book", null, 1)]
+        [TestCase(null, "a table", 1)]
+        public void ExitCode_TellsWhetherBloomCouldPublishTheBook(
+            string error,
+            string cannotPublish,
+            int expected
+        )
+        {
+            var report = new CheckBookCommand.Report
+            {
+                Error = error,
+                CannotPublish = cannotPublish,
+            };
+            Assert.That(report.ExitCode, Is.EqualTo(expected));
+        }
+
         [TestCase(SubscriptionTier.Basic, false, true)]
         [TestCase(SubscriptionTier.Pro, false, false)]
         [TestCase(SubscriptionTier.Basic, true, false)]

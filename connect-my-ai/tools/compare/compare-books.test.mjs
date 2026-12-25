@@ -8,7 +8,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openSnapshots, take } from "../snapshot/snapshot.mjs";
 import { brokenExpectations, compare, writeReport } from "./compare-books.mjs";
-import { whatPersonChanged } from "./persons-changes.mjs";
+import { whatIsReal, whatPersonChanged } from "./persons-changes.mjs";
 
 const script = fileURLToPath(new URL("./compare-books.mjs", import.meta.url));
 let temp;
@@ -678,6 +678,113 @@ test("the settings in the first settings files of a book are compared with what 
     );
 });
 
+// What an older Bloom kept in meta.json, and what Bloom makes of it in the first publish-settings.json.
+const kOldMeta = {
+    features: ["motion"],
+    epub_HowToPublishImageDescriptions: 2,
+    epub_RemoveFontStyles: true,
+    textLangsToPublish: {
+        bloomPUB: { en: "Include" },
+        bloomLibrary: { en: "Include", fr: "Exclude", es: "IncludeByDefault" },
+    },
+    audioLangsToPublish: { bloomLibrary: { en: "Exclude" } },
+    signLangsToPublish: null,
+};
+const kFromOldMeta = {
+    audioVideo: { motion: true, pauseAfterNarration: 0 },
+    epub: { howToPublishImageDescriptions: 1, removeFontSizes: true },
+    bloomPUB: { motion: true, textLangs: { en: "Include" } },
+    bloomLibrary: {
+        // Bloom works out again what nobody chose.
+        textLangs: { en: "Include", fr: "Exclude", es: "ExcludeByDefault" },
+        audioLangs: { en: "Exclude" },
+    },
+};
+for (const [what, meta, before, after, isReal] of [
+    [
+        "what Bloom takes from an old meta.json",
+        kOldMeta,
+        undefined,
+        kFromOldMeta,
+        false,
+    ],
+    [
+        "a language that the person turned on, unlike in the old meta.json",
+        kOldMeta,
+        undefined,
+        { ...kFromOldMeta, bloomLibrary: { textLangs: { fr: "Include" } } },
+        true,
+    ],
+    [
+        "a pause after the narration, in the first file",
+        {},
+        undefined,
+        { audioVideo: { pauseAfterNarration: 2000 } },
+        true,
+    ],
+    [
+        "a pause after the narration, in a file from before Bloom had it",
+        {},
+        { audioVideo: { pageTurnDelay: 3000 } },
+        { audioVideo: { pageTurnDelay: 3000, pauseAfterNarration: 2000 } },
+        true,
+    ],
+    [
+        "the defaults that a newer Bloom adds to a file",
+        {},
+        { audioVideo: { pageTurnDelay: 3000 } },
+        {
+            audioVideo: { pageTurnDelay: 3000, pauseAfterNarration: 0 },
+            epub: { mode: "fixed" },
+        },
+        false,
+    ],
+])
+    test(`publishing settings: ${what} ${isReal ? "is" : "is not"} the person's choice`, () => {
+        const withSettings = (settings) => ({
+            meta,
+            files: {
+                ...kFiles,
+                "publish-settings.json": settings
+                    ? JSON.stringify(settings)
+                    : null,
+            },
+        });
+        const { outcome } = changeBook(
+            withSettings(after),
+            withSettings(before),
+        );
+        assert.deepEqual(
+            whatIsReal(outcome.books[0]),
+            isReal ? ["settings"] : [],
+        );
+    });
+
+test("a setting that a newer Bloom adds to appearance.json with its default is no choice, and another value is", () => {
+    const old = {
+        cssThemeName: "default",
+        "cover-background-color": "#FFFFFF",
+    };
+    const withAppearance = (values) => ({
+        files: { ...kFiles, "appearance.json": JSON.stringify(values) },
+    });
+    const real = (more) =>
+        whatIsReal(
+            changeBook(withAppearance({ ...old, ...more }), withAppearance(old))
+                .outcome.books[0],
+        );
+    assert.deepEqual(
+        real({
+            "cover-creditsRow-show": true,
+            "pageNumber-position": "automatic",
+            "pageNumber-show": true,
+        }),
+        [],
+    );
+    assert.deepEqual(real({ "cover-creditsRow-show": false }), ["settings"]);
+    assert.deepEqual(real({ "pageNumber-color": "red" }), ["settings"]);
+});
+
 test("the description of the cover's picture is text and not a picture", () => {
     const described = (words) => ({
         data: `<div data-book="coverImageDescription" lang="en"><p>${words}</p></div>`,
@@ -707,6 +814,22 @@ test("a book whose page file is gone is a problem", () => {
     const [before, after] = [makeBook("before/Cat"), makeBook("after/Cat")];
     fs.rmSync(path.join(after, "Cat.htm"));
     assert.match(compare(before, after).books[0].problems[0], /no page file/);
+});
+
+test("a book that has no page file before or after breaks an expectation only when a file in it changed", () => {
+    const folders = [makeBook("before/Cat"), makeBook("after/Cat")];
+    // Two HTML files, neither named like the folder: Bloom finds no book here.
+    for (const folder of folders) {
+        fs.renameSync(
+            path.join(folder, "Cat.htm"),
+            path.join(folder, "One.htm"),
+        );
+        fs.writeFileSync(path.join(folder, "Two.htm"), "<html/>");
+    }
+    const broken = () => brokenExpectations(compare(...folders), ["text"]);
+    assert.deepEqual(broken(), []);
+    fs.writeFileSync(path.join(folders[1], "Two.htm"), "<html>other</html>");
+    assert.match(broken()[0], /could not be compared in 1 books: Cat/);
 });
 
 test("a copy that Bloom does not take for the book does not hide the page file", () => {
