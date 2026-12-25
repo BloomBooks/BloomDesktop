@@ -51,6 +51,13 @@ namespace Bloom.AiImages
         /// <summary>For "apply": the ids of the results.</summary>
         [JsonProperty("results")]
         public List<string> Results;
+
+        /// <summary>
+        /// For "apply": replace a picture even if somebody has changed it since the result was made
+        /// from it. Only when the person has said so.
+        /// </summary>
+        [JsonProperty("replaceChanged")]
+        public bool ReplaceChanged;
     }
 
     /// <summary>One picture of the book, which can show in several places.</summary>
@@ -77,11 +84,10 @@ namespace Bloom.AiImages
         public List<string> Files;
 
         /// <summary>
-        /// The SHA-256 of the picture's file in hexadecimal, or null if the page shows only a part of
-        /// the picture.
+        /// What each of those places shows, by its id; see AiImageRuns.GetFingerprint.
         /// </summary>
         [JsonIgnore]
-        public string Sha256;
+        public Dictionary<string, string> Fingerprints;
     }
 
     /// <summary>
@@ -96,7 +102,8 @@ namespace Bloom.AiImages
 
         /// <summary>
         /// A word for the program that asked, when it can do something about the error:
-        /// "needs-finish" (have Bloom finish the book first), "needs-lock" (lock the book first) or,
+        /// "needs-finish" (have Bloom finish the book first), "needs-lock" (lock the book first),
+        /// "changed" (somebody has changed the picture since; see <see cref="AiImagesRequest.ReplaceChanged"/>) or,
         /// from the AI Image Editor,
         /// "not-connected", "over-limit", "playground" or "no-price".
         /// </summary>

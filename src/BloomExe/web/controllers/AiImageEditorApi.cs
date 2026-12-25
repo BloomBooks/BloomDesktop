@@ -1332,11 +1332,11 @@ namespace Bloom.web.controllers
             public ImageCredits credits { get; set; }
 
             /// <summary>
-            /// For a run without the window: the SHA-256 of the picture's file, which the editor writes
-            /// into the history entry of a result. See AiImageRuns.
+            /// For a run without the window: what the slot shows, which the editor writes into the
+            /// history entry of a result. See AiImageRuns.GetFingerprint.
             /// </summary>
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string fileSha256 { get; set; }
+            public string fingerprint { get; set; }
 
             /// <summary>
             /// How much of its page this slot covers, as the front end measured it and wrote it
@@ -1368,6 +1368,13 @@ namespace Bloom.web.controllers
             /// </summary>
             [JsonIgnore]
             public string ServedRelativePath { get; set; }
+
+            /// <summary>
+            /// Which part of the picture the page shows, and how it is turned, as
+            /// <see cref="DescribeCrop"/> says it. Empty when the page shows the whole picture.
+            /// </summary>
+            [JsonIgnore]
+            public string Crop { get; set; }
         }
 
         /// <summary>
@@ -1451,6 +1458,7 @@ namespace Bloom.web.controllers
                                 : null,
                             FileName = relativePath,
                             ServedRelativePath = servedRelativePath,
+                            Crop = servedRelativePath == relativePath ? "" : DescribeCrop(element),
                         }
                     );
                 }
@@ -1590,6 +1598,30 @@ namespace Bloom.web.controllers
                 );
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The visible part of a cropped img, in proportion to the width of the picture, and its
+        /// transform. So it stays the same when only the size of the frame on the page changes.
+        /// </summary>
+        internal static string DescribeCrop(SafeXmlElement img)
+        {
+            var style = img.GetAttribute("style");
+            var frameStyle = (img.ParentNode?.ParentNode as SafeXmlElement)?.GetAttribute("style");
+            var pictureWidth = ImageUtils.GetNumberFromPx("width", style);
+            string Share(double pixels) =>
+                pictureWidth > 0
+                    ? (pixels / pictureWidth).ToString("0.000", CultureInfo.InvariantCulture)
+                    : "";
+            var transform = Regex.Match(style, @"(?<![\w-])transform\s*:\s*([^;]*)");
+            return string.Join(
+                " ",
+                Share(ImageUtils.GetNumberFromPx("left", style)),
+                Share(ImageUtils.GetNumberFromPx("top", style)),
+                Share(ImageUtils.GetNumberFromPx("width", frameStyle)),
+                Share(ImageUtils.GetNumberFromPx("height", frameStyle)),
+                transform.Groups[1].Value.Trim()
+            );
         }
 
         /// <summary>

@@ -40,9 +40,11 @@ Redrawing or cleaning pictures with Bloom's AI Image Editor, without its window:
                                            book does not show them yet.
   node bloom.mjs use-pictures <book folder> <result id>...
                                            Put pictures that were made into the book, with their credits.
-  For estimate-pictures and make-pictures:
+  Options for these:
     --picture <file>     Only this picture of the book, by its file name. Repeat it for more.
     --max-cost <dollars> The person agreed that the job may cost this much. Needed above 1 US dollar.
+    --replace-changed    use-pictures, or make-pictures with --use: the person said that you may replace a
+                         picture that somebody has changed since the new one was made from it.
     --use                make-pictures: put the pictures into the book at once.
     --model <id>         Another of the tool's models than the one that the person uses in the editor.
 
@@ -1084,6 +1086,10 @@ async function askAboutPictures(request, options) {
             throw new BloomError(
                 `${kWhyFirst[first]} Run "${first}" for it, then this again.`,
             );
+        if (reply.reason === "changed")
+            throw new PersonMustAct(
+                `${reply.error} If it is the new one, run this again with --replace-changed.`,
+            );
         if (reply.personMustAct) throw new PersonMustAct(reply.error);
         throw new BloomError(reply.error);
     }
@@ -1182,7 +1188,12 @@ export function madeLines({ editor, pictures, resultFiles }) {
 /** Put results into a book. */
 async function applyPictures(book, results, options) {
     const reply = await askAboutPictures(
-        { action: "apply", bookFolder: book, results },
+        {
+            action: "apply",
+            bookFolder: book,
+            results,
+            replaceChanged: options["replace-changed"] ?? false,
+        },
         options,
     );
     const lines = reply.applied.map(
@@ -1296,6 +1307,7 @@ async function main(args) {
                 json: flag,
                 help: flag,
                 use: flag,
+                "replace-changed": flag,
                 bloom: text,
                 tool: text,
                 model: text,

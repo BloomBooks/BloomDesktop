@@ -478,7 +478,11 @@ namespace Bloom.web.controllers
                             new BookInfo(aiRequest.BookFolder, true, new AlwaysEditSaveContext())
                         );
                         bookId = book.ID;
-                        reply = AiImageRuns.Apply(book, aiRequest.Results);
+                        reply = AiImageRuns.Apply(
+                            book,
+                            aiRequest.Results,
+                            aiRequest.ReplaceChanged
+                        );
                     }
                     // The AI that locked a book has us read it again when it has finished with it.
                     if (!_bookLocks.IsLocked(aiRequest.BookFolder))

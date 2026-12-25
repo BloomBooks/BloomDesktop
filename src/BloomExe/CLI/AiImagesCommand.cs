@@ -81,7 +81,8 @@ namespace Bloom.CLI
                                             new AlwaysEditSaveContext()
                                         )
                                     ),
-                                    request.Results
+                                    request.Results,
+                                    request.ReplaceChanged
                                 )
                         );
                     default:

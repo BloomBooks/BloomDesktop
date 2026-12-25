@@ -134,9 +134,9 @@ namespace Bloom.AiImages
             if (useFreeTestModel)
                 launch.apiKey = null;
             var pictures = GroupByPicture(launch.bookImages, book.FolderPath);
-            foreach (var picture in pictures)
-            foreach (var image in launch.bookImages.Where(i => picture.SlotIds.Contains(i.id)))
-                image.fileSha256 = picture.Sha256;
+            var fingerprints = pictures.SelectMany(p => p.Fingerprints).ToDictionary();
+            foreach (var image in launch.bookImages)
+                image.fingerprint = fingerprints.GetValueOrDefault(image.id);
             var init = JObject.FromObject(launch);
 
             using var browser = new OffScreenBrowser(contactsOnlyBloomServer: false);
@@ -267,6 +267,21 @@ namespace Bloom.AiImages
             return result;
         }
 
+        private static string GetHash(string path) =>
+            Convert.ToHexString(SHA256.HashData(RobustFile.ReadAllBytes(path)));
+
+        /// <summary>
+        /// What a slot shows: the content of the picture's file, its credits included, and which part of
+        /// it is visible. It changes when somebody puts another picture there, or changes or crops this one.
+        /// Bloom writes it into a result as sourceFingerprint, and compares it when the result is applied.
+        /// </summary>
+        /// <remarks>From the file and the crop, and not from the rendering of a cropped picture, which need
+        /// not come out byte for byte the same.</remarks>
+        internal static string GetFingerprint(
+            AiImageEditorApi.BookImage image,
+            string bookFolder
+        ) => $"{GetHash(Path.Combine(bookFolder, image.FileName))} {image.Crop}".TrimEnd();
+
         /// <summary>
         /// The book's pictures: the slots that show the same thing count as one, so that a picture
         /// which is on the cover and on a page is made once and paid for once. Leaves out empty slots.
@@ -282,9 +297,7 @@ namespace Bloom.AiImages
                 .Where(image => !image.isPlaceholder)
                 .Select(image => (image, path: Path.Combine(bookFolder, image.ServedRelativePath)))
                 .Where(entry => RobustFile.Exists(entry.path))
-                .GroupBy(entry =>
-                    Convert.ToHexString(SHA256.HashData(RobustFile.ReadAllBytes(entry.path)))
-                )
+                .GroupBy(entry => GetHash(entry.path))
                 .Select(group =>
                 {
                     var slots = group.Select(entry => entry.image).ToList();
@@ -301,7 +314,10 @@ namespace Bloom.AiImages
                         Where = slots.Select(slot => slot.pageLabel).ToList(),
                         SlotIds = slots.Select(slot => slot.id).ToList(),
                         Files = slots.Select(slot => slot.FileName).Distinct().ToList(),
-                        Sha256 = largest.ServedRelativePath == largest.FileName ? group.Key : null,
+                        Fingerprints = slots.ToDictionary(
+                            slot => slot.id,
+                            slot => GetFingerprint(slot, bookFolder)
+                        ),
                     };
                 })
                 .ToList();
@@ -473,7 +489,77 @@ namespace Bloom.AiImages
         {
             public string incomingSlotId { get; set; }
             public AiImageEditorApi.ImageCredits credits { get; set; }
-            public string sourceSha256 { get; set; }
+
+            /// <summary>What the slot showed when the result was made from it.</summary>
+            public string sourceFingerprint { get; set; }
+
+            /// <summary>
+            /// What the places showed right after this result was put there. Bloom adds this.
+            /// </summary>
+            public List<string> placedFingerprints { get; set; }
+        }
+
+        /// <summary>
+        /// Whether a slot still shows the picture that a result was made from, or another result that was
+        /// made from the same picture, unchanged since we put it there. To go from one result to
+        /// another is a choice. Anything else is somebody's work, which we must not replace unasked.
+        /// </summary>
+        private static bool IsAsWeLeftIt(
+            string shownNow,
+            string sourceFingerprint,
+            List<ResultSidecar> history
+        ) =>
+            // Null for a result of the editor's window, which does not say what it was made from.
+            sourceFingerprint != null
+            && (
+                shownNow == sourceFingerprint
+                || history.Any(other =>
+                    other.sourceFingerprint == sourceFingerprint
+                    && other.placedFingerprints?.Contains(shownNow) == true
+                )
+            );
+
+        /// <summary>
+        /// The .json files of all the results in a book's history that say what they were made from.
+        /// </summary>
+        private static List<ResultSidecar> ReadHistory(string bookFolder) =>
+            Directory
+                .EnumerateFiles(
+                    Path.Combine(bookFolder, AiImageEditorApi.kWorkingFolderName, "history"),
+                    "*.json"
+                )
+                .Select(path => RobustFile.ReadAllText(path))
+                // Some may be from an editor that stopped halfway.
+                .Where(json => json.Contains("\"sourceFingerprint\""))
+                .Select(json => JsonConvert.DeserializeObject<ResultSidecar>(json))
+                .ToList();
+
+        /// <summary>
+        /// Write into each result that was applied what its places show now, so that a later result of the
+        /// same picture can take its place; see <see cref="IsAsWeLeftIt"/>.
+        /// </summary>
+        private static void RecordPlacedFingerprints(
+            Book.Book book,
+            IEnumerable<(string slotId, string resultId)> applied
+        )
+        {
+            var images = AiImageEditorApi
+                .EnumerateBookImages(book.OurHtmlDom, book.FolderPath)
+                .ToDictionary(image => image.id);
+            foreach (var ofResult in applied.GroupBy(pair => pair.resultId))
+            {
+                var path = Path.ChangeExtension(
+                    FindResultFile(book.FolderPath, ofResult.Key),
+                    "json"
+                );
+                var sidecar = JObject.Parse(RobustFile.ReadAllText(path));
+                sidecar["placedFingerprints"] = new JArray(
+                    ofResult
+                        .Select(pair => GetFingerprint(images[pair.slotId], book.FolderPath))
+                        .Distinct()
+                );
+                RobustFile.WriteAllText(path, sidecar.ToString(Formatting.None));
+            }
         }
 
         /// <summary>
@@ -481,7 +567,12 @@ namespace Bloom.AiImages
         /// that each was made for, and in every other place that shows the same picture.
         /// </summary>
         /// <param name="book">The real book, read from the disk just now. It must not be open for editing.</param>
-        internal static AiImagesReply Apply(Book.Book book, List<string> resultIds)
+        /// <param name="replaceChanged">see <see cref="AiImagesRequest.ReplaceChanged"/></param>
+        internal static AiImagesReply Apply(
+            Book.Book book,
+            List<string> resultIds,
+            bool replaceChanged = false
+        )
         {
             if (resultIds == null || resultIds.Count == 0)
                 throw new RefusedException("Say which results to put into the book.");
@@ -492,7 +583,8 @@ namespace Bloom.AiImages
             var replacements = GetReplacements(
                 resultIds,
                 GroupByPicture(images, book.FolderPath),
-                book.FolderPath
+                book.FolderPath,
+                replaceChanged
             );
 
             // Only now, because this can save the book, and a refusal must leave it as it was. The slots
@@ -505,6 +597,14 @@ namespace Bloom.AiImages
             );
             foreach (var _ in commit.results.Where(result => result.ok))
                 AnalyticsApi.TrackChangePicture("ai-editor", book.ID);
+
+            RecordPlacedFingerprints(
+                book,
+                commit
+                    .results.Zip(replacements)
+                    .Where(pair => pair.First.ok)
+                    .Select(pair => (pair.First.incomingId, pair.Second.resultId))
+            );
 
             var labels = images.ToDictionary(image => image.id, image => image.pageLabel);
             var problems = commit
@@ -535,9 +635,11 @@ namespace Bloom.AiImages
         internal static List<AiImageEditorApi.CommitReplacement> GetReplacements(
             List<string> resultIds,
             List<AiImagesPicture> pictures,
-            string bookFolder
+            string bookFolder,
+            bool replaceChanged
         )
         {
+            var history = new Lazy<List<ResultSidecar>>(() => ReadHistory(bookFolder));
             var replacements = new List<AiImageEditorApi.CommitReplacement>();
             foreach (var resultId in resultIds)
             {
@@ -555,23 +657,24 @@ namespace Bloom.AiImages
                     throw new RefusedException(
                         $"The place that result \"{resultId}\" was made for is no longer in the book, or it is empty."
                     );
-                // Another result may be replaced on purpose, to choose a different one.
-                var currentName = picture.File;
-                var isAiImage = currentName.StartsWith("ai-image", StringComparison.Ordinal);
-                if (
-                    !isAiImage
-                    && picture.Sha256 != null
-                    && sidecar.sourceSha256 != null
-                    && !sidecar.sourceSha256.Equals(picture.Sha256, StringComparison.Ordinal)
-                )
+                var slotId = sidecar.incomingSlotId;
+                var isAsWeLeftIt = IsAsWeLeftIt(
+                    picture.Fingerprints[slotId],
+                    sidecar.sourceFingerprint,
+                    history.Value
+                );
+                if (!isAsWeLeftIt && !replaceChanged)
                     throw new RefusedException(
-                        $"Result \"{resultId}\" was made from another picture than the one that is there now, {picture.File}. Somebody has changed it since. Ask the person which one they want, and if it is the new one, make the result again.",
-                        personMustAct: true
+                        $"The picture that is now on {picture.Where[picture.SlotIds.IndexOf(slotId)]} may not be the one that result \"{resultId}\" was made from: somebody may have changed or replaced it since. Ask the person which one they want. If it is the one in the book, leave it or make the result again.",
+                        personMustAct: true,
+                        reason: "changed"
                     );
+                // What else shows a changed picture has nothing to do with the result.
+                var slotIds = isAsWeLeftIt ? picture.SlotIds : new List<string> { slotId };
                 replacements.AddRange(
-                    picture.SlotIds.Select(slotId => new AiImageEditorApi.CommitReplacement
+                    slotIds.Select(id => new AiImageEditorApi.CommitReplacement
                     {
-                        incomingId = slotId,
+                        incomingId = id,
                         resultId = resultId,
                         credits = sidecar.credits,
                     })

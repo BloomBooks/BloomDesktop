@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using Bloom.AiImages;
 using Bloom.CLI;
+using Bloom.SafeXml;
 using Bloom.web.controllers;
 using BloomTests.Book;
 using Newtonsoft.Json;
@@ -42,7 +43,7 @@ namespace BloomTests.AiImages
             string slotId,
             Color color,
             object credits = null,
-            string sourceSha256 = null
+            string source = null
         )
         {
             MakePicture($".ai-image-editor/history/{id}.png", color);
@@ -55,7 +56,7 @@ namespace BloomTests.AiImages
                         toolId = "change_style",
                         incomingSlotId = slotId,
                         credits,
-                        sourceSha256,
+                        sourceFingerprint = source,
                     }
                 )
             );
@@ -343,7 +344,8 @@ namespace BloomTests.AiImages
                     creator = "Ann",
                     copyrightNotice = "Copyright © 2020, Ann",
                     licenseUrl = "http://creativecommons.org/licenses/by/4.0/",
-                }
+                },
+                Shown(book, kPage1 + ":0")
             );
 
             var reply = AiImageRuns.Apply(book, new List<string> { "abc" });
@@ -371,36 +373,100 @@ namespace BloomTests.AiImages
             }
         }
 
+        // What a slot of the book shows now, as a run would record it in a result.
+        private string Shown(Bloom.Book.Book book, string slotId) =>
+            AiImageRuns.GetFingerprint(
+                AiImageEditorApi
+                    .EnumerateBookImages(book.OurHtmlDom, book.FolderPath)
+                    .Single(image => image.id == slotId),
+                book.FolderPath
+            );
+
+        private static SafeXmlElement ImgOf(Bloom.Book.Book book, string pageId) =>
+            book.OurHtmlDom.SelectSingleNode($"//div[@id='{pageId}']//img");
+
+        private static void AssertRefusedAsChanged(Bloom.Book.Book book, string resultId)
+        {
+            var refusal = Assert.Throws<AiImageRuns.RefusedException>(() =>
+                AiImageRuns.Apply(book, new List<string> { resultId })
+            );
+            Assert.That(refusal.ToReply().Reason, Is.EqualTo("changed"));
+            Assert.That(refusal.ToReply().PersonMustAct, Is.True);
+        }
+
         [Test]
-        public void Apply_PictureChangedSinceTheResultWasMade_IsRefused()
+        public void Apply_AnotherPictureIsThereNow_IsRefusedUntilThePersonSaysSo()
         {
             var book = MakeBookWithPictures();
-            string HashOf(string file) =>
-                Convert.ToHexString(
-                    System.Security.Cryptography.SHA256.HashData(
-                        RobustFile.ReadAllBytes(Path.Combine(BookFolder, file))
-                    )
-                );
-            var hash = HashOf("cat.png");
-            MakeResult("abc", kPage1 + ":0", Color.Black, sourceSha256: hash);
-            MakeResult("def", kPage1 + ":0", Color.White, sourceSha256: hash);
-            MakeResult("old", kPage2 + ":0", Color.White, sourceSha256: hash); // dog.png is there
+            // Made from a dog.png that was there before, for the place that shows cat.png now.
+            MakeResult("abc", kPage1 + ":0", Color.Black, source: Shown(book, kPage2 + ":0"));
 
-            Assert.Throws<AiImageRuns.RefusedException>(() =>
-                AiImageRuns.Apply(book, new List<string> { "old" })
-            );
+            AssertRefusedAsChanged(book, "abc");
+
+            var reply = AiImageRuns.Apply(book, new List<string> { "abc" }, replaceChanged: true);
+            // Only there: the other place that shows cat.png was never part of this.
+            Assert.That(reply.Applied.Single().Where, Is.EqualTo("Page 1"));
+            Assert.That(reply.Applied.Single().OldFile, Is.EqualTo("cat.png"));
+        }
+
+        [Test]
+        public void Apply_ResultDoesNotSayWhatItWasMadeFrom_IsRefused()
+        {
+            var book = MakeBookWithPictures();
+            MakeResult("fromWindow", kPage1 + ":0", Color.Black);
+            AssertRefusedAsChanged(book, "fromWindow");
+        }
+
+        [Test]
+        public void Apply_PictureCroppedSince_IsRefused_ButNotOneCroppedBefore()
+        {
+            var book = MakeBookWithPictures();
+            MakeResult("whole", kPage1 + ":0", Color.Black, source: Shown(book, kPage1 + ":0"));
+            const string kCrop = "width: 400px; left: -100px; top: -20px;";
+            ImgOf(book, kPage1).SetAttribute("style", kCrop);
+            var cropped = Shown(book, kPage1 + ":0");
+            Assert.That(cropped, Does.Contain(" 0.000 0.000").Or.Contain("-0.250"));
+
+            AssertRefusedAsChanged(book, "whole");
+
+            MakeResult("ofPart", kPage1 + ":0", Color.Black, source: cropped);
+            ImgOf(book, kPage1).SetAttribute("style", kCrop.Replace("-100px", "-140px"));
+            AssertRefusedAsChanged(book, "ofPart");
+
+            ImgOf(book, kPage1).SetAttribute("style", kCrop);
+            Assert.That(AiImageRuns.Apply(book, new List<string> { "ofPart" }).Error, Is.Null);
+        }
+
+        [Test]
+        public void Apply_AnotherResultOfTheSamePicture_IsAllowedUntilSomebodyChangesTheFirst()
+        {
+            var book = MakeBookWithPictures();
+            var source = Shown(book, kPage2 + ":0");
+            MakeResult("abc", kPage2 + ":0", Color.Black, source: source);
+            MakeResult("def", kPage2 + ":0", Color.White, source: source);
             Assert.That(AiImageRuns.Apply(book, new List<string> { "abc" }).Error, Is.Null);
-            // To take another result in place of the first is a choice, and not an accident.
-            Assert.That(AiImageRuns.Apply(book, new List<string> { "def" }).Error, Is.Null);
+
+            var reply = AiImageRuns.Apply(book, new List<string> { "def" });
+
+            Assert.That(reply.Error, Is.Null);
+            // The person crops the result that is there now.
+            ImgOf(book, kPage2).SetAttribute("style", "width: 400px; left: -100px; top: -20px;");
+            AssertRefusedAsChanged(book, "abc");
+
+            // Or puts one of their own there, whatever its name.
+            ImgOf(book, kPage2).RemoveAttribute("style");
+            MakePicture(reply.Applied.Single().NewFile, Color.Green);
+            AssertRefusedAsChanged(book, "abc");
         }
 
         [Test]
         public void Apply_UnknownResultOrTwoForOnePicture_ChangesNothing()
         {
             var book = MakeBookWithPictures();
-            MakeResult("abc", kPage1 + ":0", Color.Black);
+            var source = Shown(book, kPage1 + ":0");
+            MakeResult("abc", kPage1 + ":0", Color.Black, source: source);
             // The other place that shows the same picture.
-            MakeResult("def", kPage2 + ":1", Color.White);
+            MakeResult("def", kPage2 + ":1", Color.White, source: source);
             MakeResult("gone", "nosuchpage:0", Color.White);
 
             var messages = new List<string>();

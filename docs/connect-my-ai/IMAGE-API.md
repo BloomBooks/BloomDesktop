@@ -56,6 +56,10 @@ A picture takes a minute or so, and a book ten minutes or more. Holding a book f
   has the collection open, if one has, under the same rule as `external/process-book`: not while the book is open in the Publish tab, and
   in the Edit tab only when the AI has locked it. The dialog that shows during `process-book` keeps the person out meanwhile.
 
+**`apply` never replaces somebody's later work without a word.** A result remembers what its place showed when it was made: the
+content of the file, credits included, and the crop. `apply` refuses when the place shows anything else, unless it shows another result
+made from the same picture, just as `apply` left it. After the person has said so, `replaceChanged` overrides this.
+
 The same picture on the cover and on a page is made once, and `apply` puts it in both places. We compare the content of the files,
 because after an `apply` each place has a file of its own.
 
@@ -88,8 +92,9 @@ Bloom has no credits of its own for this. The feature needs the same subscriptio
 - **John's rule** of 24 December 2026: a job of 1 US dollar or less needs no question, and a job that costs more waits for the person's
   yes. `estimate` gives the total and says whether `run` would refuse it.
 - **Bloom enforces the amount, and not the yes.** `run` refuses a job whose estimate is above 1 dollar unless the request names a higher
-  `maxCostUsd`. While it runs, it stops before a picture that would go past the limit. The four pictures that are under way together can
-  go past it, because their cost is known only when they are done. An AI that names an amount without asking, or that splits a job into
+  `maxCostUsd`. While it runs, it checks the limit before every request to OpenRouter, also when one picture asks again after an answer
+  without a picture, and it counts what each answer cost. A price is known only from the answer. So the four requests that are under way
+  together can still cost more than was expected of them, and after that each request is expected to cost as much as the dearest so far. An AI that names an amount without asking, or that splits a job into
   small ones, is not stopped by this. The spending limit that a person can set for the key at OpenRouter always holds.
 
 ## Trying it for nothing

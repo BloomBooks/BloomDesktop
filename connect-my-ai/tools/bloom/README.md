@@ -86,6 +86,9 @@ the person then uses the editor's window.
 - **`use-pictures`** puts results into the book, each on every page that shows that picture, with the artist, copyright and
   license of the old one. `lock` the book before and `refresh` it after, as for any change. The person
   must not have it open in the Publish tab.
+- `use-pictures` refuses to replace a picture that somebody has changed, cropped or replaced since the new one was made
+  from it, and an old result of the editor's window, which does not say what it was made from. Ask the person. If they want
+  the new one, add `--replace-changed`. Going from one of your results to another for the same picture needs no such word.
 - **Every result stays** in `.ai-image-editor/history` in the book folder, beside the old picture. The person sees them all
   in the editor's window, and can put an old one back there.
 - "Bloom has not laid out this book's pages" means: run `finish` first.
