@@ -782,6 +782,48 @@ describe("canvases", () => {
             '<div data-book="customOutsideFrontCover" lang="*"><div class="bloom-canvas"><div class="bloom-canvas-element"><div></div></div></div></div><div data-book="contentLanguage1"',
         ]),
     );
+    const cropped = (frame, img) =>
+        change(
+            GOOD,
+            [
+                /(<div class="bloom-canvas-element [^>]*style=")[^"]*/.exec(
+                    GOOD,
+                )[0],
+                `${/(<div class="bloom-canvas-element [^>]*style=")/.exec(GOOD)[0]}${frame}`,
+            ],
+            [IMG, IMG.replace("<img", `<img style="${img}"`)],
+        );
+    breaks(
+        "a cropped picture that leaves a strip of its frame empty",
+        ["canvas/crop-covers-frame"],
+        cropped(
+            "width: 200px; height: 100px",
+            "width: 250px; left: -80px; top: 0px",
+        ),
+    );
+    breaks(
+        "a cropped picture that covers its frame",
+        [],
+        cropped(
+            "width: 200px; height: 100px",
+            "width: 250px; left: -50px; top: -10px",
+        ),
+    );
+    const moving = (start, end) =>
+        change(GOOD, [
+            '<div class="bloom-canvas bloom-has-canvas-element"',
+            `<div class="bloom-canvas bloom-has-canvas-element" data-initialrect="${start}" data-finalrect="${end}"`,
+        ]);
+    breaks(
+        "motion that Bloom can play",
+        [],
+        moving("0 0 0.75 0.75", "0.4 0.3 0.4 0.4"),
+    );
+    breaks(
+        "motion that would stretch the picture",
+        ["canvas/motion-rectangle"],
+        moving("0 0 1 1", "0.4 0.3 0.2 0.6"),
+    );
     breaks(
         "an element outside a canvas",
         ["canvas/element-in-canvas"],

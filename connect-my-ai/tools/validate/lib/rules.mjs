@@ -374,6 +374,20 @@ export const RULES = [
         rule: "In a book that Bloom 6.2 or later has saved, a `.bloom-imageContainer` is a direct child of a `.bloom-canvas-element`.",
         why: "Bloom 6.2 changed the structure. It converts older books when it opens them, but does not look for the old form in a book that it has already converted.",
     },
+    {
+        id: "canvas/crop-covers-frame",
+        severity: "warning",
+        page: "canvas.md",
+        rule: "A cropped picture (an `<img>` with a `width` in its `style`) covers the whole width of its `.bloom-canvas-element`: `left` and `top` are 0 or less.",
+        why: "A strip beside the picture stays empty, and it shows only on the page. `cropEdits` in `tools/lib/pictures.mjs` works the numbers out.",
+    },
+    {
+        id: "canvas/motion-rectangle",
+        severity: "warning",
+        page: "canvas.md",
+        rule: "`data-initialrect` and `data-finalrect` each have four numbers from 0 to 1: left, top, width and height, with the width equal to the height.",
+        why: "They are shares of the canvas. Bloom Player stretches the picture when the two last numbers differ.",
+    },
 
     // --- Files that the book refers to -----------------------------------------------------
     {

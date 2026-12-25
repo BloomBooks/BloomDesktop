@@ -36,7 +36,7 @@ such as speech bubbles, labels and more pictures.
   that are not Bloom's editor show it. `svg.comical-alternate` are drawings for the other languages.
 - `aria-hidden="true"` on the `.bloom-canvas` is the user's tick "This image should not be described". The description of
   the picture is a group beside it: [picture-descriptions.md](picture-descriptions.md).
-- A cropped picture has a `style` on its `<img>` with a `width`, and perhaps `left` and `top`, larger than its frame.
+- A cropped picture has a `style` on its `<img>`: see "Cropping a picture".
 
 ## The structure in older books (`maintenanceLevel` below 7)
 
@@ -84,8 +84,10 @@ canvas the class `bloom-has-canvas-element`. Then have Bloom finish the book, wh
 ## Changing a picture
 
 1. Put the new file in the book folder, with a new name.
-2. Copy the credit into it with `tools/pictures/copy-credit.mjs`. Bloom takes the copyright, creator and license from
-   the file and writes them over the attributes on the page, so attributes that you set by hand do not last.
+2. Put the credit into it with `tools/pictures/copy-credit.mjs`: that of the old file, or one that you give with
+   `--artist`, `--copyright` and `--license`. Bloom takes the copyright, creator and license from the file and writes
+   them over the attributes on the page, so attributes that you set by hand do not last. To give one credit to all
+   pictures of a book, name them all, and leave out `license.png` and the thumbnails.
 3. **Same shape** (ratio of width to height) as the old one: change the `src` (URL-encoded: `lost%20dog%20bw.png`), and
    nothing on the page moves. **Another shape**: replace the whole frame. Take out the canvas element with
    `bloom-backgroundImage`, and put a plain `<img src="new.jpg">` directly into the `.bloom-canvas`. Bloom keeps an old
@@ -93,6 +95,42 @@ canvas the class `bloom-has-canvas-element`. Then have Bloom finish the book, wh
    help. Then have Bloom lay out the book.
 4. The cover's picture is also in the data div: see [data-div.md](data-div.md).
 5. Leave `placeHolder.png` as it is. It marks a place with no picture.
+
+**Where free pictures are.** If Art of Reading is installed, its folder is `%ProgramData%\SIL\ImageCollections\Art Of
+Reading`: `index.txt` has a line for each of its ink drawings, with tabs between the file name, the artist, the country
+and the words to search by, in twelve languages. The files are in `images\<country>\` and carry their credit. On the internet,
+`https://api.openverse.org/v1/images/?q=dog&license=by,by-sa,cc0` needs no key and gives each picture's address, creator
+and license. Look at a picture before you use it, and show the person your choice.
+
+**A white background** on a colored page or over another picture: Bloom makes it transparent by itself in line drawings.
+The class `bloom-transparent` on the `<img>` does it for any picture, and `bloom-opaque` keeps the white (Bloom 6.5). For
+the cover, the class goes on `coverImage` in the data div. Pictures of pages that you make from the files show it white
+in any case.
+
+## Cropping a picture
+
+The file stays whole. The frame (`.bloom-canvas-element`) has the size of the part that shows, and the `<img>` in it has the
+size of the whole picture at that scale: `style="width: 576px; left: -230px; top: -44px"`. `cropEdits` in
+`tools/lib/pictures.mjs` works the numbers out, for your program ([../core/writing-a-program.md](../core/writing-a-program.md)):
+
+```js
+const { cropEdits, pictureSize } = await import(lib + "lib/pictures.mjs");
+edits.push(...cropEdits(img, pictureSize(fs.readFileSync(pictureFile)), { left: 300, top: 0, width: 500, height: 640 }));
+```
+
+- The part is in dots of the file, so look at the picture itself to find it. `"fill"` crops evenly until the picture
+  fills its space (Bloom's "Expand image to fill space"), and `"all"` takes off cropping, turning and flipping ("Reset image").
+- For the cover, give it the `coverImage` element of the data div in place of the `<img>`.
+- Bloom has to have laid out the page before. Then the numbers are right at once, and no `finish` is needed.
+- What lies over the picture stays where it was, so look at pages with bubbles.
+
+## Motion: moving over a picture
+
+`data-initialrect="0 0 0.75 0.75" data-finalrect="0.4 0.3 0.4 0.4"` on the first `.bloom-canvas` of a page makes Bloom Player
+move from one part of the picture to the other, while the page is read. The numbers are left, top, width and height, as
+shares of the canvas, and **the width equals the height**, or the picture is stretched. Readers see it when they turn the phone
+sideways, and only if `publish-settings.json` has `"motion": true` under `bloomPUB` (the "Motion Book" box in the Publish
+tab). It needs a Pro subscription.
 
 ## What only Bloom can do
 

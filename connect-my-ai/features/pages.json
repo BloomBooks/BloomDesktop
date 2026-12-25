@@ -429,7 +429,9 @@
                 "translator's guide"
             ],
             "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > [Special Pages](TemplateBooks.BookName.Special Pages) > [Translation Instructions](TemplateBooks.PageLabel.Translation Instructions)",
-            "agent": "person",
+            "see": "format/adding-a-page.md#a-page-from-blooms-template-books",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "note": "It shows only in the Edit tab."
         },
         {

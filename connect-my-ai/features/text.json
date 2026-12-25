@@ -155,7 +155,7 @@
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Highlighting](EditTab.FormatDialog.Highlighting)",
             "stores": "rules with ui-audioCurrent in userModifiedStyles",
             "see": "format/styles.md#rules-for-writing-in-this-block",
-            "agent": "person"
+            "agent": "files"
         },
         {
             "id": "canvas-text-padding",
@@ -356,8 +356,9 @@
                 "picture beside a paragraph"
             ],
             "where": "The [Edit](EditTab.Edit) tab > right-click in the text > [Insert Image](EditTab.InlineImage.InsertImage)",
-            "stores": "an image inside the text box",
-            "agent": "person",
+            "stores": "a .bloom-inlineImage in each language's box",
+            "see": "format/translation-groups.md#what-can-be-set-on-one-box",
+            "agent": "files",
             "since": "6.6",
             "note": "Not on front and back matter pages, and not in text on a canvas."
         },
@@ -414,7 +415,7 @@
             "where": "The [Edit](EditTab.Edit) tab > switch on [Change Layout](EditTab.CustomPage.ChangeLayout) > the gear in the middle of the text box > [Text Box Properties](EditTab.TextBoxProperties.Title) > [Language](EditTab.TextBoxProperties.LanguageTab)",
             "stores": "data-default-languages on the group",
             "see": "format/translation-groups.md#which-languages-show-data-default-languages",
-            "agent": "person"
+            "agent": "files"
         },
         {
             "id": "vertical-alignment",
@@ -445,7 +446,9 @@
                 "callout box"
             ],
             "where": "The [Edit](EditTab.Edit) tab > switch on [Change Layout](EditTab.CustomPage.ChangeLayout) > the gear in the middle of the text box > [Text Box Properties](EditTab.TextBoxProperties.Title) > [Borders & Background](EditTab.TextBoxProperties.BordersAndBackground)",
-            "agent": "person"
+            "stores": "classes such as bloom-borderstyle-black on the group",
+            "see": "format/translation-groups.md#what-can-be-set-on-one-box",
+            "agent": "files"
         },
         {
             "id": "hint-bubble",
@@ -461,8 +464,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > switch on [Change Layout](EditTab.CustomPage.ChangeLayout) > the gear in the middle of the text box > [Text Box Properties](EditTab.TextBoxProperties.Title) > [Hint Bubbles](EditTab.TextBoxProperties.HintBubbles)",
             "stores": "a <label class=\"bubble\"> in the group",
-            "see": "format/translation-groups.md",
-            "agent": "person",
+            "see": "format/translation-groups.md#what-can-be-set-on-one-box",
+            "agent": "files",
             "note": "Only in a template, such as a book made with Template Starter."
         },
         {

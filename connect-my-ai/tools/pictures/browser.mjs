@@ -265,7 +265,8 @@ const fontRules = () =>
 // The space that Bloom's preview puts between pages is not part of a page.
 const kPlainPages = "div.bloom-page{border-bottom-width:0!important}";
 // About where Bloom will put the main picture of a pane when it lays the page out again: as large as fits.
-const kRefitPictures = `.bloom-canvas>.bloom-backgroundImage{width:100%!important;height:100%!important;left:0!important;top:0!important}
+// A cropped picture keeps its numbers, because its frame has the shape of the part that shows.
+const kRefitPictures = `.bloom-canvas>.bloom-backgroundImage:not(:has(img[style*=width])){width:100%!important;height:100%!important;left:0!important;top:0!important}
 .bloom-canvas>.bloom-backgroundImage .bloom-imageContainer{width:100%;height:100%}
 .bloom-canvas>.bloom-backgroundImage img:not([style*=width]){width:100%!important;height:100%!important;object-fit:contain!important}`;
 

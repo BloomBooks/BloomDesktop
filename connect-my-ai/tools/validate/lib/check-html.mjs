@@ -906,8 +906,31 @@ const checkCanvases = ({
                     `This .bloom-imageContainer has ${images.length} <img> children and must have one.${images.length === 0 ? ' For an empty one, use <img src="placeHolder.png"/>.' : ""}`,
                     container,
                 );
+            for (const img of images) checkCrop(img, el, add);
         }
     }
+    for (const canvas of withClass("bloom-canvas"))
+        if (canvas.attrs["data-initialrect"] !== undefined)
+            for (const name of ["data-initialrect", "data-finalrect"]) {
+                const numbers = (canvas.attrs[name] ?? "")
+                    .trim()
+                    .split(/\s+/)
+                    .map(Number);
+                const [left, top, width, height] = numbers;
+                const isGood =
+                    numbers.length === 4 &&
+                    Math.min(left, top) >= -0.01 &&
+                    Math.min(width, height) > 0 &&
+                    Math.max(left + width, top + height) <= 1.01 &&
+                    // Bloom rounds to whole pixels.
+                    Math.abs(width - height) < 0.03;
+                if (!isGood)
+                    add(
+                        "canvas/motion-rectangle",
+                        `${name} is "${canvas.attrs[name] ?? ""}".`,
+                        canvas,
+                    );
+            }
     if (maintenanceLevel >= 7)
         for (const container of withClass("bloom-imageContainer"))
             if (!container.parent.has("bloom-canvas-element"))
@@ -916,6 +939,29 @@ const checkCanvases = ({
                     `This .bloom-imageContainer is inside ${describe(container.parent)} and must be in a .bloom-canvas-element.`,
                     container,
                 );
+};
+
+/** A cropped picture is larger than its frame, and covers it. */
+const checkCrop = (img, frame, add) => {
+    const style = img.attrs.style ?? "";
+    const px = (text, name) => {
+        const found = text.match(
+            new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*(-?[\\d.]+)px`),
+        );
+        return found && Number(found[1]);
+    };
+    const width = px(style, "width");
+    const frameWidth = px(frame.attrs.style ?? "", "width");
+    // What is turned on its side covers its frame in another way.
+    if (!width || !frameWidth || /rotate\(-?(90|270)deg/.test(style)) return;
+    const left = px(style, "left") ?? 0;
+    const top = px(style, "top") ?? 0;
+    if (left > 2 || top > 2 || left + width < frameWidth - 2)
+        add(
+            "canvas/crop-covers-frame",
+            `The picture is ${width}px wide and starts at ${left}px, ${top}px, and its frame is ${frameWidth}px wide.`,
+            img,
+        );
 };
 
 const checkAudioMarkup = ({ everything, inDataDiv, pageOf, add }) => {

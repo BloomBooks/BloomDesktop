@@ -29,7 +29,8 @@ All the tools with a "before" accept that.
 | --- | --- |
 | Save the books before and after each stage, and undo | `snapshot/snapshot.mjs take "<collection>" "<what comes next>"`. **Its `restore` writes** |
 | Make a new book from an old one | `copy-book/copy-book.mjs "<book>" --name "<new name>" --write`. **Writes** a new book |
-| Put the credit of the old picture file into the new one | `pictures/copy-credit.mjs dog.png dog-new.png`. **Writes** the second file |
+| Put the credit of the old picture file into the new one, or a given credit into many files | `pictures/copy-credit.mjs dog.png dog-new.png`. **Writes** the second file |
+| Add a page that Bloom has ready: a game, a quiz, a video, another arrangement | `pages/add-page.mjs "<book>" "Just Video" --after 7 --write`. **Writes**. `--list` names them |
 | Change a book's words, pages, panes, styles, pictures | your own program: [writing-a-program.md](writing-a-program.md) |
 | Have Bloom lay out the pages and bring the books up to date | `bloom/bloom.mjs finish "<book>"`. **Writes** |
 | Keep the person and Bloom from changing a book while you do | `bloom/bloom.mjs lock "<book>"`, until `refresh` |
@@ -70,6 +71,6 @@ or let Bloom finish the book and report what does not fit.
 ## For your own program
 
 `tools/lib/` has what the tools share: `books.mjs` (collections, books, pages, texts, edits), `panes.mjs` (how a page is
-divided, moving a divider), `styles.mjs` (the size of a named style), `pictures.mjs` (size and credit of a picture file), `theme.mjs` (the theme that Bloom will choose),
+divided, moving a divider), `styles.mjs` (the size of a named style), `pictures.mjs` (size and credit of a picture file, cropping), `theme.mjs` (the theme that Bloom will choose),
 `words.mjs` (splitting text into words), `xlsx.mjs` (spreadsheets) and `installed-bloom.mjs` (fonts and programs that
 come with Bloom).

@@ -34,7 +34,8 @@ export async function runTool(importMetaUrl, usage, options, main) {
             console.log(usage);
             return;
         }
-        if (!parsed.positionals.length && !parsed.values.from) throw new ToolError(usage);
+        if (!parsed.positionals.length && !parsed.values.from && !parsed.values.list)
+            throw new ToolError(usage);
         process.exitCode = (await main(parsed.positionals, parsed.values)) ?? 0;
     } catch (error) {
         if (!(error instanceof ToolError)) throw error;

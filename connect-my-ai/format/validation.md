@@ -106,6 +106,8 @@ See [canvas.md](canvas.md).
 - **`canvas/element-content`** (error): A `.bloom-canvas-element` directly contains a picture, text, video, sound, activity or rectangle. *An element with nothing in it shows as an empty box that the user cannot fill.*
 - **`canvas/one-image-per-container`** (error): A `.bloom-imageContainer` in a canvas element has exactly one direct `<img>`. *Bloom changes, crops and describes the one picture it finds there.*
 - **`canvas/container-in-element`** (warning): In a book that Bloom 6.2 or later has saved, a `.bloom-imageContainer` is a direct child of a `.bloom-canvas-element`. *Bloom 6.2 changed the structure. It converts older books when it opens them, but does not look for the old form in a book that it has already converted.*
+- **`canvas/crop-covers-frame`** (warning): A cropped picture (an `<img>` with a `width` in its `style`) covers the whole width of its `.bloom-canvas-element`: `left` and `top` are 0 or less. *A strip beside the picture stays empty, and it shows only on the page. `cropEdits` in `tools/lib/pictures.mjs` works the numbers out.*
+- **`canvas/motion-rectangle`** (warning): `data-initialrect` and `data-finalrect` each have four numbers from 0 to 1: left, top, width and height, with the width equal to the height. *They are shares of the canvas. Bloom Player stretches the picture when the two last numbers differ.*
 
 ## Picture files
 

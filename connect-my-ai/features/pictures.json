@@ -41,7 +41,9 @@
                 "gallery of illustrations"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > [Choose image from your computer...](EditTab.Image.ChooseImage) > [Search](ImageLibrary.Search). Sources are [This Computer](ImageLibrary.ThisComputer) and [Online Sources](ImageLibrary.OnlineSources); Art of Reading must be installed once",
-            "agent": "person",
+            "see": "format/canvas.md#changing-a-picture",
+            "agent": "files",
+            "how": "your own search of Art of Reading, if it is installed, or of the internet",
             "since": "6.5",
             "note": "Bloom keeps the credit of a picture found this way."
         },
@@ -77,8 +79,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > drag one of the handles on its sides ([Crop](EditTab.Toolbox.ComicTool.Handle.Crop)). The handle in the middle moves the picture in its frame ([Move image](EditTab.Toolbox.ComicTool.Handle.Shift))",
             "stores": "width, left and top in the style of the <img>. The file is not cut",
-            "see": "format/canvas.md#the-structure-in-bloom-62-and-later-maintenancelevel-7-or-more",
-            "agent": "person",
+            "see": "format/canvas.md#cropping-a-picture",
+            "agent": "files",
+            "how": "cropEdits in tools/lib/pictures.mjs",
             "since": "6.2",
             "note": "The middle handle appears only when the picture is cropped."
         },
@@ -96,8 +99,10 @@
                 "expand the image"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > the ... button below it, or right-click it > [Expand image to fill space](EditTab.Toolbox.ComicTool.Options.FillSpace)",
-            "see": "format/canvas.md#the-structure-in-bloom-62-and-later-maintenancelevel-7-or-more",
-            "agent": "person",
+            "stores": "the same as cropping",
+            "see": "format/canvas.md#cropping-a-picture",
+            "agent": "files",
+            "how": "cropEdits in tools/lib/pictures.mjs, with \"fill\"",
             "since": "6.2",
             "note": "Bloom crops the picture to the shape of the space. Not for a picture that lies on another picture."
         },
@@ -114,7 +119,10 @@
                 "full picture is gone"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > the ... button below it, or right-click it > [Reset image](EditTab.Image.Reset)",
-            "agent": "person",
+            "stores": "the style of the <img> is taken off",
+            "see": "format/canvas.md#cropping-a-picture",
+            "agent": "files",
+            "how": "cropEdits in tools/lib/pictures.mjs, with \"all\"",
             "since": "6.2"
         },
         {
@@ -149,8 +157,9 @@
                 "opaque picture"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > the ... button below it, or right-click it > [Transparency](EditTab.Image.Transparency) > [Auto](EditTab.Image.Transparency.Auto), [Transparent](EditTab.Image.Transparency.Transparent) or [Opaque](EditTab.Image.Transparency.Opaque)",
-            "stores": "a class such as bloom-transparent on the <img>",
-            "agent": "person",
+            "stores": "the class bloom-transparent or bloom-opaque on the <img>",
+            "see": "format/canvas.md#changing-a-picture",
+            "agent": "files",
             "since": "6.5"
         },
         {
@@ -222,8 +231,10 @@
                 "fill in all credits"
             ],
             "where": "The [Edit](EditTab.Edit) tab > hold the mouse over a picture > [Edit image credits, copyright, & license](EditTab.Image.EditMetadata) > [Add this info to all images in this book](CopyrightAndLicense.CopyToAllImages)",
-            "see": "core/pictures-and-sound.md#changing-a-picture-file",
-            "agent": "person",
+            "stores": "the credit inside each picture file",
+            "see": "format/canvas.md#changing-a-picture",
+            "agent": "files",
+            "how": "tools/pictures/copy-credit.mjs with --artist, --copyright and --license",
             "since": "6.5",
             "note": "The button appears when the credit is complete."
         },

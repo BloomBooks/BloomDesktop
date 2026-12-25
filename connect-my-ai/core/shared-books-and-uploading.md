@@ -35,10 +35,26 @@ A new book, such as one made with `copy-book.mjs`, is this person's alone until 
 
 Publishing works on a copy and leaves things out. **A page whose only text is in a language that is not chosen for
 publishing is dropped without a word**, which happens easily to a page that you add in a second language. The choice is
-in `publish-settings.json`, under `bloomLibrary.textLangs` for the website and `bloomPUB.textLangs` for phones:
-`Include` and `IncludeByDefault` are in, `Exclude` and `ExcludeByDefault` are out. The survey shows it, and `bloom.mjs
+in `publish-settings.json`, under `bloomLibrary.textLangs`, for the website and for phones: `Include` and `IncludeByDefault`
+are in, `Exclude` and `ExcludeByDefault` are out. In the same way, `bloomLibrary.audioLangs` says which languages keep their
+recordings, and `bloomPUB.motion` whether pictures move. The survey shows it, and `bloom.mjs
 check` publishes a temporary copy and lists the pages and languages that come out. The person ticks the language in the
 Publish tab.
+
+## Getting a book from bloomlibrary.org
+
+The person gives you the address of the book's page, `https://bloomlibrary.org/book/<id>`. `https://api.bloomlibrary.org/v1/books/<id>`
+says where its files are (`baseUrl`), its languages and its summary, without a key. Decode `baseUrl` (`%40` is `@`, `%2f` is `/`),
+leave out its last part, the title, and give the rest to an installed Bloom:
+
+```
+Bloom.exe download --url "https://s3.amazonaws.com/BloomLibraryBooks/<email>/<guid>" --dest "<folder>"
+```
+
+**To translate or change somebody else's book, the person makes their own from it**, so that Bloom credits the original.
+Use `%LOCALAPPDATA%\SIL\Bloom\Collections\Books From BloomLibrary.org` as the folder. The book then shows in the Collection tab under that name the next
+time that Bloom starts, and the person clicks "Make a book using this source". Only a book that the person uploaded goes
+straight into their own collection. You cannot search the website this way: the person finds the book there.
 
 ## Uploading to bloomlibrary.org
 

@@ -41,8 +41,9 @@ do nothing.
 
    A size in the rule for a language wins over the one for the style. So when you change sizes, **look for both**.
 3. **Every value has `!important`**, as Bloom writes it.
-4. Leave rules whose selectors have `.bloom-highlightSegment`, `ui-audioCurrent` or similar: they are the colors for
-   reading along.
+4. **The color that follows the reading** is in three rules, without `!important`. Give all three the same body, such as
+   `{ background-color: rgb(255, 230, 0); color: rgb(0, 0, 0); }`: `.X-style span.ui-audioCurrent`,
+   `.X-style span.ui-audioCurrent > span.ui-enableHighlight` and `.X-style.ui-audioCurrent p`.
 
 ## Changing the size of text
 

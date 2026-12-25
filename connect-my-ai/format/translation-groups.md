@@ -96,6 +96,30 @@ this attribute to work around something; it says what the field is for.
 The languages turned on for the book are `contentLanguage1`, `2` and `3` in the data div. The user sets them with the
 language menu in the Edit tab.
 
+## What can be set on one box
+
+Each of these goes on the `.bloom-translationGroup`, in any book:
+
+- **A border**: the class `bloom-borderstyle-black`, `-black-round`, `-gray` or `-gray-round`. `bloom-top-border-off` (also
+  `left`, `right`, `bottom`) takes one side away. **A gray background**: `bloom-background-gray`.
+- **A hint for the person who fills in the page**: `<label class="bubble" lang="en">Write one sentence.</label>` as the first
+  child, one for each language. Bloom shows it beside the box, or under the "i" tab when the original text shows there. It
+  is never printed or published.
+- **The order in which the boxes of a page are read aloud**: `tabindex="1"`, `"2"` and so on. Number all the boxes of the page.
+
+**A picture inside the text**, with the words flowing around it (Bloom 6.6; not on front and back pages, nor in text on a
+canvas), goes at the start of **every** language box of the group, also `lang="z"`, with the same id in each:
+
+```html
+<div class="bloom-inlineImage bloom-inlineImageRight bloom-keepFirstInField bloom-preventRemoval" contenteditable="false"
+     data-bloom-inline-image-id="iNEW-GUID" style="--inline-image-width: 40%; --inline-image-aspect-ratio: 580 / 420;">
+  <img src="dog.png" alt=""></img>
+</div>
+```
+
+The last two numbers are the size of the picture. `bloom-inlineImageLeft`, `Middle` and `Bottom` are the other places. With
+`Bottom` it goes at the end of the box.
+
 ## Classes that Bloom sets
 
 Bloom takes off and puts back every class that starts with `bloom-content`, and `bloom-visibility-code-on`, each time it
