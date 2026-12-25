@@ -23,7 +23,7 @@
             "agent": "command",
             "how": "through tools/bloom/bloom.mjs finish",
             "verb": "processBook",
-            "since": "6.6"
+            "since": "6.7"
         },
         {
             "id": "cli-checkBook",
@@ -41,7 +41,7 @@
             "agent": "command",
             "how": "through tools/bloom/bloom.mjs check",
             "verb": "checkBook",
-            "since": "6.6"
+            "since": "6.7"
         },
         {
             "id": "cli-aiImages",
@@ -74,7 +74,7 @@
             "where": "No window: run by a program. `Bloom.exe createArtifacts --help` gives the options",
             "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
             "agent": "command",
-            "how": "on a copy of the book, because it updates the book first",
+            "how": "it publishes from a temporary copy, so it does not bring the book itself up to date",
             "verb": "createArtifacts"
         },
         {

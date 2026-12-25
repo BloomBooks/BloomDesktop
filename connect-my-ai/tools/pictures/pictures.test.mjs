@@ -21,7 +21,7 @@ import {
 } from "../lib/testing.mjs";
 import { take } from "../snapshot/snapshot.mjs";
 import { openBook, withBrowser } from "./browser.mjs";
-import { photographBubbles } from "./bubble-pictures.mjs";
+import { noteAboutTails, photographBubbles } from "./bubble-pictures.mjs";
 
 const run = (tool, ...args) => runCli(import.meta.url, `./${tool}.mjs`, args);
 
@@ -756,122 +756,141 @@ const kCanvasStyle = kStyle(
     ".bloom-canvas{position:relative;width:300px;height:200px}",
 );
 
-test("--bubbles gives the canvas under a grid, and asks about each tail but not about a joint", (t) => {
-    const { root, makeBook } = makeCollection(t);
-    const made = (name, inside) => {
-        const book = makeBook(name, {
-            pages: [page(1, picture("cat.png", inside))],
-            head: kCanvasStyle,
-            files: { "cat.png": fakePng(300, 200) },
-        });
-        const [{ files, notes }] = run(
-            "page-pictures",
-            book,
-            "--bubbles",
-            "1",
-            "--out",
-            path.join(root, "out"),
-            "--json",
-        ).json();
-        assert.deepEqual(
-            files.map((f) => path.basename(f)),
-            [`${name} page 1 bubbles.png`],
-        );
-        return notes.filter((n) => /tail/.test(n));
-    };
-    assert.deepEqual(made("Without", ""), []);
-    const notes = made("With", kJoinedBubbles);
-    assert.equal(notes.length, 1, notes.join("\n"));
-    assert.match(notes[0], /"Hello" ends at 100, 160/);
+/** A book with a canvas on each of its pages that holds these things. */
+const canvasBook = (...insides) => ({
+    pages: insides.map((inside, i) => page(i + 1, picture("cat.png", inside))),
+    head: kCanvasStyle,
+    files: { "cat.png": fakePng(300, 200) },
 });
 
-test("a picture of a page with a tail says how to judge the tail, and of a page without one says nothing", (t) => {
-    const { root, makeBook } = makeCollection(t);
-    const book = makeBook("Cat", {
-        pages: [page(1, picture("cat.png", kJoinedBubbles)), kTwoPages[1]],
-        head: kCanvasStyle,
-        files: { "cat.png": fakePng(300, 200) },
+/** Draws the bubbles of a book's first page, and says of each point, given as [x, y] by name, what is drawn there: the
+ * color inside a shape, "line", or "" for nothing. */
+async function drawnAt(t, inside, points) {
+    const book = makeCollection(t).makeBook("Cat", canvasBook(inside));
+    return withBrowser(async (browser) => {
+        const open = await openBook(browser, book);
+        await photographBubbles(open, open.pages[0]);
+        return open.tab.run((wanted) => {
+            /* global document, DOMPoint */
+            const shapes = [
+                ...document.querySelectorAll(".comical-generated path"),
+            ].reverse();
+            const has = (shape, name) =>
+                !["none", "transparent", null].includes(
+                    shape.getAttribute(name),
+                );
+            const whatIsAt = ([x, y]) => {
+                const point = new DOMPoint(x, y);
+                for (const s of shapes) {
+                    if (has(s, "fill") && s.isPointInFill(point))
+                        return s.getAttribute("fill");
+                    if (has(s, "stroke") && s.isPointInStroke(point))
+                        return "line";
+                }
+                return "";
+            };
+            return Object.fromEntries(
+                Object.entries(wanted).map(([k, p]) => [k, whatIsAt(p)]),
+            );
+        }, points);
     });
-    const notesOf = (pages) =>
-        run(
-            "page-pictures",
-            book,
-            "--pages",
-            pages,
-            "--out",
-            path.join(root, "out"),
-            "--json",
-        )
-            .json()[0]
-            .notes.filter((n) => /--bubbles/.test(n));
-    assert.deepEqual(notesOf("2"), []);
-    const notes = notesOf("1,2");
-    assert.equal(notes.length, 1);
-    assert.match(notes[0], /--bubbles 1\.$/);
+}
+
+test("--bubbles gives each canvas under a grid, and asks about each tail but not about a joint", (t) => {
+    const { root, makeBook } = makeCollection(t);
+    const book = canvasBook("", kJoinedBubbles);
+    // Another canvas on the second page.
+    book.pages[1] = book.pages[1].replace(
+        /<div class="bloom-canvas[ "]/,
+        (start) => `<div class="bloom-canvas"></div>${start}`,
+    );
+    const [{ files, notes }] = run(
+        "page-pictures",
+        makeBook("Cat", book),
+        "--bubbles",
+        "1,2",
+        "--out",
+        path.join(root, "out"),
+        "--json",
+    ).json();
+    assert.deepEqual(
+        files.map((f) => path.basename(f)),
+        [
+            "Cat page 1 bubbles.png",
+            "Cat page 2 bubbles.png",
+            "Cat page 2 bubbles (2).png",
+        ],
+    );
+    const aboutTails = notes.filter((n) => /tail/.test(n));
+    assert.equal(aboutTails.length, 1, notes.join("\n"));
+    assert.match(aboutTails[0], /"Hello" ends at 100, 160\./);
+});
+
+test("a hint tells how to judge the tails of the pages that have one", async (t) => {
+    const book = makeCollection(t).makeBook(
+        "Cat",
+        canvasBook(kJoinedBubbles, ""),
+    );
+    await withBrowser(async (browser) => {
+        const open = await openBook(browser, book);
+        const [withTail, without] = open.pages;
+        assert.deepEqual(await noteAboutTails(open, [without]), []);
+        const notes = await noteAboutTails(open, [withTail, without]);
+        assert.equal(notes.length, 1);
+        assert.match(notes[0], /--bubbles 1\.$/);
+    });
 });
 
 test("--bubbles draws bubbles that Bloom has not drawn, where their numbers say, under a grid with the same numbers", async (t) => {
-    const { makeBook } = makeCollection(t);
-    const book = makeBook("Cat", {
-        pages: [page(1, picture("cat.png", kJoinedBubbles))],
-        head: kCanvasStyle,
-        files: { "cat.png": fakePng(300, 200) },
-    });
+    assert.deepEqual(
+        await drawnAt(t, kJoinedBubbles, {
+            balloon: [60, 40],
+            balloonIsLargerThanText: [25, 40],
+            middleOfTail: [60, 110],
+            nearTheTip: [98.5, 157],
+            besideTheTail: [80, 110],
+            beyondTheTip: [105, 170],
+            joint: [130, 40],
+        }),
+        {
+            balloon: "white",
+            balloonIsLargerThanText: "white",
+            middleOfTail: "white",
+            nearTheTip: "line",
+            besideTheTail: "",
+            beyondTheTip: "",
+            joint: "white",
+        },
+    );
+    const book = makeCollection(t).makeBook("Cat", canvasBook(kJoinedBubbles));
     await withBrowser(async (browser) => {
         const open = await openBook(browser, book);
-        const { cells } = await photographBubbles(open, open.pages[0]);
+        const [{ canvas, ends }] = await photographBubbles(open, open.pages[0]);
         assert.deepEqual(
-            cells.map((c) => c.label),
+            [canvas, ...ends].map((c) => c.label),
             ["page 1", 'end of the tail of "Hello"'],
         );
-        const found = await open.tab.run(() => {
-            /* global document, DOMPoint */
-            const canvas = document.querySelector(".bloom-canvas");
-            const shapes = [
-                ...canvas.querySelectorAll(".comical-generated path"),
-            ];
-            const isDrawn = (x, y) =>
-                shapes.some(
-                    (s) =>
-                        s.isPointInFill(new DOMPoint(x, y)) ||
-                        s.isPointInStroke(new DOMPoint(x, y)),
-                );
-            const line = [...canvas.querySelectorAll(".bubble-grid text")].find(
+        // The grid of the last picture, which is the close one.
+        const x = await open.tab.run(() => {
+            const [number] = [
+                ...document.querySelectorAll(".bubble-grid text"),
+            ].filter(
                 (e) => e.textContent === "100" && +e.getAttribute("y") < 120,
             );
-            const box = line.getBoundingClientRect();
-            return {
-                balloon: isDrawn(60, 40),
-                balloonIsLargerThanText: isDrawn(25, 40),
-                middleOfTail: isDrawn(60, 110),
-                nearTheTip: isDrawn(98.5, 157),
-                besideTheTail: isDrawn(80, 110),
-                beyondTheTip: isDrawn(105, 170),
-                joint: isDrawn(130, 40),
-                gridIsRight:
-                    Math.abs(
-                        (box.left + box.right) / 2 -
-                            canvas.getBoundingClientRect().left -
-                            100,
-                    ) < 5,
-            };
+            const box = number.getBoundingClientRect();
+            const canvas = document.querySelector(".bloom-canvas");
+            return (
+                (box.left + box.right) / 2 - canvas.getBoundingClientRect().left
+            );
         });
-        assert.deepEqual(found, {
-            balloon: true,
-            balloonIsLargerThanText: true,
-            middleOfTail: true,
-            nearTheTip: true,
-            besideTheTail: false,
-            beyondTheTip: false,
-            joint: true,
-            gridIsRight: true,
-        });
+        assert.ok(Math.abs(x - 100) < 5, `100 stands at ${x}`);
     });
 });
 
 test("the hint about a tail names one page, when two pages have the same number", (t) => {
     const { root, makeBook } = makeCollection(t);
     const book = makeBook("Cat", {
+        ...canvasBook(),
         pages: [
             page(1, picture("cat.png", kJoinedBubbles)),
             page(1, group(textBox("en", "Hello"))).replace(
@@ -879,8 +898,6 @@ test("the hint about a tail names one page, when two pages have the same number"
                 ' id="other"',
             ),
         ],
-        head: kCanvasStyle,
-        files: { "cat.png": fakePng(300, 200) },
     });
     const picture1 = (...args) =>
         run("page-pictures", book, "--out", path.join(root, "out"), ...args);
@@ -890,84 +907,105 @@ test("the hint about a tail names one page, when two pages have the same number"
     assert.equal(picture1("--bubbles", wanted).code, 0);
 });
 
-test("--bubbles leaves out the outline of an element that has none, but draws its tail", async (t) => {
-    const { makeBook } = makeCollection(t);
-    const book = makeBook("Cat", {
-        pages: [
-            page(
-                1,
-                picture(
-                    "cat.png",
-                    bubble("Hello", "left:30px;top:30px;width:60px", {
-                        style: "none",
-                        tails: [
-                            {
-                                tipX: 100,
-                                tipY: 160,
-                                midpointX: 60,
-                                midpointY: 110,
-                            },
-                        ],
-                    }),
-                ),
-            ),
-        ],
-        head: kCanvasStyle,
-        files: { "cat.png": fakePng(300, 200) },
+const kTail = { tipX: 100, tipY: 160, midpointX: 60, midpointY: 110 };
+for (const { name, data, corner, border, nearTheTip = "" } of [
+    {
+        name: "nothing around words without a style, but their tail",
+        data: { style: "none", tails: [kTail] },
+        corner: "",
+        border: "",
+        nearTheTip: "line",
+    },
+    {
+        name: "the background of words without a style, and no border",
+        data: { style: "none", tails: [], backgroundColors: ["#e09494"] },
+        corner: "#e09494",
+        border: "",
+    },
+    {
+        name: "no border around a transparent caption",
+        data: {
+            style: "caption",
+            tails: [],
+            backgroundColors: ["transparent"],
+        },
+        corner: "",
+        border: "",
+    },
+    {
+        name: "a caption with its border",
+        data: { style: "caption", tails: [], backgroundColors: ["#ffffff"] },
+        corner: "#ffffff",
+        border: "line",
+    },
+])
+    test(`--bubbles draws ${name}`, async (t) => {
+        const inside = bubble("Hello", "left:30px;top:30px;width:60px", data);
+        assert.deepEqual(
+            await drawnAt(t, inside, {
+                corner: [32, 32],
+                // A border reaches beyond the box, and further than the space around words without a style.
+                border: [60, data.style === "none" ? 26 : 29],
+                nearTheTip: [98.5, 157],
+            }),
+            { corner, border, nearTheTip },
+        );
     });
+
+test("--bubbles says that a tail ends outside the canvas", async (t) => {
+    const inside = bubble("Hello", "left:30px;top:30px;width:60px", {
+        tails: [{ ...kTail, tipX: 700 }],
+    });
+    const book = makeCollection(t).makeBook("Cat", canvasBook(inside));
     await withBrowser(async (browser) => {
         const open = await openBook(browser, book);
-        await photographBubbles(open, open.pages[0]);
-        const found = await open.tab.run(() => {
-            const shapes = [
-                ...document.querySelectorAll(".comical-generated path"),
-            ];
-            const isDrawn = (x, y) =>
-                shapes.some((s) => s.isPointInFill(new DOMPoint(x, y)));
-            return { corner: isDrawn(32, 32), tail: isDrawn(60, 110) };
-        });
-        assert.deepEqual(found, { corner: false, tail: true });
+        const [{ ends }] = await photographBubbles(open, open.pages[0]);
+        assert.equal(ends[0].isOutside, true);
+        assert.match(ends[0].label, /outside the canvas/);
     });
 });
 
-for (const [name, ...others] of [
-    ["--before", "--before", "."],
-    ["--show", "--show", "fr"],
-    ["--hide", "--hide", "en"],
+for (const [name, value] of [
+    ["--before", "."],
+    ["--show", "fr"],
+    ["--hide", "en"],
+    ["--pages", "1"],
+    ["--scale", "2"],
 ])
-    test(`--bubbles refuses ${name}, which would show other places than those that the numbers say`, (t) => {
+    test(`--bubbles refuses ${name}, which would do nothing or show other places than those that the numbers say`, (t) => {
         const { root, makeBook } = makeCollection(t);
-        const book = makeBook("Cat", {
-            pages: [page(1, picture("cat.png", kJoinedBubbles))],
-            head: kCanvasStyle,
-            files: { "cat.png": fakePng(300, 200) },
-        });
         const { code, err } = run(
             "page-pictures",
-            book,
+            makeBook("Cat", canvasBook(kJoinedBubbles)),
             "--out",
             path.join(root, "out"),
             "--bubbles",
             "1",
-            ...others,
+            name,
+            value,
         );
         assert.equal(code, 1);
         assert.match(err, new RegExp(`without ${name}`));
     });
 
-test("--bubbles refuses a page without a canvas", (t) => {
+test("--bubbles refuses a page without a canvas, and more than one book", (t) => {
     const { root, makeBook } = makeCollection(t);
+    const errorOf = (books, pages) => {
+        const { code, err } = run(
+            "page-pictures",
+            books,
+            "--bubbles",
+            pages,
+            "--out",
+            path.join(root, "out"),
+        );
+        assert.equal(code, 1);
+        return err;
+    };
     const book = makeBook("Cat", { pages: kTwoPages, head: kStyle() });
-    const { code, err } = run(
-        "page-pictures",
-        book,
-        "--bubbles",
-        "2",
-        "--out",
-        path.join(root, "out"),
-    );
-    assert.equal(code, 1);
-    assert.match(err, /no \.bloom-canvas on page 2/);
+    assert.match(errorOf(book, "2"), /no \.bloom-canvas on page 2/);
+    makeBook("Dog", canvasBook(kJoinedBubbles));
+    assert.match(errorOf(path.dirname(book), "1"), /Name one book/);
 });
 
 // ---- credits ----

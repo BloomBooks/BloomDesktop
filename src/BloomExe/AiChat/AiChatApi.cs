@@ -98,6 +98,10 @@ namespace Bloom.AiChat
         // at work.
         private bool _isChangingConversation;
 
+        // Whether the person asked for another conversation while Bloom was undoing something. It starts after that, because
+        // an AI must not work on books that Bloom is putting back.
+        private bool _mustStartAfterUndo;
+
         // Whether the person stopped the AI's present or latest work.
         private bool _wasStopped;
 
@@ -413,11 +417,12 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// Stop what the AI is doing. The books that it has locked are free when it says that it has
-        /// stopped (see OnTurnEnded), but we do not wait for that forever.
+        /// stopped (see OnTurnEnded). If it does not stop in time, we end its program.
         /// </summary>
         internal void Stop()
         {
             string chatId;
+            AiAssistant assistant;
             lock (_lock)
             {
                 _waiting.Clear();
@@ -429,7 +434,8 @@ namespace Bloom.AiChat
                 _wasStopped = true;
                 chatId = ChatId;
                 StopPictures(chatId);
-                _assistant?.Interrupt();
+                assistant = _assistant;
+                assistant?.Interrupt();
             }
             Task.Delay(TimeToStop)
                 .ContinueWith(_ =>
@@ -441,14 +447,12 @@ namespace Bloom.AiChat
                         || _bookLocks.All.All(l => l.ChatId != chatId)
                     )
                         return;
-                    var snapshots = _bookChanges.RecordWork(chatId, out var unfinished);
-                    lock (_lock)
-                    {
-                        if (chatId == ChatId)
-                            OfferUndo(snapshots, unfinished);
-                    }
-                    _bookLocks.ReleaseAllOf(chatId);
-                    _bookChanges.NoteEndOfWork();
+                    // It may still be changing the books, so it must end before the person gets them back.
+                    assistant.Dispose();
+                    OnExited(
+                        assistant,
+                        "The AI did not stop when you asked, so Bloom ended it. Start a new chat to go on."
+                    );
                 });
         }
 
@@ -819,6 +823,11 @@ namespace Bloom.AiChat
                 // The person clicked twice.
                 if (_isChangingConversation)
                     return;
+                if (_status == "undoing")
+                {
+                    _mustStartAfterUndo = true;
+                    return;
+                }
                 _isChangingConversation = true;
                 wasWorking = _status == "working";
                 // From now on, nothing is sent to the old AI.
@@ -1097,15 +1106,21 @@ namespace Bloom.AiChat
                         ShowProblem(e.Message);
                     }
                 }
+                bool mustStart;
                 lock (_lock)
                 {
-                    // Otherwise the AI has stopped, or the person has started another conversation.
-                    if (_status != "undoing")
-                        return;
-                    SetStatus(statusBefore);
-                    if (statusBefore == "idle")
-                        SendNextWaiting();
+                    mustStart = _mustStartAfterUndo;
+                    _mustStartAfterUndo = false;
+                    // Otherwise the AI has stopped.
+                    if (_status == "undoing")
+                    {
+                        SetStatus(statusBefore);
+                        if (statusBefore == "idle" && !mustStart)
+                            SendNextWaiting();
+                    }
                 }
+                if (mustStart)
+                    StartConversation();
             });
         }
 

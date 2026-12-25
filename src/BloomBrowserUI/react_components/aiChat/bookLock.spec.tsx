@@ -71,6 +71,32 @@ describe("the bar over a book that an AI is changing", () => {
         expect(show([{ id: "cat", by: "sidebar" }]).textContent).not.toBe("");
     });
 
+    it("believes news that comes before the reply to its question", () => {
+        show([]);
+        const ask = vi.mocked(bloomApi.get);
+        act(() => root!.unmount());
+        let reply: () => void = () => {};
+        ask.mockImplementation((_url, callback) => {
+            reply = () =>
+                callback({ data: [] } as unknown as Parameters<
+                    typeof callback
+                >[0]);
+        });
+        root = ReactDOM.createRoot(getTestRoot());
+        act(() =>
+            root!.render(
+                <LockedBookPane inertUnderLock={true}>{null}</LockedBookPane>,
+            ),
+        );
+
+        act(() => sendLockedBooks([{ id: "cat", by: "sidebar" }]));
+        act(() => reply());
+
+        expect(getTestRoot().textContent).toContain(
+            "Your AI is working on this book",
+        );
+    });
+
     it.each([
         { by: "sidebar" as const, label: "Stop" },
         { by: "otherAi" as const, label: "Take the book back" },

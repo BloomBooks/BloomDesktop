@@ -760,6 +760,14 @@ for (const [what, meta, before, after, isReal] of [
         );
     });
 
+test("the summary that the person writes on the Publish tab is their work", () => {
+    const { outcome } = changeBook(
+        { meta: { summary: "A cat finds a hat." } },
+        { meta: {} },
+    );
+    assert.deepEqual(whatIsReal(outcome.books[0]), ["settings"]);
+});
+
 test("a setting that a newer Bloom adds to appearance.json with its default is no choice, and another value is", () => {
     const old = {
         cssThemeName: "default",

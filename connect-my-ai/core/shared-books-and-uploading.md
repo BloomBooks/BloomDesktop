@@ -17,6 +17,10 @@ only, and disappear without a warning when somebody checks in a newer version.
 computer, to compare with `$env:COMPUTERNAME`. Both must be this person and this computer. Empty means nobody, and `this
 user` marks a new book that was never checked in. The person's Bloom is the authority; the file is what it last wrote.
 
+**While Bloom has a Team Collection open, change no books in it.** `bloom.mjs lock` and `refresh` refuse them, and Bloom could
+save its older copy of a book over your work. The AI Helper does not work there either. So the person closes Bloom, or opens
+another collection, before you change a book.
+
 1. Count the books that the job concerns, and who has each. Tell the person.
 2. **The person checks out the books** ("Check out book" in the Collection tab). Hundreds of books block the whole team
    and take many clicks, so talk about it: in groups, when the team is not working, or through the administrator.

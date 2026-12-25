@@ -18,6 +18,7 @@ const kChoicesInMetaJson = new Set([
     "a11y_NoEssentialInfoByColor",
     "a11y_NoTextIncludedInAnyImages",
     "author",
+    "summary",
     "typicalAgeRange",
     "readingLevelDescription",
     "subjects",

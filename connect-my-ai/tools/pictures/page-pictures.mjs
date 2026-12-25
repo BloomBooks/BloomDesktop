@@ -48,7 +48,8 @@ a newer look: for that, picture a copy that Bloom has updated. Exit code: 0 done
 const kSheet = { width: 1560, height: 1560, longSide: 440, gap: 16, label: 24 };
 const kStyle = `body{margin:0;background:#888;font:15px "Segoe UI",Arial,sans-serif;width:max-content}
 main{display:flex;flex-wrap:wrap;gap:${kSheet.gap}px;padding:${kSheet.gap}px;align-items:flex-start}
-figure{margin:0}figcaption{height:${kSheet.label}px;color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}b{display:block;height:${kSheet.label}px;color:#ff0}img{display:block}`;
+figure{margin:0}figcaption{height:${kSheet.label}px;color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}b{display:block;min-height:${kSheet.label}px;color:#ff0}img{display:block}
+.canvas-and-tails{flex-wrap:nowrap;width:max-content}.canvas-and-tails>div{display:grid;grid-auto-flow:column;gap:${kSheet.gap}px}`;
 
 /** Photographs a web page made of pictures with captions. */
 async function compose(browser, inside, file) {
@@ -138,28 +139,32 @@ function choosePages(book, wanted) {
     return book.pages.filter((p) => wanted.some((w) => matches(p, w)));
 }
 
-/** One picture for each page: its canvas under a grid, with the end of each tail beside it. */
+/** One picture for each canvas of the pages: the canvas under a grid, with the end of each tail beside it. */
 async function makeBubblePictures(browser, book, pages, nameOf) {
     const files = [];
     const notes = [];
     for (const page of pages) {
-        const { cells, tails, hasCanvas } = await photographBubbles(book, page);
-        if (!hasCanvas)
+        const pictures = await photographBubbles(book, page);
+        if (!pictures.length)
             throw new ToolError(
                 `There is no .bloom-canvas on ${page.name}. If it has a picture, have Bloom finish the book first (tools/bloom/bloom.mjs finish).`,
             );
-        const [canvas, ...ends] = cells;
-        const rows = ends.length > 4 ? 3 : 2;
-        const inside = `<main style="flex-wrap:nowrap;width:max-content">${figure(canvas)}${ends.length ? `<div style="display:grid;grid-auto-flow:column;grid-template-rows:repeat(${rows},max-content);gap:${kSheet.gap}px">${ends.map(figure).join("")}</div>` : ""}</main>`;
-        files.push(
-            await compose(browser, inside, nameOf(` ${page.name} bubbles`)),
-        );
-        notes.push(
-            ...tails.map(
-                ({ words, x, y }) =>
-                    `The tail of "${words}" ends at ${Math.round(x)}, ${Math.round(y)}. Answer the questions in the picture. For each no, read better numbers from the grid.`,
-            ),
-        );
+        for (const { canvas, ends, rows } of pictures) {
+            const beside = ends.length
+                ? `<div style="grid-template-rows:repeat(${rows},max-content)">${ends.map(figure).join("")}</div>`
+                : "";
+            files.push(
+                await compose(
+                    browser,
+                    `<main class="canvas-and-tails">${figure(canvas)}${beside}</main>`,
+                    nameOf(` ${page.name} bubbles`),
+                ),
+            );
+            for (const { words, x, y, isOutside } of ends)
+                notes.push(
+                    `The tail of "${words}" ends at ${Math.round(x)}, ${Math.round(y)}${isOutside ? ", outside the canvas" : ""}. Answer the questions in the picture. For each no, read better numbers from the grid.`,
+                );
+        }
     }
     return { files, notes };
 }
@@ -261,10 +266,12 @@ async function main([given, ...others], options) {
         most: numberOption(options, "most", 8),
     };
     // Another language can have the bubbles in other places, which data-bubble does not say.
-    const other = ["before", "show", "hide"].find((name) => options[name]);
+    const other = ["before", "show", "hide", "pages", "scale"].find(
+        (name) => options[name],
+    );
     if (wanted.bubbles && other)
         throw new ToolError(
-            `Use --bubbles without --${other}: it shows the book as it is now, in its own language.`,
+            `Use --bubbles without --${other}: it names the pages itself, and shows the book as it is now, in its own language.`,
         );
     const out = checkOutputPlace(path.join(options.out, "x.png")).slice(0, -6);
     fs.mkdirSync(out, { recursive: true });
@@ -300,6 +307,8 @@ async function main([given, ...others], options) {
                 });
             return results;
         }
+        if (books.length > 1 && wanted.bubbles)
+            throw new ToolError("Name one book with --bubbles.");
         if (books.length > 1)
             return [
                 await sheetOfCollection(

@@ -628,6 +628,37 @@ namespace BloomTests.AiChat
             }
         }
 
+        [Test]
+        public async Task Stop_AiDoesNotStop_ItsProgramEndsAndThePersonIsTold()
+        {
+            var timeToStop = AiChatApi.TimeToStop;
+            try
+            {
+                AiChatApi.TimeToStop = TimeSpan.Zero;
+                LockBooks();
+                Assert.That(await GetMessages(), Is.Empty, "sanity check");
+
+                await Request("stop", HttpMethods.Post);
+
+                Assert.That(
+                    SpinWait.SpinUntil(() => LockedBooks.Length == 1, TimeSpan.FromSeconds(20)),
+                    Is.True
+                );
+                Assert.That(
+                    () => _assistant.Start("there is no such program", "C:\\", "C:\\"),
+                    Throws.Nothing,
+                    "only an assistant whose program was ended starts nothing"
+                );
+                var message = (await GetMessages()).Single();
+                Assert.That((string)message["kind"], Is.EqualTo("problem"));
+                Assert.That((string)message["text"], Does.Contain("did not stop"));
+            }
+            finally
+            {
+                AiChatApi.TimeToStop = timeToStop;
+            }
+        }
+
         private static List<JObject> Snapshots(params string[] kinds) =>
             kinds
                 .Select(
@@ -997,8 +1028,11 @@ namespace BloomTests.AiChat
             }
         }
 
-        [Test]
-        public async Task Start_FolderOfTheChosenAccountIsGone_ThePersonMustChooseAgain()
+        /// <summary>
+        /// Do something while a conversation cannot start, because the folder of the account that the person chose is gone.
+        /// Starting one then shows a notice, and runs no program.
+        /// </summary>
+        private async Task WithoutTheChosenAccount(Func<Task> action)
         {
             var originalAssistant = Settings.Default.AiChatAssistant;
             var originalAccounts = Settings.Default.AiChatAccounts;
@@ -1012,12 +1046,7 @@ namespace BloomTests.AiChat
                 // Nobody is signed in here, so if this test fails, it does not use the account of a developer.
                 Environment.SetEnvironmentVariable("CODEX_HOME", folder.FolderPath);
 
-                await Request("start", HttpMethods.Post);
-
-                Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo(""));
-                var conversation = JObject.Parse(await Request("conversation", HttpMethods.Get));
-                Assert.That((string)conversation["status"], Is.EqualTo("off"));
-                Assert.That((string)conversation["notice"], Does.Contain("ChatGPT/Codex"));
+                await action();
             }
             finally
             {
@@ -1027,6 +1056,48 @@ namespace BloomTests.AiChat
                 Settings.Default.Save();
             }
         }
+
+        private async Task<JObject> GetConversation() =>
+            JObject.Parse(await Request("conversation", HttpMethods.Get));
+
+        [Test]
+        public Task Start_FolderOfTheChosenAccountIsGone_ThePersonMustChooseAgain() =>
+            WithoutTheChosenAccount(async () =>
+            {
+                await Request("start", HttpMethods.Post);
+
+                Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo(""));
+                var conversation = await GetConversation();
+                Assert.That((string)conversation["status"], Is.EqualTo("off"));
+                Assert.That((string)conversation["notice"], Does.Contain("ChatGPT/Codex"));
+            });
+
+        [Test]
+        public Task Start_WhileBloomUndoes_WaitsUntilTheBooksAreBack() =>
+            WithoutTheChosenAccount(async () =>
+            {
+                _api.OnText(_assistant, "a", "Done");
+                _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
+                using var mayFinish = new ManualResetEventSlim();
+                _api.PutBooksBack = (message, overwrite) => mayFinish.Wait(20000);
+                await Post("undo", new { id = "a", overwriteLaterEdits = false });
+
+                await Request("start", HttpMethods.Post);
+
+                var conversation = await GetConversation();
+                Assert.That((string)conversation["status"], Is.EqualTo("undoing"));
+                Assert.That(conversation["notice"]?.Type, Is.Null.Or.EqualTo(JTokenType.Null));
+
+                mayFinish.Set();
+                // The new conversation cannot start here, and says so.
+                Assert.That(
+                    SpinWait.SpinUntil(
+                        () => (string)GetConversation().Result["notice"] != null,
+                        TimeSpan.FromSeconds(20)
+                    ),
+                    Is.True
+                );
+            });
 
         [Test]
         public async Task Assistants_AsksEachProgramOnce_UntilSomethingMayHaveChanged()

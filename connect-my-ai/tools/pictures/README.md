@@ -17,7 +17,8 @@ Node 20 or later, nothing to install.
   pages. `--show fr` turns on a language in the picture only. For a collection it shows a few pages of each book.
 - **page-pictures --bubbles** is for placing speech bubbles: the canvas of a page, enlarged, under a grid in the pixels that `data-bubble`
   counts in, and the end of each tail close up. It draws the bubbles from `data-bubble`, so that they show before Bloom has drawn them. Speech
-  bubbles come out as in Bloom; other shapes with an outline are drawn as speech bubbles too.
+  bubbles and captions come out about as in Bloom. The other round shapes (`thought`, `pointedArcs`, `ellipse`, `circle`) are drawn as
+  speech bubbles.
 - **check-fit** measures the ink of every word: words cut off, text beyond its box or on other text, text near the edge of the page or
   touching a picture. With `--before` it lists only what got worse, also a text that came much closer to a picture and a picture that
   shrank. It prints the usual and the smallest gap between text and picture of each book. Look at the pages that it names, and at some

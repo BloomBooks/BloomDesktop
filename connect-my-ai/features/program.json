@@ -28,8 +28,8 @@
             "agent": "person",
             "feature": "AiChat",
             "tier": "Pro",
-            "since": "6.6",
-            "note": "It uses Claude Code, ChatGPT (Codex) or Gemini on this computer, with the person's own account, or OpenRouter, for which one enters a key and pays by use. Claude and ChatGPT need a paid plan. The settings list them all, with a button that installs one or signs in. For another AI app, the settings have words to copy."
+            "since": "6.7",
+            "note": "It does not work in a Team Collection. It uses Claude Code, ChatGPT (Codex) or Gemini on this computer, with the person's own account, or OpenRouter, for which one enters a key and pays by use. Claude and ChatGPT need a paid plan. The settings list them all, with a button that installs one or signs in. For another AI app, the settings have words to copy."
         },
         {
             "id": "send-ai-chats",
@@ -45,7 +45,7 @@
             "agent": "person",
             "feature": "AiChat",
             "tier": "Pro",
-            "note": "It is off until the person turns it on, and shows once they have chosen an AI. A chat is sent when it ends."
+            "note": "It is off until the person turns it on, and shows once they have chosen an AI. A chat is sent when it ends. A person can also send the developers one chat, with the sad face under an answer."
         },
         {
             "id": "ui-language",

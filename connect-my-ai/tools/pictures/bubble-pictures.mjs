@@ -5,7 +5,9 @@
 // is given a larger picture at a reduced size.
 const kCanvasAlone = 1080;
 const kCanvasBesideTails = 720;
-const tailEndSize = (count) => (count > 4 ? 320 : 480);
+/** The ends of the tails stand in rows beside the canvas, and together they are about as high as it. */
+const layoutOfEnds = (count) =>
+    count > 4 ? { rows: 3, size: 320 } : { rows: 2, size: 480 };
 
 // These stand in the picture, because an AI may see only the picture and not what the tool prints.
 const kAskBeforeBubbles =
@@ -14,63 +16,67 @@ const kAskAboutBalloons = "Is each balloon whole, and off everybody's face?";
 const kAskAboutTail = "Beside the mouth, and not across the face?";
 
 /**
- * The pictures of the canvases of `page` in the open `book`: { cells, tails, hasCanvas }. The bubbles are drawn from
- * `data-bubble`, as they are after Bloom has drawn them, because Bloom may not have done so yet.
+ * The pictures of each canvas of `page` in the open `book`: [{ canvas, ends, rows }], where `ends` are those of its tails,
+ * to be placed in so many rows. A picture is { png, width, height, label, question }, and that of a tail has also
+ * { words, x, y, isOutside } of the tail. The bubbles are drawn from `data-bubble`, as they are after Bloom has drawn them, because
+ * Bloom may not have done so yet.
  */
 export async function photographBubbles(book, page) {
     const canvases = await book.tab.run(drawBubbles, page.id);
-    const cells = [];
-    const tails = [];
-    for (const [i, canvas] of canvases.entries()) {
-        const longSide = Math.max(canvas.box.width, canvas.box.height);
+    const pictures = [];
+    for (const [i, { box, hasBubbles, tails }] of canvases.entries()) {
         const photograph = async (part, size, label, question) => {
             const scale = size / Math.max(part.width, part.height);
             await book.tab.run(drawGrid, page.id, i, part, scale);
             const png = await book.tab.photograph(
-                {
-                    ...part,
-                    x: canvas.box.x + part.x,
-                    y: canvas.box.y + part.y,
-                },
+                { ...part, x: box.x + part.x, y: box.y + part.y },
                 scale,
             );
-            cells.push({
+            return {
                 png,
                 width: part.width * scale,
                 height: part.height * scale,
                 label,
                 question,
-            });
+            };
         };
-        await photograph(
-            { ...canvas.box, x: 0, y: 0 },
-            canvas.tails.length ? kCanvasBesideTails : kCanvasAlone,
+        const canvas = await photograph(
+            { ...box, x: 0, y: 0 },
+            tails.length ? kCanvasBesideTails : kCanvasAlone,
             page.name,
-            canvas.hasBubbles ? kAskAboutBalloons : kAskBeforeBubbles,
+            hasBubbles ? kAskAboutBalloons : kAskBeforeBubbles,
         );
-        for (const tail of canvas.tails) {
-            const size = Math.min(
-                Math.max(100, longSide * 0.3),
-                canvas.box.width,
-                canvas.box.height,
-            );
-            const start = (tip, length) =>
-                Math.min(Math.max(0, tip - size / 2), length - size);
-            await photograph(
+        const { rows, size } = layoutOfEnds(tails.length);
+        const part = Math.min(
+            Math.max(100, Math.max(box.width, box.height) * 0.3),
+            box.width,
+            box.height,
+        );
+        const start = (tip, length) =>
+            Math.min(Math.max(0, tip - part / 2), length - part);
+        const ends = [];
+        for (const tail of tails) {
+            const isOutside =
+                tail.x < 0 ||
+                tail.y < 0 ||
+                tail.x > box.width ||
+                tail.y > box.height;
+            const picture = await photograph(
                 {
-                    x: start(tail.x, canvas.box.width),
-                    y: start(tail.y, canvas.box.height),
-                    width: size,
-                    height: size,
+                    x: start(tail.x, box.width),
+                    y: start(tail.y, box.height),
+                    width: part,
+                    height: part,
                 },
-                tailEndSize(canvas.tails.length),
-                `end of the tail of "${tail.words}"`,
+                size,
+                `end of the tail of "${tail.words}"${isOutside ? ", which is outside the canvas" : ""}`,
                 kAskAboutTail,
             );
-            tails.push(tail);
+            ends.push({ ...picture, ...tail, isOutside });
         }
+        pictures.push({ canvas, ends, rows });
     }
-    return { cells, tails, hasCanvas: canvases.length > 0 };
+    return pictures;
 }
 
 /** What to say below ordinary pictures of `pages`: a tail that misses the mouth is easily overlooked in them. */
@@ -111,67 +117,45 @@ function drawBubbles(pageId) {
             e.setAttribute(key, value);
         return parent.appendChild(e);
     };
-    /** The outline of a balloon around a box of text. */
-    const balloon = (svg, { x, y, width, height, style }) => {
+    /** The outline around a box of text. */
+    const outline = (svg, { x, y, width, height, spec }) => {
+        // Comical gives this style a little space around the words.
+        if (spec.style === "none")
+            return add(svg, "path", {
+                d: `M${x - 3} ${y - 3}h${width + 6}v${height + 6}h${-width - 6}Z`,
+            });
+        if (/caption|rectangle/.test(spec.style))
+            return add(svg, "path", {
+                d: `M${x} ${y}h${width}v${height}h${-width}Z`,
+            });
         const [cx, cy] = [x + width / 2, y + height / 2];
-        const path = add(svg, "path", {});
-        const shape = (w, h) => {
-            const [a, b] = [w / 2, h / 2];
-            const quarter = (from, to) =>
-                `C${from[0]} ${from[1]} ${to.map(([px, py]) => `${px} ${py}`).join(" ")}`;
+        const balloon = (w, h) => {
+            const [a, b, p, q] = [w / 2, h / 2, w * 0.3, h * 0.4];
             return [
                 `M${cx} ${cy - b}`,
-                quarter(
-                    [cx + a * 0.6, cy - b],
-                    [
-                        [cx + a, cy - b * 0.8],
-                        [cx + a, cy],
-                    ],
-                ),
-                quarter(
-                    [cx + a, cy + b * 0.8],
-                    [
-                        [cx + a * 0.6, cy + b],
-                        [cx, cy + b],
-                    ],
-                ),
-                quarter(
-                    [cx - a * 0.6, cy + b],
-                    [
-                        [cx - a, cy + b * 0.8],
-                        [cx - a, cy],
-                    ],
-                ),
-                quarter(
-                    [cx - a, cy - b * 0.8],
-                    [
-                        [cx - a * 0.6, cy - b],
-                        [cx, cy - b],
-                    ],
-                ),
-                "Z",
+                `C${cx + p} ${cy - b} ${cx + a} ${cy - q} ${cx + a} ${cy}`,
+                `C${cx + a} ${cy + q} ${cx + p} ${cy + b} ${cx} ${cy + b}`,
+                `C${cx - p} ${cy + b} ${cx - a} ${cy + q} ${cx - a} ${cy}`,
+                `C${cx - a} ${cy - q} ${cx - p} ${cy - b} ${cx} ${cy - b}Z`,
             ].join("");
         };
-        if (/caption|rectangle/.test(style)) {
-            path.setAttribute("d", `M${x} ${y}h${width}v${height}h${-width}Z`);
-            return path;
-        }
+        const path = add(svg, "path", { d: balloon(width, height) });
         // The corner of the text touches the outline this far along its first quarter.
-        path.setAttribute("d", shape(width, height));
         const corner = path.getPointAtLength(
             ((path.getTotalLength() / 4) * width) / (width + height),
         );
         path.setAttribute(
             "d",
-            shape(
+            balloon(
                 (width * width) / 2 / (corner.x - cx),
                 (height * height) / 2 / (cy - corner.y),
             ),
         );
         return path;
     };
-    /** A tail from the middle of its balloon to its tip. A joiner has the same width all along. */
-    const tailPath = (from, { tipX, tipY, midpointX, midpointY, joiner }) => {
+    /** A tail from the middle of a box of text to its tip. A joiner has the same width all along. */
+    const tailPath = (e, { tipX, tipY, midpointX, midpointY, joiner }) => {
+        const from = { x: e.x + e.width / 2, y: e.y + e.height / 2 };
         const [mid, tip] = [
             { x: midpointX, y: midpointY },
             { x: tipX, y: tipY },
@@ -206,62 +190,73 @@ function drawBubbles(pageId) {
         const s = (...points) => points.map((p) => `${p.x} ${p.y}`).join(" ");
         return `M${s(a.start)}C${s(a.start, a.before, a.m)}C${s(a.after, a.end, a.end)}L${s(b.end)}C${s(b.end, b.after, b.m)}C${s(b.before, b.start, b.start)}Z`;
     };
-    const page = document.getElementById(pageId);
-    return [...page.querySelectorAll(".bloom-canvas")].map((canvas) => {
-        const elements = [
+    const hasFill = ({ style, backgroundColors: colors }) =>
+        colors ? colors.join() !== "transparent" : style !== "none";
+    /** Whether anything of an element shows but its words. */
+    const isVisible = ({ spec }) =>
+        !/^(caption|none)$/.test(spec.style) ||
+        spec.tails?.length ||
+        spec.shadowOffset ||
+        (spec.outerBorderColor ?? "none") !== "none" ||
+        hasFill(spec);
+    const readBubbles = (canvas) =>
+        [
             ...canvas.querySelectorAll(
                 ":scope>.bloom-canvas-element[data-bubble]",
             ),
-        ].map((e) => ({
-            words: (e.querySelector(".bloom-visibility-code-on") ?? e).innerText
-                .trim()
-                .slice(0, 40),
-            spec: JSON.parse(
-                e.getAttribute("data-bubble").replaceAll("`", '"'),
-            ),
-            x: e.offsetLeft,
-            y: e.offsetTop,
-            width: e.offsetWidth,
-            height: e.offsetHeight,
-        }));
-        const drawn = elements.filter(
-            ({ spec }) => spec.style !== "none" || spec.tails?.length,
-        );
-        const families = Map.groupBy(drawn, ({ spec }) => spec.level);
+        ]
+            .map((e) => ({
+                words: (
+                    e.querySelector(".bloom-visibility-code-on") ?? e
+                ).innerText
+                    .trim()
+                    .slice(0, 40),
+                spec: JSON.parse(
+                    e.getAttribute("data-bubble").replaceAll("`", '"'),
+                ),
+                x: e.offsetLeft,
+                y: e.offsetTop,
+                width: e.offsetWidth,
+                height: e.offsetHeight,
+            }))
+            .filter(isVisible);
+    /** Draws the bubbles of one level, which are parts of one bubble: the outlines first, and then what is inside. */
+    const drawFamily = (svg, family) => {
+        const shapes = family.flatMap((e) => {
+            const tails = (e.spec.tails ?? []).map((tail) =>
+                add(svg, "path", { d: tailPath(e, tail) }),
+            );
+            for (const tail of tails) tail.setAttribute("stroke", "black");
+            if (e.spec.style === "none" && !hasFill(e.spec)) return tails;
+            const box = outline(svg, e);
+            if (e.spec.style !== "none") box.setAttribute("stroke", "black");
+            return [...tails, box];
+        });
+        const { spec } = family[0];
+        const fill = hasFill(spec)
+            ? (spec.backgroundColors?.[0] ?? "white")
+            : "transparent";
+        for (const shape of shapes) {
+            const inside = svg.appendChild(shape.cloneNode());
+            inside.setAttribute("fill", fill);
+            inside.removeAttribute("stroke");
+            shape.setAttribute("fill", "none");
+            shape.setAttribute("stroke-width", 4);
+            shape.setAttribute("stroke-linejoin", "round");
+        }
+    };
+    const page = document.getElementById(pageId);
+    return [...page.querySelectorAll(".bloom-canvas")].map((canvas) => {
+        const bubbles = readBubbles(canvas);
         for (const old of canvas.querySelectorAll(":scope>.comical-generated"))
             old.remove();
         const svg = add(canvas, "svg", {
             class: "comical-generated",
             style: "position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible",
         });
-        for (const [, family] of [...families].sort(([a], [b]) => a - b)) {
-            const shapes = family.flatMap((e) => [
-                ...(e.spec.tails ?? []).map((tail) =>
-                    add(svg, "path", {
-                        d: tailPath(
-                            {
-                                x: e.x + e.width / 2,
-                                y: e.y + e.height / 2,
-                            },
-                            tail,
-                        ),
-                    }),
-                ),
-                // This style has no outline, but it can have a tail.
-                ...(e.spec.style === "none"
-                    ? []
-                    : [balloon(svg, { ...e, style: e.spec.style })]),
-            ]);
-            const fill = family[0].spec.backgroundColors?.[0] ?? "white";
-            for (const shape of shapes) {
-                const inside = svg.appendChild(shape.cloneNode());
-                inside.setAttribute("fill", fill);
-                shape.setAttribute("fill", "none");
-                shape.setAttribute("stroke", "black");
-                shape.setAttribute("stroke-width", 4);
-                shape.setAttribute("stroke-linejoin", "round");
-            }
-        }
+        const families = Map.groupBy(bubbles, ({ spec }) => spec.level);
+        for (const [, family] of [...families].sort(([a], [b]) => a - b))
+            drawFamily(svg, family);
         const r = canvas.getBoundingClientRect();
         return {
             box: {
@@ -270,8 +265,8 @@ function drawBubbles(pageId) {
                 width: r.width,
                 height: r.height,
             },
-            hasBubbles: drawn.length > 0,
-            tails: drawn.flatMap(({ words, spec }) =>
+            hasBubbles: bubbles.length > 0,
+            tails: bubbles.flatMap(({ words, spec }) =>
                 (spec.tails ?? [])
                     .filter((tail) => !tail.joiner)
                     .map(({ tipX, tipY }) => ({ words, x: tipX, y: tipY })),
@@ -286,27 +281,32 @@ function drawGrid(pageId, index, part, scale) {
     const page = document.getElementById(pageId);
     const canvas = page.querySelectorAll(".bloom-canvas")[index];
     const step = [10, 20, 50, 100].find((n) => n * scale >= 45) ?? 200;
-    const parts = [];
+    const lines = [];
+    const numbers = [];
+    const line = (d) =>
+        lines.push(
+            `<path d="${d}" stroke="white" stroke-opacity=".5" stroke-width="${2 / scale}"/><path d="${d}" stroke="#c00000" stroke-opacity=".6" stroke-width="${0.8 / scale}"/>`,
+        );
     // The book's stylesheets say how large text is, so these say it more strongly.
-    const text = (x, y, n) =>
-        parts.push(
+    const number = (x, y, n) =>
+        numbers.push(
             `<text x="${x}" y="${y}" style="font:bold ${14 / scale}px Arial!important;fill:#c00000;stroke:white;stroke-width:${4 / scale};paint-order:stroke">${n}</text>`,
         );
-    const line = (x1, y1, x2, y2) =>
-        parts.push(
-            `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="white" stroke-opacity=".5" stroke-width="${2 / scale}"/><path d="M${x1} ${y1}L${x2} ${y2}" stroke="#c00000" stroke-opacity=".6" stroke-width="${0.8 / scale}"/>`,
-        );
-    // The lines first, so that they do not run through the numbers.
     const [right, bottom] = [part.x + part.width, part.y + part.height];
     const from = (start) => Math.ceil(start / step) * step;
-    for (let x = from(part.x); x < right; x += step) line(x, part.y, x, bottom);
-    for (let y = from(part.y); y < bottom; y += step) line(part.x, y, right, y);
-    for (let x = from(part.x); x < right; x += step)
-        text(x - 8 / scale, part.y + 14 / scale, x);
-    for (let y = from(part.y); y < bottom; y += step)
-        if (y > part.y + 25 / scale) text(part.x + 2 / scale, y + 5 / scale, y);
+    for (let x = from(part.x); x < right; x += step) {
+        line(`M${x} ${part.y}V${bottom}`);
+        number(x - 8 / scale, part.y + 14 / scale, x);
+    }
+    for (let y = from(part.y); y < bottom; y += step) {
+        line(`M${part.x} ${y}H${right}`);
+        // Not where the numbers of the other lines stand.
+        if (y > part.y + 25 / scale)
+            number(part.x + 2 / scale, y + 5 / scale, y);
+    }
+    // The lines first, so that they do not run through the numbers.
     canvas.insertAdjacentHTML(
         "beforeend",
-        `<svg class="bubble-grid" style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;z-index:99999">${parts.join("")}</svg>`,
+        `<svg class="bubble-grid" style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;z-index:99999">${[...lines, ...numbers].join("")}</svg>`,
     );
 }

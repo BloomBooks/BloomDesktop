@@ -16,15 +16,22 @@ export interface ILockedBook {
 export function useLockOfSelectedBook(): ILockedBook | undefined {
     const bookId = useMonitorBookSelection().id;
     const [lockedBooks, setLockedBooks] = React.useState<ILockedBook[]>([]);
+    // News can come before the reply to our question, which is out of date then.
+    const hasNews = React.useRef(false);
     useSubscribeToWebSocketForObjectInMessageParam<ILockedBook[]>(
         "aiChat",
         "lockedBooks",
-        setLockedBooks,
+        (books) => {
+            hasNews.current = true;
+            setLockedBooks(books);
+        },
     );
     // An effect, because this gets the initial state from outside of React. Bloom's window can load again
     // while an AI is at work.
     React.useEffect(() => {
-        get("aiChat/lockedBooks", (result) => setLockedBooks(result.data));
+        get("aiChat/lockedBooks", (result) => {
+            if (!hasNews.current) setLockedBooks(result.data);
+        });
     }, []);
     return lockedBooks.find((book) => book.id === bookId);
 }
