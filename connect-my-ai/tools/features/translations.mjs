@@ -2,11 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { ToolError } from "../lib/command.mjs";
 import { installedBlooms } from "../lib/installed-bloom.mjs";
-
-const kPackage = fileURLToPath(new URL("../../", import.meta.url));
 
 // The files that hold the labels of Bloom's window.
 export const kXlfFiles = [
@@ -15,17 +12,11 @@ export const kXlfFiles = [
     "BloomLowPriority.xlf",
 ];
 
-/** The folder that holds one folder for each language: of the Bloom that this package came with, of a developer's copy, or of an installed Bloom. */
-export function findLocalizationFolder() {
-    const folders = [
-        path.join(kPackage, "..", "localization"),
-        path.join(kPackage, "..", "DistFiles", "localization"),
-        ...installedBlooms().map((bloom) => path.join(bloom, "localization")),
-    ];
-    return folders.find((folder) =>
-        fs.existsSync(path.join(folder, "en", "Bloom.xlf")),
-    );
-}
+/** The folder that holds one folder for each language: of the Bloom that this package came with, or else of an installed Bloom. */
+export const findLocalizationFolder = () =>
+    installedBlooms()
+        .map((bloom) => path.join(bloom, "localization"))
+        .find((folder) => fs.existsSync(path.join(folder, "en", "Bloom.xlf")));
 
 const unescapeXml = (text) =>
     text

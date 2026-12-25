@@ -8,7 +8,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ToolError } from "../lib/command.mjs";
 import { printedNumbers } from "../compare/book-model.mjs";
-import { bloomFonts } from "../lib/installed-bloom.mjs";
+import {
+    bloomFonts,
+    isShutInByWindows,
+    localAppData,
+} from "../lib/installed-bloom.mjs";
 import { findBookHtml } from "../validate/lib/check-book.mjs";
 
 /** The browser to use. Every Windows computer has Edge. A Mac has neither Edge nor Chrome until somebody installs one. */
@@ -17,7 +21,7 @@ function findBrowser() {
         win32: [
             process.env["ProgramFiles(x86)"],
             process.env.ProgramFiles,
-            process.env.LOCALAPPDATA,
+            localAppData(),
         ]
             .filter(Boolean)
             .flatMap((p) => [
@@ -46,14 +50,22 @@ function findBrowser() {
     );
 }
 
-/** A running browser, spoken to through a pipe, so that no port is opened. */
+/** A running browser. */
 export class Browser {
-    static async start() {
+    /**
+     * Starts the browser. `isShutIn`: whether an AI app has shut us in, as Codex does. The browser cannot
+     * shut in its own pages there, nor hear us through a pipe. So it does without the first, since what shut
+     * us in protects the computer from the pages too, and we speak to it through a port.
+     */
+    static async start(isShutIn = isShutInByWindows()) {
         const browser = new Browser();
         browser.folder = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-pages-"));
         const options = [
             "--headless=new",
-            "--remote-debugging-pipe",
+            // Elsewhere a pipe, so that no port is opened.
+            ...(isShutIn
+                ? ["--no-sandbox", "--remote-debugging-port=0"]
+                : ["--remote-debugging-pipe"]),
             "--allow-file-access-from-files",
             "--hide-scrollbars",
             "--mute-audio",
@@ -68,6 +80,7 @@ export class Browser {
         browser.process = spawn(findBrowser(), options, {
             stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
         });
+        browser.process.stdio[3].on("error", () => {}); // The "exit" event says the same.
         browser.waiting = new Map();
         browser.listeners = new Set();
         browser.lastId = 0;
@@ -81,7 +94,16 @@ export class Browser {
         };
         browser.process.on("error", (e) => fail(e.message));
         browser.process.on("exit", (code) => fail(`exit code ${code}`));
-        browser.process.stdio[3].on("error", () => {}); // The "exit" event says the same.
+        if (isShutIn) {
+            try {
+                await browser.connect();
+            } catch (error) {
+                await browser.close();
+                throw error;
+            }
+            return browser;
+        }
+        browser.write = (text) => browser.process.stdio[3].write(`${text}\0`);
         let rest = [];
         browser.process.stdio[4].on("data", (data) => {
             for (let end = data.indexOf(0); end >= 0; end = data.indexOf(0)) {
@@ -101,6 +123,37 @@ export class Browser {
         return browser;
     }
 
+    /** Opens the way to speak through the port that the browser chose, which it writes in its profile. */
+    async connect() {
+        if (typeof WebSocket === "undefined")
+            throw new ToolError(
+                "This needs Node 22 or later here. Use the one that came with Bloom.",
+            );
+        const file = path.join(this.folder, "profile", "DevToolsActivePort");
+        const giveUpAt = Date.now() + 30000;
+        let port, address;
+        while (!address) {
+            if (this.failure) throw this.failure;
+            if (Date.now() > giveUpAt)
+                throw new ToolError("The browser did not start. Try again.");
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            if (fs.existsSync(file))
+                [port, address] = fs.readFileSync(file, "utf8").split(/\r?\n/);
+        }
+        const socket = new WebSocket(`ws://127.0.0.1:${port}${address}`);
+        await new Promise((resolve, reject) => {
+            socket.onopen = resolve;
+            socket.onerror = () =>
+                reject(
+                    new ToolError(
+                        "The browser started, but this program may not connect to it. If the app that runs you keeps programs off the network, ask the person to let you run this command outside of that.",
+                    ),
+                );
+        });
+        socket.onmessage = ({ data }) => this.receive(JSON.parse(data));
+        this.write = (text) => socket.send(text);
+    }
+
     receive(message) {
         if (!message.id) {
             for (const listener of this.listeners) listener(message);
@@ -117,9 +170,7 @@ export class Browser {
         const id = ++this.lastId;
         return new Promise((resolve, reject) => {
             this.waiting.set(id, { resolve, reject });
-            this.process.stdio[3].write(
-                `${JSON.stringify({ id, method, params, sessionId })}\0`,
-            );
+            this.write(JSON.stringify({ id, method, params, sessionId }));
         });
     }
 
@@ -178,8 +229,12 @@ export class Browser {
             this.process.once("exit", resolve),
         );
         if (!this.failure) {
-            this.send("Browser.close").catch(() => {});
-            const killer = setTimeout(() => this.process.kill(), 5000);
+            // It can be that we never got to speak to it.
+            if (this.write) this.send("Browser.close").catch(() => {});
+            const killer = setTimeout(
+                () => this.process.kill(),
+                this.write ? 5000 : 0,
+            );
             await gone;
             clearTimeout(killer);
         }
