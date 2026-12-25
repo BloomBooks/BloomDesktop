@@ -232,7 +232,7 @@ export const RULES = [
         id: "text/language-not-shown",
         severity: "warning",
         page: "translation-groups.md",
-        rule: "A content page with words shows some of them: at least one is in a language that its group shows. In a game, that holds for each group.",
+        rule: "A content page with words shows some of them: at least one is in a language that its group shows. In a game, that holds for each group but the instruction at the top.",
         why: "Readers get a page with no words. It happens when a page is added in another language than the book's, and no `data-default-languages` says to show it.",
     },
 
