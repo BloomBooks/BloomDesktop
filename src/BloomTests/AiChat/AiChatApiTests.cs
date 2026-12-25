@@ -629,6 +629,28 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task Stop_AiStopsAndWorksAgain_KeepsItsProgram()
+        {
+            var timeIsUp = new TaskCompletionSource();
+            _api.WaitForStop = () => timeIsUp.Task;
+            LockBooks();
+            var firstStop = _api.Stop();
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            Assert.That(LockedBooks, Is.EqualTo(new[] { "dog" }), "sanity check");
+
+            // The person stops the next work too, and it has its own time to stop.
+            _api.WaitForStop = () => new TaskCompletionSource().Task;
+            _bookLocks.WorkingChatId = "none";
+            Assert.That(_bookLocks.Lock(new[] { ("cat", @"C:\books\cat") }, "none"), Is.True);
+            _ = _api.Stop();
+            timeIsUp.SetResult();
+            await firstStop;
+
+            Assert.That(LockedBooks, Has.Member("cat"));
+            Assert.That(await GetMessages(), Is.Empty);
+        }
+
+        [Test]
         public async Task Stop_AiDoesNotStop_ItsProgramEndsAndThePersonIsTold()
         {
             var timeToStop = AiChatApi.TimeToStop;
@@ -1072,21 +1094,32 @@ namespace BloomTests.AiChat
                 Assert.That((string)conversation["notice"], Does.Contain("ChatGPT/Codex"));
             });
 
+        /// <summary>Have Bloom undo something until `mayFinish` is set, and ask for a new conversation in the meantime.
+        /// </summary>
+        private async Task StartWhileBloomUndoes(ManualResetEventSlim mayFinish)
+        {
+            _api.OnText(_assistant, "a", "Done");
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
+            _api.PutBooksBack = (message, overwrite) => mayFinish.Wait(20000);
+            await Post("undo", new { id = "a", overwriteLaterEdits = false });
+            await Request("start", HttpMethods.Post);
+        }
+
         [Test]
         public Task Start_WhileBloomUndoes_WaitsUntilTheBooksAreBack() =>
             WithoutTheChosenAccount(async () =>
             {
-                _api.OnText(_assistant, "a", "Done");
-                _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
                 using var mayFinish = new ManualResetEventSlim();
-                _api.PutBooksBack = (message, overwrite) => mayFinish.Wait(20000);
-                await Post("undo", new { id = "a", overwriteLaterEdits = false });
-
-                await Request("start", HttpMethods.Post);
+                await StartWhileBloomUndoes(mayFinish);
 
                 var conversation = await GetConversation();
                 Assert.That((string)conversation["status"], Is.EqualTo("undoing"));
                 Assert.That(conversation["notice"]?.Type, Is.Null.Or.EqualTo(JTokenType.Null));
+                Assert.That(
+                    await Post("send", new { text = "Hello", images = new string[0] }),
+                    Is.EqualTo("false"),
+                    "the sidebar must keep a message that no conversation would get"
+                );
 
                 mayFinish.Set();
                 // The new conversation cannot start here, and says so.
@@ -1097,6 +1130,40 @@ namespace BloomTests.AiChat
                     ),
                     Is.True
                 );
+            });
+
+        [Test]
+        public Task Start_WhileBloomUndoes_CollectionCloses_NothingStarts() =>
+            WithoutTheChosenAccount(async () =>
+            {
+                using var mayFinish = new ManualResetEventSlim();
+                await StartWhileBloomUndoes(mayFinish);
+                var got = CatchWhatTheSidebarGets();
+
+                _api.Dispose();
+                mayFinish.Set();
+
+                // Bloom says that it has undone the work just before it would start the conversation.
+                Assert.That(
+                    SpinWait.SpinUntil(
+                        () =>
+                        {
+                            lock (got)
+                                return got.Any(g =>
+                                    g.eventId == "status" && (string)g.data["status"] != "undoing"
+                                );
+                        },
+                        TimeSpan.FromSeconds(20)
+                    ),
+                    Is.True
+                );
+                _api.StartConversation();
+                lock (got)
+                    Assert.That(
+                        got.Select(g => g.eventId),
+                        Has.None.EqualTo("conversationStarted")
+                    );
+                Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo("codex"));
             });
 
         [Test]
@@ -1309,7 +1376,7 @@ namespace BloomTests.AiChat
 
         private const string kRequestText = "Make the cat on page 3 blue";
 
-        private async Task Post(string name, object data)
+        private async Task<string> Post(string name, object data)
         {
             var request = new PretendRequestInfo(
                 BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/aiChat/" + name,
@@ -1317,6 +1384,7 @@ namespace BloomTests.AiChat
             );
             request.SetPostJson(JToken.FromObject(data).ToString(Formatting.None));
             await _handler.ProcessRequestAsync(request, "api/aiChat/" + name);
+            return request.ReplyContents;
         }
 
         /// <summary>

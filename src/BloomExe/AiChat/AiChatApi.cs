@@ -102,6 +102,11 @@ namespace Bloom.AiChat
         // an AI must not work on books that Bloom is putting back.
         private bool _mustStartAfterUndo;
 
+        // How many times an AI has stopped working, by itself or not. Stop tells by this whether the work that it stopped has ended.
+        private int _endsOfWork;
+
+        private bool _isDisposed;
+
         // Whether the person stopped the AI's present or latest work.
         private bool _wasStopped;
 
@@ -415,14 +420,19 @@ namespace Bloom.AiChat
         // How long an AI that the person stopped may keep its books locked.
         internal static TimeSpan TimeToStop = TimeSpan.FromSeconds(10);
 
+        // Tests replace it.
+        internal Func<Task> WaitForStop = () => Task.Delay(TimeToStop);
+
         /// <summary>
         /// Stop what the AI is doing. The books that it has locked are free when it says that it has
         /// stopped (see OnTurnEnded). If it does not stop in time, we end its program.
         /// </summary>
-        internal void Stop()
+        /// <returns>when we have seen to that, only for tests</returns>
+        internal Task Stop()
         {
             string chatId;
             AiAssistant assistant;
+            int endsBefore;
             lock (_lock)
             {
                 _waiting.Clear();
@@ -435,20 +445,23 @@ namespace Bloom.AiChat
                 chatId = ChatId;
                 StopPictures(chatId);
                 assistant = _assistant;
+                endsBefore = _endsOfWork;
                 assistant?.Interrupt();
             }
-            Task.Delay(TimeToStop)
+            return WaitForStop()
                 .ContinueWith(_ =>
                 {
-                    // Otherwise the person has asked for something else in the meantime, or the AI has
-                    // stopped.
-                    if (
-                        _bookLocks.WorkingChatId != null
-                        || _bookLocks.All.All(l => l.ChatId != chatId)
-                    )
-                        return;
-                    // It may still be changing the books, so it must end before the person gets them back.
-                    assistant.Dispose();
+                    lock (_lock)
+                    {
+                        // Otherwise the AI has stopped, or has nothing that the person needs back.
+                        if (
+                            _endsOfWork != endsBefore
+                            || _bookLocks.All.All(l => l.ChatId != chatId)
+                        )
+                            return;
+                        // It may still be changing the books, so it must end before the person gets them back.
+                        assistant.Dispose();
+                    }
                     OnExited(
                         assistant,
                         "The AI did not stop when you asked, so Bloom ended it. Start a new chat to go on."
@@ -510,6 +523,7 @@ namespace Bloom.AiChat
         /// <summary>The AI is not at work anymore, so give the person their books back.</summary>
         private void EndLocks()
         {
+            _endsOfWork++;
             _bookLocks.WorkingChatId = null;
             _guideTools.StopAll();
             _bookLocks.ReleaseAllOf(ChatId);
@@ -820,8 +834,8 @@ namespace Bloom.AiChat
             bool wasWorking;
             lock (_lock)
             {
-                // The person clicked twice.
-                if (_isChangingConversation)
+                // The person clicked twice, or has closed the collection.
+                if (_isChangingConversation || _isDisposed)
                     return;
                 if (_status == "undoing")
                 {
@@ -846,6 +860,8 @@ namespace Bloom.AiChat
             lock (_lock)
             {
                 _isChangingConversation = false;
+                if (_isDisposed)
+                    return;
                 var id = Settings.Default.AiChatAssistant;
                 var program = AiProgram.Get(id);
                 var account = program.ChosenAccount;
@@ -995,6 +1011,12 @@ namespace Bloom.AiChat
             var showing = _whatBloomShows.DescribeForAi();
             lock (_lock)
             {
+                // The present conversation is about to end, and the next has not begun.
+                if (_mustStartAfterUndo)
+                {
+                    request.ReplyWithBoolean(false);
+                    return;
+                }
                 var images = data["images"].Values<string>().Select(SavePastedImage).ToList();
                 AddOrUpdate(
                     new AiChatMessage
@@ -1682,6 +1704,7 @@ namespace Bloom.AiChat
             _bookChanges.Dispose();
             lock (_lock)
             {
+                _isDisposed = true;
                 _assistant?.Dispose();
                 // The person closed the collection.
                 ReportEndOfRequest("stopped");
