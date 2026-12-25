@@ -87,18 +87,19 @@ December 2026. When a page and the source disagree, the source is right. Where t
 | `core/looking-at-pages.md` | `basePage.less` (`overflow`); in the bloom-player repo `scrolling.ts` and `bloom-player-content.less`; `HydrateBookCommand.cs` |
 | `core/what-a-reader-misses.md` | `AccessibilityCheckers.cs`, `accessibilityChecklist.tsx`, `LibraryPublishSteps.tsx`, `Book.RemoveBlankPages` |
 | `core/what-bloom-does.md` | `Book.EnsureUpToDate`, `BookSelection.SelectBook`, `BookProcessor.cs`, `AppearanceMigrator`, `AppearanceSettings.GetThemeAndSubstituteCss`, `CreateArtifactsCommand.cs`, `PublishHelper.MakeDeviceXmatterTempBook` |
-| `format/adding-a-page.md` | `Book.InsertPageAfter`, `BookStarter.SetupPage`, `SetupIdAndLineage`, `UniqueifyIds`, `PublishHelper.cs` |
+| `format/adding-a-page.md` | `Book.InsertPageAfter`, `BookStarter.SetupPage`, `SetupIdAndLineage`, `UniqueifyIds`, `HtmlDom.GetTemplateStyleSheets`, `PublishHelper.cs`, `updateVideoInContainer` in `bloomVideo.ts` |
 | `format/appearance.md` | `AppearanceSettings.cs`, `src/content/appearanceThemes/`. The names of the settings were checked, and not that each has an effect in every theme |
 | `format/book-folder.md` | `BookStorage.cs` (`FindBookHtmlInFolder`, `CleanupUnusedSupportFiles`, `SanitizeNameForFileSystem`), `ImageUpdater.cs`, `UrlPathString.cs` |
-| `format/canvas.md` | `src/BloomBrowserUI/bookEdit/js/canvasElementManager/`, `canvasElementConstants.ts`, `getDefaultBubbleSpec` and `makeTail` in comicaljs, `FeatureRegistry.cs` (`Canvas`), `BookStorage.MigrateToLevel5CanvasElement`, `MigrateToLevel7BloomCanvas` |
-| `format/collection-folder.md` | `CollectionSettings.cs`, `BookCollection.LoadBooks`, `BookInfo.CheckForDuplicateInstanceIdsAndRepair`, `BookStorage.Duplicate`, `src/BloomExe/TeamCollection/` |
+| `format/canvas.md` | `src/BloomBrowserUI/bookEdit/js/canvasElementManager/`, `canvasElementConstants.ts`, `getDefaultBubbleSpec` and `makeTail` in comicaljs, `FeatureRegistry.cs` (`Canvas`), `BookStorage.MigrateToLevel5CanvasElement`, `MigrateToLevel7BloomCanvas`; `HtmlDom.GetImageTransparencyMode`, `ImageGalleryApi.cs`, `motionTool.tsx` |
+| `format/collection-folder.md` | `CollectionSettings.cs`, `BookCollection.LoadBooks`, `BookInfo.CheckForDuplicateInstanceIdsAndRepair`, `BookStorage.Duplicate`, `BookStorage.SetBookName`, `CollectionModel.moveBookIntoThisCollection`, `src/BloomExe/TeamCollection/` |
 | `format/data-div.md` | `BookData.cs`. Its opening comment is the best description. `BookStarter.SetOriginalCopyrightAndLicense`, `BookCopyrightAndLicense.cs` |
 | `format/html-structure.md` | `XmlHtmlConverter.cs`, `HtmlDom.ValidateBook`, the history above `kMaintenanceLevel` in `BookStorage.cs` |
-| `format/meta-json.md` | `BookMetaData` in `BookInfo.cs` |
+| `format/meta-json.md` | `BookMetaData` in `BookInfo.cs`, `BookInfo.SetLicenseAndCopyrightMetadata`, `BookMetadataApi.cs`, `Book.UpdateMetadataFeatures` |
 | `format/origami.md` | `origami.ts` (`closeClickHandler`, `setupLayoutMode`), `src/BloomBrowserUI/lib/split-pane/`, `BookStorage.FixProblematicSplitPaneMarginBoxes`, the "Padding" section of `basePage.less` |
 | `format/pages.md` | `SizeAndOrientation.cs`, `Layout.cs`, `HtmlDom.UpdatePageNumberAndSideClassOfPages`, `BookStorage.RepairEmptyPages` |
 | `format/picture-descriptions.md` | `imageDescription.tsx` (`onCheckChanged`), `EpubMaker.HandleImageDescriptions`, `AccessibilityCheckers.cs`; `narration.ts` in the bloom-player repo |
+| `format/readers.md` | `ReadersApi.cs`, `DecodableReaderToolSettings.cs`, `ReaderSettings.ts`, `decodableStagesUtils.ts`, `Book.SetIsDecodable`, `BookData.UpdateToolRelatedDataFromBookInfo` |
 | `format/styles.md` | `StyleEditor.ts` (`getPointSizes`), `StyleSheetLinkSorter.cs`, `BookStorage.OrderedPrefixesOfCssFilesToSort…`, `EnsureHasLinksToStylesheets`, `Book.UpdateCollectionRelatedStylesAndSettings`, `AppearanceSettings.ShouldUseCustomBookStyles` |
 | `format/talking-books.md` | `audioRecording.ts`, `recordable.ts`, `AudioProcessor.cs`, `Book.AddMissingAudioDurations`, `Book.FixDuplicateAudioIdInBookPages`. `recordingmd5` is made from the browser's `innerText` without `\|`. Of 946 recorded sentences from Bloom Library, 80% matched the text in the file, and we do not know whether the rest were really changed |
-| `format/translation-groups.md` | `TranslationGroupManager.cs`, `translationGroupLanguages.ts` |
+| `format/translation-groups.md` | `TranslationGroupManager.cs`, `translationGroupLanguages.ts`, `TextBoxProperties.ts`, `inlineImages.ts`, `sortOutTabindexValues` in `audioRecording.ts` |
 | `format/xmatter.md` | `XMatterHelper.cs`, `Book.BringXmatterHtmlUpToDate`, `customXmatterPage.tsx`, `BookData.UpdateOneElementFromDataSet`, `adjustBackgroundImageSizeToFit`, `src/content/templates/xMatter/bloom-xmatter-mixins.pug` |

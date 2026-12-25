@@ -156,7 +156,8 @@
                 "shift books between folders"
             ],
             "where": "Open the collection that shall get the book. The [Collections](CollectionTab.CollectionTabLabel) tab > [Show another collection...](CollectionTab.AddSourceCollection) to show the other one > right-click the book there > [Move into {0}](CollectionTab.BookMenu.MoveToCurrentCollection)",
-            "agent": "person",
+            "see": "format/collection-folder.md#renaming-moving-and-deleting-a-book",
+            "agent": "files",
             "since": "6.2"
         },
         {
@@ -173,8 +174,8 @@
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [Rename Book](CollectionTab.BookMenu.RenameBook), or press F2",
             "stores": "the folder name, and nameLocked in meta.json. The title on the cover does not change",
-            "see": "format/meta-json.md#what-only-this-file-knows",
-            "agent": "person",
+            "see": "format/collection-folder.md#renaming-moving-and-deleting-a-book",
+            "agent": "files",
             "note": "To change the title that readers see, change it on the front cover."
         },
         {
@@ -210,7 +211,8 @@
                 "trash old drafts"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [Delete Book](CollectionTab.BookMenu.DeleteBook)",
-            "agent": "person",
+            "see": "format/collection-folder.md#renaming-moving-and-deleting-a-book",
+            "agent": "files",
             "note": "The book goes to the Recycle Bin of Windows, where the person can restore its folder."
         },
         {

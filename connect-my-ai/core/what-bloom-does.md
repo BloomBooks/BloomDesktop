@@ -94,11 +94,6 @@ have changed it. The person can stay where they are, look at that book, and work
 the same page and see the result at once. In a job on many books, lock and refresh each stage by itself, so that no book
 is locked for long. A progress window covers Bloom while it finishes a book.
 
-**The settings files are the exception: `meta.json`, `publish-settings.json` and `appearance.json`** (the cover's color, the
-theme, the name of the folder). `refresh` does not read those of the selected book again, and Bloom later writes its own over yours, without a
-warning. So before you change one of them, ask the person to click another book in the Collection tab. `bloom.mjs find`
-says which book is selected.
-
 **Bloom is open, and `lock` says that this Bloom is too old for it.** For a small change to the book that the person is
 looking at, make the change in one go, and run `refresh` at once. For a longer job, ask them to go to the Collection tab
 and click some other book, and run `refresh` right after you change a book that is or may be selected.

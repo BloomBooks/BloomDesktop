@@ -49,12 +49,18 @@ The `data-book` values that you are likely to need:
 | `smallCoverCredits` | each language | the author and illustrator, on the cover |
 | `originalContributions`, `funding` | each language | on the title page |
 | `originalAcknowledgments`, `versionAcknowledgments` | each language | on the credits page |
-| `copyright`, `licenseUrl`, `licenseNotes` | mostly `*` | the book's copyright and license. Do not change them unless the user asks |
+| `copyright`, `licenseUrl`, `licenseNotes` | mostly `*` | the book's copyright and license. Do not change them unless the user asks: see below |
 | `originalCopyright`, `originalLicenseUrl`, `originalLicenseNotes` | `*` | the copyright and license of the book that this one was made from. See below |
 | `topic` | `en` | always Bloom's English name for the topic. Empty means none |
 | `ISBN` | `*` | When it is empty, the label "ISBN" on the credits page is hidden in print, and phones never show it |
 | `insideFontCover`, `insideBackCover`, `outsideBackCover` | each language | text on those covers. The first is spelled this way |
 | `customOutsideFrontCover` and the like | `*` | the whole content of a cover that the user has laid out freely |
+
+**To change the copyright or the license** when the owner of the book asks: set `copyright` ("Copyright © 2024, Ana Pérez") and
+`licenseUrl` (`http://creativecommons.org/licenses/by-sa/4.0/`; empty for a license in the owner's own words, which go in
+`licenseNotes`), and in `meta.json` the same `copyright` and `license` (`cc-by-sa`, or `custom`). Then have Bloom finish the
+book, which writes the description and the logo of the license. The license of a translated book may not allow more than
+that of the original.
 
 **When a book is made from another one**, a translation for example, Bloom copies that book's copyright and license to the
 three `original…` keys and empties `copyright`, so that the person can enter their own. From the `original…` values Bloom

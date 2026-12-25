@@ -29,12 +29,14 @@ way to list many books.
 | `tags` | bookshelves and other tags; the topic comes from the data div |
 | `summary` | the description on Bloom Library. It often tells the story in English or another big language, which helps when you cannot read the book |
 | `draft` | true if an upload is to be a draft |
+| `license`, `licenseNotes`, `copyright` | copies of the values in the data div, for bloomlibrary.org. **Bloom writes them only when the person uses its dialog**, so change both places: [data-div.md](data-div.md) |
+| `author`, `typicalAgeRange` ("6-8"), `readingLevelDescription`, `subjects` | what an ePUB says about the book, with `summary`. A subject is `{"value": "YBCS", "label": "…"}`, a Thema code and its name |
+| `features` | what the published book has. Bloom works it out when it publishes, except `"blind"` with `"blind:<language>"`: they say that the book is accessible to the visually impaired in its first language. Add them only when its pictures are described in that language, and the person says so |
 | `tools`, `currentTool`, `toolboxIsOpen` | the state of Bloom's toolbox |
 
 ## What comes from the HTML
 
-`title`, `allTitles` (JSON in a string), `originalTitle`, `isbn`, `license`, `licenseNotes`, `copyright`, `credits`,
-`pageCount` and `isRtl`. If one of these differs from the HTML, the HTML is right. `country`, `province` and `district`
+`title`, `allTitles` (JSON in a string), `originalTitle`, `isbn`, `credits`, `pageCount` and `isRtl`. If one of these differs from the HTML, the HTML is right. `country`, `province` and `district`
 come from the collection. `features` is filled when a book is published, so an empty list does not mean that there are
 no recordings.
 

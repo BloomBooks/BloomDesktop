@@ -58,7 +58,8 @@ Old books may also set colors and backgrounds of pages in `customBookStyles.css`
   default theme gives each page size a margin that suits it: 15 mm for A4 and Letter, 12 mm for A5, 10 mm for A6, 10 px
   for screens.
 - **Between things**: `topLevel-text-padding` ("Text Padding" in the dialog), and `multilingual-editable-vertical-gap` (between two languages).
-- **Colors**: `cover-background-color`, `page-background-color`, `marginBox-background-color`.
+- **Colors**: `cover-background-color`, `page-background-color`, `marginBox-background-color`. To go back to an old
+  color of the cover, write that color: Bloom brings back a color that you only take out.
 - **Page numbers**: `pageNumber-show`, and `pageNumber-position`, which is `automatic`, `left`, `center`, `right` or
   `hidden`.
 - **On the cover**: the `cover-…-show` settings are true or false.

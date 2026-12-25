@@ -188,7 +188,10 @@
                 "feature checkboxes"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Features](PublishTab.Android.Features): [Talking Book](PublishTab.TalkingBook), [Sign Language](PublishTab.Upload.SignLanguage), [Motion Book](PublishTab.Android.MotionBookMode)",
-            "agent": "person"
+            "stores": "bloomLibrary.audioLangs and bloomPUB.motion in publish-settings.json",
+            "see": "core/shared-books-and-uploading.md#what-a-reader-would-get",
+            "agent": "files",
+            "note": "Whether videos count as sign language is only for the person to tick."
         },
         {
             "id": "all-bloompubs",
@@ -206,7 +209,8 @@
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Make All BloomPUBs from Collection](PublishTab.BulkBloomPub.MakeAllBloomPubs): [Produce a .bloomshelf file](PublishTab.BulkBloomPub.ProduceBloomShelf), [Compress into a single .bloombundle file](PublishTab.BulkBloomPub.MakeBloomBundle)",
             "agent": "person",
             "feature": "BulkBloomPub",
-            "tier": "Enterprise"
+            "tier": "Enterprise",
+            "note": "It needs an Enterprise subscription, and only the person can start it."
         },
         {
             "id": "epub",
@@ -280,7 +284,9 @@
                 "reading age"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Book Metadata](PublishTab.BookMetadata): [Author](BookMetadata.author), [Subjects](BookMetadata.subjects), [Typical age range](BookMetadata.typicalAgeRange), [Reading level](BookMetadata.level)",
-            "agent": "person",
+            "stores": "author, subjects, typicalAgeRange, readingLevelDescription and summary in meta.json",
+            "see": "format/meta-json.md#what-only-this-file-knows",
+            "agent": "files",
             "feature": "ExportEPUB",
             "tier": "Pro"
         },
