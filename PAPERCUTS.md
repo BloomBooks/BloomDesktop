@@ -278,5 +278,5 @@ content-copy steps the tests need.
   and that class by itself, where it passes.
 - **Idea:** give the test an STA thread of its own with no WinForms windows, or have the test
   host turn WinForms exceptions into failures (`Application.SetUnhandledExceptionMode`).
-- **Context:** BL-17639. It hung four runs in two worktrees in one day. That another test's window
+- **Context:** BL-17639. It hung at least three runs in two worktrees in one day. That another test's window
   is the cause is a guess from its passing alone.
