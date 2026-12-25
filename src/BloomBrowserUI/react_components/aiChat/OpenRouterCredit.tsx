@@ -147,8 +147,8 @@ const CreditDetails: React.FunctionComponent<{ credit: IAiCredit }> = (
             {isUsedUp && (
                 <Problem>
                     {runsOutFirst === "key"
-                        ? "The limit of this key is used up. Raise it on OpenRouter’s website, or use another key."
-                        : "Your OpenRouter account has no credit left. Buy more on OpenRouter’s website."}
+                        ? "The limit of this key is used up. Raise it on OpenRouter’s website and then click “Look again” below, or use another key."
+                        : "Your OpenRouter account has no credit left. Buy more on OpenRouter’s website, and then click “Look again” below."}
                 </Problem>
             )}
             {typeof props.credit.keyLeft !== "number" && (

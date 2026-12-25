@@ -223,6 +223,11 @@ function describeMaker(
 }
 
 function describeAccount(account: IAiAccount): string {
+    if (account.credit)
+        // If it cannot be used, the rest of the card says why.
+        return canBeUsed(account)
+            ? "Uses the key that Bloom has for “Edit with AI”"
+            : "";
     const plan =
         account.plan &&
         `${account.plan[0].toUpperCase()}${account.plan.slice(1)} plan`;
