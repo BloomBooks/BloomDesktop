@@ -269,7 +269,6 @@ import { setTemplatePageLabel } from "./js/bloomEditing";
 import {
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
-    getBookImagesWithSuggestedTargets,
 } from "./aiImageEditor/aiImageEditorPageCommands";
 import type {
     IAiImageEditorApplyOutcome,
@@ -308,7 +307,6 @@ export {
     setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
-    getBookImagesWithSuggestedTargets,
 };
 import { origamiCanUndo, origamiUndo } from "./js/origami";
 import { postJson } from "../utils/bloomApi";
@@ -643,7 +641,6 @@ interface EditablePageBundleApi {
     setTemplatePageLabel: typeof setTemplatePageLabel;
     applyAiImageEditorReplacements: typeof applyAiImageEditorReplacements;
     getAiImageEditorPageMetrics: typeof getAiImageEditorPageMetrics;
-    getBookImagesWithSuggestedTargets: typeof getBookImagesWithSuggestedTargets;
 }
 
 declare global {
@@ -678,8 +675,7 @@ declare global {
         //
         // Step 1's flag: set in $(document).ready below; read in BookProcessor.ProcessOnePage.
         __bloomEditablePageReady?: boolean;
-        // Step 2/3's mailbox: "page<SPLIT-DATA>userCss<SPLIT-DATA>textFit" (textFit is an
-        // IPageTextFit in JSON), or "ERROR: <message>".
+        // Step 2/3's mailbox: the combined "page<SPLIT-DATA>userCss" string, or "ERROR: <message>".
         __bloomExternalPageContent?: string;
     }
 }
@@ -741,5 +737,4 @@ window.editablePageBundle = {
     setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
-    getBookImagesWithSuggestedTargets,
 };

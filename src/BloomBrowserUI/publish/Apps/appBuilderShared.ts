@@ -3,6 +3,7 @@ import {
     IAppSizeEstimateBook,
     IAppSizeEstimates,
 } from "./AppSizeIndicator";
+import { getBloomApiPrefix } from "../../utils/bloomApi";
 
 export interface IAppBuilderTrackedBook {
     bookId: string;
@@ -210,6 +211,16 @@ export function normalizeBookSizeEstimate(
         sizeBytes: estimate?.sizeBytes ?? estimate?.SizeBytes ?? 0,
         isActual: estimate?.isActual ?? estimate?.IsActual ?? false,
     };
+}
+
+export function getBloomLocalFileUrl(filePath: string): string {
+    const normalizedPath = filePath.replace(/\\/g, "/");
+    const encodedPath = normalizedPath
+        .split("/")
+        .map((segment) => encodeURIComponent(segment))
+        .join("/");
+
+    return `${getBloomApiPrefix(false)}${encodedPath}`;
 }
 
 export function normalizeStatus(

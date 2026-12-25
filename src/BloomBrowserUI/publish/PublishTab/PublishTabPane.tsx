@@ -298,7 +298,7 @@ export const PublishTabPane: React.FunctionComponent = () => {
                                 // before this request's reply does.
                                 toolWaitingForPages.current = newIndex;
                                 post(
-                                    `publish/switchingPublishMode?tool=${publishTabs[newIndex].testId}`,
+                                    "publish/switchingPublishMode",
                                     (result) => {
                                         if (result.data.pagesBeingUpdated) {
                                             return;

@@ -379,8 +379,6 @@ export default class WebSocketManager {
 
         // if clientContext is not one of the known ones that have lots of listeners, report it.
         const frequentlyListenedContexts = [
-            // The sidebar listens to each kind of event by itself, and so does the lock of the book.
-            "aiChat",
             // Each BookButton, for the moment at least, subscribes to these.
             "collections",
             "bookImage",
