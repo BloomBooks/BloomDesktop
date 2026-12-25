@@ -385,8 +385,18 @@ const NextStep: React.FunctionComponent<{
             </>
         );
     }
+    if (props.assistant.checking) {
+        return <Progress label="Still checking whether you are signed in" />;
+    }
     return (
         <>
+            {props.assistant.didNotAnswer && (
+                <div role="alert">
+                    {props.description.programName} did not answer, so Bloom
+                    does not know whether you are signed in. You can click “Look
+                    again” below.
+                </div>
+            )}
             <Quiet>
                 {installed
                     ? props.description.signIn

@@ -20,6 +20,14 @@ const kNode = {
     license: "https://raw.githubusercontent.com/nodejs/node/v24.20.0/LICENSE",
     sha256: "5c976096e04e5c2c1f091938926234cc9fbebfe9787ddd149351b3b0ecc707b5",
 };
+// Why the real Git, and not LibGit2Sharp, for the copies that Undo needs: the snapshot tool must also
+// work for an AI that runs outside of Bloom, in its own window, when no Bloom is running. LibGit2Sharp
+// can be used only from Bloom's own code. If we ever support only the AI Helper, or give Bloom.exe a
+// snapshot command that is quick enough to start for each save, LibGit2Sharp is the better choice: the
+// snapshots need only basic operations, which it has; it runs no programs named in a repository's
+// settings, which with Git we have to prevent (see writeGitSettings in snapshot.mjs); it is about 2 MB
+// instead of 7.7; and it is one program less to ship. We did not measure its speed. The JavaScript ones
+// (isomorphic-git, es-git) save too little to matter.
 const kGit = {
     url: "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
     sha256: "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",

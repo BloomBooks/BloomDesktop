@@ -38,6 +38,7 @@ const kFeatureName = "AiChat";
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
     const open = useAiChatOpen();
+    if (open === undefined) return null;
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
     // the chat.
     return open ? <OpenSidebar /> : <OpenerTab />;

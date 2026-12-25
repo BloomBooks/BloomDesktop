@@ -51,6 +51,8 @@ export interface IAiAssistantInfo {
     asksBeforeEachStep: boolean;
     // What Bloom is doing, or failed to do, because the person clicked something on the card.
     setup?: IAiSetup | null;
+    checking?: boolean;
+    didNotAnswer?: boolean;
 }
 
 // See AiChatMessage in AiChatApi.cs, which explains the fields.

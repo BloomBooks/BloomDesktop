@@ -531,6 +531,19 @@ namespace Bloom.Properties {
         [global::System.Configuration.SettingsProviderAttribute(typeof(Bloom.BloomSettingsProvider))]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool AiChatOpen {
+            get {
+                return ((bool)(this["AiChatOpen"]));
+            }
+            set {
+                this["AiChatOpen"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.SettingsProviderAttribute(typeof(Bloom.BloomSettingsProvider))]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool SendAiTranscripts {
             get {
                 return ((bool)(this["SendAiTranscripts"]));

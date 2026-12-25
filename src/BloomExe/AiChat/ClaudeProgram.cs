@@ -64,10 +64,13 @@ namespace Bloom.AiChat
             SetAccountFolder(environment, kFolderVariable, UsualFolder, folder);
 
         /// <inheritdoc />
-        protected override async Task<AiAccount> AskForAccount(string exePath, string folder)
+        protected override async Task<AiAccount> AskForAccount(
+            string exePath,
+            string folder,
+            CancellationToken cancel
+        )
         {
-            using var timeout = new CancellationTokenSource(TimeToAnswer);
-            var (exitCode, output) = await Run(exePath, "auth status", folder, timeout.Token);
+            var (exitCode, output) = await Run(exePath, "auth status", folder, cancel);
             return exitCode == 0 ? ReadStatus(output, folder) : null;
         }
 
