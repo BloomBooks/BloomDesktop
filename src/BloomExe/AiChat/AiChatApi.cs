@@ -484,7 +484,7 @@ namespace Bloom.AiChat
                             snapshots,
                             new List<string>(),
                             work.books.Any()
-                                ? $"Bloom closed before I was done, so {DescribeBooks(work.books)} perhaps only part of the change."
+                                ? $"Bloom closed before I was done, so {NameBooks(work.books)} may have only part of the change."
                                 : "Bloom closed before I could tell you that I had changed something."
                         );
                         _interruptedWork = _messages.LastOrDefault();
@@ -1404,7 +1404,7 @@ namespace Bloom.AiChat
                     whyItStopped
                     ?? (
                         unfinished.Any()
-                            ? $"I stopped before I was done, so {DescribeBooks(unfinished)} only part of the change."
+                            ? $"I stopped before I was done, so {NameBooks(unfinished)} {(unfinished.Count == 1 ? "has" : "have")} only part of the change."
                             : "I stopped, but I had already changed something."
                     ),
             };
@@ -1415,9 +1415,9 @@ namespace Bloom.AiChat
             AddOrUpdate(report);
         }
 
-        /// <summary>The start of a sentence about what these books have.</summary>
-        private static string DescribeBooks(List<string> names) =>
-            names.Count == 1 ? $"\"{names[0]}\" has" : $"{names.Count} books have";
+        /// <summary>What to call these books at the start of a sentence.</summary>
+        private static string NameBooks(List<string> names) =>
+            names.Count == 1 ? $"\"{names[0]}\"" : $"{names.Count} books";
 
         /// <inheritdoc />
         public void OnModels(AiAssistant from, List<AiModel> models) =>
