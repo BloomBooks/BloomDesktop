@@ -204,6 +204,14 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task SignIn_InPlaceOfAnAccount_DoesNotWork_SaysThatTheOldOneStays()
+        {
+            _program.DoSignIn = _ => Task.FromResult(false);
+            await _setup.SignIn("claude", @"C:\other");
+            Assert.That(_setup.GetState("claude").problem, Does.Contain("still the old one"));
+        }
+
+        [Test]
         public async Task SignIn_DoesNotWork_SaysSo()
         {
             _program.DoSignIn = _ => Task.FromResult(false);

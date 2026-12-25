@@ -675,7 +675,7 @@ describe("AiChatSettings", () => {
         it.each([true, false])(
             "of an account can be chosen when Bloom has found out that its models are good enough: %s",
             (isGood) => {
-                const { page, postJson, radios, find } = showSettings([
+                const { page, radios, find } = showSettings([
                     assistant("codex", {
                         accounts: [
                             kWork,
@@ -696,15 +696,45 @@ describe("AiChatSettings", () => {
                 expect(page.textContent).toContain(
                     "come with the free plan are not good enough for working on books. You need a paid ChatGPT plan.",
                 );
-                act(() => other!.click());
-                expect(postJson.mock.calls).toEqual([
-                    [
-                        "aiChat/signIn",
-                        { assistant: "codex", account: kHome.id },
-                    ],
-                ]);
             },
         );
+
+        it("says that another account replaces this one before it lets the person sign in, also when they try again", () => {
+            const { page, postJson, find } = showSettings([
+                assistant("codex", {
+                    accounts: [{ ...kHome, offersGoodModel: false }],
+                }),
+            ]);
+            const kWarning = "This replaces ann@home.org in Codex";
+            const click = (testId: string) => act(() => find(testId)!.click());
+            const kSignIn = [
+                "aiChat/signIn",
+                { assistant: "codex", account: kHome.id },
+            ];
+
+            click("ai-chat-other-account-codex");
+            expect(page.textContent).toContain(kWarning);
+            click("ai-chat-keep-account-codex");
+            expect(page.textContent).not.toContain(kWarning);
+            expect(postJson).not.toHaveBeenCalled();
+
+            click("ai-chat-other-account-codex");
+            click("ai-chat-replace-account-codex");
+            expect(postJson.mock.calls).toEqual([kSignIn]);
+
+            act(() =>
+                tellSetup({
+                    id: "codex",
+                    setup: { step: "signingIn", problem: "Not finished." },
+                }),
+            );
+            expect(page.textContent).not.toContain(kWarning);
+            click("ai-chat-try-again-codex");
+            expect(page.textContent).toContain(kWarning);
+            expect(postJson.mock.calls).toEqual([kSignIn]);
+            click("ai-chat-replace-account-codex");
+            expect(postJson.mock.calls).toEqual([kSignIn, kSignIn]);
+        });
 
         it("does not blame the free plan for the weak models of another plan", () => {
             const { page } = showSettings([

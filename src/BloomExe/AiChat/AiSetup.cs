@@ -135,8 +135,10 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="account">The account that the new one takes the place of (see AiAccount.id). If null, that is
         /// the one that the person chose, or the one that the program uses by itself.</param>
-        public Task SignIn(string id, string account = null) =>
-            Start(
+        public Task SignIn(string id, string account = null)
+        {
+            var isReplacing = account != null;
+            return Start(
                 id,
                 "signingIn",
                 async (program, cancel) =>
@@ -156,8 +158,12 @@ namespace Bloom.AiChat
                     cancel.ThrowIfCancellationRequested();
                     SignedIn(id, account);
                 },
-                (program, e) => "You are not signed in yet."
+                (program, e) =>
+                    isReplacing
+                        ? "You did not finish signing in, so the account is still the old one."
+                        : "You are not signed in yet."
             );
+        }
 
         private Task Start(
             string id,
