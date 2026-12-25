@@ -201,6 +201,31 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task NewConversation_WhileTheAiWasChangingABook_BeginsWithUndo()
+        {
+            LockBooks();
+            _api.OnText(_assistant, "a", "I will change it");
+
+            _api.LeaveConversation(Snapshots("before", "done"), new List<string> { "cat" });
+
+            var message = (await GetMessages()).Single();
+            Assert.That((string)message["undo"], Is.EqualTo("available"));
+            Assert.That((string)message["text"], Does.Contain("\"cat\" has only part"));
+            Assert.That(LockedBooks, Is.EqualTo(new[] { "dog" }));
+        }
+
+        [Test]
+        public async Task NewConversation_WhenTheAiWasNotAtWork_BeginsEmpty()
+        {
+            _api.OnText(_assistant, "a", "Done");
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
+
+            _api.LeaveConversation(kNoSnapshots, kNoBooks);
+
+            Assert.That(await GetMessages(), Is.Empty);
+        }
+
+        [Test]
         public async Task ProgramOfTheAiExits_WhatItDidCanBeUndone()
         {
             _api.OnText(_assistant, "a", "I will change it");

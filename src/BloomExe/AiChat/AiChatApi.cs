@@ -101,6 +101,10 @@ namespace Bloom.AiChat
             new Queue<(string text, List<string> images)>();
         private string _workFolder;
 
+        // True while we end one conversation in order to start another, which takes a second when the AI was
+        // at work.
+        private bool _isChangingConversation;
+
         // Whether the person stopped the AI's present or latest work.
         private bool _wasStopped;
 
@@ -438,14 +442,28 @@ namespace Bloom.AiChat
                     .Enabled
             )
                 throw new ApplicationException("The AI chat requires a subscription.");
+            bool wasWorking;
             lock (_lock)
             {
+                // The person clicked twice.
+                if (_isChangingConversation)
+                    return;
+                _isChangingConversation = true;
+                wasWorking = _status == "working";
+                // From now on, nothing is sent to the old AI.
+                SetStatus("starting");
+                _bookLocks.WorkingChatId = null;
                 _assistant?.Dispose();
-                EndLocks();
-                _messages.Clear();
-                _latestReply = null;
-                _waiting.Clear();
-                _noteForAi = "";
+                // Nothing that it still says counts.
+                _assistant = null;
+            }
+            // The books are still locked, so what has changed in them is the AI's.
+            var unfinished = new List<string>();
+            var snapshots = wasWorking ? RecordWork(out unfinished) : new List<JObject>();
+            lock (_lock)
+            {
+                _isChangingConversation = false;
+                LeaveConversation(snapshots, unfinished);
                 _workFolder = Path.Combine(
                     Path.GetTempPath(),
                     "BloomAiChat",
@@ -453,8 +471,6 @@ namespace Bloom.AiChat
                 );
                 Directory.CreateDirectory(_workFolder);
                 Directory.CreateDirectory(SnapshotTool.StoresFolder);
-                SendToSidebar("conversationStarted", new JObject());
-                SetStatus("starting");
 
                 var id = Settings.Default.AiChatAssistant;
                 var assistant =
@@ -495,6 +511,25 @@ namespace Bloom.AiChat
                     }
                 });
             }
+        }
+
+        /// <summary>
+        /// Forget the conversation that there is, and give the person their books back. If its AI was in
+        /// the middle of a change, the next conversation begins with a message that offers to undo that.
+        /// Call it inside the lock.
+        /// </summary>
+        /// <param name="snapshots">from RecordWork, or empty if the AI was not at work</param>
+        /// <param name="unfinished">see RecordWork</param>
+        internal void LeaveConversation(List<JObject> snapshots, List<string> unfinished)
+        {
+            EndLocks();
+            _messages.Clear();
+            _latestReply = null;
+            _waiting.Clear();
+            _noteForAi = "";
+            SendToSidebar("conversationStarted", new JObject());
+            _wasStopped = true;
+            OfferUndo(snapshots, unfinished);
         }
 
         private static int GetLatestSnapshot(List<JObject> snapshots) =>
@@ -573,7 +608,8 @@ namespace Bloom.AiChat
         {
             message.answer = allow ? "allowed" : "refused";
             AddOrUpdate(message);
-            _assistant.AnswerPermission(message.id, allow);
+            // It is null for a moment while the person starts another conversation.
+            _assistant?.AnswerPermission(message.id, allow);
         }
 
         private void HandleUndo(ApiRequest request)
