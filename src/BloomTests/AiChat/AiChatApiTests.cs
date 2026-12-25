@@ -15,6 +15,7 @@ using Bloom.Edit;
 using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.TeamCollection;
+using Bloom.Utils;
 using Bloom.Workspace;
 using BloomTemp;
 using Moq;
@@ -945,20 +946,23 @@ namespace BloomTests.AiChat
                 var reply = JArray.Parse(await Request(name, HttpMethods.Get));
                 Assert.That(
                     reply.Select(a => (string)a["id"]),
-                    Is.EqualTo(new[] { "claude", "codex", "gemini" })
+                    Is.EqualTo(new[] { "claude", "codex", "gemini", "openrouter" })
                 );
                 return string.Join(" ", asked.OrderBy(id => id));
             }
 
-            Assert.That(await GetAsked("assistants"), Is.EqualTo("claude codex gemini"));
+            Assert.That(await GetAsked("assistants"), Is.EqualTo("claude codex gemini openrouter"));
             Assert.That(await GetAsked("assistants"), Is.EqualTo(""));
             _api.HandleSetupChanged("codex", new AiSetupState { step = "installing" });
             Assert.That(await GetAsked("assistants"), Is.EqualTo(""));
             _api.HandleSetupChanged("codex", null);
-            Assert.That(await GetAsked("assistants"), Is.EqualTo("codex"));
+            Assert.That(await GetAsked("assistants"), Is.EqualTo("codex openrouter"));
             _api.EndTurn(_assistant, "Not logged in", kNoSnapshots, kNoBooks);
             Assert.That(await GetAsked("assistants"), Is.EqualTo("claude"));
-            Assert.That(await GetAsked("assistants?again=true"), Is.EqualTo("claude codex gemini"));
+            Assert.That(
+                await GetAsked("assistants?again=true"),
+                Is.EqualTo("claude codex gemini openrouter")
+            );
         }
 
         [Test]
@@ -1058,6 +1062,60 @@ namespace BloomTests.AiChat
                 Settings.Default.AiChatAssistant = originalAssistant;
                 Settings.Default.AiChatModels = originalModels;
                 Settings.Default.Save();
+            }
+        }
+
+        [Test]
+        public async Task Credit_IsForTheConversationThatAskedForIt()
+        {
+            using var earlier = new FakeAssistant();
+            _api.OnCredit(earlier, new OpenRouterCredit { keyLeft = 1 });
+            var conversation = JObject.Parse(await Request("conversation", HttpMethods.Get));
+            Assert.That(conversation["credit"].Type, Is.EqualTo(JTokenType.Null));
+
+            _api.OnCredit(_assistant, new OpenRouterCredit { keyLeft = 2, accountLeft = 1 });
+            conversation = JObject.Parse(await Request("conversation", HttpMethods.Get));
+            Assert.That((double)conversation["credit"]["keyLeft"], Is.EqualTo(2));
+            Assert.That((string)conversation["credit"]["runsOutFirst"], Is.EqualTo("account"));
+        }
+
+        [TestCase("daily", "wrongKey", null)]
+        [TestCase("good", null, "good")]
+        public async Task OpenRouterKey_IsKeptOnlyIfOpenRouterAcceptsIt(
+            string key,
+            string expectedProblem,
+            string expectedKept
+        )
+        {
+            using var folder = new TemporaryFolder("AiChatApiTests-keys");
+            using var openRouter = new FakeOpenRouter();
+            openRouter.GoodKey = "good";
+            // Nothing is left, so no conversation starts.
+            openRouter.Key = "{data:{limit:5,limit_remaining:0}}";
+            var events = new List<string>();
+            _api.Send = (context, eventId, data) => events.Add(eventId);
+            ServiceKeyStore.FolderForTests = folder.FolderPath;
+            try
+            {
+                var request = new PretendRequestInfo(
+                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/aiChat/openRouterKey",
+                    HttpMethods.Post
+                );
+                request.SetPostJson(new JObject { ["key"] = " " + key + "\n" }.ToString());
+                await _handler.ProcessRequestAsync(request, "api/aiChat/openRouterKey");
+
+                Assert.That(
+                    (string)JObject.Parse(request.ReplyContents)["problem"],
+                    Is.EqualTo(expectedProblem)
+                );
+                Assert.That(OpenRouterProgram.Key, Is.EqualTo(expectedKept));
+                Assert.That(request.ReplyContents, Does.Not.Contain(key));
+                // This has the sidebar show the card anew.
+                Assert.That(events.Contains("setup"), Is.EqualTo(expectedKept != null));
+            }
+            finally
+            {
+                ServiceKeyStore.FolderForTests = null;
             }
         }
 

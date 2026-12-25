@@ -16,7 +16,7 @@ namespace Bloom.AiChat
     /// </summary>
     public class CodexProgram : AiProgram
     {
-        private const string kFolderVariable = "CODEX_HOME";
+        protected const string kFolderVariable = "CODEX_HOME";
         private const string kInstaller = "https://chatgpt.com/codex/install.ps1";
 
         // What the installer downloads is about this large. It does not tell us.

@@ -81,6 +81,9 @@ namespace Bloom.AiChat
         // How much of the person's AI plan is used, as of the end of the AI's latest work.
         private List<AiUsageLimit> _usage = new List<AiUsageLimit>();
 
+        // What is left of the person's money on OpenRouter, as of the same time. Null for any other AI.
+        private OpenRouterCredit _credit;
+
         // The latest thing that the AI has said since we last sent it something, or null.
         private AiChatMessage _latestReply;
 
@@ -187,7 +190,9 @@ namespace Bloom.AiChat
         {
             // Now it can have a program or an account that it did not have.
             if (state == null)
-                ForgetDescriptions(new[] { id });
+                ForgetDescriptions(
+                    AiProgram.All.Where(p => p.IsSameProgramAs(AiProgram.Get(id))).Select(p => p.Id)
+                );
             // Not through SendToSidebar, since this has nothing to do with the conversation.
             Send(
                 kWebsocketContext,
@@ -326,6 +331,27 @@ namespace Bloom.AiChat
                     request.PostSucceeded();
                 }
             );
+            // POST {key}: the person's key for OpenRouter. If OpenRouter accepts it, Bloom keeps it, and the conversation is
+            // with that AI. Replies with what OpenRouter says about it, an OpenRouterCredit.
+            RegisterForAi(
+                "openRouterKey",
+                request =>
+                {
+                    var key = ((string)JObject.Parse(request.RequiredPostJson())["key"]).Trim();
+                    var credit = Task.Run(() => OpenRouterProgram.UseKey(key))
+                        .GetAwaiter()
+                        .GetResult();
+                    if (credit.problem == null)
+                    {
+                        const string kId = "openrouter";
+                        if (!credit.IsUsedUp)
+                            UseAfterSigningIn(kId, "");
+                        // The card shows the old key, or none.
+                        HandleSetupChanged(kId, null);
+                    }
+                    request.ReplyWithJson(credit);
+                }
+            );
             // POST the model to use, and how much it should think, from the next message on.
             RegisterForAi(
                 "useModel",
@@ -458,7 +484,7 @@ namespace Bloom.AiChat
                             snapshots,
                             new List<string>(),
                             work.books.Any()
-                                ? $"Bloom closed before I was done, so {DescribeBooks(work.books)} perhaps only part of the change."
+                                ? $"Bloom closed before I was done, so {NameBooks(work.books)} may have only part of the change."
                                 : "Bloom closed before I could tell you that I had changed something."
                         );
                         _interruptedWork = _messages.LastOrDefault();
@@ -512,6 +538,7 @@ namespace Bloom.AiChat
                         status = _status,
                         messages = _messages,
                         usage = _usage,
+                        credit = _credit,
                         models = DescribeModels(),
                         // Then the sidebar says that it does not work there yet. Bloom cannot
                         // read a changed book again in a Team Collection (see
@@ -557,6 +584,7 @@ namespace Bloom.AiChat
             {
                 _notice = null;
                 SetUsage(new List<AiUsageLimit>());
+                SetCredit(null);
             }
             StartConversation();
         }
@@ -1376,7 +1404,7 @@ namespace Bloom.AiChat
                     whyItStopped
                     ?? (
                         unfinished.Any()
-                            ? $"I stopped before I was done, so {DescribeBooks(unfinished)} only part of the change."
+                            ? $"I stopped before I was done, so {NameBooks(unfinished)} {(unfinished.Count == 1 ? "has" : "have")} only part of the change."
                             : "I stopped, but I had already changed something."
                     ),
             };
@@ -1387,9 +1415,9 @@ namespace Bloom.AiChat
             AddOrUpdate(report);
         }
 
-        /// <summary>The start of a sentence about what these books have.</summary>
-        private static string DescribeBooks(List<string> names) =>
-            names.Count == 1 ? $"\"{names[0]}\" has" : $"{names.Count} books have";
+        /// <summary>What to call these books at the start of a sentence.</summary>
+        private static string NameBooks(List<string> names) =>
+            names.Count == 1 ? $"\"{names[0]}\"" : $"{names.Count} books";
 
         /// <inheritdoc />
         public void OnModels(AiAssistant from, List<AiModel> models) =>
@@ -1478,6 +1506,19 @@ namespace Bloom.AiChat
         /// <inheritdoc />
         public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) =>
             IfCurrent(from, () => SetUsage(limits));
+
+        /// <inheritdoc />
+        public void OnCredit(AiAssistant from, OpenRouterCredit credit) =>
+            IfCurrent(from, () => SetCredit(credit));
+
+        private void SetCredit(OpenRouterCredit credit)
+        {
+            _credit = credit;
+            SendToSidebar(
+                "credit",
+                new JObject { ["credit"] = credit == null ? null : JObject.FromObject(credit) }
+            );
+        }
 
         private void SetUsage(List<AiUsageLimit> limits)
         {

@@ -166,6 +166,11 @@ below.
 - The AI Helper tab, a chat with the Claude Code, ChatGPT/Codex or Gemini (Google's Antigravity CLI) that is on the computer. Its settings,
   behind the gear, list them with each account, install a missing one, and have the person sign in. They also have "Copy prompt" for people
   who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
+- OpenRouter in the same list, for people who have no subscription to an AI and want to pay by use. They enter a key, or Bloom uses the one
+  that the AI Image Editor has. OpenRouter has no program of its own, so Bloom runs OpenAI's Codex with OpenRouter as its provider, which
+  both document. Claude Code would work only with Claude's models: Anthropic does not support others, and its judgment of which steps are
+  safe needs one. Codex gets a folder of Bloom's own (`CODEX_HOME`), so a person's own sign-in and settings for Codex stay as they are, and
+  both can work at the same time. The commands that the AI runs do not see the key.
 - Analytics about the AI Helper: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
   each undo. What the AI said and what is in the book stay out.
 - "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the

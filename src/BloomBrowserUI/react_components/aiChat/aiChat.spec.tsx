@@ -14,11 +14,13 @@ import { AiChatSettings } from "./AiChatSettings";
 import { setAiChatOpen } from "./aiChatOpen";
 import { AiChatSidebar } from "./AiChatSidebar";
 import { AiChatUsage } from "./AiChatUsage";
+import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import {
     AiAssistantId,
     AiChatStatus,
     IAiAssistantInfo,
     IAiChatMessage,
+    IAiCredit,
     IAiModels,
     IAiSetup,
     splitIntoParts,
@@ -517,6 +519,7 @@ describe("AiChatSettings", () => {
                 claude: "Claude Code",
                 codex: "ChatGPT/Codex",
                 gemini: "Gemini",
+                openrouter: "OpenRouter",
             }[id],
             installed: true,
             accounts: [],
@@ -879,6 +882,152 @@ describe("AiChatSettings", () => {
             expect(find("ai-chat-sign-in-codex")).not.toBeNull();
         });
 
+        describe("of OpenRouter", () => {
+            const withCredit = (credit?: IAiCredit) =>
+                assistant("openrouter", {
+                    accounts: credit
+                        ? [{ id: "", offersGoodModel: true, credit }]
+                        : [],
+                });
+            const kBoth: IAiCredit = {
+                keyLimit: 5,
+                keyLeft: 1.5,
+                keyReset: "daily",
+                accountTotal: 20,
+                accountLeft: 8,
+                runsOutFirst: "key",
+            };
+
+            it.each<[string, IAiCredit | undefined, boolean, string]>([
+                ["there is no key", undefined, false, "a key"],
+                ["both have enough", kBoth, true, "key’s limit will stop"],
+                [
+                    "the account has less",
+                    { ...kBoth, accountLeft: 1, runsOutFirst: "account" },
+                    true,
+                    "account’s credit will stop",
+                ],
+                [
+                    "the key's limit is used up",
+                    { ...kBoth, keyLeft: 0, isUsedUp: true },
+                    false,
+                    "limit of this key is used up",
+                ],
+                [
+                    "the account has nothing left",
+                    {
+                        ...kBoth,
+                        accountLeft: 0,
+                        runsOutFirst: "account",
+                        isUsedUp: true,
+                    },
+                    false,
+                    "account has no credit left",
+                ],
+                [
+                    "the key has no limit",
+                    { ...kBoth, keyLimit: null, keyLeft: null },
+                    true,
+                    "None set",
+                ],
+                [
+                    "the key is wrong",
+                    { problem: "wrongKey" },
+                    false,
+                    "does not accept this key",
+                ],
+                [
+                    "OpenRouter cannot be reached",
+                    { problem: "unreachable" },
+                    true,
+                    "could not reach OpenRouter",
+                ],
+            ])("when %s", (_when, credit, canBeChosen, expectedText) => {
+                const { page, radios, find } = showSettings([
+                    withCredit(credit),
+                ]);
+                expect(radios()[0].disabled).toBe(!canBeChosen);
+                expect(page.textContent).toContain(expectedText);
+                expect(page.textContent!.includes("Uses the key")).toBe(
+                    canBeChosen,
+                );
+                // The box for a key is there at once only if nothing else helps.
+                expect(!!find("ai-chat-use-key")).toBe(
+                    !credit || credit.problem === "wrongKey",
+                );
+            });
+
+            it.each([
+                ["key", "https://openrouter.ai/settings/keys"],
+                ["account", "https://openrouter.ai/settings/credits"],
+            ])(
+                "opens the page where the person can change the limit of the %s",
+                (runsOutFirst, url) => {
+                    const { post, find } = showSettings([
+                        withCredit({
+                            ...kBoth,
+                            runsOutFirst: runsOutFirst as "key" | "account",
+                        }),
+                    ]);
+                    act(() => find("ai-chat-more-credit")!.click());
+                    expect(post.mock.calls).toEqual([["link", url]]);
+                },
+            );
+
+            it("gives Bloom the key, and says so if OpenRouter does not accept it", async () => {
+                const { page, postJson, find } = showSettings([withCredit()]);
+                postJson.mockResolvedValue({
+                    data: { problem: "wrongKey" },
+                } as never);
+                const input = find("ai-chat-openrouter-key")!.querySelector(
+                    "input",
+                )!;
+                expect(input.type).toBe("password");
+                const button = () =>
+                    find("ai-chat-use-key") as HTMLButtonElement;
+                expect(button().disabled).toBe(true);
+                act(() => {
+                    // React only notices a change that goes through the browser's own setter.
+                    Object.getOwnPropertyDescriptor(
+                        HTMLInputElement.prototype,
+                        "value",
+                    )!.set!.call(input, "my-key");
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+                await act(async () => button().click());
+
+                expect(postJson.mock.calls).toEqual([
+                    ["aiChat/openRouterKey", { key: "my-key" }],
+                ]);
+                expect(page.textContent).toContain(
+                    "Check that you copied all of it",
+                );
+                expect(input.value).toBe("my-key");
+            });
+
+            it("lets the person use another key, and change their mind", () => {
+                const { page, find } = showSettings([withCredit(kBoth)]);
+                act(() => find("ai-chat-other-key")!.click());
+                expect(find("ai-chat-use-key")).not.toBeNull();
+                const cancel = Array.from(page.querySelectorAll("button")).find(
+                    (b) => b.textContent === "Cancel",
+                )!;
+                act(() => cancel.click());
+                expect(find("ai-chat-use-key")).toBeNull();
+            });
+
+            it("installs the program first", () => {
+                const { post, find } = showSettings([
+                    assistant("openrouter", { installed: false }),
+                ]);
+                expect(find("ai-chat-use-key")).toBeNull();
+                act(() => find("ai-chat-install-openrouter")!.click());
+                expect(post.mock.calls).toEqual([
+                    ["aiChat/install", "openrouter"],
+                ]);
+            });
+        });
+
         it("lets Bloom use what it remembers, until the person clicks Look again", () => {
             const { page } = showSettings([assistant("codex")]);
             const urls = () =>
@@ -1185,6 +1334,33 @@ describe("AiChatUsage", () => {
         expect(page.textContent).toBe(
             "5-hour limit0% usedWeekly limit17% used",
         );
+    });
+});
+
+describe("OpenRouterCreditInChat", () => {
+    const credit: IAiCredit = {
+        keyLimit: 5,
+        keyLeft: 4,
+        accountTotal: 200,
+        accountLeft: 2,
+    };
+
+    it.each([
+        ["account" as const, "Your whole OpenRouter accountUS$2.00"],
+        ["key" as const, "This key’s limitUS$4.00"],
+    ])("shows only what runs out first: %s", (runsOutFirst, expected) => {
+        const page = show(
+            <OpenRouterCreditInChat credit={{ ...credit, runsOutFirst }} />,
+        );
+        expect(page.textContent).toContain(expected);
+        expect(page.textContent!.match(/left of/g)!.length).toBe(1);
+    });
+
+    it("shows nothing when Bloom could not ask", () => {
+        const page = show(
+            <OpenRouterCreditInChat credit={{ problem: "unreachable" }} />,
+        );
+        expect(page.textContent).toBe("");
     });
 });
 

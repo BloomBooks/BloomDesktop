@@ -15,6 +15,7 @@ import { AiAssistantCard } from "./AiAssistantCard";
 import {
     AiAssistantId,
     AiChatStatus,
+    canBeUsed,
     IAiAssistantInfo,
     IAiModels,
     IAiSetup,
@@ -140,8 +141,7 @@ export const AiChatSettings: React.FunctionComponent<{
                             ).map((account) => {
                                 const key = getKey(assistant.id, account?.id);
                                 const chosen =
-                                    !!account?.offersGoodModel &&
-                                    key === selected;
+                                    canBeUsed(account) && key === selected;
                                 return (
                                     <AiAssistantCard
                                         key={key}
