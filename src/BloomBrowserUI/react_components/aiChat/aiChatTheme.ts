@@ -6,7 +6,6 @@ export const kChatText = "#f2f2f2";
 export const kChatQuietText = "#b8b8b8";
 export const kChatBorder = "#5c5c5c";
 export const kChatBubble = "#434343";
-export const kChatProblemText = "#ffd2cb";
 // Bloom's blue is too dark to read as text on a dark panel.
 export const kChatLink = "#8ad3dd";
 

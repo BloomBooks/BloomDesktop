@@ -5,18 +5,9 @@ import { makeListeners } from "../../utils/listeners";
 const kStorageKey = "aiChatSidebarOpen";
 const listeners = makeListeners();
 
-// False when the sidebar appears because it was open when Bloom's page closed.
-let openedByPerson = false;
-
-// Call this when the person opens or closes the sidebar.
 export function setAiChatOpen(open: boolean) {
-    openedByPerson = open;
     localStorage.setItem(kStorageKey, open.toString());
     listeners.notify();
-}
-
-export function wasAiChatOpenedByPerson(): boolean {
-    return openedByPerson;
 }
 
 function isAiChatOpen(): boolean {

@@ -1,130 +1,69 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import CheckIcon from "@mui/icons-material/Check";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import {
     Button,
     Checkbox,
     CircularProgress,
     FormControlLabel,
 } from "@mui/material";
-import { get, postJson, useApiBoolean } from "../../utils/bloomApi";
+import { kBloomBlue } from "../../bloomMaterialUITheme";
+import { get, postJson, postString, useApiBoolean } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
-import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
-import { AiAssistantCard } from "./AiAssistantCard";
 import {
     AiAssistantId,
-    AiChatStatus,
     IAiAssistantInfo,
     IAiModels,
-    IAiSetup,
-    kWebSocketContext,
+    kAssistantNames,
 } from "./aiChatConversation";
-import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
+import { AiChatModelChooser } from "./AiChatModelChooser";
+import { kChatBorder, kChatQuietText } from "./aiChatTheme";
 
-const kHeadingId = "ai-chat-which-ai";
+const kDescriptions: Record<
+    AiAssistantId,
+    { program: string; maker: string; website: string }
+> = {
+    claude: {
+        program: "Claude Code",
+        maker: "Anthropic",
+        website: "https://claude.com/claude-code",
+    },
+    codex: {
+        program: "Codex",
+        maker: "OpenAI",
+        website: "https://openai.com/codex",
+    },
+};
 
-// Each choice ends the conversation and starts a program. With the arrow keys, the person passes over cards that
-// they do not want, so we wait this long, in milliseconds, before we take one for their choice.
-const kTimeToSettle = 500;
-
-// Shows the AI programs that Bloom can use, each with its accounts, and lets the person choose the one to
-// talk with, or get it. For any other AI on this computer, it gives a prompt to paste into that AI's own app.
+// Shows which AI programs are on this computer, and lets the person choose the one to talk with. For
+// any other AI on this computer, it gives a prompt to paste into that AI's own app.
 export const AiChatSettings: React.FunctionComponent<{
     chosen: AiAssistantId | "";
-    chosenAccount: string | null;
-    // Why the person must choose again, if so.
-    notice?: string | null;
     models: IAiModels;
-    status: AiChatStatus;
-    choose: (assistant: AiAssistantId, account: string) => void;
+    choose: (assistant: AiAssistantId) => void;
+    close: () => void;
 }> = (props) => {
     const [assistants, setAssistants] = React.useState<IAiAssistantInfo[]>();
-    const [looking, setLooking] = React.useState(false);
 
     const look = () => {
-        setLooking(true);
-        get("aiChat/assistants", (result) => {
-            setAssistants(result.data);
-            setLooking(false);
-            // This takes a second or two for each, so we show the accounts first.
-            for (const { id, accounts } of result.data as IAiAssistantInfo[])
-                for (const account of accounts)
-                    if (typeof account.offersGoodModel !== "boolean")
-                        checkModels(id, account.id);
-        });
+        setAssistants(undefined);
+        get("aiChat/assistants", (result) => setAssistants(result.data));
     };
-    const checkModels = (id: AiAssistantId, account: string) =>
-        get(
-            `aiChat/accountModels?assistant=${id}&account=${encodeURIComponent(account)}`,
-            (result) =>
-                setAssistants((old) =>
-                    old?.map((assistant) =>
-                        assistant.id !== id
-                            ? assistant
-                            : {
-                                  ...assistant,
-                                  accounts: assistant.accounts.map((a) =>
-                                      a.id === account
-                                          ? {
-                                                ...a,
-                                                offersGoodModel: result.data,
-                                            }
-                                          : a,
-                                  ),
-                              },
-                    ),
-                ),
-        );
     useMountEffect(look);
 
-    useSubscribeToWebSocketForObject<{
-        id: AiAssistantId;
-        setup: IAiSetup | null;
-    }>(kWebSocketContext, "setup", (data) => {
-        // Bloom is done with it, so there is a program or an account that we do not know of. Until we do, the card stays
-        // as it is.
-        if (!data.setup) look();
-        else
-            setAssistants((old) =>
-                old?.map((a) =>
-                    a.id === data.id ? { ...a, setup: data.setup! } : a,
-                ),
-            );
-    });
-
-    const inUse = getKey(props.chosen, props.chosenAccount);
-    const { selected, select } = useChoiceThatSettles(inUse, props.choose);
-    // If the AI could not start, it will not tell us its models. The chat says what is wrong.
-    const willTellModels =
-        props.status !== "off" || props.models.models.length > 0;
-
+    const foundAny = !!assistants?.some((a) => a.installed);
     return (
         <div
             css={css`
                 flex: 1;
                 overflow-y: auto;
-                padding: 12px 16px 20px;
+                padding: 20px 16px;
                 display: flex;
                 flex-direction: column;
                 gap: 12px;
             `}
         >
-            <Heading id={kHeadingId}>Which AI do you want to use?</Heading>
-            <Explanation>
-                You will need an AI program installed on this computer, with
-                your own account.
-            </Explanation>
-            {props.notice && (
-                <div
-                    role="alert"
-                    css={css`
-                        color: ${kChatProblemText};
-                    `}
-                >
-                    {props.notice}
-                </div>
-            )}
             {!assistants && (
                 <div
                     css={css`
@@ -140,112 +79,61 @@ export const AiChatSettings: React.FunctionComponent<{
             )}
             {assistants && (
                 <>
-                    <div
-                        role="radiogroup"
-                        aria-labelledby={kHeadingId}
-                        css={css`
-                            display: flex;
-                            flex-direction: column;
-                            gap: 10px;
-                        `}
-                    >
-                        {assistants.flatMap((assistant) =>
-                            // One that nobody is signed in to still gets a card, which says what to do.
-                            (assistant.accounts.length
-                                ? assistant.accounts
-                                : [undefined]
-                            ).map((account) => {
-                                const key = getKey(assistant.id, account?.id);
-                                const chosen =
-                                    !!account &&
-                                    account.offersGoodModel !== false &&
-                                    key === selected;
-                                return (
-                                    <AiAssistantCard
-                                        key={key}
-                                        assistant={assistant}
-                                        account={account}
-                                        chosen={chosen}
-                                        inUse={key === inUse}
-                                        showModels={
-                                            chosen &&
-                                            (key !== inUse || willTellModels)
-                                        }
-                                        models={
-                                            key === inUse
-                                                ? props.models
-                                                : undefined
-                                        }
-                                        choose={() =>
-                                            select(assistant.id, account!.id)
-                                        }
-                                    />
-                                );
-                            }),
-                        )}
-                    </div>
+                    <Heading>
+                        {foundAny
+                            ? "Which AI do you want to use?"
+                            : "First, you need an AI on this computer"}
+                    </Heading>
+                    <Explanation>
+                        {foundAny
+                            ? "The AI Helper uses an AI program that is on this computer, with your own account."
+                            : "The AI Helper works with Claude Code and Codex, and Bloom did not find either of them here. Install one, sign in to it with your own account, and then click “Look again”."}
+                    </Explanation>
+                    {assistants.map((assistant) => (
+                        <AssistantCard
+                            key={assistant.id}
+                            assistant={assistant}
+                            chosen={
+                                assistant.installed &&
+                                assistant.id === props.chosen
+                            }
+                            choose={() => props.choose(assistant.id)}
+                        />
+                    ))}
                     <Button
                         size="small"
-                        disabled={looking}
                         onClick={look}
                         css={css`
                             align-self: flex-start;
                         `}
                     >
-                        {looking ? "Looking…" : "Look again"}
+                        Look again
                     </Button>
                 </>
             )}
-            {props.chosen && <SendTranscripts />}
+            {props.chosen && (
+                <>
+                    <AiChatModelChooser models={props.models} />
+                    <SendTranscripts />
+                    <Button
+                        variant="contained"
+                        data-testid="ai-chat-settings-done"
+                        onClick={props.close}
+                        css={css`
+                            align-self: flex-start;
+                        `}
+                    >
+                        Back to the chat
+                    </Button>
+                </>
+            )}
             <AnotherAi />
         </div>
     );
 };
 
-// Names an account of an AI among all the cards.
-function getKey(assistant: string, account?: string | null): string {
-    return `${assistant} ${account ?? ""}`;
-}
-
-// The person's choice among the cards, which shows at once, but only reaches "choose" when it has settled or the
-// settings close.
-function useChoiceThatSettles(
-    current: string,
-    choose: (assistant: AiAssistantId, account: string) => void,
-) {
-    // It counts until what is in use changes, because of this choice or for another reason.
-    const [pending, setPending] = React.useState<{
-        key: string;
-        insteadOf: string;
-    }>();
-    const timer = React.useRef<number>();
-    const apply = React.useRef<() => void>();
-
-    const settle = () => {
-        window.clearTimeout(timer.current);
-        apply.current?.();
-        apply.current = undefined;
-    };
-    // An effect, because a timer is outside of React.
-    useMountEffect(() => settle);
-
-    return {
-        selected: pending?.insteadOf === current ? pending.key : current,
-        select: (assistant: AiAssistantId, account: string) => {
-            setPending({
-                key: getKey(assistant, account),
-                insteadOf: current,
-            });
-            apply.current = () => choose(assistant, account);
-            window.clearTimeout(timer.current);
-            timer.current = window.setTimeout(settle, kTimeToSettle);
-        },
-    };
-}
-
-const Heading: React.FunctionComponent<{ id?: string }> = (props) => (
+const Heading: React.FunctionComponent = (props) => (
     <div
-        id={props.id}
         css={css`
             font-size: 17px;
             font-weight: 600;
@@ -265,6 +153,98 @@ const Explanation: React.FunctionComponent = (props) => (
         {props.children}
     </div>
 );
+
+const AssistantCard: React.FunctionComponent<{
+    assistant: IAiAssistantInfo;
+    chosen: boolean;
+    choose: () => void;
+}> = (props) => {
+    const description = kDescriptions[props.assistant.id];
+    const name = kAssistantNames[props.assistant.id];
+
+    let situation: string;
+    let action: React.ReactNode;
+    if (!props.assistant.installed) {
+        situation = "Not on this computer";
+        action = (
+            <Button
+                size="small"
+                variant="outlined"
+                onClick={() => postString("link", description.website)}
+            >
+                Get it
+            </Button>
+        );
+    } else if (!props.assistant.signedIn) {
+        situation = "Installed, but not signed in";
+        action = (
+            <Button
+                size="small"
+                variant="outlined"
+                onClick={() => postString("aiChat/signIn", props.assistant.id)}
+            >
+                Sign in
+            </Button>
+        );
+    } else {
+        situation = "Ready to use";
+        action = props.chosen ? (
+            <CheckCircleIcon
+                titleAccess="You are using this one"
+                css={css`
+                    color: ${kBloomBlue};
+                `}
+            />
+        ) : (
+            <Button
+                size="small"
+                variant="contained"
+                data-testid={`ai-chat-choose-${props.assistant.id}`}
+                onClick={props.choose}
+            >
+                Use {name}
+            </Button>
+        );
+    }
+
+    return (
+        <div
+            css={css`
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 14px;
+                border-radius: 14px;
+                border: 1.5px solid ${props.chosen ? kBloomBlue : kChatBorder};
+            `}
+        >
+            <div
+                css={css`
+                    flex: 1;
+                `}
+            >
+                <div
+                    css={css`
+                        font-weight: 600;
+                    `}
+                >
+                    {description.program}
+                </div>
+                <div
+                    css={css`
+                        color: ${kChatQuietText};
+                        font-size: 12px;
+                    `}
+                >
+                    {description.maker}
+                    <br />
+                    {situation}
+                </div>
+            </div>
+            {action}
+        </div>
+    );
+};
 
 // Lets the person send their chats to Bloom's developers. This is off until they turn it on. Bloom
 // keeps it for the person, not for the collection (AiTranscriptSender.cs).
@@ -295,8 +275,8 @@ const SendTranscripts: React.FunctionComponent = () => {
                     font-size: 12px;
                 `}
             >
-                This helps us improve the AI Helper by seeing where it struggled
-                so that we can teach it to do better.
+                For developers and testers of Bloom. Each chat is sent when it
+                ends, with its pictures and what the AI read in your books.
             </div>
         </div>
     );
@@ -328,14 +308,15 @@ const AnotherAi: React.FunctionComponent = () => {
             <Heading>Do you use a different AI?</Heading>
             <Explanation>
                 Any other AI app can work on your books too, if it is installed
-                on this computer and can run commands here. Copy this prompt,
-                paste it into that app, and talk with your AI there.
+                on this computer and can run commands here. Gemini CLI is one.
+                Copy this prompt, paste it into that app, and talk with your AI
+                there.
             </Explanation>
             <Button
                 size="small"
                 variant="outlined"
                 data-testid="ai-chat-copy-prompt"
-                startIcon={copied ? <CheckIcon /> : <ContentCopyIcon />}
+                startIcon={copied ? <CheckIcon /> : undefined}
                 onClick={copyPrompt}
             >
                 {copied ? "Copied" : "Copy prompt"}

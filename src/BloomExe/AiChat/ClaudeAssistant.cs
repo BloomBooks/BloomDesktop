@@ -81,7 +81,6 @@ namespace Bloom.AiChat
             )
                 environment.Remove(name);
             environment["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1";
-            new ClaudeProgram().UseAccount(environment, Account);
         }
 
         protected override void OnStarted(string collectionFolder, string workFolder) =>
@@ -178,8 +177,7 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        public override string FindSessionFile() =>
-            AiTranscript.FindClaudeSessionFile(_sessionId, Account);
+        public override string FindSessionFile() => AiTranscript.FindClaudeSessionFile(_sessionId);
 
         protected override void HandleOutput(JObject line)
         {
@@ -268,7 +266,9 @@ namespace Bloom.AiChat
                             // "default" is one of the others, and "overflow" marks the older ones.
                             (string)m["value"] != "default"
                             && (bool?)m["overflow"] != true
-                            && !WeakModels.IsWeak("claude", (string)m["value"])
+                            // It says that it did things that it did not do, and spoils the record
+                            // that Undo needs.
+                            && (string)m["value"] != "haiku"
                         )
                         .Select(m => new AiModel
                         {

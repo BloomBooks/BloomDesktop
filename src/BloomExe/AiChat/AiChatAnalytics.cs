@@ -189,16 +189,13 @@ namespace Bloom.AiChat
         /// <param name="chosenApp">the id of the AI that the person uses, or empty</param>
         /// <param name="isInstalled">tells whether the AI with this id is on this computer</param>
         /// <param name="signedOut">the ids of the AIs that we know nobody to be signed in to</param>
-        /// <param name="withoutGoodModel">the ids of the AIs of which we know that no account has a model
-        /// that is good enough (see WeakModels)</param>
         public static string DescribeReadiness(
             bool inTeamCollection,
             bool subscriptionIncludesIt,
             string status,
             string chosenApp,
             Func<string, bool> isInstalled,
-            ICollection<string> signedOut,
-            ICollection<string> withoutGoodModel = null
+            ICollection<string> signedOut
         )
         {
             if (inTeamCollection)
@@ -206,18 +203,13 @@ namespace Bloom.AiChat
             if (!subscriptionIncludesIt)
                 return "no-subscription";
             var hasChosen = !string.IsNullOrEmpty(chosenApp);
-            var installed = (hasChosen ? new[] { chosenApp } : AiProgram.All.Select(p => p.Id))
+            var installed = (hasChosen ? new[] { chosenApp } : AiAssistantFinder.Ids)
                 .Where(isInstalled)
                 .ToList();
             if (!installed.Any())
                 return "not-installed";
             if (installed.All(signedOut.Contains))
                 return "not-signed-in";
-            if (
-                withoutGoodModel != null
-                && installed.All(id => signedOut.Contains(id) || withoutGoodModel.Contains(id))
-            )
-                return "no-good-model";
             if (!hasChosen)
                 return "not-chosen";
             // Otherwise we are about to start it, and it may turn out that nobody is signed in.
@@ -244,21 +236,10 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// The name for an AI in an event. Everything but "codex" and "gemini" means Claude.
+        /// The name for an AI in an event. Everything but "codex" means Claude, as it does in the chat.
         /// </summary>
-        /// <param name="id">see AiProgram.Id</param>
-        public static string GetAppName(string id)
-        {
-            switch (id)
-            {
-                case "codex":
-                    return "chatgpt";
-                case "gemini":
-                    return "gemini";
-                default:
-                    return "claude";
-            }
-        }
+        /// <param name="id">see AiAssistantInfo.id</param>
+        public static string GetAppName(string id) => id == "codex" ? "chatgpt" : "claude";
 
         private static string GetTier(Subscription subscription) => subscription.Tier.ToString();
 
@@ -281,7 +262,6 @@ namespace Bloom.AiChat
             "pro",
             "prolite",
             "max",
-            "ultra",
             "team",
             "business",
             "enterprise",

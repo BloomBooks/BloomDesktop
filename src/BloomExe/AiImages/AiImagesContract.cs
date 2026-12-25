@@ -48,13 +48,6 @@ namespace Bloom.AiImages
         [JsonProperty("maxCostUsd")]
         public double? MaxCostUsd;
 
-        /// <summary>
-        /// The conversation of the AI Helper whose AI asks this, or null. When the person stops that AI, Bloom
-        /// stops making pictures for it.
-        /// </summary>
-        [JsonProperty("chat", NullValueHandling = NullValueHandling.Ignore)]
-        public string Chat;
-
         /// <summary>For "apply": the ids of the results.</summary>
         [JsonProperty("results")]
         public List<string> Results;

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Bloom.Api;
 using Newtonsoft.Json.Linq;
 
 namespace Bloom.AiChat
@@ -42,32 +41,24 @@ namespace Bloom.AiChat
             return new[] { "app-server", "-c", "features.prefer_mxc=true" };
         }
 
-        protected override void AdjustEnvironment(IDictionary<string, string> environment)
-        {
-            new CodexProgram().UseAccount(environment, Account);
-            // Codex shuts its commands in, so the guide's tools that cannot work there have us run them.
-            // See GuideToolJobs.
-            environment["CONNECT_MY_AI_BLOOM"] = BloomServer.ServerUrl;
-        }
-
         protected override void OnStarted(string collectionFolder, string workFolder)
         {
             _collectionFolder = collectionFolder;
             _workFolder = workFolder;
-            Request(kInitializeRequest, "initialize", IntroduceBloom());
-        }
-
-        /// <summary>The parameters of the first request to Codex.</summary>
-        internal static JObject IntroduceBloom() =>
-            new JObject
-            {
-                ["clientInfo"] = new JObject
+            Request(
+                kInitializeRequest,
+                "initialize",
+                new JObject
                 {
-                    ["name"] = "bloom",
-                    ["title"] = "Bloom",
-                    ["version"] = Shell.GetShortVersionInfo(),
-                },
-            };
+                    ["clientInfo"] = new JObject
+                    {
+                        ["name"] = "bloom",
+                        ["title"] = "Bloom",
+                        ["version"] = Shell.GetShortVersionInfo(),
+                    },
+                }
+            );
+        }
 
         private void Request(int id, string method, JObject parameters)
         {
@@ -180,7 +171,11 @@ namespace Bloom.AiChat
                     return;
                 var problem = (string)reply["error"]["message"];
                 if (id is kInitializeRequest or kListModelsRequest or kStartThreadRequest)
-                    EndBecauseItCannotStart(problem);
+                {
+                    // There will be no conversation, so nothing that the person says could reach Codex.
+                    Dispose();
+                    Listener.OnExited(this, problem);
+                }
                 else
                     Listener.OnTurnEnded(this, problem);
                 return;
@@ -192,8 +187,7 @@ namespace Bloom.AiChat
                     Request(kListModelsRequest, "model/list", new JObject());
                     break;
                 case kListModelsRequest:
-                    if (!HandleModels(reply["result"]["data"]))
-                        return;
+                    HandleModels(reply["result"]["data"]);
                     Request(
                         kStartThreadRequest,
                         "thread/start",
@@ -241,15 +235,18 @@ namespace Bloom.AiChat
             }
         }
 
-        /// <summary>
-        /// Handle the list of the models that the person's account offers. Returns false if none of them is good
-        /// enough.
-        /// </summary>
-        private bool HandleModels(JToken models) =>
-            // The usual one is not the one that the person's Codex settings name, because that can be one that is no
-            // longer offered, and Codex does not notice that by itself.
-            UseGoodModel(
-                "codex",
+        /// <summary>Handle the list of the models that the person's account offers.</summary>
+        private void HandleModels(JToken models)
+        {
+            // Not the one that the person's Codex settings name, because that can be one that is no longer
+            // offered, and Codex does not notice that by itself.
+            if (models.All(m => (string)m["id"] != Model))
+            {
+                var defaultModel = models.First(m => (bool)m["isDefault"]);
+                Use((string)defaultModel["id"], (string)defaultModel["defaultReasoningEffort"]);
+            }
+            Listener.OnModels(
+                this,
                 models
                     .Select(m => new AiModel
                     {
@@ -263,9 +260,9 @@ namespace Bloom.AiChat
                             )
                             .ToList(),
                     })
-                    .ToList(),
-                (string)models.FirstOrDefault(m => (bool)m["isDefault"])?["id"]
+                    .ToList()
             );
+        }
 
         /// <summary>Handle a question that Codex waits for us to answer.</summary>
         private void HandleRequestFromCodex(JToken id, string method, JObject parameters)
@@ -329,7 +326,7 @@ namespace Bloom.AiChat
                     Listener.OnTurnEnded(
                         this,
                         (string)turn["status"] == "failed"
-                            ? (string)turn.SelectToken("error.message") ?? "ChatGPT/Codex stopped."
+                            ? (string)turn.SelectToken("error.message") ?? "Codex stopped."
                             : null
                     );
                     break;

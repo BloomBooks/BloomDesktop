@@ -63,10 +63,6 @@ namespace Bloom.CLI
             [JsonProperty("cannotPublish", NullValueHandling = NullValueHandling.Ignore)]
             public string CannotPublish;
 
-            /// <summary>0 if Bloom could publish the book, otherwise 1.</summary>
-            [JsonIgnore]
-            public int ExitCode => Error == null && CannotPublish == null ? 0 : 1;
-
             [JsonProperty("bloomVersion")]
             public string BloomVersion = Shell.GetShortVersionInfo();
 
@@ -113,7 +109,7 @@ namespace Bloom.CLI
                 report = new Report { Error = e.Message };
             }
             output.WriteLine(JsonConvert.SerializeObject(report, Formatting.Indented));
-            return Task.FromResult(report.ExitCode);
+            return Task.FromResult(report.Error == null ? 0 : 1);
         }
 
         /// <summary>
@@ -172,7 +168,7 @@ namespace Bloom.CLI
                 report.CannotPublish = WhyCannotPublish(
                     source,
                     settings.Subscription,
-                    isDerivative || new BookInfo(bookCopy, false).IsPlayground
+                    isDerivative || new BookInfo(bookFolder, false).IsPlayground
                 );
                 if (RobustFile.Exists(fontsPath))
                     report.FontProblems = RobustFile.ReadAllText(fontsPath).Trim();

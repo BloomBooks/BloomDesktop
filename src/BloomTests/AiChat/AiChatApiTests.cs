@@ -39,9 +39,6 @@ namespace BloomTests.AiChat
         // The analytics events, in place of sending them.
         private List<(string name, Dictionary<string, string> properties)> _events;
 
-        // The ids of conversations for which Bloom was told to make no more pictures.
-        private readonly List<string> _picturesStoppedFor = new List<string>();
-
         // The conversations that would go to the developers if the person has turned that on.
         private List<EndedConversation> _sent;
 
@@ -124,7 +121,6 @@ namespace BloomTests.AiChat
                 AssistantForTests = _assistant,
                 Track = (name, properties) => _events.Add((name, properties)),
                 SaveOpenPage = () => true,
-                StopPictures = chatId => _picturesStoppedFor.Add(chatId),
                 SendTranscript = conversation => _sent.Add(conversation),
             };
             _api.RegisterWithApiHandler(_handler);
@@ -203,14 +199,6 @@ namespace BloomTests.AiChat
 
             Assert.That((string)(await GetMessages()).Single()["answer"], Is.EqualTo("refused"));
             Assert.That(_assistant.Asked, Is.EqualTo(new[] { "answer p False", "interrupt" }));
-        }
-
-        [Test]
-        public async Task Stop_StopsThePicturesOfThisChatToo()
-        {
-            _picturesStoppedFor.Clear();
-            await Request("stop", HttpMethods.Post);
-            Assert.That(_picturesStoppedFor, Is.EqualTo(new[] { "none" }));
         }
 
         private static readonly List<JObject> kNoSnapshots = new List<JObject>();
@@ -568,7 +556,6 @@ namespace BloomTests.AiChat
                     "useModel",
                     "answerPermission",
                     "undo",
-                    "install",
                     "signIn",
                 }
             )
@@ -598,97 +585,6 @@ namespace BloomTests.AiChat
                 () => assistant.Start("there is no such program", "C:\\", "C:\\"),
                 Throws.Nothing
             );
-        }
-
-        [Test]
-        public async Task AccountHasNoGoodModel_ThePersonMustChooseAgain_AndIsToldWhy()
-        {
-            var original = Settings.Default.AiChatAssistant;
-            try
-            {
-                Settings.Default.AiChatAssistant = "codex";
-                var got = CatchWhatTheSidebarGets();
-                _api.OnNoGoodModel(_assistant);
-
-                Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo(""));
-                var started = got.Single(g => g.eventId == "conversationStarted").data;
-                Assert.That((string)started["assistant"], Is.EqualTo(""));
-                Assert.That((string)started["notice"], Does.Contain("ChatGPT/Codex"));
-                // A sidebar that appears later.
-                var conversation = JObject.Parse(await Request("conversation", HttpMethods.Get));
-                Assert.That((string)conversation["notice"], Is.EqualTo((string)started["notice"]));
-                Assert.That((string)conversation["status"], Is.EqualTo("off"));
-                _api.OnText(_assistant, "a", "late words");
-                Assert.That(await GetMessages(), Is.Empty);
-                Assert.That(_assistant.Asked, Is.Empty);
-            }
-            finally
-            {
-                Settings.Default.AiChatAssistant = original;
-                Settings.Default.Save();
-            }
-        }
-
-        [Test]
-        public async Task ModelThatThePersonChoseIsTooWeak_IsReplaced_AndThatIsSaidOnce()
-        {
-            var originalModels = Settings.Default.AiChatModels;
-            try
-            {
-                Settings.Default.AiChatModels =
-                    "{\"codex\":{\"model\":\"gpt-6-luna\",\"thinking\":\"max\"},\"gemini\":{\"model\":\"x\"}}";
-                _api.UseSavedModel("codex", _assistant);
-                Assert.That(_assistant.Model, Is.Null);
-                Assert.That(Settings.Default.AiChatModels, Does.Not.Contain("luna"));
-                Assert.That(Settings.Default.AiChatModels, Does.Contain("gemini"));
-
-                var models = new List<AiModel>
-                {
-                    new AiModel { id = "gpt-6-sol", name = "GPT-6-Sol" },
-                };
-                _assistant.Use("gpt-6-sol", "medium");
-                _api.OnModels(_assistant, models);
-                _api.OnModels(_assistant, models);
-
-                var note = (await GetMessages()).Single();
-                Assert.That((string)note["kind"], Is.EqualTo("note"));
-                Assert.That(
-                    (string)note["text"],
-                    Does.Contain("gpt-6-luna").And.Contain("GPT-6-Sol")
-                );
-            }
-            finally
-            {
-                Settings.Default.AiChatModels = originalModels;
-                Settings.Default.Save();
-            }
-        }
-
-        [Test]
-        public async Task UseModel_IsRememberedForEachAi()
-        {
-            var originalAssistant = Settings.Default.AiChatAssistant;
-            var originalModels = Settings.Default.AiChatModels;
-            try
-            {
-                Settings.Default.AiChatModels = "";
-                Settings.Default.AiChatAssistant = "claude";
-                await Post("useModel", new { model = "opus", thinking = "max" });
-                Settings.Default.AiChatAssistant = "gemini";
-                await Post("useModel", new { model = "helium", thinking = "low" });
-
-                Assert.That((_assistant.Model, _assistant.Thinking), Is.EqualTo(("helium", "low")));
-                var saved = JObject.Parse(Settings.Default.AiChatModels);
-                Assert.That((string)saved["claude"]["model"], Is.EqualTo("opus"));
-                Assert.That((string)saved["claude"]["thinking"], Is.EqualTo("max"));
-                Assert.That((string)saved["gemini"]["model"], Is.EqualTo("helium"));
-            }
-            finally
-            {
-                Settings.Default.AiChatAssistant = originalAssistant;
-                Settings.Default.AiChatModels = originalModels;
-                Settings.Default.Save();
-            }
         }
 
         private const string kRequestText = "Make the cat on page 3 blue";
@@ -892,20 +788,6 @@ namespace BloomTests.AiChat
                 Is.True
             );
             return undo;
-        }
-
-        [Test]
-        public async Task PersonSignsInToAnotherAi_WhileThisOneWorks_DoesNotStopIt()
-        {
-            var original = Settings.Default.AiChatAssistant;
-            await AskForSomething();
-            _assistant.Asked.Clear();
-
-            _api.UseAfterSigningIn("gemini", "");
-
-            Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo(original));
-            _api.OnText(_assistant, "a", "Done");
-            Assert.That((string)(await GetMessages()).Last()["text"], Is.EqualTo("Done"));
         }
 
         [TestCase(false)]

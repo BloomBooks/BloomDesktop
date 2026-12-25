@@ -1,9 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
-using Bloom.AiChat;
 
 namespace Bloom.CLI
 {
@@ -26,12 +24,10 @@ namespace Bloom.CLI
         /// Run a command that takes one path, and wait for it.
         /// </summary>
         /// <param name="onErrorLine">gets each line of standard error as it comes, or null</param>
-        /// <param name="stop">ends that Bloom. Then this throws an OperationCanceledException.</param>
         public static async Task<Result> Run(
             string verb,
             string path,
-            Action<string> onErrorLine = null,
-            CancellationToken stop = default
+            Action<string> onErrorLine = null
         )
         {
             using var process = Process.Start(
@@ -46,7 +42,6 @@ namespace Bloom.CLI
                     StandardOutputEncoding = Encoding.UTF8,
                 }
             );
-            using var stopping = stop.Register(() => AiProgram.KillIfRunning(process));
             // Both must be read, or Bloom would wait for room to write.
             var readingOutput = process.StandardOutput.ReadToEndAsync();
             var errors = new StringBuilder();
@@ -57,7 +52,6 @@ namespace Bloom.CLI
             }
             var output = await readingOutput;
             await process.WaitForExitAsync();
-            stop.ThrowIfCancellationRequested();
             return new Result
             {
                 Output = output,

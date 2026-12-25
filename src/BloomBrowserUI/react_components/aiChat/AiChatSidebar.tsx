@@ -1,17 +1,17 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import AddCommentOutlinedIcon from "@mui/icons-material/AddCommentOutlined";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CloseIcon from "@mui/icons-material/Close";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
-import { Button, IconButton, ThemeProvider } from "@mui/material";
+import { IconButton, ThemeProvider } from "@mui/material";
 import {
     kBloomBlueTextBackground,
     kDarkestBackground,
     kPanelBackground,
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
-import { post, postJson } from "../../utils/bloomApi";
+import { post, postString } from "../../utils/bloomApi";
 import { AiAssistantId, useAiChatConversation } from "./aiChatConversation";
 import { useGetFeatureStatus } from "../featureStatus";
 import { RequiresSubscriptionNotice } from "../requiresSubscription";
@@ -19,21 +19,16 @@ import { AiChatComposer } from "./AiChatComposer";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
-import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
-import {
-    setAiChatOpen,
-    useAiChatOpen,
-    wasAiChatOpenedByPerson,
-} from "./aiChatOpen";
+import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
 
 // See FeatureRegistry.cs.
 const kFeatureName = "AiChat";
 
-// The panel at the right of Bloom's window in which a person talks with their own AI (Claude,
-// ChatGPT/Codex or Gemini) about their books. AiChatApi.cs runs the AI and keeps the conversation.
+// The panel at the right of Bloom's window in which a person talks with their own AI (Claude Code or
+// Codex) about their books. AiChatApi.cs runs the AI and keeps the conversation.
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
     const open = useAiChatOpen();
@@ -120,13 +115,10 @@ const OpenSidebar: React.FunctionComponent = () => {
         !!conversation &&
         !conversation.inTeamCollection;
 
-    // Start the AI when the person opens the sidebar, so that it can read the guide while they are still
-    // thinking about what to say. That uses some of their plan, so when the sidebar only appears because it
-    // was open the last time, we wait until they go to the box for messages. This is an effect because it reacts
-    // to the state that we get from C#. After a problem, the person has to start it again.
-    const [isWanted, setIsWanted] = React.useState(wasAiChatOpenedByPerson);
+    // Start the AI when the person first opens the sidebar, so that it can read the guide while they
+    // are still thinking about what to say. This is an effect because it reacts to the state that we
+    // get from C#. After a problem, the person has to start it again.
     const shouldStart =
-        isWanted &&
         canUseAi &&
         !!conversation.assistant &&
         conversation.status === "off" &&
@@ -137,13 +129,11 @@ const OpenSidebar: React.FunctionComponent = () => {
 
     if (!conversation || !featureStatus) return null;
 
-    const choose = (assistant: AiAssistantId, account: string) => {
+    const choose = (assistant: AiAssistantId) => {
+        setSettingsOpen(false);
         // Choosing the one that we are using must not lose the conversation.
-        if (
-            assistant !== conversation.assistant ||
-            account !== conversation.account
-        )
-            postJson("aiChat/choose", { assistant, account });
+        if (assistant !== conversation.assistant)
+            postString("aiChat/choose", assistant);
     };
     const showSettings = settingsOpen || !conversation.assistant;
 
@@ -168,22 +158,16 @@ const OpenSidebar: React.FunctionComponent = () => {
         content = (
             <AiChatSettings
                 chosen={conversation.assistant}
-                chosenAccount={conversation.account}
-                notice={conversation.notice}
                 models={conversation.models}
-                status={conversation.status}
                 choose={choose}
+                close={() => setSettingsOpen(false)}
             />
         );
     } else {
         content = (
             <>
                 <AiChatMessages conversation={conversation} />
-                <AiChatComposer
-                    status={conversation.status}
-                    focusAtOnce={isWanted}
-                    onUse={() => setIsWanted(true)}
-                />
+                <AiChatComposer status={conversation.status} />
                 <AiChatUsage usage={conversation.usage} />
             </>
         );
@@ -237,20 +221,8 @@ const OpenSidebar: React.FunctionComponent = () => {
                     >
                         AI Helper
                     </div>
-                    {/* This takes the place of the buttons that belong to the chat. */}
-                    {canUseAi && showSettings && !!conversation.assistant && (
-                        <Button
-                            size="small"
-                            startIcon={<ArrowBackIcon />}
-                            data-testid="ai-chat-settings-done"
-                            onClick={() => setSettingsOpen(false)}
-                        >
-                            Back to chat
-                        </Button>
-                    )}
                     {/* Until the person has said something, a new chat would be the same as this one. */}
                     {canUseAi &&
-                        !showSettings &&
                         conversation.messages.some(
                             (m) => m.kind === "person",
                         ) && (
@@ -258,17 +230,21 @@ const OpenSidebar: React.FunctionComponent = () => {
                                 size="small"
                                 title="Start a new chat"
                                 data-testid="ai-chat-new"
-                                onClick={() => post("aiChat/start")}
+                                onClick={() => {
+                                    setSettingsOpen(false);
+                                    post("aiChat/start");
+                                }}
                             >
-                                <NewChatIcon fontSize="small" />
+                                <AddCommentOutlinedIcon fontSize="small" />
                             </IconButton>
                         )}
-                    {canUseAi && !showSettings && (
+                    {canUseAi && (
                         <IconButton
                             size="small"
                             title="Settings"
                             data-testid="ai-chat-settings"
-                            onClick={() => setSettingsOpen(true)}
+                            aria-pressed={showSettings}
+                            onClick={() => setSettingsOpen(!settingsOpen)}
                         >
                             <SettingsOutlinedIcon fontSize="small" />
                         </IconButton>

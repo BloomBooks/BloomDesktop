@@ -73,21 +73,11 @@ namespace BloomTests.AiChat
 
         [TestCase("Claude Max", "max")]
         [TestCase("plus", "plus")]
-        [TestCase("free", "free")]
-        [TestCase("ultra", "ultra")]
         [TestCase("Ann's organization", "other")]
         [TestCase(null, "unknown")]
         public void Plan_IsAFixedValue(string plan, string expected)
         {
             Assert.That(GetProperties("opus", plan)["aiPlan"], Is.EqualTo(expected));
-        }
-
-        [TestCase("claude", "claude")]
-        [TestCase("codex", "chatgpt")]
-        [TestCase("gemini", "gemini")]
-        public void App_IsAFixedValue(string id, string expected)
-        {
-            Assert.That(AiChatAnalytics.GetAppName(id), Is.EqualTo(expected));
         }
 
         private class AssistantWithPlan : ClaudeAssistant
@@ -204,31 +194,6 @@ namespace BloomTests.AiChat
             Assert.That(Describe(false, true), Is.EqualTo(expected));
             Assert.That(Describe(false, false), Is.EqualTo("no-subscription"));
             Assert.That(Describe(true, false), Is.EqualTo("team-collection"));
-        }
-
-        [TestCase("codex", "", "codex", "no-good-model")]
-        [TestCase("claude codex", "claude", "codex", "no-good-model")]
-        [TestCase("claude codex", "", "codex", "not-chosen")]
-        [TestCase("codex", "codex", "", "not-signed-in")]
-        public void DescribeReadiness_AccountsHaveOnlyWeakModels(
-            string installed,
-            string signedOut,
-            string withoutGoodModel,
-            string expected
-        )
-        {
-            Assert.That(
-                AiChatAnalytics.DescribeReadiness(
-                    false,
-                    true,
-                    "off",
-                    "",
-                    id => installed.Split(' ').Contains(id),
-                    signedOut.Split(' '),
-                    withoutGoodModel.Split(' ')
-                ),
-                Is.EqualTo(expected)
-            );
         }
     }
 }

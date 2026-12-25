@@ -16,7 +16,6 @@ namespace BloomTests.AiChat
         private Listener _listener;
         private ClaudeForTest _claude;
         private CodexForTest _codex;
-        private GeminiForTest _gemini;
 
         /// <summary>Notes what an assistant tells the chat.</summary>
         private class Listener : IAiAssistantListener
@@ -29,7 +28,6 @@ namespace BloomTests.AiChat
             // One for each finished turn; null when nothing went wrong.
             public readonly List<string> Problems = new List<string>();
             public List<AiModel> Models;
-            public int NoGoodModelCount;
             public List<AiUsageLimit> Usage;
 
             public void OnText(AiAssistant from, string textId, string textSoFar) =>
@@ -45,8 +43,6 @@ namespace BloomTests.AiChat
             public void OnTurnEnded(AiAssistant from, string problem) => Problems.Add(problem);
 
             public void OnModels(AiAssistant from, List<AiModel> models) => Models = models;
-
-            public void OnNoGoodModel(AiAssistant from) => NoGoodModelCount++;
 
             public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) => Usage = limits;
 
@@ -68,16 +64,6 @@ namespace BloomTests.AiChat
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
 
             public string[] Arguments => GetArguments(@"C:\work").ToArray();
-
-            public IDictionary<string, string> Environment
-            {
-                get
-                {
-                    var environment = new Dictionary<string, string>();
-                    AdjustEnvironment(environment);
-                    return environment;
-                }
-            }
         }
 
         private class CodexForTest : CodexAssistant
@@ -91,36 +77,6 @@ namespace BloomTests.AiChat
             protected override void Write(JObject message) => Written.Add(message);
 
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
-
-            public Dictionary<string, string> Environment
-            {
-                get
-                {
-                    var environment = new Dictionary<string, string>();
-                    AdjustEnvironment(environment);
-                    return environment;
-                }
-            }
-        }
-
-        private class GeminiForTest : GeminiAssistant
-        {
-            public GeminiForTest(IAiAssistantListener listener)
-                : base(listener) { }
-
-            // What it would write to the program.
-            public readonly List<JObject> Written = new List<JObject>();
-
-            protected override void Write(JObject message) => Written.Add(message);
-
-            public void Receive(string line) => HandleOutput(JObject.Parse(line));
-
-            /// <summary>The parameters of what it wrote with this method.</summary>
-            public JObject[] GetWritten(string method) =>
-                Written
-                    .Where(w => (string)w["method"] == method)
-                    .Select(w => (JObject)w["params"])
-                    .ToArray();
         }
 
         [SetUp]
@@ -129,7 +85,6 @@ namespace BloomTests.AiChat
             _listener = new Listener();
             _claude = new ClaudeForTest(_listener);
             _codex = new CodexForTest(_listener);
-            _gemini = new GeminiForTest(_listener);
         }
 
         [TearDown]
@@ -137,7 +92,6 @@ namespace BloomTests.AiChat
         {
             _claude.Dispose();
             _codex.Dispose();
-            _gemini.Dispose();
         }
 
         private void ReceivePieceOfText(string text) =>
@@ -229,75 +183,6 @@ namespace BloomTests.AiChat
             Assert.That(_claude.Plan, Is.EqualTo("Claude Team"));
             Assert.That(_listener.Models.Single().exactId, Is.EqualTo("claude-opus-5-6"));
         }
-
-        [Test]
-        public void Codex_GetsOurAddress_SoThatWeRunWhatItCannot()
-        {
-            Assert.That(
-                _codex.Environment["CONNECT_MY_AI_BLOOM"],
-                Is.EqualTo(Bloom.Api.BloomServer.ServerUrl)
-            );
-        }
-
-        // The models are in the order in which Codex lists them, and * marks its own default.
-        [TestCase("gpt-9-astra* gpt-9-sol gpt-9-luna", null, "gpt-9-astra medium")]
-        [TestCase("gpt-9-sol gpt-9-astra* gpt-9-luna", null, "gpt-9-astra medium")]
-        // Codex's default is a weak one, but the account has better ones.
-        [TestCase("gpt-9-terra* gpt-9-sol gpt-8-sol", null, "gpt-9-sol medium")]
-        [TestCase("gpt-9-astra* gpt-9-sol", "gpt-9-sol", "gpt-9-sol low")]
-        [TestCase("gpt-9-astra* gpt-9-luna", "gpt-7-sol", "gpt-9-astra low")]
-        public void Codex_Models_UsesWhatThePersonChose_OrTheBestOne(
-            string offered,
-            string chosen,
-            string expected
-        )
-        {
-            if (chosen != null)
-                _codex.Use(chosen, "low");
-            ReceiveModelsOfCodex(offered.Split(' '));
-            Assert.That($"{_codex.Model} {_codex.Thinking}", Is.EqualTo(expected));
-        }
-
-        [Test]
-        public void Codex_Models_DoesNotOfferThoseThatWeKnowToBeWeak()
-        {
-            ReceiveModelsOfCodex(
-                "gpt-9-astra*",
-                "gpt-9-terra",
-                "gpt-9-luna",
-                "gpt-9-new",
-                "gpt-9-lunatic"
-            );
-            Assert.That(
-                _listener.Models.Select(m => m.id),
-                Is.EqualTo(new[] { "gpt-9-astra", "gpt-9-new", "gpt-9-lunatic" })
-            );
-        }
-
-        [Test]
-        public void Codex_OffersOnlyWeakModels_SaysSo_AndSendsNothing()
-        {
-            _codex.Send("hello", new string[0]);
-            ReceiveModelsOfCodex("gpt-9-luna*", "gpt-8-luna");
-            Assert.That(_listener.NoGoodModelCount, Is.EqualTo(1));
-            Assert.That(_listener.Models, Is.Null);
-            Assert.That(_codex.Written, Is.Empty);
-        }
-
-        /// <param name="ids">with * after that of Codex's own default</param>
-        private void ReceiveModelsOfCodex(params string[] ids) =>
-            _codex.Receive(
-                "{id:2,result:{data:["
-                    + string.Join(
-                        ",",
-                        ids.Select(id =>
-                            $"{{id:'{id.TrimEnd('*')}',isDefault:{(id.EndsWith('*') ? "true" : "false")},"
-                            + "defaultReasoningEffort:'low',supportedReasoningEfforts:"
-                            + "[{reasoningEffort:'low'},{reasoningEffort:'medium'}]}"
-                        )
-                    )
-                    + "]}}"
-            );
 
         [Test]
         public void Codex_Usage_TellsPlan()
@@ -417,16 +302,6 @@ namespace BloomTests.AiChat
             Assert.That(description, Does.Not.Contain("secret"));
         }
 
-        [TestCase(0, TestName = "Gemini_RefusesToBegin_HasExited")]
-        [TestCase(1, TestName = "Gemini_RefusesToOpenTheConversation_HasExited")]
-        public void Gemini_StartFails_HasExited(int request)
-        {
-            _listener.Exits = new List<string>();
-            _gemini.Receive($"{{id:{request},error:{{code:1,message:'not today'}}}}");
-            Assert.That(_listener.Exits, Is.EqualTo(new[] { "not today" }));
-            Assert.That(_listener.Problems, Is.Empty, "no turn has ended");
-        }
-
         [TestCase(1, TestName = "Codex_RefusesToOpenTheConversation_HasExited")]
         [TestCase(2, TestName = "Codex_RefusesToListItsModels_HasExited")]
         public void Codex_StartFails_HasExited(int request)
@@ -458,198 +333,6 @@ namespace BloomTests.AiChat
 
             _codex.Receive("{id:7,error:{message:'a real one'}}");
             Assert.That(_listener.Problems, Is.EqualTo(new[] { "a real one" }));
-        }
-
-        /// <summary>Gemini has opened the conversation.</summary>
-        /// <param name="modes">the ids of its ways to work</param>
-        private void OpenGemini(params string[] modes)
-        {
-            string List(IEnumerable<string> items) => "[" + string.Join(",", items) + "]";
-            _gemini.Receive(
-                "{id:1,result:{sessionId:'s',models:{availableModels:"
-                    + List(
-                        new[] { "big-low", "big-medium", "big-xhigh", "small-high" }.Select(m =>
-                            $"{{modelId:'{m}'}}"
-                        )
-                    )
-                    + "},modes:{availableModes:"
-                    + List(modes.Select(m => $"{{id:'{m}'}}"))
-                    + "},configOptions:[{id:'model',currentValue:'big',options:["
-                    + "{value:'big',name:'Big'},{value:'small',name:'Small'}]}],"
-                    + "_meta:{antigravity:{tier:{id:'free-tier'}}}}}"
-            );
-        }
-
-        private string[] SettingsOfGemini =>
-            _gemini
-                .GetWritten("session/set_config_option")
-                .Select(p => $"{p["configId"]}={p["value"]}")
-                .ToArray();
-
-        [Test]
-        public void Gemini_Opens_TellsModelsAndPlan_AndSendsWhatWaited()
-        {
-            _gemini.Send("hello", new string[0]);
-            Assert.That(_gemini.Written, Is.Empty, "sanity check");
-
-            OpenGemini("default", "auto");
-
-            Assert.That(
-                _listener.Models.Select(m => $"{m.id} {string.Join(",", m.thinkingLevels)}"),
-                Is.EqualTo(new[] { "big low,medium,xhigh", "small high" })
-            );
-            Assert.That(_gemini.Plan, Is.EqualTo("free"));
-            Assert.That(
-                SettingsOfGemini,
-                Is.EqualTo(new[] { "model=big", "thought_level=medium" })
-            );
-            Assert.That(
-                (string)_gemini.GetWritten("session/prompt").Single()["prompt"][0]["text"],
-                Is.EqualTo("hello")
-            );
-        }
-
-        [TestCase("small", "high", "model=small", "thought_level=high")]
-        [TestCase("small", "low", "model=small", "thought_level=high")]
-        [TestCase("no longer offered", "low", "model=big", "thought_level=low")]
-        public void Gemini_UsesWhatThePersonChoseBefore_AsFarAsItIsStillOffered(
-            string model,
-            string thinking,
-            string expectedModel,
-            string expectedThinking
-        )
-        {
-            _gemini.Use(model, thinking);
-            OpenGemini("auto");
-            Assert.That(SettingsOfGemini, Is.EqualTo(new[] { expectedModel, expectedThinking }));
-        }
-
-        [TestCase("auto", "auto")]
-        // Without a sandbox, it must ask about each command, and Bloom must not change that.
-        [TestCase("accept-edits", "accept-edits")]
-        public void Gemini_JudgesStepsByItself_OnlyWhereItCan(string offered, string expected)
-        {
-            OpenGemini("default", offered);
-            Assert.That(
-                (string)_gemini.GetWritten("session/set_mode").Single()["modeId"],
-                Is.EqualTo(expected)
-            );
-        }
-
-        private void GeminiSays(string id, string text, string kind = "agent_message_chunk") =>
-            _gemini.Receive(
-                "{method:'session/update',params:{update:{sessionUpdate:'"
-                    + $"{kind}',messageId:'{id}',content:{{type:'text',text:'{text}'}}}}}}}}"
-            );
-
-        [Test]
-        public void Gemini_TextInPieces_IsOneGrowingMessage_AndThoughtsAreNotShown()
-        {
-            OpenGemini("auto");
-            _gemini.Send("hello", new string[0]);
-            GeminiSays("step-1", "Hmm", "agent_thought_chunk");
-            GeminiSays("step-1", "Hel");
-            GeminiSays("step-1", "lo");
-            GeminiSays("step-2", "Bye");
-            _gemini.Send("more", new string[0]);
-            GeminiSays("step-1", "New");
-
-            Assert.That(
-                _listener.Texts.Select(t => t.text),
-                Is.EqualTo(new[] { "Hel", "Hello", "Bye", "New" })
-            );
-            Assert.That(_listener.Texts.Select(t => t.id).Distinct().Count(), Is.EqualTo(3));
-        }
-
-        [TestCase("result:{stopReason:'end_turn'}", null)]
-        [TestCase("result:{stopReason:'cancelled'}", null)]
-        [TestCase("result:{stopReason:'refusal'}", "Gemini will not do this.")]
-        [TestCase("error:{code:-32603,message:'No quota'}", "No quota")]
-        public void Gemini_EndOfTurn_TellsProblem(string reply, string expectedProblem)
-        {
-            OpenGemini("auto");
-            _gemini.Send("hello", new string[0]);
-            _gemini.Receive("{id:" + _gemini.Written.Last()["id"] + "," + reply + "}");
-            Assert.That(_listener.Problems, Is.EqualTo(new[] { expectedProblem }));
-        }
-
-        [Test]
-        public void Gemini_RefusesASetting_IsNotAProblemForThePerson()
-        {
-            _gemini.Receive("{id:2,error:{code:-32602,message:'no such model'}}");
-            Assert.That(_listener.Problems, Is.Empty);
-        }
-
-        [TestCase(true, "yes")]
-        [TestCase(false, "no")]
-        public void Gemini_AsksPermission_GetsTheAnswerForThisTimeOnly(bool allow, string expected)
-        {
-            _gemini.Receive(
-                "{id:7,method:'session/request_permission',params:{toolCall:{title:'del x',"
-                    + "rawInput:{CommandLine:'del x',toolSummary:'Delete x'}},options:["
-                    + "{optionId:'always',kind:'allow_always'},{optionId:'yes',kind:'allow_once'},"
-                    + "{optionId:'never',kind:'reject_always'},{optionId:'no',kind:'reject_once'}]}}"
-            );
-            var permission = _listener.Permissions.Single();
-            Assert.That((permission.what, permission.details), Is.EqualTo(("Delete x", "del x")));
-
-            _gemini.AnswerPermission(permission.id, allow);
-
-            var answer = _gemini.Written.Single();
-            Assert.That((int)answer["id"], Is.EqualTo(7));
-            Assert.That((string)answer["result"]["outcome"]["optionId"], Is.EqualTo(expected));
-        }
-
-        [Test]
-        public void Gemini_AsksForSomethingThatBloomCannotDo_GetsAnAnswer()
-        {
-            _gemini.Receive("{id:8,method:'fs/read_text_file',params:{}}");
-            Assert.That(_gemini.Written.Single()["error"], Is.Not.Null);
-        }
-
-        [Test]
-        public void Gemini_Stopped_DropsAMessageThatStillWaits_OrCancelsTheOneThatItHas()
-        {
-            _gemini.Send("do it", new string[0]);
-            _gemini.Interrupt();
-            Assert.That(_listener.Problems, Is.EqualTo(new string[] { null }));
-            OpenGemini("auto");
-            Assert.That(_gemini.GetWritten("session/prompt"), Is.Empty);
-
-            _gemini.Send("something else", new string[0]);
-            _gemini.Interrupt();
-            Assert.That(_gemini.GetWritten("session/cancel").Length, Is.EqualTo(1));
-        }
-
-        [Test]
-        public void Gemini_Usage_GivesTheLimitsOfItsOwnModels()
-        {
-            var limits = GeminiAssistant.ReadUsage(
-                JObject.Parse(
-                    "{command:{data:{groups:[{name:'Others',buckets:[{window:'weekly',"
-                        + "remaining_fraction:1}]},{name:'Gemini Models',buckets:["
-                        + "{window:'5h',remaining_fraction:0.5},"
-                        + "{window:'weekly',remaining_fraction:0.75,reset_time:'2026-12-24T23:20:00Z'},"
-                        + "{window:'something new',remaining_fraction:1}]}]}}}"
-                )
-            );
-            Assert.That(limits.Select(l => l.minutes), Is.EqualTo(new[] { 300, 10080 }));
-            Assert.That(limits.Select(l => l.percentUsed), Is.EqualTo(new[] { 50, 25 }));
-            Assert.That(limits[1].resetsAt, Is.EqualTo(1798154400000));
-            Assert.That(
-                GeminiAssistant.ReadUsage(new JObject()),
-                Is.Empty,
-                "a plan without limits"
-            );
-        }
-
-        [Test]
-        public void Account_IsUsedByTheProgramThatHasTheConversation()
-        {
-            _claude.Account = @"C:\claude 2";
-            _codex.Account = @"C:\codex 2";
-            Assert.That(_claude.Environment["CLAUDE_CONFIG_DIR"], Is.EqualTo(@"C:\claude 2"));
-            Assert.That(_codex.Environment["CODEX_HOME"], Is.EqualTo(@"C:\codex 2"));
         }
     }
 }
