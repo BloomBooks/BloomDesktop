@@ -2782,6 +2782,46 @@ namespace BloomTests.Book
                 );
         }
 
+        // Choosing a widget adds "bloom-interactive-page" to the page, so a page may have the
+        // run-together class alone or beside "bloom-interactive-page".
+        [TestCase(
+            "bloom-page custom-widget-page customPage bloom-interactive-pageno-margin-page numberedPage"
+        )]
+        [TestCase(
+            "bloom-page custom-widget-page customPage bloom-interactive-pageno-margin-page numberedPage bloom-interactive-page"
+        )]
+        public void BringBookUpToDate_WidgetPageWithRunTogetherClass_GetsBothClasses(
+            string pageClasses
+        )
+        {
+            _bookDom = new HtmlDom(
+                $@"
+				<html>
+					<head />
+					<body>
+						<div class='{pageClasses}' id='page1' data-page-number='1'>
+							<div class='split-pane-component-inner'>
+								<div class='bloom-widgetContainer bloom-leadingElement'></div>
+							</div>
+						</div>
+					</body>
+				</html>"
+            );
+            var classesBefore = _bookDom.SelectSingleNode("//div[@id='page1']").GetClasses();
+            Assert.That(classesBefore, Does.Contain("bloom-interactive-pageno-margin-page"));
+            Assert.That(classesBefore, Does.Not.Contain("no-margin-page"));
+
+            var book = CreateBook();
+            book.BringBookUpToDate(new NullProgress());
+
+            var classesAfter = book.OurHtmlDom.SelectSingleNode("//div[@id='page1']").GetClasses();
+            Assert.That(classesAfter, Does.Not.Contain("bloom-interactive-pageno-margin-page"));
+            Assert.That(classesAfter.Count(c => c == "bloom-interactive-page"), Is.EqualTo(1));
+            Assert.That(classesAfter.Count(c => c == "no-margin-page"), Is.EqualTo(1));
+            Assert.That(classesAfter, Does.Contain("custom-widget-page"));
+            Assert.That(classesAfter, Does.Contain("numberedPage"));
+        }
+
         [Test]
         public void BringBookUpToDate_LanguagesOfBookUpdated()
         {

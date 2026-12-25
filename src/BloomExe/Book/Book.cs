@@ -2414,6 +2414,7 @@ namespace Bloom.Book
         /// For awhile in v4.1, Question pages used a "nonprinting" class,
         /// but later we made the class fit our usual "bloom-x" class naming scheme for classes
         /// which are known to the C# code.
+        /// Also splits the run-together Widget Page class into the two classes it should have been.
         /// </summary>
         /// <param name="bookDOM"></param>
         private static void MigrateNonstandardClassNames(HtmlDom bookDOM)
@@ -2428,6 +2429,21 @@ namespace Bloom.Book
             {
                 nonPrintingPageElement.RemoveClass("nonprinting");
                 nonPrintingPageElement.AddClass("bloom-nonprinting");
+            }
+
+            // From March 2025 (BL-14462) until BL-17649, the Widget Page template ran two classes
+            // together, so a Widget Page made then kept its margins instead of filling the page.
+            const string runTogetherWidgetClass = "bloom-interactive-pageno-margin-page";
+            foreach (
+                var widgetPageElement in SafeXmlElement.GetAllDivsWithClass(
+                    bookDOM.Body,
+                    runTogetherWidgetClass
+                )
+            )
+            {
+                widgetPageElement.RemoveClass(runTogetherWidgetClass);
+                widgetPageElement.AddClass("bloom-interactive-page");
+                widgetPageElement.AddClass("no-margin-page");
             }
         }
 
