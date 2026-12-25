@@ -1,18 +1,18 @@
-// The PAGE-FRAME half of the AI Image Editor integration — the only two things that have
+// The PAGE-FRAME half of the AI Image Editor integration — what has
 // to run where the live page lives. The overlay and the whole conversation with the AI
 // image editor are in the top window (aiImageEditorOverlay.ts); read that file's header for the
 // full flow, and AiImageEditorApi.cs for the C# side.
 //
 //   launchAiImageEditor            the "Edit with AI…" menu command: report the clicked
-//                                  image to C# and ask it to save the page.
+//                                  image to C# and ask it to save the page. Called from
+//                                  canvasControlRegistry (this frame).
 //   applyAiImageEditorReplacements the commit's current-page swaps, applied to the live DOM.
+//                                  Called from the overlay, via getEditablePageBundleExports().
 //   getAiImageEditorPageMetrics    how big the open page is and whether it is meant for a
-//                                  screen, which only a laid-out browser page can say.
+//                                  screen, which only a laid-out browser page can say. Called
+//                                  from the overlay, too.
 //   getBookImagesWithSuggestedTargets  what size each image wants, for a run without the window.
-//
-// Both are reached from elsewhere: the first from canvasControlRegistry (this frame), the
-// second from the overlay in the top window, via
-// getEditablePageBundleExports().applyAiImageEditorReplacements().
+//                                  Called from C# in an off-screen browser (AiImageRuns.cs).
 
 import { postJson } from "../../utils/bloomApi";
 import { kImageContainerClass } from "../js/bloomImages";

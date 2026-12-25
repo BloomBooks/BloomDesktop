@@ -13,7 +13,7 @@ test("the options become the request that Bloom takes", () => {
             tool: "custom",
             set: ["prompt=Write 2+2=4 on the board"],
             picture: ["cat.png"],
-            maxCost: "2.5",
+            "max-cost": "2.5",
         }),
         {
             action: "run",
@@ -40,42 +40,33 @@ test("a wrong option is refused before Bloom is asked", () => {
         /name=value/,
     );
     assert.throws(
-        () => picturesRequest("run", "x", { tool: "t", maxCost: "$2" }),
+        () => picturesRequest("run", "x", { tool: "t", "max-cost": "$2" }),
         /not a number/,
     );
 });
 
-test("an estimate says to ask the person only when Bloom says so", () => {
+test("an estimate says what to do when make-pictures would refuse the job", () => {
     const editor = {
         costsMoney: true,
         totalUsd: 1.5,
         model: { name: "M" },
-        isConnected: true,
         creditLeftUsd: 4,
+        refusal: null,
     };
-    const dear = estimateLines({ editor, pictures, needsApproval: true });
-    assert.match(dear.join("\n"), /2 pictures with M: about \$1\.50 in all/);
-    assert.match(dear.join("\n"), /wait for their yes/);
-    const cheap = estimateLines({
-        editor: { ...editor, totalUsd: 0.03 },
-        pictures,
-        needsApproval: false,
-    });
-    assert.doesNotMatch(cheap.join("\n"), /yes/);
-});
-
-test("an estimate says when the person must connect the editor first", () => {
-    const lines = estimateLines({
-        editor: {
-            costsMoney: true,
-            totalUsd: 0.03,
-            model: { name: "M" },
-            isConnected: false,
-            creditLeftUsd: null,
-        },
-        pictures,
-    });
-    assert.match(lines.join("\n"), /has not connected/);
+    const report = (refusal) =>
+        estimateLines({ editor: { ...editor, refusal }, pictures }).join("\n");
+    assert.match(report(null), /2 pictures with M: about \$1\.50 in all/);
+    assert.doesNotMatch(report(null), /refuse/);
+    assert.match(
+        report({ reason: "over-limit", message: "Too much." }),
+        /Too much\. .*wait for their yes/,
+    );
+    assert.match(
+        report({ reason: "not-connected", message: "No." }),
+        /asks them to connect/,
+    );
+    // A reason that a later editor adds still says what it is.
+    assert.match(report({ reason: "new", message: "Because." }), /Because\./);
 });
 
 test("the report of a run gives the file of each picture and names the failures", () => {

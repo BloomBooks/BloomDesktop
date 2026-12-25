@@ -29,8 +29,8 @@ namespace Bloom.AiImages
     /// is in two parts:
     ///
     /// - <see cref="AskEditor"/> happens in a Bloom of its own that has no window
-    ///   (AiImagesCommand), on a temporary copy of the book. All that it adds to the real book is files in
-    ///   .ai-image-editor/history, which Bloom does not hold in memory.
+    ///   (AiImagesCommand), on a temporary copy of the book. The editor saves each picture in the
+    ///   .ai-image-editor folder of the real book, which Bloom does not hold in memory.
     /// - <see cref="Apply"/> changes the book, which takes a moment. It happens in the Bloom that has the
     ///   collection open, if one has.
     /// </remarks>
@@ -53,13 +53,29 @@ namespace Bloom.AiImages
         /// <summary>A refusal in words for the AI that asked, or for the person whom it serves.</summary>
         internal class RefusedException : ApplicationException
         {
-            public readonly bool PersonMustAct;
+            private readonly bool _personMustAct;
+            private readonly string _reason;
 
-            public RefusedException(string message, bool personMustAct = false)
+            /// <param name="reason">see <see cref="AiImagesReply.Reason"/></param>
+            public RefusedException(
+                string message,
+                bool personMustAct = false,
+                string reason = null
+            )
                 : base(message)
             {
-                PersonMustAct = personMustAct;
+                _personMustAct = personMustAct;
+                _reason = reason;
             }
+
+            /// <summary>The refusal as the answer to the request.</summary>
+            public AiImagesReply ToReply() =>
+                new AiImagesReply
+                {
+                    Error = Message,
+                    PersonMustAct = _personMustAct,
+                    Reason = _reason,
+                };
         }
 
         /// <summary>
@@ -105,6 +121,47 @@ namespace Bloom.AiImages
             Action<int, int> reportProgress
         )
         {
+            var book = OpenCopy(projectContext, request, bookCopy);
+            // The editor's own endpoints, which it saves history through, work on the selected book.
+            projectContext.BookSelection.SelectBook(book);
+            var launch = projectContext.AiImageEditorApi.StartSession(
+                book,
+                Path.Combine(request.BookFolder, AiImageEditorApi.kWorkingFolderName)
+            );
+            var useFreeTestModel = !string.IsNullOrEmpty(
+                Environment.GetEnvironmentVariable(kFreeTestModelEnvironmentVariable)
+            );
+            if (useFreeTestModel)
+                launch.apiKey = null;
+            var pictures = GroupByPicture(launch.bookImages, book.FolderPath);
+            var init = JObject.FromObject(launch);
+
+            using var browser = new OffScreenBrowser(contactsOnlyBloomServer: false);
+            if (request.Action != "tools")
+            {
+                pictures = ChoosePictures(pictures, request.Pictures);
+                init["bookImages"] = GetBookImagesWithSuggestedTargets(browser, book, init);
+            }
+            var editorRequest = MakeEditorRequest(request, init, pictures);
+            editorRequest["useFreeTestModel"] = useFreeTestModel;
+            var answer = AskEditorPage(browser, launch.editorUrl, editorRequest, reportProgress);
+            TrackEditorEvents(answer, book.ID);
+
+            var reply = new AiImagesReply { Pictures = pictures, Editor = answer };
+            if (request.Action == "run")
+                AddResults(reply, answer, request.BookFolder);
+            return reply;
+        }
+
+        /// <summary>
+        /// Open the copy of the book, and refuse one that the editor must not work on.
+        /// </summary>
+        private static Book.Book OpenCopy(
+            ProjectContext projectContext,
+            AiImagesRequest request,
+            string bookCopy
+        )
+        {
             var whyMissing = AiImageEditorApi.WhyEditorIsMissing();
             if (whyMissing != null)
                 throw new RefusedException(whyMissing);
@@ -121,7 +178,6 @@ namespace Bloom.AiImages
                     $"The AI Image Editor needs a Bloom subscription of the {feature.SubscriptionTier} tier or higher, and this collection does not have one. A person can enter a subscription code in Bloom, under Settings.",
                     personMustAct: true
                 );
-
             if (BookProcessor.NeedsPageLayoutUpdate(book))
             {
                 // The update gives a picture from an older Bloom its frame, which is how we find it, and
@@ -129,67 +185,26 @@ namespace Bloom.AiImages
                 // ids. So if only our copy had it, results would name places that the real book lacks.
                 if (request.Action == "run")
                     throw new RefusedException(
-                        "Bloom has not laid out this book's pages since they were changed. Have Bloom finish the book first (external/process-book or the processBook command), then try again."
+                        "Bloom has not laid out this book's pages since they were changed. Have Bloom finish the book first (external/process-book or the processBook command), then try again.",
+                        reason: "needs-finish"
                     );
                 BookProcessor.ProcessBook(book);
             }
+            return book;
+        }
 
-            // The editor's own endpoints, which it saves history through, work on the selected book.
-            projectContext.BookSelection.SelectBook(book);
-            var launch = projectContext.AiImageEditorApi.StartSession(book);
-            var useFreeTestModel = !string.IsNullOrEmpty(
-                Environment.GetEnvironmentVariable(kFreeTestModelEnvironmentVariable)
-            );
-            if (useFreeTestModel)
-                launch.apiKey = null;
-            var pictures = GroupByPicture(launch.bookImages, book.FolderPath);
-            if (request.Action != "tools")
-                pictures = ChoosePictures(pictures, request.Pictures);
-
-            var init = JObject.FromObject(launch);
-            if (request.Action != "tools")
-                init["bookImages"] = GetBookImagesWithSuggestedTargets(book, init);
-            var newHistory = new NewHistory(
-                Path.Combine(book.FolderPath, AiImageEditorApi.kWorkingFolderName, "history"),
-                Path.Combine(request.BookFolder, AiImageEditorApi.kWorkingFolderName, "history")
-            );
-            JObject answer;
-            try
-            {
-                answer = AskEditorPage(
-                    AiImageEditorApi.GetAiImageEditorUrl(),
-                    MakeEditorRequest(request, init, pictures, useFreeTestModel),
-                    (done, total) =>
-                    {
-                        newHistory.CopyToRealBook();
-                        reportProgress(done, total);
-                    }
-                );
-            }
-            finally
-            {
-                // Whatever went wrong, the person has paid for the pictures that are there.
-                newHistory.CopyToRealBook();
-            }
-            TrackEditorEvents(answer, book.ID);
-
-            var reply = new AiImagesReply { Pictures = pictures, Editor = answer };
-            if (request.Action == "estimate")
-            {
-                var total = (double?)answer["totalUsd"];
-                reply.NeedsApproval = total == null || total > kMostWithoutApprovalUsd;
-            }
-            if (request.Action == "run")
-            {
-                reply.ResultFiles = answer["results"]
-                    .Select(result => (string)result["resultId"])
-                    .ToDictionary(id => id, id => FindResultFile(request.BookFolder, id));
-                var failures = answer["failures"].Count();
-                if (failures > 0)
-                    reply.Error =
-                        $"{failures} of {pictures.Count} pictures could not be made. See editor.failures.";
-            }
-            return reply;
+        /// <summary>
+        /// Add to the reply what a run made and what it could not make.
+        /// </summary>
+        private static void AddResults(AiImagesReply reply, JObject answer, string bookFolder)
+        {
+            reply.ResultFiles = answer["results"]
+                .Select(result => (string)result["resultId"])
+                .ToDictionary(id => id, id => FindResultFile(bookFolder, id));
+            var failures = answer["failures"].Count();
+            if (failures > 0)
+                reply.Error =
+                    $"{failures} of {reply.Pictures.Count} pictures could not be made. See editor.failures.";
         }
 
         /// <summary>
@@ -198,8 +213,7 @@ namespace Bloom.AiImages
         internal static JObject MakeEditorRequest(
             AiImagesRequest request,
             JObject init,
-            List<AiImagesPicture> pictures,
-            bool useFreeTestModel = false
+            List<AiImagesPicture> pictures
         )
         {
             var result = new JObject { ["action"] = request.Action, ["init"] = init };
@@ -213,8 +227,6 @@ namespace Bloom.AiImages
                 result["modelId"] = request.Model;
             result["imageIds"] = new JArray(pictures.Select(picture => picture.Id));
             result["maxCostUsd"] = request.MaxCostUsd ?? kMostWithoutApprovalUsd;
-            if (useFreeTestModel)
-                result["useFreeTestModel"] = true;
             return result;
         }
 
@@ -301,9 +313,12 @@ namespace Bloom.AiImages
         /// The init payload's bookImages with the size that each place wants, which only a browser
         /// with a page of the book in front of it can work out.
         /// </summary>
-        private static JArray GetBookImagesWithSuggestedTargets(Book.Book book, JObject init)
+        private static JArray GetBookImagesWithSuggestedTargets(
+            OffScreenBrowser browser,
+            Book.Book book,
+            JObject init
+        )
         {
-            using var browser = new OffScreenBrowser();
             // All the pages of a book are the same size.
             BookProcessor.LoadPageForEditing(book, browser, book.GetPages().First());
             return JArray.Parse(
@@ -314,17 +329,28 @@ namespace Bloom.AiImages
         }
 
         /// <summary>
-        /// Load the editor off-screen, give it a request, and wait for its answer.
+        /// Load the editor into the browser, give it a request, and wait for its answer.
         /// </summary>
         private static JObject AskEditorPage(
+            OffScreenBrowser browser,
             string editorUrl,
             JObject editorRequest,
             Action<int, int> onProgress
         )
         {
-            using var browser = new OffScreenBrowser(contactsOnlyBloomServer: false);
             browser.NavigateWithoutWaitingForLoad(editorUrl + "?mode=bloom-headless");
-            WaitForHeadlessEditor(browser);
+            // An editor from before it could work without a window shows its ordinary interface instead.
+            if (
+                BookProcessor.PollForJavascriptResult(
+                    browser,
+                    "window.bloomAiImageToolsHeadless ? 'yes' : ''",
+                    30000
+                ) == null
+            )
+                throw new RefusedException(
+                    "The AI Image Editor in this Bloom works only in its window. Ask the person to use it there.",
+                    personMustAct: true
+                );
             browser.RunJavascript(
                 $"window.bloomAiImageToolsHeadless.start({editorRequest.ToString(Formatting.None)}); 'started'"
             );
@@ -357,25 +383,6 @@ namespace Bloom.AiImages
         }
 
         /// <summary>
-        /// Wait until the editor says that it can work without a window. One from before it could do so
-        /// shows its ordinary interface instead, and never says it.
-        /// </summary>
-        private static void WaitForHeadlessEditor(OffScreenBrowser browser)
-        {
-            var timer = Stopwatch.StartNew();
-            while (timer.ElapsedMilliseconds < 30000)
-            {
-                if (browser.RunJavascript("window.bloomAiImageToolsHeadless ? 'yes' : ''") == "yes")
-                    return;
-                Thread.Sleep(50);
-            }
-            throw new RefusedException(
-                "The AI Image Editor in this Bloom works only in its window. Ask the person to use it there.",
-                personMustAct: true
-            );
-        }
-
-        /// <summary>
         /// The editor's reason for not doing something, with what a person can do about it in Bloom.
         /// </summary>
         internal static RefusedException MakeRefusal(string reason, string error)
@@ -386,16 +393,18 @@ namespace Bloom.AiImages
                     return new RefusedException(
                         error
                             + " Ask the person to connect it: in Bloom's Edit tab, select a picture, open its menu, choose \"Edit with AI…\", and connect to OpenRouter there.",
-                        personMustAct: true
+                        personMustAct: true,
+                        reason
                     );
                 case "over-limit":
                     return new RefusedException(
                         error
                             + " Tell the person what the whole job will cost, and when they agree, run it with that amount as the limit.",
-                        personMustAct: true
+                        personMustAct: true,
+                        reason
                     );
                 default:
-                    return new RefusedException(error);
+                    return new RefusedException(error, reason: reason);
             }
         }
 
@@ -412,39 +421,6 @@ namespace Bloom.AiImages
                 BloomAnalytics.Track((string)entry["event"], properties);
             }
             answer.Remove("analyticsEvents");
-        }
-
-        /// <summary>Copies what the editor adds to the history of our copy into the real book.</summary>
-        internal class NewHistory
-        {
-            private readonly string _copy;
-            private readonly string _real;
-            private readonly HashSet<string> _known;
-
-            /// <summary>Notes what is there already, so make one of these before the editor starts.</summary>
-            public NewHistory(string historyOfCopy, string historyOfRealBook)
-            {
-                _copy = historyOfCopy;
-                _real = historyOfRealBook;
-                _known = Directory.EnumerateFiles(_copy).Select(Path.GetFileName).ToHashSet();
-            }
-
-            /// <summary>
-            /// Copy each complete new entry, an image and its .json, that is not yet in the real book.
-            /// </summary>
-            public void CopyToRealBook()
-            {
-                // The editor writes the .json last. One that ends in .tmp is not complete.
-                foreach (var sidecar in Directory.EnumerateFiles(_copy, "*.json"))
-                {
-                    if (!_known.Add(Path.GetFileName(sidecar)))
-                        continue;
-                    var id = Path.GetFileNameWithoutExtension(sidecar);
-                    Directory.CreateDirectory(_real);
-                    foreach (var file in Directory.EnumerateFiles(_copy, id + ".*"))
-                        RobustFile.Copy(file, Path.Combine(_real, Path.GetFileName(file)), true);
-                }
-            }
         }
 
         /// <summary>The image file of a result in a book's history. Throws if it is not there.</summary>
@@ -479,8 +455,7 @@ namespace Bloom.AiImages
                 throw new RefusedException("Say which results to put into the book.");
             book.EnsureUpToDate();
             var workingFolder = Path.Combine(book.FolderPath, AiImageEditorApi.kWorkingFolderName);
-            Directory.CreateDirectory(workingFolder);
-            // Listing the images renders the cropped ones again.
+            // Listing the images renders the cropped ones.
             AiImageEditorApi.EmptyTheCroppedViewFolder(workingFolder);
             var images = AiImageEditorApi.EnumerateBookImages(book.OurHtmlDom, book.FolderPath);
             var replacements = GetReplacements(

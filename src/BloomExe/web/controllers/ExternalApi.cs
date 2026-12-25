@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Text;
 using System.Threading.Tasks;
 using Bloom.AiImages;
 using Bloom.Api;
 using Bloom.Book;
+using Bloom.CLI;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
@@ -356,10 +355,9 @@ namespace Bloom.web.controllers
             );
 
             // POST an AiImagesRequest to have the AI Image Editor's tools work on a book's pictures
-            // without its window. "apply" changes the book and answers with an AiImagesReply. The other
-            // actions take longer: they answer with a jobId, and external/ai-images-status then gives
-            // {state: "running" | "done" | "unknown", progress: "3/12", reply}. On the UI thread,
-            // because "apply" reads and refreshes what the UI has open.
+            // without its window. Answers with a jobId. external/ai-images-status then gives
+            // {state: "running" | "done" | "unknown", progress: "3/12", reply}, where the reply is an
+            // AiImagesReply. On the UI thread, because "apply" depends on what the UI has open.
             apiHandler.RegisterEndpointHandler(
                 "external/ai-images",
                 HandleAiImages,
@@ -386,29 +384,11 @@ namespace Bloom.web.controllers
         private volatile AiImagesJob _aiImagesJob;
 
         /// <summary>
-        /// Answer external/ai-images. See AiImageRuns for why the two kinds of action differ.
+        /// Answer external/ai-images. See AiImageRuns for why "apply" happens in this Bloom and the
+        /// other actions do not.
         /// </summary>
         private void HandleAiImages(ApiRequest request)
         {
-            var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
-                request.RequiredPostJson()
-            );
-            try
-            {
-                AiImageRuns.CheckBookFolder(aiRequest);
-                if (aiRequest.Action == "apply")
-                {
-                    request.ReplyWithJson(ApplyAiImages(aiRequest));
-                    return;
-                }
-            }
-            catch (AiImageRuns.RefusedException e)
-            {
-                request.ReplyWithJson(
-                    new AiImagesReply { Error = e.Message, PersonMustAct = e.PersonMustAct }
-                );
-                return;
-            }
             if (_aiImagesJob?.IsRunning == true)
             {
                 request.Failed(
@@ -416,41 +396,83 @@ namespace Bloom.web.controllers
                 );
                 return;
             }
+            var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
+                request.RequiredPostJson()
+            );
             var job = new AiImagesJob();
             _aiImagesJob = job;
-            job.Start(aiRequest);
+            if (aiRequest.Action != "apply")
+                job.Start(() => job.RunCommand(aiRequest));
+            else
+            {
+                var whyNot = _processBookInProgress
+                    ? "Bloom is busy finishing a book. Try again when it has finished."
+                    : WhyNotProcessBookNow(aiRequest.BookFolder, null);
+                // Holds off external/process-book, as our progress dialog holds off the user.
+                _processBookInProgress = whyNot == null;
+                job.Start(() =>
+                    whyNot == null
+                        ? Task.FromResult(ApplyAiImages(aiRequest))
+                        : throw new AiImageRuns.RefusedException(whyNot, personMustAct: true)
+                );
+            }
             request.ReplyWithJson(job.Status);
         }
 
         /// <summary>
-        /// Put results into a book, and have the UI show it if the book is selected.
+        /// Put results into a book, and have the UI show the book as it now is. Runs on a background
+        /// thread, like RunProcessBookJob.
         /// </summary>
         private AiImagesReply ApplyAiImages(AiImagesRequest aiRequest)
         {
-            var whyNot = WhyNotProcessBookNow(aiRequest.BookFolder, null);
-            if (whyNot != null)
-                throw new AiImageRuns.RefusedException(whyNot, personMustAct: true);
-            var selected = _collectionModel.GetSelectedBookOrNull();
-            var isSelected =
-                selected != null && AreSameFolder(selected.FolderPath, aiRequest.BookFolder);
-            AiImagesReply reply;
-            // As in ProcessFreshBook.
-            using (
-                BloomFileLocator.OverrideForScope(BloomFileLocator.sTheMostRecentBloomFileLocator)
-            )
-                reply = AiImageRuns.Apply(
-                    _bookServer.GetBookFromBookInfo(
-                        new BookInfo(aiRequest.BookFolder, true, new AlwaysEditSaveContext())
-                    ),
-                    aiRequest.Results
-                );
-            if (isSelected)
+            try
             {
-                // Otherwise the next save would put the older copy back; see ProcessBookByPath.
-                _editingModel.ReloadCurrentBookDiscardingEdits();
-                _collectionModel.ReloadEditableCollection();
+                AiImageRuns.CheckBookFolder(aiRequest);
+                return BehindProgressDialog(_ =>
+                {
+                    AiImagesReply reply;
+                    string bookId;
+                    // As in ProcessFreshBook.
+                    using (
+                        BloomFileLocator.OverrideForScope(
+                            BloomFileLocator.sTheMostRecentBloomFileLocator
+                        )
+                    )
+                    {
+                        var book = _bookServer.GetBookFromBookInfo(
+                            new BookInfo(aiRequest.BookFolder, true, new AlwaysEditSaveContext())
+                        );
+                        bookId = book.ID;
+                        reply = AiImageRuns.Apply(book, aiRequest.Results);
+                    }
+                    InvokeOnUiThread(() => ShowBookChangedOnDisk(bookId));
+                    return reply;
+                });
             }
-            return reply;
+            finally
+            {
+                _processBookInProgress = false;
+            }
+        }
+
+        /// <summary>
+        /// Have the collection list, the thumbnail and, if the book is selected, the editor show a book
+        /// of the open collection as it now is on the disk. Without this, the next save of a selected
+        /// book would put the older copy back.
+        /// </summary>
+        private void ShowBookChangedOnDisk(string bookId)
+        {
+            if (_collectionModel.GetSelectedBookOrNull()?.ID == bookId)
+                _editingModel.ReloadCurrentBookDiscardingEdits();
+            _collectionModel.ReloadEditableCollection();
+            var bookInfo = _collectionModel.BookInfoFromCollectionAndId(
+                _collectionModel.TheOneEditableCollection.PathToDirectory,
+                bookId
+            );
+            if (bookInfo != null)
+                _collectionModel.UpdateThumbnailAsync(
+                    _collectionModel.GetBookFromBookInfo(bookInfo)
+                );
         }
 
         /// <summary>
@@ -495,27 +517,11 @@ namespace Bloom.web.controllers
                 request.Failed("external/check-book: there is no such folder as " + path);
                 return;
             }
-            var start = new ProcessStartInfo
-            {
-                FileName = Environment.ProcessPath,
-                Arguments =
-                    $"checkBook {Program.QuoteArgument(path.TrimEnd('\\', '/'))} {BloomSettingsProvider.CommandLineArgumentsForChildBloom}",
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-            };
-            using var process = Process.Start(start);
-            // Both must be read, or Bloom would wait for room to write.
-            var errors = process.StandardError.ReadToEndAsync();
-            var report = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            if (string.IsNullOrWhiteSpace(report))
-                request.Failed(
-                    $"external/check-book: Bloom stopped with exit code {process.ExitCode}. {await errors}"
-                );
+            var result = await ChildBloom.Run("checkBook", path.TrimEnd('\\', '/'));
+            if (string.IsNullOrWhiteSpace(result.Output))
+                request.Failed("external/check-book: " + result.Failure);
             else
-                request.ReplyWithJson(report);
+                request.ReplyWithJson(result.Output);
         }
 
         private void HandleCollectionLanguages(ApiRequest request)
@@ -726,35 +732,8 @@ namespace Bloom.web.controllers
         {
             try
             {
-                // Opening the dialog and the processing both run inside this try so that an exception
-                // anywhere after we open it still runs the finally and closes it. (Closing it when the
-                // open never arrived is a harmless no-op.)
-                var socketServer = BloomWebSocketServer.Instance;
-                try
+                BehindProgressDialog(progress =>
                 {
-                    // Show the user what Bloom is busy with: the same dialog, with its percent bar, as
-                    // Update Book. This job only ever tells the dialog things and never waits for it, so
-                    // what the caller sees from process-book and process-book-status does not depend on
-                    // it. In particular this does not go through BrowserProgressDialog, which waits for
-                    // the dialog to say it is ready, and on a failure keeps it open until someone clicks
-                    // Close; nobody may be watching a BloomBridge run.
-                    IProgress progress = null;
-                    if (socketServer != null)
-                    {
-                        var props = BookProcessor.MakeUpdateBookProgressProps();
-                        dynamic props1 = props;
-                        props1.which = kProgressDialogId;
-                        // Intentionally NOT localized, like the add-book/update-book toasts: this is an
-                        // operator-facing message shown only while another program (BloomBridge, or a
-                        // person's AI) has Bloom process a book.
-                        props1.message =
-                            "Bloom is finishing a book for another program. Please wait…";
-                        socketServer.SendBundle(kProgressContext, "open-progress", props);
-                        progress = new WebProgressAdapter(
-                            new WebSocketProgress(socketServer, kProgressContext)
-                        );
-                    }
-
                     var result = !string.IsNullOrEmpty(folderPath)
                         ? ProcessBookByPath(folderPath, fitImageTextSplits, progress)
                         : ProcessBookById(id, fitImageTextSplits, progress);
@@ -771,11 +750,8 @@ namespace Bloom.web.controllers
                             _processBookJob.TextFitProblems = result.TextFitProblems;
                         }
                     }
-                }
-                finally
-                {
-                    socketServer?.SendBundle(kProgressContext, "close-progress", new DynamicJson());
-                }
+                    return true;
+                });
             }
             catch (Exception e)
             {
@@ -793,6 +769,43 @@ namespace Bloom.web.controllers
             finally
             {
                 _processBookInProgress = false;
+            }
+        }
+
+        /// <summary>
+        /// Do some work on a book for another program while a dialog keeps the user from touching the
+        /// books: the same dialog, with its percent bar, as Update Book. The work only ever tells the
+        /// dialog things and never waits for it, so what the caller gets does not depend on it. In
+        /// particular this does not go through BrowserProgressDialog, which waits for
+        /// the dialog to say it is ready, and on a failure keeps it open until someone clicks
+        /// Close; nobody may be watching a BloomBridge run.
+        /// </summary>
+        /// <param name="work">gets the dialog's progress, or null if there is no dialog</param>
+        private static T BehindProgressDialog<T>(Func<IProgress, T> work)
+        {
+            var socketServer = BloomWebSocketServer.Instance;
+            if (socketServer == null)
+                return work(null);
+            // Opening the dialog is inside this try so that an exception
+            // anywhere after we open it still runs the finally and closes it. (Closing it when the
+            // open never arrived is a harmless no-op.)
+            try
+            {
+                var props = BookProcessor.MakeUpdateBookProgressProps();
+                dynamic props1 = props;
+                props1.which = kProgressDialogId;
+                // Intentionally NOT localized, like the add-book/update-book toasts: this is an
+                // operator-facing message shown only while another program (BloomBridge, or a
+                // person's AI) has Bloom process a book.
+                props1.message = "Bloom is finishing a book for another program. Please wait…";
+                socketServer.SendBundle(kProgressContext, "open-progress", props);
+                return work(
+                    new WebProgressAdapter(new WebSocketProgress(socketServer, kProgressContext))
+                );
+            }
+            finally
+            {
+                socketServer.SendBundle(kProgressContext, "close-progress", new DynamicJson());
             }
         }
 

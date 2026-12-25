@@ -827,6 +827,19 @@ namespace Bloom.Book
             string whatWeAreWaitingFor,
             string pageId,
             int timeoutMs = kReadyTimeoutMs
+        ) =>
+            PollForJavascriptResult(browser, script, timeoutMs)
+            ?? throw new ApplicationException(
+                $"process-book: timed out waiting for {whatWeAreWaitingFor} on page {pageId}."
+            );
+
+        /// <summary>
+        /// As <see cref="WaitForJavascriptResult"/>, but returns null if we time out.
+        /// </summary>
+        internal static string PollForJavascriptResult(
+            OffScreenBrowser browser,
+            string script,
+            int timeoutMs
         )
         {
             var timer = Stopwatch.StartNew();
@@ -837,9 +850,7 @@ namespace Bloom.Book
                     return result;
                 Thread.Sleep(20);
             }
-            throw new ApplicationException(
-                $"process-book: timed out waiting for {whatWeAreWaitingFor} on page {pageId}."
-            );
+            return null;
         }
     }
 }

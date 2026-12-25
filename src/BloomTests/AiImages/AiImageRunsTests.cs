@@ -144,7 +144,6 @@ namespace BloomTests.AiImages
             var result = AiImageRuns.MakeEditorRequest(request, new JObject(), pictures);
             Assert.That((double)result["maxCostUsd"], Is.EqualTo(1.0));
             Assert.That(result["imageIds"].Select(id => (string)id), Is.EqualTo(new[] { "p1:0" }));
-            Assert.That(result["useFreeTestModel"], Is.Null);
 
             request.MaxCostUsd = 2.5;
             result = AiImageRuns.MakeEditorRequest(request, new JObject(), pictures);
@@ -154,9 +153,11 @@ namespace BloomTests.AiImages
         [Test]
         public void MakeRefusal_OverLimitOrNotConnected_SaysThatThePersonMustAct()
         {
-            Assert.That(AiImageRuns.MakeRefusal("over-limit", "x").PersonMustAct, Is.True);
-            Assert.That(AiImageRuns.MakeRefusal("not-connected", "x").PersonMustAct, Is.True);
-            Assert.That(AiImageRuns.MakeRefusal(null, "x").PersonMustAct, Is.False);
+            AiImagesReply Refuse(string reason) => AiImageRuns.MakeRefusal(reason, "x").ToReply();
+            Assert.That(Refuse("over-limit").PersonMustAct, Is.True);
+            Assert.That(Refuse("not-connected").PersonMustAct, Is.True);
+            Assert.That(Refuse(null).PersonMustAct, Is.False);
+            Assert.That(Refuse("no-price").Reason, Is.EqualTo("no-price"));
         }
 
         [Test]
@@ -193,47 +194,29 @@ namespace BloomTests.AiImages
         }
 
         [Test]
-        public void NewHistory_CopiesOnlyNewAndCompleteEntries()
-        {
-            var copy = Path.Combine(_testFolder.Path, "copy history");
-            var real = Path.Combine(_testFolder.Path, "real history");
-            Directory.CreateDirectory(copy);
-            RobustFile.WriteAllText(Path.Combine(copy, "old.png"), "old");
-            RobustFile.WriteAllText(Path.Combine(copy, "old.json"), "{}");
-            var newHistory = new AiImageRuns.NewHistory(copy, real);
-
-            RobustFile.WriteAllText(Path.Combine(copy, "new.png"), "new");
-            newHistory.CopyToRealBook();
-            Assert.That(Directory.Exists(real), Is.False, "new.json is not there yet");
-
-            RobustFile.WriteAllText(Path.Combine(copy, "new.json"), "{}");
-            newHistory.CopyToRealBook();
-            Assert.That(
-                Directory.GetFiles(real).Select(Path.GetFileName),
-                Is.EquivalentTo(new[] { "new.png", "new.json" })
-            );
-        }
-
-        [Test]
-        public void ReadReply_NothingPrinted_GivesTheExitCodeAndErrors()
+        public void ReadReply_NothingPrinted_GivesTheFailure()
         {
             Assert.That(
-                AiImagesJob.ReadReply(" ", 3, "It broke.").Error,
-                Is.EqualTo("Bloom stopped with exit code 3. It broke.")
+                AiImagesJob
+                    .ReadReply(new ChildBloom.Result { Output = " ", Failure = "It broke." })
+                    .Error,
+                Is.EqualTo("It broke.")
             );
             var reply = AiImagesJob.ReadReply(
-                JsonConvert.SerializeObject(
-                    new AiImagesReply { Error = "No.", PersonMustAct = true }
-                ),
-                2,
-                ""
+                new ChildBloom.Result
+                {
+                    Output = JsonConvert.SerializeObject(
+                        new AiImagesReply { Error = "No.", PersonMustAct = true }
+                    ),
+                    Failure = "Not this, since there is output.",
+                }
             );
             Assert.That(reply.Error, Is.EqualTo("No."));
             Assert.That(reply.PersonMustAct, Is.True);
         }
 
         [Test]
-        public void CopyBookWithCollection_LeavesRecordingsBehind()
+        public void BookCopyWithItsCollection_LeavesOutTheFoldersToSkip()
         {
             var collection = Path.Combine(_testFolder.Path, "My Books");
             var book = Path.Combine(collection, "Cat");
@@ -244,11 +227,12 @@ namespace BloomTests.AiImages
             RobustFile.WriteAllText(Path.Combine(book, "Cat.htm"), "<html/>");
             RobustFile.WriteAllText(Path.Combine(book, "audio", "1.mp3"), "sound");
 
-            var bookCopy = AiImagesCommand.CopyBookWithCollection(
+            var bookCopy = BookCopy.WithItsCollection(
                 book,
                 settingsPath,
                 Path.Combine(_testFolder.Path, "temp"),
-                out var settingsCopy
+                out var settingsCopy,
+                "audio"
             );
 
             Assert.That(RobustFile.Exists(settingsCopy), Is.True);

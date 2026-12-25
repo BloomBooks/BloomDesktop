@@ -132,17 +132,13 @@ namespace Bloom.CLI
 
             using (var temp = new TemporaryFolder("BloomCheckBook-" + Environment.ProcessId))
             {
-                // Bloom brings a book up to date before it publishes it, so it gets a copy, in a copy of
-                // the collection's own files: its settings, and any style sheet that all its books use.
-                // (Without TeamCollectionLink.txt, so this is not a Team Collection.)
-                var collectionCopy = Path.Combine(temp.FolderPath, "collection");
-                Directory.CreateDirectory(collectionCopy);
-                foreach (var file in Directory.EnumerateFiles(collectionFolder, "*.css"))
-                    RobustFile.Copy(file, Path.Combine(collectionCopy, Path.GetFileName(file)));
-                var settingsCopy = Path.Combine(collectionCopy, Path.GetFileName(settingsPath));
-                RobustFile.Copy(settingsPath, settingsCopy);
-                var bookCopy = Path.Combine(collectionCopy, Path.GetFileName(bookFolder));
-                BookStorage.CopyDirectory(bookFolder, bookCopy);
+                // Bloom brings a book up to date before it publishes it, so it gets a copy.
+                var bookCopy = BookCopy.WithItsCollection(
+                    bookFolder,
+                    settingsPath,
+                    temp.FolderPath,
+                    out var settingsCopy
+                );
 
                 var publishedFolder = Path.Combine(temp.FolderPath, "published");
                 var fontsPath = Path.Combine(temp.FolderPath, "fonts.txt");

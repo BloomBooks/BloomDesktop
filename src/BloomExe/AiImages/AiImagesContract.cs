@@ -83,6 +83,14 @@ namespace Bloom.AiImages
         [JsonProperty("error", NullValueHandling = NullValueHandling.Ignore)]
         public string Error;
 
+        /// <summary>
+        /// A word for the program that asked, when it can do something about the error:
+        /// "needs-finish" (have Bloom finish the book first) or, from the AI Image Editor,
+        /// "not-connected", "over-limit", "playground" or "no-price".
+        /// </summary>
+        [JsonProperty("reason", NullValueHandling = NullValueHandling.Ignore)]
+        public string Reason;
+
         /// <summary>True when the person must do or decide something before this can work.</summary>
         [JsonProperty("personMustAct", DefaultValueHandling = DefaultValueHandling.Ignore)]
         public bool PersonMustAct;
@@ -94,10 +102,6 @@ namespace Bloom.AiImages
         /// <summary>For "tools", "estimate" and "run": what the AI Image Editor answered.</summary>
         [JsonProperty("editor", NullValueHandling = NullValueHandling.Ignore)]
         public object Editor;
-
-        /// <summary>For "estimate": whether the person must agree to the cost before a run.</summary>
-        [JsonProperty("needsApproval", NullValueHandling = NullValueHandling.Ignore)]
-        public bool? NeedsApproval;
 
         /// <summary>For "run": the file of each result, by its id.</summary>
         [JsonProperty("resultFiles", NullValueHandling = NullValueHandling.Ignore)]

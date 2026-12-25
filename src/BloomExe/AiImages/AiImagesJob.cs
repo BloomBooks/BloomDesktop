@@ -1,8 +1,6 @@
 using System;
-using System.Diagnostics;
-using System.IO;
-using System.Text;
 using System.Threading.Tasks;
+using Bloom.CLI;
 using Newtonsoft.Json;
 using SIL.IO;
 using SIL.Reporting;
@@ -10,9 +8,8 @@ using SIL.Reporting;
 namespace Bloom.AiImages
 {
     /// <summary>
-    /// A request that a running Bloom has given to another Bloom with no window (the aiImages command),
-    /// so that the user can go on working. A run can take many minutes, so the caller asks for the
-    /// status until the state is "done". See AiImageRuns.
+    /// A request that a running Bloom is working on. A run can take many minutes, so the caller asks for
+    /// the status until the state is "done". See AiImageRuns.
     /// </summary>
     internal class AiImagesJob
     {
@@ -49,16 +46,20 @@ namespace Bloom.AiImages
         }
 
         /// <summary>
-        /// Start the other Bloom, and return without waiting for it.
+        /// Start the work on another thread, and return without waiting for it.
         /// </summary>
-        public void Start(AiImagesRequest request)
+        public void Start(Func<Task<AiImagesReply>> work)
         {
             Task.Run(async () =>
             {
                 AiImagesReply reply;
                 try
                 {
-                    reply = await RunCommand(request);
+                    reply = await work();
+                }
+                catch (AiImageRuns.RefusedException e)
+                {
+                    reply = e.ToReply();
                 }
                 catch (Exception e)
                 {
@@ -71,59 +72,34 @@ namespace Bloom.AiImages
         }
 
         /// <summary>
-        /// Run the aiImages command and read its reply.
+        /// Have another Bloom, with no window, do what a request asks (the aiImages command), so that the
+        /// user can go on working.
         /// </summary>
-        private async Task<AiImagesReply> RunCommand(AiImagesRequest request)
+        public async Task<AiImagesReply> RunCommand(AiImagesRequest request)
         {
             using var requestFile = TempFile.WithExtension(".json");
             RobustFile.WriteAllText(requestFile.Path, JsonConvert.SerializeObject(request));
-            using var process = Process.Start(
-                new ProcessStartInfo
-                {
-                    FileName = Environment.ProcessPath,
-                    Arguments =
-                        $"aiImages {Program.QuoteArgument(requestFile.Path)} {BloomSettingsProvider.CommandLineArgumentsForChildBloom}",
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8,
-                }
-            );
-            // Both must be read, or it would wait for room to write.
-            var errors = ReadProgress(process.StandardError);
-            var output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            return ReadReply(output, process.ExitCode, await errors);
+            return ReadReply(await ChildBloom.Run("aiImages", requestFile.Path, NoteProgress));
         }
 
         /// <summary>
-        /// Note the lines about progress, and return the others.
+        /// Keep what a line such as "progress 3/12" says, for the status.
         /// </summary>
-        private async Task<string> ReadProgress(StreamReader reader)
+        private void NoteProgress(string line)
         {
             const string kProgress = "progress ";
-            var others = new StringBuilder();
-            while (await reader.ReadLineAsync() is { } line)
-            {
-                if (!line.StartsWith(kProgress, StringComparison.Ordinal))
-                {
-                    others.AppendLine(line);
-                    continue;
-                }
-                lock (_lock)
-                    _progress = line.Substring(kProgress.Length);
-            }
-            return others.ToString();
+            if (!line.StartsWith(kProgress, StringComparison.Ordinal))
+                return;
+            lock (_lock)
+                _progress = line.Substring(kProgress.Length);
         }
 
         /// <summary>
         /// The reply that the command printed. One that stopped without printing any gives an error.
         /// </summary>
-        internal static AiImagesReply ReadReply(string output, int exitCode, string errors)
-        {
-            return string.IsNullOrWhiteSpace(output)
-                ? new AiImagesReply { Error = $"Bloom stopped with exit code {exitCode}. {errors}" }
-                : JsonConvert.DeserializeObject<AiImagesReply>(output);
-        }
+        internal static AiImagesReply ReadReply(ChildBloom.Result result) =>
+            string.IsNullOrWhiteSpace(result.Output)
+                ? new AiImagesReply { Error = result.Failure }
+                : JsonConvert.DeserializeObject<AiImagesReply>(result.Output);
     }
 }

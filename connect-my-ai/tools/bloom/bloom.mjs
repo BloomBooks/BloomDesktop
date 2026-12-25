@@ -7,7 +7,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { parse } from "../compare/vendor/parse5.mjs";
+import { plural } from "../lib/command.mjs";
 
 const kUsage = `Asks Bloom about itself, and has it finish or check books and redraw their pictures.
 
@@ -356,6 +358,18 @@ function runBloom({ exe, acceptsSettingsFolder }, args, onStderr) {
         child.on("error", reject);
         child.on("close", (code) => resolve({ code, stdout, stderr }));
     });
+}
+
+/** Run a Bloom with a command that prints JSON, and return that. */
+async function runBloomForJson(bloom, args, onStderr) {
+    const run = await runBloom(bloom, args, onStderr);
+    try {
+        return JSON.parse(run.stdout);
+    } catch {
+        throw new BloomError(
+            `Bloom's ${args[0]} stopped with exit code ${run.code} and no answer. ${run.stderr.slice(-1000)}`,
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -751,15 +765,7 @@ async function checkInBloom(bloom, book) {
             if (result.error) throw new BloomError(result.error);
             return result;
         });
-    const run = await runBloom(bloom, ["checkBook", book]);
-    let result;
-    try {
-        result = JSON.parse(run.stdout);
-    } catch {
-        throw new BloomError(
-            `Bloom's checkBook stopped with exit code ${run.code} and no answer. ${run.stderr.slice(-1000)}`,
-        );
-    }
+    const result = await runBloomForJson(bloom, ["checkBook", book]);
     if (result.error) throw new BloomError(result.error);
     return result;
 }
@@ -894,10 +900,12 @@ export function picturesRequest(action, bookFolder, options) {
         params[setting.slice(0, at)] = setting.slice(at + 1);
     }
     const maxCostUsd =
-        options.maxCost === undefined ? undefined : Number(options.maxCost);
+        options["max-cost"] === undefined
+            ? undefined
+            : Number(options["max-cost"]);
     if (Number.isNaN(maxCostUsd))
         throw new BloomError(
-            `--max-cost ${options.maxCost} is not a number of US dollars.`,
+            `--max-cost ${options["max-cost"]} is not a number of US dollars.`,
         );
     return {
         action,
@@ -912,18 +920,12 @@ export function picturesRequest(action, bookFolder, options) {
 
 /** Have a running Bloom answer a request about pictures. */
 async function askRunningBloomAboutPictures(bloom, request, onProgress) {
-    const started = await ask(
-        bloom.httpPort,
-        "external/ai-images",
-        request,
-        180000,
-    );
-    if (!started.jobId) return started;
+    const { jobId } = await ask(bloom.httpPort, "external/ai-images", request);
     for (;;) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         const job = await ask(
             bloom.httpPort,
-            `external/ai-images-status?jobId=${started.jobId}`,
+            `external/ai-images-status?jobId=${jobId}`,
         );
         if (job.progress) onProgress(job.progress);
         if (job.state === "done") return job.reply;
@@ -940,17 +942,10 @@ async function askBloomCommandAboutPictures(bloom, request, onProgress) {
     try {
         const file = path.join(temp, "request.json");
         fs.writeFileSync(file, JSON.stringify(request));
-        const run = await runBloom(bloom, ["aiImages", file], (text) => {
+        return await runBloomForJson(bloom, ["aiImages", file], (text) => {
             const found = text.match(/^progress (\S+)/m);
             if (found) onProgress(found[1]);
         });
-        try {
-            return JSON.parse(run.stdout);
-        } catch {
-            throw new BloomError(
-                `Bloom's aiImages stopped with exit code ${run.code} and no answer. ${run.stderr.slice(-1000)}`,
-            );
-        }
     } finally {
         fs.rmSync(temp, { recursive: true, force: true });
     }
@@ -986,14 +981,14 @@ async function askAboutPictures(request, options) {
     }
     // When there is something to show as well, the caller reports the error with it.
     if (reply.error && !reply.editor && !reply.applied) {
-        if (/has not laid out/.test(reply.error))
+        if (reply.reason === "needs-finish")
             throw new BloomError(
                 `Bloom has not laid out this book's pages since they were changed. Run "finish" for it, then this again.`,
             );
         if (reply.personMustAct) throw new PersonMustAct(reply.error);
         throw new BloomError(reply.error);
     }
-    return { reply, openIn };
+    return reply;
 }
 
 /** The one book that a command about pictures works on. */
@@ -1036,28 +1031,30 @@ export function pictureToolsLines({ editor, pictures }) {
     return lines;
 }
 
+/** What to do about each reason for which make-pictures would refuse an estimated job. */
+const kWhatToDoAboutRefusal = {
+    "over-limit":
+        "Tell the person what the job will cost and wait for their yes. Then give the amount to make-pictures with --max-cost.",
+    "not-connected": `Their account at OpenRouter pays for the pictures. ${kUseTheWindow} It asks them to connect.`,
+    "no-price": "Use another of the tool's models.",
+};
+
 /** The report of estimate-pictures. */
-export function estimateLines({ editor, pictures, needsApproval }) {
-    const count = `${pictures.length} picture${pictures.length === 1 ? "" : "s"}`;
+export function estimateLines({ editor, pictures }) {
+    const count = plural(pictures.length, "picture");
     const lines = [];
     if (!editor.costsMoney) lines.push(`${count}, free of charge.`);
-    else if (editor.totalUsd === null)
-        lines.push(`${count}. The price of ${editor.model.name} is not known.`);
-    else
+    else if (editor.totalUsd !== null)
         lines.push(
             `${count} with ${editor.model.name}: about ${dollars(editor.totalUsd)} in all.`,
         );
-    if (editor.costsMoney && !editor.isConnected)
-        lines.push(
-            `The person has not connected the AI Image Editor to OpenRouter, where the pictures are paid for. ${kUseTheWindow} It asks them to connect.`,
-        );
     if (typeof editor.creditLeftUsd === "number")
         lines.push(
-            `The person can still spend ${dollars(editor.creditLeftUsd)} there.`,
+            `The person can still spend ${dollars(editor.creditLeftUsd)} at OpenRouter.`,
         );
-    if (needsApproval)
+    if (editor.refusal)
         lines.push(
-            "Tell the person what the job will cost and wait for their yes. Then give the amount to make-pictures with --max-cost.",
+            `make-pictures would refuse: ${editor.refusal.message} ${kWhatToDoAboutRefusal[editor.refusal.reason] ?? ""}`.trim(),
         );
     lines.push(...pictureLines(pictures));
     return lines;
@@ -1083,17 +1080,12 @@ export function madeLines({ editor, pictures, resultFiles }) {
     return lines;
 }
 
-/** Put results into a book, and have a running Bloom show it. */
+/** Put results into a book. */
 async function applyPictures(book, results, options) {
-    const { reply, openIn } = await askAboutPictures(
+    const reply = await askAboutPictures(
         { action: "apply", bookFolder: book, results },
         options,
     );
-    // This makes the thumbnail in Bloom's list right.
-    if (openIn)
-        await ask(openIn.httpPort, "external/update-book", {
-            id: bookId(reply.newBookFolder),
-        });
     const lines = reply.applied.map(
         (a) => `  ${a.where}: ${a.newFile} in place of ${a.oldFile}`,
     );
@@ -1105,7 +1097,7 @@ async function applyPictures(book, results, options) {
 }
 
 async function pictureTools([folder], options) {
-    const { reply } = await askAboutPictures(
+    const reply = await askAboutPictures(
         { action: "tools", bookFolder: oneBook(folder) },
         options,
     );
@@ -1113,7 +1105,7 @@ async function pictureTools([folder], options) {
 }
 
 async function estimatePictures([folder], options) {
-    const { reply } = await askAboutPictures(
+    const reply = await askAboutPictures(
         picturesRequest("estimate", oneBook(folder), options),
         options,
     );
@@ -1122,7 +1114,7 @@ async function estimatePictures([folder], options) {
 
 async function makePictures([folder], options) {
     const book = oneBook(folder);
-    const { reply } = await askAboutPictures(
+    const reply = await askAboutPictures(
         picturesRequest("run", book, options),
         options,
     );
@@ -1190,26 +1182,31 @@ async function connect([collection]) {
 
 /** Read the command line, run the command, print, and return the exit code. */
 async function main(args) {
-    const options = {};
-    const positional = [];
-    const single = {
-        "--bloom": "bloom",
-        "--tool": "tool",
-        "--model": "model",
-        "--max-cost": "maxCost",
-    };
-    const repeated = { "--set": "set", "--picture": "picture" };
-    for (let i = 0; i < args.length; i++) {
-        const arg = args[i];
-        if (arg === "--json" || arg === "--use") options[arg.slice(2)] = true;
-        else if (single[arg]) options[single[arg]] = args[++i];
-        else if (repeated[arg]) (options[repeated[arg]] ??= []).push(args[++i]);
-        else if (arg.startsWith("--") && arg !== "--help") {
-            console.error(`Unknown option ${arg}\n\n${kUsage}`);
-            return 1;
-        } else positional.push(arg);
+    const text = { type: "string" };
+    const flag = { type: "boolean" };
+    let parsed;
+    try {
+        parsed = parseArgs({
+            args,
+            allowPositionals: true,
+            options: {
+                json: flag,
+                help: flag,
+                use: flag,
+                bloom: text,
+                tool: text,
+                model: text,
+                "max-cost": text,
+                set: { ...text, multiple: true },
+                picture: { ...text, multiple: true },
+            },
+        });
+    } catch (e) {
+        console.error(`${e.message}\n\n${kUsage}`);
+        return 1;
     }
-    const [command, ...folders] = positional;
+    const options = parsed.values;
+    const [command, ...folders] = parsed.positionals;
     const run = {
         find,
         finish,
@@ -1223,7 +1220,7 @@ async function main(args) {
     }[command];
     if (!run || (run !== find && run !== connect && !folders.length)) {
         console.log(kUsage);
-        return command === undefined || command === "--help" ? 0 : 1;
+        return command === undefined ? 0 : 1;
     }
     try {
         const { exitCode, result, lines } =

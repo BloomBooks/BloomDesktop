@@ -114,6 +114,9 @@ namespace Bloom.web.controllers
         // read/write the newly selected book's files or commit against its DOM.
         private string _sessionBookFolderPath;
 
+        // Where the files of the session are; see StartSession.
+        private string _sessionWorkingFolder;
+
         // The image formats the AI image editor can actually work with — the ones it can load
         // as input, and the raster formats it stores/serves/commits as results. Deliberately a
         // short list: formats the AI image editor can't edit (e.g. svg, tif, bmp, gif) are
@@ -213,18 +216,6 @@ namespace Bloom.web.controllers
         /// <see cref="TryMakeCroppedViewOfSlotImage"/>.
         /// </summary>
         internal const string kCroppedViewFolderName = "cropped";
-
-        /// <summary>
-        /// The selected book's ".ai-image-editor" working folder (state, history images,
-        /// sidecars), or null when no book is selected.
-        /// </summary>
-        private string GetAiImageEditorFolderPath()
-        {
-            var folderPath = _bookSelection.CurrentSelection?.FolderPath;
-            return string.IsNullOrEmpty(folderPath)
-                ? null
-                : Path.Combine(folderPath, kWorkingFolderName);
-        }
 
         internal static string GetAiImageEditorUrl()
         {
@@ -492,21 +483,22 @@ namespace Bloom.web.controllers
         /// ends any earlier one. Returns what the AI image editor needs to start, whether in
         /// its window or without one (see AiImageRuns).
         /// </summary>
-        internal LaunchReply StartSession(Bloom.Book.Book book)
+        /// <param name="workingFolder">where the AI image editor's files go, if not in the selected
+        /// book: the working folder of the book that <paramref name="book"/> is a copy of</param>
+        internal LaunchReply StartSession(Bloom.Book.Book book, string workingFolder = null)
         {
             // Tear down any previous session.
             EndSession();
 
             _sessionToken = Guid.NewGuid().ToString("N");
             _sessionBookFolderPath = book.FolderPath;
+            _sessionWorkingFolder =
+                workingFolder ?? Path.Combine(book.FolderPath, kWorkingFolderName);
 
-            // H3: ensure .ai-image-editor and history subfolder exist.
-            var aiImageEditorFolder = GetAiImageEditorFolderPath();
-            Directory.CreateDirectory(Path.Combine(aiImageEditorFolder, "history"));
             // Unlike history, which is the source of truth and outlives every session, a
             // cropped rendering is good only for the launch that made it: the user can re-crop
             // the slot the moment the overlay closes. Start each launch with an empty folder.
-            EmptyTheCroppedViewFolder(aiImageEditorFolder);
+            EmptyTheCroppedViewFolder(Path.Combine(book.FolderPath, kWorkingFolderName));
 
             var httpBase = $"{BloomServer.ServerUrlWithBloomPrefixEndingInSlash}api/aiImageEditor";
 
@@ -546,7 +538,7 @@ namespace Bloom.web.controllers
                 },
                 // The history folder is the source of truth; enumerate it so images
                 // (and their sidecars) appear even when state.json doesn't list them.
-                history = EnumerateHistoryImages(book),
+                history = EnumerateHistoryImages(_sessionWorkingFolder),
                 references = Array.Empty<object>(),
                 // Bloom owns the OpenRouter key: supply the per-user stored key so the AI
                 // image editor doesn't have to ask for it again. It hands any newly
@@ -622,6 +614,7 @@ namespace Bloom.web.controllers
         {
             _sessionToken = null;
             _sessionBookFolderPath = null;
+            _sessionWorkingFolder = null;
         }
 
         /// <summary>
@@ -683,15 +676,8 @@ namespace Bloom.web.controllers
                 return;
             }
 
-            var aiImageEditorFolder = GetAiImageEditorFolderPath();
-            if (aiImageEditorFolder == null)
-            {
-                request.Failed("No book selected");
-                return;
-            }
-
             var relativePath = name.Replace('/', Path.DirectorySeparatorChar);
-            var fullPath = Path.Combine(aiImageEditorFolder, relativePath);
+            var fullPath = Path.Combine(_sessionWorkingFolder, relativePath);
 
             switch (request.HttpMethod)
             {
@@ -1052,8 +1038,8 @@ namespace Bloom.web.controllers
         /// Locates the bytes for a history result by id. The AI image editor may store a
         /// result under any supported raster extension, so we probe
         /// history/&lt;resultId&gt;.&lt;ext&gt; across <see cref="AllowedImageExtensions"/>
-        /// and return the first match. The caller must have already validated resultId against
-        /// <see cref="SafeId"/>.
+        /// and return the first match. False for an id outside the safe charset
+        /// (<see cref="SafeId"/>).
         /// </summary>
         internal static bool TryFindHistoryResultFile(
             string aiImageEditorFolder,
@@ -1061,6 +1047,9 @@ namespace Bloom.web.controllers
             out string path
         )
         {
+            path = null;
+            if (!SafeId.IsMatch(resultId))
+                return false;
             var historyFolder = Path.Combine(aiImageEditorFolder, "history");
             foreach (var extension in AllowedImageExtensions)
             {
@@ -1071,7 +1060,6 @@ namespace Bloom.web.controllers
                     return true;
                 }
             }
-            path = null;
             return false;
         }
 
@@ -1708,17 +1696,12 @@ namespace Bloom.web.controllers
         /// the AI image editor recovers them. Empty placeholder files and non-image files
         /// (including the sidecars themselves) are skipped.
         /// </summary>
-        private List<object> EnumerateHistoryImages(Bloom.Book.Book book)
+        private static List<object> EnumerateHistoryImages(string aiImageEditorFolder)
         {
             var result = new List<object>();
-            var aiImageEditorFolder = GetAiImageEditorFolderPath();
-            if (aiImageEditorFolder == null)
-                return result;
             var historyFolder = Path.Combine(aiImageEditorFolder, "history");
             if (!Directory.Exists(historyFolder))
                 return result;
-
-            var folderAsUrlPrefix = book.FolderPath.Replace("\\", "/");
 
             foreach (var imagePath in Directory.EnumerateFiles(historyFolder))
             {
@@ -1760,9 +1743,7 @@ namespace Bloom.web.controllers
                     }
                 }
 
-                var url = (
-                    folderAsUrlPrefix + "/.ai-image-editor/history/" + fileName
-                ).ToLocalhost();
+                var url = imagePath.Replace("\\", "/").ToLocalhost();
                 result.Add(
                     new
                     {
@@ -2026,11 +2007,6 @@ namespace Bloom.web.controllers
             string sourceBytesPath;
             if (!string.IsNullOrEmpty(replacement.resultId))
             {
-                if (!SafeId.IsMatch(replacement.resultId))
-                {
-                    error = "Invalid resultId";
-                    return false;
-                }
                 // The AI image editor may save a result in any supported raster format, so
                 // look it up by id across the allowed extensions rather than assuming .png
                 // (which would fail to commit a .jpg/.webp result that EnumerateHistoryImages

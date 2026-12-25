@@ -48,13 +48,13 @@ What we considered instead:
 
 A picture takes a minute or so, and a book ten minutes or more. Holding a book for that long would lock the person out of it. So:
 
-- **Making** happens in a Bloom with no window, on a temporary copy of the book, whether or not a Bloom is open. The new pictures are
-  copied into the real book's `.ai-image-editor/history` as each is finished. Bloom does not hold that folder in memory, so the person can
+- **Making** happens in a Bloom with no window, on a temporary copy of the book, whether or not a Bloom is open. The editor saves each
+  picture in the real book's `.ai-image-editor/history` as soon as it has it. Bloom does not hold that folder in memory, so the person can
   go on working, and a crash loses nothing that was paid for.
-- **Applying** takes a moment. It is the commit of the editor's window (`AiImageEditorApi.ApplyReplacements`, which came out of
+- **Applying** takes a few seconds. It is the commit of the editor's window (`AiImageEditorApi.ApplyReplacements`, which came out of
   `HandleCommit`): it brings the file into the book, writes the credits into it, takes the crop off and saves. It happens in the Bloom that
   has the collection open, if one has, under the same rule as `external/process-book`: not while the book is open in the Edit or Publish
-  tab.
+  tab. The dialog that shows during `process-book` keeps the person out meanwhile.
 
 The same picture on the cover and on a page is made once, and `apply` puts it in both places. We compare the content of the files,
 because after an `apply` each place has a file of its own.
@@ -66,8 +66,9 @@ then name places that the real book does not have. `estimate` and `tools` do the
 
 - **`Bloom.exe aiImages <request.json>`** does everything with no window. It refuses to `apply` when a running Bloom has the collection
   open.
-- **`external/ai-images`** (POST the same request) and **`external/ai-images-status?jobId=`** in a running Bloom. `apply` runs in that
-  Bloom and answers at once. The others start `Bloom.exe aiImages`, as `external/check-book` starts `checkBook`, and answer with a job id.
+- **`external/ai-images`** (POST the same request) and **`external/ai-images-status?jobId=`** in a running Bloom. The first answers with
+  a job id, and the second gives the progress and then the reply. `apply` runs in that Bloom. For the other actions it starts
+  `Bloom.exe aiImages`, as `external/check-book` starts `checkBook`.
 - **`bloom.mjs`** picks between them as it does for `check`.
 
 The request and the reply are in `src/BloomExe/AiImages/AiImagesContract.cs`:
@@ -85,7 +86,7 @@ Bloom has no credits of its own for this. The feature needs the same subscriptio
 - **The person's AI never gets the key.** Bloom gives it to the editor's page, as it does for the window. It is in no reply and no file. A
   program that runs as the person can still decrypt it, as `ServiceKeyStore` explains; this changes nothing there.
 - **John's rule** of 24 December 2026: a job of 1 US dollar or less needs no question, and a job that costs more waits for the person's
-  yes. `estimate` gives the total and says whether that applies.
+  yes. `estimate` gives the total and says whether `run` would refuse it.
 - **Bloom enforces the amount, and not the yes.** `run` refuses a job whose estimate is above 1 dollar unless the request names a higher
   `maxCostUsd`. While it runs, it stops before a picture that would go past the limit. The four pictures that are under way together can
   go past it, because their cost is known only when they are done. An AI that names an amount without asking, or that splits a job into

@@ -1,12 +1,12 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Bloom.AiImages;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Properties;
+using Bloom.web.controllers;
 using BloomTemp;
 using CommandLine;
 using L10NSharp;
@@ -92,7 +92,7 @@ namespace Bloom.CLI
             }
             catch (AiImageRuns.RefusedException e)
             {
-                return new AiImagesReply { Error = e.Message, PersonMustAct = e.PersonMustAct };
+                return e.ToReply();
             }
             catch (Exception e)
             {
@@ -112,11 +112,15 @@ namespace Bloom.CLI
         )
         {
             using var temp = new TemporaryFolder("BloomAiImages-" + Environment.ProcessId);
-            var bookCopy = CopyBookWithCollection(
+            var bookCopy = BookCopy.WithItsCollection(
                 request.BookFolder,
                 settingsPath,
                 temp.FolderPath,
-                out var settingsCopy
+                out var settingsCopy,
+                // Large, and of no use here. The editor works in the history of the real book.
+                "audio",
+                "video",
+                AiImageEditorApi.kWorkingFolderName
             );
             return await InCollection(
                 settingsCopy,
@@ -128,44 +132,6 @@ namespace Bloom.CLI
                         (done, total) => Console.Error.WriteLine($"progress {done}/{total}")
                     )
             );
-        }
-
-        private static readonly string[] kRecordingFolders = { "audio", "video" };
-
-        /// <summary>
-        /// Copy a book, without its recordings, and the files of its collection that decide how it looks, to
-        /// <paramref name="destination"/>. Returns the folder of the copy.
-        /// </summary>
-        internal static string CopyBookWithCollection(
-            string bookFolder,
-            string settingsPath,
-            string destination,
-            out string settingsCopy
-        )
-        {
-            var collectionCopy = Path.Combine(destination, "collection");
-            Directory.CreateDirectory(collectionCopy);
-            foreach (
-                var file in Directory.EnumerateFiles(Path.GetDirectoryName(settingsPath), "*.css")
-            )
-                RobustFile.Copy(file, Path.Combine(collectionCopy, Path.GetFileName(file)));
-            settingsCopy = Path.Combine(collectionCopy, Path.GetFileName(settingsPath));
-            RobustFile.Copy(settingsPath, settingsCopy);
-            var bookCopy = Path.Combine(
-                collectionCopy,
-                Path.GetFileName(Path.TrimEndingDirectorySeparator(bookFolder))
-            );
-            Directory.CreateDirectory(bookCopy);
-            foreach (var file in Directory.EnumerateFiles(bookFolder))
-                RobustFile.Copy(file, Path.Combine(bookCopy, Path.GetFileName(file)));
-            // The recordings are large, and of no use here.
-            foreach (
-                var folder in Directory
-                    .EnumerateDirectories(bookFolder)
-                    .Where(folder => !kRecordingFolders.Contains(Path.GetFileName(folder)))
-            )
-                BookStorage.CopyDirectory(folder, Path.Combine(bookCopy, Path.GetFileName(folder)));
-            return bookCopy;
         }
 
         /// <summary>
