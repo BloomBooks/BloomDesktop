@@ -10,8 +10,10 @@ node <package>/tools/pictures/check-fit.mjs "<collection>" --before "<collection
 ```
 
 Run `check-fit` first, for all the pages, since it finds faults that you would overlook in a picture. Then look at the
-pages that it names, one ordinary page, the page with the most text, one with a layout unlike the others, and each case
-that you were unsure about. For a new book, look at every page.
+pages that it names and the pages that you changed, with `--pages`. A sheet of the whole book costs the person as much as
+seven or eight single pages, so make one only when the job touches many pages. For such a job, look also at one ordinary
+page, the page with the most text, one with a layout unlike the others, and each case that you were unsure about. For a
+new book, look at every page.
 
 Say what the person should look for: "The gap above the text is smaller. Is that all right?"
 

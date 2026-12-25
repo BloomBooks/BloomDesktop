@@ -10,9 +10,11 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
+using Bloom.ErrorReporter;
 using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.web.controllers;
+using BloomTemp;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
@@ -39,6 +41,12 @@ namespace Bloom.AiChat
         /// </summary>
         public string undo;
 
+        /// <summary>
+        /// For the answer to a request: "happy" or "sad" when the person has said so, "offered" when they
+        /// can. Otherwise null.
+        /// </summary>
+        public string feedback;
+
         /// <summary>For kind "permission": what exactly it would do, such as a command.</summary>
         public string details;
 
@@ -48,6 +56,10 @@ namespace Bloom.AiChat
         /// <summary>The snapshot that was the latest one before the work that this reports.</summary>
         [JsonIgnore]
         public int SnapshotBefore;
+
+        /// <summary>The request that this answers, if there is feedback or undo.</summary>
+        [JsonIgnore]
+        public AiWork Work;
     }
 
     /// <summary>
@@ -97,8 +109,9 @@ namespace Bloom.AiChat
         private AiChatMessage _latestReply;
 
         // What the person said while the AI was still busy with something else.
-        private readonly Queue<(string text, List<string> images)> _waiting =
-            new Queue<(string text, List<string> images)>();
+        // Here, text is what the AI gets, which is more than what the person typed.
+        private readonly Queue<(string text, string typed, List<string> images)> _waiting =
+            new Queue<(string text, string typed, List<string> images)>();
         private string _workFolder;
 
         // True while we end one conversation in order to start another, which takes a second when the AI was
@@ -114,6 +127,33 @@ namespace Bloom.AiChat
             StringComparer.OrdinalIgnoreCase
         );
         private int _latestSnapshot;
+
+        // Which AI has the person's latest request in this conversation. Null before the first one.
+        private AiWork _work;
+
+        // See AiWork.ConversationId.
+        private string _conversationId = Guid.NewGuid().ToString();
+
+        // All of the requests in this conversation, for the developers. See AiTranscriptSender.
+        private readonly List<AiWork> _requests = new List<AiWork>();
+
+        // Whether that AI is still at work on it.
+        private bool _isRequestUnderway;
+
+        // What the AI has reported about it. See AiChatAnalytics.RemoveHelpedReport.
+        private string _helped;
+
+        // The ids of the AIs that nobody was signed in to when we last heard.
+        private readonly HashSet<string> _signedOut = new HashSet<string>();
+
+        // Tests replace these five, which need the whole of Bloom or an AI's work on the disk.
+        internal Action<string, Dictionary<string, string>> Track = (name, properties) =>
+            BloomAnalytics.Track(name, properties, AiChatAnalytics.RequestTextProperties);
+        internal Func<bool> SaveOpenPage;
+        internal Func<AiChatMessage, bool, bool> PutBooksBack;
+        internal Action<string, string[]> ShowProblemReport = ShowProblemReportDialog;
+        internal Action<EndedConversation> SendTranscript = conversation =>
+            AiTranscriptSender.Default.Send(conversation);
 
         // Something that happened outside of the conversation, to tell the AI with the next message.
         private string _noteForAi = "";
@@ -140,6 +180,8 @@ namespace Bloom.AiChat
             _editingModel = editingModel;
             _whatBloomShows = whatBloomShows;
             _webSocketServer = webSocketServer;
+            SaveOpenPage = () => _editingModel.SaveCurrentPageAndBook();
+            PutBooksBack = PutBooksBackAsTheyWere;
         }
 
         /// <summary>Register the endpoints that the sidebar uses.</summary>
@@ -190,17 +232,23 @@ namespace Bloom.AiChat
 
             // GET the whole conversation, for a sidebar that has just appeared.
             Register("conversation", HandleConversation);
+            // POST when the person opens the sidebar, but not when it appears by itself.
+            Register("opened", HandleOpened);
             // GET which AI programs are on this computer. This takes a second or two.
             Register(
                 "assistants",
                 request =>
-                    request.ReplyWithJson(
-                        new[] { "claude", "codex" }
-                            .AsParallel()
-                            .AsOrdered()
-                            .Select(AiAssistantFinder.Find)
-                            .ToArray()
-                    )
+                {
+                    var assistants = new[] { "claude", "codex" }
+                        .AsParallel()
+                        .AsOrdered()
+                        .Select(AiAssistantFinder.Find)
+                        .ToArray();
+                    lock (_lock)
+                        foreach (var assistant in assistants)
+                            NoteSignedIn(assistant.id, assistant.signedIn);
+                    request.ReplyWithJson(assistants);
+                }
             );
             RegisterForAi(
                 "signIn",
@@ -265,6 +313,10 @@ namespace Bloom.AiChat
             RegisterForAi("answerPermission", HandleAnswerPermission);
             // On the UI thread because it saves the page that is open.
             RegisterForAi("undo", HandleUndo, onUiThread: true);
+            // POST {id, feeling} when the person says that they are "happy" or "sad" about an answer.
+            Register("feedback", HandleFeedback);
+            // POST the id of an answer, to send the developers a problem report about it.
+            Register("reportProblem", HandleReportProblem);
         }
 
         // How long an AI that the person stopped may keep its books locked.
@@ -416,6 +468,80 @@ namespace Bloom.AiChat
                 );
         }
 
+        /// <summary>Tell analytics that the person opened the sidebar.</summary>
+        private void HandleOpened(ApiRequest request)
+        {
+            var chosen = Settings.Default.AiChatAssistant;
+            lock (_lock)
+                Track(
+                    AiChatAnalytics.kOpenEvent,
+                    AiChatAnalytics.GetOpenProperties(
+                        chosen,
+                        AiChatAnalytics.DescribeReadiness(
+                            _collectionModel.IsEditableCollectionATeamCollection,
+                            SubscriptionIncludesAiChat,
+                            _status,
+                            chosen,
+                            id => AiAssistantFinder.FindProgram(id) != null,
+                            _signedOut
+                        ),
+                        _collectionSettings.Subscription
+                    )
+                );
+            request.PostSucceeded();
+        }
+
+        private bool SubscriptionIncludesAiChat =>
+            FeatureStatus
+                .GetFeatureStatus(_collectionSettings.Subscription, FeatureName.AiChat)
+                .Enabled;
+
+        /// <summary>Remember whether somebody is signed in to an AI. Call it inside the lock.</summary>
+        private void NoteSignedIn(string id, bool signedIn)
+        {
+            if (signedIn)
+                _signedOut.Remove(id);
+            else
+                _signedOut.Add(id);
+        }
+
+        /// <summary>
+        /// Describe for analytics a request to the AI in use, while it has the model that it has now.
+        /// </summary>
+        private AiWork DescribeRequest(string typed = "", int pictureCount = 0) =>
+            new AiWork(
+                _assistant,
+                AiChatAnalytics.GetAppName(Settings.Default.AiChatAssistant),
+                _models.FirstOrDefault(m => m.id == _assistant?.Model)?.exactId
+                    ?? _assistant?.Model,
+                _conversationId,
+                typed,
+                pictureCount
+            );
+
+        /// <summary>
+        /// Tell analytics how the person's request ended, if there is one that has not ended. Call it
+        /// inside the lock.
+        /// </summary>
+        /// <param name="outcome">"finished" or "failed". It counts as "stopped" if the person did that.</param>
+        /// <param name="problemCategory">see AiChatAnalytics.GetRequestProperties</param>
+        private void ReportEndOfRequest(string outcome, string problemCategory = null)
+        {
+            if (!_isRequestUnderway)
+                return;
+            _isRequestUnderway = false;
+            Track(
+                AiChatAnalytics.kRequestEvent,
+                AiChatAnalytics.GetRequestProperties(
+                    _wasStopped ? "stopped" : outcome,
+                    problemCategory,
+                    _helped,
+                    _work,
+                    _collectionSettings.Subscription
+                )
+            );
+        }
+
         /// <summary>The models that the person can choose from, and the one in use.</summary>
         private JObject DescribeModels() =>
             new JObject
@@ -436,11 +562,7 @@ namespace Bloom.AiChat
         private void StartConversation()
         {
             // The sidebar offers this only with a subscription that includes it.
-            if (
-                !FeatureStatus
-                    .GetFeatureStatus(_collectionSettings.Subscription, FeatureName.AiChat)
-                    .Enabled
-            )
+            if (!SubscriptionIncludesAiChat)
                 throw new ApplicationException("The AI chat requires a subscription.");
             bool wasWorking;
             lock (_lock)
@@ -523,13 +645,50 @@ namespace Bloom.AiChat
         internal void LeaveConversation(List<JObject> snapshots, List<string> unfinished)
         {
             EndLocks();
+            SendTranscriptOfConversation();
             _messages.Clear();
             _latestReply = null;
             _waiting.Clear();
             _noteForAi = "";
             SendToSidebar("conversationStarted", new JObject());
             _wasStopped = true;
+            ReportEndOfRequest("stopped");
             OfferUndo(snapshots, unfinished);
+            _work = null;
+            _conversationId = Guid.NewGuid().ToString();
+        }
+
+        /// <summary>
+        /// Let the developers have the conversation, if the person has turned that on. Call it inside the
+        /// lock when the conversation ends, before the messages go.
+        /// </summary>
+        private void SendTranscriptOfConversation()
+        {
+            // Without a request there is only the greeting.
+            if (_requests.Any())
+                SendTranscript(
+                    new EndedConversation
+                    {
+                        conversationId = _conversationId,
+                        sessionFile = _requests.Last().FindSessionFile(),
+                        messages = _messages.ToList(),
+                        record = new JObject
+                        {
+                            ["bloomVersion"] = Shell.GetShortVersionInfo(),
+                            ["conversationId"] = _conversationId,
+                            ["requests"] = new JArray(
+                                _requests.Select(r => new JObject
+                                {
+                                    ["requestId"] = r.RequestId,
+                                    ["aiApp"] = r.App,
+                                    ["model"] = r.Model,
+                                    ["feeling"] = r.Feeling,
+                                })
+                            ),
+                        },
+                    }
+                );
+            _requests.Clear();
         }
 
         private static int GetLatestSnapshot(List<JObject> snapshots) =>
@@ -560,7 +719,7 @@ namespace Bloom.AiChat
                         images = images,
                     }
                 );
-                _waiting.Enqueue((showing + "\n\n" + text, images));
+                _waiting.Enqueue((showing + "\n\n" + text, text, images));
                 if (_status == "idle")
                     SendNextWaiting();
             }
@@ -590,6 +749,10 @@ namespace Bloom.AiChat
             NoteOpenBook(this, null);
             _bookLocks.WorkingChatId = ChatId;
             _latestReply = null;
+            _work = DescribeRequest(next.typed, next.images.Count);
+            _requests.Add(_work);
+            _isRequestUnderway = true;
+            _helped = null;
             _assistant.Send(_noteForAi + next.text, next.images);
             _noteForAi = "";
         }
@@ -667,13 +830,108 @@ namespace Bloom.AiChat
             });
         }
 
+        private void HandleFeedback(ApiRequest request)
+        {
+            var data = JObject.Parse(request.RequiredPostJson());
+            var feeling = (string)data["feeling"];
+            if (feeling != "happy" && feeling != "sad")
+                throw new ArgumentException("not a feeling that we know");
+            lock (_lock)
+            {
+                var message = _messages.Single(m => m.id == (string)data["id"]);
+                // The person can change their mind, and then the later event counts.
+                if (message.feedback != feeling)
+                {
+                    message.feedback = feeling;
+                    message.Work.Feeling = feeling;
+                    AddOrUpdate(message);
+                    Track(
+                        AiChatAnalytics.kFeedbackEvent,
+                        AiChatAnalytics.GetFeedbackProperties(
+                            feeling,
+                            message.Work,
+                            _collectionSettings.Subscription
+                        )
+                    );
+                }
+            }
+            request.PostSucceeded();
+        }
+
+        // More than any transcript so far, and few enough for a slow connection.
+        private const long kMaxBytesOfTranscript = 20 * 1024 * 1024;
+
+        private void HandleReportProblem(ApiRequest request)
+        {
+            var data = JObject.Parse(request.RequiredPostJson());
+            AiWork work;
+            List<AiChatMessage> messages;
+            AiAssistant assistant;
+            lock (_lock)
+            {
+                work = _messages.Single(m => m.id == (string)data["id"]).Work;
+                messages = _messages.ToList();
+                assistant = _assistant;
+            }
+            request.PostSucceeded();
+            // Not on the UI thread, because the pictures of a long conversation take some seconds.
+            Task.Run(() =>
+            {
+                using var folder = new TemporaryFolder("BloomAiTranscript" + Guid.NewGuid());
+                var files = new string[0];
+                try
+                {
+                    files = AiTranscript.MakeFiles(
+                        assistant?.FindSessionFile(),
+                        messages,
+                        folder.FolderPath,
+                        kMaxBytesOfTranscript
+                    );
+                }
+                catch (Exception e)
+                {
+                    // What the person has to say matters more.
+                    Logger.WriteError(
+                        "AI chat could not add the transcript to a problem report",
+                        e
+                    );
+                }
+                // These connect the report to the analytics events.
+                ShowProblemReport(
+                    $"AI Helper request {work.RequestId} in conversation {work.ConversationId}",
+                    files
+                );
+            });
+        }
+
+        /// <summary>
+        /// Let the person describe what went wrong and send it, and return when they are done.
+        /// </summary>
+        /// <param name="files">what goes with the report</param>
+        private static void ShowProblemReportDialog(string details, string[] files) =>
+            Shell
+                .GetShellOrOtherOpenForm()
+                .Invoke(
+                    (Action)(
+                        () =>
+                            ProblemReportApi.ShowProblemDialog(
+                                null,
+                                null,
+                                details,
+                                ProblemLevel.kUser,
+                                "Feedback about the AI Helper",
+                                additionalPathsToInclude: files
+                            )
+                    )
+                );
+
         /// <summary>
         /// Save the page that is open. If that fails, say in the chat what we did not do because of it, and
         /// return false.
         /// </summary>
         private bool SavePageBefore(string whatWeDidNotDo)
         {
-            if (_editingModel.SaveCurrentPageAndBook())
+            if (SaveOpenPage())
                 return true;
             lock (_lock)
                 ShowProblem($"Bloom could not save the page that is open, so {whatWeDidNotDo}.");
@@ -691,8 +949,37 @@ namespace Bloom.AiChat
                 AddOrUpdate(message);
         }
 
-        /// <summary>Put the books back as they were before the work that a message reported.</summary>
+        /// <summary>Undo the work that a message reported, unless the person must say yes first.</summary>
         private void Undo(AiChatMessage message, bool overwriteLaterEdits)
+        {
+            if (!PutBooksBack(message, overwriteLaterEdits))
+            {
+                lock (_lock)
+                    SetUndo(message, "changedSince");
+                return;
+            }
+            lock (_lock)
+            {
+                SetUndo(message, "undone");
+                Track(
+                    AiChatAnalytics.kUndoEvent,
+                    AiChatAnalytics.GetPropertiesOfWork(
+                        message.Work,
+                        _collectionSettings.Subscription
+                    )
+                );
+                _noteForAi =
+                    "[The person pressed Undo, and Bloom has put the books back as they were "
+                    + $"before the work that you reported with \"{message.text}\"]\n";
+            }
+        }
+
+        /// <summary>
+        /// Put the books back as they were before the work that a message reported. Returns false, and
+        /// changes nothing, if the person changed one of them since, unless
+        /// <paramref name="overwriteLaterEdits"/> is true.
+        /// </summary>
+        private bool PutBooksBackAsTheyWere(AiChatMessage message, bool overwriteLaterEdits)
         {
             // Returns the books' folders, or null if the person changed one of them since.
             List<string> Restore(bool dryRun)
@@ -732,11 +1019,7 @@ namespace Bloom.AiChat
                 }
             }
             if (bookFolders == null)
-            {
-                lock (_lock)
-                    SetUndo(message, "changedSince");
-                return;
-            }
+                return false;
             // A book that the AI had made is gone now, so there is nothing to refresh but the list.
             if (bookFolders.Any(f => !Directory.Exists(f)))
                 Shell
@@ -746,13 +1029,8 @@ namespace Bloom.AiChat
                 SnapshotTool.List(_collectionSettings.FolderPath)
             );
             lock (_lock)
-            {
                 _latestSnapshot = latestSnapshot;
-                SetUndo(message, "undone");
-                _noteForAi =
-                    "[The person pressed Undo, and Bloom has put the books back as they were "
-                    + $"before the work that you reported with \"{message.text}\"]\n";
-            }
+            return true;
         }
 
         /// <summary>
@@ -807,11 +1085,16 @@ namespace Bloom.AiChat
                 from,
                 () =>
                 {
+                    var text = AiChatAnalytics.RemoveHelpedReport(textSoFar, out var helped);
+                    _helped = helped ?? _helped;
+                    // The AI can send that line by itself.
+                    if (text == "")
+                        return;
                     _latestReply = new AiChatMessage
                     {
                         id = textId,
                         kind = "assistant",
-                        text = textSoFar,
+                        text = text,
                     };
                     AddOrUpdate(_latestReply);
                 }
@@ -870,6 +1153,21 @@ namespace Bloom.AiChat
                 {
                     if (problem != null)
                         ShowProblem(problem);
+                    var category =
+                        problem == null ? null : AiChatAnalytics.CategorizeProblem(problem);
+                    NoteSignedIn(Settings.Default.AiChatAssistant, category != "not-signed-in");
+                    if (
+                        _isRequestUnderway
+                        && problem == null
+                        && !_wasStopped
+                        && _latestReply != null
+                    )
+                    {
+                        _latestReply.feedback = "offered";
+                        _latestReply.Work = _work;
+                        AddOrUpdate(_latestReply);
+                    }
+                    ReportEndOfRequest(problem == null ? "finished" : "failed", category);
                     OfferUndo(snapshots, unfinished);
                     EndLocks();
                     SetStatus("idle");
@@ -924,6 +1222,7 @@ namespace Bloom.AiChat
             };
             AddOrUpdate(report);
             report.SnapshotBefore = (int)firstDone["snapshot"] - 1;
+            report.Work = _work ?? DescribeRequest();
             SetUndo(report, "available");
         }
 
@@ -976,6 +1275,7 @@ namespace Bloom.AiChat
                 () =>
                 {
                     ShowProblem(problem);
+                    ReportEndOfRequest("failed", "program-ended");
                     _wasStopped = true;
                     OfferUndo(snapshots, unfinished);
                     EndLocks();
@@ -1022,7 +1322,13 @@ namespace Bloom.AiChat
             _bookLocks.MustStop -= StopIfCurrent;
             _bookSelection.SelectionChanged -= NoteOpenBook;
             lock (_lock)
+            {
                 _assistant?.Dispose();
+                // The person closed the collection.
+                _wasStopped = true;
+                ReportEndOfRequest("stopped");
+                SendTranscriptOfConversation();
+            }
         }
     }
 }

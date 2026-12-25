@@ -41,6 +41,16 @@
         <source xml:lang="en">Bloom could not reach the server to get the list of bookshelves.</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.NoBookshelvesFromServer</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.SendAiTranscripts" translate="no">
+        <source xml:lang="en">Send AI Helper chats to the Bloom developers</source>
+        <note>ID: CollectionSettingsDialog.AdvancedTab.SendAiTranscripts</note>
+        <note>Label of a checkbox on the Advanced page of the Collection Settings dialog. The AI Helper is a panel in Bloom where the user chats with an AI about their books. "Bloom" is a product name and must not be translated.</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.SendAiTranscripts.Description" translate="no">
+        <source xml:lang="en">For developers and testers of Bloom. Each chat is sent when it ends, with its pictures and what the AI read in your books.</source>
+        <note>ID: CollectionSettingsDialog.AdvancedTab.SendAiTranscripts.Description</note>
+        <note>Shown under the "Send AI Helper chats to the Bloom developers" checkbox on the Advanced page of the Collection Settings dialog. "Bloom" is a product name and must not be translated.</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.LanguagesPage.ReaderTools.Unreadable" translate="no">
         <source xml:lang="en">Bloom cannot read the reader tools' settings file for this language, so these cannot be changed here.</source>
         <note>ID: CollectionSettingsDialog.LanguagesPage.ReaderTools.Unreadable</note>

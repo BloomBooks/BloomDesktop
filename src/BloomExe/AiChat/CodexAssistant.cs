@@ -193,6 +193,7 @@ namespace Bloom.AiChat
                     break;
                 case kUsageRequest:
                     var limits = reply["result"]["rateLimits"];
+                    Plan = (string)limits["planType"];
                     Listener.OnUsage(
                         this,
                         new[] { limits["primary"], limits["secondary"] }

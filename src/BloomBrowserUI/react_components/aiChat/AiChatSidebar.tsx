@@ -44,7 +44,12 @@ const OpenerTab: React.FunctionComponent = () => (
     <button
         type="button"
         data-testid="ai-helper-tab"
-        onClick={() => setAiChatOpen(true)}
+        onClick={() => {
+            setAiChatOpen(true);
+            // For analytics. Not when the sidebar mounts, since it also does that by itself when
+            // Bloom has remembered that it was open.
+            post("aiChat/opened");
+        }}
         css={css`
             position: absolute;
             right: 0;

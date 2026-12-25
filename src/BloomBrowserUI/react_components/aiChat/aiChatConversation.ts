@@ -23,6 +23,7 @@ export interface IAiChatMessage {
     text: string;
     images: string[];
     undo?: "available" | "undoing" | "undone" | "changedSince";
+    feedback?: "offered" | "happy" | "sad";
     details?: string;
     answer?: "asking" | "allowed" | "refused";
 }

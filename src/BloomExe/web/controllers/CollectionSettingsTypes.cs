@@ -466,6 +466,16 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
+        /// Also a user-level setting, so that a tester does not turn it on for everybody who shares the
+        /// collection. See AiTranscriptSender.
+        /// </summary>
+        public bool SendAiTranscripts
+        {
+            get => Settings.Default.SendAiTranscripts;
+            set => Settings.Default.SendAiTranscripts = value;
+        }
+
+        /// <summary>
         /// Renaming moves the collection's folder, which happens as the collection reopens, so
         /// a new name is queued rather than set.
         /// </summary>
