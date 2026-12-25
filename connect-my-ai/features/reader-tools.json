@@ -18,8 +18,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More))",
             "stores": "the stage in tools of meta.json",
-            "see": "format/collection-folder.md",
-            "agent": "person",
+            "see": "format/readers.md#checking-a-book-against-its-stage-or-level",
+            "agent": "files",
             "note": "Words outside the stage are marked while typing. First turn on the switch [Book is Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsDecodable) in the tool."
         },
         {
@@ -37,8 +37,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Set up Stages](EditTab.Toolbox.DecodableReaderTool.SetUpStages): [Letters](ReaderSetup.Letters), [Sample Words](ReaderSetup.SampleWords), [Decodable Stages](ReaderSetup.DecodableStages)",
             "stores": "ReaderToolsSettings-<lang>.json in the collection folder",
-            "see": "format/collection-folder.md",
-            "agent": "person",
+            "see": "format/readers.md#the-stages-and-levels-of-the-collection",
+            "agent": "files",
             "note": "Shows only while the switch [Book is Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsDecodable) in that tool is on."
         },
         {
@@ -54,9 +54,9 @@
                 "current stage"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > the arrows beside [Stage {0}](EditTab.Toolbox.DecodableReaderTool.StageNumber)",
-            "stores": "tools in meta.json",
-            "see": "format/meta-json.md#what-only-this-file-knows",
-            "agent": "person",
+            "stores": "the class decodable-reader on <body>, and tools in meta.json",
+            "see": "format/readers.md#the-stage-or-level-of-a-book",
+            "agent": "files",
             "note": "Shows only while the switch [Book is Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsDecodable) in that tool is on."
         },
         {
@@ -73,7 +73,9 @@
                 "not a phonics reader"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > the switch [Book is Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsDecodable) / [Book is not Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsNotDecodable)",
-            "agent": "person",
+            "stores": "the class decodable-reader or decodable-reader-off on <body>",
+            "see": "format/readers.md#the-stage-or-level-of-a-book",
+            "agent": "files",
             "since": "5.6"
         },
         {
@@ -109,9 +111,9 @@
                 "vocabulary control"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Set up Stages](EditTab.Toolbox.DecodableReaderTool.SetUpStages) > [Sample Words](ReaderSetup.SampleWords) > [We are using lists of allowed words to define stages](ReaderSetup.Words.UseAllowedWords); then [Decodable Stages](ReaderSetup.DecodableStages) > [Allowed Words File](ReaderSetup.AllowedWordsFile) for each stage",
-            "stores": "text files in the Allowed Words folder of the collection",
-            "see": "format/collection-folder.md",
-            "agent": "person",
+            "stores": "text files in the Allowed Words folder of the collection, named in ReaderToolsSettings-<lang>.json",
+            "see": "format/readers.md#the-stages-and-levels-of-the-collection",
+            "agent": "files",
             "note": "Shows only while the switch [Book is Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsDecodable) in that tool is on."
         },
         {
@@ -128,7 +130,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Generate Report](EditTab.Toolbox.DecodableReaderTool.GenerateReport)",
             "stores": "a text file that Bloom opens",
-            "agent": "person",
+            "see": "format/readers.md#checking-a-book-against-its-stage-or-level",
+            "agent": "files",
+            "how": "your own list, from the stages and the words of the books",
             "note": "Shows only while the switch [Book is Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsDecodable) in that tool is on. Not when the stages are lists of allowed words."
         },
         {
@@ -146,8 +150,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Leveled Reader Tool](EditTab.Toolbox.LeveledReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More))",
             "stores": "the level in tools of meta.json",
-            "see": "format/collection-folder.md",
-            "agent": "person",
+            "see": "format/readers.md#checking-a-book-against-its-stage-or-level",
+            "agent": "files",
             "note": "First turn on the switch [Book is Leveled](EditTab.Toolbox.LeveledReaderTool.BookIsLeveled) in the tool."
         },
         {
@@ -164,8 +168,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Leveled Reader Tool](EditTab.Toolbox.LeveledReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Set up Levels](EditTab.Toolbox.LeveledReaderTool.SetUpLevels) > [Reader Levels](ReaderSetup.ReaderLevels)",
             "stores": "ReaderToolsSettings-<lang>.json in the collection folder",
-            "see": "format/collection-folder.md",
-            "agent": "person",
+            "see": "format/readers.md#the-stages-and-levels-of-the-collection",
+            "agent": "files",
             "note": "Shows only while the switch [Book is Leveled](EditTab.Toolbox.LeveledReaderTool.BookIsLeveled) in that tool is on."
         },
         {
@@ -180,9 +184,9 @@
                 "raise the level"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Leveled Reader Tool](EditTab.Toolbox.LeveledReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > the arrows beside [Level {0}](EditTab.Toolbox.LeveledReaderTool.LevelNumber)",
-            "stores": "tools in meta.json",
-            "see": "format/meta-json.md#what-only-this-file-knows",
-            "agent": "person",
+            "stores": "the class leveled-reader on <body>, and tools in meta.json",
+            "see": "format/readers.md#the-stage-or-level-of-a-book",
+            "agent": "files",
             "note": "Shows only while the switch [Book is Leveled](EditTab.Toolbox.LeveledReaderTool.BookIsLeveled) in that tool is on."
         },
         {

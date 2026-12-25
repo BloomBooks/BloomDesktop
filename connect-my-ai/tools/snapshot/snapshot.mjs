@@ -819,7 +819,12 @@ export function restore(given, name, only = [], options = {}) {
     });
 
     // What would have to change on disk?
-    const wanted = only.map((o) => o.replaceAll("\\", "/").replace(/\/+$/, ""));
+    // A book may be named by its folder's path too, as the other tools take it.
+    const wanted = only.map((o) =>
+        (path.isAbsolute(o) ? path.relative(snapshots.collection, o) : o)
+            .replaceAll("\\", "/")
+            .replace(/\/+$/, ""),
+    );
     const isWanted = (p) =>
         wanted.length
             ? wanted.some(

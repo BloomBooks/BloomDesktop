@@ -30,6 +30,7 @@ author. Books sit side by side in a [collection folder](collection-folder.md).
 | [xmatter.md](xmatter.md) | the change is on the cover, title or credits page |
 | [appearance.md](appearance.md) | you change margins, colors, the cover's color or the theme |
 | [styles.md](styles.md) | you change fonts, sizes or alignment |
+| [readers.md](readers.md) | the book is a decodable or leveled reader, or the person talks of stages, levels or letters learned |
 | [styling-rule.md](styling-rule.md) | you are about to write a `style` attribute |
 | [meta-json.md](meta-json.md) | you copy a book, or read its title, languages or tags in bulk |
 | [validation.md](validation.md) | the validator reported something |
