@@ -314,7 +314,11 @@ describe("AiChatSidebar's settings", () => {
         const post = vi
             .spyOn(bloomApi, "postJson")
             .mockImplementation(() => undefined as never);
-        const account = { id: "", email: "ann@home.org" };
+        const account = {
+            id: "",
+            email: "ann@home.org",
+            offersGoodModel: true,
+        };
         vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([false, vi.fn()]);
         vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
             if (url === "aiChat/conversation")
@@ -421,12 +425,24 @@ describe("AiChatSettings", () => {
             asksBeforeEachStep: false,
             ...more,
         });
-        const kWork = { id: "C:\\work", email: "ann@work.org", plan: "plus" };
-        const kHome = { id: "C:\\home", email: "ann@home.org", plan: "free" };
+        const kWork = {
+            id: "C:\\work",
+            email: "ann@work.org",
+            plan: "plus",
+            offersGoodModel: true,
+        };
+        const kHome = {
+            id: "C:\\home",
+            email: "ann@home.org",
+            plan: "free",
+            offersGoodModel: true,
+        };
 
         // What Bloom finds, which a test can change before Bloom looks again.
         let found: IAiAssistantInfo[];
         let tellSetup: (data: unknown) => void;
+        // Set when the sidebar asks whether an account has a good model.
+        let answerCheck: ((hasGoodModel: boolean) => void) | undefined;
 
         const kNoModels = { models: [], model: "", thinking: "" };
         const kModels: IAiModels = {
@@ -436,7 +452,6 @@ describe("AiChatSettings", () => {
                     name: "Big",
                     description: "For hard work",
                     thinkingLevels: ["low", "max"],
-                    oftenMakesMistakes: false,
                 },
             ],
             model: "big",
@@ -449,14 +464,19 @@ describe("AiChatSettings", () => {
             status: AiChatStatus = "idle",
         ) => {
             found = assistants;
+            answerCheck = undefined;
             vi.useFakeTimers();
             vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([
                 false,
                 vi.fn(),
             ]);
-            vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
-                callback({ data: found } as never),
-            );
+            vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+                if (url === "aiChat/assistants")
+                    callback({ data: found } as never);
+                else if (url.startsWith("aiChat/accountModels"))
+                    answerCheck = (data) =>
+                        act(() => callback({ data } as never));
+            });
             vi.spyOn(
                 webSockets,
                 "useSubscribeToWebSocketForObject",
@@ -465,6 +485,9 @@ describe("AiChatSettings", () => {
             });
             const post = vi
                 .spyOn(bloomApi, "postString")
+                .mockImplementation(() => undefined as never);
+            const postJson = vi
+                .spyOn(bloomApi, "postJson")
                 .mockImplementation(() => undefined as never);
             const choose = vi.fn();
             const page = show(
@@ -484,7 +507,7 @@ describe("AiChatSettings", () => {
                 );
             const find = (testId: string) =>
                 page.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-            return { page, post, choose, radios, find };
+            return { page, post, postJson, choose, radios, find };
         };
         afterEach(() => {
             vi.useRealTimers();
@@ -522,7 +545,14 @@ describe("AiChatSettings", () => {
             (id, plan, expected) => {
                 const { find } = showSettings([
                     assistant(id, {
-                        accounts: [{ id: "", email: "ann@home.org", plan }],
+                        accounts: [
+                            {
+                                id: "",
+                                email: "ann@home.org",
+                                plan,
+                                offersGoodModel: true,
+                            },
+                        ],
                     }),
                 ]);
                 const lines = find(`ai-chat-card-${id}`)!.querySelectorAll(
@@ -535,7 +565,7 @@ describe("AiChatSettings", () => {
         it("without an account says what the person needs to begin", () => {
             const { find } = showSettings([assistant("codex")]);
             expect(find("ai-chat-card-codex")!.textContent).toContain(
-                "OpenAI. Free to try",
+                "OpenAI. Needs a paid ChatGPT plan.",
             );
         });
 
@@ -629,22 +659,81 @@ describe("AiChatSettings", () => {
             expect(choose.mock.calls).toEqual([["claude", kHome.id]]);
         });
 
-        it.each([
-            [false, "install", "aiChat/install"],
-            [true, "sign-in", "aiChat/signIn"],
-        ])(
-            "when the program is installed: %s, offers to %s",
-            (installed, button, url) => {
-                const { post, find } = showSettings([
-                    assistant("gemini", { installed }),
+        it("offers to install, and then to sign in", () => {
+            const { post, postJson, find } = showSettings([
+                assistant("claude", { installed: false }),
+                assistant("gemini"),
+            ]);
+            act(() => find("ai-chat-install-claude")!.click());
+            expect(post.mock.calls).toEqual([["aiChat/install", "claude"]]);
+            act(() => find("ai-chat-sign-in-gemini")!.click());
+            expect(postJson.mock.calls).toEqual([
+                ["aiChat/signIn", { assistant: "gemini", account: null }],
+            ]);
+        });
+
+        it.each([true, false])(
+            "of an account can be chosen when Bloom has found out that its models are good enough: %s",
+            (isGood) => {
+                const { page, postJson, radios, find } = showSettings([
+                    assistant("codex", {
+                        accounts: [
+                            kWork,
+                            { ...kHome, offersGoodModel: undefined },
+                        ],
+                    }),
                 ]);
-                act(() => find(`ai-chat-${button}-gemini`)!.click());
-                expect(post.mock.calls).toEqual([[url, "gemini"]]);
+                expect(radios()[1].disabled).toBe(true);
+                expect(page.textContent).toContain("Checking whether");
+
+                answerCheck!(isGood);
+
+                expect(page.textContent).not.toContain("Checking whether");
+                expect(radios()[1].disabled).toBe(!isGood);
+                const other = find("ai-chat-other-account-codex");
+                expect(!!other).toBe(!isGood);
+                if (isGood) return;
+                expect(page.textContent).toContain(
+                    "come with the free plan are not good enough for working on books. You need a paid ChatGPT plan.",
+                );
+                act(() => other!.click());
+                expect(postJson.mock.calls).toEqual([
+                    [
+                        "aiChat/signIn",
+                        { assistant: "codex", account: kHome.id },
+                    ],
+                ]);
             },
         );
 
+        it("does not blame the free plan for the weak models of another plan", () => {
+            const { page } = showSettings([
+                assistant("codex", {
+                    accounts: [
+                        { ...kWork, plan: "go", offersGoodModel: false },
+                    ],
+                }),
+            ]);
+            expect(page.textContent).toContain(
+                "models that this account offers are not good enough",
+            );
+        });
+
+        it("of the account in use stays chosen while Bloom checks its models, but not if they are weak", () => {
+            const { page, radios } = showSettings([
+                assistant("codex", {
+                    accounts: [{ ...kWork, offersGoodModel: undefined }],
+                }),
+            ]);
+            const state = () => [radios()[0].checked, radios()[0].disabled];
+            expect(state()).toEqual([true, false]);
+            expect(page.textContent).not.toContain("Checking whether");
+            answerCheck!(false);
+            expect(state()).toEqual([false, true]);
+        });
+
         it("goes from Install to Sign in to a card that can be chosen, as Bloom tells how far it is", () => {
-            const { page, post, radios, find } = showSettings([
+            const { page, post, postJson, radios, find } = showSettings([
                 assistant("gemini", { installed: false }),
             ]);
             const tell = (setup: IAiSetup | null) =>
@@ -674,9 +763,16 @@ describe("AiChatSettings", () => {
 
             tell({ step: "signingIn", problem: "You are not signed in yet." });
             act(() => find("ai-chat-try-again-gemini")!.click());
-            expect(post).toHaveBeenLastCalledWith("aiChat/signIn", "gemini");
+            expect(postJson).toHaveBeenLastCalledWith("aiChat/signIn", {
+                assistant: "gemini",
+                account: null,
+            });
 
-            found = [assistant("gemini", { accounts: [{ id: "" }] })];
+            found = [
+                assistant("gemini", {
+                    accounts: [{ id: "", offersGoodModel: true }],
+                }),
+            ];
             tell(null);
             expect(radios().map((r) => r.disabled)).toEqual([false]);
         });
@@ -729,6 +825,53 @@ it("forgets the models of the other AI when Bloom starts a new conversation", ()
     expect(page.textContent).toBe("1");
     act(() => listeners["conversationStarted"]({ assistant: "codex" }));
     expect(page.textContent).toBe("0");
+});
+
+it("shows the choice of AIs, and why, when Bloom cannot use the one that the person chose", () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
+        (_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        },
+    );
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe = vi.fn();
+            disconnect = vi.fn();
+        },
+    );
+    vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+        if (url === "aiChat/conversation")
+            callback({
+                data: {
+                    assistant: "codex",
+                    account: "",
+                    status: "starting",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                },
+            } as never);
+    });
+    vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+        enabled: true,
+    } as featureStatus.FeatureStatus);
+    setAiChatOpen(true);
+    const page = show(<AiChatSidebar />);
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    act(() =>
+        listeners["conversationStarted"]({
+            assistant: "",
+            account: null,
+            notice: "Please choose another.",
+        }),
+    );
+    expect(page.querySelector('[role="alert"]')!.textContent).toBe(
+        "Please choose another.",
+    );
+    expect(page.textContent).toContain("Which AI do you want to use?");
 });
 
 describe("AiChatComposer", () => {
@@ -831,35 +974,6 @@ describe("AiChatUsage", () => {
 });
 
 describe("AiChatModelChooser", () => {
-    it.each([true, false])(
-        "warns about the model in use when it often makes mistakes: %s",
-        (oftenMakesMistakes) => {
-            const model = (id: string, isWeak: boolean) => ({
-                id,
-                name: id,
-                description: "",
-                thinkingLevels: ["low"],
-                oftenMakesMistakes: isWeak,
-            });
-            const page = show(
-                <AiChatModelChooser
-                    name="ChatGPT/Codex"
-                    models={{
-                        models: [
-                            model("used", oftenMakesMistakes),
-                            model("other", !oftenMakesMistakes),
-                        ],
-                        model: "used",
-                        thinking: "low",
-                    }}
-                />,
-            );
-            expect(page.textContent!.includes("look over its work")).toBe(
-                oftenMakesMistakes,
-            );
-        },
-    );
-
     it("keeps the thinking level only if the new model has it", () => {
         const post = vi
             .spyOn(bloomApi, "postJson")
@@ -869,7 +983,6 @@ describe("AiChatModelChooser", () => {
             name: id,
             description: "",
             thinkingLevels,
-            oftenMakesMistakes: false,
         });
         const page = show(
             <AiChatModelChooser

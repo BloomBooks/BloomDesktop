@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -31,12 +32,6 @@ namespace Bloom.AiChat
 
         /// <summary>How much it can think, from least to most, such as "low".</summary>
         public List<string> thinkingLevels;
-
-        /// <summary>
-        /// Whether we know that it is not good enough for work on books. The person can use it, but gets a
-        /// warning.
-        /// </summary>
-        public bool oftenMakesMistakes;
     }
 
     /// <summary>How much of one of the limits of the person's AI plan is used.</summary>
@@ -83,6 +78,12 @@ namespace Bloom.AiChat
         /// The models that the person can choose from. By now the assistant's Model and Thinking are set.
         /// </summary>
         void OnModels(AiAssistant from, List<AiModel> models);
+
+        /// <summary>
+        /// The person's account only offers models that are not good enough (see WeakModels), so the assistant will
+        /// not do anything.
+        /// </summary>
+        void OnNoGoodModel(AiAssistant from);
 
         /// <summary>The answer to AskForUsage. Empty for an account that has no such limits.</summary>
         void OnUsage(AiAssistant from, List<AiUsageLimit> limits);
@@ -215,6 +216,40 @@ namespace Bloom.AiChat
         {
             Model = model;
             Thinking = thinking;
+        }
+
+        // For somebody who has not chosen how much the model thinks. A program's own default can be "low", with which
+        // it does worse on books.
+        protected const string kUsualThinking = "medium";
+
+        /// <summary>
+        /// Use the model that the person chose, or if there is no such model, the usual one, or if that is not
+        /// good enough, the first that is. Tells the listener which models there are. If none is good enough, tells the
+        /// listener that, and returns false: then the program must not get any message.
+        /// </summary>
+        /// <param name="programId">see AiProgram.Id</param>
+        /// <param name="offered">all that the account offers, the strongest first</param>
+        /// <param name="usualModel">the id of the one that the program uses by itself</param>
+        protected bool UseGoodModel(string programId, List<AiModel> offered, string usualModel)
+        {
+            var good = offered.Where(m => !WeakModels.IsWeak(programId, m.id)).ToList();
+            if (!good.Any())
+            {
+                Listener.OnNoGoodModel(this);
+                return false;
+            }
+            var model =
+                good.FirstOrDefault(m => m.id == Model)
+                ?? good.FirstOrDefault(m => m.id == usualModel)
+                ?? good[0];
+            var levels = model.thinkingLevels;
+            Use(
+                model.id,
+                new[] { Thinking, kUsualThinking }.FirstOrDefault(levels.Contains)
+                    ?? levels.FirstOrDefault()
+            );
+            Listener.OnModels(this, good);
+            return true;
         }
 
         /// <summary>Stop working on the last message, but keep the conversation.</summary>

@@ -29,6 +29,7 @@ namespace BloomTests.AiChat
             // One for each finished turn; null when nothing went wrong.
             public readonly List<string> Problems = new List<string>();
             public List<AiModel> Models;
+            public int NoGoodModelCount;
             public List<AiUsageLimit> Usage;
 
             public void OnText(AiAssistant from, string textId, string textSoFar) =>
@@ -44,6 +45,8 @@ namespace BloomTests.AiChat
             public void OnTurnEnded(AiAssistant from, string problem) => Problems.Add(problem);
 
             public void OnModels(AiAssistant from, List<AiModel> models) => Models = models;
+
+            public void OnNoGoodModel(AiAssistant from) => NoGoodModelCount++;
 
             public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) => Usage = limits;
 
@@ -241,12 +244,9 @@ namespace BloomTests.AiChat
         [TestCase("gpt-9-sol gpt-9-astra* gpt-9-luna", null, "gpt-9-astra medium")]
         // Codex's default is a weak one, but the account has better ones.
         [TestCase("gpt-9-terra* gpt-9-sol gpt-8-sol", null, "gpt-9-sol medium")]
-        // As on the free plan.
-        [TestCase("gpt-9-luna* gpt-8-luna", null, "gpt-9-luna medium")]
-        // What the person chose stays, even a weak one, as long as there is such a model.
-        [TestCase("gpt-9-astra* gpt-9-luna", "gpt-9-luna", "gpt-9-luna low")]
-        [TestCase("gpt-9-astra* gpt-9-luna", "gpt-7-sol", "gpt-9-astra medium")]
-        public void Codex_Models_UsesTheBestOne_UnlessThePersonChose(
+        [TestCase("gpt-9-astra* gpt-9-sol", "gpt-9-sol", "gpt-9-sol low")]
+        [TestCase("gpt-9-astra* gpt-9-luna", "gpt-7-sol", "gpt-9-astra low")]
+        public void Codex_Models_UsesWhatThePersonChose_OrTheBestOne(
             string offered,
             string chosen,
             string expected
@@ -259,20 +259,29 @@ namespace BloomTests.AiChat
         }
 
         [Test]
-        public void Codex_Models_WarnsOnlyAboutThoseThatWeKnowToBeWeak()
+        public void Codex_Models_DoesNotOfferThoseThatWeKnowToBeWeak()
         {
             ReceiveModelsOfCodex(
                 "gpt-9-astra*",
-                "gpt-9-sol",
                 "gpt-9-terra",
                 "gpt-9-luna",
                 "gpt-9-new",
                 "gpt-9-lunatic"
             );
             Assert.That(
-                _listener.Models.Where(m => m.oftenMakesMistakes).Select(m => m.id),
-                Is.EqualTo(new[] { "gpt-9-terra", "gpt-9-luna" })
+                _listener.Models.Select(m => m.id),
+                Is.EqualTo(new[] { "gpt-9-astra", "gpt-9-new", "gpt-9-lunatic" })
             );
+        }
+
+        [Test]
+        public void Codex_OffersOnlyWeakModels_SaysSo_AndSendsNothing()
+        {
+            _codex.Send("hello", new string[0]);
+            ReceiveModelsOfCodex("gpt-9-luna*", "gpt-8-luna");
+            Assert.That(_listener.NoGoodModelCount, Is.EqualTo(1));
+            Assert.That(_listener.Models, Is.Null);
+            Assert.That(_codex.Written, Is.Empty);
         }
 
         /// <param name="ids">with * after that of Codex's own default</param>

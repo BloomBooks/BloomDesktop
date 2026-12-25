@@ -27,7 +27,6 @@ namespace Bloom.AiChat
         // others in.
         private const string kModeThatJudges = "auto";
         private const string kModeThatAsks = "accept-edits";
-        private const string kDefaultThinking = "medium";
         private const string kModelOption = "model";
         private const string kThinkingOption = "thought_level";
 
@@ -304,10 +303,14 @@ namespace Bloom.AiChat
         private void HandleNewSession(JObject session)
         {
             Plan = GetPlan(session);
-            var models = GetModels(session);
-            // What the person chose some time ago can be gone.
-            var model = models.FirstOrDefault(m => m.id == Model);
-            var levels = (model ?? models[0]).thinkingLevels;
+            if (
+                !UseGoodModel(
+                    "gemini",
+                    GetModels(session),
+                    (string)FindOption(session, kModelOption)["currentValue"]
+                )
+            )
+                return;
             lock (_lock)
             {
                 _sessionId = (string)session["sessionId"];
@@ -320,16 +323,10 @@ namespace Bloom.AiChat
                         ["modeId"] = CanJudgeSteps(session) ? kModeThatJudges : kModeThatAsks,
                     }
                 );
-                Use(
-                    model?.id ?? (string)FindOption(session, kModelOption)["currentValue"],
-                    levels.Contains(Thinking) ? Thinking
-                        : levels.Contains(kDefaultThinking) ? kDefaultThinking
-                        : levels.FirstOrDefault()
-                );
+                Use(Model, Thinking);
                 _sendWhenSessionIsOpen?.Invoke();
                 _sendWhenSessionIsOpen = null;
             }
-            Listener.OnModels(this, models);
         }
 
         /// <summary>

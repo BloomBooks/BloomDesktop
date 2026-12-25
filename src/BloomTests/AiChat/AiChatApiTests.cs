@@ -589,6 +589,70 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task AccountHasNoGoodModel_ThePersonMustChooseAgain_AndIsToldWhy()
+        {
+            var original = Settings.Default.AiChatAssistant;
+            try
+            {
+                Settings.Default.AiChatAssistant = "codex";
+                var got = CatchWhatTheSidebarGets();
+                _api.OnNoGoodModel(_assistant);
+
+                Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo(""));
+                var started = got.Single(g => g.eventId == "conversationStarted").data;
+                Assert.That((string)started["assistant"], Is.EqualTo(""));
+                Assert.That((string)started["notice"], Does.Contain("ChatGPT/Codex"));
+                // A sidebar that appears later.
+                var conversation = JObject.Parse(await Request("conversation", HttpMethods.Get));
+                Assert.That((string)conversation["notice"], Is.EqualTo((string)started["notice"]));
+                Assert.That((string)conversation["status"], Is.EqualTo("off"));
+                _api.OnText(_assistant, "a", "late words");
+                Assert.That(await GetMessages(), Is.Empty);
+                Assert.That(_assistant.Asked, Is.Empty);
+            }
+            finally
+            {
+                Settings.Default.AiChatAssistant = original;
+                Settings.Default.Save();
+            }
+        }
+
+        [Test]
+        public async Task ModelThatThePersonChoseIsTooWeak_IsReplaced_AndThatIsSaidOnce()
+        {
+            var originalModels = Settings.Default.AiChatModels;
+            try
+            {
+                Settings.Default.AiChatModels =
+                    "{\"codex\":{\"model\":\"gpt-6-luna\",\"thinking\":\"max\"},\"gemini\":{\"model\":\"x\"}}";
+                _api.UseSavedModel("codex", _assistant);
+                Assert.That(_assistant.Model, Is.Null);
+                Assert.That(Settings.Default.AiChatModels, Does.Not.Contain("luna"));
+                Assert.That(Settings.Default.AiChatModels, Does.Contain("gemini"));
+
+                var models = new List<AiModel>
+                {
+                    new AiModel { id = "gpt-6-sol", name = "GPT-6-Sol" },
+                };
+                _assistant.Use("gpt-6-sol", "medium");
+                _api.OnModels(_assistant, models);
+                _api.OnModels(_assistant, models);
+
+                var note = (await GetMessages()).Single();
+                Assert.That((string)note["kind"], Is.EqualTo("note"));
+                Assert.That(
+                    (string)note["text"],
+                    Does.Contain("gpt-6-luna").And.Contain("GPT-6-Sol")
+                );
+            }
+            finally
+            {
+                Settings.Default.AiChatModels = originalModels;
+                Settings.Default.Save();
+            }
+        }
+
+        [Test]
         public async Task UseModel_IsRememberedForEachAi()
         {
             var originalAssistant = Settings.Default.AiChatAssistant;

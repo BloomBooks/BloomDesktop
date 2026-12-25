@@ -205,5 +205,30 @@ namespace BloomTests.AiChat
             Assert.That(Describe(false, false), Is.EqualTo("no-subscription"));
             Assert.That(Describe(true, false), Is.EqualTo("team-collection"));
         }
+
+        [TestCase("codex", "", "codex", "no-good-model")]
+        [TestCase("claude codex", "claude", "codex", "no-good-model")]
+        [TestCase("claude codex", "", "codex", "not-chosen")]
+        [TestCase("codex", "codex", "", "not-signed-in")]
+        public void DescribeReadiness_AccountsHaveOnlyWeakModels(
+            string installed,
+            string signedOut,
+            string withoutGoodModel,
+            string expected
+        )
+        {
+            Assert.That(
+                AiChatAnalytics.DescribeReadiness(
+                    false,
+                    true,
+                    "off",
+                    "",
+                    id => installed.Split(' ').Contains(id),
+                    signedOut.Split(' '),
+                    withoutGoodModel.Split(' ')
+                ),
+                Is.EqualTo(expected)
+            );
+        }
     }
 }

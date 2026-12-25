@@ -58,8 +58,8 @@ namespace Bloom.AiChat
                     if (!line.StartsWith('{'))
                         continue;
                     var message = JObject.Parse(line);
-                    var method = (string)message["method"];
-                    if (_waiting.TryRemove(method ?? message["id"].ToString(), out var waiting))
+                    var key = (string)message["method"] ?? message["id"]?.ToString();
+                    if (key != null && _waiting.TryRemove(key, out var waiting))
                         waiting.TrySetResult(message);
                 }
             }

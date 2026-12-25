@@ -16,6 +16,8 @@ export interface IAiAccount {
     id: string;
     email?: string;
     plan?: string;
+    // Null or missing until Bloom has found out.
+    offersGoodModel?: boolean | null;
 }
 
 // See AiSetupState in AiSetup.cs, which explains the fields.
@@ -38,7 +40,7 @@ export interface IAiAssistantInfo {
 // See AiChatMessage in AiChatApi.cs, which explains the fields.
 export interface IAiChatMessage {
     id: string;
-    kind: "person" | "assistant" | "permission" | "problem";
+    kind: "person" | "assistant" | "permission" | "problem" | "note";
     text: string;
     images: string[];
     undo?: "available" | "undoing" | "undone" | "changedSince";
@@ -53,7 +55,6 @@ interface IAiModel {
     name: string;
     description: string;
     thinkingLevels: string[];
-    oftenMakesMistakes: boolean;
 }
 
 export interface IAiModels {
@@ -79,6 +80,8 @@ export interface IAiChatConversation {
     assistant: AiAssistantId | "";
     // The id of the account in use, or null until the person has chosen an assistant.
     account: string | null;
+    // Why the person must choose an assistant again, if so.
+    notice?: string | null;
     status: AiChatStatus;
     messages: IAiChatMessage[];
     // Empty until we know it, and for an account that has no limits.
@@ -122,11 +125,13 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
     useSubscribeToWebSocketForObject<{
         assistant: AiAssistantId;
         account: string;
+        notice?: string | null;
     }>(kWebSocketContext, "conversationStarted", (data) =>
         apply((old) => ({
             ...old,
             assistant: data.assistant,
             account: data.account,
+            notice: data.notice,
             // Those that we have are of the other one. Bloom sends the new ones when it knows them.
             models: { models: [], model: "", thinking: "" },
             messages: [],

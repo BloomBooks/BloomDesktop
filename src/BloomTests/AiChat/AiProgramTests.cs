@@ -162,6 +162,53 @@ namespace BloomTests.AiChat
             );
         }
 
+        [TestCase("codex", "gpt-6-luna gpt-5.6-luna", false)]
+        [TestCase("codex", "gpt-6-luna gpt-6-sol", true)]
+        [TestCase("codex", "", true)]
+        // What is weak for one maker says nothing about another's models.
+        [TestCase("gemini", "gpt-6-luna", true)]
+        [TestCase("claude", "haiku", false)]
+        public void WeakModels_HasGoodOne(string program, string models, bool expected)
+        {
+            Assert.That(
+                WeakModels.HasGoodOne(
+                    program,
+                    models.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                ),
+                Is.EqualTo(expected)
+            );
+        }
+
+        private class CodexForTest : CodexProgram
+        {
+            public string Exe;
+            public string Folder;
+
+            protected override IEnumerable<string> GetPlaces() => new[] { Exe };
+
+            public override IReadOnlyList<string> GetAccountFolders() => new[] { Folder };
+        }
+
+        [TestCase("{ result: { data: [{ id: 'gpt-6-luna' }] } }", false)]
+        [TestCase("{ result: { data: [{ id: 'gpt-6-luna' }, { id: 'gpt-6-sol' }] } }", true)]
+        // We could not find out, so the person can try.
+        [TestCase("{ error: { code: 1, message: 'offline' } }", true)]
+        public void Codex_OffersGoodModel(string answer, bool expected)
+        {
+            var codex = new CodexForTest
+            {
+                Folder = _folder.FolderPath,
+                Exe = MakeProgram(
+                    @"(m) => write(m.method === ""model/list"" ? { id: m.id, ...ANSWER } : { id: m.id, result: {} })".Replace(
+                        "ANSWER",
+                        answer
+                    )
+                ),
+            };
+            Assert.That(codex.OffersGoodModel(codex.Folder), Is.EqualTo(expected));
+            Assert.Throws<ArgumentException>(() => codex.OffersGoodModel(@"C:\elsewhere"));
+        }
+
         [Test]
         public void Gemini_DeleteOldConversations_LeavesRecentOnesAndEverythingElse()
         {

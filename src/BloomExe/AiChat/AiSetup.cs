@@ -133,13 +133,15 @@ namespace Bloom.AiChat
         /// <summary>
         /// Have the person sign in on the maker's web page. Returns at once: the task is only for tests.
         /// </summary>
-        public Task SignIn(string id) =>
+        /// <param name="account">The account that the new one takes the place of (see AiAccount.id). If null, that is
+        /// the one that the person chose, or the one that the program uses by itself.</param>
+        public Task SignIn(string id, string account = null) =>
             Start(
                 id,
                 "signingIn",
                 async (program, cancel) =>
                 {
-                    var account = program.ChosenAccount;
+                    account ??= program.ChosenAccount;
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                     timeout.CancelAfter(LongestSignIn);
                     if (

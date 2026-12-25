@@ -139,7 +139,7 @@ export const AiChatMessages: React.FunctionComponent<{
                             <Thinking
                                 label={
                                     status === "starting" &&
-                                    messages.length === 0
+                                    messages.every((m) => m.kind === "note")
                                         ? `${kAssistantNames[props.conversation.assistant || "claude"]} is getting ready`
                                         : undefined
                                 }

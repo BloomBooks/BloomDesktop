@@ -101,6 +101,17 @@ export const AiChatMessage = React.memo<{
             );
         case "permission":
             return <Permission message={message} />;
+        case "note":
+            return (
+                <div
+                    css={css`
+                        color: ${kChatQuietText};
+                        font-size: 12px;
+                    `}
+                >
+                    {message.text}
+                </div>
+            );
         case "problem":
             return (
                 <div

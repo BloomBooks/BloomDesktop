@@ -20,7 +20,7 @@ import {
     IAiSetup,
     kWebSocketContext,
 } from "./aiChatConversation";
-import { kChatBorder, kChatQuietText } from "./aiChatTheme";
+import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
 
 const kHeadingId = "ai-chat-which-ai";
 
@@ -33,6 +33,8 @@ const kTimeToSettle = 500;
 export const AiChatSettings: React.FunctionComponent<{
     chosen: AiAssistantId | "";
     chosenAccount: string | null;
+    // Why the person must choose again, if so.
+    notice?: string | null;
     models: IAiModels;
     status: AiChatStatus;
     choose: (assistant: AiAssistantId, account: string) => void;
@@ -45,8 +47,35 @@ export const AiChatSettings: React.FunctionComponent<{
         get("aiChat/assistants", (result) => {
             setAssistants(result.data);
             setLooking(false);
+            // This takes a second or two for each, so we show the accounts first.
+            for (const { id, accounts } of result.data as IAiAssistantInfo[])
+                for (const account of accounts)
+                    if (typeof account.offersGoodModel !== "boolean")
+                        checkModels(id, account.id);
         });
     };
+    const checkModels = (id: AiAssistantId, account: string) =>
+        get(
+            `aiChat/accountModels?assistant=${id}&account=${encodeURIComponent(account)}`,
+            (result) =>
+                setAssistants((old) =>
+                    old?.map((assistant) =>
+                        assistant.id !== id
+                            ? assistant
+                            : {
+                                  ...assistant,
+                                  accounts: assistant.accounts.map((a) =>
+                                      a.id === account
+                                          ? {
+                                                ...a,
+                                                offersGoodModel: result.data,
+                                            }
+                                          : a,
+                                  ),
+                              },
+                    ),
+                ),
+        );
     useMountEffect(look);
 
     useSubscribeToWebSocketForObject<{
@@ -86,6 +115,16 @@ export const AiChatSettings: React.FunctionComponent<{
                 You will need an AI program installed on this computer, with
                 your own account.
             </Explanation>
+            {props.notice && (
+                <div
+                    role="alert"
+                    css={css`
+                        color: ${kChatProblemText};
+                    `}
+                >
+                    {props.notice}
+                </div>
+            )}
             {!assistants && (
                 <div
                     css={css`
@@ -117,13 +156,17 @@ export const AiChatSettings: React.FunctionComponent<{
                                 : [undefined]
                             ).map((account) => {
                                 const key = getKey(assistant.id, account?.id);
-                                const chosen = !!account && key === selected;
+                                const chosen =
+                                    !!account &&
+                                    account.offersGoodModel !== false &&
+                                    key === selected;
                                 return (
                                     <AiAssistantCard
                                         key={key}
                                         assistant={assistant}
                                         account={account}
                                         chosen={chosen}
+                                        inUse={key === inUse}
                                         showModels={
                                             chosen &&
                                             (key !== inUse || willTellModels)

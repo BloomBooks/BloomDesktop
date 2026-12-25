@@ -32,6 +32,12 @@ namespace Bloom.AiChat
         /// <summary>The person's plan, in the words of the program, or null.</summary>
         public string plan;
 
+        /// <summary>
+        /// Whether it offers a model that is good enough for working on books (see WeakModels). Null as long as we have
+        /// not asked. See AiProgram.OffersGoodModel.
+        /// </summary>
+        public bool? offersGoodModel;
+
         /// <summary>See AiAssistantInfo.asksBeforeEachStep.</summary>
         [JsonIgnore]
         public bool AsksBeforeEachStep;
@@ -74,6 +80,9 @@ namespace Bloom.AiChat
         /// <summary>"claude", "codex" or "gemini".</summary>
         public abstract string Id { get; }
 
+        /// <summary>What the sidebar calls it.</summary>
+        public abstract string Name { get; }
+
         /// <summary>Who makes it, as the person knows them.</summary>
         public abstract string Maker { get; }
 
@@ -94,6 +103,39 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="folder">see AiAccount.id</param>
         protected abstract Task<AiAccount> AskForAccount(string exePath, string folder);
+
+        /// <summary>
+        /// Ask the program for the ids of the models that an account offers. For a program that answers that together
+        /// with AskForAccount, or for which it is no question, this is not called.
+        /// </summary>
+        /// <param name="folder">see AiAccount.id</param>
+        protected virtual Task<List<string>> AskForModels(string exePath, string folder) =>
+            throw new NotSupportedException();
+
+        /// <summary>
+        /// Find out whether an account offers a model that is good enough for working on books. This runs the program,
+        /// which takes a second or two.
+        /// </summary>
+        /// <param name="folder">see AiAccount.id</param>
+        public bool OffersGoodModel(string folder)
+        {
+            // It comes from the sidebar, and we run a program with it.
+            if (!GetAccountFolders().Contains(folder))
+                throw new ArgumentException("not an account that we know");
+            try
+            {
+                return WeakModels.HasGoodOne(
+                    Id,
+                    AskForModels(FindExe(), folder).GetAwaiter().GetResult()
+                );
+            }
+            catch (Exception e)
+            {
+                // Such as no internet. When the person starts a chat, we look at the models again.
+                Logger.WriteEvent("AI chat could not ask {0} for its models: {1}", Id, e.GetType());
+                return true;
+            }
+        }
 
         /// <summary>
         /// Let the person sign in on the maker's web page. Returns when they have done that, or when the

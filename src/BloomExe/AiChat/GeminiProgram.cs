@@ -34,6 +34,9 @@ namespace Bloom.AiChat
         public override string Id => "gemini";
 
         /// <inheritdoc />
+        public override string Name => "Gemini";
+
+        /// <inheritdoc />
         public override string Maker => "Google";
 
         /// <inheritdoc />
@@ -197,6 +200,13 @@ namespace Bloom.AiChat
                 id = "",
                 email = email.Success ? email.Value : null,
                 plan = GeminiAssistant.GetPlan(session),
+                offersGoodModel = WeakModels.HasGoodOne(
+                    "gemini",
+                    session
+                        .SelectTokens("models.availableModels[*].modelId")
+                        .Select(id => (string)id)
+                        .ToList()
+                ),
                 AsksBeforeEachStep = !GeminiAssistant.CanJudgeSteps(session),
             };
         }

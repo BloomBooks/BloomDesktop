@@ -8,7 +8,7 @@ import {
     useMediaQuery,
 } from "@mui/material";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
-import { postString } from "../../utils/bloomApi";
+import { postJson, postString } from "../../utils/bloomApi";
 import {
     AiAssistantId,
     IAiAccount,
@@ -28,6 +28,8 @@ interface IDescription {
     cost: string;
     // For somebody who has the free plan, if there is something that they should still know.
     freePlan?: string;
+    // What helps when the models of the free plan are not good enough.
+    paidPlan: string;
     // What Bloom is going to install, about how large it is, and what the person does after that.
     program: string;
     // What the person finds on the page where they sign in.
@@ -43,6 +45,7 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         name: "Claude Code",
         maker: "Anthropic",
         cost: "Needs a paid Claude plan.",
+        paidPlan: "a paid Claude plan",
         program:
             "Bloom will install Claude Code from Anthropic, about 330 MB. Then you sign in with your paid Claude account.",
         signIn: "Your web browser will open Anthropic’s page. The account needs a paid plan.",
@@ -51,16 +54,19 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
     codex: {
         name: kAssistantNames.codex,
         maker: "OpenAI",
-        cost: "Free to try, for small tasks.",
+        // There is a free plan too, but not with models that are good enough (see WeakModels.cs).
+        cost: "Needs a paid ChatGPT plan.",
+        paidPlan: "a paid ChatGPT plan",
         program:
-            "Bloom will install OpenAI’s program Codex, about 210 MB. Then you can sign in or create a free account.",
-        signIn: "Your web browser will open OpenAI’s page. You can create a free account there.",
+            "Bloom will install OpenAI’s program Codex, about 210 MB. Then you sign in with your paid ChatGPT account.",
+        signIn: "Your web browser will open OpenAI’s page. The account needs a paid plan.",
         website: "https://openai.com/codex",
     },
     gemini: {
         name: kAssistantNames.gemini,
         maker: "Google",
         cost: "Free to try, with a weekly limit.",
+        paidPlan: "a paid Google AI plan",
         freePlan: "The free plan has a weekly limit.",
         program:
             "Bloom will install Google’s program for this, Antigravity CLI (agy), about 340 MB. Then you can sign in or create a free account.",
@@ -76,6 +82,8 @@ export const AiAssistantCard: React.FunctionComponent<{
     assistant: IAiAssistantInfo;
     account?: IAiAccount;
     chosen: boolean;
+    // Whether Bloom uses it now. Then we do not need to find out first whether it can.
+    inUse: boolean;
     choose: () => void;
     // Whether to show the choice of its models, and those that there are. Undefined until we know them.
     showModels: boolean;
@@ -84,7 +92,10 @@ export const AiAssistantCard: React.FunctionComponent<{
     const lessMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     const { id } = props.assistant;
     const description = kDescriptions[id];
-    const selectable = !!props.account;
+    const offersGoodModel = props.account?.offersGoodModel;
+    const selectable =
+        !!props.account &&
+        (offersGoodModel || (offersGoodModel !== false && props.inUse));
     return (
         <div
             data-testid={`ai-chat-card-${id}`}
@@ -161,7 +172,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                     />
                 </div>
             </Collapse>
-            {!props.account && (
+            {!selectable && (
                 <div
                     css={css`
                         display: flex;
@@ -171,10 +182,19 @@ export const AiAssistantCard: React.FunctionComponent<{
                         padding: 0 14px 14px ${kLeftOfText}px;
                     `}
                 >
-                    <NextStep
-                        assistant={props.assistant}
-                        description={description}
-                    />
+                    {props.account && offersGoodModel !== false ? (
+                        <Quiet>
+                            <span role="status">
+                                Checking whether its models are good enough…
+                            </span>
+                        </Quiet>
+                    ) : (
+                        <NextStep
+                            assistant={props.assistant}
+                            account={props.account}
+                            description={description}
+                        />
+                    )}
                 </div>
             )}
         </div>
@@ -213,14 +233,31 @@ function describeAccount(account: IAiAccount): string {
     );
 }
 
+function describeWeakModels(
+    description: IDescription,
+    account: IAiAccount,
+): string {
+    return account.plan === "free"
+        ? `The models that come with the free plan are not good enough for working on books. You need ${description.paidPlan}.`
+        : "The models that this account offers are not good enough for working on books.";
+}
+
 // What the person can do to get closer to using the AI, or how far Bloom is with it.
 const NextStep: React.FunctionComponent<{
     assistant: IAiAssistantInfo;
+    // One that cannot be used because of its models, or nothing.
+    account?: IAiAccount;
     description: IDescription;
 }> = (props) => {
     const { id, installed, setup } = props.assistant;
-    const start = () =>
-        postString(installed ? "aiChat/signIn" : "aiChat/install", id);
+    const start = () => {
+        if (installed)
+            postJson("aiChat/signIn", {
+                assistant: id,
+                account: props.account?.id ?? null,
+            });
+        else postString("aiChat/install", id);
+    };
 
     if (setup?.problem) {
         return (
@@ -279,6 +316,23 @@ const NextStep: React.FunctionComponent<{
                     onClick={() => postString("aiChat/cancelSetup", id)}
                 >
                     Cancel
+                </Button>
+            </>
+        );
+    }
+    if (props.account) {
+        return (
+            <>
+                <div>
+                    {describeWeakModels(props.description, props.account)}
+                </div>
+                <Button
+                    size="small"
+                    variant="outlined"
+                    data-testid={`ai-chat-other-account-${id}`}
+                    onClick={start}
+                >
+                    Sign in with another account
                 </Button>
             </>
         );

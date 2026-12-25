@@ -23,6 +23,9 @@ namespace Bloom.AiChat
         public override string Id => "claude";
 
         /// <inheritdoc />
+        public override string Name => "Claude Code";
+
+        /// <inheritdoc />
         public override string Maker => "Anthropic";
 
         /// <inheritdoc />
@@ -65,6 +68,8 @@ namespace Bloom.AiChat
                 id = folder,
                 email = (string)status?["email"],
                 plan = (string)status?["subscriptionType"],
+                // Every plan that has Claude Code has good ones.
+                offersGoodModel = true,
             };
         }
 

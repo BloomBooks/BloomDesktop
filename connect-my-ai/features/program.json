@@ -28,7 +28,7 @@
             "feature": "AiChat",
             "tier": "Pro",
             "since": "6.6",
-            "note": "It uses Claude Code, ChatGPT (Codex) or Gemini on this computer, with the person's own account. The settings list them all, with a button that installs one or signs in. For another AI app, the settings have words to copy."
+            "note": "It uses Claude Code, ChatGPT (Codex) or Gemini on this computer, with the person's own account. Claude and ChatGPT need a paid plan. The settings list them all, with a button that installs one or signs in. For another AI app, the settings have words to copy."
         },
         {
             "id": "send-ai-chats",

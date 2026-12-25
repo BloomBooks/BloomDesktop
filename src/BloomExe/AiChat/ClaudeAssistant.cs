@@ -268,9 +268,7 @@ namespace Bloom.AiChat
                             // "default" is one of the others, and "overflow" marks the older ones.
                             (string)m["value"] != "default"
                             && (bool?)m["overflow"] != true
-                            // It says that it did things that it did not do, and spoils the record
-                            // that Undo needs.
-                            && (string)m["value"] != "haiku"
+                            && !WeakModels.IsWeak("claude", (string)m["value"])
                         )
                         .Select(m => new AiModel
                         {

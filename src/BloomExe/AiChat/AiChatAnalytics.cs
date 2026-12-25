@@ -189,13 +189,16 @@ namespace Bloom.AiChat
         /// <param name="chosenApp">the id of the AI that the person uses, or empty</param>
         /// <param name="isInstalled">tells whether the AI with this id is on this computer</param>
         /// <param name="signedOut">the ids of the AIs that we know nobody to be signed in to</param>
+        /// <param name="withoutGoodModel">the ids of the AIs of which we know that no account has a model
+        /// that is good enough (see WeakModels)</param>
         public static string DescribeReadiness(
             bool inTeamCollection,
             bool subscriptionIncludesIt,
             string status,
             string chosenApp,
             Func<string, bool> isInstalled,
-            ICollection<string> signedOut
+            ICollection<string> signedOut,
+            ICollection<string> withoutGoodModel = null
         )
         {
             if (inTeamCollection)
@@ -210,6 +213,11 @@ namespace Bloom.AiChat
                 return "not-installed";
             if (installed.All(signedOut.Contains))
                 return "not-signed-in";
+            if (
+                withoutGoodModel != null
+                && installed.All(id => signedOut.Contains(id) || withoutGoodModel.Contains(id))
+            )
+                return "no-good-model";
             if (!hasChosen)
                 return "not-chosen";
             // Otherwise we are about to start it, and it may turn out that nobody is signed in.

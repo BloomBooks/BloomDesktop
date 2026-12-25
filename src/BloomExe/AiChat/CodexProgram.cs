@@ -26,6 +26,9 @@ namespace Bloom.AiChat
         public override string Id => "codex";
 
         /// <inheritdoc />
+        public override string Name => "ChatGPT/Codex";
+
+        /// <inheritdoc />
         public override string Maker => "OpenAI";
 
         /// <inheritdoc />
@@ -96,6 +99,15 @@ namespace Bloom.AiChat
                 await codex.Request("account/read", new JObject(), timeout.Token),
                 folder
             );
+        }
+
+        /// <inheritdoc />
+        protected override async Task<List<string>> AskForModels(string exePath, string folder)
+        {
+            using var timeout = new CancellationTokenSource(TimeToAnswer);
+            using var codex = await Connect(exePath, folder, timeout.Token);
+            var result = await codex.Request("model/list", new JObject(), timeout.Token);
+            return result["data"].Select(m => (string)m["id"]).ToList();
         }
 
         /// <summary>Read the result of account/read.</summary>

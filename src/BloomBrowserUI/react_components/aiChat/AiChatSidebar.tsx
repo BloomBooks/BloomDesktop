@@ -162,6 +162,7 @@ const OpenSidebar: React.FunctionComponent = () => {
             <AiChatSettings
                 chosen={conversation.assistant}
                 chosenAccount={conversation.account}
+                notice={conversation.notice}
                 models={conversation.models}
                 status={conversation.status}
                 choose={choose}

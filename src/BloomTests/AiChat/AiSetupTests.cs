@@ -29,9 +29,11 @@ namespace BloomTests.AiChat
         {
             public Func<AiInstaller, CancellationToken, Task> DoInstall;
             public Func<CancellationToken, Task<bool>> DoSignIn;
+            public string SignedInFolder;
             public string Place;
 
             public override string Id => "claude";
+            public override string Name => "Acme AI";
             public override string Maker => "Acme";
             protected override string ExeName => "no such program.exe";
 
@@ -49,7 +51,11 @@ namespace BloomTests.AiChat
                 string folder,
                 Action<string> openInBrowser,
                 CancellationToken cancel
-            ) => DoSignIn(cancel);
+            )
+            {
+                SignedInFolder = folder;
+                return DoSignIn(cancel);
+            }
         }
 
         [SetUp]
@@ -185,6 +191,16 @@ namespace BloomTests.AiChat
             await _setup.SignIn("claude");
             Assert.That(_signedIn, Is.EqualTo(new[] { "claude" }));
             Assert.That(_changes, Is.EqualTo(new[] { "signingIn", "none" }));
+        }
+
+        [Test]
+        public async Task SignIn_InPlaceOfAnAccount_UsesItsFolder()
+        {
+            _program.DoSignIn = _ => Task.FromResult(true);
+            await _setup.SignIn("claude", @"C:\other");
+            Assert.That(_program.SignedInFolder, Is.EqualTo(@"C:\other"));
+            await _setup.SignIn("claude");
+            Assert.That(_program.SignedInFolder, Is.EqualTo(_program.ChosenAccount));
         }
 
         [Test]
