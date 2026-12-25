@@ -269,3 +269,14 @@ content-copy steps the tests need.
 - **Idea:** have `capture-core.mjs` run the book path through `path.win32.normalize` (or
   `path.resolve`) before taking its folder.
 - **Context:** BL-17461, restarting the panel for Little Zebra back covers.
+
+## 2026-12-24 — The full C# suite can hang in `InputProcessorDetectorTests`, waiting for a click
+- **Cut:** the test switches the test process's keyboard. If a WinForms window from another test
+  is still alive, WinForms then shows "und-Latn is an invalid culture identifier" and waits. It
+  depends on which keyboards the computer has (seen on John's), and the run just looks idle.
+- **Workaround:** run the suite with `--filter "FullyQualifiedName!~InputProcessorDetectorTests"`
+  and that class by itself, where it passes.
+- **Idea:** give the test an STA thread of its own with no WinForms windows, or have the test
+  host turn WinForms exceptions into failures (`Application.SetUnhandledExceptionMode`).
+- **Context:** BL-17639. It hung four runs in two worktrees in one day. That another test's window
+  is the cause is a guess from its passing alone.
