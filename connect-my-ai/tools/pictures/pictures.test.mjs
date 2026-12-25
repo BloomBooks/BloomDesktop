@@ -251,6 +251,38 @@ test("check-fit --before leaves out what was so already, and reads a snapshot", 
     assert.deepEqual(faultsOf(json()), ["page 2: near the edge"]);
 });
 
+test("a book in a snapshot shows the languages of its collection", (t) => {
+    const { folder, makeBook } = makeCollection(t, {
+        settings: "<Language2Iso639Code>fr</Language2Iso639Code>",
+    });
+    const book = (more) =>
+        makeBook("Cat", {
+            pages: [
+                page(
+                    1,
+                    `<div class="bloom-translationGroup" data-default-languages="N1">${textBox("fr", "Un chat très long. ".repeat(60), { isShown: false })}</div>`,
+                ),
+            ],
+            head: kStyle(more),
+        });
+    book("");
+    take(folder, "before the change");
+    book("/* no difference to see */");
+    // The text is too long before and after, so nothing is new.
+    const { code, json } = run(
+        "check-fit",
+        folder,
+        "--before",
+        `${folder}@1`,
+        "--json",
+    );
+    assert.deepEqual(faultsOf(json()), []);
+    assert.equal(code, 0);
+    assert.equal(run("check-fit", folder).code, 3);
+    const byItsFile = path.join(folder, "Cats.bloomCollection@1");
+    assert.equal(run("check-fit", folder, "--before", byItsFile).code, 0);
+});
+
 // Four texts, of which the first two lie on each other, and the last two do when `second` is 0.
 const twoPairs = (first, second) =>
     kStyle(

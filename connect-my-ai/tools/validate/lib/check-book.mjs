@@ -119,7 +119,9 @@ export const checkBook = (input, { htmlOnly = false } = {}) => {
 
     const book = checkHtml(html, {
         customCss,
-        collectionLanguages: languagesOfCollection(path.dirname(folder)),
+        collectionLanguages: htmlOnly
+            ? undefined
+            : languagesOfCollection(path.dirname(folder)),
         findings,
     });
     if (htmlOnly) return { name, folder, htmlPath, findings: findings.list };

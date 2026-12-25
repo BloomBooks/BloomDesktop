@@ -954,6 +954,21 @@ describe("canvases", () => {
             const book = makeBook(change(GOOD, ...changes), {}, "Book", parent);
             assert.deepEqual(ruleIds(checkBook(book).findings), expected);
         });
+    test("--html-only does not read the languages of the collection around the book", () => {
+        const parent = fs.mkdtempSync(path.join(scratch, "languages-"));
+        fs.writeFileSync(path.join(parent, "x.bloomCollection"), kSettings);
+        const book = makeBook(
+            change(GOOD, inFrench('data-default-languages="N2"')),
+            {},
+            "Book",
+            parent,
+        );
+        assert.deepEqual(ruleIds(checkBook(book).findings), [kLanguages]);
+        assert.deepEqual(
+            ruleIds(checkBook(book, { htmlOnly: true }).findings),
+            [],
+        );
+    });
     breaks(
         "a role of the collection, when the collection is not known",
         [],

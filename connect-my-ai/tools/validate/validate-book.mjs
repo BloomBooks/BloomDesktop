@@ -18,7 +18,8 @@ One book gets a full report. Several books, or a collection, get one line each a
   --details        for several books, list the warnings too
   --info           list the info findings too (a single book's report has them already)
   --only <rules>   report only these rules, separated by commas (such as layout/empty-pane)
-  --html-only      check only the HTML file, not the pictures, recordings and meta.json near it
+  --html-only      check only the HTML file, not the pictures, recordings and meta.json near it, and
+                   without the collection's languages
   --json           print the findings as JSON
   --rules          list the rules
 

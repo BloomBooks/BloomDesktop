@@ -573,7 +573,9 @@ const checkLanguagesShown = ({ pages, dataDivs, collectionLanguages, add }) => {
                     el.has("bloom-translationGroup") &&
                     !el.has("bloom-imageDescription") &&
                     // The line at the top of a game, which Bloom's own pages have only in English.
-                    ![el, ...el.children].some((e) => e.has("GameHeader-style")),
+                    ![el, ...el.children].some((e) =>
+                        e.has("GameHeader-style"),
+                    ),
             )
             .map((group) => {
                 const languages = group.children
