@@ -178,3 +178,24 @@ test("a page that changed since the plan was made is skipped", (t) => {
     assert.match(result.out, /is not empty/);
     assert.equal(read("Cat"), filled);
 });
+
+for (const { name, content } of [
+    {
+        name: "the text and the picture changed places",
+        content: split(text, split("", cat, 90), 40),
+    },
+    {
+        name: "the strip was made a large blank area",
+        content: split(cat, split("", text, 30), 40),
+    },
+])
+    test(`a page is skipped when ${name} since the plan was made`, (t) => {
+        const { folder, planFile, read, file } = makePlan(t, { Cat: kStrip });
+        const changed = read("Cat").replace(kStrip, content);
+        assert.notEqual(changed, read("Cat"));
+        fs.writeFileSync(file("Cat"), changed);
+        const result = remove(folder, planFile, "--write");
+        assert.equal(result.code, 1);
+        assert.match(result.out, /Make a new plan/);
+        assert.equal(read("Cat"), changed);
+    });

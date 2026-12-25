@@ -38,18 +38,25 @@ const kNotChosen = new Set(["none", "false", "null", '""', "[]", "0"]);
 const kPersonsFiles = /^(customBookStyles\d*\.css|activities\/.+)$/i;
 
 /** Whether a changed setting is the person's choice. `setting` is an entry of compareBooks' settings. */
-function isChoice({ file, field, before, after }) {
+function isChoice({ file, field, before, after, isInFirstFile }) {
     if (kNotChosen.has(before) && kNotChosen.has(after)) return false;
     if (file === "meta.json")
         return kChoicesInMetaJson.has(field.split(".")[0]);
+    // Bloom chooses the theme when it writes the first appearance.json of a book, nearly always one of these two.
+    if (field === "cssThemeName" && isInFirstFile)
+        return !/^"(default|legacy-5-6)"$/.test(after);
     // Bloom works the others that begin so out from pageNumber-position, and writes them later.
     if (file === "appearance.json")
         return (
             field === "pageNumber-position" || !field.startsWith("pageNumber-")
         );
-    // Bloom adds what a newer version knows to publish-settings.json.
+    // Bloom adds what a newer version knows to publish-settings.json, and each language with "IncludeByDefault" or
+    // "ExcludeByDefault" until the person chooses.
     if (file === "publish-settings.json")
-        return before !== "none" && after !== "none";
+        return (
+            (before !== "none" && after !== "none") ||
+            /^"(Include|Exclude)"$/.test(after)
+        );
     return kChoicesInBookData.test(field);
 }
 

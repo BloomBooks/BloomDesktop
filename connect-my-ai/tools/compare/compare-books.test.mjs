@@ -409,6 +409,43 @@ test("game sounds, music, videos and activities", () => {
     ]);
 });
 
+test("another volume, and music or a game's sound turned off, are changes to the sound", () => {
+    const withSound = (attributes) => ({
+        pages: [
+            one,
+            page("p2", textBox("A dog ran."), {
+                attributes,
+            }),
+        ],
+    });
+    const changes = (before, after) =>
+        changeBook(withSound(after), withSound(before)).audio.changed.map(
+            (d) => [d.sound, d.change, d.detail],
+        );
+    const music = 'data-backgroundaudio="tune.mp3"';
+    assert.deepEqual(
+        changes(
+            `${music} data-backgroundaudiovolume="0.5"`,
+            `${music} data-backgroundaudiovolume="0.1"`,
+        ),
+        [["tune.mp3", "sound volume changed", "0.5 to 0.1"]],
+    );
+    // Without the attribute, the music of the page before goes on. Older Blooms wrote nothing where Bloom now writes "none".
+    for (const off of ["none", ""])
+        assert.deepEqual(changes("", `data-backgroundaudio="${off}"`), [
+            ["none", "sound added", undefined],
+        ]);
+    // Without the attribute, a game plays Bloom's own sound.
+    assert.deepEqual(changes("", 'data-correct-sound="none"'), [
+        ["none", "sound added", undefined],
+    ]);
+    const { outcome } = changeBook(
+        withSound('data-backgroundaudio="none"'),
+        withSound(""),
+    );
+    assert.equal(brokenExpectations(outcome, ["audio"]).length, 1);
+});
+
 // ---- pages and layout ----
 
 test("the look and language of a box, motion, links and right answers are settings of the page", () => {
@@ -435,6 +472,30 @@ test("the look and language of a box, motion, links and right answers are settin
         found.pages.content[0].detail,
         "gained bloom-borderstyle-black, correct-answer, data-href=#p1, data-initialrect=0 0 1 1, languages=V, reading order 2",
     );
+});
+
+test("another choice marked as the right one is reported, though the page has the same marks", () => {
+    const quiz = (right) =>
+        page(
+            "p1",
+            [1, 2, 3]
+                .map(
+                    (n) =>
+                        `<div class="checkbox-and-textbox-choice ${n === right ? "correct-answer" : ""}">${textBox(`Answer ${n}`)}</div>`,
+                )
+                .join(""),
+        );
+    const found = changeBook({ pages: [quiz(3)] }, { pages: [quiz(1)] });
+    assert.deepEqual(
+        found.pages.content.map((d) => [d.change, d.detail]),
+        [
+            [
+                "settings on the page",
+                "lost correct-answer (choice 1), gained correct-answer (choice 3)",
+            ],
+        ],
+    );
+    assert.equal(changeBook({}, { pages: [quiz(1)] }).pages, undefined);
 });
 
 test("removing an empty pane changes the layout and nothing else", () => {
@@ -583,6 +644,48 @@ test("styles, settings and files", () => {
     ]);
     assert.equal(found.settings[0].field, "title");
     assert.deepEqual(found.files.added, ["customBookStyles.css"]);
+});
+
+test("the settings in the first settings files of a book are compared with what Bloom assumes without them", () => {
+    const { styles, settings } = changeBook(
+        {
+            files: {
+                ...kFiles,
+                "appearance.json": JSON.stringify({
+                    cssThemeName: "default",
+                    fullBleed: false,
+                    "pageNumber-position": "hidden",
+                    "cover-topic-show": true,
+                    "cover-background-color": "#EE3644",
+                }),
+                "publish-settings.json": JSON.stringify({
+                    epub: { mode: "flowable", removeFontSizes: false },
+                }),
+            },
+        },
+        {
+            head: "<style>DIV.bloom-page.coverColor { background-color: #EE3644 !important; }</style>",
+        },
+    );
+    assert.deepEqual(styles, []);
+    assert.deepEqual(
+        settings.map((d) => [d.field, d.before, d.after]),
+        [
+            ["cssThemeName", '"legacy-5-6"', '"default"'],
+            ["pageNumber-position", '"automatic"', '"hidden"'],
+            ["epub.mode", '"fixed"', '"flowable"'],
+        ],
+    );
+});
+
+test("the description of the cover's picture is text and not a picture", () => {
+    const described = (words) => ({
+        data: `<div data-book="coverImageDescription" lang="en"><p>${words}</p></div>`,
+    });
+    const found = changeBook(described("A black cat."), described("A cat."));
+    assert.equal(found.text.wording.length, 1);
+    assert.deepEqual(found.pictures.changed, []);
+    assert.deepEqual(brokenExpectations(found.outcome, ["pictures"]), []);
 });
 
 // ---- awkward books ----
@@ -791,6 +894,47 @@ test("--expect-only-added-pages allows a new page and nothing else", () => {
     assert.deepEqual(brokenExpectations(added, kOnlyAdded), []);
     const alsoLost = changeBook({ pages: [one, three, extra] }).outcome;
     assert.equal(brokenExpectations(alsoLost, kOnlyAdded).length, 1);
+});
+
+test("--expect-only-added-pages notices what was added to a page whose number a new page has now", () => {
+    const kOnlyAdded = ["pages that were there before"];
+    const inserted = page("p9", textBox("Qui court ?", { lang: "fr" }), {
+        attributes: 'data-backgroundaudio="tune.mp3"',
+    });
+    const twoWith = (attributes) =>
+        two.replace('id="p2"', `id="p2" ${attributes}`);
+    const broken = (second) =>
+        brokenExpectations(
+            changeBook({ pages: [one, inserted, second, three] }).outcome,
+            kOnlyAdded,
+        );
+    assert.deepEqual(broken(two), []);
+    // The new page is page 2 now, as this one was before.
+    assert.equal(broken(twoWith('data-backgroundaudio="tune.mp3"')).length, 1);
+});
+
+test("no expectation holds for a book whose pages could not be compared", () => {
+    const before = makeCollection("before", { Cat: { id: "c" } });
+    const after = makeCollection("after", { Cat: { id: "c" } });
+    fs.rmSync(path.join(after, "Cat", "Cat.htm"));
+    for (const option of [
+        "--expect-no-text-change",
+        "--expect-no-picture-change",
+        "--expect-no-audio-change",
+        "--expect-only-added-pages",
+    ]) {
+        const { status, stdout } = spawnSync(
+            process.execPath,
+            [script, before, after, option],
+            { encoding: "utf8" },
+        );
+        assert.equal(status, 3, option);
+        assert.match(
+            stdout,
+            /EXPECTATION BROKEN: The pages could not be compared in 1 books: Cat/,
+        );
+        assert.doesNotMatch(stdout, /As expected/);
+    }
 });
 
 test("the color of the cover in the head is compared", () => {

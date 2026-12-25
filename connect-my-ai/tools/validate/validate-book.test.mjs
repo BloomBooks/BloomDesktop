@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkBook, fileOfSrc } from "./lib/check-book.mjs";
+import { booksInCollection, checkBook, fileOfSrc } from "./lib/check-book.mjs";
 import { checkHtml, textChecksums } from "./lib/check-html.mjs";
 import { parseHtml, parseStyle } from "./lib/parse-html.mjs";
 import { RULES } from "./lib/rules.mjs";
@@ -1167,6 +1167,24 @@ describe("the command", () => {
         );
         assert.match(out, /3 books: 1 with errors/);
         assert.equal(out.match(/collection\/unique-instance-ids/g).length, 1);
+    });
+    test("reports a book of a collection that has lost its page file", () => {
+        const collection = path.join(scratch, "Lost Pages");
+        makeBook(GOOD, {}, "Whole", collection);
+        makeBook(GOOD, {}, "Lost", collection);
+        fs.rmSync(path.join(collection, "Lost", "Lost.htm"));
+        fs.writeFileSync(
+            path.join(collection, "Lost Pages.bloomCollection"),
+            "<Collection/>",
+        );
+        const { code, out } = run(collection);
+        assert.equal(code, 1);
+        assert.match(out, /ERROR Lost: 1 error.*structure\/html-file/);
+        assert.match(out, /2 books: 1 with errors/);
+        // The other tools go through the books that Bloom shows.
+        assert.deepEqual(booksInCollection(collection), [
+            path.join(collection, "Whole"),
+        ]);
     });
 });
 

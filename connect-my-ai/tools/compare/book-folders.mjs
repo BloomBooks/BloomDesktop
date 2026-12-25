@@ -173,9 +173,9 @@ export function prefetchForComparing(before, after, pairs) {
             [b.files.get(b.pageFile), a.files.get(a.pageFile)],
             ...kSettingsFiles.map((name) => [b.find(name), a.find(name)]),
         ])
-            if (old && now && !old.isSameAs(now)) {
-                wanted.before.push(old);
-                wanted.after.push(now);
+            if (!old || !now || !old.isSameAs(now)) {
+                if (old) wanted.before.push(old);
+                if (now) wanted.after.push(now);
             }
     before.prefetch(wanted.before);
     after.prefetch(wanted.after);

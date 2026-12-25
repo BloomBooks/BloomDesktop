@@ -145,7 +145,7 @@ const main = (args) => {
             continue;
         }
         const inCollection = fs.statSync(input).isDirectory()
-            ? booksInCollection(input)
+            ? booksInCollection(input, { withLostPages: true })
             : undefined;
         if (!inCollection) {
             check(input);

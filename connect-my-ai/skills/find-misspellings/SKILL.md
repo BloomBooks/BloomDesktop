@@ -56,6 +56,10 @@ It makes a numbered page: each word in its sentence, with book and page, beside 
 person ticks answers, and a button copies them for the chat. Look at the page before they do, and check each row against
 the books.
 
+**Open the page in the person's own browser**, with `start "" "<file>"`, also when you talk in the panel inside Bloom.
+That panel is too narrow for the page and runs no scripts, so there the button does not show and what the person ticks
+does not reach you. Tell them that they can also answer in the chat by number: "1 change, 2 right as it is".
+
 Say what was not covered: words in pictures, slips in endings, and words that are always misspelled in the same way.
 
 ## 4. Correct what was approved

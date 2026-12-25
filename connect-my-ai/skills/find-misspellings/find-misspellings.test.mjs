@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { withBrowser } from "../../tools/pictures/browser.mjs";
 import {
     checkUsage,
     group,
@@ -57,4 +58,40 @@ test("the page for the speaker has the chosen suspects, and is not written into 
         find("--from", chosen, "--page", path.join(folder, "words.html")).code,
         1,
     );
+});
+
+test("the button hands over the answers, and does not show where the page may run no scripts", async (t) => {
+    const { root, folder } = makeText(t, [
+        ...kUsual,
+        "A da nuxunnnen koota daga.",
+    ]);
+    const html = path.join(root, "words.html");
+    find(folder, "--lang", "snk", "--page", html);
+    const { alone, inPanel } = await withBrowser(async (browser) => {
+        const tab = await browser.open(html);
+        return tab.run(
+            async (source) => {
+                /* global document */
+                const panel = document.createElement("iframe");
+                panel.sandbox = "allow-same-origin"; // as in Bloom's AiChatMessage.tsx
+                panel.srcdoc = source;
+                document.body.append(panel);
+                await new Promise((resolve) => (panel.onload = resolve));
+                const isShown = (page) =>
+                    page.querySelector("button").getClientRects().length > 0;
+                document.querySelector("input[type=checkbox]").click();
+                document.querySelector("button").click();
+                return {
+                    alone: [
+                        isShown(document),
+                        document.querySelector("output").textContent,
+                    ],
+                    inPanel: isShown(panel.contentDocument),
+                };
+            },
+            fs.readFileSync(html, "utf8"),
+        );
+    });
+    assert.deepEqual(alone, [true, "Copied. Now paste them in the chat."]);
+    assert.equal(inPanel, false);
 });

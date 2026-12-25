@@ -168,24 +168,30 @@ const kNotText = /^(script|style|svg|label)$/;
 const isSentence = (n) => has(n, "audio-sentence") && attr(n, "id");
 
 /**
- * The paragraphs of a text box: [{ text, sentences }]. `text` is as a reader sees it, with a newline
- * where the box has a line break, and `sentences` are the ids of the recordings that cover it.
+ * The paragraphs of a text box: [{ text, sentences, isAllMarked }]. `text` is as a reader sees it, with a newline
+ * where the box has a line break, `sentences` are the ids of the recordings that cover it, and `isAllMarked` is
+ * false when some of the text is in none of them.
  */
 function readParagraphs(box) {
     const paragraphs = [];
     let raw = "";
     let ids = new Set();
+    let isAllMarked = true;
     const end = () => {
         const text = raw.split("\n").map(readableText).filter(Boolean).join("\n");
-        if (text) paragraphs.push({ text, sentences: [...ids] });
+        if (text) paragraphs.push({ text, sentences: [...ids], isAllMarked });
         raw = "";
         ids = new Set();
+        isAllMarked = true;
     };
     const visit = (node, sentence) => {
         if (node.nodeName === "#text") {
             // A line break in the file is only a space to a reader.
             raw += node.value.replace(/[\r\n]+/g, " ");
-            if (sentence && node.value.trim()) ids.add(sentence);
+            if (node.value.trim()) {
+                if (sentence) ids.add(sentence);
+                else isAllMarked = false;
+            }
             return;
         }
         if (!node.tagName || kNotText.test(node.tagName) || has(node, "bloom-ui")) return;
@@ -229,7 +235,7 @@ export const kKinds = {
 /**
  * Reads a book for its words and settings. Texts are in the order of the book:
  * { page, pageId, kind, key, lang, shown, style, text, recording } with one entry for each paragraph, where
- * `recording` is "yes", "some", "none yet" (marked for recording, but no sound file) or "not marked".
+ * `recording` is "yes", "some" (of its text), "none yet" (marked for recording, but no sound file) or "not marked".
  */
 export function readBook({ folder, collection }) {
     const file = bookFile(folder);
@@ -242,21 +248,21 @@ export function readBook({ folder, collection }) {
             .map((n) => n.replace(/\.\w+$/, "").toLowerCase()),
     );
     const isRecorded = (id) => sounds.has(id.toLowerCase());
-    const recordingOf = (ids) => {
+    const recordingOf = (ids, isAllMarked) => {
         if (!ids.length) return "not marked";
         const count = ids.filter(isRecorded).length;
         if (!count) return "none yet";
-        return count === ids.length ? "yes" : "some";
+        return isAllMarked && count === ids.length ? "yes" : "some";
     };
 
     const texts = [];
     const add = (box, about) => {
-        for (const { text, sentences } of readParagraphs(box))
+        for (const { text, sentences, isAllMarked } of readParagraphs(box))
             texts.push({
                 ...about,
                 lang: attr(box, "lang"),
                 text,
-                recording: recordingOf(sentences),
+                recording: recordingOf(sentences, isAllMarked),
             });
     };
 
@@ -310,13 +316,12 @@ export function readBook({ folder, collection }) {
             isMatter,
             name,
             size: classes(node).find((c) => /(Portrait|Landscape|Square)$/.test(c)) ?? "",
-            hasMedia: !!all(
-                node,
-                (n) =>
-                    /^(video|iframe)$/.test(n.tagName) ||
-                    has(n, "bloom-widgetContainer") ||
-                    has(n, "bloom-interactive-page"),
-            ).length,
+            // The box for a video or an activity can still wait for one.
+            hasMedia:
+                all(node, (n) => /^(video|source|iframe)$/.test(n.tagName) && attr(n, "src"))
+                    .length > 0 ||
+                (has(node, "bloom-interactive-page") &&
+                    !all(node, (n) => has(n, "bloom-noWidgetSelected")).length),
             node,
         };
         for (const box of all(node, (n) => has(n, "bloom-editable"))) {

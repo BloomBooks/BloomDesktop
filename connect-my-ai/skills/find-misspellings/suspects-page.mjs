@@ -119,8 +119,10 @@ ${section(
 )}
 ${choicePart}
 ${endingPart}
-<p><button>${label.copy}</button> <output></output></p>
+<p hidden><button>${label.copy}</button> <output></output></p>
 <script>
+// Where no script runs, as in the panel inside Bloom, the button could do nothing, so it stays away.
+document.querySelector("button").parentElement.hidden = false;
 document.querySelector("button").onclick = () => {
     const answers = new Map();
     for (const input of document.querySelectorAll("[data-for]")) {

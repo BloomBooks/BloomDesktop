@@ -254,12 +254,21 @@ function measurePages(withMatter) {
                 });
             }
             const overlaps = texts.flatMap((a, i) =>
-                texts.slice(i + 1).flatMap((b) => {
-                    for (const one of a.words)
-                        for (const two of b.words)
-                            if (overlap(one.ink, two.ink))
-                                return [[one.text, two.text]];
-                    return [];
+                texts.slice(i + 1).flatMap((b, j) => {
+                    const pairs = a.words.flatMap((one) =>
+                        b.words
+                            .filter((two) => overlap(one.ink, two.ink))
+                            .map((two) => [one.text, two.text]),
+                    );
+                    return pairs.length
+                        ? [
+                              {
+                                  texts: [i, i + 1 + j],
+                                  words: pairs[0],
+                                  times: pairs.length,
+                              },
+                          ]
+                        : [];
                 }),
             );
             return {
@@ -273,6 +282,7 @@ function measurePages(withMatter) {
                     height: mm(p.bottom - p.top),
                 })),
                 overlaps,
+                texts: texts.length,
                 words: boxes.reduce((sum, b) => sum + b.words, 0),
                 boxes,
             };
@@ -283,15 +293,21 @@ const kSlack = 0.6; // mm: less than this is a rounding of the layout, not somet
 const few = (words) =>
     `“${words.slice(0, 8).join(" ")}${words.length > 8 ? " …" : ""}”`;
 
-/** What is wrong with a page: [{ kind, size, text }], where a larger size is worse. */
+/**
+ * What is wrong with a page: [{ kind, size, text, of }], where a larger size is worse, and `of` says which text of
+ * the page it is about, or which two.
+ */
 export function findFaults(page, limits) {
     const edge = limits.edge ?? (page.isScreen ? 1 : 3);
-    const overlaps = page.overlaps.map(([one, two]) => ({
-        kind: "overlaps",
-        size: 1,
-        text: `“${one}” and “${two}”, from two texts, lie on each other`,
-    }));
-    const inBoxes = page.boxes.flatMap((b) => {
+    const overlaps = page.overlaps.map(
+        ({ texts, words: [one, two], times }) => ({
+            kind: "overlaps",
+            of: texts.join(" and "),
+            size: times,
+            text: `“${one}” and “${two}”, from two texts, lie on each other`,
+        }),
+    );
+    const inBoxes = page.boxes.flatMap((b, i) => {
         const where = b.lang ? ` (${b.lang})` : "";
         const faults = [];
         if (b.cutOff.length)
@@ -321,7 +337,7 @@ export function findFaults(page, limits) {
                         ? `the text${where} lies ${-b.toPicture} mm over a picture`
                         : `the text${where} is ${b.toPicture} mm from a picture`,
             });
-        return faults;
+        return faults.map((f) => ({ ...f, of: `${i}` }));
     });
     return [...inBoxes, ...overlaps];
 }
@@ -397,18 +413,39 @@ function gapsOf(pages) {
 const describeGaps = (g) =>
     `usually ${g.usual} mm, the smallest ${g.smallest} mm (${g.on})`;
 
+/** The same faults, with `of` as the place in the row of those of its kind, the worst first. */
+const byRank = (faults) =>
+    [...faults]
+        .sort((a, b) => b.size - a.size)
+        .map((f, _, all) => ({
+            ...f,
+            of: `${all.filter((o) => o.kind === f.kind).indexOf(f)}`,
+        }));
+
 /** The faults of a page that it did not have before, or had less. `usualShare`: see usualShareKept. */
 export function findWorse(page, earlier, limits, usualShare) {
-    const old = findFaults(earlier, limits);
-    const worst = (kind) =>
-        Math.max(0, ...old.filter((f) => f.kind === kind).map((f) => f.size));
-    const worse = findFaults(page, limits)
+    // When the texts cannot be paired, the worst fault is held against the worst one before, and so on.
+    const isSame =
+        page.texts === earlier.texts &&
+        page.boxes.length === earlier.boxes.length;
+    const [now, old] = [page, earlier].map((p) => {
+        const faults = findFaults(p, limits);
+        return isSame ? faults : byRank(faults);
+    });
+    const sizeBefore = ({ kind, of }) =>
+        Math.max(
+            0,
+            ...old
+                .filter((f) => f.kind === kind && f.of === of)
+                .map((f) => f.size),
+        );
+    const worse = now
         .filter(
-            (f) => f.size > worst(f.kind) + (f.kind === "cut off" ? 0 : 0.3),
+            (f) => f.size > sizeBefore(f) + (f.kind === "cut off" ? 0 : 0.3),
         )
         .map((f) => ({
             ...f,
-            was: worst(f.kind)
+            was: sizeBefore(f)
                 ? "it was so before, but less"
                 : "it was not so before",
         }));

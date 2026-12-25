@@ -4,7 +4,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/** The install folders of every Bloom here, the ordinary release first. */
+/**
+ * The install folders of every Bloom here, the ordinary release first. Bloom's older installer has no "current", but a
+ * folder for each version, such as app-6.2.7114, and there only the newest counts.
+ */
 export function installedBlooms() {
     const root = process.env.LOCALAPPDATA;
     const names =
@@ -12,7 +15,18 @@ export function installedBlooms() {
     const rank = (n) => ["bloom", "bloombeta", "bloomalpha"].indexOf(n.toLowerCase()) + 1 || 9;
     return [
         process.env.BLOOM_FOLDER, // For an installation in an unusual place.
-        ...names.sort((a, b) => rank(a) - rank(b)).map((n) => path.join(root, n, "current")),
+        ...names
+            .sort((a, b) => rank(a) - rank(b))
+            .map((n) => path.join(root, n))
+            .filter((product) => fs.statSync(product).isDirectory())
+            .map((product) => {
+                const versions = fs.readdirSync(product).filter((n) => /^app-\d/.test(n));
+                versions.sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+                const current = path.join(product, "current");
+                return fs.existsSync(current) || !versions.length
+                    ? current
+                    : path.join(product, versions[0]);
+            }),
     ].filter((f) => f && fs.existsSync(f));
 }
 

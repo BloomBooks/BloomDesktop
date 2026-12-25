@@ -48,8 +48,8 @@ against that. **Anything that you did not intend is a mistake of yours until you
 perfectly valid and still have lost a paragraph.
 
 - `--expect-no-text-change`, `--expect-no-picture-change` and `--expect-no-audio-change` make the command exit with 3
-  when something changed that must not. `--expect-only-added-pages` does this for a job that only adds pages.
-  `--summary` leaves out the details of each book.
+  when something changed that must not, and when the pages of a book could not be compared.
+  `--expect-only-added-pages` does this for a job that only adds pages. `--summary` leaves out the details of each book.
 - Too few changed books is a mistake too. Compare the number with what you announced.
 - "Text changed but the recording did not" means that readers will hear the old words. Tell the person which sentences
   those are.
