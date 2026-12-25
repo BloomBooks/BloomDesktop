@@ -25,7 +25,10 @@ namespace Bloom.web
             // or when something else that would compete for the lock is running. In particular, when
             // it runs on the UI thread and uses the lock, the link in the problem report dialog to
             // view the new issue doesn't work immediately. See BL-14408.
-            apiHandler.RegisterEndpointHandler("link", HandleLink, false, false);
+            // It opens whatever it gets, which can be a program.
+            apiHandler
+                .RegisterEndpointHandler("link", HandleLink, false, false)
+                .OnlyForBloomsPages = true;
         }
 
         /// <summary>

@@ -44,39 +44,62 @@ const Limit: React.FunctionComponent<{ limit: IAiUsageLimit }> = (props) => {
             }
             css={css`
                 flex: 1;
-                color: ${kChatQuietText};
-                font-size: 11px;
+            `}
+        >
+            <LimitBar
+                name={describePeriod(minutes)}
+                amount={`${percent}% used`}
+                percent={percent}
+                color={color}
+            />
+        </div>
+    );
+};
+
+// One limit, with a bar under its name and amount.
+export const LimitBar: React.FunctionComponent<{
+    name: string;
+    amount: string;
+    // How much of the bar is filled. It can be out of range.
+    percent: number;
+    color: string;
+}> = (props) => (
+    <div
+        css={css`
+            color: ${kChatQuietText};
+            font-size: 11px;
+        `}
+    >
+        <div
+            css={css`
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                column-gap: 8px;
+                margin-bottom: 3px;
+            `}
+        >
+            <span>{props.name}</span>
+            <span>{props.amount}</span>
+        </div>
+        <div
+            css={css`
+                height: 3px;
+                border-radius: 2px;
+                overflow: hidden;
+                background: ${kChatBorder};
             `}
         >
             <div
                 css={css`
-                    display: flex;
-                    justify-content: space-between;
-                    margin-bottom: 3px;
+                    width: ${Math.min(100, Math.max(0, props.percent))}%;
+                    height: 100%;
+                    background: ${props.color};
                 `}
-            >
-                <span>{describePeriod(minutes)}</span>
-                <span>{percent}% used</span>
-            </div>
-            <div
-                css={css`
-                    height: 3px;
-                    border-radius: 2px;
-                    overflow: hidden;
-                    background: ${kChatBorder};
-                `}
-            >
-                <div
-                    css={css`
-                        width: ${Math.min(percent, 100)}%;
-                        height: 100%;
-                        background: ${color};
-                    `}
-                />
-            </div>
+            />
         </div>
-    );
-};
+    </div>
+);
 
 function describePeriod(minutes: number): string {
     const hours = Math.round(minutes / 60);

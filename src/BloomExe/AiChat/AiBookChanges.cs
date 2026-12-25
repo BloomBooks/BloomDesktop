@@ -3,12 +3,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
+using Bloom.Utils;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
@@ -27,8 +26,8 @@ namespace Bloom.AiChat
         /// <summary>See AiProgram.Id.</summary>
         public string assistant;
 
-        /// <summary>The Bloom whose AI does it, or null in a file that does not say so.</summary>
-        public int? processId;
+        /// <summary>The Bloom whose AI does it.</summary>
+        public int processId;
 
         /// <summary>The latest snapshot from before this work.</summary>
         public int latestSnapshot;
@@ -37,6 +36,12 @@ namespace Bloom.AiChat
         /// The names of the folders of the books that the AI has locked now, which nobody else can have changed.
         /// </summary>
         public List<string> books = new List<string>();
+
+        /// <summary>
+        /// Whether we have recorded what the AI did, after Bloom had closed. What has changed since then is not the AI's, but
+        /// the person has not seen the offer to undo its work.
+        /// </summary>
+        public bool isRecorded;
     }
 
     /// <summary>
@@ -63,6 +68,9 @@ namespace Bloom.AiChat
 
         // What the AI is doing now, as it is in FileOfWorkUnderway, or null. Also protects that file.
         private WorkUnderway _workUnderway;
+
+        // Whether the file, if there is one, is about our AI, or about one whose Bloom has closed.
+        private bool _workUnderwayIsOurs;
         private readonly object _workUnderwayLock = new object();
 
         // Recording is done one at a time, because Stop and the end of the turn can come together.
@@ -102,6 +110,7 @@ namespace Bloom.AiChat
                     processId = Environment.ProcessId,
                     latestSnapshot = _latestSnapshot,
                 };
+                _workUnderwayIsOurs = true;
                 SaveWorkUnderway();
             }
         }
@@ -114,7 +123,10 @@ namespace Bloom.AiChat
             lock (_workUnderwayLock)
             {
                 _workUnderway = null;
-                SaveWorkUnderway();
+                // Otherwise the file can be about the AI of another Bloom that has this collection open.
+                if (_workUnderwayIsOurs)
+                    SaveWorkUnderway();
+                _workUnderwayIsOurs = false;
             }
         }
 
@@ -137,11 +149,10 @@ namespace Bloom.AiChat
         {
             get
             {
-                var path = Encoding.UTF8.GetBytes(
+                var id = MiscUtils.GetMd5HashOfString(
                     _collectionSettings.FolderPath.ToLowerInvariant()
                 );
-                var name = $"at work {Convert.ToHexString(MD5.HashData(path))}.json";
-                return Path.Combine(SnapshotTool.StoresFolder, name);
+                return Path.Combine(SnapshotTool.StoresFolder, $"at work {id}.json");
             }
         }
 
@@ -192,14 +203,20 @@ namespace Bloom.AiChat
             var json = RobustFile.ReadAllText(FileOfWorkUnderway);
             var work = JsonConvert.DeserializeObject<WorkUnderway>(json);
             // Another Bloom has this collection open too, and its AI is still at work.
-            if (work.processId is { } id && id != Environment.ProcessId && IsRunningBloom(id))
+            if (work.processId != Environment.ProcessId && IsRunningBloom(work.processId))
                 return null;
+            _workUnderwayIsOurs = true;
             _latestSnapshot = work.latestSnapshot;
             var before = SnapshotTool.List(_collectionSettings.FolderPath, work.chatId);
             // If another AI has recorded the state of the books since, what has changed after that can be its work.
             if ((bool?)before.LastOrDefault()?["byOther"] != false)
                 work.books.Clear();
-            snapshots = RecordWork(work.chatId, out _, work.books.Contains);
+            snapshots = work.isRecorded
+                ? before
+                : RecordWork(work.chatId, out _, work.books.Contains);
+            work.isRecorded = true;
+            lock (_workUnderwayLock)
+                RobustFile.WriteAllText(FileOfWorkUnderway, JsonConvert.SerializeObject(work));
             return work;
         }
 

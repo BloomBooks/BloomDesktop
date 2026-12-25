@@ -43,7 +43,13 @@ namespace BloomTests.AiChat
                 string details
             ) => Permissions.Add((id, what, details));
 
-            public void OnTurnEnded(AiAssistant from, string problem) => Problems.Add(problem);
+            public readonly List<string> Categories = new List<string>();
+
+            public void OnTurnEnded(AiAssistant from, string problem, string category = null)
+            {
+                Categories.Add(category);
+                Problems.Add(problem);
+            }
 
             public void OnModels(AiAssistant from, List<AiModel> models) => Models = models;
 
@@ -61,7 +67,7 @@ namespace BloomTests.AiChat
             // Null when the test expects none.
             public List<string> Exits;
 
-            public void OnExited(AiAssistant from, string problem)
+            public void OnExited(AiAssistant from, string problem, string category = null)
             {
                 Assert.That(Exits, Is.Not.Null, "No program was running");
                 Exits.Add(problem);
@@ -594,7 +600,10 @@ namespace BloomTests.AiChat
             );
             var told = _listener.Problems.Single();
             Assert.That(told, Does.Contain(expected));
-            Assert.That(AiChatAnalytics.CategorizeProblem(told), Is.EqualTo(expectedCategory));
+            Assert.That(
+                _listener.Categories.Single() ?? AiChatAnalytics.CategorizeProblem(told),
+                Is.EqualTo(expectedCategory)
+            );
         }
 
         [Test]
@@ -634,6 +643,74 @@ namespace BloomTests.AiChat
 
                 var credit = await _listener.Credit.Task.WaitAsync(System.TimeSpan.FromSeconds(30));
                 Assert.That(credit.keyLeft, Is.EqualTo(3));
+            }
+            finally
+            {
+                Bloom.Utils.ServiceKeyStore.FolderForTests = null;
+            }
+        }
+
+        [Test]
+        public void OpenRouter_KeyIsReplaced_TheNextMessageUsesIt_InTheSameConversation()
+        {
+            using var folder = new BloomTemp.TemporaryFolder("AiAssistantTests-replacedKey");
+            Bloom.Utils.ServiceKeyStore.FolderForTests = folder.FolderPath;
+            // Answers each message with the key that it got when it started, and what it was told to go on with.
+            var exe = AiProgramTests.MakeProgram(
+                folder,
+                @"(() => {
+                    let resumed = ""nothing"";
+                    return (m) => {
+                        const reply = (result) => write({ id: m.id, result });
+                        const tell = (method, params) => write({ method, params });
+                        if (m.method === ""initialize"") reply({});
+                        if (m.method === ""model/list"") reply({ data: [] });
+                        if (m.method === ""thread/start"") reply({ thread: { id: ""t1"" } });
+                        if (m.method === ""thread/resume"") {
+                            resumed = m.params.threadId;
+                            reply({ thread: { id: resumed } });
+                        }
+                        if (m.method === ""turn/start"") {
+                            const text = `${process.env.BLOOM_OPENROUTER_KEY} ${resumed}`;
+                            tell(""turn/started"", { turn: { id: ""a"" } });
+                            tell(""item/completed"", { item: { type: ""agentMessage"", id: ""i"", text } });
+                            tell(""turn/completed"", { turn: { status: ""completed"" } });
+                        }
+                    };
+                })()"
+            );
+            try
+            {
+                OpenRouterProgram.Key = "old";
+                using var openRouter = new OpenRouterAssistant(
+                    AiProgram.Get("openrouter"),
+                    _listener
+                )
+                {
+                    CanHideFiles = () => false,
+                };
+                string Ask()
+                {
+                    var before = _listener.Problems.Count;
+                    openRouter.Send("hello", new string[0]);
+                    Assert.That(
+                        System.Threading.SpinWait.SpinUntil(
+                            () => _listener.Problems.Count > before,
+                            System.TimeSpan.FromSeconds(60)
+                        ),
+                        Is.True
+                    );
+                    Assert.That(_listener.Problems.Last(), Is.Null);
+                    return _listener.Texts.Last().text;
+                }
+                openRouter.Start(exe, folder.FolderPath, folder.FolderPath);
+                Assert.That(Ask(), Is.EqualTo("old nothing"));
+                Assert.That(Ask(), Is.EqualTo("old nothing"), "the same program goes on");
+
+                OpenRouterProgram.Key = "new";
+
+                Assert.That(Ask(), Is.EqualTo("new t1"));
+                Assert.That(Ask(), Is.EqualTo("new t1"));
             }
             finally
             {

@@ -82,8 +82,8 @@ namespace Bloom.AiChat
         public override void UseAccount(IDictionary<string, string> environment, string folder) =>
             SetAccountFolder(environment, kFolderVariable, UsualFolder, folder);
 
-        /// <summary>What we call the permissions that Codex gives to the commands that the AI runs.</summary>
-        internal const string kPermissions = "bloom";
+        // Prefer the kind of protection that needs no administrator, on computers that have it.
+        internal const string kPreferredProtection = "features.prefer_mxc=true";
 
         /// <summary>
         /// The settings for Codex that let commands write in the collection, which they start in, and in the chat's folder,
@@ -95,17 +95,27 @@ namespace Bloom.AiChat
         {
             // A string in JSON is one in TOML too.
             string Quote(string path) => JsonConvert.ToString(path);
-            const string kTable = "permissions." + kPermissions;
+            const string kName = "bloom";
+            const string kTable = "permissions." + kName;
             return new[]
             {
+                kPreferredProtection,
                 kTable + ".extends=':workspace'",
                 // The guide's tools talk to this Bloom.
                 kTable + ".network.enabled=true",
                 $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny'}}",
+                $"default_permissions='{kName}'",
             };
         }
 
-        // By the path of the program.
+        /// <summary>The arguments that give Codex these settings, in place of those that the person has.</summary>
+        internal static IEnumerable<string> MakeArguments(IEnumerable<string> settings) =>
+            settings.SelectMany(setting => new[] { "-c", setting });
+
+        // Tests replace it.
+        internal TimeSpan TimeToTryHiding = TimeSpan.FromSeconds(30);
+
+        // What we have found out, by the path of the program.
         private static readonly ConcurrentDictionary<string, bool> kCanHideFiles =
             new ConcurrentDictionary<string, bool>();
 
@@ -114,50 +124,40 @@ namespace Bloom.AiChat
         /// protection of Windows, it would refuse to run any command with such permissions. This runs Codex for a moment.
         /// </summary>
         /// <param name="folder">see AiAccount.id</param>
-        internal bool CanHideFiles(string folder) =>
-            kCanHideFiles.GetOrAdd(
-                FindExe() ?? "",
-                exePath =>
-                {
-                    if (exePath == "")
-                        return false;
-                    const int kExitCode = 7;
-                    var start = ProcessExtra.GetHiddenStartInfo(exePath);
-                    foreach (
-                        var argument in new[] { "sandbox", "-c", "features.prefer_mxc=true" }
-                            .Concat(
-                                GetPermissions(Path.GetTempPath())
-                                    .SelectMany(s => new[] { "-c", s })
-                            )
-                            .Concat(
-                                new[]
-                                {
-                                    "-P",
-                                    kPermissions,
-                                    "cmd.exe",
-                                    "/d",
-                                    "/c",
-                                    "exit " + kExitCode,
-                                }
-                            )
-                    )
-                        start.ArgumentList.Add(argument);
-                    UseAccount(start.Environment, folder);
-                    try
-                    {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                        return ProcessExtra
-                                .RunHidden(start, timeout.Token)
-                                .GetAwaiter()
-                                .GetResult()
-                                .exitCode == kExitCode;
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        return false;
-                    }
-                }
-            );
+        internal bool CanHideFiles(string folder)
+        {
+            var exePath = FindExe();
+            if (exePath == null)
+                return false;
+            if (kCanHideFiles.TryGetValue(exePath, out var known))
+                return known;
+            const int kExitCode = 7;
+            var start = ProcessExtra.GetHiddenStartInfo(exePath);
+            foreach (
+                var argument in MakeArguments(GetPermissions(Path.GetTempPath()))
+                    .Prepend("sandbox")
+                    .Concat(new[] { "cmd.exe", "/d", "/c", "exit " + kExitCode })
+            )
+                start.ArgumentList.Add(argument);
+            UseAccount(start.Environment, folder);
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeToTryHiding);
+                var (exitCode, _, _) = ProcessExtra
+                    .RunHidden(start, timeout.Token)
+                    .GetAwaiter()
+                    .GetResult();
+                return kCanHideFiles[exePath] = exitCode == kExitCode;
+            }
+            catch (OperationCanceledException)
+            {
+                // It can be the first start after an update, so the next chat tries again.
+                Logger.WriteEvent(
+                    "AI chat: Codex did not say in time whether it can hide the person's keys, so this chat does not hide them"
+                );
+                return false;
+            }
+        }
 
         private async Task<JsonRpcProgram> Connect(
             string exePath,

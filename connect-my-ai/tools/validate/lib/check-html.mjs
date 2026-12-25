@@ -275,7 +275,10 @@ const checkStructure = ({
             );
     }
     for (const el of everything) {
-        const wrongName = Object.keys(el.attrs).find((name) => !IS_XML_NAME.test(name));
+        // Bloom leaves out a quote that stands alone, as in title="a dog"".
+        const wrongName = Object.keys(el.attrs).find(
+            (name) => !IS_XML_NAME.test(name) && !/^["']$/.test(name),
+        );
         if (wrongName !== undefined)
             add(
                 "structure/attributes",

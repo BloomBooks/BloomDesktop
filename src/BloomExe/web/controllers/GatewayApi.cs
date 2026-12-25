@@ -73,12 +73,14 @@ namespace Bloom.web.controllers
         {
             foreach (var service in kServices)
             {
-                apiHandler.RegisterAsyncEndpointHandler(
-                    "gateway/" + service,
-                    request => PassOnToGateway(request, service),
-                    handleOnUiThread: false,
-                    requiresSync: false
-                );
+                apiHandler
+                    .RegisterAsyncEndpointHandler(
+                        "gateway/" + service,
+                        request => PassOnToGateway(request, service),
+                        handleOnUiThread: false,
+                        requiresSync: false
+                    )
+                    .OnlyForBloomsPages = true;
             }
         }
 

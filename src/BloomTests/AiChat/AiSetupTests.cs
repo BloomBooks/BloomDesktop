@@ -33,6 +33,10 @@ namespace BloomTests.AiChat
             public string Place;
 
             public override string Id => "claude";
+
+            // Null means its own.
+            public string OtherProgram;
+            public override string ProgramId => OtherProgram ?? Id;
             public override string Name => "Acme AI";
             public override string Maker => "Acme";
             public override string AnalyticsName => "acme";
@@ -82,6 +86,53 @@ namespace BloomTests.AiChat
                     _changes.Add(state == null ? "none" : $"{state.step} {state.problem}".Trim()),
                 SignedIn = (id, account) => _signedIn.Add(id),
             };
+        }
+
+        [Test]
+        public async Task Install_ProgramThatTwoAisUse_IsOneInstallation_ForBothCards()
+        {
+            _program.OtherProgram = "codex";
+            var changes = new List<string>();
+            _setup.Changed = (id, state) => changes.Add($"{id} {state?.step ?? "none"}");
+            var count = 0;
+            var started = new TaskCompletionSource();
+            _program.DoInstall = async (_, cancel) =>
+            {
+                count++;
+                started.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancel);
+            };
+
+            var install = _setup.Install("openrouter");
+            await started.Task;
+            Assert.That(_setup.GetState("codex")?.step, Is.EqualTo("installing"));
+            await _setup.Install("codex").WaitAsync(TimeSpan.FromSeconds(60));
+            Assert.That(count, Is.EqualTo(1));
+
+            await _setup.Cancel("codex");
+            await install;
+            Assert.That(
+                changes,
+                Is.EqualTo(
+                    new[]
+                    {
+                        "codex installing",
+                        "openrouter installing",
+                        "codex none",
+                        "openrouter none",
+                    }
+                )
+            );
+        }
+
+        [Test]
+        public async Task SignIn_ToOneOfTwoAisWithTheSameProgram_IsNotOnTheCardOfTheOther()
+        {
+            _program.OtherProgram = "codex";
+            _program.DoSignIn = _ => Task.FromResult(false);
+            await _setup.SignIn("codex");
+            Assert.That(_setup.GetState("codex").problem, Is.Not.Null);
+            Assert.That(_setup.GetState("openrouter"), Is.Null);
         }
 
         [TearDown]

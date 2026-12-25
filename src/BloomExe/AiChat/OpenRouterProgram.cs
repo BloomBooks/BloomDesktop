@@ -56,6 +56,9 @@ namespace Bloom.AiChat
         public override string Id => "openrouter";
 
         /// <inheritdoc />
+        public override string ProgramId => "codex";
+
+        /// <inheritdoc />
         public override string Name => "OpenRouter";
 
         /// <inheritdoc />
@@ -102,9 +105,18 @@ namespace Bloom.AiChat
         )
         {
             var key = Key;
-            return key == null
-                ? null
-                : new AiAccount { id = "", credit = await OpenRouterClient.GetCredit(key) };
+            return key == null ? null : MakeAccount(await OpenRouterClient.GetCredit(key));
+        }
+
+        private static AiAccount MakeAccount(OpenRouterCredit credit) =>
+            new AiAccount { id = "", credit = credit };
+
+        /// <summary>What Describe returns for a key of which we know this already.</summary>
+        internal AiAssistantInfo DescribeWith(OpenRouterCredit credit)
+        {
+            var info = DescribeWithoutAccounts();
+            info.accounts.Add(MakeAccount(credit));
+            return info;
         }
 
         /// <summary>

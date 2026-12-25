@@ -316,6 +316,36 @@ describe("the HTML file", () => {
             '<div class="bloom-canvas-element bloom-backgroundImage" style="width:100%; height:100%;" data-bubble="{`style`:`none`,`tails":[{`tipX`:9}],`level":1}">',
         ]),
     );
+    for (const [what, attributes] of [
+        ["quotes around a word", 'title="the "big" dog"'],
+        ["quotes at the end", 'title="say "yes""'],
+        ["quotes at the start", 'title=""big" dog"'],
+        ["one quote", 'title="5" wide"'],
+        ["an apostrophe between apostrophes", "title='it's big'"],
+        ["a quoted word after a >", 'title="big > "small" ones"'],
+    ])
+        breaks(
+            `${what} inside a value, which leaves names without a fault`,
+            ["structure/attributes"],
+            change(GOOD, [
+                '<img src="a%20dog.png"/>',
+                `<img ${attributes} src="a%20dog.png"/>`,
+            ]),
+        );
+    allows(
+        "one quote too many after a value, which Bloom leaves out",
+        change(GOOD, [
+            '<img src="a%20dog.png"/>',
+            '<img title="a dog"" src="a%20dog.png"/>',
+        ]),
+    );
+    allows(
+        "the other kind of quote inside a value, and a >",
+        change(GOOD, [
+            '<img src="a%20dog.png"/>',
+            `<img title="it's 'big' > small" alt='the "big" dog' src="a%20dog.png"/>`,
+        ]),
+    );
     test("structure/tags-balanced: says where the unclosed element starts and what ended it", () => {
         const html = change(GOOD, ["<p>Title</p>", "<p>Title"]);
         const [finding] = checkBook(makeBook(html)).findings;

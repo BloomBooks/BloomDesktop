@@ -430,6 +430,27 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task ClosedWhileTheAiWasChangingABook_WhatThePersonEditsAfterOpeningAgain_IsNotTheAis()
+        {
+            using var work = new InterruptedWork();
+            BeginWork(work);
+            await Reopen(work);
+            // Without having seen the offer, the person edits the book, and closes and opens the collection once more.
+            work.Write("the person's");
+            await Reopen(work);
+
+            Assert.That((string)(await GetMessages()).Single()["undo"], Is.EqualTo("available"));
+            Assert.That(
+                (bool)
+                    SnapshotTool.Restore(work.Collection, InterruptedWork.kChat, 1, false)[
+                        "refused"
+                    ],
+                Is.True
+            );
+            Assert.That(work.Has("the person's"), Is.True);
+        }
+
+        [Test]
         public async Task ClosedWhileTheAiWasChangingABook_AnotherAiHasBegunSince_ItsWorkIsLeftAlone()
         {
             using var work = new InterruptedWork();
@@ -726,6 +747,43 @@ namespace BloomTests.AiChat
             var headers = new Dictionary<string, string> { [header] = value };
             await Send("stop", HttpMethods.Post, headers);
             Assert.That(_assistant.Asked.Contains("interrupt"), Is.EqualTo(allowed));
+        }
+
+        [Test]
+        public async Task CommandThatTheAiRuns_CannotAllowWhatTheAiAsks()
+        {
+            _api.OnPermissionNeeded(_assistant, "p", "Delete x", "del x");
+            PagePass.Value = "a secret";
+            try
+            {
+                async Task<long> Allow(Dictionary<string, string> headers)
+                {
+                    var request = new PretendRequestInfo(
+                        BloomServer.ServerUrlWithBloomPrefixEndingInSlash
+                            + "api/aiChat/answerPermission",
+                        HttpMethods.Post,
+                        headers: headers
+                    );
+                    request.SetPostJson("{\"id\":\"p\",\"allow\":true}");
+                    await _handler.ProcessRequestAsync(request, "api/aiChat/answerPermission");
+                    return request.StatusCode;
+                }
+
+                // It could learn the id here.
+                Assert.That(
+                    (await Send("conversation", HttpMethods.Get)).StatusCode,
+                    Is.EqualTo(403)
+                );
+                Assert.That(await Allow(null), Is.EqualTo(403));
+                Assert.That(_assistant.Asked, Is.Empty);
+
+                await Allow(new Dictionary<string, string> { ["Cookie"] = PagePass.Header });
+                Assert.That(_assistant.Asked, Is.EqualTo(new[] { "answer p True" }));
+            }
+            finally
+            {
+                PagePass.Value = null;
+            }
         }
 
         [Test]
@@ -1026,8 +1084,11 @@ namespace BloomTests.AiChat
             var codex = await GetCodex();
             Assert.That((string)codex["id"], Is.EqualTo("codex"));
             Assert.That((string)codex["name"], Is.EqualTo("ChatGPT/Codex"));
-            Assert.That((bool)codex["checking"], Is.True);
+            Assert.That((string)codex["whyUnknown"], Is.EqualTo("checking"));
             Assert.That(described.CurrentCount, Is.EqualTo(0));
+            // A later request replies at once, and causes no other event.
+            _api.TimeToWaitForDescriptions = TimeSpan.FromDays(1);
+            Assert.That((string)(await GetCodex())["whyUnknown"], Is.EqualTo("checking"));
 
             answer.SetResult(
                 new AiAssistantInfo
@@ -1039,8 +1100,9 @@ namespace BloomTests.AiChat
 
             Assert.That(await described.WaitAsync(TimeSpan.FromSeconds(30)), Is.True);
             codex = await GetCodex();
-            Assert.That((bool)codex["checking"], Is.False);
+            Assert.That((string)codex["whyUnknown"], Is.Null);
             Assert.That((string)codex["accounts"][0]["id"], Is.EqualTo("a"));
+            Assert.That(described.CurrentCount, Is.EqualTo(0));
         }
 
         [Test]
@@ -1134,6 +1196,15 @@ namespace BloomTests.AiChat
             openRouter.Key = "{data:{limit:5,limit_remaining:0}}";
             var events = new List<string>();
             _api.Send = (context, eventId, data) => events.Add(eventId);
+            var asked = new List<string>();
+            _api.Describe = program =>
+            {
+                lock (asked)
+                    asked.Add(program.Id);
+                return Task.FromResult(new AiAssistantInfo { id = program.Id });
+            };
+            await Request("assistants", HttpMethods.Get);
+            asked.Clear();
             ServiceKeyStore.FolderForTests = folder.FolderPath;
             try
             {
@@ -1152,6 +1223,12 @@ namespace BloomTests.AiChat
                 Assert.That(request.ReplyContents, Does.Not.Contain(key));
                 // This has the sidebar show the card anew.
                 Assert.That(events.Contains("setup"), Is.EqualTo(expectedKept != null));
+                var card = JArray.Parse(await Request("assistants", HttpMethods.Get)).Last();
+                Assert.That(
+                    (double?)card.SelectToken("accounts[0].credit.keyLimit"),
+                    Is.EqualTo(expectedKept == null ? null : (double?)5)
+                );
+                Assert.That(asked, Is.Empty, "Bloom knows it already");
             }
             finally
             {

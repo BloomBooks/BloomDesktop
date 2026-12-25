@@ -75,7 +75,8 @@ export const AiChatSettings: React.FunctionComponent<{
             );
     });
 
-    const stillLooking = looking || !!assistants?.some((a) => a.checking);
+    const stillLooking =
+        looking || !!assistants?.some((a) => a.whyUnknown === "checking");
 
     const inUse = getKey(props.chosen, props.chosenAccount);
     const { selected, select } = useChoiceThatSettles(inUse, props.choose);

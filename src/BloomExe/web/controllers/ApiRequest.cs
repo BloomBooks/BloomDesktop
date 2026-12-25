@@ -28,6 +28,12 @@ namespace Bloom.Api
         /// True if what is posted must not get into a problem report, because it can be what a person said.
         /// </summary>
         public bool PostIsPrivate = false;
+
+        /// <summary>
+        /// True if nobody but the pages that Bloom shows may use it. Without this, any program on this computer can, and so
+        /// can the commands that an AI runs. See PagePass.
+        /// </summary>
+        public bool OnlyForBloomsPages = false;
         public string MeasurementLabel;
         public Func<string> FunctionToGetLabel;
 

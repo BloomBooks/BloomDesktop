@@ -23,6 +23,9 @@ namespace Bloom.AiChat
         private bool _mustInterruptAtStart;
         private readonly object _lock = new object();
 
+        // The conversation that a Codex which we have started again must open, or null.
+        private string _threadToGoOnWith;
+
         // A message that came before Codex had opened the conversation.
         private Action _sendWhenThreadIsOpen;
 
@@ -31,27 +34,23 @@ namespace Bloom.AiChat
             : base(program, listener)
         {
             CanHideFiles = () => ((CodexProgram)program).CanHideFiles(Account);
+            _keysAreHidden = new Lazy<bool>(() => CanHideFiles());
         }
 
         /// <summary>Tests replace this, which starts Codex.</summary>
         internal Func<bool> CanHideFiles;
 
         // Whether the person's keys are hidden from the commands that the AI runs. See CodexProgram.CanHideFiles.
-        private bool _keysAreHidden;
+        private readonly Lazy<bool> _keysAreHidden;
 
-        protected override IEnumerable<string> GetArguments(string workFolder)
-        {
-            _keysAreHidden = CanHideFiles();
-            // Prefer the kind of protection that needs no administrator, on computers that have it.
-            return new[] { "app-server", "-c", "features.prefer_mxc=true" }.Concat(
-                _keysAreHidden
-                    ? CodexProgram
-                        .GetPermissions(workFolder)
-                        .Append($"default_permissions='{CodexProgram.kPermissions}'")
-                        .SelectMany(s => new[] { "-c", s })
-                    : new string[0]
-            );
-        }
+        protected override IEnumerable<string> GetArguments(string workFolder) =>
+            CodexProgram
+                .MakeArguments(
+                    _keysAreHidden.Value
+                        ? CodexProgram.GetPermissions(workFolder)
+                        : new[] { CodexProgram.kPreferredProtection }
+                )
+                .Prepend("app-server");
 
         protected override JObject Introduction => IntroduceBloom();
 
@@ -72,6 +71,18 @@ namespace Bloom.AiChat
             }
         }
 
+        /// <summary>Start Codex again, and have it go on with this conversation. See StartProgramAgain.</summary>
+        protected void GoOnInNewProgram()
+        {
+            lock (_lock)
+            {
+                _threadToGoOnWith = _threadId;
+                _threadId = null;
+                _turnId = null;
+            }
+            StartProgramAgain();
+        }
+
         private void StartTurn(string text, IReadOnlyList<string> imagePaths)
         {
             var input = new JArray(
@@ -86,7 +97,7 @@ namespace Bloom.AiChat
                 ["effort"] = Thinking,
             };
             // This would take the place of the permissions that GetArguments gave.
-            if (!_keysAreHidden)
+            if (!_keysAreHidden.Value)
                 turn["sandboxPolicy"] = new JObject
                 {
                     ["type"] = "workspaceWrite",
@@ -124,19 +135,23 @@ namespace Bloom.AiChat
             Reply(id, new JObject { ["decision"] = allow ? "accept" : "decline" });
         }
 
-        /// <summary>Say in words for the person what Codex says went wrong.</summary>
-        protected virtual string DescribeProblem(string problem) => problem;
+        /// <summary>
+        /// Say in words for the person what Codex says went wrong, and of what kind that is. See
+        /// IAiAssistantListener.OnTurnEnded for the category.
+        /// </summary>
+        protected virtual (string problem, string category) DescribeProblem(string problem) =>
+            (problem, null);
 
         protected override void HandleError(int id, JObject error)
         {
             // An account that pays by use has no limits to tell us.
             if (id == kUsageRequest)
                 return;
-            var problem = DescribeProblem((string)error["message"]);
+            var (problem, category) = DescribeProblem((string)error["message"]);
             if (id is kInitializeRequest or kListModelsRequest or kStartThreadRequest)
-                EndBecauseItCannotStart(problem);
+                EndBecauseItCannotStart(problem, category);
             else
-                Listener.OnTurnEnded(this, problem);
+                Listener.OnTurnEnded(this, problem, category);
         }
 
         protected override void HandleResult(int id, JObject result)
@@ -164,9 +179,15 @@ namespace Bloom.AiChat
                             ["features.apps"] = false,
                         },
                     };
-                    if (!_keysAreHidden)
+                    if (!_keysAreHidden.Value)
                         thread["sandbox"] = "workspace-write";
-                    Request(kStartThreadRequest, "thread/start", thread);
+                    if (_threadToGoOnWith != null)
+                        thread["threadId"] = _threadToGoOnWith;
+                    Request(
+                        kStartThreadRequest,
+                        _threadToGoOnWith == null ? "thread/start" : "thread/resume",
+                        thread
+                    );
                     break;
                 case kUsageRequest:
                     var limits = result["rateLimits"];
@@ -262,15 +283,14 @@ namespace Bloom.AiChat
                     _turnId = null;
                     ForgetTexts();
                     var turn = parameters["turn"];
-                    Listener.OnTurnEnded(
-                        this,
+                    var (problem, category) =
                         (string)turn["status"] == "failed"
                             ? DescribeProblem(
                                 (string)turn.SelectToken("error.message")
                                     ?? $"{Program.Name} stopped."
                             )
-                            : null
-                    );
+                            : (null, null);
+                    Listener.OnTurnEnded(this, problem, category);
                     break;
             }
         }

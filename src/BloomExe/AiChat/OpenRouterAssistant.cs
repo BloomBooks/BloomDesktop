@@ -36,8 +36,36 @@ namespace Bloom.AiChat
                 // This would be a service of OpenAI.
                 "web_search='disabled'",
             };
-            return base.GetArguments(workFolder)
-                .Concat(settings.SelectMany(s => new[] { "-c", s }));
+            return base.GetArguments(workFolder).Concat(CodexProgram.MakeArguments(settings));
+        }
+
+        // The key that Codex got when it started.
+        private string _keyInUse;
+
+        protected override void AdjustEnvironment(IDictionary<string, string> environment)
+        {
+            _keyInUse = OpenRouterProgram.Key;
+            base.AdjustEnvironment(environment);
+        }
+
+        /// <inheritdoc />
+        public override void Send(string text, IReadOnlyList<string> imagePaths)
+        {
+            // Otherwise the person has entered another key since, and this must not be charged to the old one.
+            if (IsStarted && OpenRouterProgram.Key != _keyInUse)
+            {
+                try
+                {
+                    GoOnInNewProgram();
+                }
+                catch (Exception e)
+                {
+                    Logger.WriteError("AI chat could not start Codex with another key", e);
+                    EndBecauseItCannotStart(e.Message);
+                    return;
+                }
+            }
+            base.Send(text, imagePaths);
         }
 
         /// <summary>We offer only the models that we have tried, whatever OpenRouter lists.</summary>
@@ -53,37 +81,52 @@ namespace Bloom.AiChat
                     Listener.OnCredit(this, await OpenRouterClient.GetCredit(key));
             });
 
-        /// <summary>
-        /// Say in plain words what Codex passes on from OpenRouter, such as "unexpected status 402 Payment Required:
-        /// Insufficient credits. Add more using ...". See https://openrouter.ai/docs/api/reference/errors-and-debugging.
-        /// </summary>
-        protected override string DescribeProblem(string problem)
+        // What OpenRouter answers, as Codex passes it on, such as "unexpected status 402 Payment Required: Insufficient
+        // credits. Add more using ...". See https://openrouter.ai/docs/api/reference/errors-and-debugging.
+        private static readonly (string pattern, string problem, string category)[] kRefusals =
         {
-            bool Has(string pattern) => Regex.IsMatch(problem, pattern, RegexOptions.IgnoreCase);
-            string plain;
-            if (Has(@"status 401\b"))
-                plain =
-                    "OpenRouter does not accept your key anymore. Please enter another one in the settings.";
-            else if (Has(@"\bkey limit\b"))
-                plain =
-                    "The limit of your OpenRouter key is used up. You can raise it at https://openrouter.ai/settings/keys, or enter another key in the settings.";
-            else if (Has(@"\binsufficient credits\b"))
-                plain =
-                    "Your OpenRouter account has no credit left. You can buy more at https://openrouter.ai/settings/credits.";
-            else if (Has(@"\bin-flight\b"))
-                plain =
-                    "OpenRouter is still counting what your latest requests cost, which limits what you can do now. Please wait a minute and ask again.";
+            (
+                @"status 401\b",
+                "OpenRouter does not accept your key anymore. Please enter another one in the settings.",
+                "not-signed-in"
+            ),
+            (
+                @"\bkey limit\b",
+                "The limit of your OpenRouter key is used up. You can raise it at https://openrouter.ai/settings/keys, or enter another key in the settings.",
+                "usage-limit"
+            ),
+            (
+                @"\binsufficient credits\b",
+                "Your OpenRouter account has no credit left. You can buy more at https://openrouter.ai/settings/credits.",
+                "usage-limit"
+            ),
+            (
+                @"\bin-flight\b",
+                "OpenRouter is still counting what your latest requests cost, which limits what you can do now. Please wait a minute and ask again.",
+                "other"
+            ),
             // It can be about the key or the account, and OpenRouter does not say which.
-            else if (Has(@"status 402\b"))
-                plain =
-                    "There is not enough credit left for this on OpenRouter. The settings show what is left of your key’s limit and of your account.";
-            else
-                return problem;
-            Logger.WriteEvent(
-                "AI chat: OpenRouter refused a request: {0}",
-                PersonalDetails.Remove(problem)
-            );
-            return plain;
+            (
+                @"status 402\b",
+                "There is not enough credit left for this on OpenRouter. The settings show what is left of your key’s limit and of your account.",
+                "usage-limit"
+            ),
+        };
+
+        /// <summary>Say in plain words what OpenRouter answers.</summary>
+        protected override (string problem, string category) DescribeProblem(string problem)
+        {
+            foreach (var refusal in kRefusals)
+            {
+                if (!Regex.IsMatch(problem, refusal.pattern, RegexOptions.IgnoreCase))
+                    continue;
+                Logger.WriteEvent(
+                    "AI chat: OpenRouter refused a request: {0}",
+                    PersonalDetails.Remove(problem)
+                );
+                return (refusal.problem, refusal.category);
+            }
+            return base.DescribeProblem(problem);
         }
     }
 }

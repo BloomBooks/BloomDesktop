@@ -102,7 +102,9 @@ export class El {
     }
 }
 
-const ATTRIBUTE = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+// A quote that does not follow a = is part of a name, for browsers and for Bloom. So title="the "big" cat" has the
+// attributes title, big" and cat".
+const ATTRIBUTE = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
 
 const parseAttributes = (text) => {
     const attrs = {};
@@ -117,8 +119,9 @@ const parseAttributes = (text) => {
     return attrs;
 };
 
-// A tag's text runs to the first > that is outside quotes.
-const TAG = /<(\/?)([a-zA-Z][^\s/>]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/y;
+// A tag's text runs to the first > that is outside a quoted value.
+const TAG =
+    /<(\/?)([a-zA-Z][^\s/>]*)((?:[^>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*)>/y;
 
 /**
  * Parse a book's HTML.

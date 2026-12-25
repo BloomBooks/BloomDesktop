@@ -180,7 +180,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                     <AiChatModelChooser models={props.models} name={name} />
                 </div>
             </Collapse>
-            {(!selectable || (id === "openrouter" && !!props.account)) && (
+            {(!selectable || id === "openrouter") && (
                 <div
                     css={css`
                         display: flex;
@@ -391,12 +391,12 @@ const NextStep: React.FunctionComponent<{
             </>
         );
     }
-    if (props.assistant.checking) {
+    if (props.assistant.whyUnknown === "checking") {
         return <Progress label="Still checking whether you are signed in" />;
     }
     return (
         <>
-            {props.assistant.didNotAnswer && (
+            {props.assistant.whyUnknown === "didNotAnswer" && (
                 <div role="alert">
                     {props.description.programName} did not answer, so Bloom
                     does not know whether you are signed in. You can click “Look

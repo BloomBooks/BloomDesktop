@@ -74,7 +74,9 @@ namespace Bloom.AiChat
         /// The assistant has finished with the message that it was sent. <paramref name="problem"/>
         /// is null unless something went wrong.
         /// </summary>
-        void OnTurnEnded(AiAssistant from, string problem);
+        /// <param name="category">What kind of problem it is, as AiChatAnalytics.CategorizeProblem has it. Null if the
+        /// words of the problem are the AI's own, which tell that.</param>
+        void OnTurnEnded(AiAssistant from, string problem, string category = null);
 
         /// <summary>
         /// The models that the person can choose from. By now the assistant's Model and Thinking are set.
@@ -94,7 +96,8 @@ namespace Bloom.AiChat
         void OnCredit(AiAssistant from, OpenRouterCredit credit);
 
         /// <summary>The program stopped although nobody asked it to.</summary>
-        void OnExited(AiAssistant from, string problem);
+        /// <param name="category">see OnTurnEnded</param>
+        void OnExited(AiAssistant from, string problem, string category = null);
     }
 
     /// <summary>
@@ -111,6 +114,9 @@ namespace Bloom.AiChat
         protected readonly ConcurrentDictionary<string, JToken> PermissionRequests =
             new ConcurrentDictionary<string, JToken>();
         private Process _process;
+        private string _exePath;
+        private string _collectionFolder;
+        private string _workFolder;
         private readonly object _writeLock = new object();
 
         // So that Dispose either finds the process or keeps it from starting.
@@ -165,33 +171,59 @@ namespace Bloom.AiChat
         /// </summary>
         public void Start(string exePath, string collectionFolder, string workFolder)
         {
-            var start = ProcessExtra.GetHiddenStartInfo(exePath);
-            start.WorkingDirectory = collectionFolder;
+            _exePath = exePath;
+            _collectionFolder = collectionFolder;
+            _workFolder = workFolder;
+            StartProgram();
+        }
+
+        private void StartProgram()
+        {
+            var start = ProcessExtra.GetHiddenStartInfo(_exePath);
+            start.WorkingDirectory = _collectionFolder;
             start.RedirectStandardInput = true;
             start.StandardInputEncoding = new UTF8Encoding(false);
-            foreach (var argument in GetArguments(workFolder))
+            foreach (var argument in GetArguments(_workFolder))
                 start.ArgumentList.Add(argument);
             // The snapshot tool finds this folder by itself, except where Codex shuts it in, because there
             // Windows gives a program another folder for its local data.
             start.Environment["CONNECT_MY_AI_SNAPSHOTS"] = SnapshotTool.StoresFolder;
             // Tells Bloom, when the guide's tools ask it to lock a book, that it can stop this AI.
-            start.Environment["CONNECT_MY_AI_CHAT"] = Path.GetFileName(workFolder);
+            start.Environment["CONNECT_MY_AI_CHAT"] = Path.GetFileName(_workFolder);
             AdjustEnvironment(start.Environment);
+            Process process;
             lock (_startLock)
             {
                 if (_disposed)
                     return;
-                _process = Process.Start(start);
+                _process = process = Process.Start(start);
             }
-            _process.ErrorDataReceived += (sender, args) =>
+            process.ErrorDataReceived += (sender, args) =>
             {
                 if (args.Data != null)
                     lock (_errorOutput)
                         _errorOutput.AppendLine(args.Data);
             };
-            _process.BeginErrorReadLine();
-            OnStarted(collectionFolder, workFolder);
-            Task.Run(ReadOutput);
+            process.BeginErrorReadLine();
+            OnStarted(_collectionFolder, _workFolder);
+            Task.Run(() => ReadOutput(process));
+        }
+
+        /// <summary>
+        /// Stop the program and start it again, because it takes something new only when it starts. It has forgotten the
+        /// conversation then, so the caller must see to that.
+        /// </summary>
+        protected void StartProgramAgain()
+        {
+            Process old;
+            lock (_startLock)
+            {
+                old = _process;
+                // Then nobody takes its end for something that went wrong.
+                _process = null;
+            }
+            ProcessExtra.KillIfRunning(old);
+            StartProgram();
         }
 
         /// <summary>The arguments of the command line that starts the program.</summary>
@@ -261,10 +293,11 @@ namespace Bloom.AiChat
         /// The program refused something that it needs for a conversation. There will be none, so nothing that the person
         /// says could reach the AI, and they have to start it again.
         /// </summary>
-        protected void EndBecauseItCannotStart(string problem)
+        /// <param name="category">see IAiAssistantListener.OnTurnEnded</param>
+        protected void EndBecauseItCannotStart(string problem, string category = null)
         {
             Dispose();
-            Listener.OnExited(this, problem);
+            Listener.OnExited(this, problem, category);
         }
 
         /// <summary>Stop working on the last message, but keep the conversation.</summary>
@@ -295,12 +328,12 @@ namespace Bloom.AiChat
         }
 
         /// <summary>Handle what the program writes, until it stops.</summary>
-        private async Task ReadOutput()
+        private async Task ReadOutput(Process process)
         {
             string line;
-            while ((line = await _process.StandardOutput.ReadLineAsync()) != null)
+            while ((line = await process.StandardOutput.ReadLineAsync()) != null)
             {
-                if (_disposed)
+                if (_disposed || process != _process)
                     return;
                 // Some programs also print plain messages.
                 if (!line.StartsWith('{'))
@@ -315,9 +348,9 @@ namespace Bloom.AiChat
                     Logger.WriteEvent(DescribeFailure(line, e));
                 }
             }
-            if (_disposed)
+            if (_disposed || process != _process)
                 return;
-            await _process.WaitForExitAsync();
+            await process.WaitForExitAsync();
             string errors;
             lock (_errorOutput)
                 errors = _errorOutput.ToString().Trim();

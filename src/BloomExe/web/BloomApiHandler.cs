@@ -465,6 +465,11 @@ namespace Bloom.Api
             string localPathLc
         )
         {
+            if (endpointRegistration.OnlyForBloomsPages && !PagePass.IsFromBloomsPage(info))
+            {
+                info.WriteError(403, "Only Bloom's own pages may ask for this.");
+                return true;
+            }
             // Note this request while it runs, so that a Freeze Doctor report can say what Bloom was
             // actually doing when it stopped responding. Instrumented HERE rather than at the outer
             // dispatch because this is where the work — and the waiting on the sync locks in the method below —

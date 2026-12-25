@@ -17,7 +17,10 @@ namespace Bloom.Utils
         );
 
         // A key that lets one spend the person's money, as OpenRouter, OpenAI and Anthropic make them.
-        private static readonly Regex kKey = new Regex(@"\bsk-[A-Za-z0-9_-]{16,}");
+        // Before it can stand the n of a line break that is written as \n, as in JSON.
+        private static readonly Regex kKey = new Regex(
+            @"(?<=^|[^A-Za-z0-9]|\\[a-z])sk-[A-Za-z0-9_-]{16,}"
+        );
 
         /// <summary>
         /// Replace email addresses, the name of the Windows account in a path, and keys for AI services.

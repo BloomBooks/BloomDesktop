@@ -174,10 +174,14 @@ below.
 - Who can get at the person's key for OpenRouter. Bloom keeps it encrypted for the Windows user, and gives it to Codex in its environment, never
   on a command line. With a stand-in for OpenRouter and a made-up key, we had the real Codex (0.177.4, on Windows 11 build 26300) run
   commands that looked for it. They found it neither in their environment, nor in Codex's folder, nor in the memory of Codex. Bloom's local
-  server gives keys only to Bloom's own pages (`PagePass.cs`). The encrypted file could be decrypted by any program of the person, so Codex
-  is told not to let commands read it. **What remains:** on a computer without the newer sandbox of Windows, Codex cannot hide a file, so a
-  command that sets out to find the key can. The same goes for Claude Code, which has no sandbox on Windows, and for each command that the
-  person lets Codex run outside of it. A limit on the key bounds what that could cost.
+  server gives keys only to Bloom's own pages (`PagePass.cs`). Such a command cannot use that server to answer an AI's request for
+  permission either, nor to write, copy or open files. Bloom's other local
+  endpoints answer any program on the computer, as they do on master. The encrypted file could be decrypted by any program of the person, so Codex
+  is told not to let commands read it. **What remains:** an AI that sets out to find
+  the key can still do so in three cases. The computer has no newer sandbox of Windows, so Codex cannot hide a file. The person uses
+  Claude Code or Gemini, whose commands Bloom does not keep from reading files. Or the person lets Codex run a command outside its
+  sandbox. We accept that, and advise people to make a key just for Bloom, with a spending limit of its own, so that a stolen key can cost
+  no more than that.
 - Analytics about the AI Helper: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
   each undo. What the AI said and what is in the book stay out.
 - "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the
@@ -241,8 +245,7 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 
 ## Open questions
 
-- **Should the local API require a key?** The pasted words could carry it. BloomBridge and Bloom's own pages call the same API, so a key
-  affects them too.
+- **Should the `external/` endpoints require a key?** The pasted words could carry it. BloomBridge uses them, so a key affects it too.
 - **What do we do about Team Collections?** Today the AI Helper is off in them, both the command and the `external/` endpoints refuse to
   change their books, and the person must check the book out and work in Bloom. Nothing stops an AI from changing the files directly, which can lose the work.
 - **What about Mac and Linux?** Bloom, `node.exe` and `tools/bloom/bloom.mjs` are for Windows today. Some of the package's other scripts

@@ -72,16 +72,10 @@ namespace Bloom.AiChat
         public AiSetupState setup;
 
         /// <summary>
-        /// Whether the program has not told us yet who is signed in to it. Then there are no accounts here, which does
-        /// not mean that nobody is signed in.
+        /// Why we do not know who is signed in: "checking" if the program has not told us yet, or "didNotAnswer" if it did
+        /// not within TimeToDescribe. Then there are no accounts here. Null if we know, or know of one account at least.
         /// </summary>
-        public bool checking;
-
-        /// <summary>
-        /// Whether the program did not tell us in TimeToDescribe who is signed in to it. We say this only if it told us of
-        /// no other account.
-        /// </summary>
-        public bool didNotAnswer;
+        public string whyUnknown;
     }
 
     /// <summary>
@@ -104,6 +98,15 @@ namespace Bloom.AiChat
 
         /// <summary>"claude", "codex", "gemini" or "openrouter".</summary>
         public abstract string Id { get; }
+
+        /// <summary>
+        /// The id of the AI whose program does the work. Another one has no program of its own, so to install either is to
+        /// install both.
+        /// </summary>
+        public virtual string ProgramId => Id;
+
+        internal string[] IdsOfAisWithSameProgram =>
+            All.Where(p => p.ProgramId == ProgramId).Select(p => p.Id).ToArray();
 
         /// <summary>What the sidebar calls it.</summary>
         public abstract string Name { get; }
@@ -148,9 +151,6 @@ namespace Bloom.AiChat
 
         /// <summary>The name of the program's file.</summary>
         protected abstract string ExeName { get; }
-
-        /// <summary>Whether to install this one also installs the other, or is the same as this.</summary>
-        internal bool IsSameProgramAs(AiProgram other) => ExeName == other.ExeName;
 
         /// <summary>
         /// Where installers put the program. We look for the .exe itself, since a .cmd file, such as npm makes, would
@@ -214,18 +214,22 @@ namespace Bloom.AiChat
                 .Concat(GetPlacesOnPath(ExeName))
                 .FirstOrDefault(RobustFile.Exists);
 
+        /// <summary>What we know about the program without running it.</summary>
+        public AiAssistantInfo DescribeWithoutAccounts() =>
+            new AiAssistantInfo
+            {
+                id = Id,
+                name = Name,
+                installed = FindExe() != null,
+            };
+
         /// <summary>
         /// Look for the program and its accounts. This runs the program, which takes a second or two.
         /// </summary>
         public virtual async Task<AiAssistantInfo> Describe()
         {
             var exePath = FindExe();
-            var info = new AiAssistantInfo
-            {
-                id = Id,
-                name = Name,
-                installed = exePath != null,
-            };
+            var info = DescribeWithoutAccounts();
             if (exePath == null)
                 return info;
             var answers = await Task.WhenAll(
@@ -236,7 +240,8 @@ namespace Bloom.AiChat
                 answers.Select(a => a.account).Where(a => a != null),
                 ChosenAccount
             );
-            info.didNotAnswer = !info.accounts.Any() && answers.Any(a => !a.didAnswer);
+            if (!info.accounts.Any() && answers.Any(a => !a.didAnswer))
+                info.whyUnknown = "didNotAnswer";
             return info;
         }
 

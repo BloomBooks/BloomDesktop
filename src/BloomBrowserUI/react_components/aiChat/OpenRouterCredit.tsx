@@ -4,14 +4,30 @@ import { Button, TextField } from "@mui/material";
 import { kBloomBlue, kBloomRed } from "../../bloomMaterialUITheme";
 import { postJson, postString } from "../../utils/bloomApi";
 import { IAiCredit } from "./aiChatConversation";
-import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
+import { kChatProblemText, kChatQuietText } from "./aiChatTheme";
+import { LimitBar } from "./AiChatUsage";
 
 // In dollars. The AI Image Editor (OpenRouterCreditsHeader.tsx in bloom-ai-image-tools) turns red at the same amount, and
 // has the same words for the two limits.
 const kLow = 3;
 
 const kKeysPage = "https://openrouter.ai/settings/keys";
-const kCreditPage = "https://openrouter.ai/settings/credits";
+
+// What the card says about the limit that stops the work first.
+const kWordsOfFirst = {
+    key: {
+        usedUp: "The limit of this key is used up. Raise it on OpenRouter’s website and then click “Look again” below, or use another key.",
+        first: "The key’s limit will stop the work first.",
+        button: "Change the key’s limit",
+        page: kKeysPage,
+    },
+    account: {
+        usedUp: "Your OpenRouter account has no credit left. Buy more on OpenRouter’s website, and then click “Look again” below.",
+        first: "The account’s credit will stop the work first.",
+        button: "Buy credit",
+        page: "https://openrouter.ai/settings/credits",
+    },
+};
 
 interface ILimit {
     which: "key" | "account";
@@ -51,47 +67,14 @@ function formatMoney(amount: number): string {
 }
 
 const Limit: React.FunctionComponent<{ limit: ILimit }> = (props) => {
-    const { left, total } = props.limit;
-    const percent =
-        total > 0 ? Math.min(100, Math.max(0, (100 * left) / total)) : 0;
+    const { name, left, total } = props.limit;
     return (
-        <div
-            css={css`
-                color: ${kChatQuietText};
-                font-size: 11px;
-            `}
-        >
-            <div
-                css={css`
-                    display: flex;
-                    flex-wrap: wrap;
-                    justify-content: space-between;
-                    column-gap: 8px;
-                    margin-bottom: 3px;
-                `}
-            >
-                <span>{props.limit.name}</span>
-                <span>
-                    {formatMoney(left)} left of {formatMoney(total)}
-                </span>
-            </div>
-            <div
-                css={css`
-                    height: 3px;
-                    border-radius: 2px;
-                    overflow: hidden;
-                    background: ${kChatBorder};
-                `}
-            >
-                <div
-                    css={css`
-                        width: ${percent}%;
-                        height: 100%;
-                        background: ${left < kLow ? kBloomRed : kBloomBlue};
-                    `}
-                />
-            </div>
-        </div>
+        <LimitBar
+            name={name}
+            amount={`${formatMoney(left)} left of ${formatMoney(total)}`}
+            percent={total > 0 ? (100 * left) / total : 0}
+            color={left < kLow ? kBloomRed : kBloomBlue}
+        />
     );
 };
 
@@ -134,6 +117,7 @@ const CreditDetails: React.FunctionComponent<{ credit: IAiCredit }> = (
             </Problem>
         );
     const limits = getLimits(props.credit);
+    const words = runsOutFirst && kWordsOfFirst[runsOutFirst];
     return (
         <div
             css={css`
@@ -144,13 +128,7 @@ const CreditDetails: React.FunctionComponent<{ credit: IAiCredit }> = (
                 gap: 8px;
             `}
         >
-            {isUsedUp && (
-                <Problem>
-                    {runsOutFirst === "key"
-                        ? "The limit of this key is used up. Raise it on OpenRouter’s website and then click “Look again” below, or use another key."
-                        : "Your OpenRouter account has no credit left. Buy more on OpenRouter’s website, and then click “Look again” below."}
-                </Problem>
-            )}
+            {words && isUsedUp && <Problem>{words.usedUp}</Problem>}
             {typeof props.credit.keyLeft !== "number" && (
                 <div
                     css={css`
@@ -167,36 +145,27 @@ const CreditDetails: React.FunctionComponent<{ credit: IAiCredit }> = (
             {limits.map((limit) => (
                 <Limit key={limit.which} limit={limit} />
             ))}
-            {!isUsedUp && limits.length === 2 && (
+            {words && !isUsedUp && limits.length === 2 && (
                 <div
                     css={css`
                         color: ${kChatQuietText};
                         font-size: 12px;
                     `}
                 >
-                    {runsOutFirst === "key"
-                        ? "The key’s limit will stop the work first."
-                        : "The account’s credit will stop the work first."}
+                    {words.first}
                 </div>
             )}
-            {runsOutFirst && (
+            {words && (
                 <Button
                     size="small"
                     variant={isUsedUp ? "contained" : "text"}
                     data-testid="ai-chat-more-credit"
-                    onClick={() =>
-                        postString(
-                            "link",
-                            runsOutFirst === "key" ? kKeysPage : kCreditPage,
-                        )
-                    }
+                    onClick={() => postString("link", words.page)}
                     css={css`
                         align-self: flex-start;
                     `}
                 >
-                    {runsOutFirst === "key"
-                        ? "Change the key’s limit"
-                        : "Buy credit"}
+                    {words.button}
                 </Button>
             )}
         </div>
@@ -308,6 +277,14 @@ const KeyBox: React.FunctionComponent<{
                 }
                 onChange={(e) => setKey(e.target.value)}
             />
+            <div
+                css={css`
+                    color: ${kChatQuietText};
+                    font-size: 12px;
+                `}
+            >
+                Best: make a key just for Bloom, with a spending limit.
+            </div>
             <div
                 css={css`
                     display: flex;

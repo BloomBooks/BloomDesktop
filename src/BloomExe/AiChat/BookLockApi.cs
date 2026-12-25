@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.CollectionTab;
@@ -59,31 +58,27 @@ namespace Bloom.AiChat
                 requiresSync: false
             );
             // GET the locked books: [{id, by}]. See ILockedBook in lockedBooks.ts.
-            apiHandler.RegisterEndpointHandler(
-                "aiChat/lockedBooks",
-                request => request.ReplyWithJson(DescribeLocks()),
-                handleOnUiThread: false,
-                requiresSync: false
-            );
+            apiHandler
+                .RegisterEndpointHandler(
+                    "aiChat/lockedBooks",
+                    request => request.ReplyWithJson(DescribeLocks()),
+                    handleOnUiThread: false,
+                    requiresSync: false
+                )
+                .OnlyForBloomsPages = true;
             // POST the id of a locked book to have it back: stops the AI if it is the sidebar's.
-            apiHandler.RegisterEndpointHandler(
-                "aiChat/endLock",
-                request =>
-                {
-                    if (!GatewayApi.IsFromBloomsOwnPage(request))
+            apiHandler
+                .RegisterEndpointHandler(
+                    "aiChat/endLock",
+                    request =>
                     {
-                        request.Failed(
-                            HttpStatusCode.Forbidden,
-                            "Only Bloom's own pages may take a book back from an AI."
-                        );
-                        return;
-                    }
-                    _bookLocks.EndLock(request.RequiredPostString());
-                    request.PostSucceeded();
-                },
-                handleOnUiThread: false,
-                requiresSync: false
-            );
+                        _bookLocks.EndLock(request.RequiredPostString());
+                        request.PostSucceeded();
+                    },
+                    handleOnUiThread: false,
+                    requiresSync: false
+                )
+                .OnlyForBloomsPages = true;
         }
 
         private string DescribeLocks() =>

@@ -160,6 +160,16 @@ namespace Bloom.Utils
         public static string FilePath => Path.Combine(Folder, kFileName);
 
         /// <summary>
+        /// Whether a path names the file with the keys, wherever it is, in any of the ways in which Windows takes a file's
+        /// name: with another case, with dots or spaces at the end, or with the name of a stream after a colon.
+        /// </summary>
+        internal static bool IsItsFile(string path) =>
+            Path.GetFileName(path.Replace('/', '\\'))
+                .Split(':')[0]
+                .TrimEnd('.', ' ')
+                .Equals(kFileName, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
         /// Returns the secret stored under this name, or null if there is none, or if the
         /// stored value cannot be decrypted for this Windows account on this computer.
         /// </summary>

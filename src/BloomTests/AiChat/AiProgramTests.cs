@@ -259,13 +259,30 @@ namespace BloomTests.AiChat
             };
             var info = await codex.Describe();
             Assert.That(info.accounts, Is.Empty);
-            Assert.That(info.didNotAnswer, Is.True);
+            Assert.That(info.whyUnknown, Is.EqualTo("didNotAnswer"));
 
             codex.Exe = MakeProgram(@"(m) => write({ id: m.id, result: { account: null } })");
             codex.TimeToDescribe = TimeSpan.FromMinutes(2);
             info = await codex.Describe();
             Assert.That(info.accounts, Is.Empty, "it said that nobody is signed in");
-            Assert.That(info.didNotAnswer, Is.False);
+            Assert.That(info.whyUnknown, Is.Null);
+        }
+
+        [Test]
+        public void Codex_CanHideFiles_RemembersOnlyARealAnswer()
+        {
+            var codex = new CodexForTest { Folder = _folder.FolderPath };
+            // It does not end by itself, not even when nothing can write to it.
+            codex.Exe = MakeProgram("setInterval(() => {}, 1000)");
+            codex.TimeToTryHiding = TimeSpan.FromSeconds(1);
+            Assert.That(codex.CanHideFiles(""), Is.False, "it did not end");
+
+            codex.TimeToTryHiding = TimeSpan.FromMinutes(2);
+            MakeProgram("process.exit(7)");
+            Assert.That(codex.CanHideFiles(""), Is.True);
+
+            MakeProgram("process.exit(1)");
+            Assert.That(codex.CanHideFiles(""), Is.True, "it is not asked again");
         }
 
         [Test]
@@ -355,9 +372,12 @@ namespace BloomTests.AiChat
         /// Make a stand-in for an AI program, which answers each request with what the JavaScript function
         /// <paramref name="reply"/> writes for it, and return its path.
         /// </summary>
-        private string MakeProgram(string reply)
+        private string MakeProgram(string reply) => MakeProgram(_folder, reply);
+
+        /// <inheritdoc cref="MakeProgram(string)"/>
+        internal static string MakeProgram(TemporaryFolder folder, string reply)
         {
-            var script = _folder.Combine("program.mjs");
+            var script = folder.Combine("program.mjs");
             File.WriteAllText(
                 script,
                 $@"import readline from ""node:readline"";
@@ -365,7 +385,7 @@ const write = (m) => console.log(JSON.stringify(m));
 const reply = {reply};
 readline.createInterface({{ input: process.stdin }}).on(""line"", (line) => reply(JSON.parse(line)));"
             );
-            var exe = _folder.Combine("program.cmd");
+            var exe = folder.Combine("program.cmd");
             File.WriteAllText(exe, $"@\"{ConnectMyAi.NodePath}\" \"{script}\"");
             return exe;
         }

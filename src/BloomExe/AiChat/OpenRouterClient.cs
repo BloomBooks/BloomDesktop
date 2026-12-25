@@ -49,9 +49,7 @@ namespace Bloom.AiChat
 
         /// <summary>Whether that one has nothing left.</summary>
         [JsonProperty("isUsedUp")]
-        public bool IsUsedUp =>
-            (RunsOutFirst == "key" && keyLeft <= 0)
-            || (RunsOutFirst == "account" && accountLeft <= 0);
+        public bool IsUsedUp => (RunsOutFirst == "key" ? keyLeft : accountLeft) <= 0;
     }
 
     /// <summary>Asks OpenRouter about a key. See https://openrouter.ai/docs/api-reference/limits.</summary>

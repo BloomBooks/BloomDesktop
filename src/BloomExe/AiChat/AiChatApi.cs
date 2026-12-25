@@ -190,9 +190,11 @@ namespace Bloom.AiChat
         {
             // Now it can have a program or an account that it did not have.
             if (state == null)
-                ForgetDescriptions(
-                    AiProgram.All.Where(p => p.IsSameProgramAs(AiProgram.Get(id))).Select(p => p.Id)
-                );
+                ForgetDescriptions(AiProgram.Get(id).IdsOfAisWithSameProgram);
+            SendSetupToSidebar(id, state);
+        }
+
+        private void SendSetupToSidebar(string id, AiSetupState state) =>
             // Not through SendToSidebar, since this has nothing to do with the conversation.
             Send(
                 kWebsocketContext,
@@ -203,34 +205,25 @@ namespace Bloom.AiChat
                     ["setup"] = state == null ? null : JObject.FromObject(state),
                 }
             );
-        }
 
         /// <summary>Register the endpoints that the sidebar uses.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            // Another web page must not be able to tell the person's AI what to do on this computer.
-            EndpointHandler OnlyForBloom(EndpointHandler handler) =>
-                request =>
-                {
-                    if (GatewayApi.IsFromBloomsOwnPage(request))
-                        handler(request);
-                    else
-                        request.Failed(
-                            HttpStatusCode.Forbidden,
-                            "Only Bloom's own pages may use the AI chat."
-                        );
-                };
             // None of these needs the API lock, and an AI at work calls the API itself.
-            void Register(string name, EndpointHandler handler, bool onUiThread = false) =>
-                apiHandler
-                    .RegisterEndpointHandler(
-                        "aiChat/" + name,
-                        OnlyForBloom(handler),
-                        onUiThread,
-                        requiresSync: false
-                    )
-                    // It can hold what the person typed.
-                    .PostIsPrivate = true;
+            void Register(string name, EndpointHandler handler, bool onUiThread = false)
+            {
+                var registration = apiHandler.RegisterEndpointHandler(
+                    "aiChat/" + name,
+                    handler,
+                    onUiThread,
+                    requiresSync: false
+                );
+                // Another web page must not be able to tell the person's AI what to do on this computer, and a command that
+                // the AI runs must not be able to give the AI a permission.
+                registration.OnlyForBloomsPages = true;
+                // It can hold what the person typed.
+                registration.PostIsPrivate = true;
+            }
 
             // For everything that starts an AI or tells it to do something.
             void RegisterForAi(string name, EndpointHandler handler, bool onUiThread = false) =>
@@ -260,9 +253,7 @@ namespace Bloom.AiChat
                     if (request.HttpMethod == HttpMethods.Get)
                     {
                         request.ReplyWithBoolean(
-                            Settings.Default.AiChatOpen
-                                && SubscriptionIncludesAiChat
-                                && !_collectionModel.IsEditableCollectionATeamCollection
+                            Settings.Default.AiChatOpen && WorksInThisCollection
                         );
                         return;
                     }
@@ -274,8 +265,8 @@ namespace Bloom.AiChat
             // POST when the person opens the sidebar, but not when it appears by itself.
             Register("opened", HandleOpened);
             // GET ?again=... which AI programs are on this computer. To find out takes a second or two, so we remember it,
-            // unless "again" is true. If one of them takes longer, we reply without it (see AiAssistantInfo.checking), and send
-            // the event "described" when it has answered, so that the sidebar can ask again.
+            // unless "again" is true. If one of them takes longer, we reply without it (see AiAssistantInfo.whyUnknown), and
+            // send the event "described" when it has answered, so that the sidebar can ask again.
             Register(
                 "assistants",
                 request =>
@@ -284,7 +275,7 @@ namespace Bloom.AiChat
                         ForgetDescriptions(AiProgram.All.Select(p => p.Id));
                     var programs = DescribePrograms();
                     lock (_lock)
-                        foreach (var program in programs.Where(p => !p.checking && !p.didNotAnswer))
+                        foreach (var program in programs.Where(p => p.whyUnknown == null))
                             NoteSignedIn(program.id, program.accounts.Any());
                     foreach (var program in programs)
                         program.setup = _setup.GetState(program.id);
@@ -343,11 +334,15 @@ namespace Bloom.AiChat
                         .GetResult();
                     if (credit.problem == null)
                     {
-                        const string kId = "openrouter";
+                        var program = AiProgram.All.OfType<OpenRouterProgram>().Single();
+                        lock (_descriptions)
+                            _descriptions[program.Id] = Task.FromResult(
+                                program.DescribeWith(credit)
+                            );
                         if (!credit.IsUsedUp)
-                            UseAfterSigningIn(kId, "");
+                            UseAfterSigningIn(program.Id, "");
                         // The card shows the old key, or none.
-                        HandleSetupChanged(kId, null);
+                        SendSetupToSidebar(program.Id, null);
                     }
                     request.ReplyWithJson(credit);
                 }
@@ -468,10 +463,7 @@ namespace Bloom.AiChat
                 try
                 {
                     // Where the AI Helper does not work, it waits for a time when it does.
-                    if (
-                        !SubscriptionIncludesAiChat
-                        || _collectionModel.IsEditableCollectionATeamCollection
-                    )
+                    if (!WorksInThisCollection)
                         return;
                     var work = _bookChanges.RecordInterruptedWork(out var snapshots);
                     if (work == null)
@@ -609,6 +601,9 @@ namespace Bloom.AiChat
                 .GetFeatureStatus(_collectionSettings.Subscription, FeatureName.AiChat)
                 .Enabled;
 
+        private bool WorksInThisCollection =>
+            SubscriptionIncludesAiChat && !_collectionModel.IsEditableCollectionATeamCollection;
+
         /// <summary>Remember whether somebody is signed in to an AI. Call it inside the lock.</summary>
         private void NoteSignedIn(string id, bool signedIn)
         {
@@ -628,35 +623,44 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// What we know about an AI program and its accounts. Asks the program if we do not know it yet.
+        /// What we know about an AI program and its accounts. Asks the program if we have not done that yet.
         /// </summary>
-        private Task<AiAssistantInfo> GetDescription(AiProgram program)
+        private Task<AiAssistantInfo> GetDescription(AiProgram program, out bool isNew)
         {
             lock (_descriptions)
             {
+                isNew = false;
                 if (
                     !_descriptions.TryGetValue(program.Id, out var description)
                     || description.IsFaulted
                 )
+                {
+                    isNew = true;
                     _descriptions[program.Id] = description = Task.Run(() => Describe(program));
+                }
                 return description;
             }
         }
+
+        // The descriptions that the sidebar waits for the event about. Also protected by _descriptions.
+        private readonly HashSet<Task> _awaitedDescriptions = new HashSet<Task>();
 
         // How long the sidebar waits for an AI program that is slow to say who is signed in.
         internal TimeSpan TimeToWaitForDescriptions = TimeSpan.FromSeconds(4);
 
         /// <summary>
-        /// What we know about all the AI programs, waiting a short time for those that have not answered yet. See
+        /// What we know about all the AI programs, waiting a short time for those that we begin to ask now. See
         /// "assistants".
         /// </summary>
         private AiAssistantInfo[] DescribePrograms()
         {
             var all = AiProgram
-                .All.Select(program => (program, description: GetDescription(program)))
+                .All.Select(program =>
+                    (program, description: GetDescription(program, out var isNew), isNew)
+                )
                 .ToArray();
             Task.WhenAny(
-                    Task.WhenAll(all.Select(one => one.description)),
+                    Task.WhenAll(all.Where(one => one.isNew).Select(one => one.description)),
                     Task.Delay(TimeToWaitForDescriptions)
                 )
                 .Wait();
@@ -664,19 +668,27 @@ namespace Bloom.AiChat
                 {
                     if (one.description.IsCompleted)
                         return one.description.GetAwaiter().GetResult();
-                    one.description.ContinueWith(_ =>
-                        // Not through SendToSidebar, since this has nothing to do with the conversation.
-                        Send(kWebsocketContext, "described", new JObject())
-                    );
-                    return new AiAssistantInfo
-                    {
-                        id = one.program.Id,
-                        name = one.program.Name,
-                        installed = one.program.FindExe() != null,
-                        checking = true,
-                    };
+                    TellSidebarWhenDescribed(one.description);
+                    var info = one.program.DescribeWithoutAccounts();
+                    info.whyUnknown = "checking";
+                    return info;
                 })
                 .ToArray();
+        }
+
+        /// <summary>Send the sidebar one event when a program has answered, however often it asks until then.</summary>
+        private void TellSidebarWhenDescribed(Task description)
+        {
+            lock (_descriptions)
+                if (!_awaitedDescriptions.Add(description))
+                    return;
+            description.ContinueWith(_ =>
+            {
+                lock (_descriptions)
+                    _awaitedDescriptions.Remove(description);
+                // Not through SendToSidebar, since this has nothing to do with the conversation.
+                Send(kWebsocketContext, "described", new JObject());
+            });
         }
 
         /// <summary>Something can have changed about these AIs, so ask their programs the next time.</summary>
@@ -1301,12 +1313,12 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        public void OnTurnEnded(AiAssistant from, string problem)
+        public void OnTurnEnded(AiAssistant from, string problem, string category = null)
         {
             if (from != _assistant)
                 return;
             var snapshots = _bookChanges.RecordWork(ChatId, out var unfinished);
-            EndTurn(from, problem, snapshots, unfinished);
+            EndTurn(from, problem, snapshots, unfinished, category);
         }
 
         /// <summary>
@@ -1315,11 +1327,13 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="snapshots">all of the collection's, from RecordWork</param>
         /// <param name="unfinished">see RecordWork</param>
+        /// <param name="category">see OnTurnEnded</param>
         internal void EndTurn(
             AiAssistant from,
             string problem,
             List<JObject> snapshots,
-            List<string> unfinished
+            List<string> unfinished,
+            string category = null
         )
         {
             IfCurrent(
@@ -1327,9 +1341,10 @@ namespace Bloom.AiChat
                 () =>
                 {
                     if (problem != null)
+                    {
                         ShowProblem(problem);
-                    var category =
-                        problem == null ? null : AiChatAnalytics.CategorizeProblem(problem);
+                        category ??= AiChatAnalytics.CategorizeProblem(problem);
+                    }
                     if (category == "not-signed-in")
                         NoteNotSignedIn(from.Program);
                     else
@@ -1530,12 +1545,12 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        public void OnExited(AiAssistant from, string problem)
+        public void OnExited(AiAssistant from, string problem, string category = null)
         {
             if (from != _assistant)
                 return;
             var snapshots = _bookChanges.RecordWork(ChatId, out var unfinished);
-            EndChat(from, problem, snapshots, unfinished);
+            EndChat(from, problem, snapshots, unfinished, category);
         }
 
         /// <summary>
@@ -1546,7 +1561,8 @@ namespace Bloom.AiChat
             AiAssistant from,
             string problem,
             List<JObject> snapshots,
-            List<string> unfinished
+            List<string> unfinished,
+            string category = null
         )
         {
             IfCurrent(
@@ -1554,7 +1570,7 @@ namespace Bloom.AiChat
                 () =>
                 {
                     ShowProblem(problem);
-                    if (AiChatAnalytics.CategorizeProblem(problem) == "not-signed-in")
+                    if ((category ?? AiChatAnalytics.CategorizeProblem(problem)) == "not-signed-in")
                         NoteNotSignedIn(from.Program);
                     ReportEndOfRequest("failed", "program-ended");
                     // What it did say reports something else, such as what it was about to do.

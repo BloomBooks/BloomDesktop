@@ -862,7 +862,7 @@ describe("AiChatSettings", () => {
 
         it("of a slow program says that Bloom is still checking, and corrects itself", () => {
             const { page, find, radios } = showSettings([
-                assistant("codex", { checking: true }),
+                assistant("codex", { whyUnknown: "checking" }),
             ]);
             expect(page.textContent).toContain("Still checking");
             expect(find("ai-chat-sign-in-codex")).toBeNull();
@@ -876,7 +876,7 @@ describe("AiChatSettings", () => {
 
         it("of a program that never answered does not claim that nobody is signed in", () => {
             const { page, find } = showSettings([
-                assistant("codex", { didNotAnswer: true }),
+                assistant("codex", { whyUnknown: "didNotAnswer" }),
             ]);
             expect(page.textContent).toContain("did not answer");
             expect(find("ai-chat-sign-in-codex")).not.toBeNull();

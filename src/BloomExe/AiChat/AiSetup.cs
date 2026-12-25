@@ -31,6 +31,8 @@ namespace Bloom.AiChat
     /// </summary>
     public class AiSetup : IDisposable
     {
+        private const string kInstalling = "installing";
+
         // Nobody tells us that the person has closed the web page without signing in.
         internal TimeSpan LongestSignIn = TimeSpan.FromMinutes(15);
 
@@ -39,8 +41,8 @@ namespace Bloom.AiChat
         private readonly HttpClient _httpClient;
         private readonly Action<string> _openInBrowser;
 
-        // Protects these three, which are by the id of the program. A state without a source is that of
-        // something that failed.
+        // Protects these three. The states are by the id of the AI, for its card, and the work is by AiProgram.ProgramId,
+        // since several AIs can use one program. A state without a source is that of something that failed.
         private readonly object _lock = new object();
         private readonly Dictionary<string, AiSetupState> _states =
             new Dictionary<string, AiSetupState>();
@@ -51,7 +53,7 @@ namespace Bloom.AiChat
         private readonly Dictionary<string, Task> _latestWork = new Dictionary<string, Task>();
 
         /// <summary>
-        /// Gets the id of a program and its new state, which is null when there is nothing going on, and
+        /// Gets the id of an AI and its new state, which is null when there is nothing going on, and
         /// nothing that failed.
         /// </summary>
         public Action<string, AiSetupState> Changed = (id, state) => { };
@@ -83,21 +85,27 @@ namespace Bloom.AiChat
             _openInBrowser = openInBrowser;
         }
 
-        /// <summary>How far the program with this id is. See Changed.</summary>
+        /// <summary>How far the AI with this id is. See Changed.</summary>
         public AiSetupState GetState(string id)
         {
             lock (_lock)
                 return _states.GetValueOrDefault(id);
         }
 
-        /// <summary>Install a program. Returns at once: the task is only for tests.</summary>
-        public Task Install(string id) =>
-            Start(
+        /// <summary>
+        /// Install the program of an AI. Returns at once: the task is only for tests. The cards of all AIs that use this
+        /// program show how far it is.
+        /// </summary>
+        public Task Install(string id)
+        {
+            var ids = _getProgram(id).IdsOfAisWithSameProgram;
+            return Start(
                 id,
-                "installing",
+                ids,
+                kInstalling,
                 async (program, cancel) =>
                 {
-                    var folder = GetDownloadFolder(id);
+                    var folder = GetDownloadFolder(program);
                     double? lastReported = -1;
                     var installer = new AiInstaller(
                         program.Maker,
@@ -113,8 +121,8 @@ namespace Bloom.AiChat
                                 return;
                             lastReported = progress;
                             SetState(
-                                id,
-                                new AiSetupState { step = "installing", progress = progress },
+                                ids,
+                                new AiSetupState { step = kInstalling, progress = progress },
                                 cancel
                             );
                         }
@@ -126,6 +134,7 @@ namespace Bloom.AiChat
                 },
                 (program, e) => AiInstaller.DescribeProblem(e, program.Maker)
             );
+        }
 
         /// <summary>
         /// Have the person sign in on the maker's web page. Returns at once: the task is only for tests.
@@ -137,6 +146,7 @@ namespace Bloom.AiChat
             var isReplacing = account != null;
             return Start(
                 id,
+                new[] { id },
                 "signingIn",
                 async (program, cancel) =>
                 {
@@ -162,32 +172,35 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <param name="ids">of the AIs whose cards show how far it is</param>
         private Task Start(
             string id,
+            string[] ids,
             string step,
             Func<AiProgram, CancellationToken, Task> work,
             Func<AiProgram, Exception, string> describeProblem
         )
         {
+            var program = _getProgram(id);
             lock (_lock)
             {
-                // The person clicked twice.
-                if (_running.ContainsKey(id))
+                // The person clicked twice, or on the cards of two AIs that use this program.
+                if (_running.ContainsKey(program.ProgramId))
                     return Task.CompletedTask;
-                var source = _running[id] = new CancellationTokenSource();
-                SetState(id, new AiSetupState { step = step }, source.Token);
+                var source = _running[program.ProgramId] = new CancellationTokenSource();
+                SetState(ids, new AiSetupState { step = step }, source.Token);
                 return DoAfterLatestWork(
-                    id,
-                    () => Work(id, step, work, describeProblem, source.Token)
+                    program,
+                    () => Work(program, ids, step, work, describeProblem, source.Token)
                 );
             }
         }
 
         /// <summary>Do something when the latest work for a program has ended. Call it inside the lock.</summary>
-        private Task DoAfterLatestWork(string id, Func<Task> work)
+        private Task DoAfterLatestWork(AiProgram program, Func<Task> work)
         {
-            var latest = _latestWork.GetValueOrDefault(id, Task.CompletedTask);
-            return _latestWork[id] = Task.Run(async () =>
+            var latest = _latestWork.GetValueOrDefault(program.ProgramId, Task.CompletedTask);
+            return _latestWork[program.ProgramId] = Task.Run(async () =>
             {
                 await latest;
                 await work();
@@ -195,7 +208,8 @@ namespace Bloom.AiChat
         }
 
         private async Task Work(
-            string id,
+            AiProgram program,
+            string[] ids,
             string step,
             Func<AiProgram, CancellationToken, Task> work,
             Func<AiProgram, Exception, string> describeProblem,
@@ -203,7 +217,6 @@ namespace Bloom.AiChat
         )
         {
             AiSetupState end = null;
-            var program = _getProgram(id);
             try
             {
                 await work(program, cancel);
@@ -214,7 +227,7 @@ namespace Bloom.AiChat
                 Logger.WriteEvent(
                     "AI chat: {0} {1} failed: {2}\n{3}",
                     step,
-                    id,
+                    program.Id,
                     e.GetType(),
                     e.StackTrace
                 );
@@ -229,53 +242,68 @@ namespace Bloom.AiChat
             {
                 if (cancel.IsCancellationRequested)
                     return;
-                _running.Remove(id);
+                _running.Remove(program.ProgramId);
             }
-            SetState(id, end, CancellationToken.None);
+            SetState(ids, end, CancellationToken.None);
         }
 
         /// <summary>Remember and tell how far we are, unless the person has cancelled it.</summary>
-        private void SetState(string id, AiSetupState state, CancellationToken cancel)
+        private void SetState(string[] ids, AiSetupState state, CancellationToken cancel)
         {
             lock (_lock)
             {
                 if (cancel.IsCancellationRequested)
                     return;
-                if (state == null)
-                    _states.Remove(id);
-                else
-                    _states[id] = state;
-                Changed(id, state);
+                foreach (var id in ids)
+                {
+                    if (state == null)
+                        _states.Remove(id);
+                    else
+                        _states[id] = state;
+                    Changed(id, state);
+                }
             }
         }
 
         /// <summary>
-        /// Stop what goes on for a program, or forget what failed, and delete what it downloaded.
+        /// Stop what goes on for an AI, or forget what failed, and delete what it downloaded.
         /// </summary>
         /// <returns>only for tests</returns>
         public Task Cancel(string id)
         {
-            StopWork(id);
-            SetState(id, null, CancellationToken.None);
+            var program = _getProgram(id);
             lock (_lock)
+            {
+                var state = GetState(id);
+                // It has ended in the meantime.
+                if (state == null)
+                    return Task.CompletedTask;
+                StopWork(program);
+                SetState(
+                    state.step == kInstalling ? program.IdsOfAisWithSameProgram : new[] { id },
+                    null,
+                    CancellationToken.None
+                );
                 return DoAfterLatestWork(
-                    id,
+                    program,
                     () =>
                     {
-                        DeleteDownloads(GetDownloadFolder(id));
+                        DeleteDownloads(GetDownloadFolder(program));
                         return Task.CompletedTask;
                     }
                 );
+            }
         }
 
-        private void StopWork(string id)
+        private void StopWork(AiProgram program)
         {
             lock (_lock)
-                if (_running.Remove(id, out var source))
+                if (_running.Remove(program.ProgramId, out var source))
                     source.Cancel();
         }
 
-        private string GetDownloadFolder(string id) => Path.Combine(_downloads, id);
+        private string GetDownloadFolder(AiProgram program) =>
+            Path.Combine(_downloads, program.ProgramId);
 
         private static void DeleteDownloads(string folder)
         {
@@ -298,7 +326,7 @@ namespace Bloom.AiChat
         public void Dispose()
         {
             foreach (var program in AiProgram.All)
-                StopWork(program.Id);
+                StopWork(program);
         }
     }
 }
