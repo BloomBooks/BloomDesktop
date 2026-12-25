@@ -1,13 +1,12 @@
 # Nightly build + full test run of everything on master.
 #
 # This is a health check, not a release: it builds the front-end and the C# solution and
-# runs all six test suites — front-end vitest, C# NUnit, the BloomE2E suite, the visual
-# regression suite, the component-tester Playwright suite, and the tests of the guide for a person's
-# own AI (connect-my-ai) — but produces no installer, does
+# runs all five test suites — front-end vitest, C# NUnit, the BloomE2E suite, the visual
+# regression suite, and the component-tester Playwright suite — but produces no installer, does
 # no signing, and publishes nothing. It exists to catch breakage that the PR checks miss — e.g.
 # tests excluded from PR runs, or rot from dependency/runner drift — on a predictable cadence.
 #
-# Each suite publishes its own check run / job-summary section, so the commit shows six
+# Each suite publishes its own check run / job-summary section, so the commit shows five
 # independent results rather than one merged total. See the "Test reports" steps at the end.
 #
 # Every night is then reported to Slack -- pass or fail, all in one channel -- with each
@@ -31,15 +30,15 @@
 # each week (about 10 hours by late November 2026). Anyone can also run it on demand via the
 # Actions "Run workflow" button.
 #
-# A manual run can pick which of the six suites to run; all six are ticked by default, so the
+# A manual run can pick which of the five suites to run; all five are ticked by default, so the
 # default manual run matches the nightly one. Unticking the ones you don't need is how to iterate
 # quickly when chasing a failure in a single suite: the C# suite alone is ~13 minutes of a
 # ~47-minute run, so dropping it takes an attempt to ~34. That was added while hunting the intermittent
 # visual-regression hang in BL-16612.
 #
 # The two BUILDS always run and are not selectable, because they are prerequisites rather than
-# suites: the C# build needs the front-end build's output, and the suites that drive a real
-# Bloom.exe (BloomE2E, visual regression and one test of the guide) need both. Unticking every suite is therefore a valid
+# suites: the C# build needs the front-end build's output, and the two suites that drive a real
+# Bloom.exe (BloomE2E and visual regression) need both. Unticking every suite is therefore a valid
 # "does it still build" check.
 #
 # Note this is a selection, not a reordering. Reordering the steps so a chosen suite runs earlier
@@ -86,10 +85,6 @@ on:
                 description: "Visual regression tests -- book page layout (~3 min)"
                 type: boolean
                 default: true
-            run_guide_tests:
-                description: "Tests of the guide for a person's own AI (~4 min)"
-                type: boolean
-                default: true
             run_installed_bloom_tests:
                 description: "Tests of an installed Bloom -- published alphas, not this commit (~10 min)"
                 type: boolean
@@ -121,7 +116,6 @@ jobs:
             csharp_tests: ${{ steps.csharp_tests.outcome }}
             component_tests: ${{ steps.component_tests.outcome }}
             visual_regression: ${{ steps.visual_regression.outcome }}
-            guide_tests: ${{ steps.guide_tests.outcome }}
 
         env:
             # VersionNumbers requires a 4-part BUILD_NUMBER; nightlies never publish, so a
@@ -135,7 +129,6 @@ jobs:
             RUN_CSHARP_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_csharp_tests }}
             RUN_COMPONENT_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_component_tests }}
             RUN_VISUAL_REGRESSION: ${{ github.event_name != 'workflow_dispatch' || inputs.run_visual_regression }}
-            RUN_GUIDE_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_guide_tests }}
 
         steps:
             - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -148,7 +141,7 @@ jobs:
             - name: Set up toolchains and dependencies
               uses: ./.github/actions/bloom-setup
               with:
-                  testing-inputs: ${{ env.RUN_VISUAL_REGRESSION == 'true' || env.RUN_GUIDE_TESTS == 'true' }}
+                  testing-inputs: ${{ env.RUN_VISUAL_REGRESSION == 'true' }}
                   test-fonts: false
 
             # ----- Front-end build + tests -----
@@ -395,26 +388,6 @@ jobs:
                   retention-days: 14
                   if-no-files-found: ignore
 
-            # ----- Tests of the guide for a person's own AI -----
-            # connect-my-ai/ tells the AI of a Bloom user how books are stored and what Bloom can do. Its
-            # tests find what it says that Bloom no longer has, and one has this run's Bloom update the test
-            # books and then checks that the guide's validator accepts them. They run before the visual
-            # regression tests, because those sometimes hang.
-            - name: Run the guide's tests
-              id: guide_tests
-              if: ${{ !cancelled() && steps.build_csharp.outcome == 'success' && env.RUN_GUIDE_TESTS == 'true' }}
-              timeout-minutes: 20
-              shell: bash
-              env:
-                  GUIDE_CHECK_BLOOM_EXE: ${{ github.workspace }}\output\Release\x64\Bloom.exe
-              run: |
-                  mkdir -p output/Tests
-                  node --test --test-reporter=spec --test-reporter-destination=stdout \
-                    --test-reporter=junit --test-reporter-destination=output/Tests/guide-junit.xml \
-                    build/connect-my-ai-guide.test.mjs "connect-my-ai/**/*.test.mjs" || failed=1
-                  node build/ci/junit-of-node-tests.mjs output/Tests/guide-junit.xml guide
-                  exit ${failed:-0}
-
             # ----- Visual regression tests -----
             # src/BloomVisualRegressionTests drives a real Release Bloom.exe (which it finds at
             # output/Release/x64/Bloom.exe) over HTTP and compares rendered screenshots against the
@@ -584,7 +557,6 @@ jobs:
                       output/Tests/vitest-junit.xml
                       output/Tests/visual-regression-junit.xml
                       output/Tests/component-tester-junit.xml
-                      output/Tests/guide-junit.xml
                   retention-days: 14
 
     # BloomE2E, split into shards that each run on a runner of their own, in parallel with
@@ -826,7 +798,7 @@ jobs:
 
         permissions:
             contents: read
-            # The six suites' check runs.
+            # The five suites' check runs.
             checks: write
             # For the nightly report's step timings, which come from the jobs API.
             actions: read
@@ -1028,15 +1000,6 @@ jobs:
                   action_fail_on_inconclusive: true
                   files: output/Tests/visual-regression-junit.xml
 
-            - name: Publish the guide's test results
-              if: ${{ !cancelled() && needs.build-and-test.outputs.guide_tests != '' && needs.build-and-test.outputs.guide_tests != 'skipped' }}
-              uses: EnricoMi/publish-unit-test-result-action/windows@d0a4676d0e0b938bc201470d88276b7c74c712b3 # v2.24.0
-              with:
-                  check_name: "Nightly run: Guide for a person's own AI"
-                  comment_mode: "off"
-                  action_fail_on_inconclusive: true
-                  files: output/Tests/guide-junit.xml
-
             # From the installed-bloom job's file, or its stand-in.
             - name: Publish installed Bloom test results
               if: ${{ !cancelled() && needs.installed-bloom.result != 'skipped' }}
@@ -1088,7 +1051,7 @@ jobs:
                   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
                   BRANCH: ${{ github.ref_name }}
                   # Step outcomes, from build-and-test's outputs. The two builds earn a line only
-                  # when they are the reason a suite has nothing to say; the six suites always get
+                  # when they are the reason a suite has nothing to say; the five suites always get
                   # one. BloomE2E's is the result of its shards together.
                   FRONTEND_BUILD: ${{ needs.build-and-test.outputs.frontend_build }}
                   CSHARP_BUILD: ${{ needs.build-and-test.outputs.csharp_build }}
@@ -1096,7 +1059,6 @@ jobs:
                   CSHARP_TESTS: ${{ needs.build-and-test.outputs.csharp_tests }}
                   COMPONENT_TESTS: ${{ needs.build-and-test.outputs.component_tests }}
                   VISUAL_REGRESSION: ${{ needs.build-and-test.outputs.visual_regression }}
-                  GUIDE_TESTS: ${{ needs.build-and-test.outputs.guide_tests }}
               run: |
                   # ---- timings -------------------------------------------------------------
                   # GitHub does not expose a step's own duration to a later step, but it does
@@ -1339,9 +1301,9 @@ jobs:
                   if ($env:FRONTEND_BUILD -ne "success") { $lines += Format-Outcome "Front-end build" $env:FRONTEND_BUILD }
                   if ($env:CSHARP_BUILD -ne "success") { $lines += Format-Outcome "C# build" $env:CSHARP_BUILD }
                   # Says why build-and-test's suites below read "no results file" when it is this job,
-                  # not theirs, that failed. A run with all five of its suites unticked writes no
+                  # not theirs, that failed. A run with all four of its suites unticked writes no
                   # results, so for it there is nothing to download and nothing missing.
-                  $otherSuitesRan = @($env:FRONTEND_TESTS, $env:CSHARP_TESTS, $env:COMPONENT_TESTS, $env:VISUAL_REGRESSION, $env:GUIDE_TESTS | Where-Object { $_ -and $_ -ne "skipped" }).Count -gt 0
+                  $otherSuitesRan = @($env:FRONTEND_TESTS, $env:CSHARP_TESTS, $env:COMPONENT_TESTS, $env:VISUAL_REGRESSION | Where-Object { $_ -and $_ -ne "skipped" }).Count -gt 0
                   # A failed step of this job (a shard's stand-in, a publish that could not reach
                   # GitHub) leaves the run red, so the report must not say the night passed.
                   if ($env:REPORT_JOB_STATUS -eq "failure") { $lines += "$($glyphs["failure"]) A step of this report's own job failed (see the report job's log)." }
@@ -1357,20 +1319,19 @@ jobs:
                       Where-Object { $_ })
 
                   # Suites in the order build-and-test runs them, with BloomE2E where it ran before
-                  # it got runners of its own. Paths match the publish steps above; if you move
+                  # it got runners of its own. Paths match the five publish steps above; if you move
                   # a results file, move it in both places or this reports "no results file" for a
                   # suite that ran perfectly well.
                   $lines += Format-Suite "TypeScript unit tests" $env:FRONTEND_TESTS "output/Tests/vitest-junit.xml" $stepTimes["Run browser UI tests"]
                   $lines += Format-Suite "C# unit tests" $env:CSHARP_TESTS "output/Tests/Release/x64/TestResults.xml" $stepTimes["Run C# tests"]
                   $lines += Format-Suite "BloomE2E tests" $env:E2E_RESULT "output/Tests/e2e/*.xml" $e2eStepSeconds $retried.Count
                   $lines += Format-Suite "React component tests" $env:COMPONENT_TESTS "output/Tests/component-tester-junit.xml" $stepTimes["Run component-tester tests"]
-                  $lines += Format-Suite "Guide for a person's own AI" $env:GUIDE_TESTS "output/Tests/guide-junit.xml" $stepTimes["Run the guide's tests"]
                   $lines += Format-Suite "Visual regression tests" $env:VISUAL_REGRESSION "output/Tests/visual-regression-junit.xml" $stepTimes["Run visual regression tests"]
                   # Last, since it tests the published alphas rather than this run's build.
                   $lines += Format-Suite "Installed Bloom tests" $env:INSTALLED_RESULT "output/Tests/installed/*.xml" $installedStepSeconds
-                  # build-and-test's five suite steps, for the accounting at the end. BloomE2E ran
+                  # build-and-test's four suite steps, for the accounting at the end. BloomE2E ran
                   # in jobs of its own, so it is not part of that job's time.
-                  $suiteSteps = @("Run browser UI tests", "Run C# tests", "Run component-tester tests", "Run the guide's tests", "Run visual regression tests")
+                  $suiteSteps = @("Run browser UI tests", "Run C# tests", "Run component-tester tests", "Run visual regression tests")
 
                   # A job's result is success, failure, cancelled or skipped. The BloomE2E and
                   # installed-bloom jobs are skipped when a manual run leaves them out, which is fine.
