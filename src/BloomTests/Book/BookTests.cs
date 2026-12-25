@@ -6538,6 +6538,41 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void AddMissingAudioDurations_OggRecordingNamedMp3_NotesItsRealLength()
+        {
+            // The Talking Book tool's Import accepts any file named .mp3 and copies it as is, so a
+            // book can hold Ogg audio in a file named .mp3 (BL-17647 found a real book like that).
+            // sample_audio_ogg.mp3 is sample_audio.wav (1.700 s) encoded as Ogg Opus by Bloom's
+            // ffmpeg; ffmpeg gives it 1.700 s too.
+            _bookDom = new HtmlDom(
+                @"
+					<html><head></head><body>
+						<div class='bloom-page numberedPage' id='guid1' data-page-number='1'>
+							<div class='bloom-editable bloom-content1 bloom-visibility-code-on'><span id='a' class='audio-sentence'>One.</span></div>
+						</div>
+					</body></html>"
+            );
+            var book = CreateBook();
+            var sampleFolder = FileLocationUtilities.GetDirectoryDistributedWithApplication(
+                "src/BloomTests/Publish"
+            );
+            var audioFolder = Path.Combine(book.FolderPath, "audio");
+            Directory.CreateDirectory(audioFolder);
+            RobustFile.Copy(
+                Path.Combine(sampleFolder, "sample_audio_ogg.mp3"),
+                Path.Combine(audioFolder, "a.mp3")
+            );
+
+            book.AddMissingAudioDurations(book.RawDom.DocumentElement);
+
+            var duration = double.Parse(
+                book.RawDom.SelectSingleNode("//*[@id='a']").GetAttribute("data-duration"),
+                CultureInfo.InvariantCulture
+            );
+            Assert.That(duration, Is.EqualTo(1.700).Within(0.1));
+        }
+
+        [Test]
         public void SetAnimationDurationsFromAudioDurations_AudioSentenceDiv_SetsExpectedDuration()
         {
             // page 2 is left with no image to test that it doesn't choke on that.
