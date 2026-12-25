@@ -96,7 +96,19 @@ namespace Bloom.Book
             FixDefaultsIfAppropriate();
         }
 
-        public void UpdateFromDisk()
+        /// <summary>
+        /// Read meta.json, publish-settings.json and appearance.json again, in place of what we have in
+        /// memory, because something other than Bloom may have changed them.
+        /// </summary>
+        public void ReloadFromDisk()
+        {
+            // Reading the file into the present settings would keep one that the file no longer has.
+            AppearanceSettings.AllowLaterInstance(FolderPath);
+            AppearanceSettings = new AppearanceSettings();
+            UpdateFromDisk();
+        }
+
+        private void UpdateFromDisk()
         {
             _metadata = BookMetaData.FromFolder(FolderPath);
             if (_metadata == null)

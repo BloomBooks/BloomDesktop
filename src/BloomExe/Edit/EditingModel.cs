@@ -1274,6 +1274,11 @@ namespace Bloom.Edit
                 : Directory
                     .EnumerateDirectories(Path.GetDirectoryName(book.FolderPath))
                     .FirstOrDefault(folder => BookMetaData.FromFolder(folder)?.Id == book.ID);
+            // The settings in meta.json, appearance.json and publish-settings.json too. Otherwise the next
+            // save would put back the ones that we have in memory.
+            if (renamedTo != null)
+                book.BookInfo.FolderPath = renamedTo;
+            book.UpdateBookInfoFromDisk();
             book.ReloadFromDisk(renamedTo);
         }
 
