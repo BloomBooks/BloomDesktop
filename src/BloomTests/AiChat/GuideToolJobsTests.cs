@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using Bloom.AiChat;
 using BloomTemp;
@@ -13,6 +14,9 @@ namespace BloomTests.AiChat
     public class GuideToolJobsTests
     {
         private const string kChat = "c0de0001";
+        private const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
+        private string _storesBefore;
+        private string StoresFolder => Path.Combine(_folder.FolderPath, "stores");
         private GuideToolJobs _jobs;
         private TemporaryFolder _folder;
 
@@ -22,6 +26,9 @@ namespace BloomTests.AiChat
             _folder = new TemporaryFolder("GuideToolJobsTests");
             var workFolder = Path.Combine(_folder.FolderPath, kChat);
             Directory.CreateDirectory(workFolder);
+            // Not where this person's own copies are.
+            _storesBefore = Environment.GetEnvironmentVariable(kStores);
+            Environment.SetEnvironmentVariable(kStores, StoresFolder);
             _jobs = new GuideToolJobs();
             _jobs.Allow(workFolder);
         }
@@ -30,6 +37,7 @@ namespace BloomTests.AiChat
         public void TearDown()
         {
             _jobs.Dispose();
+            Environment.SetEnvironmentVariable(kStores, _storesBefore);
             _folder.Dispose();
         }
 
@@ -115,6 +123,23 @@ namespace BloomTests.AiChat
                 (string)WaitFor(jobId)["errors"],
                 Does.Contain("There are no snapshots of")
             );
+        }
+
+        [Test]
+        public void Start_FirstSnapshotOnThisComputer_IsKept()
+        {
+            var open = MakeCollection("open");
+            _jobs.Allow(Path.Combine(_folder.FolderPath, kChat), open);
+            Assert.That(Directory.Exists(StoresFolder), Is.False, "sanity check");
+
+            Assert.That(
+                Start(out var jobId, kChat, "snapshot/snapshot.mjs", "take", open, "Before"),
+                Is.Null
+            );
+
+            var status = WaitFor(jobId);
+            Assert.That((int)status["exitCode"], Is.EqualTo(0), (string)status["errors"]);
+            Assert.That(Directory.GetDirectories(StoresFolder).Length, Is.EqualTo(1));
         }
 
         /// <summary>

@@ -18,7 +18,8 @@ namespace Bloom.AiChat
         /// The folder in which snapshot.mjs keeps its copies of every collection. See storesRoot there.
         /// </summary>
         public static string StoresFolder =>
-            Path.Combine(
+            Environment.GetEnvironmentVariable("CONNECT_MY_AI_SNAPSHOTS")
+            ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "BloomConnectMyAI",
                 "snapshots"

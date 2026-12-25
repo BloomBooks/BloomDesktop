@@ -129,6 +129,9 @@ namespace Bloom.AiChat
                     return "The person has stopped you. Do nothing more until they ask for something again.";
                 if (tool == kSnapshotTool && _collectionFolder == null)
                     return "There is no open collection to keep copies of";
+                // Node lets a tool write in a folder only if it is there when the tool starts.
+                if (tool == kSnapshotTool)
+                    Directory.CreateDirectory(SnapshotTool.StoresFolder);
                 jobId = Guid.NewGuid().ToString("N");
                 var temporaryFolder = Path.Combine(Path.GetTempPath(), "BloomGuideTool-" + jobId);
                 Directory.CreateDirectory(temporaryFolder);
