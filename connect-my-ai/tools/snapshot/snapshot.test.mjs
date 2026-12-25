@@ -965,6 +965,30 @@ test("a chat of the AI Helper sees which work is its own, and undoes only that",
     assert.equal(read("Dog/Dog.htm"), "by an AI in a terminal");
 });
 
+test("the AI of a chat gets the same without naming its chat, and can undo an earlier chat's work by its id", (t) => {
+    t.after(() => delete process.env.CONNECT_MY_AI_CHAT);
+    process.env.CONNECT_MY_AI_CHAT = "aaaa1111";
+    take(collection, "before the job");
+    write("Cat/Cat.htm", "by the earlier chat");
+    done(collection, "the earlier chat's work");
+
+    process.env.CONNECT_MY_AI_CHAT = "bbbb2222";
+    assert.deepEqual(restore(collection, 1).restored, []);
+    assert.equal(read("Cat/Cat.htm"), "by the earlier chat");
+
+    const outcome = restore(collection, 1, [], { chat: "aaaa1111" });
+    assert.deepEqual(
+        outcome.restored.map((b) => b.book),
+        ["Cat"],
+    );
+    assert.deepEqual(
+        list(collection)
+            .snapshots.slice(-1)
+            .map((s) => [s.kind, s.chat]),
+        [["restored", "bbbb2222"]],
+    );
+});
+
 test("a chat does not undo its work under what another AI did to the same book", () => {
     const chat = { chat: "aaaa1111" };
     makeBook("Cat");
