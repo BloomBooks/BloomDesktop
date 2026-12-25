@@ -309,11 +309,11 @@ describe("the HTML file", () => {
         ]),
     );
     breaks(
-        "a quote inside data-bubble that is no backtick",
+        "two quotes inside data-bubble that are no backticks",
         ["structure/attributes"],
         change(GOOD, [
             '<div class="bloom-canvas-element bloom-backgroundImage" style="width:100%; height:100%;">',
-            '<div class="bloom-canvas-element bloom-backgroundImage" style="width:100%; height:100%;" data-bubble="{`style`:`none`,`tails":[{`tipX`:9}],`level`:1}">',
+            '<div class="bloom-canvas-element bloom-backgroundImage" style="width:100%; height:100%;" data-bubble="{`style`:`none`,`tails":[{`tipX`:9}],`level":1}">',
         ]),
     );
     test("structure/tags-balanced: says where the unclosed element starts and what ended it", () => {
