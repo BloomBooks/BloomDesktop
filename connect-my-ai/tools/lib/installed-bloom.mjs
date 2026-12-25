@@ -4,16 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
-// Codex has Windows shut in the commands that it runs (an "AppContainer"). Windows then gives each command a
-// LOCALAPPDATA of its own that is gone afterwards: Packages\<name>\AC inside the real folder.
-const kShutIn = /[\\/]Packages[\\/][^\\/]+[\\/]AC[\\/]?$/i;
-
-/** Whether Windows has shut this program in, as it does for Codex. */
-export const isShutInByWindows = () => kShutIn.test(process.env.LOCALAPPDATA ?? "");
-
-/** The folder in which this person's programs are installed and keep their data. */
-export const localAppData = () => process.env.LOCALAPPDATA?.replace(kShutIn, "");
+import { localAppData } from "./sandbox.mjs";
 
 const kPackage = fileURLToPath(new URL("../..", import.meta.url));
 

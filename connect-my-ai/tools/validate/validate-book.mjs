@@ -7,7 +7,7 @@ import {
     checkBook,
     checkUniqueInstanceIds,
 } from "./lib/check-book.mjs";
-import { plural } from "../lib/command.mjs";
+import { hintOnQuotes, plural } from "../lib/command.mjs";
 import { RULES, RULES_BY_ID } from "./lib/rules.mjs";
 
 const USAGE = `Usage: node validate-book.mjs <book folder, .htm file, or collection folder> [more...] [options]
@@ -141,7 +141,9 @@ const main = (args) => {
     for (const input of inputs) {
         if (!fs.existsSync(input)) {
             unreadable = true;
-            console.error(`There is no file or folder ${input}`);
+            console.error(
+                `There is no file or folder ${input}.${hintOnQuotes(input)}`,
+            );
             continue;
         }
         const inCollection = fs.statSync(input).isDirectory()

@@ -64,9 +64,46 @@ export const listOption = (options, name) =>
         .map((part) => part.trim())
         .filter(Boolean);
 
-/** Refuses a place inside a collection or a book, where Bloom could take the file for part of a book or delete it. */
+const kQuotes = /['‘’‚‛"“”„]/g;
+/**
+ * What to say about a path that does not exist, when the shell seems to have broken it at a quote in a
+ * name: PowerShell takes the curly ’ of "Zakadam can’t dance" for the end of a text in single quotes.
+ */
+export function hintOnQuotes(missing) {
+    const plain = (name) => name.replace(kQuotes, "").normalize("NFC").toLowerCase();
+    const parent = path.dirname(path.resolve(missing));
+    const meant =
+        fs.existsSync(parent) &&
+        fs
+            .readdirSync(parent)
+            .find(
+                (n) =>
+                    n.search(kQuotes) >= 0 && plain(n).startsWith(plain(path.basename(missing))),
+            );
+    return meant
+        ? ` If you mean "${meant}": the quote in this name ended your text, and the rest of your command is broken too. In PowerShell, write the path in double quotes. If the name has double quotes, let the shell find it: $book = (Get-Item "<start of the path>*").FullName`
+        : "";
+}
+
+/** The folder that holds a file, or the nearest one above it that exists, without links. */
+function realFolderOf(file) {
+    let folder = path.dirname(file);
+    while (!fs.existsSync(folder)) folder = path.dirname(folder);
+    return fs.realpathSync.native(folder);
+}
+
+/**
+ * Refuses a place inside a collection or a book, where Bloom could take the file for part of a book or delete it.
+ * When Bloom runs us for an AI that is shut in, it also names the one folder in which that AI may write.
+ */
 export function checkOutputPlace(file) {
     const absolute = path.resolve(file);
+    const only = process.env.CONNECT_MY_AI_OUTPUT;
+    if (only) {
+        const way = path.relative(fs.realpathSync.native(only), realFolderOf(absolute));
+        if (way.startsWith("..") || path.isAbsolute(way))
+            throw new ToolError(`Choose a place in ${only}. You may not write to ${absolute}.`);
+    }
     for (let folder = path.dirname(absolute); ; folder = path.dirname(folder)) {
         if (fs.existsSync(folder)) {
             const names = fs.readdirSync(folder);
