@@ -1113,7 +1113,7 @@ export function pictureToolsLines({ editor, pictures }) {
         );
         for (const p of tool.parameters) {
             const isNeeded = p.required ? "needed" : "optional";
-            const values = p.isArtStyle ? "a style from the list below" : "";
+            const values = p.artStyleIds ? "a style from the list below" : "";
             lines.push(
                 `      --set ${p.name}=…  ${isNeeded}. ${[p.label, values].filter(Boolean).join(": ")}`,
             );
@@ -1230,10 +1230,14 @@ async function makePictures([folder], options) {
     if (!options.json) console.log(lines.join("\n"));
     let applied;
     try {
-        applied = await applyPictures(book, ids, options);
+        applied = await applyPictures(
+            reply.newBookFolder ?? book,
+            ids,
+            options,
+        );
     } catch (e) {
         // The reason stays the same, so keep its kind. JSON has no other place for the ids.
-        e.message += ` The pictures are kept. When that is settled, run: use-pictures "${book}" ${ids.join(" ")}`;
+        e.message += ` The pictures are kept. When that is settled, run: use-pictures "${reply.newBookFolder ?? book}" ${ids.join(" ")}`;
         throw e;
     }
     return {
@@ -1305,6 +1309,10 @@ async function main(args) {
         return 1;
     }
     const options = parsed.values;
+    if (options.help) {
+        console.log(kUsage);
+        return 0;
+    }
     const [command, ...folders] = parsed.positionals;
     const run = {
         find,

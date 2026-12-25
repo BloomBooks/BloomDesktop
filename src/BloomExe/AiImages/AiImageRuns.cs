@@ -134,6 +134,9 @@ namespace Bloom.AiImages
             if (useFreeTestModel)
                 launch.apiKey = null;
             var pictures = GroupByPicture(launch.bookImages, book.FolderPath);
+            foreach (var picture in pictures)
+            foreach (var image in launch.bookImages.Where(i => picture.SlotIds.Contains(i.id)))
+                image.fileSha256 = picture.Sha256;
             var init = JObject.FromObject(launch);
 
             using var browser = new OffScreenBrowser(contactsOnlyBloomServer: false);
@@ -149,7 +152,10 @@ namespace Bloom.AiImages
 
             var reply = new AiImagesReply { Pictures = pictures, Editor = answer };
             if (request.Action == "run")
-                AddResults(reply, answer, request.BookFolder);
+            {
+                reply.NewBookFolder = FollowRenamedBook(request.BookFolder, book.ID);
+                AddResults(reply, answer, reply.NewBookFolder ?? request.BookFolder);
+            }
             return reply;
         }
 
@@ -191,6 +197,37 @@ namespace Bloom.AiImages
                 BookProcessor.ProcessBook(book);
             }
             return book;
+        }
+
+        /// <summary>
+        /// If the person gave the book another title during a run, its folder got another name, and the
+        /// editor saved the rest of the pictures under the old one. Then bring those to the book, and
+        /// return its folder. Otherwise return null.
+        /// </summary>
+        internal static string FollowRenamedBook(string bookFolder, string bookId)
+        {
+            if (CLI.ProcessBookCommand.IsBookFolder(bookFolder))
+                return null;
+            var newFolder = Directory
+                .EnumerateDirectories(Path.GetDirectoryName(bookFolder))
+                .FirstOrDefault(folder =>
+                    CLI.ProcessBookCommand.IsBookFolder(folder)
+                    && BookMetaData.FromFolder(folder)?.Id == bookId
+                );
+            if (newFolder == null)
+                throw new RefusedException(
+                    $"The book is no longer in {bookFolder}. The pictures that were made are in the folder {AiImageEditorApi.kWorkingFolderName} there."
+                );
+            string History(string folder) =>
+                Path.Combine(folder, AiImageEditorApi.kWorkingFolderName, "history");
+            if (Directory.Exists(History(bookFolder)))
+            {
+                Directory.CreateDirectory(History(newFolder));
+                foreach (var file in Directory.EnumerateFiles(History(bookFolder)))
+                    RobustFile.Move(file, Path.Combine(History(newFolder), Path.GetFileName(file)));
+                SIL.IO.RobustIO.DeleteDirectoryAndContents(bookFolder);
+            }
+            return newFolder;
         }
 
         /// <summary>
@@ -243,22 +280,14 @@ namespace Bloom.AiImages
             // An image element can name a file that is not there.
             return images
                 .Where(image => !image.isPlaceholder)
-                .Select(image =>
-                    (
-                        image,
-                        path: Path.Combine(
-                            bookFolder,
-                            Uri.UnescapeDataString(image.ServedRelativePath)
-                        )
-                    )
-                )
+                .Select(image => (image, path: Path.Combine(bookFolder, image.ServedRelativePath)))
                 .Where(entry => RobustFile.Exists(entry.path))
                 .GroupBy(entry =>
                     Convert.ToHexString(SHA256.HashData(RobustFile.ReadAllBytes(entry.path)))
                 )
-                .Select(group => group.Select(entry => entry.image).ToList())
-                .Select(slots =>
+                .Select(group =>
                 {
+                    var slots = group.Select(entry => entry.image).ToList();
                     // The largest place wants the most pixels.
                     var largest = slots.MaxBy(slot =>
                         slot.fractionOfPage == null
@@ -271,6 +300,8 @@ namespace Bloom.AiImages
                         File = largest.FileName,
                         Where = slots.Select(slot => slot.pageLabel).ToList(),
                         SlotIds = slots.Select(slot => slot.id).ToList(),
+                        Files = slots.Select(slot => slot.FileName).Distinct().ToList(),
+                        Sha256 = largest.ServedRelativePath == largest.FileName ? group.Key : null,
                     };
                 })
                 .ToList();
@@ -296,7 +327,7 @@ namespace Bloom.AiImages
                     var matches = pictures
                         .Where(picture =>
                             picture.SlotIds.Contains(name)
-                            || string.Equals(picture.File, name, StringComparison.OrdinalIgnoreCase)
+                            || picture.Files.Contains(name, StringComparer.OrdinalIgnoreCase)
                         )
                         .ToList();
                     if (matches.Count == 0)
@@ -442,6 +473,7 @@ namespace Bloom.AiImages
         {
             public string incomingSlotId { get; set; }
             public AiImageEditorApi.ImageCredits credits { get; set; }
+            public string sourceSha256 { get; set; }
         }
 
         /// <summary>
@@ -453,7 +485,6 @@ namespace Bloom.AiImages
         {
             if (resultIds == null || resultIds.Count == 0)
                 throw new RefusedException("Say which results to put into the book.");
-            book.EnsureUpToDate();
             var workingFolder = Path.Combine(book.FolderPath, AiImageEditorApi.kWorkingFolderName);
             // Listing the images renders the cropped ones.
             AiImageEditorApi.EmptyTheCroppedViewFolder(workingFolder);
@@ -464,6 +495,9 @@ namespace Bloom.AiImages
                 book.FolderPath
             );
 
+            // Only now, because this can save the book, and a refusal must leave it as it was. The slots
+            // keep their ids.
+            book.EnsureUpToDate();
             var commit = AiImageEditorApi.ApplyReplacements(
                 book,
                 replacements,
@@ -520,6 +554,19 @@ namespace Bloom.AiImages
                 if (picture == null)
                     throw new RefusedException(
                         $"The place that result \"{resultId}\" was made for is no longer in the book, or it is empty."
+                    );
+                // Another result may be replaced on purpose, to choose a different one.
+                var currentName = picture.File;
+                var isAiImage = currentName.StartsWith("ai-image", StringComparison.Ordinal);
+                if (
+                    !isAiImage
+                    && picture.Sha256 != null
+                    && sidecar.sourceSha256 != null
+                    && !sidecar.sourceSha256.Equals(picture.Sha256, StringComparison.Ordinal)
+                )
+                    throw new RefusedException(
+                        $"Result \"{resultId}\" was made from another picture than the one that is there now, {picture.File}. Somebody has changed it since. Ask the person which one they want, and if it is the new one, make the result again.",
+                        personMustAct: true
                     );
                 replacements.AddRange(
                     picture.SlotIds.Select(slotId => new AiImageEditorApi.CommitReplacement

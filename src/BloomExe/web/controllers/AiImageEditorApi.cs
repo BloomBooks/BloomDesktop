@@ -1332,6 +1332,13 @@ namespace Bloom.web.controllers
             public ImageCredits credits { get; set; }
 
             /// <summary>
+            /// For a run without the window: the SHA-256 of the picture's file, which the editor writes
+            /// into the history entry of a result. See AiImageRuns.
+            /// </summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public string fileSha256 { get; set; }
+
+            /// <summary>
             /// How much of its page this slot covers, as the front end measured it and wrote it
             /// into the HTML the last time this page was saved
             /// (recordFractionOfPageOnImageSlots in imageTargetResolution.ts). For a canvas
@@ -1904,7 +1911,17 @@ namespace Bloom.web.controllers
                 foreach (var page in pagesToSyncToDataDiv)
                     book.BookData.SuckInDataFromEditedDom(page);
 
-                book.Save();
+                if (!book.Save())
+                {
+                    // The file still names the old pictures, so they must stay.
+                    supersededOffPageFiles.Clear();
+                    foreach (var result in results.Where(r => r.ok && !r.isCurrentPage))
+                    {
+                        result.ok = false;
+                        result.error = "Bloom could not save the book";
+                        appliedCount--;
+                    }
+                }
             }
 
             // The off-page slots now point at their new files (and the book is saved), so any

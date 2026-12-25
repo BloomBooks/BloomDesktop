@@ -37,7 +37,13 @@ namespace BloomTests.AiImages
             RobustImageIO.SaveImage(bitmap, path, format ?? ImageFormat.Png);
         }
 
-        private void MakeResult(string id, string slotId, Color color, object credits = null)
+        private void MakeResult(
+            string id,
+            string slotId,
+            Color color,
+            object credits = null,
+            string sourceSha256 = null
+        )
         {
             MakePicture($".ai-image-editor/history/{id}.png", color);
             RobustFile.WriteAllText(
@@ -49,6 +55,7 @@ namespace BloomTests.AiImages
                         toolId = "change_style",
                         incomingSlotId = slotId,
                         credits,
+                        sourceSha256,
                     }
                 )
             );
@@ -100,6 +107,62 @@ namespace BloomTests.AiImages
                 pictures[0].Where,
                 Is.EqualTo(new[] { "Label of cover:0", "Label of p1:0" })
             );
+            // Either file can be asked for.
+            foreach (var file in new[] { "cat.png", "cat on cover.png" })
+                Assert.That(
+                    AiImageRuns.ChoosePictures(pictures, new List<string> { file }),
+                    Is.EqualTo(new[] { pictures[0] })
+                );
+        }
+
+        [Test]
+        public void GroupByPicture_FileNameWithPercentSign_IsNotDecodedAgain()
+        {
+            MakePicture("photo%41.png", Color.Red);
+            MakePicture("photoA.png", Color.Blue);
+            MakePicture("same as the first.png", Color.Red);
+
+            var pictures = AiImageRuns.GroupByPicture(
+                new List<AiImageEditorApi.BookImage>
+                {
+                    Slot("p1:0", "photo%41.png"),
+                    Slot("p2:0", "same as the first.png"),
+                },
+                BookFolder
+            );
+
+            Assert.That(pictures, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void FollowRenamedBook_BringsTheHistoryToTheBook()
+        {
+            var collection = Path.Combine(_testFolder.Path, "Renamed");
+            var oldFolder = Path.Combine(collection, "My Story");
+            var newFolder = Path.Combine(collection, "Our Story");
+            var oldHistory = Path.Combine(oldFolder, ".ai-image-editor", "history");
+            Directory.CreateDirectory(oldHistory);
+            Directory.CreateDirectory(newFolder);
+            RobustFile.WriteAllText(Path.Combine(oldHistory, "abc.png"), "x");
+            RobustFile.WriteAllText(
+                Path.Combine(newFolder, "meta.json"),
+                "{\"bookInstanceId\":\"the-id\"}"
+            );
+            RobustFile.WriteAllText(Path.Combine(newFolder, "Our Story.htm"), "<html/>");
+
+            Assert.That(
+                AiImageRuns.FollowRenamedBook(newFolder, "the-id"),
+                Is.Null,
+                "it is where it was"
+            );
+            Assert.That(AiImageRuns.FollowRenamedBook(oldFolder, "the-id"), Is.EqualTo(newFolder));
+            Assert.That(
+                RobustFile.Exists(
+                    Path.Combine(newFolder, ".ai-image-editor", "history", "abc.png")
+                ),
+                Is.True
+            );
+            Assert.That(Directory.Exists(oldFolder), Is.False);
         }
 
         [Test]
@@ -110,12 +173,14 @@ namespace BloomTests.AiImages
                 Id = "p1:0",
                 File = "cat.png",
                 SlotIds = new List<string> { "p1:0", "cover:0" },
+                Files = new List<string> { "cat.png" },
             };
             var dog = new AiImagesPicture
             {
                 Id = "p2:0",
                 File = "dog.png",
                 SlotIds = new List<string> { "p2:0" },
+                Files = new List<string> { "dog.png" },
             };
             var both = new List<AiImagesPicture> { cat, dog };
 
@@ -307,6 +372,29 @@ namespace BloomTests.AiImages
         }
 
         [Test]
+        public void Apply_PictureChangedSinceTheResultWasMade_IsRefused()
+        {
+            var book = MakeBookWithPictures();
+            string HashOf(string file) =>
+                Convert.ToHexString(
+                    System.Security.Cryptography.SHA256.HashData(
+                        RobustFile.ReadAllBytes(Path.Combine(BookFolder, file))
+                    )
+                );
+            var hash = HashOf("cat.png");
+            MakeResult("abc", kPage1 + ":0", Color.Black, sourceSha256: hash);
+            MakeResult("def", kPage1 + ":0", Color.White, sourceSha256: hash);
+            MakeResult("old", kPage2 + ":0", Color.White, sourceSha256: hash); // dog.png is there
+
+            Assert.Throws<AiImageRuns.RefusedException>(() =>
+                AiImageRuns.Apply(book, new List<string> { "old" })
+            );
+            Assert.That(AiImageRuns.Apply(book, new List<string> { "abc" }).Error, Is.Null);
+            // To take another result in place of the first is a choice, and not an accident.
+            Assert.That(AiImageRuns.Apply(book, new List<string> { "def" }).Error, Is.Null);
+        }
+
+        [Test]
         public void Apply_UnknownResultOrTwoForOnePicture_ChangesNothing()
         {
             var book = MakeBookWithPictures();
@@ -316,6 +404,7 @@ namespace BloomTests.AiImages
             MakeResult("gone", "nosuchpage:0", Color.White);
 
             var messages = new List<string>();
+            var htmlBefore = RobustFile.ReadAllText(book.GetPathHtmlFile());
             foreach (
                 var results in new[]
                 {
@@ -332,6 +421,7 @@ namespace BloomTests.AiImages
                 );
                 messages.Add(refusal.Message);
             }
+            Assert.That(RobustFile.ReadAllText(book.GetPathHtmlFile()), Is.EqualTo(htmlBefore));
             // Each for its own reason.
             Assert.That(messages[0], Does.Contain("no result \"nosuchresult\""));
             Assert.That(messages[1], Does.Contain("for the same picture"));

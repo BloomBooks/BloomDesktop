@@ -71,6 +71,17 @@ namespace Bloom.AiImages
         /// <summary>The ids of those places.</summary>
         [JsonIgnore]
         public List<string> SlotIds;
+
+        /// <summary>The files that those places name: one, or several with the same content.</summary>
+        [JsonIgnore]
+        public List<string> Files;
+
+        /// <summary>
+        /// The SHA-256 of the picture's file in hexadecimal, or null if the page shows only a part of
+        /// the picture.
+        /// </summary>
+        [JsonIgnore]
+        public string Sha256;
     }
 
     /// <summary>
@@ -112,7 +123,10 @@ namespace Bloom.AiImages
         [JsonProperty("applied", NullValueHandling = NullValueHandling.Ignore)]
         public List<AiImagesApplied> Applied;
 
-        /// <summary>For "apply": where the book is now.</summary>
+        /// <summary>
+        /// For "apply": where the book is now. For "run", only if the book got another folder
+        /// while the pictures were being made.
+        /// </summary>
         [JsonProperty("newBookFolder", NullValueHandling = NullValueHandling.Ignore)]
         public string NewBookFolder;
     }
