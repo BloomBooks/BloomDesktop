@@ -65,15 +65,27 @@ const kNotFormattingAttribute =
 const kNotFormattingClass =
     /^(audio-sentence|bloom-highlightSegment|ui-.*|cke_.*|bloom-.*Split|disableHighlight|ui-audio.*)$/;
 
-/** The markup inside a text box, reduced to what changes how the text looks. */
-function formatting(node) {
+// Elements that add a look to the text in them, and nothing more when they are repeated.
+const kLooks = new Set(["b", "strong", "i", "em", "u", "sup", "sub", "s"]);
+
+/**
+ * The markup inside a text box, reduced to what changes how the text looks. `around` holds the names of
+ * the kLooks elements around the node: Bloom adds one more each time that it saves a wrongly nested
+ * <em>, and an <em> in an <em> looks the same.
+ */
+function formatting(node, around = []) {
     if (node.nodeName === "#text")
         return node.value
             .replace(/\s+/g, " ")
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;");
     if (!node.tagName || hasClass(node, "bloom-ui")) return "";
-    const inner = (node.childNodes ?? []).map(formatting).join("");
+    const isLook = kLooks.has(node.tagName);
+    const inner = (node.childNodes ?? [])
+        .map((child) =>
+            formatting(child, isLook ? [...around, node.tagName] : around),
+        )
+        .join("");
     const kept = node.attrs
         .map(({ name, value }) =>
             name === "class"
@@ -91,17 +103,30 @@ function formatting(node) {
             ([name, value]) => value && !kNotFormattingAttribute.test(name),
         );
     if (node.tagName === "span" && !kept.length) return inner;
+    if (
+        isLook &&
+        !kept.length &&
+        (!readableText(inner) || around.includes(node.tagName))
+    )
+        return inner;
     const attributes = kept.map(([n, v]) => ` ${n}="${v}"`).join("");
     return node.tagName === "br"
         ? "<br>"
         : `<${node.tagName}${attributes}>${inner}</${node.tagName}>`;
 }
-const innerFormatting = (node) =>
-    (node.childNodes ?? [])
-        .map(formatting)
+function innerFormatting(node) {
+    const inner = (node.childNodes ?? [])
+        .map((child) => formatting(child))
         .join("")
         .replace(/\s*(<\/?(?:p|br|ul|ol|li|h\d)\b[^>]*>)\s*/g, "$1")
+        // A line break at the end of a paragraph shows nothing, and Bloom takes it out.
+        .replace(/<br><\/p>/g, "</p>")
         .trim();
+    // Bloom puts bare text into a paragraph, which looks the same.
+    return inner && !/<(p|ul|ol|li|h\d|div|table)\b/.test(inner)
+        ? `<p>${inner}</p>`
+        : inner;
+}
 
 // ---- pictures ----
 
@@ -127,6 +152,72 @@ function readPicture(node, name, box, pane) {
         pane,
         box,
     };
+}
+
+// ---- what stands on a picture ----
+
+/** The numbers of an element's place, in pixels; undefined for one that is not given in pixels. */
+function placeOf(node) {
+    const style = styleOf(node);
+    const [left, top, width, height] = ["left", "top", "width", "height"].map(
+        (k) =>
+            /^-?[\d.]+(px)?$/.test(style[k] ?? "")
+                ? parseFloat(style[k])
+                : undefined,
+    );
+    return { left, top, width, height };
+}
+
+/**
+ * What a person can place on the canvases of a page: the crop of each background picture, and the place,
+ * size and look of each other thing (a text, a second picture). Places are fractions of the background
+ * picture, because Bloom moves everything along when that gets another size.
+ */
+function readCanvases(page) {
+    return findAll(page, (n) => hasClass(n, "bloom-canvas")).map((canvas) => {
+        const things = elements(canvas).filter((n) =>
+            hasClass(n, "bloom-canvas-element"),
+        );
+        const background = things.find((n) =>
+            hasClass(n, "bloom-backgroundImage"),
+        );
+        const image =
+            background && findAll(background, (n) => n.tagName === "img")[0];
+        const hasPicture =
+            image &&
+            !kNotAPicture.test(fileNameFromUrl(attr(image, "src") ?? ""));
+        const frame = hasPicture ? placeOf(background) : undefined;
+        return {
+            size: attr(canvas, "data-imgsizebasedon") ?? "",
+            frame: frame?.width && frame?.height ? frame : undefined,
+            things: things.map((node) => {
+                const picture = findAll(node, (n) => n.tagName === "img")[0];
+                return {
+                    isBackground: node === background,
+                    what:
+                        readableText(rawText(node)) ||
+                        fileNameFromUrl(attr(picture ?? node, "src") ?? "") ||
+                        "an empty box",
+                    place: placeOf(node),
+                    crop: picture && placeOf(picture),
+                    bubble: readBubble(attr(node, "data-bubble")),
+                };
+            }),
+        };
+    });
+}
+
+/** The look of a bubble that a person can choose, without its tail, which moves with the bubble. */
+function readBubble(data) {
+    if (!data) return "";
+    try {
+        const { style, backgroundColors, outerBorderColor } = JSON.parse(
+            data.replaceAll("`", '"'),
+        );
+        return JSON.stringify([style, backgroundColors, outerBorderColor]);
+    } catch {
+        return data;
+    }
 }
 
 // ---- pages ----
@@ -412,6 +503,7 @@ function readPage(node) {
         activity: [attr(node, "data-activity"), attr(node, "data-tool-id")]
             .filter(Boolean)
             .join(" "),
+        canvases: readCanvases(node),
         looseText: readableText(marginBoxes.map(textOutsideBoxes).join(" ")),
         layout,
         panes: panes.length,

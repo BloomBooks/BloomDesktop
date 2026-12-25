@@ -27,8 +27,10 @@ rule about the cost.
    `bloom.mjs estimate-pictures "<the copy>" --tool change_style --set styleId=print-black-and-white`.
 4. **Make one picture first**, with `make-pictures`, the same options and `--picture <file>`. Look at the old and the new
    one: is everyone there, with their skin tone, hands and faces? Lettering in a picture is easily spoiled.
+   If a second try with `--set "extraInstructions=<what to keep or change>"` is wrong too, show the person both the drawing
+   and a gray version, and let them choose.
 5. Make them all with the same command, without `--picture`. The first one is made again, which costs a cent. Look at all
-   of them. For one that came out wrong, run it again, with `--set "extraInstructions=<what to keep or change>"`.
+   of them. Run one that came out wrong again, with extra instructions.
 6. `use-pictures "<the copy>" <result id>...`, one result for each picture. Then do "What is not a picture", below.
 
 When Bloom says that its editor works only in the window, make the copy, guide the person to Change Style in the editor,

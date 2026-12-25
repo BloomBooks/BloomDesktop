@@ -878,7 +878,10 @@ window.showWorkspaceInitializationFailure = function(message) {
             if (tabId == "publish" && !_model.ShowPublishTab)
                 return "hidden";
 
-            var disabled = !_tabsEnabled || (tabId == "edit" && _model.EditTabLocked);
+            var disabled =
+                !_tabsEnabled
+                || (tabId == "edit" && _model.EditTabLocked)
+                || (tabId == "publish" && _model.PublishTabLocked);
 
             return disabled ? "disabled" : "enabled";
         }

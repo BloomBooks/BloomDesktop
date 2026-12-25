@@ -1,6 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Bloom.AiChat;
 using Bloom.AiImages;
 using Bloom.Api;
 using Bloom.Book;
@@ -31,6 +33,7 @@ namespace Bloom.web.controllers
         private readonly BookServer _bookServer;
         private readonly CollectionSettings _collectionSettings;
         private readonly AvatarCache _avatarCache;
+        private readonly BookLocks _bookLocks;
 
         // Re-entrancy guard for process-book. A process-book request is validated and dispatched on
         // the UI thread (HandleProcessBook), which sets this flag true, kicks off the heavy work on a
@@ -102,9 +105,11 @@ namespace Bloom.web.controllers
             WorkspaceTabSelection tabSelection,
             BookServer bookServer,
             CollectionSettings collectionSettings,
-            AvatarCache avatarCache
+            AvatarCache avatarCache,
+            BookLocks bookLocks
         )
         {
+            _bookLocks = bookLocks;
             _bloomLibraryBookApiClient = bloomLibraryBookApiClient;
             _collectionModel = collectionModel;
             _editingModel = editingModel;
@@ -235,7 +240,8 @@ namespace Bloom.web.controllers
             // existing book has its display refreshed. If the re-imported book happens to be the one open
             // in the Edit tab, we throw away any unsaved edits and reload it from disk.
             // With keepPlace: true, for a small change to a book that the user is working on, we then
-            // go back to the page that was open, and show no toast.
+            // go back to the page that was open, and show no toast. This also ends the lock that an AI
+            // put on the book with external/lock-book (see BookLocks).
             //
             // This must run on the UI thread because it can reload the Edit tab's view.
             apiHandler.RegisterEndpointHandler(
@@ -405,18 +411,48 @@ namespace Bloom.web.controllers
                 job.Start(() => job.RunCommand(aiRequest));
             else
             {
-                var whyNot = _processBookInProgress
-                    ? "Bloom is busy finishing a book. Try again when it has finished."
-                    : WhyNotProcessBookNow(aiRequest.BookFolder, null);
+                var refusal = WhyNotApplyAiImagesNow(aiRequest);
                 // Holds off external/process-book, as our progress dialog holds off the user.
-                _processBookInProgress = whyNot == null;
+                if (refusal == null)
+                    _processBookInProgress = true;
                 job.Start(() =>
-                    whyNot == null
-                        ? Task.FromResult(ApplyAiImages(aiRequest))
-                        : throw new AiImageRuns.RefusedException(whyNot, personMustAct: true)
+                    refusal == null ? Task.FromResult(ApplyAiImages(aiRequest)) : throw refusal
                 );
             }
             request.ReplyWithJson(job.Status);
+        }
+
+        /// <summary>
+        /// Why we must not put pictures into this book now, or null if we may. Call this on the UI thread.
+        /// </summary>
+        private AiImageRuns.RefusedException WhyNotApplyAiImagesNow(AiImagesRequest aiRequest)
+        {
+            try
+            {
+                AiImageRuns.CheckBookFolder(aiRequest);
+            }
+            catch (AiImageRuns.RefusedException e)
+            {
+                return e;
+            }
+            var folderPath = aiRequest.BookFolder;
+            if (_processBookInProgress)
+                return new AiImageRuns.RefusedException(
+                    "Bloom is busy finishing a book. Try again when it has finished."
+                );
+            var isOpenForEditing =
+                _tabSelection.ActiveTab == WorkspaceTab.edit
+                && AreSameFolder(_collectionModel.GetSelectedBookOrNull()?.FolderPath, folderPath);
+            if (isOpenForEditing && !_bookLocks.IsLocked(folderPath))
+                return new AiImageRuns.RefusedException(
+                    "This book is open in Bloom's Edit tab, and Bloom would save its older copy over the pictures. Lock the book first (external/lock-book), then try again.",
+                    reason: "needs-lock"
+                );
+            // Bloom saves nothing to a locked book, so it does not matter that the Edit tab has it open.
+            var whyNot = WhyNotProcessBookNow(isOpenForEditing ? null : folderPath, null);
+            return whyNot == null
+                ? null
+                : new AiImageRuns.RefusedException(whyNot, personMustAct: true);
         }
 
         /// <summary>
@@ -427,7 +463,6 @@ namespace Bloom.web.controllers
         {
             try
             {
-                AiImageRuns.CheckBookFolder(aiRequest);
                 return BehindProgressDialog(_ =>
                 {
                     AiImagesReply reply;
@@ -445,7 +480,9 @@ namespace Bloom.web.controllers
                         bookId = book.ID;
                         reply = AiImageRuns.Apply(book, aiRequest.Results);
                     }
-                    InvokeOnUiThread(() => ShowBookChangedOnDisk(bookId));
+                    // The AI that locked a book has us read it again when it has finished with it.
+                    if (!_bookLocks.IsLocked(aiRequest.BookFolder))
+                        InvokeOnUiThread(() => ReadBooksAgain(new[] { bookId }, keepPlace: true));
                     return reply;
                 });
             }
@@ -453,26 +490,6 @@ namespace Bloom.web.controllers
             {
                 _processBookInProgress = false;
             }
-        }
-
-        /// <summary>
-        /// Have the collection list, the thumbnail and, if the book is selected, the editor show a book
-        /// of the open collection as it now is on the disk. Without this, the next save of a selected
-        /// book would put the older copy back.
-        /// </summary>
-        private void ShowBookChangedOnDisk(string bookId)
-        {
-            if (_collectionModel.GetSelectedBookOrNull()?.ID == bookId)
-                _editingModel.ReloadCurrentBookDiscardingEdits();
-            _collectionModel.ReloadEditableCollection();
-            var bookInfo = _collectionModel.BookInfoFromCollectionAndId(
-                _collectionModel.TheOneEditableCollection.PathToDirectory,
-                bookId
-            );
-            if (bookInfo != null)
-                _collectionModel.UpdateThumbnailAsync(
-                    _collectionModel.GetBookFromBookInfo(bookInfo)
-                );
         }
 
         /// <summary>
@@ -1243,6 +1260,56 @@ namespace Bloom.web.controllers
             }
         }
 
+        // bloom.mjs looks for the first words.
+        private const string kTakenBackMessage =
+            "The person took this book back while you were working on it, and may have changed it since. Bloom did not read it again, and it will save its own copy over your change. Ask the person whether you should go on with this book. If they say yes, lock it again, look at the book as it is then, and make your change again.";
+
+        /// <summary>
+        /// Have Bloom show the present state on the disk of some books in the open collection. Call it on
+        /// the UI thread.
+        /// </summary>
+        /// <param name="keepPlace">whether to go back to the page that is open in the Edit tab, if it is of
+        /// one of these books</param>
+        internal void ReadBooksAgain(IReadOnlyCollection<string> ids, bool keepPlace)
+        {
+            string pageToReturnTo = null;
+            // Look at the selected book even if the collection does not know the book: when the
+            // folder of the selected book has been renamed, the collection may have lost it.
+            var selected = _collectionModel.GetSelectedBookOrNull();
+            if (selected != null && ids.Contains(selected.ID))
+            {
+                // It's the book currently open in the Edit tab. Discard any unsaved edits to it
+                // and reload it from disk. We do NOT touch the editor for any other book, so a
+                // user editing an unrelated book never loses work.
+                // When the Edit tab is live, this leaves it for the Collection tab.
+                if (keepPlace && _tabSelection.ActiveTab == WorkspaceTab.edit)
+                    pageToReturnTo = _editingModel.CurrentPage?.Id;
+                _editingModel.ReloadCurrentBookDiscardingEdits();
+            }
+            // Re-read the collection so the list (titles, sort order) reflects the new content, and
+            // a new book shows up in it.
+            _collectionModel.ReloadEditableCollection();
+            // To make a thumbnail means to read the book, which would take too long for hundreds of
+            // books. So of several, only the one that the person is looking at gets a new one.
+            var needsThumbnail = ids.Count == 1 ? ids.Single() : selected?.ID;
+            var bookInfo = ids.Contains(needsThumbnail)
+                ? _collectionModel.BookInfoFromCollectionAndId(
+                    _collectionModel.TheOneEditableCollection.PathToDirectory,
+                    needsThumbnail
+                )
+                : null;
+            // GetBookFromBookInfo returns the current selection (already reloaded above) when this
+            // is the selected book, otherwise a fresh Book read from disk; either way the thumbnail
+            // reflects the new content.
+            if (bookInfo != null)
+                _collectionModel.UpdateThumbnailAsync(
+                    _collectionModel.GetBookFromBookInfo(bookInfo)
+                );
+
+            if (pageToReturnTo != null)
+                _editingModel.ReturnToPageAfterReload(pageToReturnTo);
+        }
+
         private void HandleUpdateBook(ApiRequest request)
         {
             if (request.HttpMethod == HttpMethods.Options)
@@ -1275,30 +1342,20 @@ namespace Bloom.web.controllers
                     return;
 
                 var keepPlace = (bool?)data["keepPlace"] ?? false;
-                string pageToReturnTo = null;
-
                 var editableCollection = _collectionModel.TheOneEditableCollection;
                 var collectionPath = editableCollection.PathToDirectory;
                 var added =
                     _collectionModel.BookInfoFromCollectionAndId(collectionPath, id) == null;
 
-                // Look at the selected book even if the collection does not know the book: when the
-                // folder of the selected book has been renamed, the collection may have lost it.
-                var selected = _collectionModel.GetSelectedBookOrNull();
-                if (selected != null && selected.ID == id)
+                // Only an AI asks for keepPlace. BloomBridge means to replace the book.
+                if (keepPlace && _bookLocks.WasTakenBack(id))
                 {
-                    // It's the book currently open in the Edit tab. Discard any unsaved edits to it
-                    // and reload it from disk. We do NOT touch the editor for any other book, so a
-                    // user editing an unrelated book never loses work.
-                    // When the Edit tab is live, this leaves it for the Collection tab.
-                    if (keepPlace && _tabSelection.ActiveTab == WorkspaceTab.edit)
-                        pageToReturnTo = _editingModel.CurrentPage?.Id;
-                    _editingModel.ReloadCurrentBookDiscardingEdits();
+                    request.Failed(kTakenBackMessage);
+                    return;
                 }
-                // Re-read the collection so the list (titles, sort order) reflects the new content, and
-                // a new book shows up in it. Then we can name the book in the toast and refresh the
-                // thumbnail below.
-                _collectionModel.ReloadEditableCollection();
+                // Before we read the book, because a locked book is not brought up to date.
+                _bookLocks.ReleaseToReadAgain(id);
+                ReadBooksAgain(new[] { id }, keepPlace);
                 var bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
 
                 if (bookInfo == null)
@@ -1311,15 +1368,6 @@ namespace Bloom.web.controllers
                 }
 
                 string title = bookInfo.Title ?? bookInfo.QuickTitleUserDisplay ?? "";
-                // GetBookFromBookInfo returns the current selection (already reloaded above) when this
-                // is the selected book, otherwise a fresh Book read from disk; either way the thumbnail
-                // reflects the new content.
-                _collectionModel.UpdateThumbnailAsync(
-                    _collectionModel.GetBookFromBookInfo(bookInfo)
-                );
-
-                if (pageToReturnTo != null)
-                    _editingModel.ReturnToPageAfterReload(pageToReturnTo);
                 if (keepPlace)
                 {
                     request.PostSucceeded();

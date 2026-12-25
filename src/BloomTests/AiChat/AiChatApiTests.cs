@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Bloom;
 using Bloom.AiChat;
@@ -26,6 +28,7 @@ namespace BloomTests.AiChat
         private BloomApiHandler _handler;
         private AiChatApi _api;
         private FakeAssistant _assistant;
+        private BookLocks _bookLocks;
 
         private class FakeAssistant : AiAssistant
         {
@@ -64,6 +67,8 @@ namespace BloomTests.AiChat
         private void UseCollection(TeamCollectionManager tcManager)
         {
             _api?.Dispose();
+            _bookLocks?.Dispose();
+            _bookLocks = new BookLocks();
             _handler.ClearEndpointHandlers();
             var collectionModel = new CollectionModel(
                 null,
@@ -86,7 +91,8 @@ namespace BloomTests.AiChat
                 collectionModel,
                 null,
                 null,
-                _webSocketServer
+                _webSocketServer,
+                _bookLocks
             )
             {
                 AssistantForTests = _assistant,
@@ -98,6 +104,7 @@ namespace BloomTests.AiChat
         public void TearDown()
         {
             _api.Dispose();
+            _bookLocks.Dispose();
             _webSocketServer.Dispose();
         }
 
@@ -166,6 +173,75 @@ namespace BloomTests.AiChat
 
             Assert.That((string)(await GetMessages()).Single()["answer"], Is.EqualTo("refused"));
             Assert.That(_assistant.Asked, Is.EqualTo(new[] { "answer p False", "interrupt" }));
+        }
+
+        /// <summary>Lock a book for the sidebar's AI, and another for an AI in a terminal.</summary>
+        private void LockBooks()
+        {
+            // The name of a conversation that has not begun. See AiChatApi.ChatId.
+            const string kChatId = "none";
+            _bookLocks.WorkingChatId = kChatId;
+            Assert.That(_bookLocks.Lock(new[] { ("cat", @"C:\books\cat") }, kChatId), Is.True);
+            Assert.That(_bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null), Is.True);
+        }
+
+        private string[] LockedBooks => _bookLocks.All.Select(l => l.Id).ToArray();
+
+        [Test]
+        public void TurnEnds_EndsOnlyTheLocksOfThisAi()
+        {
+            LockBooks();
+            using var earlier = new FakeAssistant();
+            _api.EndTurn(earlier, null, new List<JObject>());
+            Assert.That(
+                LockedBooks,
+                Is.EqualTo(new[] { "cat", "dog" }),
+                "not of this conversation"
+            );
+
+            _api.EndTurn(_assistant, null, new List<JObject>());
+
+            Assert.That(LockedBooks, Is.EqualTo(new[] { "dog" }));
+            Assert.That(_bookLocks.WorkingChatId, Is.Null);
+        }
+
+        [Test]
+        public void ProgramOfTheAiExits_EndsItsLocks()
+        {
+            LockBooks();
+            _api.OnExited(_assistant, "it crashed");
+            Assert.That(LockedBooks, Is.EqualTo(new[] { "dog" }));
+        }
+
+        [Test]
+        public async Task Stop_KeepsTheLockUntilTheAiHasStopped_ButNotForever()
+        {
+            var timeToStop = AiChatApi.TimeToStop;
+            try
+            {
+                AiChatApi.TimeToStop = TimeSpan.FromHours(1);
+                LockBooks();
+                await Request("stop", HttpMethods.Post);
+                Assert.That(LockedBooks, Is.EqualTo(new[] { "cat", "dog" }));
+                Assert.That(
+                    _bookLocks.Lock(new[] { ("emu", @"C:\books\emu") }, "none"),
+                    Is.False,
+                    "an AI that was told to stop must not begin with another book"
+                );
+
+                // This time it does not say that it has stopped.
+                AiChatApi.TimeToStop = TimeSpan.Zero;
+                await Request("stop", HttpMethods.Post);
+                Assert.That(
+                    SpinWait.SpinUntil(() => LockedBooks.Length == 1, TimeSpan.FromSeconds(20)),
+                    Is.True
+                );
+                Assert.That(LockedBooks, Is.EqualTo(new[] { "dog" }));
+            }
+            finally
+            {
+                AiChatApi.TimeToStop = timeToStop;
+            }
         }
 
         private static List<JObject> Snapshots(params string[] kinds) =>

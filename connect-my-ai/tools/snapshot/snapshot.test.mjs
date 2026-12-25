@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { bookHtml, coverPage, group, page, textBox } from "../lib/testing.mjs";
 import {
     SnapshotError,
     changed,
@@ -404,3 +405,339 @@ test("a read-only file is put back", () => {
     restore(collection, 1);
     assert.match(read("Cat/Cat.htm"), /original/);
 });
+
+// ---- What Bloom does to a book by itself, and what a person does ----
+
+/** A picture as Bloom writes it: `place` is that of the picture, `crop` of the image inside it. */
+const bloomPicture = (place, { crop = "", src = "cat.jpg", more = "" } = {}) =>
+    `<div class="bloom-canvas bloom-has-canvas-element" data-imgsizebasedon="378,378"><div class="bloom-canvas-element bloom-backgroundImage" style="${place}"><div class="bloom-imageContainer"><img src="${src}" style="${crop}"></img></div></div>${more}</div>`;
+const kBefore = "left: 14px; top: 0px; width: 216px; height: 216px;";
+const kLaidOut = "left: -1px; top: 20.8333px; width: 380px; height: 380px;";
+const bubble = (place, look = "speech") =>
+    `<div class="bloom-canvas-element" style="${place}" data-bubble="{\`style\`:\`${look}\`,\`tails\`:[]}">${group(textBox("en", "Meow"))}</div>`;
+
+/** Writes the book Cat with real pages. Every argument is a part that a test may change. */
+const writeCat = ({
+    folder = "Cat",
+    title = "Cat",
+    text = "The cat <em>sat</em>.",
+    image = bloomPicture(kBefore),
+    last = "",
+    matter = coverPage(),
+    meta = {},
+    styles = "",
+} = {}) => {
+    write(
+        `${folder}/${folder}.htm`,
+        bookHtml({
+            title: `<div data-book="bookTitle" lang="en"><p>${title}</p></div>`,
+            head: `<style type="text/css" title="userModifiedStyles">${styles}</style>`,
+            pages: [
+                matter,
+                page(1, image + group(textBox("en", text, { id: "a1" }))),
+                page(2, group(textBox("en", "The end."))),
+                last,
+            ],
+        }),
+    );
+    write(
+        `${folder}/meta.json`,
+        JSON.stringify({
+            bookInstanceId: "id-Cat",
+            title,
+            draft: false,
+            ...meta,
+        }),
+    );
+    write(`${folder}/audio/a1.mp3`, "sound");
+    write(`${folder}/cat.jpg`, "picture");
+};
+
+/** The AI changes the word "end" in the book Cat. */
+const aiChangesCat = () => {
+    writeCat();
+    take(collection, "before");
+    write(
+        "Cat/Cat.htm",
+        read("Cat/Cat.htm").replace("The end.", "The very end."),
+    );
+    done(collection, "changed a word");
+};
+/** Has `change` done to the pages of Cat. */
+const editCat = (from, to) => {
+    assert.ok(
+        read("Cat/Cat.htm").includes(from),
+        `the test means to change ${from}`,
+    );
+    write("Cat/Cat.htm", read("Cat/Cat.htm").replace(from, to));
+};
+
+test("Bloom's rewriting of a book does not count as an edit by the person", () => {
+    aiChangesCat();
+    write("Cat/unused.jpg", "x");
+    write("Cat/audio/unused.mp3", "x");
+    done(collection, "left two files that no page uses");
+    // All of this is what Bloom did to real books when it read them again.
+    editCat(kBefore, kLaidOut);
+    editCat("<em>sat</em>", "<em><em>sat</em></em>");
+    editCat(
+        'data-xmatter-page="frontCover"',
+        'data-xmatter-page="frontCover" data-new="1"',
+    );
+    editCat(
+        '<div class="bloom-page',
+        `<div class="bloom-page bloom-frontMatter A5Portrait" id="new" data-xmatter-page="insideFrontCover"></div><div class="bloom-page`,
+    );
+    write(
+        "Cat/meta.json",
+        JSON.stringify({
+            bookInstanceId: "id-Cat",
+            title: "Cat",
+            draft: false,
+            hazards: null,
+            pageCount: 9,
+        }),
+    );
+    write("Cat/appearance.json", "{}");
+    write("Cat/Basic Book.css", "from a newer Bloom");
+    write("Cat/thumbnail.png", "new");
+    fs.rmSync(path.join(collection, "Cat/unused.jpg"));
+    fs.rmSync(path.join(collection, "Cat/audio/unused.mp3"));
+
+    const [cat] = changed(collection).books;
+    assert.deepEqual(
+        [cat.book, cat.what, cat.onlyWrittenByBloom],
+        ["Cat", [], true],
+    );
+    const outcome = restore(collection, 1);
+    assert.equal(outcome.refused, undefined);
+    assert.deepEqual(
+        outcome.restored.map((b) => b.book),
+        ["Cat"],
+    );
+    assert.match(read("Cat/Cat.htm"), /The end\./);
+    assert.equal(exists("Cat/Basic Book.css"), false);
+});
+
+test("take tells the person's changes from Bloom's rewriting", () => {
+    writeCat();
+    take(collection, "before");
+    write(
+        "Cat/meta.json",
+        JSON.stringify({
+            bookInstanceId: "id-Cat",
+            title: "Cat",
+            pageCount: 9,
+        }),
+    );
+    write("Dog/Dog.htm", "by the person");
+    const outcome = take(collection, "again");
+    assert.deepEqual(outcome.changedByOthers, ["Dog"]);
+    assert.deepEqual(outcome.rewrittenByBloom, ["Cat"]);
+});
+
+test("a folder that Bloom named after the title that the AI gave is not the person's rename", () => {
+    writeCat();
+    take(collection, "before");
+    writeCat({ title: "The Big: Cat?" });
+    done(collection, "changed the title");
+    fs.renameSync(
+        path.join(collection, "Cat"),
+        path.join(collection, "The Big Cat"),
+    );
+    fs.renameSync(
+        path.join(collection, "The Big Cat/Cat.htm"),
+        path.join(collection, "The Big Cat/The Big Cat.htm"),
+    );
+    // The second job sees the new name, so the book has had two names since the first snapshot.
+    take(collection, "a second job");
+    const outcome = restore(collection, 1);
+    assert.equal(outcome.refused, undefined);
+    assert.equal(exists("The Big Cat"), false);
+    assert.match(read("Cat/Cat.htm"), /<p>Cat<\/p>/);
+});
+
+for (const [what, kind, edit] of [
+    ["a word", "text", () => editCat("The cat", "The dog")],
+    ["bold", "text", () => editCat("<em>sat</em>", "<strong>sat</strong>")],
+    [
+        "a new paragraph",
+        "text",
+        () => editCat("The cat <em>", "The cat</p><p><em>"),
+    ],
+    [
+        "a picture's file",
+        "pictures",
+        () => write("Cat/cat.jpg", "another picture"),
+    ],
+    ["which picture", "pictures", () => editCat("cat.jpg", "dog.jpg")],
+    [
+        "the crop of a picture",
+        "pictures",
+        () =>
+            editCat(
+                '<img src="cat.jpg" style="',
+                '<img src="cat.jpg" style="left: -40px; top: -10px; width: 300px;',
+            ),
+    ],
+    [
+        "a recording",
+        "recordings",
+        () => write("Cat/audio/a1.mp3", "another sound"),
+    ],
+    [
+        "a style",
+        "styles",
+        () =>
+            editCat(
+                'title="userModifiedStyles">',
+                'title="userModifiedStyles">.normal-style { font-size: 20pt; }',
+            ),
+    ],
+    [
+        "the Draft setting",
+        "settings",
+        () =>
+            write(
+                "Cat/meta.json",
+                read("Cat/meta.json").replace('"draft":false', '"draft":true'),
+            ),
+    ],
+    [
+        "a page less",
+        "pages",
+        () => editCat(page(2, group(textBox("en", "The very end."))), ""),
+    ],
+    [
+        "the book's own stylesheet",
+        "files",
+        () => write("Cat/customBookStyles.css", "p { color: red; }"),
+    ],
+])
+    test(`the person changed ${what}: restore refuses and says so`, () => {
+        aiChangesCat();
+        edit();
+        const outcome = restore(collection, 1);
+        assert.equal(outcome.refused, true);
+        assert.deepEqual(
+            outcome.inTheWay.map((b) => b.book),
+            ["Cat"],
+        );
+        assert.ok(
+            outcome.inTheWay[0].what.includes(kind),
+            `${outcome.inTheWay[0].what} should have ${kind}`,
+        );
+        assert.equal(
+            restore(collection, 1, [], { overwriteLaterEdits: true }).refused,
+            undefined,
+        );
+        assert.match(read("Cat/Cat.htm"), /The end\./);
+    });
+
+test("a bubble that the person moved counts, and one that moved along with its picture does not", () => {
+    const image = (place, bubblePlace, look) =>
+        bloomPicture(place, { more: bubble(bubblePlace, look) });
+    const small = "left: 0px; top: 0px; width: 200px; height: 200px;";
+    const large = "left: 0px; top: 0px; width: 400px; height: 400px;";
+    const now = image(
+        small,
+        "left: 50px; top: 50px; width: 40px; height: 20px;",
+    );
+    writeCat({ image: now });
+    take(collection, "before");
+    write(
+        "Cat/Cat.htm",
+        read("Cat/Cat.htm").replace("The end.", "The very end."),
+    );
+    done(collection, "changed a word");
+    // Bloom keeps the size of the text, and its middle at the same place in the picture.
+    editCat(
+        now,
+        image(
+            large,
+            "left: 120px; top: 110px; width: 40px; height: 20px;",
+        ).replace("378,378", "400,400"),
+    );
+    assert.deepEqual(changed(collection).books[0].what, []);
+    editCat("left: 120px", "left: 180px");
+    assert.deepEqual(changed(collection).books[0].what, ["pictures"]);
+    editCat("left: 180px", "left: 120px");
+    editCat("speech", "caption");
+    assert.deepEqual(changed(collection).books[0].what, ["pictures"]);
+});
+
+test("a book that the person deleted after the AI changed it is in the way", () => {
+    aiChangesCat();
+    fs.rmSync(path.join(collection, "Cat"), { recursive: true });
+    const outcome = restore(collection, 1);
+    assert.equal(outcome.refused, true);
+    assert.deepEqual(outcome.inTheWay[0].what, ["the book is gone"]);
+    assert.equal(exists("Cat"), false);
+});
+
+// Real books before and after Bloom's own update, on the computer where this was developed. They are too
+// big, and too much somebody's own, for the repository.
+const kRealPairs = [
+    [
+        "D:/connect-my-ai-poc/review/arop/run0",
+        "D:/connect-my-ai-poc/review/arop/run1",
+    ],
+    [
+        "D:/connect-my-ai-poc/update-question/runs/arop-fix/r0",
+        "D:/connect-my-ai-poc/update-question/runs/arop-fix/r1",
+    ],
+    [
+        "D:/connect-my-ai-poc/update-question/runs/ot/r0",
+        "D:/connect-my-ai-poc/update-question/runs/ot/r1",
+    ],
+    [
+        "D:/connect-my-ai-poc/update-question/runs/st-variety/r1",
+        "D:/connect-my-ai-poc/update-question/runs/st-variety/r2",
+    ],
+];
+for (const [before, after] of kRealPairs)
+    test(
+        `real books that Bloom updated can be put back: ${before.slice(-14)}`,
+        {
+            skip:
+                !fs.existsSync(before) && "the books are not on this computer",
+        },
+        () => {
+            const books = fs
+                .readdirSync(before, { withFileTypes: true })
+                .filter((e) => e.isDirectory())
+                .map((e) => e.name);
+            const copyFrom = (source) => {
+                for (const book of books) {
+                    fs.rmSync(path.join(collection, book), {
+                        recursive: true,
+                        force: true,
+                    });
+                    fs.cpSync(
+                        path.join(source, book),
+                        path.join(collection, book),
+                        { recursive: true },
+                    );
+                }
+            };
+            copyFrom(before);
+            take(collection, "before");
+            for (const book of books)
+                write(`${book}/customBookStyles.css`, "by AI");
+            done(collection, "a stylesheet for each");
+            copyFrom(after);
+            for (const book of books)
+                write(`${book}/customBookStyles.css`, "by AI");
+            assert.ok(
+                changed(collection).books.length > 0,
+                "Bloom did change something",
+            );
+            assert.deepEqual(
+                changed(collection).books.filter((b) => b.what.length),
+                [],
+            );
+            const outcome = restore(collection, 1);
+            assert.equal(outcome.refused, undefined);
+            assert.equal(outcome.restored.length, books.length);
+        },
+    );

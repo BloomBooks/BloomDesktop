@@ -5,7 +5,8 @@ text fits. This script asks Bloom to do that, whichever version is installed, an
 
     node tools/bloom/bloom.mjs find
     node tools/bloom/bloom.mjs finish <book folder...>
-    node tools/bloom/bloom.mjs refresh <book folder>
+    node tools/bloom/bloom.mjs lock <book folder...>
+    node tools/bloom/bloom.mjs refresh <book folder...>
     node tools/bloom/bloom.mjs check <book folder>
     node tools/bloom/bloom.mjs connect [collection folder]
     node tools/bloom/bloom.mjs picture-tools <book folder>
@@ -20,6 +21,7 @@ failed, and **2** means that the person has to do something first: tell them wha
 | --- | --- | --- |
 | `find` | At the start of a job | Any version. Bloom 6.4 does not say which collection is open. 6.5 says that, but not the tab or the selected book. A Bloom built with `processBook` says all of it |
 | `finish` | After you changed panes, the page size, or the shape of a picture | Bloom closed: a Bloom that has the `processBook` command, **which no release has yet**. Bloom open on this collection: any tab, but not a book that is open in the Edit or Publish tab; 6.5 needs the Collection tab. 6.4: not possible, and it says what the person can do |
+| `lock` | Before `snapshot.mjs take` and before you change a book's files, each time | The Bloom that brought this package. With an older one or none, it says so, and you go on |
 | `refresh` | Right after you change a book's files while Bloom is running | 6.5 or later. In 6.4, Bloom must be closed before you change files |
 | `check` | Before you call a job done, above all if you added a page or a language | Any version that can publish without a window; tried with 6.4.5. Newer ones also say why a page is left out |
 | `connect` | To see the words that Bloom gives a person to paste into their AI | A running Bloom that has the "AI Helper" tab, with a collection that is not a Team Collection. If Bloom refuses, the script prints Bloom's reason |
@@ -42,12 +44,17 @@ failed, and **2** means that the person has to do something first: tell them wha
 - **Ask the person not to open the collection in Bloom until it is done.** It refuses to start if they have it open, but
   cannot stop them from opening it later.
 
-## `refresh`
+## `lock` and `refresh`
+
+`lock` has Bloom save what the person typed. Then the person can look at the book and cannot change it, and Bloom saves nothing to
+it. Above the book, Bloom shows "Your AI is working on this book", with a button for the person to stop you. Lock only
+the books that you are about to change, and **run `refresh` for each of them, even if you changed nothing**, because that is what unlocks
+it. Do that before you wait for an answer from the person. If `refresh` says that the person took the book back, do what it says.
 
 Bloom keeps the selected book in memory, and saves its own copy over your change without a word. `refresh` makes it read the book
 again. If the book is open in the Edit tab, the Bloom that brought this package shows the same page again, and Bloom 6.5 and 6.6 go
-to the Collection tab. Do it before the person leaves the page or the tab. Anything that they typed on that page and that is not yet saved is lost, so
-for anything longer than one quick change, ask them to go to the Collection tab before you start.
+to the Collection tab. Do it before the person leaves the page or the tab. If you did not `lock` the book, anything that they typed on that page and that is not
+yet saved is lost.
 
 ## `check`
 
@@ -77,7 +84,8 @@ the person then uses the editor's window.
   - A picture that failed is listed, and the others are kept. Run it again for the ones that are missing.
   - `--use` puts the pictures into the book at once.
 - **`use-pictures`** puts results into the book, each on every page that shows that picture, with the artist, copyright and
-  license of the old one. The person must not have the book open in the Edit or Publish tab.
+  license of the old one. `lock` the book before and `refresh` it after, as for any change. The person
+  must not have it open in the Publish tab.
 - **Every result stays** in `.ai-image-editor/history` in the book folder, beside the old picture. The person sees them all
   in the editor's window, and can put an old one back there.
 - "Bloom has not laid out this book's pages" means: run `finish` first.

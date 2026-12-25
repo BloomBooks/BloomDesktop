@@ -53,8 +53,8 @@ A picture takes a minute or so, and a book ten minutes or more. Holding a book f
   go on working, and a crash loses nothing that was paid for.
 - **Applying** takes a few seconds. It is the commit of the editor's window (`AiImageEditorApi.ApplyReplacements`, which came out of
   `HandleCommit`): it brings the file into the book, writes the credits into it, takes the crop off and saves. It happens in the Bloom that
-  has the collection open, if one has, under the same rule as `external/process-book`: not while the book is open in the Edit or Publish
-  tab. The dialog that shows during `process-book` keeps the person out meanwhile.
+  has the collection open, if one has, under the same rule as `external/process-book`: not while the book is open in the Publish tab, and
+  in the Edit tab only when the AI has locked it. The dialog that shows during `process-book` keeps the person out meanwhile.
 
 The same picture on the cover and on a page is made once, and `apply` puts it in both places. We compare the content of the files,
 because after an `apply` each place has a file of its own.

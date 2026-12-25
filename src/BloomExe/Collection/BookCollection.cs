@@ -468,7 +468,7 @@ namespace Bloom.Collection
                 var editable = Type == CollectionType.TheOneEditableCollection;
                 ISaveContext sc = editable
                     ? _tcManager?.CurrentCollectionEvenIfDisconnected as ISaveContext
-                        ?? AlwaysEditSaveContext.Singleton
+                        ?? AiChat.EditableCollectionSaveContext.Singleton
                     : NoEditSaveContext.Singleton;
                 // I think this is no longer true, but at one point we could sometimes (race condition) select a book
                 // before its containing collection was initialized.

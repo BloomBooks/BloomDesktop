@@ -57,7 +57,9 @@ node <package>/tools/bloom/bloom.mjs use-pictures "<book>" <result id>...
 - **`make-pictures` leaves the book as it is** and prints the file of each new picture. For more than a few pictures, make
   one first with `--picture <file>`, look at it beside the old one, and then make the others.
 - **`use-pictures` puts them in**, on every page that shows the picture, and carries over the artist, the copyright and
-  the license. So `copy-credit.mjs` is not needed. The old files go when nothing uses them, so take a snapshot first.
+  the license. So `copy-credit.mjs` is not needed. The old files go when nothing uses them, so
+  `lock` the book and take a snapshot first, and `refresh` it afterward, as for any change. Do not lock it while the
+  pictures are being made, because that can take many minutes.
 - `picture-tools "<book>"` lists the tools, what each takes, all the styles with their ids, and the book's pictures. Pick a
   style by what the list says it is for. **For printing in black and white it is `print-black-and-white`**, and not the
   woodcut or the coloring book.

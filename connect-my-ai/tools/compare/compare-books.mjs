@@ -6,13 +6,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { SnapshotError } from "../snapshot/snapshot.mjs";
 import { compareBooks } from "./book-diff.mjs";
-import {
-    CompareError,
-    looseName,
-    openCurrentThroughSnapshots,
-    openSide,
-    pairBooks,
-} from "./sides.mjs";
+import { CompareError, looseName, pairBooks } from "./book-folders.mjs";
+import { openCurrentThroughSnapshots, openSide } from "./sides.mjs";
 
 const kUsage = `Says what changed in Bloom books between two states.
 
@@ -285,6 +280,11 @@ const kSections = [
         "Layout",
         (b) => b.layout.pages,
         (d) => `${d.page}: ${d.before} -> ${d.after}`,
+    ],
+    [
+        "Moved, resized or cropped on a picture",
+        (b) => b.layout.onPictures,
+        (d) => `${d.page}: ${quote(d.what)} ${d.change}`,
     ],
     [
         "Picture size or place",

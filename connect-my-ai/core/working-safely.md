@@ -12,8 +12,10 @@ books until `take` works.
 1. **Make a new book when the request allows it.** "Make a big book version of this" asks for a new book, and then the
    original cannot be harmed. `tools/copy-book/copy-book.mjs` makes one that has its own identity. The other steps still
    apply.
-2. **See that Bloom does not hold the book.** Bloom writes the open book back from memory, over your change, without a
-   warning. [what-bloom-does.md](what-bloom-does.md) says what to ask of the person.
+2. **Lock the books that you are about to change**: `node <package>/tools/bloom/bloom.mjs lock "<book>" ...`. Bloom saves
+   what the person typed, and until you run `bloom.mjs refresh` for the book, neither they nor Bloom can change it. Without
+   the lock, Bloom writes the open book back from memory, over your change, without a warning. If Bloom is closed or older,
+   `lock` says so and you go on: [what-bloom-does.md](what-bloom-does.md) says what to ask of the person then.
 3. **Save a copy of the collection as it is now**, however small the change:
 
    ```
@@ -67,11 +69,11 @@ node <package>/tools/snapshot/snapshot.mjs restore "<collection>" <number> ["<bo
 ```
 
 - `restore` puts back only what `done` recorded as yours. So run `done` first, even for a failed attempt.
-- It exits with 2 and changes nothing when the person has edited one of those books since. Tell them which books those
-  are and ask which version they want. Add `--overwrite-later-edits` only on their word.
-- **Bloom's own work can look like the person's.** After you change the layout of a book that Bloom has open, Bloom lays out
-  the pages a little later and saves them, so `restore` refuses. If `compare-books.mjs "<collection>@latest"` shows only
-  places and sizes of pictures, run `done` once more, and then `restore`.
+- It exits with 2 and changes nothing when the person has edited one of those books since, and says what they changed: text,
+  pictures, recordings, styles, pages or settings. Tell them which books those are and ask which version they want. Add
+  `--overwrite-later-edits` only on their word. What Bloom does to a book by itself, such as laying out its pages or naming
+  its folder after the title, does not count as their edit. For a very old book that Bloom updated for the first time since,
+  it can still name Bloom's work as theirs.
 - If the person worked on a book while you worked on others, name it in `done` with `--except "<book>"`, so that their
   work is never undone as if it were yours.
 - It saves the present state first, so an undo can itself be undone.

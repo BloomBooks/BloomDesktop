@@ -85,7 +85,8 @@ namespace Bloom.AiImages
 
         /// <summary>
         /// A word for the program that asked, when it can do something about the error:
-        /// "needs-finish" (have Bloom finish the book first) or, from the AI Image Editor,
+        /// "needs-finish" (have Bloom finish the book first), "needs-lock" (lock the book first) or,
+        /// from the AI Image Editor,
         /// "not-connected", "over-limit", "playground" or "no-price".
         /// </summary>
         [JsonProperty("reason", NullValueHandling = NullValueHandling.Ignore)]
