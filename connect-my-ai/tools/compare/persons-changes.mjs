@@ -45,15 +45,18 @@ function isChoice({ file, field, before, after, isInFirstFile }) {
     // Bloom chooses the theme when it writes the first appearance.json of a book, nearly always one of these two.
     if (field === "cssThemeName" && isInFirstFile)
         return !/^"(default|legacy-5-6)"$/.test(after);
-    // Bloom works these out from pageNumber-position, and writes them later.
+    // Bloom works the others that begin so out from pageNumber-position, and writes them later.
     if (file === "appearance.json")
-        return !/^pageNumber-(show|(left|right)-margin-override)$/.test(field);
-    // Bloom itself writes "IncludeByDefault" or "ExcludeByDefault" for a language until the person chooses.
-    if (/^bloom(PUB|Library)\.(text|audio|sign)Langs\./.test(field))
-        return /^"(Include|Exclude)"$/.test(after);
-    // Bloom adds what a newer version knows to publish-settings.json.
+        return (
+            field === "pageNumber-position" || !field.startsWith("pageNumber-")
+        );
+    // Bloom adds what a newer version knows to publish-settings.json, and each language with "IncludeByDefault" or
+    // "ExcludeByDefault" until the person chooses.
     if (file === "publish-settings.json")
-        return before !== "none" && after !== "none";
+        return (
+            (before !== "none" && after !== "none") ||
+            /^"(Include|Exclude)"$/.test(after)
+        );
     return kChoicesInBookData.test(field);
 }
 
@@ -72,7 +75,6 @@ export function whatIsReal(found) {
             // Bloom copies some texts to the languages of the collection, and works out the original title.
             ...found.text.wording.filter(
                 (d) =>
-                    !d.isByBloom &&
                     d.alsoIn === undefined &&
                     d.page !== "book data: originalTitle",
             ),

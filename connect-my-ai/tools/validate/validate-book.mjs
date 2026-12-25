@@ -7,7 +7,7 @@ import {
     checkBook,
     checkUniqueInstanceIds,
 } from "./lib/check-book.mjs";
-import { hintOnQuotes, plural } from "../lib/command.mjs";
+import { plural } from "../lib/command.mjs";
 import { RULES, RULES_BY_ID } from "./lib/rules.mjs";
 
 const USAGE = `Usage: node validate-book.mjs <book folder, .htm file, or collection folder> [more...] [options]
@@ -18,8 +18,7 @@ One book gets a full report. Several books, or a collection, get one line each a
   --details        for several books, list the warnings too
   --info           list the info findings too (a single book's report has them already)
   --only <rules>   report only these rules, separated by commas (such as layout/empty-pane)
-  --html-only      check only the HTML file, not the pictures, recordings and meta.json near it, and
-                   without the collection's languages
+  --html-only      check only the HTML file, not the pictures, recordings and meta.json near it
   --json           print the findings as JSON
   --rules          list the rules
 
@@ -142,9 +141,7 @@ const main = (args) => {
     for (const input of inputs) {
         if (!fs.existsSync(input)) {
             unreadable = true;
-            console.error(
-                `There is no file or folder ${input}.${hintOnQuotes(input)}`,
-            );
+            console.error(`There is no file or folder ${input}`);
             continue;
         }
         const inCollection = fs.statSync(input).isDirectory()

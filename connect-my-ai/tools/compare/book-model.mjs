@@ -245,11 +245,6 @@ const kSoundAttributes = [
     "data-backgroundaudio",
 ];
 
-const stylesOf = (node) =>
-    classes(node)
-        .filter((c) => c.endsWith("-style"))
-        .join(" ");
-
 /** Collects everything in a page, or in #bloomDataDiv. */
 function readContent(root, isDataDiv) {
     const content = {
@@ -261,7 +256,6 @@ function readContent(root, isDataDiv) {
         widgets: [],
         emptyPictures: 0,
         placeholders: 0,
-        awaitedTranslations: [],
     };
     const visit = (node, pane, canvasElement) => {
         const list = classes(node);
@@ -296,9 +290,6 @@ function readContent(root, isDataDiv) {
                 timings: attr(node, "data-audiorecordingendtimes") ?? "",
                 hasDuration: attr(node, "data-duration") !== undefined,
             });
-        // Bloom will write its translations of the string with this id into the same group.
-        if (attr(node, "data-generate-translations") && attr(node, "data-i18n"))
-            content.awaitedTranslations.push(attr(node, "data-i18n"));
         const isTextBox =
             list.includes("bloom-editable") ||
             (node.tagName === "textarea" && attr(node, "lang"));
@@ -315,8 +306,7 @@ function readContent(root, isDataDiv) {
                         (n) => n.tagName === "p" && readableText(rawText(n)),
                     ).length,
                     formatting: innerFormatting(node),
-                    // A group's style is that of its boxes, and Bloom moves it to them.
-                    style: stylesOf(node) || stylesOf(node.parentNode),
+                    style: list.filter((c) => c.endsWith("-style")).join(" "),
                     visible: list.includes("bloom-visibility-code-on"),
                     recordingIds: [node, ...all(node, kEvery)]
                         .map((n) => attr(n, "id"))

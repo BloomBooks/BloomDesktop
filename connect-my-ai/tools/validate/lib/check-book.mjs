@@ -1,7 +1,6 @@
 // Checks one book on disk: its HTML (check-html.mjs) and the files around it.
 import fs from "node:fs";
 import path from "node:path";
-import { readCollection } from "../../lib/books.mjs";
 import { Findings, checkHtml, isPlaceholder } from "./check-html.mjs";
 import { parseStyle } from "./parse-html.mjs";
 
@@ -117,27 +116,12 @@ export const checkBook = (input, { htmlOnly = false } = {}) => {
               )
               .map((n) => fs.readFileSync(path.join(folder, n), "utf8"));
 
-    const book = checkHtml(html, {
-        customCss,
-        collectionLanguages: htmlOnly
-            ? undefined
-            : languagesOfCollection(path.dirname(folder)),
-        findings,
-    });
+    const book = checkHtml(html, { customCss, findings });
     if (htmlOnly) return { name, folder, htmlPath, findings: findings.list };
 
     checkMedia(folder, book, findings);
     const instanceId = checkMetadata(folder, book, findings);
     return { name, folder, htmlPath, instanceId, findings: findings.list };
-};
-
-/** The tags of the languages of the collection in a folder, or undefined when there is none. */
-const languagesOfCollection = (folder) => {
-    try {
-        return readCollection(folder)?.languages.map((l) => l.tag);
-    } catch {
-        return undefined; // The folder above cannot be read.
-    }
 };
 
 const checkMedia = (folder, book, findings) => {

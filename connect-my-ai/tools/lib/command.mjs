@@ -5,10 +5,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-// Windows looks for a program that is named without its folder, such as powershell, first in the folder that a command
-// is started in. That can be a collection, or another folder in which an AI may write.
-process.env.NoDefaultCurrentDirectoryInExePath = "1";
-
 /** A problem with what the caller asked for. Its message is for the AI to act on; no stack trace is shown. */
 export class ToolError extends Error {}
 
@@ -68,49 +64,9 @@ export const listOption = (options, name) =>
         .map((part) => part.trim())
         .filter(Boolean);
 
-const kQuotes = /['‘’‚‛"“”„]/g;
-/**
- * What to say about a path that does not exist, when the shell seems to have broken it at a quote in a
- * name: PowerShell takes the curly ’ of "Zakadam can’t dance" for the end of a text in single quotes.
- */
-export function hintOnQuotes(missing) {
-    const plain = (name) => name.replace(kQuotes, "").normalize("NFC").toLowerCase();
-    const parent = path.dirname(path.resolve(missing));
-    const meant =
-        fs.existsSync(parent) &&
-        fs
-            .readdirSync(parent)
-            .find(
-                (n) =>
-                    n.search(kQuotes) >= 0 && plain(n).startsWith(plain(path.basename(missing))),
-            );
-    return meant
-        ? ` If you mean "${meant}": the quote in this name ended your text, and the rest of your command is broken too. In PowerShell, write the path in double quotes. If the name has double quotes, let the shell find it: $book = (Get-Item "<start of the path>*").FullName`
-        : "";
-}
-
-/** Whether a path is that of a folder or of something in it. */
-export const isInside = (inner, folder) => {
-    const relative = path.relative(folder, inner);
-    return !relative.startsWith("..") && !path.isAbsolute(relative);
-};
-
-/** The folder that holds a file, or the nearest one above it that exists, without links. */
-export function realFolderOf(file) {
-    let folder = path.dirname(file);
-    while (!fs.existsSync(folder)) folder = path.dirname(folder);
-    return fs.realpathSync.native(folder);
-}
-
-/**
- * Refuses a place inside a collection or a book, where Bloom could take the file for part of a book or delete it.
- * When Bloom runs us for an AI that is shut in, it also names the one folder in which that AI may write.
- */
+/** Refuses a place inside a collection or a book, where Bloom could take the file for part of a book or delete it. */
 export function checkOutputPlace(file) {
     const absolute = path.resolve(file);
-    const only = process.env.CONNECT_MY_AI_OUTPUT;
-    if (only && !isInside(realFolderOf(absolute), fs.realpathSync.native(only)))
-        throw new ToolError(`Choose a place in ${only}. You may not write to ${absolute}.`);
     for (let folder = path.dirname(absolute); ; folder = path.dirname(folder)) {
         if (fs.existsSync(folder)) {
             const names = fs.readdirSync(folder);

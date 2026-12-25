@@ -15,11 +15,6 @@ class: `<div class="bloom-editable ButtonText-style" lang="tpi" contenteditable=
 of the placeholder. The line at the top (`GameHeader-style`) is for the instruction. Bloom shows one of its own there in the Edit tab, and
 readers see only what is written.
 
-**Words in another language than the book's first**, such as a French quiz in a Soninke book: set `data-default-languages`
-on every group that you write in, or readers get empty boxes. `N1` shows the collection's second language, `N2` the third, and
-a code such as `fr` that language. Bloom's own pages have `auto` or `L1` there, which hide it. The validator finds this. The
-language must be chosen for publishing too: [adding-a-page.md](adding-a-page.md), "Text in a language that the book does not show".
-
 | Page | `data-activity` | What makes an answer right |
 | --- | --- | --- |
 | Comprehension Quiz | `simple-checkbox-quiz` | the class `correct-answer` on a `.checkbox-and-textbox-choice`. One question to a page, up to six answers, one or more right. Empty ones do not show |

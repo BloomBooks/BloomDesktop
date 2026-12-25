@@ -1,10 +1,6 @@
 // The checks that need only the book's HTML. See rules.mjs for what each rule means and why.
 import { createHash } from "node:crypto";
 import { parseHtml, parseStyle } from "./parse-html.mjs";
-import {
-    languagesOfBook,
-    languagesOfGroup,
-} from "../../lib/shown-languages.mjs";
 import { RULES_BY_ID } from "./rules.mjs";
 
 // The sizes a user can choose in Bloom (SizeAndOrientation.GetSizeAndOrientationChoices).
@@ -145,17 +141,13 @@ export class Findings {
 /**
  * Check a book's HTML.
  * @param {string} html
- * @param {{customCss?: string[], collectionLanguages?: string[], findings?: Findings}} options `customCss` holds the text of the
- *   book's own stylesheets, where a named style may be defined. `collectionLanguages` holds the tags of the
- *   collection's first, second and third language, if known.
+ * @param {{customCss?: string[], findings?: Findings}} options `customCss` holds the text of the
+ *   book's own stylesheets, where a named style may be defined.
  * @returns {{findings: Findings, everything: El[], inDataDiv: Set<El>, pageOf: Function, metas: Map}} the findings, and
  *   what checking the files around the book needs: every element, those in the data div, a function that gives the
  *   page of an element ({el, position, number, id, isMatter}), and the content of the <meta> elements by name.
  */
-export const checkHtml = (
-    html,
-    { customCss = [], collectionLanguages, findings } = {},
-) => {
+export const checkHtml = (html, { customCss = [], findings } = {}) => {
     findings ??= new Findings();
     const { root, problems } = parseHtml(html.replace(/^\ufeff/, ""));
     const everything = [...root.descendants()];
@@ -209,7 +201,6 @@ export const checkHtml = (
     checkPages({ pages, pageOf, add });
     checkDataDiv({ dataDivs, add });
     checkText({ everything, inDataDiv, pageOf, add });
-    checkLanguagesShown({ pages, dataDivs, collectionLanguages, add });
     checkStyles({ everything, inDataDiv, customCss, add, findings });
     checkOrigami({ withClass, inDataDiv, pageOf, add });
     checkCanvases({ withClass, inDataDiv, pageOf, add, maintenanceLevel });
@@ -551,70 +542,6 @@ const checkText = ({ everything, inDataDiv, pageOf, add }) => {
                 `This .bloom-editable is a child of ${describe(el.parent)}, not of a .bloom-translationGroup.`,
                 el,
             );
-    }
-};
-
-/** Finds words that no reader sees, because their language is not one that their group shows. */
-const checkLanguagesShown = ({ pages, dataDivs, collectionLanguages, add }) => {
-    const tags = [1, 2, 3].map((n) =>
-        dataDivs
-            .flatMap((div) => div.children)
-            .find((el) => el.attrs["data-book"] === `contentLanguage${n}`)
-            ?.text()
-            .trim(),
-    );
-    const ofBook = languagesOfBook(tags, collectionLanguages);
-    if (!ofBook) return;
-    for (const { el: page, isMatter } of pages) {
-        if (isMatter) continue;
-        const groups = [...page.descendants()]
-            .filter(
-                (el) =>
-                    el.has("bloom-translationGroup") &&
-                    !el.has("bloom-imageDescription") &&
-                    // The line at the top of a game, which Bloom's own pages have only in English.
-                    ![el, ...el.children].some((e) =>
-                        e.has("GameHeader-style"),
-                    ),
-            )
-            .map((group) => {
-                const languages = group.children
-                    .filter(
-                        (box) =>
-                            box.has("bloom-editable") &&
-                            box.attrs.lang &&
-                            box.attrs.lang !== "z" &&
-                            hasVisibleText(box.text()),
-                    )
-                    .map((box) => box.attrs.lang);
-                const shown = languagesOfGroup(
-                    group.attrs["data-default-languages"],
-                    ofBook,
-                    collectionLanguages,
-                );
-                return {
-                    group,
-                    languages,
-                    shown,
-                    isHidden:
-                        !!shown && !languages.some((l) => shown.includes(l)),
-                };
-            })
-            .filter(({ languages }) => languages.length);
-        const hidden = groups.filter((g) => g.isHidden);
-        // In a book that is being translated, a page often has a few boxes that are not done yet. A game
-        // cannot be played without one of its boxes.
-        const isGame = !!page.attrs["data-activity"];
-        if (!hidden.length || (!isGame && hidden.length < groups.length))
-            continue;
-        const { group, languages, shown } = hidden[0];
-        const more =
-            hidden.length > 1 ? ` (and ${hidden.length - 1} more here)` : "";
-        add(
-            "text/language-not-shown",
-            `The words in this group${more} are in ${languages.join(", ")}, but it shows only ${shown.join(", ") || "a language that the book does not have"}, so readers do not see them. To show them, set data-default-languages on the group: "N1" for the collection's second language, "N2" for the third, or the language's code.`,
-            group,
-        );
     }
 };
 

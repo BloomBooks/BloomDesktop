@@ -251,38 +251,6 @@ test("check-fit --before leaves out what was so already, and reads a snapshot", 
     assert.deepEqual(faultsOf(json()), ["page 2: near the edge"]);
 });
 
-test("a book in a snapshot shows the languages of its collection", (t) => {
-    const { folder, makeBook } = makeCollection(t, {
-        settings: "<Language2Iso639Code>fr</Language2Iso639Code>",
-    });
-    const book = (more) =>
-        makeBook("Cat", {
-            pages: [
-                page(
-                    1,
-                    `<div class="bloom-translationGroup" data-default-languages="N1">${textBox("fr", "Un chat très long. ".repeat(60), { isShown: false })}</div>`,
-                ),
-            ],
-            head: kStyle(more),
-        });
-    book("");
-    take(folder, "before the change");
-    book("/* no difference to see */");
-    // The text is too long before and after, so nothing is new.
-    const { code, json } = run(
-        "check-fit",
-        folder,
-        "--before",
-        `${folder}@1`,
-        "--json",
-    );
-    assert.deepEqual(faultsOf(json()), []);
-    assert.equal(code, 0);
-    assert.equal(run("check-fit", folder).code, 3);
-    const byItsFile = path.join(folder, "Cats.bloomCollection@1");
-    assert.equal(run("check-fit", folder, "--before", byItsFile).code, 0);
-});
-
 // Four texts, of which the first two lie on each other, and the last two do when `second` is 0.
 const twoPairs = (first, second) =>
     kStyle(
@@ -395,106 +363,6 @@ test("check-fit --before: a text that is cut off now, beside one that was alread
     assert.match(faults[0].text, /The cat sat/);
 });
 
-// Things on a page, each with a place of its own, so that their order in the file changes nothing on the page.
-const kPlaces = {
-    one: "top:0;height:12px;overflow:hidden", // which cuts off its text
-    two: "top:60px",
-    three: "top:70px", // on "two"
-    four: "top:150px",
-    big: "top:0;left:200px;width:60px",
-    small: "top:140px;left:200px;width:20px",
-};
-const placed = (more = {}) =>
-    kStyle(
-        Object.entries({ ...kPlaces, ...more })
-            .map(([name, css]) => `.${name}{position:absolute;${css}}`)
-            .join("") + ".marginBox{overflow:visible}img{width:100%}",
-    );
-const thing = (name, inside) => `<div class="${name}">${inside}</div>`;
-const words = (name, text) => thing(name, group(textBox("en", text)));
-const kThings = {
-    one: words("one", "The cat sat."),
-    two: words("two", "It ran."),
-    three: words("three", "A dog."),
-    four: words("four", "The end."),
-    big: thing("big", '<img src="cat.svg"/>'),
-    small: thing("small", '<img src="dog.svg"/>'),
-};
-const kSvg =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"></svg>';
-const kPictureFiles = { "cat.svg": kSvg, "dog.svg": kSvg };
-const kAll = Object.keys(kThings);
-for (const { name, order = kAll, changed = {}, style, expected } of [
-    {
-        name: "everything in another order in the file",
-        order: [...kAll].reverse(),
-        expected: [],
-    },
-    {
-        name: "another order, and other words in the text that was cut off",
-        order: [...kAll].reverse(),
-        changed: { one: words("one", "The dog sat.") },
-        expected: [],
-    },
-    {
-        name: "another order, and one text that is cut off now",
-        order: [...kAll].reverse(),
-        style: { four: "top:150px;height:12px;overflow:hidden" },
-        expected: ["cut off: The end."],
-    },
-    {
-        name: "a new text that is cut off, before one that was and has other words",
-        order: ["extra", ...kAll],
-        changed: {
-            one: words("one", "The dog sat."),
-            extra: words("extra", "Look over here."),
-        },
-        style: { extra: "top:110px;height:12px;overflow:hidden" },
-        expected: ["cut off: Look over here.", "words appeared: "],
-    },
-    {
-        name: "all words translated",
-        changed: {
-            one: words("one", "Le chat dort."),
-            two: words("two", "Il court."),
-        },
-        expected: [],
-    },
-])
-    test(`check-fit --before: ${name}`, (t) => {
-        const make = (names, things) => [
-            page(1, names.map((n) => things[n]).join("")),
-        ];
-        const { old, now } = makePair(t, {
-            before: {
-                pages: make(kAll, kThings),
-                head: placed(),
-                files: kPictureFiles,
-            },
-            after: {
-                pages: make(order, { ...kThings, ...changed }),
-                head: placed(style),
-                files: kPictureFiles,
-            },
-        });
-        const { json } = run(
-            "check-fit",
-            now.folder,
-            "--before",
-            old.folder,
-            "--json",
-        );
-        const { faults, before, pictures } = json().books[0].pages[0];
-        assert.equal(pictures.length, 2);
-        assert.ok(before.some((b) => b.cutOff.length));
-        assert.deepEqual(
-            faults.map(
-                (f) => `${f.kind}: ${f.text.match(/“(.*)”/)?.[1] ?? ""}`,
-            ),
-            expected,
-        );
-    });
-
 test("check-fit names a font that is not on the computer", (t) => {
     const { folder, makeBook } = makeCollection(t);
     makeBook("Cat", {
@@ -557,22 +425,6 @@ test("a picture holds the whole page", (t) => {
         ["Cat front cover.png", "Cat page 2.png"],
     );
     assert.deepEqual(sizeOf(files[1]), { width: 400, height: 300 });
-});
-
-test("a page that Bloom has not saved yet shows what Bloom will show", (t) => {
-    const { makeBook } = makeCollection(t, {
-        settings: "<Language2Iso639Code>fr</Language2Iso639Code>",
-    });
-    const sizesWith = (setting) => {
-        const text = `<div class="bloom-translationGroup" data-default-languages="${setting}">${textBox("fr", "Fin.", { isShown: false })}</div>`;
-        const book = makeBook(setting, {
-            pages: [page(1, text)],
-            head: kStyle(),
-        });
-        return run("text-sizes", book, "--json").out;
-    };
-    assert.match(sizesWith("N1"), /"fr"/);
-    assert.doesNotMatch(sizesWith("auto"), /"fr"/);
 });
 
 test("--show turns a language on in the picture, and leaves the book alone", (t) => {

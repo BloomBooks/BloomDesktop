@@ -11,7 +11,7 @@ drive Bloom for development. This effort asks how to give that knowledge to an a
 real work done on the user's own books.
 
 The first users (decided) are people who have an account with an AI that can run commands on their computer. Bloom's AI Helper talks with
-Claude Code, ChatGPT/Codex or Gemini. Another AI app that can run commands gets words to paste. The trials so far were all with Claude. These users have an installed Bloom, and they have no build, no knowledge of
+Claude Code or Codex. Another AI app that can run commands gets words to paste. The trials so far were all with Claude. These users have an installed Bloom, and they have no build, no knowledge of
 Git and no command-line habits.
 
 ## The architecture
@@ -155,9 +155,8 @@ below.
 
 **In Bloom:**
 
-- The AI Helper tab, a chat with the Claude Code, ChatGPT/Codex or Gemini (Google's Antigravity CLI) that is on the computer. Its settings,
-  behind the gear, list them with each account, install a missing one, and have the person sign in. They also have "Copy prompt" for people
-  who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
+- The AI Helper tab, a chat with the Claude Code or Codex that is on the computer. Its settings, behind the gear, have "Copy prompt" for
+  people who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
 - Analytics about the AI Helper: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
   each undo. What the AI said and what is in the book stay out.
 - "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the
@@ -230,13 +229,6 @@ These came to John's mind as examples. **We use them as tests. They are not a li
   change their books, and the person must check the book out and work in Bloom. Nothing stops an AI from changing the files directly, which can lose the work.
 - **What about Mac and Linux?** Bloom, `node.exe` and `tools/bloom/bloom.mjs` are for Windows today. Some of the package's other scripts
   allow for the other systems, but they have been run only on Windows.
-- **What if two AIs work in one collection at the same moment?** `snapshot.mjs` keeps the state of the whole collection. When an AI in a
-  terminal saves one while the sidebar's AI is in the middle of a book, that half of the work is recorded as the other AI's, or as the
-  person's, and the sidebar offers no Undo for it. Nothing is lost: the earlier snapshot can still be put back by its number. To
-  fix it, the tool must know which AI has which book locked. Today only the running Bloom knows. `bloom.mjs lock` and `refresh`
-  could write that in the store, so that `take` and `done` leave out books that another AI has locked. The hard part is a lock whose
-  AI has crashed: a snapshot must not go on leaving out that book, because then the person's own work in it would have no copy. The
-  record therefore needs the AI's process id, as Bloom's locks have. An estimate is 100 lines with tests.
 - **Do the four scenario skills meet the bar?** We need to learn which requests real users make often. The analytics of the AI Helper will
   help with that.
 

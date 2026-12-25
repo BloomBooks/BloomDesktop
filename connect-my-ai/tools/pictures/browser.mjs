@@ -6,16 +6,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { bookFile, readCollection, readText } from "../lib/books.mjs";
+import { bookFile, readText } from "../lib/books.mjs";
 import { ToolError } from "../lib/command.mjs";
 import { printedNumbers } from "../compare/book-model.mjs";
 import { bloomFonts } from "../lib/installed-bloom.mjs";
-import { languagesOfBook, languagesOfGroup } from "../lib/shown-languages.mjs";
-import {
-    isShutInByWindows,
-    kAskToBeLetOut,
-    localAppData,
-} from "../lib/sandbox.mjs";
 
 /** The browser to use. Every Windows computer has Edge. A Mac has neither Edge nor Chrome until somebody installs one. */
 function findBrowser() {
@@ -23,7 +17,7 @@ function findBrowser() {
         win32: [
             process.env["ProgramFiles(x86)"],
             process.env.ProgramFiles,
-            localAppData(),
+            process.env.LOCALAPPDATA,
         ]
             .filter(Boolean)
             .flatMap((p) => [
@@ -55,8 +49,6 @@ function findBrowser() {
 /** A running browser, spoken to through a pipe, so that no port is opened. */
 export class Browser {
     static async start() {
-        // It would start, but now and then stop loading a page for ever.
-        if (isShutInByWindows()) throw new ToolError(kAskToBeLetOut);
         const program = findBrowser(); // before the folder is made, because there may be none
         const browser = new Browser();
         browser.folder = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-pages-"));
@@ -285,36 +277,6 @@ export const awaitsLayout = (folder) =>
         readText(bookFile(folder)),
     );
 
-/**
- * The languages that a group shows, by its data-default-languages. Bloom marks the boxes that show when it
- * saves the page, so a new page has no such marks yet.
- */
-function shownBySetting(html, collection) {
-    const inCollection = collection?.languages.map((l) => l.tag);
-    const ofBook = languagesOfBook(
-        [1, 2, 3].map((n) =>
-            html
-                .match(
-                    new RegExp(`data-book="contentLanguage${n}"[^>]*>([^<]*)<`),
-                )?.[1]
-                .trim(),
-        ),
-        inCollection,
-    );
-    const settings = [
-        "",
-        ...[...html.matchAll(/data-default-languages="([^"]*)"/g)].map(
-            (m) => m[1],
-        ),
-    ];
-    return Object.fromEntries(
-        settings.map((setting) => [
-            setting,
-            ofBook && languagesOfGroup(setting, ofBook, inCollection),
-        ]),
-    );
-}
-
 let copies = 0;
 /**
  * Opens a book: { tab, pages, missingFonts, isRefitted, close }. `show` and `hide` are languages to turn
@@ -337,15 +299,7 @@ export async function openBook(
             .replace(/<\/head>/i, () => `${styles}</head>`),
     );
     const tab = await browser.open(copy);
-    const found = await tab.run(
-        prepareBook,
-        show,
-        hide,
-        shownBySetting(
-            html,
-            readCollection(path.dirname(path.resolve(folder))),
-        ),
-    );
+    const found = await tab.run(prepareBook, show, hide);
     const numbers = printedNumbers(found.pages);
     const pages = found.pages.map(({ id, matter, box }, i) => {
         let name = `page at position ${i + 1}`;
@@ -377,17 +331,9 @@ export async function measureBook(browser, folder, options, inPage, ...values) {
     return { found, nameOf: (id) => names.get(id), notes: cautions(book) };
 }
 
-/** Runs in the page: marks the boxes that Bloom will show on a new page, turns languages on and off, waits for the fonts, and lists the pages and missing fonts. */
-async function prepareBook(show, hide, shownBySetting) {
+/** Runs in the page: turns languages on and off, waits for the fonts, and lists the pages and missing fonts. */
+async function prepareBook(show, hide) {
     /* global document, getComputedStyle, scrollX, scrollY */
-    for (const group of document.querySelectorAll(
-        ".bloom-page .bloom-translationGroup:not([data-visibility-variable],:has(>.bloom-visibility-code-on))",
-    )) {
-        const setting = group.getAttribute("data-default-languages") ?? "";
-        for (const box of group.children)
-            if (shownBySetting[setting]?.includes(box.getAttribute("lang")))
-                box.classList.add("bloom-visibility-code-on");
-    }
     for (const box of document.querySelectorAll(
         ".bloom-page .bloom-editable",
     )) {

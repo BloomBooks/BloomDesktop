@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileNameFromUrl, printedNumbers, readableText } from "../compare/book-model.mjs";
 import { parse } from "../compare/vendor/parse5.mjs";
 import { booksInCollection, findBookHtml } from "../validate/lib/check-book.mjs";
-import { hintOnQuotes, escapeHtml, ToolError, unescapeXml } from "./command.mjs";
+import { escapeHtml, ToolError, unescapeXml } from "./command.mjs";
 import { all, attr, classes, closest, has, kids } from "./nodes.mjs";
 
 export * from "./nodes.mjs";
@@ -123,7 +123,7 @@ export function findBooks(given) {
     return given.flatMap((p) => {
         if (!fs.existsSync(p))
             throw new ToolError(
-                `There is nothing at ${p}.${hintOnQuotes(p) || " Folder names can hold invisible characters, so list the parent folder and take the name from there."}`,
+                `There is nothing at ${p}. Folder names can hold invisible characters, so list the parent folder and take the name from there.`,
             );
         const folder = path.resolve(isFolder(p) ? p : path.dirname(p));
         const collectionOf = (f) => {

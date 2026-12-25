@@ -3,7 +3,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { openSide } from "../compare/sides.mjs";
-import { findCollection } from "../snapshot/snapshot.mjs";
 import { ToolError } from "../lib/command.mjs";
 import { findBooks, readJson } from "../lib/books.mjs";
 
@@ -21,10 +20,9 @@ export function openBooks(given, temp) {
             id: readJson(path.join(folder, "meta.json"))?.bookInstanceId,
             folder: () => folder,
         }));
-    const named = given.match(/^(.+)@(\d+|latest)$/)?.[1];
-    if (!named) return findBooks([given]); // which says what is wrong
+    const collection = given.match(/^(.+)@(\d+|latest)$/)?.[1];
+    if (!collection) return findBooks([given]); // which says what is wrong
     const side = openSide(given);
-    const collection = findCollection(named);
     return side.books.map((book) => ({
         name: book.name,
         id: book.id,
@@ -45,18 +43,13 @@ export function openBooks(given, temp) {
                 });
                 fs.writeFileSync(path.join(folder, name), file.read());
             }
-            // What a book takes from the collection folder: its styles, and its languages. They are the present ones, not
-            // those of the snapshot.
-            for (const name of fs.readdirSync(collection))
-                if (
-                    /^customCollectionStyles\.css$|\.bloomCollection$/i.test(
-                        name,
-                    )
-                )
-                    fs.copyFileSync(
-                        path.join(collection, name),
-                        path.join(root, name),
-                    );
+            // Books take this one from the collection folder. It is the present one, not that of the snapshot.
+            const shared = path.join(collection, "customCollectionStyles.css");
+            if (fs.existsSync(shared))
+                fs.copyFileSync(
+                    shared,
+                    path.join(root, "customCollectionStyles.css"),
+                );
             return folder;
         },
     }));

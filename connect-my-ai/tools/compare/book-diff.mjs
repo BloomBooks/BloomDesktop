@@ -1,16 +1,8 @@
 // Says what differs between two states of one book, as lists of plain facts.
 
-import fs from "node:fs";
-import path from "node:path";
 import { describeLayout, readBook, readableText } from "./book-model.mjs";
 import { kSettingsFiles } from "./book-folders.mjs";
 import { isWrittenByBloom } from "../lib/collection-files.mjs";
-import {
-    findLocalizationFolder,
-    kXlfFiles,
-    languagesIn,
-    readXlf,
-} from "../features/translations.mjs";
 
 const kBookData = "book data";
 
@@ -440,25 +432,6 @@ function aroundDifference(b, a, around = 40, max = 160) {
     return { before: cut(b), after: cut(a) };
 }
 
-const translations = new Map();
-/** Bloom's own translation of one of its strings, or undefined when it has none or its files are not found. */
-function bloomsTranslation(id, lang) {
-    const key = `${lang} ${id}`;
-    if (!translations.has(key)) {
-        const folder = findLocalizationFolder();
-        const unit =
-            folder &&
-            languagesIn(folder).includes(lang) &&
-            kXlfFiles
-                .map((name) => path.join(folder, lang, name))
-                .filter((file) => fs.existsSync(file))
-                .flatMap((file) => readXlf(fs.readFileSync(file, "utf8")))
-                .find((u) => u.id === id);
-        translations.set(key, (unit && unit.target) || undefined);
-    }
-    return translations.get(key);
-}
-
 function compareText(old, now, pairs, removedPages, addedPages, found) {
     const lost = [];
     const gained = [];
@@ -532,15 +505,7 @@ function compareText(old, now, pairs, removedPages, addedPages, found) {
         for (const [x, y] of [...same, ...changed])
             compareOneText(b.name, x, y, found);
         for (const text of left) lost.push({ page: b, text });
-        for (const text of right)
-            gained.push({
-                page: a,
-                text,
-                // Such as the translations of the line at the top of a quiz.
-                isByBloom: b.awaitedTranslations.some(
-                    (id) => bloomsTranslation(id, text.lang) === text.text,
-                ),
-            });
+        for (const text of right) gained.push({ page: a, text });
         compareCoverWithBookData(old, now, b, a, found);
         if (!b.matter && b.looseText !== a.looseText)
             found.text.wording.push({
@@ -568,13 +533,12 @@ function compareText(old, now, pairs, removedPages, addedPages, found) {
             lang: text.lang,
             before: excerpt(text.text),
         });
-    for (const { page, text, isByBloom } of gained)
+    for (const { page, text } of gained)
         found.text.wording.push({
             change: "added",
             page: page.name,
             lang: text.lang,
             after: excerpt(text.text),
-            ...(isByBloom && { isByBloom }),
             ...onAddedPage(page, addedPages),
         });
 
@@ -1071,12 +1035,12 @@ function flatten(value, prefix = "", into = new Map()) {
     return into;
 }
 
-// What Bloom assumes for a setting that the file lacks, and writes when it saves the book
+// What Bloom assumes for a book that lacks the file, and writes into the first one that it makes
 // (AppearanceSettings.cs and PublishSettings.cs).
 const kAssumedSettings = {
     "meta.json": {},
     "appearance.json": {
-        cssThemeName: "default",
+        cssThemeName: "legacy-5-6",
         fullBleed: false,
         "pageNumber-position": "automatic",
         "pageNumber-show": true,
@@ -1094,7 +1058,6 @@ const kAssumedSettings = {
         audioVideo: {
             format: "facebook",
             pageTurnDelay: 3000,
-            pauseAfterNarration: 0,
             motion: false,
             playerSettings: "",
             pageRange: [],
@@ -1111,48 +1074,10 @@ const kAssumedSettings = {
     },
 };
 
-/** What Bloom takes from the meta.json of a book that has no publish-settings.json (MigrateFromOldMetaJson). */
-function publishSettingsInOldMeta(book) {
-    let meta;
-    try {
-        meta = JSON.parse(book.find("meta.json").readText());
-    } catch {
-        return {}; // No meta.json, or a damaged one. Bloom keeps its defaults then too.
-    }
-    const languagesFor = (target) => ({
-        textLangs: meta.textLangsToPublish?.[target] ?? {},
-        audioLangs: meta.audioLangsToPublish?.[target] ?? {},
-        signLangs: meta.signLangsToPublish?.[target] ?? {},
-    });
-    return {
-        audioVideo: { motion: Boolean(meta.features?.includes("motion")) },
-        epub: {
-            howToPublishImageDescriptions:
-                meta.epub_HowToPublishImageDescriptions ? 1 : 0,
-            removeFontSizes: Boolean(meta.epub_RemoveFontStyles),
-        },
-        bloomPUB: languagesFor("bloomPUB"),
-        bloomLibrary: languagesFor("bloomLibrary"),
-    };
-}
-
-/** The settings of a book in one of its settings files, with what Bloom assumes for those that are not there. */
-function readSettings(name, book) {
-    const file = book.find(name);
-    const settings = flatten(kAssumedSettings[name]);
-    const add = (values) =>
-        flatten(values).forEach((value, field) => settings.set(field, value));
-    if (file) {
-        const inFile = JSON.parse(file.readText());
-        // Bloom takes the way in which 6.2 hid the page numbers for this (BookStorage.cs).
-        if (inFile["pageNumber-show"] === false)
-            add({ "pageNumber-position": "hidden" });
-        add(inFile);
-    } else if (name === "appearance.json") add({ cssThemeName: "legacy-5-6" });
-    else if (name === "publish-settings.json")
-        add(publishSettingsInOldMeta(book));
-    const kCoverColor = "cover-background-color";
-    if (name === "appearance.json" && !settings.has(kCoverColor)) {
+/** What Bloom assumes for a book that lacks this settings file: a Map as from flatten. */
+function assumedSettings(name, book) {
+    const assumed = flatten(kAssumedSettings[name]);
+    if (name === "appearance.json") {
         // The color of the cover is in the page file then.
         const color = book.files
             .get(book.pageFile)
@@ -1160,9 +1085,12 @@ function readSettings(name, book) {
             .match(
                 /\.bloom-page\.coverColor\s*\{[^}]*?background-color:\s*(#[0-9a-f]*|[a-z]+)/i,
             )?.[1];
-        add({ [kCoverColor]: color ?? "#FFFFFF" });
+        assumed.set(
+            "cover-background-color",
+            JSON.stringify(color ?? "#FFFFFF"),
+        );
     }
-    return settings;
+    return assumed;
 }
 
 function compareSettings(before, after, found) {
@@ -1170,9 +1098,17 @@ function compareSettings(before, after, found) {
         const files = [before.find(name), after.find(name)];
         const isEither = files[0] || files[1];
         if (!isEither || (files[0] && files[1]?.isSameAs(files[0]))) continue;
+        const bookWithout = [before, after].find((_, i) => !files[i]);
+        const assumed = bookWithout ? assumedSettings(name, bookWithout) : [];
         let values;
         try {
-            values = [before, after].map((book) => readSettings(name, book));
+            values = files.map(
+                (f) =>
+                    new Map([
+                        ...assumed,
+                        ...flatten(f ? JSON.parse(f.readText()) : {}),
+                    ]),
+            );
         } catch (error) {
             found.problems.push(`${name} is not valid JSON: ${error.message}`);
             continue;

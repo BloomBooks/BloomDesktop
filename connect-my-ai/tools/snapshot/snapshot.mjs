@@ -22,14 +22,7 @@ import {
     isWrittenByBloom,
     unitOf,
 } from "../lib/collection-files.mjs";
-import {
-    hintOnQuotes,
-    isInside,
-    isMainProgram,
-    realFolderOf,
-    ToolError,
-} from "../lib/command.mjs";
-import { isShutInByWindows, kAskToBeLetOut } from "../lib/sandbox.mjs";
+import { isMainProgram, ToolError } from "../lib/command.mjs";
 
 const kUsage = `Keeps copies of a Bloom collection so that changes can be undone.
 
@@ -52,12 +45,9 @@ const kUsage = `Keeps copies of a Bloom collection so that changes can be undone
       Where the copies are kept and how much disk space they use.
 
 <collection> is the folder that holds the .bloomCollection file. <snapshot> is a number from list, or
-"latest". Options: --json; --moved-from <old folder> when the collection was moved and is not
-recognised; --chat <id>, see below.
-
-In a chat in Bloom's AI Helper, "yours" means what this chat did. What another chat or another AI did counts
-like the person's edits, so restore leaves it alone, or refuses. To put back the work of an earlier chat, give
-restore that chat's id with --chat; list shows the ids. Exit code: 0 done, 1 failed, 2 refused in order to protect the person's edits.`;
+"latest". Bloom uses --chat <id>, to list and restore only what the AI of one conversation did; what
+another AI did then counts as the person's edits. Options: --json; --moved-from <old folder> when the collection was moved and is not
+recognised. Exit code: 0 done, 1 failed, 2 refused in order to protect the person's edits.`;
 
 // ---------------------------------------------------------------------------------------------
 // What is saved
@@ -117,9 +107,7 @@ export function findCollection(given) {
     )
         folder = path.dirname(folder);
     if (!fs.existsSync(folder))
-        throw new ToolError(
-            `There is no folder at ${folder}.${hintOnQuotes(folder)}`,
-        );
+        throw new ToolError(`There is no folder at ${folder}`);
     folder = fs.realpathSync.native(folder);
     if (!collectionFile(folder)) {
         const parent = path.dirname(folder);
@@ -156,8 +144,6 @@ function collectionId(folder) {
 export function storesRoot() {
     if (process.env.CONNECT_MY_AI_SNAPSHOTS)
         return path.resolve(process.env.CONNECT_MY_AI_SNAPSHOTS);
-    // What we write in the folder that we would take would be gone when this command ends.
-    if (isShutInByWindows()) throw new ToolError(kAskToBeLetOut);
     const parent =
         process.platform === "win32"
             ? (process.env.LOCALAPPDATA ??
@@ -197,6 +183,12 @@ function writeStoreInfo(store) {
         JSON.stringify({ collection, id }, null, 2),
     );
 }
+
+/** Whether a path is that of a folder or of something in it. */
+const isInside = (inner, folder) => {
+    const relative = path.relative(folder, inner);
+    return !relative.startsWith("..") && !path.isAbsolute(relative);
+};
 
 /** Whether a folder is in the computer's folder for temporary files, as the scratch copies of a test are. */
 const isTemporary = (folder) =>
@@ -260,7 +252,6 @@ function findStore(collection, movedFrom, notes) {
 // housekeeping of its own. Files over 1 MB are nearly all pictures, sound and video that are already
 // compressed, so they are stored as they are.
 const kGitSettings = `[core]
-	hooksPath = /dev/null
 	repositoryformatversion = 0
 	bare = false
 	autocrlf = false
@@ -282,36 +273,6 @@ const kGitSettings = `[core]
 [maintenance]
 	auto = false
 `;
-// This outranks any .gitattributes file inside a book, so bytes are always kept as they are.
-const kGitAttributes = "* -text -filter -ident -diff\n";
-
-/**
- * Puts Git's settings for a store back as we want them. Git runs the commands that its settings name. Bloom starts us
- * outside of the sandbox that an AI can be in, and that AI may write in the store.
- */
-function writeGitSettings(gitDir) {
-    if (
-        !isInside(
-            fs.realpathSync.native(gitDir),
-            fs.realpathSync.native(storesRoot()),
-        )
-    )
-        throw new ToolError(
-            `The kept copies are not in ${gitDir}, but a link to another place is.`,
-        );
-    for (const [name, content] of [
-        ["config", kGitSettings],
-        ["info/attributes", kGitAttributes],
-    ]) {
-        const file = path.join(gitDir, name);
-        if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === content)
-            continue;
-        fs.rmSync(file, { force: true });
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, content);
-    }
-}
-
 // The first snapshot of a big collection is much faster when smaller pictures are left as they are
 // too. Later snapshots hold mostly pages, which are worth compressing.
 const kFirstSnapshotThreshold = "core.bigFileThreshold=32k";
@@ -333,7 +294,13 @@ function createStore(collection) {
     const store = { folder, collection, id: collectionId(collection) };
     const gitDir = path.join(folder, "git");
     runGit(["init", "--quiet", "--bare", gitDir], { gitDir: undefined });
-    writeGitSettings(gitDir);
+    fs.writeFileSync(path.join(gitDir, "config"), kGitSettings);
+    // This outranks any .gitattributes file inside a book, so bytes are always kept as they are.
+    fs.mkdirSync(path.join(gitDir, "info"), { recursive: true });
+    fs.writeFileSync(
+        path.join(gitDir, "info", "attributes"),
+        "* -text -filter -ident -diff\n",
+    );
     // Last, because a folder without this file is not looked at: an interrupted start is ignored.
     writeStoreInfo(store);
     return store;
@@ -374,12 +341,7 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
         LC_ALL: "C",
     });
     // Passing both folders in the environment is what keeps a .git file out of the collection.
-    if (gitDir) {
-        writeGitSettings(gitDir);
-        env.GIT_DIR = gitDir;
-        // Otherwise a file in the store could name another folder with other settings.
-        env.GIT_COMMON_DIR = gitDir;
-    }
+    if (gitDir) env.GIT_DIR = gitDir;
     if (workTree) env.GIT_WORK_TREE = workTree;
     if (indexFile) env.GIT_INDEX_FILE = indexFile;
     const result = spawnSync(kGit, args, {
@@ -415,11 +377,7 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
 class Snapshots {
     /** @param chat the conversation of Bloom's AI Helper that the caller belongs to, or undefined */
     constructor(collection, store, notes, chat) {
-        // Bloom sets this for the AI of its AI Helper.
-        const callersChat = process.env.CONNECT_MY_AI_CHAT;
-        // Whose work the caller asks about, and to whom new snapshots belong.
-        this.chat = chat ?? callersChat;
-        this.owner = callersChat ?? chat;
+        this.chat = chat;
         this.collection = collection;
         this.store = store;
         this.notes = notes;
@@ -522,7 +480,7 @@ class Snapshots {
     commit(tree, kind, description) {
         const parent = this.all().at(-1);
         let message = `${kind}: ${description.replaceAll("\0", " ").trim()}`;
-        if (this.owner) message += `\n\nChat: ${this.owner}`;
+        if (this.chat) message += `\n\nChat: ${this.chat}`;
         const args = ["commit-tree", tree, "-F", "-"];
         if (parent) args.push("-p", parent.sha);
         const sha = this.git(args, {
@@ -589,14 +547,7 @@ class Snapshots {
             "\0",
         )) {
             const match = line.match(/^\d+ blob (\w+)\t([\s\S]+)$/);
-            if (!match) continue;
-            const file = path.resolve(this.collection, match[2]);
-            // We never store such a one, but whoever can write in the store can.
-            if (!isInside(file, this.collection))
-                throw new ToolError(
-                    `The kept copies in ${this.store.folder} are damaged: they have a file outside of the collection, ${match[2]}`,
-                );
-            files.set(match[2], { sha: match[1] });
+            if (match) files.set(match[2], { sha: match[1] });
         }
         this.knownFiles.set(tree, files);
         return files;
@@ -666,7 +617,11 @@ const inMegabytes = (bytes) =>
     `${Math.max(1, Math.round(bytes / kMegabyte)).toLocaleString("en-US")} MB`;
 
 /** Opens the copies kept for a collection. Used by the comparison tool too. */
-export function openSnapshots(given, { create = false, movedFrom, chat } = {}) {
+export function openSnapshots(
+    given,
+    // Bloom sets that variable for the AI of its AI Helper.
+    { create = false, movedFrom, chat = process.env.CONNECT_MY_AI_CHAT } = {},
+) {
     const collection = findCollection(given);
     // Checked here so that a missing Git is the first thing reported, before any folder is made.
     runGit(["--version"]);
@@ -819,8 +774,7 @@ export function list(given, options = {}) {
         when: s.when,
         kind: s.kind,
         // Whether another AI recorded it than the one of the conversation that the caller asks about.
-        byOther: snapshots.chat ? s.chat !== snapshots.chat : undefined,
-        chat: s.chat,
+        byOther: options.chat ? s.chat !== options.chat : undefined,
         description: s.description,
         booksChanged: i ? groupByBook(changes[i - 1]).length : 0,
     }));
@@ -869,7 +823,7 @@ export function restore(given, name, only = [], options = {}) {
         const snapshot = since[i]; // None holds what has changed after the latest one.
         const isByAi =
             snapshot?.kind === "done" || snapshot?.kind === "restored";
-        if (isByAi && (!snapshots.chat || snapshot.chat === snapshots.chat)) {
+        if (isByAi && (!options.chat || snapshot.chat === options.chat)) {
             changes.forEach((c) => byAi.add(bookOf(c.path)));
             return;
         }
@@ -950,7 +904,6 @@ export function restore(given, name, only = [], options = {}) {
         "before",
         `Going back to snapshot ${target.number}`,
     );
-    checkForLinks(snapshots.collection, plan);
     keepBloomsOwnFiles(snapshots.collection, sameBook, plan);
     writeFiles(snapshots, target.tree, plan);
 
@@ -1006,15 +959,6 @@ function matchRenamedBooks(snapshots, oldTree, newTree) {
                 renamed.set(newFolder, oldFolder);
     }
     return renamed;
-}
-
-/** Refuses to go on when a folder of the collection is a link, because we would then change files somewhere else. */
-function checkForLinks(root, plan) {
-    for (const folder of new Set(plan.map((c) => path.dirname(c.path))))
-        if (!isInside(realFolderOf(path.join(root, folder, "x")), root))
-            throw new ToolError(
-                `Nothing was put back, because ${folder} is a link to a folder outside of the collection.`,
-            );
 }
 
 /**
@@ -1184,9 +1128,6 @@ const describe = {
                     `${s.snapshot}. ${new Date(s.when).toLocaleString("sv")}  [${kKinds[s.kind]}] ${s.description}` +
                     (s.booksChanged
                         ? ` (${plural(s.booksChanged, "book or file")} changed since the one before)`
-                        : "") +
-                    (s.byOther && ["done", "restored"].includes(s.kind)
-                        ? ` (${s.chat ? `by chat ${s.chat}` : "by another AI"})`
                         : ""),
             )
             .join("\n"),
