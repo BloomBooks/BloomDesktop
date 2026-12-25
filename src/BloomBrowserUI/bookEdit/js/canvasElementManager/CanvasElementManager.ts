@@ -129,6 +129,7 @@ import {
 } from "./CanvasElementClickOutside";
 import {
     moveCanvasElementInZOrder,
+    syncBubbleLevelsToDomOrder,
     type ZOrderMove,
 } from "./CanvasElementZOrder";
 import {
@@ -3048,13 +3049,13 @@ export class CanvasElementManager {
         if (!textOverPicDiv || !textOverPicDiv.parentElement) {
             return;
         }
-        const page = textOverPicDiv.closest(
-            ".bloom-page",
-        ) as HTMLElement | null;
         if (textOverPicDiv.classList.contains(kBackgroundImageClass)) {
             // just revert it to a placeholder
             const img = getImageFromCanvasElement(textOverPicDiv);
             if (img) {
+                const page = textOverPicDiv.closest(
+                    ".bloom-page",
+                ) as HTMLElement | null;
                 prepareUndoForImageOperation(img);
                 img.classList.remove("bloom-imageLoadError");
                 img.onerror = HandleImageError;
@@ -3077,8 +3078,8 @@ export class CanvasElementManager {
                 deleteCanvasElementUndoably(textOverPicDiv, {
                     removeCanvasElement: (element) =>
                         this.removeCanvasElement(element),
-                    finishRestoringCanvasElement: (element, canvas) =>
-                        this.finishRestoringCanvasElement(element, canvas),
+                    finishRestoringCanvasElement: (element) =>
+                        this.finishRestoringCanvasElement(element),
                 }),
             );
         });
@@ -3130,23 +3131,16 @@ export class CanvasElementManager {
     }
 
     // Finish undoing a delete. CanvasElementDeleteUndo has put the element back in its old place
-    // with consistent bubble data; this does what adding an element does around that. The ordering
-    // rules are enforced here rather than by the undo, so they hold whatever happened in between.
-    private finishRestoringCanvasElement(
-        canvasElement: HTMLElement,
-        bloomCanvas: HTMLElement,
-    ) {
-        if (
-            canvasElement.getElementsByClassName("bloom-rectangle").length >
-                0 &&
-            this.isAboveSomethingOtherThanRectangles(canvasElement)
-        ) {
-            this.factories.reorderRectangleCanvasElement(
-                canvasElement,
-                bloomCanvas,
-            );
-        }
+    // in the stacking order and in its comic family; this does what adding an element does
+    // around that. A drag game's rule that draggables are above everything else is enforced here
+    // rather than by the undo, so it holds whatever happened in between. A rectangle gets no such
+    // treatment: it starts at the bottom, but the layer commands may move it, and it goes back
+    // where it was.
+    private finishRestoringCanvasElement(canvasElement: HTMLElement) {
+        const bloomCanvas = canvasElement.parentElement as HTMLElement;
         this.adjustCanvasElementOrdering();
+        // The element is back in the DOM; its bubble level has to say the same as its place.
+        syncBubbleLevelsToDomOrder(bloomCanvas);
         // It is the same element that was deleted, so its editables still have their focus
         // handlers and their CKEditor instances; attaching again would make CKEditor throw.
         // This also rebuilds the source and hint bubbles the delete destroyed: SetupElements
@@ -3163,23 +3157,6 @@ export class CanvasElementManager {
             // The restored element may make the page overflow again (BL-17375).
             OverflowChecker.UpdatePageOverflowMark(page);
         }
-    }
-
-    // Whether any canvas element below this one, other than the background image, is not a
-    // rectangle. Adding a rectangle puts it below all of those, so a restored one should be too.
-    private isAboveSomethingOtherThanRectangles(canvasElement: HTMLElement) {
-        let below = canvasElement.previousElementSibling;
-        while (below) {
-            if (
-                below.classList.contains(kCanvasElementClass) &&
-                !below.classList.contains(kBackgroundImageClass) &&
-                below.getElementsByClassName("bloom-rectangle").length === 0
-            ) {
-                return true;
-            }
-            below = below.previousElementSibling;
-        }
-        return false;
     }
 
     // We verify that 'textElement' is the active element before calling this method.

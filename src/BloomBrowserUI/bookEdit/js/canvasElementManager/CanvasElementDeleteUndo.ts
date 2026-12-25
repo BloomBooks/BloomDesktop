@@ -6,10 +6,11 @@
 // put back values those operations set.
 //
 // This module does the parts that are plain DOM and data-bubble work: where the element goes back
-// in the stacking order, its level, and its place in its comic family. It reads and writes the
-// data-bubble attribute itself rather than through comicaljs's Bubble, so it can be unit-tested
-// without paper.js. Everything that needs Comical or the editing machinery (refreshing the canvas,
-// source bubbles, the tidy-up of the ordering rules) is the host's job: CanvasElementManager.
+// in the stacking order, and its place in its comic family. It reads and writes the data-bubble
+// attribute itself rather than through comicaljs's Bubble, so it can be unit-tested without
+// paper.js. Everything that needs Comical or the editing machinery is the host's job,
+// CanvasElementManager: numbering the bubble levels to match the stacking order, refreshing the
+// canvas, source bubbles, the tidy-up of the ordering rules.
 
 import { BubbleSpec, TailSpec } from "comicaljs";
 import { kCanvasElementClass } from "../../toolbox/canvas/canvasElementConstants";
@@ -25,13 +26,18 @@ export interface ICanvasElementDeletionHost {
     removeCanvasElement(element: HTMLElement): void;
 
     /**
-     * Finish putting back an element this module has re-inserted and given its bubble data:
-     * enforce the ordering rules, rebuild its source bubbles, refresh Comical and the editing UI.
+     * Finish putting back an element this module has re-inserted in the stacking order and in its
+     * family: enforce the ordering rules, number the bubble levels to match the stacking order,
+     * rebuild its source bubbles, refresh Comical and the editing UI.
      */
-    finishRestoringCanvasElement(
-        element: HTMLElement,
-        canvas: HTMLElement,
-    ): void;
+    finishRestoringCanvasElement(element: HTMLElement): void;
+}
+
+/** A member of the element's comic family that is next to it in family order. */
+interface IFamilyNeighbour {
+    member: HTMLElement;
+    /** Whether the member was below the element in the stacking order. */
+    wasBelow: boolean;
 }
 
 /**
@@ -42,7 +48,7 @@ export interface ICanvasElementDeletionHost {
  * of undos work. Undoing a later delete re-inserts the same element that an earlier delete's
  * record names as a neighbour.
  */
-export interface ICanvasElementDeletion {
+interface ICanvasElementDeletion {
     /** The .bloom-canvas the element was in. */
     canvas: HTMLElement;
     /** The canvas element directly below it in the stacking order, if any. */
@@ -50,9 +56,9 @@ export interface ICanvasElementDeletion {
     /** The canvas element directly above it in the stacking order, if any. */
     above?: HTMLElement;
     /** The member of its comic family just before it in family order, if any. */
-    familyBefore?: HTMLElement;
+    familyBefore?: IFamilyNeighbour;
     /** The member of its comic family just after it in family order, if any. */
-    familyAfter?: HTMLElement;
+    familyAfter?: IFamilyNeighbour;
     /**
      * When the element heads its family, the tails of the member that will take over as head.
      * deleteBubbleFromFamily overwrites them with the old head's, so an undo needs them to give
@@ -81,7 +87,7 @@ export function deleteCanvasElementUndoably(
         kind: "custom",
         undo: () => {
             restoreDeletedCanvasElement(element, deletion);
-            host.finishRestoringCanvasElement(element, deletion.canvas);
+            host.finishRestoringCanvasElement(element);
         },
         redo: () => {
             // The neighbours and the family may differ from the first time; whatever the next
@@ -93,7 +99,7 @@ export function deleteCanvasElementUndoably(
 }
 
 /** Record what deleting `element` will change. Call it before the element is removed. */
-export function captureCanvasElementDeletion(
+function captureCanvasElementDeletion(
     element: HTMLElement,
 ): ICanvasElementDeletion {
     const canvas = element.parentElement as HTMLElement;
@@ -105,21 +111,24 @@ export function captureCanvasElementDeletion(
         above: siblings[index + 1],
     };
 
-    const spec = readBubbleSpec(element);
-    if (spec.order) {
-        const family = familyMembers(canvas, spec.level).filter(
-            (member) => member !== element,
-        );
-        deletion.familyBefore = family
-            .filter((member) => readBubbleSpec(member).order! < spec.order!)
-            .pop();
-        deletion.familyAfter = family.find(
-            (member) => readBubbleSpec(member).order! > spec.order!,
-        );
-        if (spec.order === 1 && deletion.familyAfter) {
-            deletion.successorTails = readBubbleSpec(
-                deletion.familyAfter,
-            ).tails;
+    // An element in a hidden language block has no bubble data (see elementsWithBubbleData).
+    const spec = element.hasAttribute("data-bubble")
+        ? readBubbleSpec(element)
+        : undefined;
+    if (spec?.order) {
+        const family = familyAt(canvas, spec.level);
+        const place = family.findIndex((member) => member.element === element);
+        const neighbour = (
+            member: IFamilyMember | undefined,
+        ): IFamilyNeighbour | undefined =>
+            member && {
+                member: member.element,
+                wasBelow: siblings.indexOf(member.element) < index,
+            };
+        deletion.familyBefore = neighbour(family[place - 1]);
+        deletion.familyAfter = neighbour(family[place + 1]);
+        if (spec.order === 1) {
+            deletion.successorTails = family[place + 1]?.spec.tails;
         }
     }
 
@@ -134,13 +143,13 @@ export function captureCanvasElementDeletion(
 }
 
 /**
- * Put a deleted element back on its canvas, with its bubble data made consistent with the canvas
- * as it is now. The host still has to finish the job (see ICanvasElementDeletionHost).
+ * Put a deleted element back on its canvas, in the stacking order and in its comic family as they
+ * are now. The host still has to finish the job (see ICanvasElementDeletionHost).
  *
  * Throws, so that the undo stack discards itself, only when the restore cannot work at all.
  * Anything else that has changed since the delete, it works around.
  */
-export function restoreDeletedCanvasElement(
+function restoreDeletedCanvasElement(
     element: HTMLElement,
     deletion: ICanvasElementDeletion,
 ): void {
@@ -158,14 +167,25 @@ export function restoreDeletedCanvasElement(
 
     insertAtOldPlace(element, deletion);
 
-    const spec = readBubbleSpec(element);
-    const rejoin = findPlaceInFamily(deletion);
-    if (rejoin) {
-        rejoinFamily(element, spec, rejoin, deletion);
-    } else {
-        delete spec.order;
-        spec.level = makeRoomForLevelAt(element);
-        writeBubbleSpec(element, spec);
+    // An element without bubble data comes back without any: it was in no family.
+    if (element.hasAttribute("data-bubble")) {
+        const spec = readBubbleSpec(element);
+        const place = findPlaceInFamily(deletion);
+        if (place) {
+            stayOnOldSideOfFamily(element, place);
+            rejoinFamily(element, spec, place, deletion.successorTails);
+        } else {
+            // None of its family is on the canvas. If it had one, it comes back as a family of
+            // one, which is how Comical leaves the last member when the others are deleted. That
+            // lets a member whose delete is undone after this one find it and rejoin it.
+            if (spec.order) {
+                spec.order = 1;
+            }
+            // Its old level may now be another family's, and the host's numbering takes elements
+            // that share a level for one family. A level that nothing has keeps it apart.
+            spec.level = unusedLevel(canvas);
+            writeBubbleSpec(element, spec);
+        }
     }
 
     // removeDetachedTargets takes a draggable's target away with it; it goes back at the end of
@@ -176,20 +196,29 @@ export function restoreDeletedCanvasElement(
 }
 
 /**
- * Re-insert `element` just below its old upper neighbour, or failing that just above its old lower
- * one, or failing both on top of everything.
+ * Re-insert `element` where it was in the stacking order: just above the member of its family
+ * that was directly below it, or failing that just below its old upper neighbour, or just above
+ * its old lower one, or failing all of them on top of everything. The family member comes first
+ * because the layer commands move a family as one unit, so an old upper neighbour from outside
+ * the family may since have moved away from it.
  */
 function insertAtOldPlace(
     element: HTMLElement,
     deletion: ICanvasElementDeletion,
 ): void {
     const canvas = deletion.canvas;
-    if (deletion.above?.parentElement === canvas) {
-        canvas.insertBefore(element, deletion.above);
+    const { below, above } = deletion;
+    const belowIsHere = below?.parentElement === canvas;
+    if (below && belowIsHere && below === deletion.familyBefore?.member) {
+        below.after(element);
         return;
     }
-    if (deletion.below?.parentElement === canvas) {
-        deletion.below.after(element);
+    if (above?.parentElement === canvas) {
+        canvas.insertBefore(element, above);
+        return;
+    }
+    if (below && belowIsHere) {
+        below.after(element);
         return;
     }
     const top = canvasElementsIn(canvas).pop();
@@ -200,28 +229,18 @@ function insertAtOldPlace(
     }
 }
 
-/**
- * Give a re-inserted element that is not rejoining a family a level that matches where it now is:
- * one above the canvas element below it, with every element at or above that level moved up one.
- * That is the same bump putBubbleBefore does, so everything else keeps its relative order and a
- * family keeps sharing one level.
- */
-function makeRoomForLevelAt(element: HTMLElement): number {
-    const siblings = elementsWithBubbleData(
-        element.parentElement as HTMLElement,
-    );
-    const below = siblings[siblings.indexOf(element) - 1];
-    const level = below ? levelOf(below) + 1 : 1;
-    siblings
-        .filter((other) => other !== element)
-        .forEach((other) => {
-            const spec = readBubbleSpec(other);
-            if (levelOf(other) >= level) {
-                spec.level = levelOf(other) + 1;
-                writeBubbleSpec(other, spec);
-            }
-        });
-    return level;
+/** Where in its comic family a restored element goes back. */
+interface IPlaceInFamily {
+    /** The family's level as it is now. */
+    level: number | undefined;
+    /** The order in the family that the element takes. */
+    order: number;
+    /** The member that the place was worked out from. */
+    neighbour: HTMLElement;
+    /** Whether `neighbour` comes before the element in family order. */
+    neighbourIsBefore: boolean;
+    /** Whether `neighbour` was below the element in the stacking order when it was deleted. */
+    neighbourWasBelow: boolean;
 }
 
 /**
@@ -231,19 +250,50 @@ function makeRoomForLevelAt(element: HTMLElement): number {
  */
 function findPlaceInFamily(
     deletion: ICanvasElementDeletion,
-): { level: number; order: number } | undefined {
-    const inAFamily = (member: HTMLElement | undefined) =>
-        member?.parentElement === deletion.canvas &&
-        !!readBubbleSpec(member).order;
-    if (inAFamily(deletion.familyBefore)) {
-        const spec = readBubbleSpec(deletion.familyBefore!);
-        return { level: spec.level!, order: spec.order! + 1 };
-    }
-    if (inAFamily(deletion.familyAfter)) {
-        const spec = readBubbleSpec(deletion.familyAfter!);
-        return { level: spec.level!, order: spec.order! };
+): IPlaceInFamily | undefined {
+    for (const neighbourIsBefore of [true, false]) {
+        const recorded = neighbourIsBefore
+            ? deletion.familyBefore
+            : deletion.familyAfter;
+        if (!recorded || recorded.member.parentElement !== deletion.canvas) {
+            continue;
+        }
+        const spec = readBubbleSpec(recorded.member);
+        if (!spec.order) {
+            continue;
+        }
+        return {
+            level: spec.level,
+            order: spec.order + (neighbourIsBefore ? 1 : 0),
+            neighbour: recorded.member,
+            neighbourIsBefore,
+            neighbourWasBelow: recorded.wasBelow,
+        };
     }
     return undefined;
+}
+
+/**
+ * Keep a re-inserted element on the side of its family that it was on. The layer commands move a
+ * family as one unit, so a family that has moved since the delete can now be on the other side of
+ * the element's old neighbours; the element then goes right beside the family member that its
+ * place in the family was worked out from, in family order.
+ */
+function stayOnOldSideOfFamily(
+    element: HTMLElement,
+    place: IPlaceInFamily,
+): void {
+    const siblings = canvasElementsIn(element.parentElement as HTMLElement);
+    const neighbourIsBelow =
+        siblings.indexOf(place.neighbour) < siblings.indexOf(element);
+    if (neighbourIsBelow === place.neighbourWasBelow) {
+        return;
+    }
+    if (place.neighbourIsBefore) {
+        place.neighbour.after(element);
+    } else {
+        place.neighbour.before(element);
+    }
 }
 
 /**
@@ -251,43 +301,35 @@ function findPlaceInFamily(
  * from `place.order` on moves up one, and the element takes that order at the family's level. When
  * it becomes the head again, it takes the current head's whole spec: the family-wide settings and
  * the head's tails, which deleteBubbleFromFamily moved there and which are effectively the family's
- * tail, as they are now (someone may have edited them since). The member it displaces gets back the
- * tails it had of its own before the delete.
+ * tail, as they are now (someone may have edited them since). The member it displaces gets back
+ * `successorTails`, the tails it had of its own before the delete.
  */
 function rejoinFamily(
     element: HTMLElement,
     spec: BubbleSpec,
-    place: { level: number; order: number },
-    deletion: ICanvasElementDeletion,
+    place: IPlaceInFamily,
+    successorTails: TailSpec[] | undefined,
 ): void {
-    const family = familyMembers(deletion.canvas, place.level).filter(
-        (member) => member !== element,
-    );
-    const currentHead = family.find(
-        (member) => readBubbleSpec(member).order === 1,
-    );
-    let restoredSpec: BubbleSpec = { ...spec, level: place.level };
-    if (place.order === 1 && currentHead) {
-        restoredSpec = readBubbleSpec(currentHead);
-    }
+    // The element takes order 1 only from the member that was after it and now has that order:
+    // the current head.
+    const head = place.order === 1 ? place.neighbour : undefined;
+    const restoredSpec: BubbleSpec = head
+        ? readBubbleSpec(head)
+        : { ...spec, level: place.level };
     restoredSpec.order = place.order;
 
-    family.forEach((member) => {
-        const memberSpec = readBubbleSpec(member);
-        if (memberSpec.order! < place.order) {
-            return;
-        }
-        memberSpec.order = memberSpec.order! + 1;
-        if (
-            member === currentHead &&
-            place.order === 1 &&
-            member === deletion.familyAfter &&
-            deletion.successorTails
-        ) {
-            memberSpec.tails = deletion.successorTails;
-        }
-        writeBubbleSpec(member, memberSpec);
-    });
+    familyAt(element.parentElement as HTMLElement, place.level)
+        .filter((member) => member.element !== element)
+        .forEach((member) => {
+            if (member.spec.order! < place.order) {
+                return;
+            }
+            member.spec.order = member.spec.order! + 1;
+            if (member.element === head && successorTails) {
+                member.spec.tails = successorTails;
+            }
+            writeBubbleSpec(member.element, member.spec);
+        });
     writeBubbleSpec(element, restoredSpec);
 }
 
@@ -309,19 +351,29 @@ function elementsWithBubbleData(canvas: HTMLElement): HTMLElement[] {
     );
 }
 
-/** An element's bubble level, treating a missing one as 0 as Comical does. */
-function levelOf(element: HTMLElement): number {
-    return readBubbleSpec(element).level ?? 0;
+/** A bubble level that no canvas element on `canvas` has. */
+function unusedLevel(canvas: HTMLElement): number {
+    const levels = elementsWithBubbleData(canvas).map(
+        (element) => readBubbleSpec(element).level ?? 0,
+    );
+    return Math.max(0, ...levels) + 1;
+}
+
+/** A member of a comic family, with its bubble spec as read from the page. */
+interface IFamilyMember {
+    element: HTMLElement;
+    spec: BubbleSpec;
 }
 
 /** The members of the comic family at `level` on `canvas`, in family order. */
-function familyMembers(canvas: HTMLElement, level: number): HTMLElement[] {
+function familyAt(
+    canvas: HTMLElement,
+    level: number | undefined,
+): IFamilyMember[] {
     return elementsWithBubbleData(canvas)
-        .filter((member) => {
-            const spec = readBubbleSpec(member);
-            return spec.level === level && !!spec.order;
-        })
-        .sort((a, b) => readBubbleSpec(a).order! - readBubbleSpec(b).order!);
+        .map((element) => ({ element, spec: readBubbleSpec(element) }))
+        .filter(({ spec }) => spec.level === level && !!spec.order)
+        .sort((a, b) => a.spec.order! - b.spec.order!);
 }
 
 /**

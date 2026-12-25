@@ -66,7 +66,9 @@ function stackingOrder(): string[] {
 const host: ICanvasElementDeletionHost & { restoredCount: number } = {
     restoredCount: 0,
     removeCanvasElement: (element) => {
-        const goner = readSpec(element);
+        const goner: ITestSpec = element.hasAttribute("data-bubble")
+            ? readSpec(element)
+            : { level: 0 };
         if (goner.order) {
             Array.from(canvas.children)
                 .filter((other) => other !== element)
@@ -99,6 +101,15 @@ const host: ICanvasElementDeletionHost & { restoredCount: number } = {
     },
 };
 
+// Three canvas elements that are in no family: c at the bottom, then a, then d.
+function setUpThree(): void {
+    setUpCanvas([
+        ["c", { level: 1 }],
+        ["a", { level: 2 }],
+        ["d", { level: 3 }],
+    ]);
+}
+
 let stack: UndoStack;
 
 function deleteElement(id: string): void {
@@ -116,11 +127,7 @@ beforeEach(() => {
 
 describe("undoing a canvas element deletion: the stacking order", () => {
     test("puts the element back between its neighbours, as the same object", () => {
-        setUpCanvas([
-            ["c", { level: 1 }],
-            ["a", { level: 2 }],
-            ["d", { level: 3 }],
-        ]);
+        setUpThree();
         const a = el("a");
         deleteElement("a");
         expect(stackingOrder()).toEqual(["c", "d"]);
@@ -148,17 +155,10 @@ describe("undoing a canvas element deletion: the stacking order", () => {
         undo();
 
         expect(stackingOrder()).toEqual(["c", "a", "b", "d"]);
-        const levels = stackingOrder().map((id) => readSpec(el(id)).level);
-        expect(levels).toEqual([...levels].sort((x, y) => x - y));
-        expect(new Set(levels).size).toBe(4);
     });
 
     test("goes above its lower neighbour when its upper one is gone", () => {
-        setUpCanvas([
-            ["c", { level: 1 }],
-            ["a", { level: 2 }],
-            ["d", { level: 3 }],
-        ]);
+        setUpThree();
         deleteElement("a");
         el("d").remove(); // something we don't record took d away
         addElement("e", { level: 4 });
@@ -182,17 +182,10 @@ describe("undoing a canvas element deletion: the stacking order", () => {
         undo();
 
         expect(stackingOrder()).toEqual(["e", "a"]);
-        expect(readSpec(el("a")).level).toBeGreaterThan(
-            readSpec(el("e")).level,
-        );
     });
 
     test("an element created in between does not disturb the restore", () => {
-        setUpCanvas([
-            ["c", { level: 1 }],
-            ["a", { level: 2 }],
-            ["d", { level: 3 }],
-        ]);
+        setUpThree();
         deleteElement("a");
         addElement("new", { level: 4 });
 
@@ -201,23 +194,19 @@ describe("undoing a canvas element deletion: the stacking order", () => {
         expect(stackingOrder()).toEqual(["c", "a", "d", "new"]);
     });
 
-    test("takes a level from where it lands, moving the ones above it up", () => {
-        setUpCanvas([
-            ["c", { level: 1 }],
-            ["a", { level: 2 }],
-            ["d", { level: 3 }],
-        ]);
+    test("comes back at a level that no other element has, for the host to number", () => {
+        setUpThree();
         deleteElement("a");
         // Something that renumbers the levels in between, as putBubbleBefore does when an element
-        // is added at the bottom.
-        writeSpec(el("c"), { ...readSpec(el("c")), level: 5 });
+        // is added at the bottom: c now has the level that a had.
+        writeSpec(el("c"), { ...readSpec(el("c")), level: 2 });
         writeSpec(el("d"), { ...readSpec(el("d")), level: 6 });
 
         undo();
 
-        expect(readSpec(el("c")).level).toBe(5);
-        expect(readSpec(el("a")).level).toBe(6);
-        expect(readSpec(el("d")).level).toBe(7);
+        expect(readSpec(el("c")).level).toBe(2);
+        expect(readSpec(el("d")).level).toBe(6);
+        expect([2, 6]).not.toContain(readSpec(el("a")).level);
     });
 });
 
@@ -314,7 +303,7 @@ describe("undoing a canvas element deletion: comic families", () => {
         expect(readSpec(el("mid"))).toMatchObject({ level: 7, order: 2 });
     });
 
-    test("comes back on its own when none of its family is left", () => {
+    test("comes back as a family of one when none of its family is left", () => {
         setUpCanvas([
             ["pic", { level: 1 }],
             ["head", { level: 2, order: 1 }],
@@ -323,32 +312,142 @@ describe("undoing a canvas element deletion: comic families", () => {
         ]);
         deleteElement("child");
         el("head").remove();
+        // Another family now has the level that the child's family had.
+        writeSpec(el("other"), { level: 2, order: 1 });
 
         undo();
 
         const spec = readSpec(el("child"));
-        expect(spec.order).toBeUndefined();
+        expect(spec.order).toBe(1);
         expect(stackingOrder()).toEqual(["pic", "child", "other"]);
-        expect(spec.level).toBe(2);
-        expect(readSpec(el("other")).level).toBe(4);
+        // sanity check: nothing changed the others' levels
+        expect(readSpec(el("pic")).level).toBe(1);
+        expect(readSpec(el("other")).level).toBe(2);
+        expect([1, 2]).not.toContain(spec.level);
+    });
+
+    // A family of two at level 2, over a picture at level 1.
+    function setUpPair(): void {
+        setUpCanvas([
+            ["pic", { level: 1, style: "none" }],
+            ["head", { level: 2, order: 1, tails: [{ tipX: 10 }] }],
+            ["child", { level: 2, order: 2, tails: [{ tipX: 20 }] }],
+        ]);
+    }
+
+    test.each([
+        { first: "child", second: "head" },
+        { first: "head", second: "child" },
+    ])(
+        "deleting the $first and then the $second of a family of two, then undoing both, gives the original family",
+        (testCase) => {
+            setUpPair();
+            // Which level the family has is the host's to settle; the rest must be as it was.
+            const familyApartFromLevel = () =>
+                ["head", "child"].map((id) => ({
+                    ...readSpec(el(id)),
+                    level: undefined,
+                }));
+            const before = familyApartFromLevel();
+            deleteElement(testCase.first);
+            deleteElement(testCase.second);
+            // sanity check: the whole family is gone
+            expect(stackingOrder()).toEqual(["pic"]);
+
+            undo();
+            undo();
+
+            expect(stackingOrder()).toEqual(["pic", "head", "child"]);
+            expect(familyApartFromLevel()).toEqual(before);
+            expect(readSpec(el("child")).level).toBe(
+                readSpec(el("head")).level,
+            );
+            expect(readSpec(el("head")).level).not.toBe(
+                readSpec(el("pic")).level,
+            );
+        },
+    );
+
+    test("goes back beside its family when the family has moved past its old neighbour", () => {
+        setUpCanvas([
+            ["pic", { level: 1, style: "none" }],
+            ["head", { level: 2, order: 1 }],
+            ["child", { level: 2, order: 2 }],
+            ["other", { level: 3 }],
+        ]);
+        deleteElement("child");
+        // Bring to Front on the head: it moves above "other", and the levels follow.
+        canvas.appendChild(el("head"));
+        writeSpec(el("other"), { ...readSpec(el("other")), level: 2 });
+        writeSpec(el("head"), { ...readSpec(el("head")), level: 3 });
+
+        undo();
+
+        expect(stackingOrder()).toEqual(["pic", "other", "head", "child"]);
+        expect(readSpec(el("child"))).toMatchObject({ level: 3, order: 2 });
+    });
+
+    test("stays beside the family member it was next to when the element above it has moved", () => {
+        setUpCanvas([
+            ["head", { level: 1, order: 1 }],
+            ["child", { level: 1, order: 2 }],
+            ["b", { level: 2 }],
+            ["c", { level: 3 }],
+        ]);
+        deleteElement("child");
+        // Bring to Front on b: it moves above c, and the levels follow.
+        canvas.appendChild(el("b"));
+        writeSpec(el("c"), { ...readSpec(el("c")), level: 2 });
+        writeSpec(el("b"), { ...readSpec(el("b")), level: 3 });
+
+        undo();
+
+        expect(stackingOrder()).toEqual(["head", "child", "c", "b"]);
+        expect(readSpec(el("child"))).toMatchObject({ level: 1, order: 2 });
+    });
+
+    test("stays where it was among its neighbours when its family has not moved", () => {
+        // A child bubble is appended to the canvas when it is made, so a family can straddle
+        // another element.
+        setUpCanvas([
+            ["head", { level: 1, order: 1 }],
+            ["other", { level: 2 }],
+            ["child", { level: 1, order: 2 }],
+        ]);
+        deleteElement("child");
+
+        undo();
+
+        expect(stackingOrder()).toEqual(["head", "other", "child"]);
+        expect(readSpec(el("child"))).toMatchObject({ level: 1, order: 2 });
     });
 });
 
 describe("undoing a canvas element deletion: the rest", () => {
     test("ignores a canvas element that has no bubble data", () => {
-        setUpCanvas([
-            ["c", { level: 1 }],
-            ["a", { level: 2 }],
-            ["d", { level: 3 }],
-        ]);
+        setUpThree();
         el("d").removeAttribute("data-bubble");
         deleteElement("a");
 
         undo();
 
         expect(stackingOrder()).toEqual(["c", "a", "d"]);
-        expect(readSpec(el("a")).level).toBe(2);
         expect(el("d").hasAttribute("data-bubble")).toBe(false);
+    });
+
+    test("deletes and restores an element that has no bubble data itself, and gives it none", () => {
+        setUpThree();
+        el("a").removeAttribute("data-bubble");
+
+        deleteElement("a");
+        expect(stackingOrder()).toEqual(["c", "d"]);
+
+        undo();
+
+        expect(stackingOrder()).toEqual(["c", "a", "d"]);
+        expect(el("a").hasAttribute("data-bubble")).toBe(false);
+        expect(readSpec(el("c")).level).toBe(1);
+        expect(readSpec(el("d")).level).toBe(3);
     });
 
     test("puts back a draggable's target", () => {
@@ -366,11 +465,7 @@ describe("undoing a canvas element deletion: the rest", () => {
     });
 
     test("redo deletes it again, and the next undo still restores it", () => {
-        setUpCanvas([
-            ["c", { level: 1 }],
-            ["a", { level: 2 }],
-            ["d", { level: 3 }],
-        ]);
+        setUpThree();
         deleteElement("a");
         undo();
         expect(stackingOrder()).toEqual(["c", "a", "d"]);

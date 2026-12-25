@@ -19,11 +19,12 @@ import {
     makeBookFromTemplate,
 } from "../helpers/bookMaking";
 import {
-    clickCanvasElementMenuItem,
+    addChildBubble,
+    canvasElement,
+    canvasElements,
     deleteCanvasElement,
     dragPaletteItemOntoCanvas,
-    getCanvasElementCount,
-    selectCanvasElement,
+    selectCanvasElementAt,
 } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { pressKey, typeWithKeys } from "../helpers/keys";
@@ -58,17 +59,18 @@ const NO_LEGACY_UNDO = {
     ckeditor: 0,
 };
 
+// The three elements the first test makes, bottom of the stack first.
+const ORIGINAL_ORDER = ["first", "second", "bubble"];
+
 /** The names of the canvas elements on the page's canvas, bottom of the stack first. */
 async function stackingOrder(page: Page): Promise<string[]> {
-    return editablePageFrame(page)
-        .locator(".bloom-canvas-element")
-        .evaluateAll(
-            (elements, name) =>
-                elements
-                    .map((e) => e.getAttribute(name))
-                    .filter((n): n is string => !!n),
-            NAME,
-        );
+    return canvasElements(page).evaluateAll(
+        (elements, name) =>
+            elements
+                .map((e) => e.getAttribute(name))
+                .filter((n): n is string => !!n),
+        NAME,
+    );
 }
 
 /** Drag a palette item onto the canvas and give the new element a name to find it by. */
@@ -79,13 +81,10 @@ async function addNamedElement(
     at: { xFraction: number; yFraction: number },
 ): Promise<void> {
     const index = await dragPaletteItemOntoCanvas(page, item, at);
-    await editablePageFrame(page)
-        .locator(".bloom-canvas-element")
-        .nth(index)
-        .evaluate(
-            (e, [attr, value]) => e.setAttribute(attr, value),
-            [NAME, name],
-        );
+    await canvasElement(page, index).evaluate(
+        (e, [attr, value]) => e.setAttribute(attr, value),
+        [NAME, name],
+    );
 }
 
 /** The canvas element with this name. */
@@ -97,17 +96,31 @@ function named(page: Page, name: string) {
 
 /** Select the named canvas element by clicking it. */
 async function selectNamed(page: Page, name: string): Promise<void> {
-    const index = await editablePageFrame(page)
-        .locator(".bloom-canvas-element")
-        .evaluateAll(
-            (elements, [attr, value]) =>
-                elements.findIndex((e) => e.getAttribute(attr) === value),
-            [NAME, name],
-        );
-    expect(index, `There is no canvas element named ${name}.`).toBeGreaterThan(
-        -1,
+    await selectCanvasElementAt(
+        named(page, name),
+        `the canvas element named ${name}`,
     );
-    await selectCanvasElement(page, index);
+}
+
+/** Select the named canvas element and delete it through its menu. */
+async function deleteNamed(page: Page, name: string): Promise<void> {
+    await selectNamed(page, name);
+    await deleteCanvasElement(page);
+}
+
+/** The named element's level and its order in its comic family, from its bubble data. */
+async function familyPlaceOf(
+    page: Page,
+    name: string,
+): Promise<{ level?: number; order?: number }> {
+    const json = await named(page, name).getAttribute("data-bubble");
+    if (!json) throw new Error(`The element named ${name} has no data-bubble.`);
+    // Bloom stores the spec with backquotes in place of double quotes.
+    const spec = JSON.parse(json.replace(/`/g, '"')) as {
+        level?: number;
+        order?: number;
+    };
+    return { level: spec.level, order: spec.order };
 }
 
 /** The text in the named element's visible text box. */
@@ -165,7 +178,7 @@ test.describe("undoing a canvas element deletion", () => {
         });
         await expectStackingOrder(
             page,
-            ["first", "second", "bubble"],
+            ORIGINAL_ORDER,
             "adding three elements",
         );
 
@@ -177,17 +190,12 @@ test.describe("undoing a canvas element deletion", () => {
         page,
     }) => {
         await watchUndoMechanisms(page);
-        await selectNamed(page, "second");
-        await deleteCanvasElement(page);
+        await deleteNamed(page, "second");
         await expectStackingOrder(page, ["first", "bubble"], "the delete");
 
         await clickUndoButton(page);
 
-        await expectStackingOrder(
-            page,
-            ["first", "second", "bubble"],
-            "clicking Undo",
-        );
+        await expectStackingOrder(page, ORIGINAL_ORDER, "clicking Undo");
         await expect(textOf(page, "second")).toHaveText("Hello");
         await expectUndoMechanismCalls(page, NO_LEGACY_UNDO, "clicking Undo");
 
@@ -199,90 +207,61 @@ test.describe("undoing a canvas element deletion", () => {
     test("two adjacent deletes undo in turn, back to the original order", async ({
         page,
     }) => {
-        await selectNamed(page, "first");
-        await deleteCanvasElement(page);
-        await selectNamed(page, "second");
-        await deleteCanvasElement(page);
+        await deleteNamed(page, "first");
+        await deleteNamed(page, "second");
         await expectStackingOrder(page, ["bubble"], "two deletes");
 
         await clickUndoButton(page);
         await expectStackingOrder(page, ["second", "bubble"], "the first Undo");
         await clickUndoButton(page);
 
-        await expectStackingOrder(
-            page,
-            ["first", "second", "bubble"],
-            "the second Undo",
-        );
+        await expectStackingOrder(page, ORIGINAL_ORDER, "the second Undo");
+        // Comical draws the bubbles by their levels, which have to say the same as the stacking
+        // order: each element's level is higher than that of the element below it.
+        const levels: number[] = [];
+        for (const name of ORIGINAL_ORDER) {
+            levels.push((await familyPlaceOf(page, name)).level ?? 0);
+        }
+        expect(levels[0]).toBeLessThan(levels[1]);
+        expect(levels[1]).toBeLessThan(levels[2]);
     });
 
     test("Ctrl+Y and Ctrl+Shift+Z redo a delete", async ({ page }) => {
         await watchUndoMechanisms(page);
-        await selectNamed(page, "first");
-        await deleteCanvasElement(page);
+        await deleteNamed(page, "first");
         await clickUndoButton(page);
-        await expectStackingOrder(
-            page,
-            ["first", "second", "bubble"],
-            "undoing the delete",
-        );
+        await expectStackingOrder(page, ORIGINAL_ORDER, "undoing the delete");
 
         await pressKey(page, "Control+y");
         await expectStackingOrder(page, ["second", "bubble"], "Ctrl+Y");
         await expectUndoMechanismCalls(page, { stackRedo: 1 }, "Ctrl+Y");
 
         await clickUndoButton(page);
-        await expectStackingOrder(
-            page,
-            ["first", "second", "bubble"],
-            "undoing again",
-        );
+        await expectStackingOrder(page, ORIGINAL_ORDER, "undoing again");
         await pressKey(page, "Control+Shift+Z");
         await expectStackingOrder(page, ["second", "bubble"], "Ctrl+Shift+Z");
         await expectUndoMechanismCalls(page, { stackRedo: 2 }, "Ctrl+Shift+Z");
 
         await clickUndoButton(page);
-        await expectStackingOrder(
-            page,
-            ["first", "second", "bubble"],
-            "the last Undo",
-        );
+        await expectStackingOrder(page, ORIGINAL_ORDER, "the last Undo");
     });
 
     test("a speech bubble's head comes back as the head of its family", async ({
         page,
     }) => {
         await selectNamed(page, "bubble");
-        const countBefore = await getCanvasElementCount(page);
-        await clickCanvasElementMenuItem(
-            page,
-            "EditTab.Toolbox.ComicTool.Options.AddChildBubble",
-        );
-        await expect
-            .poll(async () => getCanvasElementCount(page), {
-                timeout: slowed(30000),
-                message: "Add Child Bubble did not add a canvas element.",
-            })
-            .toBe(countBefore + 1);
+        await addChildBubble(page);
         // The child is the element that has no name yet.
         await editablePageFrame(page)
             .locator(`.bloom-canvas-element:not([${NAME}])`)
             .last()
             .evaluate((e, attr) => e.setAttribute(attr, "child"), NAME);
         const orderOf = async (name: string) =>
-            named(page, name).evaluate(
-                (e) =>
-                    (
-                        JSON.parse(
-                            e.getAttribute("data-bubble")!.replace(/`/g, '"'),
-                        ) as { order?: number }
-                    ).order,
-            );
+            (await familyPlaceOf(page, name)).order;
         expect(await orderOf("bubble")).toBe(1);
         expect(await orderOf("child")).toBe(2);
 
-        await selectNamed(page, "bubble");
-        await deleteCanvasElement(page);
+        await deleteNamed(page, "bubble");
         await expect.poll(async () => orderOf("child")).toBe(1);
 
         await clickUndoButton(page);
@@ -295,5 +274,32 @@ test.describe("undoing a canvas element deletion", () => {
             .toBe(1);
         expect(await orderOf("bubble")).toBe(1);
         expect(await orderOf("child")).toBe(2);
+    });
+
+    test("deleting a child bubble and then its parent, then undoing both, joins them again", async ({
+        page,
+    }) => {
+        await deleteNamed(page, "child");
+        await deleteNamed(page, "bubble");
+        await expectStackingOrder(
+            page,
+            ["first", "second"],
+            "deleting the child and then its parent",
+        );
+
+        await clickUndoButton(page);
+        await expectStackingOrder(page, ORIGINAL_ORDER, "the first Undo");
+        await clickUndoButton(page);
+
+        await expectStackingOrder(
+            page,
+            ["first", "second", "bubble", "child"],
+            "the second Undo",
+        );
+        const parent = await familyPlaceOf(page, "bubble");
+        const child = await familyPlaceOf(page, "child");
+        expect(parent.order).toBe(1);
+        expect(child.order).toBe(2);
+        expect(child.level).toBe(parent.level);
     });
 });
