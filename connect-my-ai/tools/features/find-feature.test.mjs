@@ -52,7 +52,7 @@ test("the tools answer --help and refuse what they do not know", () => {
     assert.match(run("page", "--ui-lang", "xx").err, /no language "xx"/);
 });
 
-test("questions that people ask find their entry among the first three", async (t) => {
+test("questions that people ask find their entry among the first three, and nearly always first", async (t) => {
     const entries = allEntries();
     const folder = path.resolve(
         import.meta.dirname,
@@ -65,6 +65,7 @@ test("questions that people ask find their entry among the first three", async (
         ),
     );
     assert.ok(questions.length >= 20);
+    const notFirst = [];
     for (const { person, words, label, uiLang, wants, or = [] } of questions)
         await t.test(person, () => {
             const found = findFeatures({
@@ -76,11 +77,16 @@ test("questions that people ask find their entry among the first three", async (
                 limit: 3,
             });
             const ids = found.entries.map(({ id }) => id);
+            if (![wants, ...or].includes(ids[0])) notFirst.push(person);
             assert.ok(
                 [wants, ...or].some((id) => ids.includes(id)),
                 `wanted ${wants}, got ${ids.join(", ")}`,
             );
         });
+    assert.ok(
+        notFirst.length <= questions.length / 10,
+        `${notFirst.length} questions did not find their entry first: ${notFirst.join(" / ")}`,
+    );
 });
 
 test("when nothing fits, the tool says that this does not mean Bloom cannot do it", () => {

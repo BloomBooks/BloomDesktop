@@ -132,5 +132,621 @@
         "words": "text is already typed in Word, bring it in",
         "wants": "no-import-word-pdf",
         "or": ["copy-paste-text"]
+    },
+    {
+        "person": "I want a black and white copy of this book, for printing.",
+        "words": "make a black and white copy for printing",
+        "wants": "ai-change-style"
+    },
+    {
+        "person": "Can you make this into a big book?",
+        "words": "make a big book",
+        "wants": "template-big-book"
+    },
+    {
+        "person": "I need three small photos together on the same page.",
+        "words": "put multiple photos on one page",
+        "wants": "canvas-picture"
+    },
+    {
+        "person": "I want to start a brand new story. What do I do first?",
+        "words": "start a new book from template",
+        "wants": "make-book-from-source"
+    },
+    {
+        "person": "Put a button on the last page that takes the child back to the start.",
+        "words": "button to go to another page",
+        "wants": "navigation-buttons"
+    },
+    {
+        "person": "Some pictures have vanished from our books, there are only broken signs. I still have the files on a stick.",
+        "words": "missing image files, restore them",
+        "wants": "rescue-images"
+    },
+    {
+        "person": "We put a book on the website by mistake and it must go.",
+        "words": "remove book from website",
+        "wants": "delete-from-library"
+    },
+    {
+        "person": "I don't want numbers at the bottom of the pages.",
+        "words": "hide page numbers",
+        "wants": "page-numbers"
+    },
+    {
+        "person": "My colleague left, and a book is still locked by him.",
+        "words": "unlock book held by colleague",
+        "wants": "force-unlock"
+    },
+    {
+        "person": "The people in the pictures look European. They should look like us.",
+        "words": "make people in pictures look African",
+        "wants": "ai-ethnicity",
+        "or": ["ai-localized-characters"]
+    },
+    {
+        "person": "The children would love to fill in the pictures with crayons.",
+        "words": "line drawings for kids to color in",
+        "wants": "ai-coloring-book"
+    },
+    {
+        "person": "We need the books in Tok Pisin and also in English.",
+        "words": "add a second language to collection",
+        "wants": "collection-languages"
+    },
+    {
+        "person": "The name of the book is wrong, it should be The Clever Hare.",
+        "words": "change book title",
+        "wants": "title"
+    },
+    {
+        "person": "I want 20 pages that all look like this one.",
+        "words": "repeat the same page 20 times",
+        "wants": "duplicate-page"
+    },
+    {
+        "person": "I already have the whole story in a Word document.",
+        "words": "import Word document",
+        "wants": "no-import-word-pdf"
+    },
+    {
+        "person": "I don't have a picture for this page. Can a computer draw one from my words?",
+        "words": "generate illustration from a prompt",
+        "wants": "ai-create-image"
+    },
+    {
+        "person": "The hare runs to the left but he should run to the right.",
+        "words": "mirror image",
+        "wants": "rotate-flip"
+    },
+    {
+        "person": "The hero is now called Musa and not Ali. Change it everywhere in the book.",
+        "words": "replace a name throughout book",
+        "wants": "no-find-replace"
+    },
+    {
+        "person": "I need another empty page after this one.",
+        "words": "insert new page",
+        "wants": "add-page"
+    },
+    {
+        "person": "We want small books, half of a school notebook sheet, and lying on the side.",
+        "words": "A6 landscape",
+        "wants": "page-size"
+    },
+    {
+        "person": "We want a book of words with a picture for each one, sorted by letter.",
+        "words": "illustrated dictionary",
+        "wants": "template-picture-dictionary"
+    },
+    {
+        "person": "Some of our pupils are blind. Can the book tell them what is in each drawing?",
+        "words": "describe pictures for blind children",
+        "wants": "image-description"
+    },
+    {
+        "person": "I'm translating and want to see what the English said.",
+        "words": "see the English while I translate",
+        "wants": "source-bubble"
+    },
+    {
+        "person": "Please put my name and the name of the artist on the front.",
+        "words": "author name on front cover",
+        "wants": "cover-credits"
+    },
+    {
+        "person": "We would like our own app in the Play Store with all of our stories.",
+        "words": "create our own app",
+        "wants": "android-app"
+    },
+    {
+        "person": "All the drawings are by the same man and I don't want to type his name 30 times.",
+        "words": "apply same illustrator to every image",
+        "wants": "credit-all-pictures"
+    },
+    {
+        "person": "I'd like a list with dots in front of the lines.",
+        "words": "bulleted list",
+        "wants": "no-lists"
+    },
+    {
+        "person": "The first graders know only a, m, s and t. The story must use just those letters.",
+        "words": "only use letters taught so far",
+        "wants": "decodable-reader"
+    },
+    {
+        "person": "Somebody changed the text of this book last week. Who?",
+        "words": "who edited this book",
+        "wants": "book-history"
+    },
+    {
+        "person": "I want other schools to be able to find our story on the internet.",
+        "words": "put book online for others",
+        "wants": "upload"
+    },
+    {
+        "person": "The boy is not saying it, he is only thinking it.",
+        "words": "thought cloud",
+        "wants": "bubble-kinds"
+    },
+    {
+        "person": "I'd like a chart with rows and columns for the days of the week.",
+        "words": "insert table",
+        "wants": "table"
+    },
+    {
+        "person": "I fixed two typos in the story that is already on the website. How do I get the fixed one up there?",
+        "words": "replace the online version with corrected book",
+        "wants": "upload-update"
+    },
+    {
+        "person": "Are there stories by other people that I could translate into our language?",
+        "words": "find existing books to translate",
+        "wants": "download-book"
+    },
+    {
+        "person": "I have a photo and would like it to look like a watercolor.",
+        "words": "turn photo into watercolor",
+        "wants": "ai-change-style"
+    },
+    {
+        "person": "The page numbers should be in Devanagari, like the rest of the text.",
+        "words": "native numerals for page numbers",
+        "wants": "page-number-digits"
+    },
+    {
+        "person": "Would a color blind child still be able to tell these two birds apart?",
+        "words": "color blind preview",
+        "wants": "impairment-visualizer"
+    },
+    {
+        "person": "The print shop asked me to send them a file.",
+        "words": "save as PDF",
+        "wants": "pdf"
+    },
+    {
+        "person": "The translators sent back the Excel sheet, now I need it in the book.",
+        "words": "load translations from Excel",
+        "wants": "import-spreadsheet"
+    },
+    {
+        "person": "The menus are in English and I read Spanish better.",
+        "words": "Bloom interface in Spanish",
+        "wants": "ui-language"
+    },
+    {
+        "person": "Where do I thank the donors who paid for this?",
+        "words": "thank sponsors and funders",
+        "wants": "acknowledgments"
+    },
+    {
+        "person": "I'd like to put in my own photo from my computer.",
+        "words": "insert photo from file",
+        "wants": "add-picture",
+        "or": ["image-chooser"]
+    },
+    {
+        "person": "The book has too many extra pages at the start and we want to save paper.",
+        "words": "fewer front matter pages to save paper",
+        "wants": "xmatter-pack"
+    },
+    {
+        "person": "Can the pages have a nice frame with round corners when read on a tablet?",
+        "words": "rounded page border",
+        "wants": "page-theme"
+    },
+    {
+        "person": "Three of us want to work on the same books from our own computers.",
+        "words": "share collection with coworkers",
+        "wants": "team-collection-create"
+    },
+    {
+        "person": "I'm a teacher and want to read to the whole class with a large book on a stand.",
+        "words": "big book",
+        "wants": "template-big-book"
+    },
+    {
+        "person": "Make page 4 light blue, just that page.",
+        "words": "change background colour of a page",
+        "wants": "page-background-color"
+    },
+    {
+        "person": "All of our books should use Andika.",
+        "words": "default typeface for all books",
+        "wants": "default-font"
+    },
+    {
+        "person": "My colleague wants to correct the text in Word.",
+        "words": "send text to Microsoft Word",
+        "wants": "export-word"
+    },
+    {
+        "person": "I made a second set of books for the other district. How do I get to that one?",
+        "words": "switch to a different collection",
+        "wants": "open-collection"
+    },
+    {
+        "person": "The words sit at the top of the page, and I want them down at the bottom.",
+        "words": "align text to bottom of box",
+        "wants": "vertical-alignment"
+    },
+    {
+        "person": "I want to split the page in three, with a picture between two bits of text.",
+        "words": "split page into sections",
+        "wants": "change-layout"
+    },
+    {
+        "person": "There should be clapping when the child gets it right.",
+        "words": "applause for correct answer",
+        "wants": "game-sounds"
+    },
+    {
+        "person": "This little flower is only decoration, a screen reader should not bother with it.",
+        "words": "decorative image, skip for screen readers",
+        "wants": "skip-description"
+    },
+    {
+        "person": "The print shop says the file must be CMYK.",
+        "words": "CMYK for print shop",
+        "wants": "pdf-color"
+    },
+    {
+        "person": "Grade 2 can read at most 5 words in a sentence. Can the program warn me?",
+        "words": "limit words per sentence for grade level",
+        "wants": "leveled-reader",
+        "or": ["set-up-levels"]
+    },
+    {
+        "person": "No one here has a good voice. Can the computer read it aloud?",
+        "words": "text to speech",
+        "wants": "no-text-to-speech"
+    },
+    {
+        "person": "We want people to be free to copy it, but not to sell it.",
+        "words": "creative commons noncommercial",
+        "wants": "copyright-license"
+    },
+    {
+        "person": "I threw away the wrong story. Can I get it back?",
+        "words": "restore deleted book",
+        "wants": "delete-book"
+    },
+    {
+        "person": "We want to make something for the wall with the months and pictures from our village.",
+        "words": "make a calendar with photos",
+        "wants": "template-calendar"
+    },
+    {
+        "person": "The little pointer of the balloon points at the dog and not at the mother.",
+        "words": "move the pointer of speech bubble",
+        "wants": "bubble-tail"
+    },
+    {
+        "person": "This story was made in my old set of books, it belongs with the ones here.",
+        "words": "move book from one collection to another",
+        "wants": "move-book"
+    },
+    {
+        "person": "I have a script and want it to make a BloomPUB each night, with no window.",
+        "words": "make BloomPUB from command line",
+        "wants": "cli-createArtifacts"
+    },
+    {
+        "person": "The drawing has a white box around it on the blue page.",
+        "words": "white box around drawing on coloured page",
+        "wants": "transparency"
+    },
+    {
+        "person": "I want the picture to fill the whole front, with the title written over it.",
+        "words": "title over full page cover picture",
+        "wants": "custom-cover"
+    },
+    {
+        "person": "I can't draw. Where do I get a drawing of a goat?",
+        "words": "search free illustrations",
+        "wants": "image-chooser"
+    },
+    {
+        "person": "Only the word \"red\" should be red.",
+        "words": "colour a single word",
+        "wants": "word-color"
+    },
+    {
+        "person": "The page with the river is good, I want it in the other book as well.",
+        "words": "reuse page in another book",
+        "wants": "copy-paste-page"
+    },
+    {
+        "person": "The letters are too small for first graders.",
+        "words": "bigger letters",
+        "wants": "text-size"
+    },
+    {
+        "person": "I'd like the girl to say \"Come here!\" in one of those comic balloons.",
+        "words": "add speech balloon",
+        "wants": "speech-bubble"
+    },
+    {
+        "person": "I'd like more air between the lines.",
+        "words": "increase space between lines",
+        "wants": "text-spacing",
+        "or": ["default-line-spacing"]
+    },
+    {
+        "person": "The page is so tiny on my screen, I can hardly read what I type.",
+        "words": "enlarge view on screen",
+        "wants": "zoom"
+    },
+    {
+        "person": "There is a car in the picture that does not belong in our village. Can AI take it out?",
+        "words": "erase something from picture with AI",
+        "wants": "ai-remove-object"
+    },
+    {
+        "person": "I want to email the book to a colleague so she can go on editing it.",
+        "words": "send editable book to colleague as one file",
+        "wants": "save-single-file"
+    },
+    {
+        "person": "What can children play in these books?",
+        "words": "interactive activities for kids",
+        "wants": "games"
+    },
+    {
+        "person": "I want the reviewers to see it on the website, but nobody else yet.",
+        "words": "share privately with reviewers before publishing",
+        "wants": "draft"
+    },
+    {
+        "person": "The text should be in the middle and not at the left.",
+        "words": "center text",
+        "wants": "paragraph-format"
+    },
+    {
+        "person": "We need pages with sums for grade 1.",
+        "words": "maths exercises pages",
+        "wants": "template-arithmetic"
+    },
+    {
+        "person": "Our language is written like Arabic.",
+        "words": "right to left writing",
+        "wants": "script-direction"
+    },
+    {
+        "person": "I want the reader to click on a word and get to our website.",
+        "words": "web link in text",
+        "wants": "hyperlink"
+    },
+    {
+        "person": "I'd like soft music while they read.",
+        "words": "music while reading",
+        "wants": "music"
+    },
+    {
+        "person": "Do I have the newest one?",
+        "words": "is my Bloom up to date",
+        "wants": "check-version"
+    },
+    {
+        "person": "The tree covers the boy. The boy should be in front.",
+        "words": "move picture in front of another",
+        "wants": "canvas-order"
+    },
+    {
+        "person": "The front is green now, I'd like yellow.",
+        "words": "yellow cover",
+        "wants": "cover-color"
+    },
+    {
+        "person": "We are starting with another language next week and want to keep those books apart.",
+        "words": "start new collection for another language",
+        "wants": "create-collection"
+    },
+    {
+        "person": "There is a stranger at the edge of the photo that I want to cut off.",
+        "words": "trim edges of photo",
+        "wants": "crop"
+    },
+    {
+        "person": "We want to put the story on YouTube.",
+        "words": "export for YouTube",
+        "wants": "video"
+    },
+    {
+        "person": "We have an mp3 of an elder reading it, made in a studio.",
+        "words": "use existing mp3 narration",
+        "wants": "import-recording"
+    },
+    {
+        "person": "Can the program put the story in French by itself?",
+        "words": "automatic translation",
+        "wants": "no-machine-translation"
+    },
+    {
+        "person": "I want to print it on our printer and fold it in the middle and staple it.",
+        "words": "print folded stapled booklet",
+        "wants": "booklet"
+    },
+    {
+        "person": "I want to read the story out loud and have the children hear it.",
+        "words": "record narration",
+        "wants": "talking-book"
+    },
+    {
+        "person": "Parents only have phones. How can they read it, even without internet?",
+        "words": "read offline on Android phones",
+        "wants": "bloompub"
+    },
+    {
+        "person": "We are a deaf school and want to film the story in signs with the webcam.",
+        "words": "film signing with webcam",
+        "wants": "record-sign-language"
+    },
+    {
+        "person": "The sign in the picture says SHOP, and it should be in our language.",
+        "words": "translate words inside an illustration",
+        "wants": "ai-change-text"
+    },
+    {
+        "person": "The name of our language is spelled wrong on the covers.",
+        "words": "correct spelling of language name",
+        "wants": "language-name"
+    },
+    {
+        "person": "A friend drew these. Where do I say that they are hers?",
+        "words": "record illustrator copyright for an image",
+        "wants": "picture-credit"
+    },
+    {
+        "person": "People should be able to scan something with their phone on the back and find more books.",
+        "words": "scannable code on back",
+        "wants": "qr-codes"
+    },
+    {
+        "person": "I made an activity in H5P and want it inside the book.",
+        "words": "embed H5P activity",
+        "wants": "widget"
+    },
+    {
+        "person": "Where do I write the couple of lines people see about the book on the website?",
+        "words": "book description blurb online",
+        "wants": "summary"
+    },
+    {
+        "person": "The picture should move slowly from the house to the river, like in a film.",
+        "words": "Ken Burns effect",
+        "wants": "motion"
+    },
+    {
+        "person": "Our translators like to work in Excel. Can they get all the sentences in one sheet?",
+        "words": "get book text into Excel for translators",
+        "wants": "export-spreadsheet",
+        "or": ["cli-spreadsheetExport"]
+    },
+    {
+        "person": "We want to hand out a bundle of our books at the workshop for others to translate.",
+        "words": "bundle shell books for workshop",
+        "wants": "bloompack-shells"
+    },
+    {
+        "person": "I have the phone right here. Can I get the book onto it without a cable?",
+        "words": "transfer book to phone wirelessly",
+        "wants": "send-to-phone"
+    },
+    {
+        "person": "When they touch the cow, it should moo.",
+        "words": "tap picture to hear animal noise",
+        "wants": "sound-on-tap"
+    },
+    {
+        "person": "We have 60 finished books and I do not want to send them to the website one by one.",
+        "words": "publish all our books to the website at once",
+        "wants": "bulk-upload"
+    },
+    {
+        "person": "When we staple it, the words near the fold get swallowed.",
+        "words": "more inner margin for binding",
+        "wants": "page-gutter"
+    },
+    {
+        "person": "The white strip around the pictures on paper bothers me, I want them to go right to the edge.",
+        "words": "print images to paper edge without white border",
+        "wants": "full-bleed"
+    },
+    {
+        "person": "Our story should have panels, like Asterix.",
+        "words": "comic strip",
+        "wants": "template-comic"
+    },
+    {
+        "person": "The page with the picture on top should rather have the picture at the side, and keep my text.",
+        "words": "switch page to another layout",
+        "wants": "choose-layout"
+    },
+    {
+        "person": "The child sees a word and has to tap the right one of a few pictures.",
+        "words": "pick the correct picture for a word",
+        "wants": "choose-image"
+    },
+    {
+        "person": "Can you check my English for mistakes with the built-in checker?",
+        "words": "check spelling",
+        "wants": "no-spell-check"
+    },
+    {
+        "person": "The words of a sentence are mixed up and the children put them right.",
+        "words": "scrambled sentence activity",
+        "wants": "order-words"
+    },
+    {
+        "person": "I have a Macbook, will it run there?",
+        "words": "run Bloom on Mac",
+        "wants": "no-mac-editor"
+    },
+    {
+        "person": "The picture is too small on the page and the text has too much space.",
+        "words": "enlarge picture on page",
+        "wants": "picture-size"
+    },
+    {
+        "person": "The yellow on the words runs ahead of the voice.",
+        "words": "highlighting out of sync with audio",
+        "wants": "adjust-timings"
+    },
+    {
+        "person": "The market scene should come before the river scene.",
+        "words": "reorder pages",
+        "wants": "move-page"
+    },
+    {
+        "person": "Each page should have both our language and French.",
+        "words": "bilingual book, two languages per page",
+        "wants": "languages-shown"
+    },
+    {
+        "person": "At the end I'd like some questions with answers that the child can tick.",
+        "words": "multiple choice questions",
+        "wants": "quiz"
+    },
+    {
+        "person": "The ministry wants proof that our ePUB can be used by people with disabilities.",
+        "words": "test ebook for accessibility problems",
+        "wants": "accessibility-checker"
+    },
+    {
+        "person": "Our organization's logo should be on every book we make.",
+        "words": "organization logo on every book",
+        "wants": "branding"
+    },
+    {
+        "person": "We have an n with a tail and it's not on my keyboard.",
+        "words": "type letters not on keyboard",
+        "wants": "special-characters",
+        "or": ["keyboard"]
+    },
+    {
+        "person": "There is a red mark, it seems that my words are too many for the box.",
+        "words": "text too long for box",
+        "wants": "overflow"
     }
 ]

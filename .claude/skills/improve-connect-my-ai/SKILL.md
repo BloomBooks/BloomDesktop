@@ -38,12 +38,19 @@ examples and the test books.
   `CLAUDE_CONFIG_DIR` keeps its transcript in that folder.
 - **PERHAPS STILL OPEN** means that the session was used in the last half hour. Leave it for the next run.
 - **SENT BY A PROGRAM** means a headless session, such as a rehearsal by an agent, or an app that talks to Claude for the
-  person. When its folder, collection or requests show a rehearsal, mark it so (step 6) without looking for findings.
+  person. The AI Helper tab in Bloom is such an app, so a person who uses it shows up here too. Judge by the collection and
+  the requests: a person has a real collection and says what they want for it, while a test has a practice collection, or
+  sends the same request in several sessions. When you cannot tell, ask the developer. Mark a rehearsal as one (step 6).
+  Read a test's digest only for faults in Bloom and in our tools, which are as real there; its other findings are not
+  something that a person met, and go no further than the candidates file.
 - When a session that the developer remembers is missing, look at the "not counted" list, then ask which app and config
   folder it ran in. Only Claude Code's transcripts are read. The Code tab of Claude Desktop is not verified, and Codex
   (`~/.codex`) and others are not covered: `formats` in `transcripts.mjs` is where to add one.
 
 ## 2. Read a digest of each
+
+**Notes that the person left for this skill come first.** When they told their AI what it should have done, or that something
+should be noted for the guide, that is a finding already, and seen once is enough to act on it.
 
 `R digest <session id>` writes a digest and prints its path. Read the digest whole. It is about one percent of the
 transcript; open the transcript itself only at the lines of a request that needs a closer look, with a small filter, since
@@ -113,27 +120,22 @@ Replay the person's request in a clean session, and compare. A fact or a tool th
 source or its test instead. **A replay works on a scratch copy and never on the person's collection**, because it changes
 books with nobody watching.
 
-1. Make a new, empty folder outside the repo and outside Documents/Bloom. Copy into it `connect-my-ai/`, as it is now,
-   and the collection as it was before the request: its `.bloomCollection` and other loose files, and the few books that
-   the request needs. The guide is copied because beside the repo the AI would read our source and our `AGENTS.md`.
-   `connect-my-ai/tools/snapshot/snapshot.mjs list "<collection>"` shows the saved states of the original.
+1. Get the collection as it was before the request: `connect-my-ai/tools/snapshot/snapshot.mjs list "<collection>"` shows
+   its saved states.
 2. Write the words to `words.txt`: take them from the digest, or as `MakeWordsToPaste` makes them now if that is what you
-   changed. Put in the paths of the copies, write `My Bloom: not running`, and leave out the part about telling Bloom that
-   you are connected, which would answer a dialog in the developer's Bloom.
-3. Run the words, and then the request. The parentheses keep the `cd` out of your shell. `CLAUDE_CONFIG_DIR` is a clean
-   config folder in which somebody has signed in, so that the developer's own instructions and skills stay out. Use the
-   model that the digest names.
+   changed. Write `{guide}`, `{collection}` and `{node}` for the paths, and `My Bloom: not running`.
+3. Run `replay.mjs`, with the model that the digest names. It copies the guide and the books to a new folder, hides the
+   developer's running Blooms from the AI, and sends the words and then the request:
 
    ```bash
-   (cd "<folder>" && export CLAUDE_CONFIG_DIR="<config folder>" &&
-     claude -p "$(cat words.txt)" --model <model> --allowedTools "Bash,PowerShell,Read,Write,Edit,Glob,Grep" &&
-     claude --continue -p "<the request, word for word>" --model <model> --allowedTools "Bash,PowerShell,Read,Write,Edit,Glob,Grep")
+   node .claude/skills/improve-connect-my-ai/replay.mjs --folder "<new folder>" --collection "<folder>" --book "<name>" \
+     --words words.txt --request "<the request, word for word>" --config "<config folder>" --model <model>
    ```
 
-4. The command prints only the last reply, so digest the replay's transcript: `R digest "<its .jsonl>"`, the newest in
-   the config folder's `projects/`. Compare the row of the request with the original's: time, calls, messages and words.
-   Look at the books too, since a faster answer that left something undone is worse. Check under "Outside" that nothing
-   touched the original collection.
+   **Exit code 2 means that the AI went to Bloom's source or to the original books.** That replay proves nothing.
+   A replay has only the installed Bloom, so a request that needs a command which only this branch has cannot be replayed.
+4. `R digest "<the transcript that it printed>"`. Compare the row of the request with the original's: time, calls, messages
+   and words. Look at the books too, since a faster answer that left something undone is worse.
 5. When the numbers did not improve, try another change or take this one out. One run is one sample: when the difference is
    small, run both guides twice more before you claim it.
 6. Mark each replay (step 6) with the outcome `replay of <session id>`, or the next run will take it for a person's session.

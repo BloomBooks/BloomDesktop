@@ -49,13 +49,13 @@ const kNoMeaning = new Set(
     `a an the of in on at to for from by with and or but is are was be been am i my me we our us you your it its this that these
     those there here he she they their them his her do does did can could would should shall will may might must have has had how
     what where when which who why want wants need like please make makes made put get gets some any so if then than as not no
-    dont doesnt cant isnt im bloom book books something somebody`.split(/\s+/),
+    dont doesnt cant isnt im bloom something somebody`.split(/\s+/),
 );
 
 // Words that people use for one thing. The first of each line stands for all.
 const kSameMeaning = [
     "picture image photo photograph drawing illustration pic",
-    "text word letter writing",
+    "text letter writing",
     "big large bigger larger enlarge increase grow",
     "small tiny smaller shrink reduce little",
     "remove delete erase rid clear",

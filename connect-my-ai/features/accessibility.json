@@ -15,7 +15,8 @@
                 "the box that describes the picture",
                 "for blind readers",
                 "tell a blind person what is in the picture",
-                "describe the pictures"
+                "describe the pictures",
+                "pictures for blind children"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Image Description Tool](EditTab.Toolbox.ImageDescriptionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)), then type in the box beside the picture",
             "stores": "a group with the class bloom-imageDescription in the canvas",
@@ -26,7 +27,13 @@
         {
             "id": "skip-description",
             "name": "Mark a picture that needs no description",
-            "says": ["decorative picture", "this picture says nothing new"],
+            "says": [
+                "decorative picture",
+                "this picture says nothing new",
+                "ornament with no meaning",
+                "ignore this image for screen readers",
+                "border or logo without alt text"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Image Description Tool](EditTab.Toolbox.ImageDescriptionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [This image should not be described.](EditTab.Toolbox.ImageDescriptionTool.ShouldNotDescribe)",
             "stores": "aria-hidden=\"true\" on the canvas",
             "see": "format/picture-descriptions.md#this-image-should-not-be-described",
@@ -39,7 +46,12 @@
             "says": [
                 "color blind",
                 "cataracts",
-                "can everyone see this picture"
+                "can everyone see this picture",
+                "low vision",
+                "weak eyes",
+                "simulate how a visually impaired child sees",
+                "are the colors distinct enough",
+                "enough contrast"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Impairment Visualizer](EditTab.Toolbox.ImpairmentVisualizer) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Cataracts](EditTab.Toolbox.ImpairmentVisualizer.Cataracts) or [Color Blindness](EditTab.Toolbox.ImpairmentVisualizer.ColorBlindness)",
             "agent": "person",
@@ -52,7 +64,11 @@
                 "is my book good for blind people",
                 "accessibility report",
                 "Ace by DAISY",
-                "check the ePUB"
+                "check the ePUB",
+                "test whether blind people can use the ebook",
+                "find accessibility problems",
+                "WCAG compliance",
+                "does the ebook meet accessibility standards"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Accessibility Checker](AccessibilityCheck.AccessibilityChecker): [Accessibility Checklist](AccessibilityCheck.Checklist) and [Ace by DAISY Automated Checks](AccessibilityCheck.ACEByDaisy)",
             "see": "core/what-a-reader-misses.md",
@@ -64,7 +80,13 @@
         {
             "id": "accessible-to-visually-impaired",
             "name": "List a book as accessible to the visually impaired",
-            "says": ["mark the book for blind readers on the website"],
+            "says": [
+                "mark the book for blind readers on the website",
+                "tag my book as suitable for children with poor sight",
+                "readers with disabilities can find it",
+                "accessible label online",
+                "low vision filter"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) or [BloomPUB](PublishTab.bloomPUBButton) > [Features](PublishTab.Android.Features) > [Accessible to the Visually Impaired in %0](PublishTab.AccessibleVisually)",
             "agent": "person",
             "note": "It is off until the book has picture descriptions."

@@ -15,7 +15,11 @@
                 "chat with AI in Bloom",
                 "ask the AI",
                 "where is Claude in Bloom",
-                "let an AI do the work"
+                "let an AI do the work",
+                "chatbot assistant",
+                "ChatGPT or Codex",
+                "talk to artificial intelligence",
+                "have a robot edit for me"
             ],
             "where": "The tab AI Helper at the right edge of the window. The gear in it is for the settings",
             "agent": "person",
@@ -31,7 +35,11 @@
                 "Bloom in Spanish",
                 "change the program to French",
                 "the buttons are in English",
-                "interface language"
+                "interface language",
+                "user interface",
+                "localize the menus",
+                "Portuguese menus",
+                "I do not read English"
             ],
             "where": "The menu at the top right that shows the name of a language",
             "agent": "person",
@@ -42,7 +50,12 @@
             "name": "Help translate Bloom",
             "says": [
                 "Bloom is not in my language",
-                "correct a wrong word in the menus"
+                "correct a wrong word in the menus",
+                "Crowdin project",
+                "localize the program",
+                "volunteer translator",
+                "contribute a translation",
+                "untranslated labels"
             ],
             "where": "The language menu at the top right > [Help us translate Bloom (web)](CollectionTab.UILanguageMenu.HelpTranslate)",
             "agent": "person"
@@ -53,7 +66,12 @@
             "says": [
                 "everything is too small on the screen",
                 "enlarge the page view",
-                "I cannot read the page"
+                "I cannot read the page",
+                "magnify the page",
+                "my eyes are bad",
+                "see more of the page",
+                "view at 100 percent",
+                "zoom out"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the - and + at the top right",
             "agent": "person",
@@ -66,7 +84,11 @@
                 "how do I learn Bloom",
                 "manual",
                 "tutorial",
-                "documentation"
+                "documentation",
+                "instructions or guide",
+                "training course",
+                "getting started",
+                "learn to use the program"
             ],
             "where": "The [Help](HelpMenu.Help Menu) menu (?) at the top right > [Help...](HelpMenu.DocumentationMenuItem), [More Help (Web)](HelpMenu.OnlineHelpMenuItem) or [Training Videos](HelpMenu.trainingVideos)",
             "agent": "person",
@@ -78,7 +100,12 @@
             "says": [
                 "I have a question for the Bloom team",
                 "forum",
-                "suggest an improvement"
+                "suggest an improvement",
+                "suggestion or wish",
+                "talk to other users",
+                "feature idea",
+                "discuss with other people",
+                "vote for an idea"
             ],
             "where": "The [Help](HelpMenu.Help Menu) menu (?) at the top right > [Ask a Question](HelpMenu.AskAQuestionMenuItem) or [Request a Feature](HelpMenu.MakeASuggestionMenuItem)",
             "agent": "person"
@@ -90,7 +117,11 @@
                 "Bloom crashed",
                 "something is broken",
                 "send a bug report",
-                "contact support"
+                "contact support",
+                "error message",
+                "program freezes",
+                "not working",
+                "complain about a malfunction"
             ],
             "where": "The [Help](HelpMenu.Help Menu) menu (?) at the top right > [Report a Problem...](HelpMenu.ReportAProblemToolStripMenuItem)",
             "agent": "person"
@@ -101,7 +132,12 @@
             "says": [
                 "update Bloom",
                 "which Bloom do I have",
-                "is there a newer version"
+                "is there a newer version",
+                "is my Bloom up to date",
+                "latest version",
+                "release notes",
+                "what's new",
+                "upgrade to the newest"
             ],
             "where": "The [Help](HelpMenu.Help Menu) menu (?) at the top right > [About Bloom...](HelpMenu.CreditsMenuItem), [Check For New Version](HelpMenu.CheckForNewVersionMenuItem) or [Release Notes (Web)](HelpMenu.ReleaseNotesWebMenuItem)",
             "agent": "command",
@@ -110,7 +146,16 @@
         {
             "id": "registration",
             "name": "Registration: your name and email",
-            "says": ["change my name in Bloom", "register", "email address"],
+            "says": [
+                "change my name in Bloom",
+                "register",
+                "email address",
+                "sign up",
+                "name of my organization",
+                "user details",
+                "wrong email",
+                "who is using this computer"
+            ],
             "where": "The [Help](HelpMenu.Help Menu) menu (?) at the top right > [Registration...](HelpMenu.RegistrationMenuItem)",
             "agent": "person",
             "note": "Team Collections use this email."

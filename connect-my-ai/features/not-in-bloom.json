@@ -11,7 +11,10 @@
                 "check the spelling",
                 "typing errors",
                 "red lines under wrong words",
-                "find misspelled words"
+                "find misspelled words",
+                "dictionary for proofreading",
+                "grammar check",
+                "autocorrect my typing"
             ],
             "where": "Bloom has none",
             "agent": "files",
@@ -24,7 +27,12 @@
             "says": [
                 "put the letters of a word in order",
                 "spelling exercise",
-                "spell the word by dragging letters"
+                "spell the word by dragging letters",
+                "scrabble or anagram",
+                "letter tiles",
+                "build a word from letters",
+                "missing letter",
+                "alphabet game"
             ],
             "where": "Bloom does not offer this game yet. [Order Words](TemplateBooks.PageLabel.Order Words) does it with whole words",
             "agent": "person",
@@ -38,7 +46,11 @@
             "says": [
                 "translate the book for me",
                 "Google Translate",
-                "automatic translation"
+                "automatic translation",
+                "translate with DeepL",
+                "one click translation",
+                "computer translates",
+                "translation engine"
             ],
             "where": "Bloom's editor has none. The person types the translation, with the source text beside the box",
             "agent": "files",
@@ -51,7 +63,12 @@
             "says": [
                 "read it with a robot voice",
                 "text to speech",
-                "AI voice for the book"
+                "AI voice for the book",
+                "TTS voice",
+                "synthetic speech",
+                "artificial narrator",
+                "generate audio without recording",
+                "machine reads aloud"
             ],
             "where": "Bloom cannot add a computer voice to a book. Record with the [Talking Book Tool](EditTab.Toolbox.TalkingBookTool), or import an .mp3 made elsewhere",
             "agent": "files",
@@ -64,7 +81,12 @@
             "says": [
                 "search for a word",
                 "replace a name everywhere",
-                "change a word in all books"
+                "change a word in all books",
+                "Ctrl+F search",
+                "substitute a term",
+                "change a character's name throughout",
+                "swap one word for another",
+                "find where a word occurs"
             ],
             "where": "Bloom has no such command",
             "agent": "files",
@@ -79,7 +101,10 @@
                 "get the pictures out of a PDF",
                 "turn a PDF into a Bloom book",
                 "import a docx",
-                "my text is already typed in Word"
+                "my text is already typed in Word",
+                "convert a PDF",
+                "I wrote the story in Google Docs",
+                "import PowerPoint or InDesign"
             ],
             "where": "Bloom cannot open them. Make a book from a template and paste the text",
             "agent": "files",
@@ -92,7 +117,11 @@
             "says": [
                 "small number below the line",
                 "cross out a word",
-                "make only this word bigger"
+                "make only this word bigger",
+                "chemical formula like H2O",
+                "strikethrough line",
+                "enlarge one word",
+                "two sizes in a sentence"
             ],
             "where": "The bar for words has no button for them. A whole box can have another size through its style",
             "agent": "files",
@@ -102,7 +131,14 @@
             "id": "no-lists",
             "name": "Buttons for bullet and numbered lists",
             "bloomCannot": true,
-            "says": ["bullet points", "numbered list"],
+            "says": [
+                "bullet points",
+                "numbered list",
+                "list with dots or dashes",
+                "steps 1 2 3",
+                "enumerate the steps",
+                "recipe steps"
+            ],
             "where": "Bloom's bar has none",
             "agent": "files",
             "how": "start each paragraph with • or a number: format/translation-groups.md"
@@ -115,7 +151,11 @@
                 "footnote",
                 "table of contents with page numbers",
                 "list of chapters at the front",
-                "chapter headings"
+                "chapter headings",
+                "glossary at the back",
+                "endnote or outline",
+                "index of words",
+                "explanation at the bottom of the page"
             ],
             "where": "Bloom does not make them. Type them on ordinary pages",
             "agent": "files",
@@ -127,7 +167,11 @@
             "bloomCannot": true,
             "says": [
                 "one page landscape and the others portrait",
-                "a wide page in the middle"
+                "a wide page in the middle",
+                "fold-out page",
+                "mix portrait and landscape",
+                "rotate just one page",
+                "larger sheet inside the book"
             ],
             "where": "One book has one page size",
             "see": "format/pages.md#page-size-and-orientation",
@@ -140,7 +184,12 @@
             "says": [
                 "find a book by its title",
                 "sort books by date",
-                "search my collection"
+                "search my collection",
+                "filter the list",
+                "alphabetical order of books",
+                "search box for books",
+                "group books into folders",
+                "newest book first"
             ],
             "where": "Bloom shows them by name, and has no search box",
             "agent": "files",
@@ -150,7 +199,14 @@
             "id": "no-live-coediting",
             "name": "Two people editing one book at the same time",
             "bloomCannot": true,
-            "says": ["work together like Google Docs"],
+            "says": [
+                "work together like Google Docs",
+                "simultaneous editing",
+                "edit in real time",
+                "both typing at once",
+                "share the screen",
+                "coauthor a book"
+            ],
             "where": "Not in Bloom. In a Team Collection, one person at a time has a book checked out",
             "see": "core/shared-books-and-uploading.md#team-collections",
             "agent": "person"
@@ -159,7 +215,15 @@
             "id": "no-mac-editor",
             "name": "Bloom for Mac",
             "bloomCannot": true,
-            "says": ["does Bloom run on a Mac", "I have an Apple computer"],
+            "says": [
+                "does Bloom run on a Mac",
+                "I have an Apple computer",
+                "macOS or MacBook",
+                "Linux version",
+                "run on an iPad",
+                "use a Chromebook",
+                "other operating system"
+            ],
             "where": "This version of Bloom's editor runs on Windows only",
             "agent": "person"
         }
