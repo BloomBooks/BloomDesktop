@@ -87,11 +87,14 @@ export async function noteAboutTails(book, pages) {
         pages.map((p) => p.id),
     );
     if (!ids.length) return [];
+    // A book can start its page numbers again.
+    const isOnlyOne = (number) =>
+        book.pages.filter((p) => p.number === number).length === 1;
     const names = pages
         .filter((p) => ids.includes(p.id))
-        .map((p) => p.number || p.id);
+        .map((p) => (p.number && isOnlyOne(p.number) ? p.number : p.id));
     return [
-        `If you placed a speech bubble here, this picture is too small to judge its tail. Run this with --bubbles ${names.join(",")}.`,
+        `If you placed a speech bubble here, this picture is too small to judge its tail. Run this on the book alone, with --bubbles ${names.join(",")}.`,
     ];
 }
 
@@ -149,7 +152,7 @@ function drawBubbles(pageId) {
                 "Z",
             ].join("");
         };
-        if (/caption|rectangle|none/.test(style)) {
+        if (/caption|rectangle/.test(style)) {
             path.setAttribute("d", `M${x} ${y}h${width}v${height}h${-width}Z`);
             return path;
         }
@@ -244,7 +247,10 @@ function drawBubbles(pageId) {
                         ),
                     }),
                 ),
-                balloon(svg, { ...e, style: e.spec.style }),
+                // This style has no outline, but it can have a tail.
+                ...(e.spec.style === "none"
+                    ? []
+                    : [balloon(svg, { ...e, style: e.spec.style })]),
             ]);
             const fill = family[0].spec.backgroundColors?.[0] ?? "white";
             for (const shape of shapes) {

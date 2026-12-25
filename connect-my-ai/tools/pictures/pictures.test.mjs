@@ -869,6 +869,92 @@ test("--bubbles draws bubbles that Bloom has not drawn, where their numbers say,
     });
 });
 
+test("the hint about a tail names one page, when two pages have the same number", (t) => {
+    const { root, makeBook } = makeCollection(t);
+    const book = makeBook("Cat", {
+        pages: [
+            page(1, picture("cat.png", kJoinedBubbles)),
+            page(1, group(textBox("en", "Hello"))).replace(
+                / id="[^"]*"/,
+                ' id="other"',
+            ),
+        ],
+        head: kCanvasStyle,
+        files: { "cat.png": fakePng(300, 200) },
+    });
+    const picture1 = (...args) =>
+        run("page-pictures", book, "--out", path.join(root, "out"), ...args);
+    const [{ notes }] = picture1("--pages", "1", "--json").json();
+    const [, wanted] = notes.join("\n").match(/--bubbles (\S+)\.$/m);
+    assert.notEqual(wanted, "1");
+    assert.equal(picture1("--bubbles", wanted).code, 0);
+});
+
+test("--bubbles leaves out the outline of an element that has none, but draws its tail", async (t) => {
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Cat", {
+        pages: [
+            page(
+                1,
+                picture(
+                    "cat.png",
+                    bubble("Hello", "left:30px;top:30px;width:60px", {
+                        style: "none",
+                        tails: [
+                            {
+                                tipX: 100,
+                                tipY: 160,
+                                midpointX: 60,
+                                midpointY: 110,
+                            },
+                        ],
+                    }),
+                ),
+            ),
+        ],
+        head: kCanvasStyle,
+        files: { "cat.png": fakePng(300, 200) },
+    });
+    await withBrowser(async (browser) => {
+        const open = await openBook(browser, book);
+        await photographBubbles(open, open.pages[0]);
+        const found = await open.tab.run(() => {
+            const shapes = [
+                ...document.querySelectorAll(".comical-generated path"),
+            ];
+            const isDrawn = (x, y) =>
+                shapes.some((s) => s.isPointInFill(new DOMPoint(x, y)));
+            return { corner: isDrawn(32, 32), tail: isDrawn(60, 110) };
+        });
+        assert.deepEqual(found, { corner: false, tail: true });
+    });
+});
+
+for (const [name, ...others] of [
+    ["--before", "--before", "."],
+    ["--show", "--show", "fr"],
+    ["--hide", "--hide", "en"],
+])
+    test(`--bubbles refuses ${name}, which would show other places than those that the numbers say`, (t) => {
+        const { root, makeBook } = makeCollection(t);
+        const book = makeBook("Cat", {
+            pages: [page(1, picture("cat.png", kJoinedBubbles))],
+            head: kCanvasStyle,
+            files: { "cat.png": fakePng(300, 200) },
+        });
+        const { code, err } = run(
+            "page-pictures",
+            book,
+            "--out",
+            path.join(root, "out"),
+            "--bubbles",
+            "1",
+            ...others,
+        );
+        assert.equal(code, 1);
+        assert.match(err, new RegExp(`without ${name}`));
+    });
+
 test("--bubbles refuses a page without a canvas", (t) => {
     const { root, makeBook } = makeCollection(t);
     const book = makeBook("Cat", { pages: kTwoPages, head: kStyle() });

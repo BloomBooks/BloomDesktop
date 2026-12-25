@@ -260,6 +260,12 @@ async function main([given, ...others], options) {
         bubbles: listOption(options, "bubbles"),
         most: numberOption(options, "most", 8),
     };
+    // Another language can have the bubbles in other places, which data-bubble does not say.
+    const other = ["before", "show", "hide"].find((name) => options[name]);
+    if (wanted.bubbles && other)
+        throw new ToolError(
+            `Use --bubbles without --${other}: it shows the book as it is now, in its own language.`,
+        );
     const out = checkOutputPlace(path.join(options.out, "x.png")).slice(0, -6);
     fs.mkdirSync(out, { recursive: true });
 
