@@ -1960,6 +1960,107 @@ namespace BloomTests.Publish.Epub
         }
 
         #region Audio Overlay tests
+        // An image description recorded as a whole text box keeps its narration in the ePUB when it
+        // has no data-duration. Bringing the book up to date removes a length that is not a number
+        // of seconds when the recording cannot be measured (BL-17647); the split end times still
+        // time the segments.
+        [Test]
+        public void ImageDescriptionOnPage_WholeTextBoxRecordingWithoutDuration_KeepsItsNarration()
+        {
+            var book = SetupBookLong(
+                "Some text",
+                "xyz",
+                extraContentOutsideTranslationGroup: @"<div title='image1.png' class='bloom-canvas'>
+					<img src='image1.png' />
+					<div class='bloom-translationGroup bloom-imageDescription'>
+						<div class='bloom-editable bloom-content1 bloom-visibility-code-on audio-sentence bloom-postAudioSplit' id='xyzdescguid' lang='xyz' data-audiorecordingmode='TextBox' data-audiorecordingendtimes='0.8 1.6' data-duration='Infinity'>
+							<p><span id='seg1' class='bloom-highlightSegment'>One.</span> <span id='seg2' class='bloom-highlightSegment'>Two.</span></p>
+						</div>
+					</div>
+				</div>",
+                createPhysicalFile: true
+            );
+            MakeImageFiles(book, "image1");
+            // A recording that cannot be measured, so bringing the book up to date removes its length.
+            var audioFolder = book.FolderPath.CombineForPath("audio");
+            Directory.CreateDirectory(audioFolder);
+            File.WriteAllBytes(Path.Combine(audioFolder, "xyzdescguid.mp3"), new byte[0]);
+
+            MakeEpub(
+                "output",
+                "ImageDescriptionOnPage_WholeTextBoxRecordingWithoutDuration",
+                book,
+                BookInfo.HowToPublishImageDescriptions.OnPage,
+                tier: SubscriptionTier.Enterprise
+            );
+
+            var smilData = StripXmlHeader(
+                ExportEpubTestsBaseClass.GetZipContent(_epub, "content/2_overlay.smil")
+            );
+            var assertThatSmil = AssertThatXmlIn.String(FixContentForXPathValueSlash(smilData));
+            foreach (var segment in new[] { "seg1", "seg2" })
+                assertThatSmil.HasSpecifiedNumberOfMatchesForXpath(
+                    $"smil:smil/smil:body/smil:seq/smil:par[smil:text[@src='2.xhtml#{segment}']]",
+                    _ns,
+                    1
+                );
+        }
+
+        // Some books have data-duration="Infinity", written when the browser could not tell how long
+        // a recording was (BL-17647). The ePUB takes such a recording's length from its file.
+        [TestCase("Infinity", false)]
+        [TestCase("NaN", false)]
+        [TestCase("-1", false)]
+        [TestCase("Infinity", true)]
+        [TestCase("NaN", true)]
+        public void BookWithAudio_DurationThatIsNotAFiniteLength_MeasuresTheRecording(
+            string dataDuration,
+            bool hasHighlightSegments
+        )
+        {
+            var book = hasHighlightSegments
+                ? SetupBookLong(
+                    // A text box recorded as a whole and not split: its one recording covers both segments' text.
+                    text: "<p><span class='bloom-highlightSegment' id='s1a'>This is some text.</span></p>",
+                    lang: "xyz",
+                    extraEditDivClasses: "audio-sentence' id='a123' data-audiorecordingmode='TextBox"
+                )
+                : SetupBook(
+                    "<p><span id='a123' class='audio-sentence'>This is some text.</span></p>",
+                    "xyz"
+                );
+            MakeFakeAudio(book.FolderPath.CombineForPath("audio", "a123.mp3"));
+            MakeEpub(
+                "output",
+                $"BookWithAudio_DurationNotFinite_{dataDuration}_{hasHighlightSegments}",
+                book,
+                // Bringing the book up to date, which MakeEpub does first, would measure the recording
+                // and replace the length, so the length is set just before the ePUB is made.
+                extraInit: _ =>
+                    book.RawDom.SelectSingleNode("//*[@id='a123']")
+                        .SetAttribute("data-duration", dataDuration)
+            );
+
+            var smilData = StripXmlHeader(
+                ExportEpubTestsBaseClass.GetZipContent(_epub, "content/2_overlay.smil")
+            );
+            var clipEnd =
+                "0:00:0"
+                + GetFakeAudioDurationSecs().ToString("0.000", CultureInfo.InvariantCulture);
+            // rounding errors may affect the last digit, so we use starts-with
+            var clipEndPrefix = clipEnd.Substring(0, clipEnd.Length - 1);
+            var textId = hasHighlightSegments ? "s1a" : "a123";
+            AssertThatXmlIn
+                .String(FixContentForXPathValueSlash(smilData))
+                .HasSpecifiedNumberOfMatchesForXpath(
+                    $"smil:smil/smil:body/smil:seq/smil:par[smil:text[@src='2.xhtml#{textId}']]/smil:audio[@src='"
+                        + kAudioSlash
+                        + $"a123.mp3' and @clipBegin='0:00:00.000' and starts-with(@clipEnd, '{clipEndPrefix}')]",
+                    _ns,
+                    1
+                );
+        }
+
         [TestCase(TalkingBookApi.AudioRecordingMode.Sentence)]
         [TestCase(TalkingBookApi.AudioRecordingMode.TextBox)]
         public void BookWithAudio_ProducesOverlay_OmitsInvalidAttrs(

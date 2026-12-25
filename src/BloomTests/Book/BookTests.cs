@@ -6487,6 +6487,99 @@ namespace BloomTests.Book
                 );
         }
 
+        // Some books have data-duration="Infinity", written when the browser could not tell how long
+        // a recording was (BL-17647).
+        [TestCase("Infinity")]
+        [TestCase("NaN")]
+        [TestCase("")]
+        [TestCase("-2")]
+        public void AddMissingAudioDurations_ReplacesALengthThatIsNotAFiniteNumberOfSeconds(
+            string dataDuration
+        )
+        {
+            _bookDom = new HtmlDom(
+                $@"
+					<html><head></head><body>
+						<div class='bloom-page numberedPage' id='guid1' data-page-number='1'>
+							<div class='bloom-editable bloom-content1 bloom-visibility-code-on'><span id='a' class='audio-sentence' data-duration='{dataDuration}'>One.</span></div>
+						</div>
+					</body></html>"
+            );
+            var book = CreateBook();
+            var audioFolder = Path.Combine(book.FolderPath, "audio");
+            Directory.CreateDirectory(audioFolder);
+            RobustFile.Copy(
+                Path.Combine(
+                    FileLocationUtilities.GetDirectoryDistributedWithApplication(
+                        "src/BloomTests/Publish"
+                    ),
+                    "sample_audio.mp3"
+                ),
+                Path.Combine(audioFolder, "a.mp3")
+            );
+
+            book.AddMissingAudioDurations(book.RawDom.DocumentElement);
+
+            var noted = book.RawDom.SelectSingleNode("//*[@id='a']").GetAttribute("data-duration");
+            // ffprobe gives sample_audio.mp3 1.646 seconds.
+            Assert.That(
+                double.Parse(noted, CultureInfo.InvariantCulture),
+                Is.EqualTo(1.646).Within(0.02)
+            );
+        }
+
+        // A recording whose length cannot be read (here an empty file) keeps no length that is not a
+        // finite number of seconds (BL-17647): every reader of data-duration handles a missing one.
+        [Test]
+        public void AddMissingAudioDurations_RemovesAnUnusableLengthItCannotReplace()
+        {
+            _bookDom = new HtmlDom(
+                @"
+					<html><head></head><body>
+						<div class='bloom-page numberedPage' id='guid1' data-page-number='1'>
+							<div class='bloom-editable bloom-content1 bloom-visibility-code-on'><span id='a' class='audio-sentence' data-duration='Infinity'>One.</span></div>
+						</div>
+					</body></html>"
+            );
+            var book = CreateBook();
+            var audioFolder = Path.Combine(book.FolderPath, "audio");
+            Directory.CreateDirectory(audioFolder);
+            RobustFile.WriteAllBytes(Path.Combine(audioFolder, "a.mp3"), new byte[0]);
+
+            book.AddMissingAudioDurations(book.RawDom.DocumentElement);
+
+            AssertThatXmlIn.Dom(book.RawDom).HasNoMatchForXpath("//*[@id='a' and @data-duration]");
+        }
+
+        // A sentence whose length is not a finite number of seconds (BL-17647) adds nothing to the
+        // time that a motion page shows.
+        [TestCase("Infinity")]
+        [TestCase("NaN")]
+        [TestCase("-1")]
+        public void SetAnimationDurationsFromAudioDurations_SkipsALengthThatIsNotAFiniteNumberOfSeconds(
+            string dataDuration
+        )
+        {
+            _bookDom = new HtmlDom(
+                $@"
+				<html><head></head><body>
+					<div class='bloom-page numberedPage' id='guid1' data-page-number='1'>
+						<div class='bloom-canvas' data-initialrect='0.0,0.0,0.5,0.5' data-finalrect='0.5,0.5,0.5,0.5'></div>
+						<div class='bloom-editable bloom-content1 bloom-visibility-code-on'><span class='audio-sentence' data-duration='2.5'>One.</span> <span class='audio-sentence' data-duration='{dataDuration}'>Two.</span></div>
+					</div>
+				</body></html>"
+            );
+            var book = CreateBook();
+
+            book.SetAnimationDurationsFromAudioDurations();
+
+            Assert.That(
+                book.RawDom.SelectSingleNode("//div[contains(@class,'bloom-canvas')]")
+                    .GetAttribute("data-duration"),
+                Is.EqualTo("2.5")
+            );
+        }
+
         [Test]
         public void AddMissingAudioDurations_NotesTheLengthOfEachRecordingThatLacksOne()
         {
