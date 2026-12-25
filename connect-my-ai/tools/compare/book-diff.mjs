@@ -1,7 +1,7 @@
 // Says what differs between two states of one book, as lists of plain facts.
 
 import { describeLayout, readBook, readableText } from "./book-model.mjs";
-import { isWrittenByBloom } from "../snapshot/snapshot.mjs";
+import { isWrittenByBloom } from "../lib/collection-files.mjs";
 
 const kBookData = "book data";
 
@@ -157,6 +157,7 @@ export function compareBooks(before, after) {
             emptyPanesRemoved: 0,
             emptyPanesLeft: 0,
             pages: [],
+            onPictures: [],
         },
         styles: [],
         settings: [],
@@ -173,6 +174,7 @@ export function compareBooks(before, after) {
     if (!pageFiles[0] && !pageFiles[1] && noFileChanged) return found;
     if (!pageFiles[0] || !pageFiles[1]) {
         const side = pageFiles[0] ? "after" : "before";
+        found.pagesNotCompared = true;
         found.problems.push(
             `The book has no page file (.htm) ${side}, or several and none named like its folder, so its pages were not compared`,
         );
@@ -182,6 +184,7 @@ export function compareBooks(before, after) {
     if (files[0].isSameAs(files[1]) && noFileChanged) return found;
 
     const [old, now] = files.map((f) => readBook(f.read().toString("utf8")));
+    if (!old.pages.length || !now.pages.length) found.pagesNotCompared = true;
     if (!now.pages.length)
         found.problems.push("The book has no pages after the change");
     const { pairs, removed, added } = pairPages(old.pages, now.pages);
@@ -190,6 +193,7 @@ export function compareBooks(before, after) {
     comparePictures(before, after, old, now, pairs, removed, added, found);
     compareRecordings(before, after, old, now, pairs, removed, added, found);
     compareLayout(pairs, removed, added, found);
+    comparePlacesOnPictures(pairs, found);
     compareStyles(old.styles, now.styles, found);
     return found;
 }
@@ -279,6 +283,87 @@ function compareLayout(pairs, removed, added, found) {
         layout.pages.push({ page: b.name, before: was, after: is });
     }
     for (const p of added) layout.emptyPanesLeft += p.emptyPanes;
+}
+
+/**
+ * What somebody moved, resized or cropped on a picture, or whose bubble they gave another look. Bloom
+ * moves all of it together when the picture gets more or less room, so only a difference in the place
+ * within the picture counts. Without a picture and with another size, we can't tell, and say nothing.
+ */
+function comparePlacesOnPictures(pairs, found) {
+    // Bloom's own rounding, and the pixel by which it lets a picture stick out of its frame.
+    const kTolerance = 0.015;
+    const differ = (b, a) =>
+        b.some((n, i) => Math.abs((n ?? 0) - (a[i] ?? 0)) > kTolerance);
+    /** The crop as fractions of the box that shows the picture. */
+    const cropOf = ({ crop, place }) =>
+        crop?.width && place.width && place.height
+            ? [
+                  crop.left / place.width,
+                  crop.top / place.height,
+                  crop.width / place.width,
+              ]
+            : [0, 0, 1];
+    /** The middle and the size as fractions of the picture behind. */
+    const placeIn = ({ place }, frame) => [
+        (place.left + place.width / 2 - frame.left) / frame.width,
+        (place.top + place.height / 2 - frame.top) / frame.height,
+        place.width / frame.width,
+        place.height / frame.height,
+    ];
+    const kInPixels = { left: 0, top: 0, width: 100, height: 100 };
+    for (const [b, a] of pairs) {
+        b.canvases.forEach((was, i) => {
+            const is = a.canvases[i];
+            // More or fewer canvases or things on them are found as pages, panes, texts and pictures.
+            if (
+                b.canvases.length !== a.canvases.length ||
+                was.things.length !== is.things.length
+            )
+                return;
+            was.things.forEach((x, j) => {
+                const y = is.things[j];
+                const changes = [];
+                if (differ(cropOf(x), cropOf(y))) changes.push("cropped");
+                if (
+                    x.bubble &&
+                    y.bubble &&
+                    x.bubble !== y.bubble &&
+                    !x.isBackground
+                )
+                    changes.push("another look");
+                const isPlaced = [x, y].every(({ place }) =>
+                    Object.values(place).every((n) => n !== undefined),
+                );
+                const sameSize = was.size === is.size;
+                if (
+                    !x.isBackground &&
+                    isPlaced &&
+                    ((was.frame && is.frame) || sameSize)
+                ) {
+                    const frames =
+                        was.frame && is.frame
+                            ? [was.frame, is.frame]
+                            : [kInPixels, kInPixels];
+                    const [before, after] = [
+                        placeIn(x, frames[0]),
+                        placeIn(y, frames[1]),
+                    ];
+                    if (differ(before.slice(0, 2), after.slice(0, 2)))
+                        changes.push("moved");
+                    // Bloom leaves a text its size when the picture changes.
+                    if (sameSize && differ(before.slice(2), after.slice(2)))
+                        changes.push("resized");
+                }
+                if (changes.length)
+                    found.layout.onPictures.push({
+                        page: b.name,
+                        what: excerpt(x.what, 60),
+                        change: changes.join(", "),
+                    });
+            });
+        });
+    }
 }
 
 // ---- text ----
@@ -486,6 +571,11 @@ function compareCoverWithBookData(old, now, b, a, found) {
 }
 
 function compareBookData(old, now, found) {
+    /** Another language in which the same text stands, or stood. Bloom copies such texts by itself. */
+    const alsoIn = (side, { key, lang, text }) =>
+        [...side.values()].find(
+            (e) => e.key === key && e.lang !== lang && e.text === text,
+        )?.lang;
     for (const key of new Set([...old.keys(), ...now.keys()])) {
         const b = old.get(key);
         const a = now.get(key);
@@ -515,7 +605,7 @@ function compareBookData(old, now, found) {
                     text: excerpt(b.text, 60),
                     detail: "the same letters, stored as different Unicode characters",
                 });
-            else if (b.formatting !== a.formatting)
+            else if (readableText(b.formatting) !== readableText(a.formatting))
                 found.text.formatting.push({
                     ...where,
                     ...aroundDifference(b.formatting, a.formatting),
@@ -525,12 +615,14 @@ function compareBookData(old, now, found) {
                 change: "removed",
                 ...where,
                 before: excerpt(b.text),
+                alsoIn: alsoIn(now, b),
             });
         else if (a?.text)
             found.text.wording.push({
                 change: "added",
                 ...where,
                 after: excerpt(a.text),
+                alsoIn: alsoIn(old, a),
             });
     }
 }

@@ -5,9 +5,9 @@
 // It needs Node 20 or later and Git. It has no other dependencies.
 //
 // How it decides what is safe to undo: each snapshot records who made the changes that it holds.
-// `done` says "the AI made these changes"; whatever `take` finds was changed by the person (or by
-// Bloom). `restore` puts back only what the AI changed, and refuses when the person has changed the
-// same book since.
+// `done` says "the AI made these changes"; whatever `take` finds was changed by the person or by
+// Bloom, and compare/persons-changes.mjs tells which. `restore` puts back only what the AI changed, and
+// refuses when the person has changed the same book since.
 
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -15,6 +15,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { whatPersonChanged } from "../compare/persons-changes.mjs";
+import {
+    isNeverSaved,
+    isWrittenByBloom,
+    unitOf,
+} from "../lib/collection-files.mjs";
 
 /** An error whose message is meant to be read by the AI and passed on. No stack trace is shown. */
 export class SnapshotError extends Error {
@@ -27,8 +33,8 @@ export class SnapshotError extends Error {
 const kUsage = `Keeps copies of a Bloom collection so that changes can be undone.
 
   node snapshot.mjs take <collection> "<what is about to happen>"
-      Before you change anything. Whatever changed since the last snapshot is recorded as the
-      person's own work.
+      Before you change anything. Whatever changed since the last snapshot is recorded as not
+      yours: it is the person's own work, or Bloom's.
   node snapshot.mjs done <collection> "<what you did>" [--except <book>]...
       After each stage of your work. Whatever changed since the last snapshot is recorded as your
       work, so that restore may undo it. Name with --except a book that the person changed meanwhile.
@@ -38,7 +44,8 @@ const kUsage = `Keeps copies of a Bloom collection so that changes can be undone
   node snapshot.mjs restore <collection> <snapshot> [<book or book/file>]... [--dry-run]
           [--overwrite-later-edits]
       Puts back what you changed after that snapshot. It refuses, and changes nothing, when the
-      person has edited one of those books since.
+      person has edited one of those books since. What Bloom does to a book by itself does not
+      count: laying out pages, making the front and back pages, naming the folder after the title.
   node snapshot.mjs where <collection>
       Where the copies are kept and how much disk space they use.
 
@@ -50,42 +57,10 @@ recognised. Exit code: 0 done, 1 failed, 2 refused in order to protect the perso
 // What is saved
 // ---------------------------------------------------------------------------------------------
 
-// Never saved and never touched by a restore. The history and Team Collection files describe what
-// has happened to the book on this computer, so putting an old one back would make Bloom believe
-// something false, such as that a book is still checked out. The rest are Bloom's own backups.
-const kNeverSaved = [
-    /(^|\/)history\.db(-journal|-wal|-shm)?$/i,
-    /(^|\/)TeamCollection\.status$/i,
-    /(^|\/)book\.status$/i,
-    /(^|\/)TeamCollectionLink\.txt$/i,
-    /(^|\/)lastCollectionFileSyncData\.txt$/i,
-    /(^|\/)log\.txt$/i,
-    /(^|\/)book\.userPrefs$/i,
-    /\.(bak|tmp|lock)$/i,
-    /(^|\/)(Thumbs\.db|desktop\.ini|\.DS_Store)$/i,
-    /(^|\/)~\$[^/]*$/,
-];
-
-// Saved and restored, but a change to one of these alone does not mean that the person edited the
-// book: Bloom writes them when it shows or opens a book.
-const kWrittenByBloom = [
-    /\/thumbnail(-\d+(x\d+)?)?\.(png|jpg)$/i,
-    /\/coverImage200[^/]*\.jpg$/i,
-    /\/(basePage[^/]*|previewMode|editMode|origami|branding|defaultLangStyles|langVisibility|appearance|[^/]*-XMatter)\.css$/i,
-    /\/(license\.png|placeHolder\.png)$/i,
-];
-
 const kCollectionFileTypes =
     /\.(bloomCollection|css|json|txt|html?|png|jpe?g|svg|xml)$/i;
 const kCollectionFolders = /^(Allowed Words|Sample Texts)$/i;
 const kMegabyte = 1024 * 1024;
-
-export const isNeverSaved = (rel) => kNeverSaved.some((r) => r.test(rel));
-export const isWrittenByBloom = (rel) =>
-    kWrittenByBloom.some((r) => r.test(rel));
-
-/** The book folder that a path belongs to, or the file's own name for a file beside the books. */
-export const unitOf = (rel) => rel.split("/")[0];
 
 /** Lists the files to save, and what is being left out because it is not part of the collection. */
 function walkCollection(root) {
@@ -641,19 +616,40 @@ export function openSnapshots(given, { create = false, movedFrom } = {}) {
 // The commands
 // ---------------------------------------------------------------------------------------------
 
-/** Groups changed files by book: [{ book, files: [{status, path}], onlyWrittenByBloom }]. */
-function groupByBook(changes) {
+/**
+ * Groups the files that differ between two states by book: [{ book, files: [{status, path}] }]. With
+ * `tellWho`, each also has what a person changed in it, such as ["text"], and onlyWrittenByBloom when
+ * Bloom alone can have made all of the changes. That takes longer, since it reads the books.
+ */
+function groupByBook(changes, tellWho) {
     const books = new Map();
     for (const change of changes) {
         const book = unitOf(change.path);
         if (!books.has(book)) books.set(book, []);
         books.get(book).push(change);
     }
-    return [...books].map(([book, files]) => ({
-        book,
-        files,
-        onlyWrittenByBloom: files.every((f) => isWrittenByBloom(f.path)),
-    }));
+    const groups = [...books].map(([book, files]) => ({ book, files }));
+    if (!tellWho) return groups;
+    const { snapshots, from, to } = tellWho;
+    const real = personsChanges(snapshots, from, to, changes);
+    // A book that got a new folder is there twice, and what changed in it is told of the new one.
+    const renamed = matchRenamedBooks(snapshots, from, to);
+    return groups.map((group) => {
+        const newName = [...renamed].find(([, old]) => old === group.book)?.[0];
+        const what = real.get(group.book) ?? real.get(newName) ?? [];
+        return { ...group, what, onlyWrittenByBloom: !what.length };
+    });
+}
+
+/** What a person changed between two states, without what Bloom writes by itself. See whatPersonChanged. */
+function personsChanges(snapshots, from, to, changes, isOfInterest) {
+    return whatPersonChanged(
+        snapshots,
+        from,
+        to,
+        changes.filter((c) => !isWrittenByBloom(c.path)),
+        isOfInterest,
+    );
 }
 
 export function take(given, description, options = {}) {
@@ -661,12 +657,21 @@ export function take(given, description, options = {}) {
     const previous = snapshots.all().at(-1);
     const tree = snapshots.storeCurrentState();
     const books = previous
-        ? groupByBook(snapshots.diff(previous.tree, tree))
+        ? groupByBook(snapshots.diff(previous.tree, tree), {
+              snapshots,
+              from: previous.tree,
+              to: tree,
+          })
         : [];
     const saved = snapshots.commit(tree, "before", description);
     return result(snapshots, {
         snapshot: saved.number,
-        changedByOthers: books.map((b) => b.book),
+        changedByOthers: books
+            .filter((b) => !b.onlyWrittenByBloom)
+            .map((b) => b.book),
+        rewrittenByBloom: books
+            .filter((b) => b.onlyWrittenByBloom)
+            .map((b) => b.book),
     });
 }
 
@@ -738,9 +743,12 @@ export function list(given, options = {}) {
 export function changed(given, since = "latest", options = {}) {
     const snapshots = openSnapshots(given, options);
     const from = snapshots.find(since);
-    const books = groupByBook(
-        snapshots.diff(from.tree, snapshots.storeCurrentState()),
-    );
+    const now = snapshots.storeCurrentState();
+    const books = groupByBook(snapshots.diff(from.tree, now), {
+        snapshots,
+        from: from.tree,
+        to: now,
+    });
     return result(snapshots, { since: from.number, books });
 }
 
@@ -757,30 +765,39 @@ export function restore(given, name, only = [], options = {}) {
     // Follow a book whose folder was renamed after the snapshot, so that putting back the old
     // folder does not leave two copies of one book.
     const sameBook = matchRenamedBooks(snapshots, target.tree, now);
-    const bookOf = (p) => sameBook.get(unitOf(p)) ?? unitOf(p);
+    // It may have had other names in between.
+    const since = all.slice(target.number);
+    const names = new Map([
+        ...since.flatMap((s) => [
+            ...matchRenamedBooks(snapshots, target.tree, s.tree),
+        ]),
+        ...sameBook,
+    ]);
+    const bookOf = (p) => names.get(unitOf(p)) ?? unitOf(p);
 
     // Who changed each book after the target snapshot?
     const byAi = new Set();
-    const byPerson = new Map();
-    const notePerson = (changes, when) => {
-        for (const c of changes)
-            if (!isWrittenByBloom(c.path) && !byPerson.has(bookOf(c.path)))
-                byPerson.set(bookOf(c.path), when);
-    };
-    for (let i = target.number; i < all.length; i++) {
-        const changes = snapshots.diff(all[i - 1].tree, all[i].tree);
-        if (all[i].kind === "done" || all[i].kind === "restored")
+    const others = [];
+    let previous = target;
+    for (const s of since) {
+        const changes = snapshots.diff(previous.tree, s.tree);
+        if (s.kind === "done" || s.kind === "restored")
             changes.forEach((c) => byAi.add(bookOf(c.path)));
         else
-            notePerson(
+            others.push({
+                from: previous.tree,
+                to: s.tree,
                 changes,
-                `between snapshots ${all[i].number - 1} and ${all[i].number}`,
-            );
+                when: `between snapshots ${previous.number} and ${s.number}`,
+            });
+        previous = s;
     }
-    notePerson(
-        snapshots.diff(all.at(-1).tree, now),
-        `after snapshot ${all.length}, the latest one`,
-    );
+    others.push({
+        from: previous.tree,
+        to: now,
+        changes: snapshots.diff(previous.tree, now),
+        when: `after snapshot ${previous.number}, the latest one`,
+    });
 
     // What would have to change on disk?
     const wanted = only.map((o) => o.replaceAll("\\", "/").replace(/\/+$/, ""));
@@ -814,11 +831,12 @@ export function restore(given, name, only = [], options = {}) {
         }
 
     const books = groupByBook(plan);
-    const inTheWay = [
-        ...new Set(books.map((b) => sameBook.get(b.book) ?? b.book)),
-    ]
-        .filter((book) => byPerson.has(book))
-        .map((book) => ({ book, when: byPerson.get(book) }));
+    const inTheWay = findPersonsWork(
+        snapshots,
+        others,
+        new Set(books.map((b) => bookOf(b.book))),
+        bookOf,
+    );
     const leftAlone = [
         ...new Set(
             everything
@@ -869,6 +887,27 @@ export function restore(given, name, only = [], options = {}) {
                 .join("; ")}`,
         );
     return result(snapshots, { ...summary, undoThisWith: before.number });
+}
+
+/**
+ * Which of the books a person changed in the given stretches of time, that is, between two states that
+ * the AI had no part in: [{ book, when, what }]. `bookOf` gives the first name of a book that was renamed.
+ */
+function findPersonsWork(snapshots, stretches, books, bookOf) {
+    const found = new Map();
+    for (const { from, to, changes, when } of stretches) {
+        const isOfInterest = (name) => books.has(bookOf(name));
+        for (const [name, what] of personsChanges(
+            snapshots,
+            from,
+            to,
+            changes,
+            isOfInterest,
+        ))
+            if (!found.has(bookOf(name)))
+                found.set(bookOf(name), { book: bookOf(name), when, what });
+    }
+    return [...found.values()];
 }
 
 /** Map from a book's folder name now to its folder name in the older state, when it was renamed. */
@@ -1037,6 +1076,9 @@ const describe = {
         `Snapshot ${r.snapshot} is saved. You can start.` +
         (r.changedByOthers.length
             ? `\n${plural(r.changedByOthers.length, "book or file")} changed since the last snapshot, recorded as the person's work:\n${lines(r.changedByOthers)}\nIf you made those changes, you forgot to run "done" for them.`
+            : "") +
+        (r.rewrittenByBloom.length
+            ? `\nBloom itself wrote ${plural(r.rewrittenByBloom.length, "book")} anew since then, with no change by the person.`
             : ""),
     done: (r) =>
         `Snapshot ${r.snapshot} is saved. It records ${plural(r.changedByYou.length, "book or file")} as changed by you:\n${lines(r.changedByYou)}\nIf that is more than you changed, the person was editing too.`,
@@ -1066,20 +1108,20 @@ const describe = {
                                   ", ",
                               )}${b.files.length > 4 ? ` and ${b.files.length - 4} more` : ""}` +
                           (b.onlyWrittenByBloom
-                              ? " [only files that Bloom writes by itself]"
-                              : ""),
+                              ? " [only what Bloom does by itself]"
+                              : ` [${b.what.join(", ")}]`),
                   ),
               )
             : `Nothing has changed since snapshot ${r.since}.`,
     restore: (r) => {
-        const where = r.inTheWay.map((b) => `${b.book} (changed ${b.when})`);
+        const where = r.inTheWay.map(
+            (b) => `${b.book} (${b.what.join(", ")} changed ${b.when})`,
+        );
         if (r.refused)
             return (
                 `Nothing was put back, because ${plural(r.inTheWay.length, "book or file")} changed after your own work:\n${lines(where)}\n` +
                 'If you made those changes, run "done" and then this again. If the person did, ask them ' +
-                "which version they want. (Bloom also rewrites a book when somebody opens it; the " +
-                "comparison tool shows whether anything real changed.) To put back the other books only, " +
-                "name them. To replace these too, add --overwrite-later-edits."
+                "which version they want. To put back the other books only, name them. To replace these too, add --overwrite-later-edits."
             );
         if (!r.restored.length)
             return (

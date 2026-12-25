@@ -17,6 +17,7 @@ import Checkbox from "@mui/material/Checkbox";
 import { useL10n } from "../../react_components/l10nHooks";
 import { LocalizableMenuItem } from "../../react_components/localizableMenuItem";
 import { callOnBlur } from "../../utils/menuCloseOnBlur";
+import { useLockOfSelectedBook } from "../../react_components/aiChat/lockedBooks";
 import { LayoutChoicesDropdown } from "./layoutChoicesDropdown";
 import {
     editingDisabledCss,
@@ -173,8 +174,10 @@ export const EditTopBarControls: React.FunctionComponent = () => {
     });
 
     // Every control in here edits the book, so all of them are disabled while a game page is
-    // being played, including any added later.
-    const editingDisabled = useEditingDisabled();
+    // being played, and while an AI is changing the book, including any added later.
+    const isGamePlaying = useEditingDisabled();
+    const isBookLocked = !!useLockOfSelectedBook();
+    const editingDisabled = isGamePlaying || isBookLocked;
 
     return (
         <div

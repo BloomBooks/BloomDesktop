@@ -16,8 +16,12 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books.
                                            date and lay out every page again. Says which text does not
                                            fit. A folder may get a new name, which is printed. A
                                            collection folder means all its books.
-  node bloom.mjs refresh <book folder>     Tell a running Bloom that a book changed on the disk, so that
-                                           it does not save its older copy over the change.
+  node bloom.mjs lock <book folder...>     Before you change a book's files, and before "snapshot.mjs take":
+                                           have a running Bloom save what the person typed, and keep the
+                                           person from changing the book until "refresh".
+  node bloom.mjs refresh <book folder...>  When you have changed a book's files: have a running Bloom read
+                                           it again, so that it does not save its older copy over the
+                                           change. The person can then use the book again.
   node bloom.mjs check <book folder>       Have Bloom publish a temporary copy, and say which pages and
                                            languages a reader would get. Changes nothing.
   node bloom.mjs connect [collection folder]
@@ -602,6 +606,93 @@ function groupByCollection(books) {
     return groups;
 }
 
+/**
+ * The id of the AI program that runs us from a terminal, so that Bloom can unlock the person's books if it
+ * ends without doing so. Undefined if we do not know it: then only the person can take their books back.
+ */
+function aiProgramId() {
+    const script = `
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine)`;
+    const out = execFileSync("powershell", ["-NoProfile", "-Command", script], {
+        encoding: "utf8",
+        windowsHide: true,
+        maxBuffer: 50 * 1024 * 1024,
+    });
+    const processes = new Map(JSON.parse(out).map((p) => [p.ProcessId, p]));
+    const seen = new Set();
+    for (
+        let p = processes.get(process.pid);
+        p && !seen.has(p);
+        p = processes.get(p.ParentProcessId)
+    ) {
+        seen.add(p);
+        // Not just any program above us, since that can be a script that ends long before the AI does.
+        if (
+            /^(claude|codex|gemini|cursor|copilot|opencode)/i.test(p.Name) ||
+            (/^node/i.test(p.Name) &&
+                /claude-code|codex|gemini-cli/i.test(p.CommandLine ?? ""))
+        )
+            return p.ProcessId;
+    }
+    return undefined;
+}
+
+/** Ask Bloom something, and again for up to ten seconds while it says that it is busy. */
+async function askWhenFree(httpPort, endpoint, body) {
+    const giveUpAt = Date.now() + 10000;
+    for (;;) {
+        try {
+            return await ask(httpPort, endpoint, body);
+        } catch (e) {
+            if (!/^Bloom is busy/.test(e.message)) throw e;
+            if (Date.now() > giveUpAt) throw new PersonMustAct(e.message);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+}
+
+async function lock(folders) {
+    const lines = [];
+    const result = [];
+    const running = await runningBlooms();
+    // The sidebar in Bloom gives its own AI this name of their conversation.
+    const chat = process.env.CONNECT_MY_AI_CHAT;
+    for (const [collection, books] of groupByCollection(findBooks(folders))) {
+        const names = books.map((b) => `"${path.basename(b)}"`).join(", ");
+        const bloom = bloomWithCollection(running, collection);
+        const isLocked = Boolean(
+            bloom?.externalEndpoints?.includes("external/lock-book"),
+        );
+        if (!isLocked) {
+            // Nothing is wrong with that, so the job goes on.
+            lines.push(
+                bloom
+                    ? `Bloom ${bloom.version} has this collection open and cannot lock books. Before you change ${names}, ask the person not to work on it in Bloom until you are done.`
+                    : `No running Bloom that can tell us so has the collection of ${names} open, so there is nothing to lock.`,
+            );
+            result.push(...books.map((b) => ({ bookFolder: b, isLocked })));
+            continue;
+        }
+        const reply = await askWhenFree(bloom.httpPort, "external/lock-book", {
+            paths: books,
+            chat,
+            processId: chat ? undefined : aiProgramId(),
+        });
+        for (const { bookFolder, newBookFolder } of reply.books) {
+            lines.push(
+                `Locked "${path.basename(newBookFolder)}" in Bloom until you run "refresh" for it. What the person had typed is saved.`,
+            );
+            if (!sameFolder(bookFolder, newBookFolder))
+                lines.push(
+                    `    Saving it renamed the folder. It is now ${newBookFolder}`,
+                );
+            result.push({ bookFolder, newBookFolder, isLocked });
+        }
+    }
+    return { exitCode: 0, result, lines };
+}
+
 async function refresh(folders) {
     const lines = [];
     const result = [];
@@ -625,18 +716,18 @@ async function refresh(folders) {
             exitCode = 2;
             message = `"${name}" is in a Team Collection, where Bloom does not accept changes from outside.`;
         } else {
-            await ask(bloom.httpPort, "external/update-book", {
-                id: bookId(book),
-                keepPlace: true,
-            });
-            done = true;
-            message = `Bloom read "${name}" again from the disk.`;
-            if (
-                bloom.selectedBookIsOpenInEditTab &&
-                sameFolder(bloom.selectedBookFolder, book)
-            )
-                message +=
-                    " It was open in the Edit tab, so anything typed on that page and not yet saved is gone.";
+            try {
+                await ask(bloom.httpPort, "external/update-book", {
+                    id: bookId(book),
+                    keepPlace: true,
+                });
+                done = true;
+                message = `Bloom read "${name}" again from the disk, and the person can use it.`;
+            } catch (e) {
+                if (!/^The person took this book back/.test(e.message)) throw e;
+                exitCode = 2;
+                message = `"${name}": ${e.message}`;
+            }
         }
         lines.push(message);
         result.push({ bookFolder: book, done, message });
@@ -890,7 +981,7 @@ async function main(args) {
         } else positional.push(args[i]);
     }
     const [command, ...folders] = positional;
-    const run = { find, finish, refresh, check, connect }[command];
+    const run = { find, finish, lock, refresh, check, connect }[command];
     if (!run || (run !== find && run !== connect && !folders.length)) {
         console.log(kUsage);
         return command === undefined || command === "--help" ? 0 : 1;

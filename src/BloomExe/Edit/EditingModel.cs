@@ -2169,8 +2169,16 @@ namespace Bloom.Edit
                 || _currentlyDisplayedBook == null
                 // The page layout update is rewriting the book on another thread and must have it
                 // to itself: a click on a page then must not save the book or load a page of it.
-                || BookProcessor.IsPageLayoutUpdateUnderway(CurrentBook);
+                || BookProcessor.IsPageLayoutUpdateUnderway(CurrentBook)
+                || IsCurrentBookLockedByAi;
         }
+
+        /// <summary>
+        /// True while an AI is changing the files of the current book. We hold an older copy then, which
+        /// must not be saved, and which is read again when the AI has finished (see BookLocks).
+        /// </summary>
+        private bool IsCurrentBookLockedByAi =>
+            AiChat.BookLocks.Current?.IsLocked(CurrentBook.FolderPath) == true;
 
         // We set this true for the interval between starting to navigate to a new
         // page and when it is loaded. This prevents trying to save when things are in an unstable state
@@ -2341,7 +2349,8 @@ namespace Bloom.Edit
                 haveSelectedBook: selectedBook != null,
                 selectedBookIsTheOneDisplayed: selectedBook != null
                     && selectedBook == _currentlyDisplayedBook,
-                discardingForExternalChange: _reloadFromDiskOnLeavingEditTab,
+                discardingForExternalChange: _reloadFromDiskOnLeavingEditTab
+                    || (selectedBook != null && IsCurrentBookLockedByAi),
                 havePageToSave: _havePageToSave && _pageSelection.CurrentSelection != null,
                 editing: _stateMachine.Editing
             );

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -140,6 +141,8 @@ namespace Bloom.AiChat
             // The snapshot tool finds this folder by itself, except where Codex shuts it in, because there
             // Windows gives a program another folder for its local data.
             start.Environment["CONNECT_MY_AI_SNAPSHOTS"] = SnapshotTool.StoresFolder;
+            // Tells Bloom, when the guide's tools ask it to lock a book, that it can stop this AI.
+            start.Environment["CONNECT_MY_AI_CHAT"] = Path.GetFileName(workFolder);
             AdjustEnvironment(start.Environment);
             lock (_startLock)
             {

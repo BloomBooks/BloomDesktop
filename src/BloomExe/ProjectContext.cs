@@ -283,6 +283,8 @@ namespace Bloom
                                 typeof(ExternalApi),
                                 typeof(AiChat.WhatBloomShows),
                                 typeof(AiChat.AiChatApi),
+                                typeof(AiChat.BookLocks),
+                                typeof(AiChat.BookLockApi),
                                 typeof(BrandingPreviewApi),
                                 typeof(PublishView),
                             }.Contains(t)
@@ -498,6 +500,7 @@ namespace Bloom
             web.controllers.CommonApi.CurrentCollectionSettings = collectionSettings;
             web.controllers.CommonApi.CurrentTabSelection = _scope.Resolve<WorkspaceTabSelection>();
             AiChat.WhatBloomShows.Current = _scope.Resolve<AiChat.WhatBloomShows>();
+            AiChat.BookLocks.Current = _scope.Resolve<AiChat.BookLocks>();
             server.EnsureListening();
 
             // A few APIs are now registered in the constructor of ApplicationContainer
@@ -570,6 +573,7 @@ namespace Bloom
             _scope.Resolve<WorkspaceApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<ExternalApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<AiChat.AiChatApi>().RegisterWithApiHandler(server.ApiHandler);
+            _scope.Resolve<AiChat.BookLockApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<BrandingPreviewApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<LoggerApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<AnalyticsApi>().RegisterWithApiHandler(server.ApiHandler);
@@ -1066,6 +1070,7 @@ namespace Bloom
             web.controllers.CommonApi.CurrentCollectionSettings = null;
             web.controllers.CommonApi.CurrentTabSelection = null;
             AiChat.WhatBloomShows.Current = null;
+            AiChat.BookLocks.Current = null;
 
             try
             {
