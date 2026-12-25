@@ -96,40 +96,7 @@ namespace Bloom.Book
             FixDefaultsIfAppropriate();
         }
 
-        /// <summary>
-        /// Read meta.json, publish-settings.json and appearance.json again, in place of what we have in
-        /// memory, because something other than Bloom may have changed them.
-        /// </summary>
-        public void ReloadFromDisk()
-        {
-            // Reading the file into the present settings would keep one that the file no longer has.
-            AppearanceSettings.AllowLaterInstance(FolderPath);
-            AppearanceSettings = new AppearanceSettings();
-            UpdateFromDisk();
-        }
-
-        /// <summary>
-        /// Whether this is the folder of a book, judged by the two files that every book has.
-        /// (CommandLineBookUploader.IsBookFolder also takes a book that has lost its meta.json.)
-        /// </summary>
-        internal static bool IsBookFolder(string folder) =>
-            RobustFile.Exists(Path.Combine(folder, MetaDataFileName))
-            && !string.IsNullOrEmpty(
-                BookStorage.FindBookHtmlInFolder(folder, notifyIfFolderMissing: false)
-            );
-
-        /// <summary>
-        /// The folder beside <paramref name="oldFolder"/> that now holds the book with this id, for when
-        /// the book is no longer in that folder. Null if there is none.
-        /// </summary>
-        internal static string FindRenamedFolder(string oldFolder, string bookId) =>
-            Directory
-                .EnumerateDirectories(Path.GetDirectoryName(oldFolder))
-                .FirstOrDefault(folder =>
-                    IsBookFolder(folder) && BookMetaData.FromFolder(folder)?.Id == bookId
-                );
-
-        private void UpdateFromDisk()
+        public void UpdateFromDisk()
         {
             _metadata = BookMetaData.FromFolder(FolderPath);
             if (_metadata == null)

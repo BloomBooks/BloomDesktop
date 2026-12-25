@@ -98,17 +98,17 @@ namespace Bloom
         private bool _contactsOnlyBloomServer;
 
         /// <summary>
-        /// Create a browser, with its own new environment, for OffScreenBrowser. Normally the pages it
-        /// shows send requests only to Bloom's own server, so it skips the proxy (see InitWebView). As with the
+        /// Create a browser, with its own new environment, for OffScreenBrowser. The pages it shows send
+        /// requests only to Bloom's own server, so it skips the proxy (see InitWebView). As with the
         /// default constructor, initialization is kicked off unawaited; callers wait on
         /// <see cref="IsReadyToNavigate"/> before navigating.
         /// </summary>
-        internal static WebView2Browser CreateForOffScreenUse(bool contactsOnlyBloomServer)
+        internal static WebView2Browser CreateForOffScreenUse()
         {
             // As in CreateWithInjectedEnvironment, the do-nothing constructor lets us set the fields
             // before InitWebView runs.
             var browser = new WebView2Browser("dummy");
-            browser._contactsOnlyBloomServer = contactsOnlyBloomServer;
+            browser._contactsOnlyBloomServer = true;
             browser.InitializeComponent();
             _ = browser.InitWebView();
             return browser;

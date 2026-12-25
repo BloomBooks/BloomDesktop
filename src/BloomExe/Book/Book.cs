@@ -276,7 +276,7 @@ namespace Bloom.Book
 
         public void UpdateBookInfoFromDisk()
         {
-            BookInfo.ReloadFromDisk();
+            BookInfo.UpdateFromDisk();
             //History.BookHistory.AddEvent(this, BookHistoryEventType, "Updated book info from disk");
         }
 

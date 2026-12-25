@@ -83,7 +83,7 @@ namespace BloomTests
         public string GetHeader(string name) =>
             _headers.TryGetValue(name, out var value) ? value : null;
 
-        public string RequestContentType { get; set; }
+        public string RequestContentType { get; }
         public string ResponseContentType { private get; set; }
 
         /// <summary>

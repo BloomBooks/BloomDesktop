@@ -124,7 +124,7 @@ namespace BloomTests.Publish.Video
         [TestCase("videoWithoutAudio.mp4", false)]
         public void VideoHasAudio_correctResult(string fileName, bool result)
         {
-            using var rvw = new RecordVideoWindow(null);
+            var rvw = new RecordVideoWindow(null);
             var path = FileLocationUtilities.GetFileDistributedWithApplication(
                 _pathToTestImages,
                 fileName
@@ -135,7 +135,7 @@ namespace BloomTests.Publish.Video
         [Test]
         public void GetSuggestedSaveFileNameBase_Simple()
         {
-            using var obj = new RecordVideoWindow(null);
+            var obj = new RecordVideoWindow(null);
             SIL.Reflection.ReflectionHelper.SetField(
                 obj,
                 "_pathToRealBook",
@@ -153,7 +153,7 @@ namespace BloomTests.Publish.Video
             ///////////
             // Setup //
             ///////////
-            using var obj = new RecordVideoWindow(null);
+            var obj = new RecordVideoWindow(null);
 
             // Setup videoSettings (the settings from the Bloom Player preview)
             obj.SetVideoSettingsFromPreview("{\"lang\":\"l2\"}");

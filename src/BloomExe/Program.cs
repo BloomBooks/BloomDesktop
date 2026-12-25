@@ -284,9 +284,6 @@ namespace Bloom
                     "getfonts",
                     "changeLayout",
                     "createArtifacts",
-                    "processBook",
-                    "checkBook",
-                    "aiImages",
                     "spreadsheetExport",
                     // The spreadsheetImport verb is commented out; see SpreadsheetImportCommand.cs.
                     // "spreadsheetImport",
@@ -1376,9 +1373,6 @@ namespace Bloom
                         typeof(GetUsedFontsParameters),
                         typeof(ChangeLayoutParameters),
                         typeof(CreateArtifactsParameters),
-                        typeof(ProcessBookParameters),
-                        typeof(CheckBookParameters),
-                        typeof(AiImagesParameters),
                         typeof(SendFontAnalyticsParameters),
                         typeof(SpreadsheetExportParameters),
                         // typeof(SpreadsheetImportParameters),
@@ -1392,9 +1386,6 @@ namespace Bloom
                     (GetUsedFontsParameters opts) => GetUsedFontsCommand.Handle(opts),
                     (ChangeLayoutParameters opts) => ChangeLayoutCommand.Handle(opts),
                     (CreateArtifactsParameters opts) => CreateArtifactsCommand.Handle(opts),
-                    (ProcessBookParameters opts) => ProcessBookCommand.Handle(opts),
-                    (CheckBookParameters opts) => CheckBookCommand.Handle(opts),
-                    (AiImagesParameters opts) => HandleAiImages(opts),
                     (SendFontAnalyticsParameters opts) => SendFontAnalyticsCommand.Handle(opts),
                     (SpreadsheetExportParameters opts) => SpreadsheetExportCommand.Handle(opts),
                     // We don't have a way to get the CollectionSettings object for the Import process.
@@ -1428,18 +1419,6 @@ namespace Bloom
             using (InitializeAnalytics())
             {
                 return await UploadCommand.Handle(opts);
-            }
-        }
-
-        /// <summary>
-        /// With analytics, because the AI Image Editor reports a run without its window just as it
-        /// reports one in it.
-        /// </summary>
-        private static async Task<int> HandleAiImages(AiImagesParameters opts)
-        {
-            using (InitializeAnalytics())
-            {
-                return await AiImagesCommand.Handle(opts);
             }
         }
 

@@ -31,9 +31,6 @@ namespace Bloom
             return Application.OpenForms.OfType<Shell>().FirstOrDefault();
         }
 
-        /// <summary>See WorkspaceView.NavigationLocked.</summary>
-        internal bool NavigationLocked => _workspaceView.NavigationLocked;
-
         public static Form GetShellOrOtherOpenForm()
         {
             Form form = GetShellOrNull();

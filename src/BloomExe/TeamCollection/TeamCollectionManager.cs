@@ -505,29 +505,6 @@ namespace Bloom.TeamCollection
         }
 
         /// <summary>
-        /// Whether the collection in this folder is a Team Collection, judged only by its files, so
-        /// it can be asked about a collection that is not open.
-        /// </summary>
-        public static bool IsTeamCollectionFolder(string localCollectionFolder)
-        {
-            return !string.IsNullOrEmpty(localCollectionFolder)
-                && RobustFile.Exists(GetTcLinkPathFromLcPath(localCollectionFolder));
-        }
-
-        /// <summary>
-        /// Whether this book folder is in a Team Collection, open or not (see
-        /// <see cref="IsTeamCollectionFolder"/>).
-        /// </summary>
-        public static bool IsBookFolderInTeamCollection(string bookFolder)
-        {
-            return IsTeamCollectionFolder(
-                Path.GetDirectoryName(
-                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(bookFolder))
-                )
-            );
-        }
-
-        /// <summary>
         /// This gets set when we join a new TeamCollection so that the merge we do
         /// later as we open it gets the special behavior for this case.
         /// </summary>

@@ -23,11 +23,6 @@ namespace Bloom.Api
         public bool HandleOnUIThread = true;
         public bool RequiresSync = true; // set false if handler does its own thread-handling.
         public bool DoMeasure = false;
-
-        /// <summary>
-        /// True if what is posted must not get into a problem report, because it can be what a person said.
-        /// </summary>
-        public bool PostIsPrivate = false;
         public string MeasurementLabel;
         public Func<string> FunctionToGetLabel;
 
@@ -412,40 +407,33 @@ namespace Bloom.Api
 
             if (handlerException != null)
             {
-                AddDetails(handlerException, endpointRegistration, request);
+                // Add whatever extra information we can from the request to the exception.
+                var rawUrl = request._requestInfo.RawUrl;
+                handlerException.Data.Add("Raw Url", rawUrl);
+                handlerException.Data.Add(
+                    "HTTP Method",
+                    request._requestInfo.HttpMethod.ToString()
+                );
+                if (request.HttpMethod == HttpMethods.Post)
+                {
+                    var contentType =
+                        request.RequestContentType?.ToLowerInvariant() ?? string.Empty;
+                    if (contentType.Contains("application/json"))
+                    {
+                        var postJson = request.GetPostJsonOrNull();
+                        if (!string.IsNullOrEmpty(postJson))
+                            handlerException.Data.Add("Post JSON", postJson);
+                    }
+                    else
+                    {
+                        var postString = request.GetPostStringOrNull();
+                        if (!string.IsNullOrEmpty(postString))
+                            handlerException.Data.Add("Post String", postString);
+                    }
+                }
                 ExceptionDispatchInfo.Capture(handlerException).Throw();
             }
             return true;
-        }
-
-        /// <summary>
-        /// Add to an exception what we know about the request that caused it, for a problem report.
-        /// </summary>
-        internal static void AddDetails(
-            Exception exception,
-            BaseEndpointRegistration endpointRegistration,
-            ApiRequest request
-        )
-        {
-            var rawUrl = request._requestInfo.RawUrl;
-            exception.Data.Add("Raw Url", rawUrl);
-            exception.Data.Add("HTTP Method", request._requestInfo.HttpMethod.ToString());
-            if (request.HttpMethod == HttpMethods.Post && !endpointRegistration.PostIsPrivate)
-            {
-                var contentType = request.RequestContentType?.ToLowerInvariant() ?? string.Empty;
-                if (contentType.Contains("application/json"))
-                {
-                    var postJson = request.GetPostJsonOrNull();
-                    if (!string.IsNullOrEmpty(postJson))
-                        exception.Data.Add("Post JSON", postJson);
-                }
-                else
-                {
-                    var postString = request.GetPostStringOrNull();
-                    if (!string.IsNullOrEmpty(postString))
-                        exception.Data.Add("Post String", postString);
-                }
-            }
         }
 
         public string RequestContentType => _requestInfo.RequestContentType;

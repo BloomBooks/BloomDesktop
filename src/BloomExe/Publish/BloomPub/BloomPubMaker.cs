@@ -604,10 +604,6 @@ namespace Bloom.Publish.BloomPub
             string creator = kCreatorBloom
         )
         {
-            // The Publish tab's preview comes straight here, not through CreateBloomPub. ExternalApi relies
-            // on this mark to keep process-book from moving the file locator that we are about to set.
-            using var _longOperation = FreezeDoctorSupport.LongOperation("making a BloomPUB");
-
             // MakeDeviceXmatterTempBook needs to be able to copy customCollectionStyles.css etc into parent of bookFolderPath
             var htmPath = BookStorage.FindBookHtmlInFolder(bookFolderPath);
             var tentativeBookFolderPath = Path.Combine(

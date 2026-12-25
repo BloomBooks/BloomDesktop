@@ -142,18 +142,11 @@ namespace Bloom.Book
         /// the dialog's log (BL-16893). A caller that wants the dialog to say what is happening
         /// writes that itself before calling (see UpdatePageLayoutIfNeededThen). It may be called on
         /// whatever thread this runs on; the progress objects we use marshal for themselves.
-        ///
-        /// <paramref name="textFitProblems"/>, if given, receives an entry for each page that has text
-        /// that does not fit, or that could not be checked for it. (The marks that show this in the
-        /// Edit tab are not saved in the book by this pass.)
-        ///
-        /// A page that fails throws a PageProcessingException, which says which page.
         /// </summary>
         public static int ProcessBook(
             Book book,
             bool fitImageTextSplits = false,
-            IProgress progress = null,
-            List<PageTextFit> textFitProblems = null
+            IProgress progress = null
         )
         {
             // Drop the status lines (see the summary); the percent, warnings and errors still get
@@ -170,7 +163,7 @@ namespace Bloom.Book
             //    be missing. See BookStorage.EnsureHasLinksToStylesheets.
             // Log the book's identity so a developer can replay this exact run without BloomBridge,
             // e.g.  POST http://localhost:<port>/bloom/api/external/process-book  {"id":"<id>"}
-            // (The book must not be open in the Edit or Publish tab.) The id is the book's bookInstanceId.
+            // (Bloom must be on the Collection tab.) The id is the book's bookInstanceId.
             Log(
                 $"book id={book.ID} folder=\"{book.FolderPath}\" title=\"{book.NameBestForUserDisplay}\""
             );
@@ -241,7 +234,7 @@ namespace Bloom.Book
             //
             // The browser loads the pages one after another into the same control, so its renderer keeps
             // the compiled editing bundle from one page to the next; a new renderer for every page roughly
-            // doubles the time per page. See LoadPageForEditing for what that requires.
+            // doubles the time per page. See ProcessOnePage for what that requires.
             using (var browser = new OffScreenBrowser())
             {
                 try
@@ -253,24 +246,7 @@ namespace Bloom.Book
                     foreach (var page in pages)
                     {
                         pageIndex++;
-                        var pageIdentity = PageIdentity.Of(page, pageIndex);
-                        PageTextFit textFit;
-                        try
-                        {
-                            textFit = ProcessOnePage(
-                                book,
-                                browser,
-                                page,
-                                pageIdentity,
-                                fitImageTextSplits
-                            );
-                        }
-                        catch (Exception e)
-                        {
-                            throw new PageProcessingException(pageIdentity, e);
-                        }
-                        if (textFit.IsWorthReporting)
-                            textFitProblems?.Add(textFit);
+                        ProcessOnePage(book, browser, page, fitImageTextSplits);
 
                         // We deliberately do NOT write a per-page status message here. The progress
                         // dialog is determinate, so the percent bar already shows how far we are; a
@@ -698,68 +674,12 @@ namespace Bloom.Book
             SIL.Reporting.Logger.WriteEvent(line);
         }
 
-        /// <summary>
-        /// Load one page off-screen, let its own code lay it out, and put the result in the book.
-        /// Returns whether its text fits.
-        /// </summary>
-        private static PageTextFit ProcessOnePage(
+        private static void ProcessOnePage(
             Book book,
             OffScreenBrowser browser,
             IPage page,
-            PageIdentity pageIdentity,
             bool fitImageTextSplits
         )
-        {
-            LoadPageForEditing(book, browser, page);
-
-            // Ask the bundle to gather the (now browser-processed) page content. It stashes the
-            // result on window for us to poll, rather than posting to the live editView API (which
-            // would feed the live EditingModel and corrupt the live editor's state).
-            // The boolean tells the bundle whether to auto-fit simple image/text origami splits before
-            // capturing (see fitImageOverTextSplits in bloomEditing.ts).
-            // Fire-and-forget: capture is asynchronous (it stashes onto window.__bloomExternalPageContent
-            // when it finishes) and we poll for that below, so there is no result to wait for here.
-            browser.RunJavascriptFireAndForget(
-                $"window.editablePageBundle.captureContentForExternalProcessing({(fitImageTextSplits ? "true" : "false")})"
-            );
-
-            var captured = WaitForJavascriptResult(
-                browser,
-                "window.__bloomExternalPageContent || ''",
-                "the page content to be captured",
-                page.Id
-            );
-
-            if (captured.StartsWith("ERROR:", StringComparison.Ordinal))
-            {
-                throw new ApplicationException(
-                    $"process-book: failed to capture page {page.Id}: {captured}"
-                );
-            }
-
-            var textFit = PageTextFit.FromCapturedContent(
-                pageIdentity,
-                captured,
-                out var pageContent
-            );
-            var editedDom = EditingModel.GetEditedPageDomFromBrowserContent(pageContent);
-            // Force a full update so shared/derived data (titles, metadata) is sucked in, matching
-            // what the live editor does when leaving a page that changed such data. We delay the
-            // actual write to disk until a single Book.Save() after all pages are processed.
-            book.UpdateDomFromEditedPage(
-                editedDom,
-                out _,
-                needToDoFullSave: true,
-                anythingChanged: out _
-            );
-            return textFit;
-        }
-
-        /// <summary>
-        /// Load one page off-screen as the Edit tab would show it, and wait until its own code has laid
-        /// it out.
-        /// </summary>
-        internal static void LoadPageForEditing(Book book, OffScreenBrowser browser, IPage page)
         {
             var dom = book.GetEditableHtmlDomForPage(page);
             // So the page's relative links (images, css) resolve against the book folder.
@@ -806,6 +726,42 @@ namespace Bloom.Book
                 "the editing bundle to initialize",
                 page.Id
             );
+
+            // Ask the bundle to gather the (now browser-processed) page content. It stashes the
+            // result on window for us to poll, rather than posting to the live editView API (which
+            // would feed the live EditingModel and corrupt the live editor's state).
+            // The boolean tells the bundle whether to auto-fit simple image/text origami splits before
+            // capturing (see fitImageOverTextSplits in bloomEditing.ts).
+            // Fire-and-forget: capture is asynchronous (it stashes onto window.__bloomExternalPageContent
+            // when it finishes) and we poll for that below, so there is no result to wait for here.
+            browser.RunJavascriptFireAndForget(
+                $"window.editablePageBundle.captureContentForExternalProcessing({(fitImageTextSplits ? "true" : "false")})"
+            );
+
+            var pageContent = WaitForJavascriptResult(
+                browser,
+                "window.__bloomExternalPageContent || ''",
+                "the page content to be captured",
+                page.Id
+            );
+
+            if (pageContent.StartsWith("ERROR:", StringComparison.Ordinal))
+            {
+                throw new ApplicationException(
+                    $"process-book: failed to capture page {page.Id}: {pageContent}"
+                );
+            }
+
+            var editedDom = EditingModel.GetEditedPageDomFromBrowserContent(pageContent);
+            // Force a full update so shared/derived data (titles, metadata) is sucked in, matching
+            // what the live editor does when leaving a page that changed such data. We delay the
+            // actual write to disk until a single Book.Save() after all pages are processed.
+            book.UpdateDomFromEditedPage(
+                editedDom,
+                out _,
+                needToDoFullSave: true,
+                anythingChanged: out _
+            );
         }
 
         /// <summary>
@@ -827,19 +783,6 @@ namespace Bloom.Book
             string whatWeAreWaitingFor,
             string pageId,
             int timeoutMs = kReadyTimeoutMs
-        ) =>
-            PollForJavascriptResult(browser, script, timeoutMs)
-            ?? throw new ApplicationException(
-                $"process-book: timed out waiting for {whatWeAreWaitingFor} on page {pageId}."
-            );
-
-        /// <summary>
-        /// As <see cref="WaitForJavascriptResult"/>, but returns null if we time out.
-        /// </summary>
-        internal static string PollForJavascriptResult(
-            OffScreenBrowser browser,
-            string script,
-            int timeoutMs
         )
         {
             var timer = Stopwatch.StartNew();
@@ -850,7 +793,9 @@ namespace Bloom.Book
                     return result;
                 Thread.Sleep(20);
             }
-            return null;
+            throw new ApplicationException(
+                $"process-book: timed out waiting for {whatWeAreWaitingFor} on page {pageId}."
+            );
         }
     }
 }

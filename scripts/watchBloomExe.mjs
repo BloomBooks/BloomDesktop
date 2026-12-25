@@ -173,17 +173,6 @@ if (options.dontDisturb) {
     dotnetArgs.push("--dont-disturb");
 }
 
-// When this worktree has its own user settings folder, its Bloom keeps to it, so it opens the
-// collection that is first in that folder's list and not the one the developer's other Blooms use.
-const ownUserSettingsFolder = path.join(
-    options.repoRoot,
-    "output",
-    "bloom-user-settings",
-);
-if (existsSync(ownUserSettingsFolder)) {
-    dotnetArgs.push("--user-settings-folder", ownUserSettingsFolder);
-}
-
 if (effectiveVitePort) {
     dotnetArgs.push("--vite-port", String(effectiveVitePort));
 }

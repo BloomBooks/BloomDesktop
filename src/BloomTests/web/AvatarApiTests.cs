@@ -126,16 +126,9 @@ namespace BloomTests.web
         public void ExternalLogin_WithPhotoUrl_RegistersKnownPhotoMapping()
         {
             var client = new BloomLibraryBookApiClient();
-            new ExternalApi(
-                client,
-                null,
-                null,
-                null,
-                null,
-                null,
-                _cache,
-                null
-            ).RegisterWithApiHandler(_server.ApiHandler);
+            new ExternalApi(client, null, null, null, null, null, _cache).RegisterWithApiHandler(
+                _server.ApiHandler
+            );
 
             var md5 = AvatarCache.Md5OfEmail("user@example.com");
             // Sanity: no mapping before login.
@@ -159,16 +152,9 @@ namespace BloomTests.web
         public void ExternalLogin_WithoutPhotoUrl_DoesNotRegisterAndDoesNotThrow()
         {
             var client = new BloomLibraryBookApiClient();
-            new ExternalApi(
-                client,
-                null,
-                null,
-                null,
-                null,
-                null,
-                _cache,
-                null
-            ).RegisterWithApiHandler(_server.ApiHandler);
+            new ExternalApi(client, null, null, null, null, null, _cache).RegisterWithApiHandler(
+                _server.ApiHandler
+            );
 
             var md5 = AvatarCache.Md5OfEmail("user@example.com");
             // Sanity: no mapping before login.
@@ -191,16 +177,9 @@ namespace BloomTests.web
         public void ExternalLogin_WithPhotoUrlCapitalUrl_RegistersKnownPhotoMapping()
         {
             var client = new BloomLibraryBookApiClient();
-            new ExternalApi(
-                client,
-                null,
-                null,
-                null,
-                null,
-                null,
-                _cache,
-                null
-            ).RegisterWithApiHandler(_server.ApiHandler);
+            new ExternalApi(client, null, null, null, null, null, _cache).RegisterWithApiHandler(
+                _server.ApiHandler
+            );
 
             var md5 = AvatarCache.Md5OfEmail("user@example.com");
             // Sanity: no mapping before login.

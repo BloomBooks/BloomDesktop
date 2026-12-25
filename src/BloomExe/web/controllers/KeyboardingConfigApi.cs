@@ -14,13 +14,6 @@ namespace Bloom.web.controllers
                 "keyboarding/useLongpress",
                 (ApiRequest request) =>
                 {
-                    if (Program.RunningInConsoleMode)
-                    {
-                        // Nobody is typing, and there is no form to ask. (The processBook command
-                        // loads editable pages, which ask this.)
-                        request.ReplyWithText("false");
-                        return;
-                    }
                     try
                     {
                         //detect if some keyboarding system is active, e.g. KeyMan. If it is, don't enable LongPress

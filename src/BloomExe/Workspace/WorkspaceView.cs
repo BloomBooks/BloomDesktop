@@ -861,7 +861,7 @@ window.showWorkspaceInitializationFailure = function(message) {
             // here disables it for free). Reporting the lock itself, rather than making the
             // Publish tab infer it from the tab states, lets that switcher lock and unlock in
             // exact step with the main tabs. See BL-16654.
-            tabInfo.navigationLocked = NavigationLocked;
+            tabInfo.navigationLocked = !_tabsEnabled;
             return tabInfo;
         }
 
@@ -878,10 +878,7 @@ window.showWorkspaceInitializationFailure = function(message) {
             if (tabId == "publish" && !_model.ShowPublishTab)
                 return "hidden";
 
-            var disabled =
-                !_tabsEnabled
-                || (tabId == "edit" && _model.EditTabLocked)
-                || (tabId == "publish" && _model.PublishTabLocked);
+            var disabled = !_tabsEnabled || (tabId == "edit" && _model.EditTabLocked);
 
             return disabled ? "disabled" : "enabled";
         }
@@ -1895,12 +1892,6 @@ window.showWorkspaceInitializationFailure = function(message) {
             Logger.WriteEvent("User clicked the 'Report a Problem' menu item");
             ProblemReportApi.ShowProblemDialog(this, null);
         }
-
-        /// <summary>
-        /// True while some operation has made itself modal with SetTabsEnabled(false): an upload, a
-        /// Reading App Builder action, or a modal dialog in the Edit tab.
-        /// </summary>
-        internal bool NavigationLocked => !_tabsEnabled;
 
         /// <summary>
         /// Ask the tab bar to stop offering the tabs (or to offer them again).

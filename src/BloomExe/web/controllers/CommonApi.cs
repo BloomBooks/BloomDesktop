@@ -11,7 +11,6 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.MiscUI;
-using Bloom.TeamCollection;
 using Bloom.Utils;
 using Bloom.web;
 using Bloom.Workspace;
@@ -43,14 +42,6 @@ namespace Bloom.web.controllers
         // Instead the project scope sets this when it opens a collection (see ProjectContext).
         public static CollectionSettings CurrentCollectionSettings { get; set; }
 
-        // Says which workspace tab the currently-open project is showing, or null if no project is
-        // open. Set by the project scope for the same reason as CurrentCollectionSettings.
-        public static WorkspaceTabSelection CurrentTabSelection { get; set; }
-
-        // The handler we are registered with, so that common/instanceInfo can list the external/
-        // endpoints this Bloom has.
-        private BloomApiHandler _apiHandler;
-
         // Called by autofac, which creates the one instance and registers it with the server.
         public CommonApi(BookSelection bookSelection)
         {
@@ -59,7 +50,6 @@ namespace Bloom.web.controllers
 
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            _apiHandler = apiHandler;
             apiHandler.RegisterEndpointHandler("uiLanguages", HandleUiLanguages, false); // App
             apiHandler.RegisterEndpointHandler("currentUiLanguage", HandleCurrentUiLanguage, false); // App
             apiHandler.RegisterEndpointHandler("bubbleLanguages", HandleBubbleLanguages, false); // Move to EditingViewApi
@@ -230,14 +220,7 @@ namespace Bloom.web.controllers
                 false,
                 false
             );
-            // Without requiresSync, so that a program can still find out what this Bloom is and is doing
-            // while a long API call holds the lock. It only reads.
-            apiHandler.RegisterEndpointHandler(
-                "common/instanceInfo",
-                HandleInstanceInfo,
-                false,
-                requiresSync: false
-            );
+            apiHandler.RegisterEndpointHandler("common/instanceInfo", HandleInstanceInfo, false);
             // This is useful for debugging TypeScript code, especially on Linux.  I wouldn't necessarily expect
             // to see it used anywhere in code that gets submitted and merged.
             apiHandler.RegisterEndpointHandler(
@@ -279,12 +262,6 @@ namespace Bloom.web.controllers
             );
         }
 
-        /// <summary>
-        /// Describe this running Bloom to a program outside it: which version and process it is, its
-        /// ports, and what the user has open. Every Bloom answers this one, so what a newer Bloom adds
-        /// belongs here, where a program can see that a field is missing, rather than in a new endpoint,
-        /// since most Blooms answer a call to an endpoint they lack by showing the user a problem.
-        /// </summary>
         private void HandleInstanceInfo(ApiRequest request)
         {
             if (request.HttpMethod != HttpMethods.Get)
@@ -297,34 +274,10 @@ namespace Bloom.web.controllers
             int? vitePort = ReactControl.TryGetActiveViteDevPort(out var activeVitePort)
                 ? activeVitePort
                 : null;
-            // Read each of these once: this is not the UI thread, so they can change as we go.
-            var collection = CurrentCollectionSettings;
-            var whatBloomShows = AiChat.WhatBloomShows.Current;
-            var activeTab = CurrentTabSelection?.ActiveTab;
-            var selectedBookFolder = _bookSelection.CurrentSelection?.FolderPath;
             request.ReplyWithJson(
                 new
                 {
                     instanceKind = "running-bloom",
-                    version = Shell.GetShortVersionInfo(),
-                    channel = ApplicationUpdateSupport.ChannelName,
-                    // Which external/ endpoints this Bloom has. Empty until a collection is open.
-                    externalEndpoints = _apiHandler.GetRegisteredEndpoints(
-                        BloomApiHandler.kExternalPrefix
-                    ),
-                    activeTab = activeTab?.ToString(),
-                    isTeamCollection = TeamCollectionManager.IsTeamCollectionFolder(
-                        collection?.FolderPath
-                    ),
-                    selectedBookFolder,
-                    // While this is true, Bloom has its own copy of that book's pages and will save it
-                    // over a change made to the files.
-                    selectedBookIsOpenInEditTab = activeTab == WorkspaceTab.edit
-                        && selectedBookFolder != null,
-                    // The id of the page that is open in the Edit tab, and the tool that the Publish
-                    // tab is showing; null when that tab is not active.
-                    openPageId = whatBloomShows?.PageId,
-                    publishTool = whatBloomShows?.PublishTool,
                     processId = Process.GetCurrentProcess().Id,
                     executablePath,
                     executableDirectory = Path.GetDirectoryName(executablePath),
@@ -333,8 +286,8 @@ namespace Bloom.web.controllers
                     // The folder of the editable collection this instance has open. An external tool that
                     // has written/updated a book folder can find the right Bloom (when several are running)
                     // by matching the parent of its book folder against this path.
-                    editableCollectionFolder = collection?.FolderPath,
-                    collectionName = collection?.CollectionName,
+                    editableCollectionFolder = CurrentCollectionSettings?.FolderPath,
+                    collectionName = CurrentCollectionSettings?.CollectionName,
                     serverUrl = BloomServer.ServerUrl,
                     serverUrlWithBloomPrefix = BloomServer.ServerUrlWithBloomPrefixEndingInSlash,
                     workspaceTabsUrl = BloomServer.ServerUrlWithBloomPrefixEndingInSlash

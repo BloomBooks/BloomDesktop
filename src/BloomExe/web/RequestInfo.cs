@@ -155,7 +155,7 @@ namespace Bloom.Api
         // while it is being served (notably for thumbnails and media), so we require
         // FileShare.ReadWrite | FileShare.Delete.
         // robustfile-hook: allow FileStream
-        internal static FileStream OpenSharedReadStreamWithRetry(string path)
+        private static FileStream OpenSharedReadStreamWithRetry(string path)
         {
             return RetryUtility.Retry(() =>
                 new FileStream(

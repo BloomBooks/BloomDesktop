@@ -21,12 +21,5 @@ namespace Bloom.Workspace
     public class WorkspaceTabSelection
     {
         public WorkspaceTab ActiveTab;
-
-        /// <summary>
-        /// The Publish tab's tool that the user chose, as the front end names it ("pdf", "web",
-        /// "bloompub", "apps", "epub", "video"), or null if they have not chosen one since they came
-        /// to that tab.
-        /// </summary>
-        public string PublishToolLastChosen;
     }
 }
