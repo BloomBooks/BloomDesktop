@@ -2,6 +2,7 @@
 
 ```
 node page-pictures.mjs  <book> --out <folder> [--pages 4,7,cover] [--show fr] [--before <earlier>]
+node page-pictures.mjs  <book> --out <folder> --bubbles 4
 node check-fit.mjs      <book or collection> [--before <earlier>]
 node text-sizes.mjs     <book or collection>
 node list-pictures.mjs  <book or collection>... [--below 150]
@@ -14,6 +15,9 @@ Node 20 or later, nothing to install.
 
 - **page-pictures** makes a sheet of the whole book, single pages, or before and after at the same scale. A picture always holds whole
   pages. `--show fr` turns on a language in the picture only. For a collection it shows a few pages of each book.
+- **page-pictures --bubbles** is for placing speech bubbles: the canvas of a page, enlarged, under a grid in the pixels that `data-bubble`
+  counts in, and the end of each tail close up. It draws the bubbles from `data-bubble`, so that they show before Bloom has drawn them. Speech
+  bubbles come out as in Bloom; other shapes with an outline are drawn as speech bubbles too.
 - **check-fit** measures the ink of every word: words cut off, text beyond its box or on other text, text near the edge of the page or
   touching a picture. With `--before` it lists only what got worse, also a text that came much closer to a picture and a picture that
   shrank. It prints the usual and the smallest gap between text and picture of each book. Look at the pages that it names, and at some
