@@ -30,6 +30,8 @@ interface IDescription {
     freePlan?: string;
     // What helps when the models of the free plan are not good enough.
     paidPlan: string;
+    // What the maker calls the program.
+    programName: string;
     // What Bloom is going to install, about how large it is, and what the person does after that.
     program: string;
     // What the person finds on the page where they sign in.
@@ -46,6 +48,7 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         maker: "Anthropic",
         cost: "Needs a paid Claude plan.",
         paidPlan: "a paid Claude plan",
+        programName: "Claude Code",
         program:
             "Bloom will install Claude Code from Anthropic, about 330 MB. Then you sign in with your paid Claude account.",
         signIn: "Your web browser will open Anthropic’s page. The account needs a paid plan.",
@@ -57,6 +60,7 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         // There is a free plan too, but not with models that are good enough (see WeakModels.cs).
         cost: "Needs a paid ChatGPT plan.",
         paidPlan: "a paid ChatGPT plan",
+        programName: "Codex",
         program:
             "Bloom will install OpenAI’s program Codex, about 210 MB. Then you sign in with your paid ChatGPT account.",
         signIn: "Your web browser will open OpenAI’s page. The account needs a paid plan.",
@@ -67,6 +71,7 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         maker: "Google",
         cost: "Free to try, with a weekly limit.",
         paidPlan: "a paid Google AI plan",
+        programName: "Antigravity",
         freePlan: "The free plan has a weekly limit.",
         program:
             "Bloom will install Google’s program for this, Antigravity CLI (agy), about 340 MB. Then you can sign in or create a free account.",
@@ -102,7 +107,8 @@ export const AiAssistantCard: React.FunctionComponent<{
             css={css`
                 border-radius: 14px;
                 border: 1.5px solid ${props.chosen ? kBloomBlue : kChatBorder};
-                &:focus-within {
+                // Not for a button in a card that cannot be chosen, or it would look chosen.
+                &:has(input:focus-visible) {
                     border-color: ${kBloomBlue};
                 }
             `}
@@ -250,7 +256,9 @@ const NextStep: React.FunctionComponent<{
     description: IDescription;
 }> = (props) => {
     const { id, installed, setup } = props.assistant;
+    const [confirming, setConfirming] = React.useState(false);
     const start = () => {
+        setConfirming(false);
         if (installed)
             postJson("aiChat/signIn", {
                 assistant: id,
@@ -259,6 +267,43 @@ const NextStep: React.FunctionComponent<{
         else postString("aiChat/install", id);
     };
 
+    if (confirming) {
+        return (
+            <>
+                <div role="alert">
+                    This replaces{" "}
+                    {props.account?.email ?? "the account that you have"} in{" "}
+                    {props.description.programName}, also for other apps on this
+                    computer.
+                </div>
+                <div
+                    css={css`
+                        display: flex;
+                        gap: 8px;
+                    `}
+                >
+                    <Button
+                        size="small"
+                        variant="contained"
+                        data-testid={`ai-chat-replace-account-${id}`}
+                        onClick={start}
+                    >
+                        Continue
+                    </Button>
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        data-testid={`ai-chat-keep-account-${id}`}
+                        // The button that had the focus is gone, and this one is safe to press twice.
+                        autoFocus
+                        onClick={() => setConfirming(false)}
+                    >
+                        Cancel
+                    </Button>
+                </div>
+            </>
+        );
+    }
     if (setup?.problem) {
         return (
             <>
@@ -280,7 +325,9 @@ const NextStep: React.FunctionComponent<{
                         size="small"
                         variant="contained"
                         data-testid={`ai-chat-try-again-${id}`}
-                        onClick={start}
+                        onClick={
+                            props.account ? () => setConfirming(true) : start
+                        }
                     >
                         Try again
                     </Button>
@@ -330,7 +377,7 @@ const NextStep: React.FunctionComponent<{
                     size="small"
                     variant="outlined"
                     data-testid={`ai-chat-other-account-${id}`}
-                    onClick={start}
+                    onClick={() => setConfirming(true)}
                 >
                     Sign in with another account
                 </Button>
