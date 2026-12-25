@@ -1,9 +1,9 @@
 # Retiring CKEditor from Bloom's edit mode (BL-6681)
 
 **Status:** Stages 0 and 1 are on `master`. The plan was brought up to date on 2026-12-18 (§0 says
-what changed and what comes next; §12 holds the experiments that check it). The questions that
-wait for John are in §10, "Questions open on 2026-12-18". Live state is in
-[PROGRESS.md](PROGRESS.md).
+what changed and what comes next; §12 holds the experiments that check it). John answered its
+questions on 2026-12-25, and the answers are decisions 11 to 15 in §10; one question is still
+open there, under "Still open on 2026-12-25". Live state is in [PROGRESS.md](PROGRESS.md).
 
 **How this plan cites code.** It names files and functions, not line numbers: `master` takes about
 30 commits a day and a line number is wrong within a week. A few older sections still carry line
@@ -41,8 +41,8 @@ stack only arbitrates between that history and its own entries (§3).
   (§4.15). It records every change to the page with a `MutationObserver` and replaces the stack
   outright. Its four draft PRs were last touched on 2026-10-31 and conflict with `master` in 39
   files. The comment on BL-6681 of 2026-11-05 expected that work to land first; it has not, and
-  `master` has kept building on the stack instead. Which engine the new editor records typing into
-  is question 1 in §10.
+  `master` has kept building on the stack instead. On 2026-12-25 John decided that the new editor
+  records typing on the stack (§10 decision 11).
 - **Collection Settings is all React now.** The experimental features have a page of their own
   (`collection/settingsPages/ExperimentalPage.tsx`), so §4.12's instructions for the flag changed.
 
@@ -50,17 +50,18 @@ stack only arbitrates between that history and its own entries (§3).
 
 | Branch | What | State |
 | --- | --- | --- |
-| `BL-17003-undo-delete-canvas-element` (John) | Stage 2b: undo deleting a canvas element. Draft PR 8451 | Parked since 2026-10-13. Rebased onto `master` on 2026-12-18; PROGRESS.md says how it went and whether the rebase has been pushed |
-| `BL-17020-*` (Hatton) | The page history: draft PRs 8520, 8525, 8526, 8527, and the preparation PR 8521 | Not touched since 2026-10-31; not ours to rebase (§4.15) |
+| `BL-17003-undo-delete-canvas-element` (John) | Stage 2b: undo deleting a canvas element. Draft PR 8451 | Parked from 2026-10-13 to 2026-12-25. Rebased onto `master` as one commit, pushed on 2026-12-25, and PR 8451 now targets `master`; it waits for John's review (§10 decision 15) |
+| `BL-17020-*` (Hatton) | The page history: draft PRs 8520, 8525, 8526, 8527, and the preparation PR 8521 | Not touched since 2026-10-31; not ours to rebase (§4.15). This project redoes the changes of PR 8521 on `master` (§10 decision 13) |
 | `BL-17305-undo-pasted-picture` (Greenhouse) | Undo of a pasted picture, through `ImageUndoManager`. PR 9045 | Open, in review; independent of this plan |
-| `BL-6681-spike-no-ckeditor` (local) | The experiment branch of §12: a flag that starts the Edit tab without CKEditor | Not for merging |
+| `BL-6681-spike-no-ckeditor` | The experiment branch of §12: a flag that starts the Edit tab without CKEditor, and the throwaway slice of §12.3 | Not for merging, and no PR. It is on GitHub only for as long as the run of §12.4 needs it |
 
 ### What comes next
 
-**Stage 3, the replacement itself**, cut into seven slices (§6). The first slice, 3.0, is the flag
-and a measured list of what breaks when CKEditor is not loaded; §12 reports a first run of that
-experiment, done on 2026-12-18. No implementation of the later slices starts until John has
-reviewed this plan.
+**Stage 3, the replacement itself**, cut into seven slices (§6), each of which merges to `master`
+by itself, switched off, after John's review (§10 decision 12). The first slice, 3.0, is the flag
+and a measured list of what breaks when CKEditor is not loaded; §12 reports the experiments that
+check the design first. No slice is started until John says so: his answers of 2026-12-25 allow
+the experiments of §12.3 and §12.4 and nothing of Stage 3 itself.
 
 ## 1. Goals
 
@@ -871,7 +872,7 @@ skill with `translate="no"`, so no translator spends time on it and removing it 
 holds only while the release that carries the checkbox has not gone to beta: once its strings are
 sent for translation, the entry can no longer be removed or changed. So **the checkbox must be gone
 (Stage 5) before the beta of the release it first appears in**, which is the project's one
-calendar deadline (question 3 in §10). Slices 3.0 to 3.4 add no string and so start no clock. The
+calendar deadline (the question still open in §10). Slices 3.0 to 3.4 add no string and so start no clock. The
 obsolete token is deliberately not cleared from testers' saved settings when the flag goes; a
 stale token does nothing.
 
@@ -1089,20 +1090,23 @@ typing like any other change and restores the same nodes.
 - **The new editor does not know which engine records it.** Everything in `textEditor/` that
   changes a box does it through one small seam, `recordTextEdit(box, label, change)` and
   the typing-transaction open and close of §4.6, in one new file (`textEditor/textEditHistory.ts`).
-  On `master` that file pushes snapshot entries onto the stack. If the page history lands, the
-  same file calls its `doTransaction` instead, and nothing else in the editor changes. That keeps
-  question 1 of §10 from blocking the editor.
+  That file pushes snapshot entries onto the stack, which is the engine that John chose on
+  2026-12-25 (§10 decision 11). The seam stays although the choice is made: if the page history is
+  ever revived, the same file calls its `doTransaction` instead, and nothing else in the editor
+  changes.
 - **Take what is independent of the engine**, with credit in the commit messages: the measured
   typing-step rules and `TypingRun` (§4.6); the cancelling of `beforeinput`
   `historyUndo`/`historyRedo` (§4.4); the `beforeinput` guard in `BloomField` that blocks deleting
   a `bloom-preventRemoval` element (§4.4 planned the same thing); and the e2e specs
   `undo-typing.spec.ts` and `undo-reader-tools.spec.ts` with `helpers/undoRoundTrip.ts`, which
   test what a user sees and so apply to either engine.
-- **The preparation PR (8521) is worth merging by itself**, whichever engine wins: it stops the
-  reader tools, Show Invisibles and canvas resizing from rewriting text boxes that they only need
-  to read. Each such rewrite is an unrecorded change to a box (§4.6), and fewer of them makes
-  snapshot undo and the page history both safer. It is Hatton's branch; it conflicts with `master`
-  in 6 files.
+- **The changes of the preparation PR (8521) are redone on `master` inside this project**, with
+  Hatton credited as co-author on each commit (§10 decision 13). That PR stops the reader tools
+  and Show Invisibles from rewriting text boxes that they only need to read, and stops a canvas
+  element from being resized by a fraction of a pixel each time it is selected. Each such rewrite
+  is an unrecorded change (§4.6), and fewer of them makes snapshot undo safer. The PR itself
+  conflicts with `master` in 6 files and stays Hatton's; §6 ("Preparation from PR 8521") says
+  which of its changes go into which PR here.
 
 ## 5. Keeping up with master
 
@@ -1159,24 +1163,21 @@ Three things follow directly:
   against the project's start point and account for every change, rather than deleting a
   directory assumed frozen.
 
-### 5.2 Topology: small slices that merge dormant, or one integration branch
+### 5.2 Topology: small slices that merge dormant
 
-Stages 0 and 1 each went to `master` as one squashed PR from a short branch, and that remains the
-preferred way: Stage 3 is cut into slices (§6) so that each one can merge by itself, with the
-flag off, changing nothing a user can see. Dormant code on `master` cannot drift, and every other
-PR's reviewers and tests keep it compiling.
+Stages 0 and 1 each went to `master` as one squashed PR from a short branch, and Stage 3 goes the
+same way (§10 decision 12): it is cut into slices (§6), and each of slices 3.0 to 3.5 is a PR
+against `master` that merges by itself after John's review, with the flag off, changing nothing a
+user can see. Dormant code on `master` cannot drift, and every other PR's reviewers and tests
+keep it compiling. Slice 3.6 and Stage 4 are decided when they are reached.
 
-If the slices cannot merge as they finish (question 2 in §10), the fallback is the one that the
-"nothing merges until 6.5 is cut" period used in August 2026: **one integration branch**,
-`BL-6681-text-editor`, cut from `master`. Each slice is a short branch off it, reviewed as a PR
-into it and squash-merged there. `master` is merged into the integration branch weekly (§5.3),
-and the whole branch goes to `master` as one PR when the window opens. A chain of slice branches,
-each on the last, is worse: every sync then costs one merge per branch.
+A slice's branch is cut from `master` when the slice starts, and never from another slice's
+branch: a chain of slice branches costs one merge per branch at every sync. A slice that needs
+code from an earlier one waits for that one to merge.
 
-Either way the rules of §5.7 are what keep the cost down: nearly all the code is in new files,
-and each existing file gets a one-line dispatch. Slices 3.1 to 3.5 are almost entirely new files,
-so they are the cheap part to carry on a branch; slice 3.6 and Stage 5 are the ones that edit busy
-files, and they are done last and quickly.
+The rules of §5.7 are what keep the cost down: nearly all the code is in new files, and each
+existing file gets a one-line dispatch. Slices 3.1 to 3.5 are almost entirely new files; slice 3.6
+and Stage 5 are the ones that edit busy files, and they are done last and quickly.
 
 Each slice PR gets its own YouTrack card, a subtask of BL-6681, and its branch name starts with
 that card's id, because preflight reads the card id off the branch name.
@@ -1259,19 +1260,18 @@ rows G6 and G7 (the reader tools' and Talking Book's highlights survive typing a
 
 Merged 2026-10-13, PR 8387, and extended by PR 8629. §3 describes the result.
 
-### Stage 2: the undos the user most wants (parked)
+### Stage 2: the undos the user most wants
 
 **2a, undo delete page: dropped** (§10 decision 7).
 
-**2b, undo delete canvas element: parked**, on branch `BL-17003-undo-delete-canvas-element`,
-draft PR 8451, card BL-17003. Tables and inline images proved the stack instead. The branch was
-rebased onto `master` on 2026-12-18 (PROGRESS.md says whether that rebase has been pushed) and is
-now one commit: `CanvasElementDeleteUndo.ts` with its tests and an e2e spec, and a small hook-up
-in `CanvasElementManager.ts`. The entry puts the
+**2b, undo delete canvas element: in review**, on branch `BL-17003-undo-delete-canvas-element`,
+draft PR 8451, card BL-17003. It was parked from 2026-10-13, while tables and inline images
+proved the stack instead, until John sent it to review on 2026-12-25 (§10 decision 15). The
+branch is one commit on `master`: `CanvasElementDeleteUndo.ts` with its tests and an e2e spec,
+and a small hook-up in `CanvasElementManager.ts`. The entry puts the
 same element back between the neighbours it had, rejoins its comic family by reversing
 `deleteBubbleFromFamily`, and refuses only if the canvas is gone. It does not depend on Stage 3
-and Stage 3 does not depend on it, so it can go to review whenever John wants it to (question 5
-in §10).
+and Stage 3 does not depend on it.
 
 **2c, undo for style changes: deferred**, not built. A snapshot of `userModifiedStyles` would do
 it, and the entry contract already allows it.
@@ -1297,6 +1297,26 @@ flag off (slice 3.0 says which, and why).
 | **3.4** The toolbar | The floating selection toolbar in React: bold, italic, underline, superscript, colour through Bloom's colour picker, clear formatting, link | `FormatToolbar.tsx`, `formatToolbarPlacement.ts` | e2e `helpers/selectionToolbar.ts` learns the new toolbar; `CanvasElementClickOutside.ts` counts it as inside |
 | **3.5** Clipboard | Copy, cut, paste and drop owned by Bloom: the allow-list on paste and drop, the BloomField paste transforms, the Paste button and a whole-element paste, one undo entry each | `clipboard.ts`, `pasteHandler.ts` | Dispatches in `cutSelectionImpl`, `pasteImpl` and `BloomField`'s paste hooks; the flag's checkbox and string (§4.12) |
 | **3.6** The rest of the surface | Every remaining entry of the flag-on failure list: the format gear's wait, placeholders, pictures and tables in text, Talking Book's cleanup, the reader tools' own history standing down, the save's clean copy | As needed, small | One dispatch per consumer in §2.1's table |
+
+#### Preparation from PR 8521
+
+Hatton's PR 8521 (§4.15) holds three changes that are right on `master` whatever the flag says.
+They change what Bloom does with the flag off, so they are not part of a dormant slice: each is a
+small PR of its own against `master`, with its own card under BL-6681, reviewed like any other
+change, and Hatton is co-author of its commits (§10 decision 13). Each is redone from his branch
+`BL-17020-undo-prep` against `master` as it is then, with his unit tests, and not cherry-picked:
+`master` has changed the same files since October, the undo keys of a reader tool among them
+(PR 8629), so each change is first checked for what `master` already does.
+
+| Change in PR 8521 | Its files there | When it is needed |
+| --- | --- | --- |
+| **The reader tools read the text boxes and paint highlights, and never rewrite a box.** The markup pass records and restores the caret only when a box may be rewritten (Talking Book's asynchronous markup, or a comment or an nbsp to clean up). | `readerToolsModel.ts`, `readerHighlights.ts`, `jquery.text-markup.ts`, `pageEditingMarkup.ts`, `decodableReaderTool.tsx`, `leveledReaderTool.tsx`, with `readerToolsMarkupSpec.ts` and `pageEditingMarkupCaretSpec.ts` | **Before slice 3.2.** A rewrite of the box while a typing transaction is open is exactly the unrecorded change that §4.6 has to survive, and the fewer boxes the markup pass rewrites, the less the offset anchors of §4.3 have to carry. The experiment of §12.3 runs without this change, so its result says how much slice 3.2 depends on it. |
+| **Show Invisibles splits only the text nodes that hold invisible characters, and puts the same nodes back.** | `showInvisibles.ts`, with `showInvisibles.test.ts` | **With slice 3.6.** A box snapshot does not need node identity, so nothing earlier depends on it; it removes one more rewrite of a box's HTML by a regex. |
+| **A canvas element's resize ends fitted to its picture, and selecting an element that fits writes nothing**; duplicating an element copies its recording with one request. | `CanvasElementManager.ts`, `CanvasElementHandleDragInteractions.ts`, `CanvasElementDuplication.ts`, with `canvasElementResizeFitSpec.ts` | **At any time; no slice depends on it.** It changes no text box. It matters to canvas entries on the stack (Stage 2b and whatever follows it), which should not see a size change that the user did not make. |
+
+The parts of PR 8521 that exist only for CKEditor's filling character (leaving U+200B out of the
+reader tools' analysis and snapshots) are taken with the first change, because CKEditor stays the
+editor with the flag off until Stage 5.
 
 #### Slice 3.0: the flag and the baseline
 
@@ -1612,9 +1632,10 @@ CKEditor's doing. Measure before touching it.
     changes to a box are routine; what they risk instead is undoing such a change along with the
     typing, which is acceptable for markup that the tools put back and must be tested for
     Talking Book's recordings (risk 8).
-11. **Two undo engines.** While BL-17020 is neither merged nor withdrawn (§4.15), work on the
-    stack may have to be redone on the page history, or the page history may never land.
-    Mitigated by the seam in `textEditHistory.ts` and by settling question 1 of §10 early.
+11. **Two undo engines.** John chose the stack on 2026-12-25 (§10 decision 11), but BL-17020 is
+    neither merged nor withdrawn (§4.15), so the choice could be reopened, and work on the stack
+    would then have to be redone on the page history. Mitigated by the seam in
+    `textEditHistory.ts`, which keeps that cost to one file.
 12. **More than text inside the text.** Pictures in a box, and soon tables, are live elements
     that a string cannot restore. The island rule of §4.6 covers typing undo; formatting, paste,
     cut and block joins each have to step round an island too, and each needs a test with a
@@ -1695,52 +1716,44 @@ Everything here is settled. Recorded with the reasoning so a later session doesn
    unavailable for now (tables in Change Layout mode). The library's own menus offer no Undo or
    Redo in Bloom (checked 2026-10-09), so nothing undoes a table operation behind the stack's back.
 9. **Typing entries are snapshots of one text box, with islands, and are not compared before
-   undoing** (§4.6), proposed 2026-12-18 and waiting for John's review with the rest of this
-   update. Whole-page or whole-canvas snapshots stay out; a box is the unit because nothing
-   attaches to the nodes inside one except through an island.
+   undoing** (§4.6), proposed 2026-12-18. Decision 11 settles that typing is recorded as snapshot
+   entries; the experiment of §12.3 checks the box snapshot itself. Whole-page or whole-canvas
+   snapshots stay out; a box is the unit because nothing attaches to the nodes inside one except
+   through an island.
 10. **The plan cites functions, not line numbers**, from 2026-12-18 (the note under the title).
+11. **The new text editor records typing as snapshot entries on the `UndoStack` that is on
+    `master`** (`bookEdit/undo`), decided by John on 2026-12-25. BL-17020's page history (§4.15)
+    is not the engine: it has not moved since 2026-10-31, it conflicts with `master` in 39 files,
+    and `master` has gained three more features on the stack since. Everything in `textEditor/`
+    reaches the stack through the seam `textEditor/textEditHistory.ts` (§4.15), so that a revived
+    page history would cost one file. The parts of BL-17020 that do not depend on its engine are
+    taken, with credit (§4.15 lists them).
+12. **Each slice of Stage 3 from 3.0 to 3.5 is its own PR against `master`**, under its own card
+    that is a subtask of BL-6681, and merges, switched off behind the flag, after John's review,
+    decided by John on 2026-12-25 (§5.2). Slice 3.6 and Stage 4 are decided when they are reached.
+    No agent merges a slice.
+13. **The changes of Hatton's preparation PR 8521 are redone on `master` as part of Stage 3**,
+    with Hatton credited as co-author on those commits (a `Co-authored-by` trailer with the
+    identity on his own commits), decided by John on 2026-12-25. §6, "Preparation from PR 8521",
+    says which change goes with which slice. PR 8521 itself is Hatton's to close.
+14. **The two experiments that an agent can run went ahead on 2026-12-25**, by John's answers of
+    that day: the throwaway slice of §12.3, on the spike branch and with no PR, and the whole e2e
+    suite with CKEditor not loaded, once, on CI (§12.4). Neither is a start on Stage 3.
+15. **BL-17003, undo of a canvas element deletion, goes to review**, decided by John on
+    2026-12-25: the rebased commit was pushed that day, PR 8451 targets `master`, and it stays a
+    draft until John has reviewed it (§6, Stage 2).
 
-### Questions open on 2026-12-18
+### Still open on 2026-12-25
 
-These wait for John. Each has a recommendation, and the work that does not depend on the answer
-goes on meanwhile.
+**When does the release that `master` will become go to beta?** Only John knows. The flag's
+checkbox string must be gone before then (§4.12). To keep that deadline far away, the checkbox and
+its string arrive only in slice 3.5, when the editor is worth a tester's time; until then
+developers use the `BLOOM_NEW_TEXT_EDITOR` environment variable and the e2e suite the command
+line. Decision 12 means that dormant code rides in whichever release `master` becomes next.
 
-1. **Which undo engine does the new editor record typing into: the stack on `master`, or
-   BL-17020's page history (§4.15)?** The comment on BL-6681 of 2026-11-05 expected the page
-   history to land first. It has not moved since 2026-10-31, it conflicts with `master` in 39
-   files, and `master` has gained three more features on the stack since. *Recommendation:* build
-   on the stack, behind the seam of §4.15 so that the answer can change later at the cost of one
-   file, and take the engine-independent parts of BL-17020. This needs Hatton's agreement as much
-   as John's, since it leaves his branch without a future unless someone revives it.
-2. **May the slices of Stage 3 merge to `master` as each is finished, dormant behind the flag?**
-   John's note of 2026-12-18 says that it may be a while before this work can merge. Slices 3.0 to
-   3.5 change nothing with the flag off and are nearly all new files, so merging them is what
-   costs least to carry (§5.2). *Recommendation:* yes for 3.0 to 3.5; if not, one integration
-   branch `BL-6681-text-editor`. The answer also decides whether dormant code rides in 6.6, or
-   whether the project waits for 6.7 as the card now says.
-3. **When does the release that `master` will become go to beta?** The flag's checkbox string must
-   be gone before then (§4.12). To keep that deadline far away, the checkbox and its string arrive
-   only in slice 3.5, when the editor is worth a tester's time; until then developers use the
-   `BLOOM_NEW_TEXT_EDITOR` environment variable and the e2e suite the command line.
-4. **Should the whole e2e suite be run once with the flag on, and where?** §12.1 ran the 49
-   text-editing spec files. The full list, over all 570 files, comes either from the nightly's
-   shards (push `BL-6681-spike-no-ckeditor`, with the variable set in that branch's own copy of
-   `nightly.yml`, and dispatch the workflow's e2e job on it: under an hour over 12 runners, one
-   night's worth of e2e runner time, a never-to-merge branch on GitHub for a day) or from John's
-   machine overnight (eight to ten hours with the e2e lock held). §12.4 has
-   both. *Recommendation:* on CI, once.
-5. **BL-17003, undo of a canvas element deletion: back to review now, or stay parked?** It is
-   rebased, and its unit tests and its e2e spec pass; the rebased commit has to be force-pushed
-   before PR 8451 shows it (PROGRESS.md). *Recommendation:* send it to review; it is independent
-   of everything above and is the undo that users have asked for longest.
-6. **Hatton's preparation PR 8521** (reader tools, Show Invisibles and canvas resize stop rewriting
-   text boxes; 24 files, +1649 −386) helps either engine (§4.15). Should Hatton bring it up to
-   date, or may this project redo its changes on `master` with credit? *Recommendation:* ask
-   Hatton.
-7. **May the throwaway slice of §12.3 be built before John has finished reviewing the plan?** It
-   is an experiment on the spike branch and not a start on Stage 3, but it is two to three days of
-   an agent's work, so it is John's call. *Recommendation:* yes; its result is the best input to
-   question 1.
+A defect that the experiment of §12.2 found in Bloom as it is now, the styled span that typing
+over a selection across two paragraphs leaves, is card
+[BL-17652](https://issues.bloomlibrary.org/youtrack/issue/BL-17652), filed on 2026-12-25.
 
 ### What the first review changed (2026-08-04)
 
@@ -1968,7 +1981,9 @@ formatting shortcuts. §4.14 items 1 to 7 now say what was measured.
 
 **One defect on `master` was found on the way**: typing over a selection that crosses two
 paragraphs leaves `<span style="text-wrap-mode: initial;">` around the text that moved up, with
-CKEditor loaded. It is not filed; whether the save strips the span has not been checked.
+CKEditor loaded. It is card
+[BL-17652](https://issues.bloomlibrary.org/youtrack/issue/BL-17652); whether the save strips the
+span has not been checked.
 
 ### 12.3 Proposed: a throwaway vertical slice of typing and undo
 
@@ -2011,9 +2026,8 @@ new files):
 that 12.2 measured or that existing specs pin, and are not where the design could be wrong.
 
 **Who can do it.** An agent can do all of it in two to three days, on the spike branch, without
-John. It needs no decision except question 1 of §10, and only if the answer there is the page
-history: then this experiment is run against that engine instead, and becomes the test of whether
-it can be revived.
+John. It runs against the stack, the engine of §10 decision 11, and John's answers of 2026-12-25
+started it (§10 decision 14).
 
 ### 12.4 Proposed: the whole e2e suite with CKEditor not loaded
 
@@ -2022,7 +2036,7 @@ files and 1370 tests. Some of the other 520 files type into a text box on their 
 something else, and some will lean on CKEditor in ways that nobody has listed. Slice 3.0's
 baseline needs the whole list before the slices are sized.
 
-**How.** Two ways, and question 4 of §10 asks which:
+**How.** Two ways were weighed, and John chose the first on 2026-12-25 (§10 decision 14):
 
 - *On CI.* `nightly.yml` has no input for experimental features and does not pass
   `BLOOM_E2E_EXPERIMENTAL_FEATURES` to its runners, so setting the variable where the dispatch is

@@ -11,36 +11,37 @@ prompt: *"Read docs/retire-ckeditor/PROGRESS.md and continue from the next unche
 The plan, this log and the resume skill are on `master`. Work in progress is on the branches in
 the table below; trust the table over any branch name you remember.
 
-## Current state (2026-12-18)
+## Current state (2026-12-25)
 
 Stages 0 and 1 are on `master`, and so is the undo work that followed them: tables and inline
-images as entries on the one stack, and the undo keys routed to it. Stage 2b is parked on a
-branch. **Stage 3, the replacement of CKEditor itself, is next and has not started**: the plan for
-it was rewritten on 2026-12-18 and waits for John's review. PLAN.md §0 is the summary.
+images as entries on the one stack, and the undo keys routed to it. Stage 2b is in review.
+**Stage 3, the replacement of CKEditor itself, is next and has not started.** John answered the
+plan's questions on 2026-12-25 (PLAN.md §10, decisions 11 to 15): typing is recorded on the stack
+that is on `master`, and each slice merges to `master` switched off after his review. PLAN.md §0
+is the summary.
 
 | Branch | What | State |
 | --- | --- | --- |
-| `BL-6681-plan-update` | The plan update of 2026-12-18 (docs only) | A draft PR for John's review |
-| `BL-17003-undo-delete-canvas-element` | Stage 2b: undo deleting a canvas element. Draft PR 8451, card BL-17003 | Parked. Rebased onto `master` 2026-12-18 **in the local worktree `C:\wt\BL-17003` only**: the force-push waits for John (see that entry) |
-| `BL-6681-spike-no-ckeditor` | The experiments of PLAN.md §12: a flag that starts the Edit tab without CKEditor, the fixture's suite-wide switch, and a probe spec | Throwaway. Never merge it; slice 3.0 redoes its two real edits properly |
+| `BL-6681-plan-update` | The plan update of 2026-12-18 and the decisions of 2026-12-25 (docs only). Draft PR 9325 | For John's review |
+| `BL-17003-undo-delete-canvas-element` | Stage 2b: undo deleting a canvas element. Draft PR 8451, card BL-17003 | Rebased onto `master`, pushed 2026-12-25, PR retargeted to `master`. A draft for John's review; worktree `C:\wt\BL-17003` |
+| `BL-6681-spike-no-ckeditor` | The experiments of PLAN.md §12: a flag that starts the Edit tab without CKEditor, the fixture's suite-wide switch, a probe spec, and the throwaway slice of §12.3 | Throwaway, no PR. Never merge it; slice 3.0 redoes its real edits properly. On GitHub only while the run of §12.4 needs it |
 | `BL-6681-bug-repros` | The scripts that reproduce four bugs found in September 2026 (table in the 2026-10-01 entry) | Kept for whenever those bugs are filed |
-| `BL-17020-*` (Hatton's) | The page history, a different undo engine (PLAN.md §4.15) | Draft PRs, untouched since 2026-10-31. Not ours |
+| `BL-17020-*` (Hatton's) | The page history, a different undo engine (PLAN.md §4.15) | Draft PRs, untouched since 2026-10-31. Not ours. This project redoes the changes of its preparation PR 8521 (PLAN.md §6) |
 
 ## Next actions
 
-1. **John reviews the updated plan** and answers the seven questions in PLAN.md §10, "Questions open
-   on 2026-12-18". Question 1 (which undo engine) and question 2 (whether slices may merge
-   dormant) shape everything after; the others can be answered at any time.
-2. **Push the rebased BL-17003 branch** once John allows the force-push, retarget PR 8451 to
-   `master`, and bring its title and description up to date (the 2026-12-18 entry has the details).
-3. **Run the third experiment of PLAN.md §12**, the throwaway vertical slice of typing and undo on
-   the spike branch, if John's answer to question 7 allows it before his review. It tests the
-   riskiest part of the design.
-4. **Slice 3.0** (PLAN.md §6): the flag done properly, the guards, the fixture's variable, the
-   nightly's second pass, and `FLAG-ON-BASELINE.md` for the whole suite. It gets its own card
-   under BL-6681 and a branch named for that card.
-5. **Slice 3.1**: the pure engines, one new file each, which several agents can write at once.
-6. Then slices 3.2 to 3.6 in order, each lowering the count of e2e specs that fail with the flag on.
+1. **John reviews** the plan PR (9325) and PR 8451, and says when Stage 3 may start.
+2. **Slice 3.0** (PLAN.md §6): the flag done properly, the guards, the fixture's variable, the
+   nightly's second pass, and `FLAG-ON-BASELINE.md` for the whole suite, starting from the list
+   that the run of §12.4 produced. It gets its own card under BL-6681 and a branch named for that
+   card.
+3. **The first preparation PR from Hatton's PR 8521** (the reader tools stop rewriting text boxes;
+   PLAN.md §6, "Preparation from PR 8521"), which slice 3.2 needs. It is independent of slices 3.0
+   and 3.1 and can be done beside them.
+4. **Slice 3.1**: the pure engines, one new file each, which several agents can write at once.
+5. Then slices 3.2 to 3.6 in order, each lowering the count of e2e specs that fail with the flag on.
+6. **A person spends an hour at the keyboard** on the checklist of PLAN.md §12.5 (Keyman, an IME,
+   voice typing), on a build of the spike branch or of slice 3.2.
 
 Standing chores while a branch is open (PLAN.md §5.3, §5.5): merge `origin/master` in if it lives
 longer than a few days; run the nightly on it if it changes editing and lives more than a week.
