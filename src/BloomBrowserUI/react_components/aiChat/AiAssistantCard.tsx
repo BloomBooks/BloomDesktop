@@ -20,7 +20,7 @@ interface IDescription {
     cost: string;
     // For somebody who has the free plan, if there is something that they should still know.
     freePlan?: string;
-    // What Bloom is going to install, and about how large it is.
+    // What Bloom is going to install, about how large it is, and what the person does after that.
     program: string;
     // What the person finds on the page where they sign in.
     signIn: string;
@@ -32,7 +32,8 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         name: "Claude Code",
         maker: "Anthropic",
         cost: "Needs a paid Claude plan.",
-        program: "Bloom will install Claude Code from Anthropic, about 330 MB.",
+        program:
+            "Bloom will install Claude Code from Anthropic, about 330 MB. Then you sign in with your paid Claude account.",
         signIn: "Your web browser will open Anthropic’s page. The account needs a paid plan.",
         website: "https://claude.com/claude-code",
     },
@@ -40,7 +41,8 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         name: kAssistantNames.codex,
         maker: "OpenAI",
         cost: "Free to try, for small tasks.",
-        program: "Bloom will install OpenAI’s program Codex, about 210 MB.",
+        program:
+            "Bloom will install OpenAI’s program Codex, about 210 MB. Then you can sign in or create a free account.",
         signIn: "Your web browser will open OpenAI’s page. You can create a free account there.",
         website: "https://openai.com/codex",
     },
@@ -50,7 +52,7 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         cost: "Free to try, with a weekly limit.",
         freePlan: "The free plan has a weekly limit.",
         program:
-            "Bloom will install Google’s program for this, Antigravity CLI (agy), about 340 MB.",
+            "Bloom will install Google’s program for this, Antigravity CLI (agy), about 340 MB. Then you can sign in or create a free account.",
         signIn: "Your web browser will open Google’s page. You can create a free account there.",
         website: "https://antigravity.google/product/antigravity-cli",
     },
