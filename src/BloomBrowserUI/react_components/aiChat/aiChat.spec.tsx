@@ -9,6 +9,7 @@ import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
 import { AiChatComposer } from "./AiChatComposer";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatModelChooser } from "./AiChatModelChooser";
+import { AiChatSettings } from "./AiChatSettings";
 import { setAiChatOpen } from "./aiChatOpen";
 import { AiChatSidebar } from "./AiChatSidebar";
 import { AiChatUsage } from "./AiChatUsage";
@@ -293,6 +294,41 @@ describe("AiChatSidebar", () => {
             inTeamCollection ? [] : ["aiChat/start"],
         );
     });
+});
+
+describe("AiChatSettings", () => {
+    it.each([true, false])(
+        "shows whether chats go to the developers (%s), and lets the person change that",
+        (sends) => {
+            vi.spyOn(bloomApi, "get").mockImplementation(
+                () => undefined as never,
+            );
+            const setSends = vi.fn();
+            const useApiBoolean = vi
+                .spyOn(bloomApi, "useApiBoolean")
+                .mockReturnValue([sends, setSends]);
+            const page = show(
+                <AiChatSettings
+                    chosen="claude"
+                    models={{ models: [], model: "", thinking: "" }}
+                    choose={vi.fn()}
+                    close={vi.fn()}
+                />,
+            );
+            const box = page.querySelector<HTMLInputElement>(
+                '[data-testid="ai-chat-send-transcripts"] input',
+            )!;
+            expect(useApiBoolean).toHaveBeenCalledWith(
+                "aiChat/sendTranscripts",
+                false,
+            );
+            expect(box.checked).toBe(sends);
+
+            act(() => box.click());
+
+            expect(setSends.mock.calls).toEqual([[!sends]]);
+        },
+    );
 });
 
 describe("AiChatComposer", () => {

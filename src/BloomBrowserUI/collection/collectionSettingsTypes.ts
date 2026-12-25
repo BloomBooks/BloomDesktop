@@ -59,7 +59,6 @@ export interface ICollectionSettingsBloomLibrary {
 
 export interface ICollectionSettingsAdvanced {
     autoUpdate: boolean;
-    sendAiTranscripts: boolean;
     collectionName: string;
 }
 

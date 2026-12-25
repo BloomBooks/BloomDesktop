@@ -43,7 +43,7 @@ namespace Bloom.AiChat
 
     /// <summary>
     /// Sends whole conversations of the AI Helper to the developers, for a person who has turned that on in
-    /// the settings (SendAiTranscripts). A conversation waits in a small file until the server has it, so
+    /// the sidebar's settings (SendAiTranscripts). A conversation waits in a small file until the server has it, so
     /// that Bloom can close at any time: the next start sends it.
     /// </summary>
     public class AiTranscriptSender
@@ -89,12 +89,15 @@ namespace Bloom.AiChat
             _isWanted = isWanted;
         }
 
+        /// <summary>Whether the person has turned this on.</summary>
+        internal bool IsWanted => _isWanted();
+
         /// <summary>
         /// Send a conversation, if the person wants that. Returns at once: the task is only for tests.
         /// </summary>
         public Task Send(EndedConversation conversation)
         {
-            if (!_isWanted())
+            if (!IsWanted)
                 return Task.CompletedTask;
             try
             {
@@ -132,7 +135,7 @@ namespace Bloom.AiChat
                         // the Blooms on this computer share the folder, and another can have other settings.
                         if (
                             DateTime.UtcNow - conversation.endedAt > kLongestWait
-                            || (_isWanted() && await Upload(conversation))
+                            || (IsWanted && await Upload(conversation))
                         )
                             RobustFile.Delete(path);
                     }

@@ -29,6 +29,22 @@
             "note": "It uses Claude Code or Codex on this computer, with the person's own account. For another AI app, the settings have words to copy."
         },
         {
+            "id": "send-ai-chats",
+            "name": "Send the chats with the AI Helper to Bloom's developers",
+            "says": [
+                "share my chats with the Bloom team",
+                "send the conversation to the developers",
+                "who can read what I write to the AI",
+                "stop sending my chats",
+                "help test the AI Helper"
+            ],
+            "where": "The tab AI Helper at the right edge of the window > the gear > Send AI Helper chats to the Bloom developers",
+            "agent": "person",
+            "feature": "AiChat",
+            "tier": "Pro",
+            "note": "It is off until the person turns it on, and shows once they have chosen an AI. A chat is sent when it ends."
+        },
+        {
             "id": "ui-language",
             "name": "Language of Bloom's own menus and buttons",
             "says": [

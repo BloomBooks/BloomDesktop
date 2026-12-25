@@ -2,9 +2,14 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import CheckIcon from "@mui/icons-material/Check";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import { Button, CircularProgress } from "@mui/material";
+import {
+    Button,
+    Checkbox,
+    CircularProgress,
+    FormControlLabel,
+} from "@mui/material";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
-import { get, postJson, postString } from "../../utils/bloomApi";
+import { get, postJson, postString, useApiBoolean } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import {
     AiAssistantId,
@@ -109,6 +114,7 @@ export const AiChatSettings: React.FunctionComponent<{
             {props.chosen && (
                 <>
                     <AiChatModelChooser models={props.models} />
+                    <SendTranscripts />
                     <Button
                         variant="contained"
                         data-testid="ai-chat-settings-done"
@@ -236,6 +242,42 @@ const AssistantCard: React.FunctionComponent<{
                 </div>
             </div>
             {action}
+        </div>
+    );
+};
+
+// Lets the person send their chats to Bloom's developers. This is off until they turn it on. Bloom
+// keeps it for the person, not for the collection (AiTranscriptSender.cs).
+const SendTranscripts: React.FunctionComponent = () => {
+    const [send, setSend] = useApiBoolean("aiChat/sendTranscripts", false);
+    return (
+        <div
+            css={css`
+                margin-top: 8px;
+            `}
+        >
+            <FormControlLabel
+                label="Send AI Helper chats to the Bloom developers"
+                control={
+                    <Checkbox
+                        size="small"
+                        data-testid="ai-chat-send-transcripts"
+                        checked={send}
+                        onChange={(e) => setSend(e.target.checked)}
+                    />
+                }
+            />
+            <div
+                css={css`
+                    // Under the label, not under the box.
+                    margin-left: 24px;
+                    color: ${kChatQuietText};
+                    font-size: 12px;
+                `}
+            >
+                For developers and testers of Bloom. Each chat is sent when it
+                ends, with its pictures and what the AI read in your books.
+            </div>
         </div>
     );
 };

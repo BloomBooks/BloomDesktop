@@ -11,10 +11,12 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
+using Bloom.Properties;
 using Bloom.TeamCollection;
 using Bloom.Workspace;
 using BloomTemp;
 using Moq;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -453,6 +455,37 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task SendTranscripts_IsSavedForTheUser_AndUsedAtOnce()
+        {
+            var original = Settings.Default.SendAiTranscripts;
+            try
+            {
+                Settings.Default.SendAiTranscripts = false;
+                Settings.Default.Save();
+                Assert.That(await Request("sendTranscripts", HttpMethods.Get), Is.EqualTo("false"));
+
+                foreach (var wanted in new[] { true, false })
+                {
+                    await Post("sendTranscripts", wanted);
+
+                    // Forget what was not saved.
+                    Settings.Default.Reload();
+                    Assert.That(Settings.Default.SendAiTranscripts, Is.EqualTo(wanted));
+                    Assert.That(AiTranscriptSender.Default.IsWanted, Is.EqualTo(wanted));
+                    Assert.That(
+                        await Request("sendTranscripts", HttpMethods.Get),
+                        Is.EqualTo(wanted ? "true" : "false")
+                    );
+                }
+            }
+            finally
+            {
+                Settings.Default.SendAiTranscripts = original;
+                Settings.Default.Save();
+            }
+        }
+
+        [Test]
         public async Task InTeamCollection_WhatStartsOrDrivesAnAi_IsRefused()
         {
             Assert.That(
@@ -528,7 +561,7 @@ namespace BloomTests.AiChat
                 BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/aiChat/" + name,
                 HttpMethods.Post
             );
-            request.SetPostJson(JObject.FromObject(data).ToString());
+            request.SetPostJson(JToken.FromObject(data).ToString(Formatting.None));
             await _handler.ProcessRequestAsync(request, "api/aiChat/" + name);
         }
 

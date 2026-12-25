@@ -46,11 +46,7 @@ const initialValues: ICollectionSettingsValues = {
     subscription: { code: "Saved-Code-123456-7890" },
     teamCollection: { administrators: "", createInFolder: "" },
     bloomLibrary: { defaultBookshelf: "" },
-    advanced: {
-        autoUpdate: true,
-        sendAiTranscripts: false,
-        collectionName: "Test Collection",
-    },
+    advanced: { autoUpdate: true, collectionName: "Test Collection" },
     experimental: { "team-collections": false, tables: false },
     // Untidy, as a hand-edited reader tools file might have it.
     readerTools: { letters: "a  b,c", sentencePunct: "", isUnreadable: false },

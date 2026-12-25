@@ -8,8 +8,8 @@ import { useL10n } from "../../react_components/l10nHooks";
 import { ISettingsPage, ISettingsPageContext } from "./settingsPage";
 
 /**
- * The Advanced page of the Collection Settings dialog: whether Bloom updates itself, whether it
- * sends the chats with the AI Helper to its developers, and the collection's name.
+ * The Advanced page of the Collection Settings dialog: whether Bloom updates itself, and the
+ * collection's name.
  */
 export function useAdvancedPage(context: ISettingsPageContext): ISettingsPage {
     const label = useL10n("Advanced", "Common.Advanced");
@@ -24,14 +24,6 @@ export function useAdvancedPage(context: ISettingsPageContext): ISettingsPage {
     const autoUpdateDescription = useL10n(
         "When a new version of Bloom is available, Bloom will get it for you.",
         "CollectionSettingsDialog.AdvancedTab.AutoUpdate.Description",
-    );
-    const sendAiTranscriptsLabel = useL10n(
-        "Send AI Helper chats to the Bloom developers",
-        "CollectionSettingsDialog.AdvancedTab.SendAiTranscripts",
-    );
-    const sendAiTranscriptsDescription = useL10n(
-        "For developers and testers of Bloom. Each chat is sent when it ends, with its pictures and what the AI read in your books.",
-        "CollectionSettingsDialog.AdvancedTab.SendAiTranscripts.Description",
     );
     const collectionLabel = useL10n(
         "Collection",
@@ -50,17 +42,12 @@ export function useAdvancedPage(context: ISettingsPageContext): ISettingsPage {
 
     const element = (
         <ConfigrPage label={label} pageKey="advanced" topLevel={true}>
-            {/* These are settings of Bloom on this computer, not of the collection. */}
+            {/* Automatic updating is a setting of Bloom on this computer, not of the collection. */}
             <ConfigrGroup label={programLabel}>
                 <ConfigrBoolean
                     label={autoUpdateLabel}
                     description={autoUpdateDescription}
                     path="advanced.autoUpdate"
-                />
-                <ConfigrBoolean
-                    label={sendAiTranscriptsLabel}
-                    description={sendAiTranscriptsDescription}
-                    path="advanced.sendAiTranscripts"
                 />
             </ConfigrGroup>
             <ConfigrGroup label={collectionLabel}>

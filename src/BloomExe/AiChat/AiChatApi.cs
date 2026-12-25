@@ -291,6 +291,22 @@ namespace Bloom.AiChat
                     request.PostSucceeded();
                 }
             );
+            // GET or POST whether the developers get each conversation when it ends. See
+            // AiTranscriptSender.
+            Register(
+                "sendTranscripts",
+                request =>
+                {
+                    if (request.HttpMethod == HttpMethods.Get)
+                    {
+                        request.ReplyWithBoolean(Settings.Default.SendAiTranscripts);
+                        return;
+                    }
+                    Settings.Default.SendAiTranscripts = request.RequiredPostBooleanAsJson();
+                    Settings.Default.Save();
+                    request.PostSucceeded();
+                }
+            );
             // POST to start a conversation, dropping the one that there is.
             RegisterForAi(
                 "start",

@@ -70,7 +70,7 @@ namespace Bloom.Collection
                 settings.XMatterPackName
             );
 
-            Settings.Default.Save(); // AutoUpdate and SendAiTranscripts are user-level settings
+            Settings.Default.Save(); // AutoUpdate is a user-level setting
 
             // The dialog has already checked the administrators. Outside a Team Collection it does
             // not offer them, so they come back as they were loaded.
