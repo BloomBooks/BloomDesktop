@@ -37,6 +37,8 @@ Do this once in a conversation, before you promise anything.
    say: "This copy of Bloom didn't bring the helper program that I need to work safely, so I can look at your books but
    not change them." If it names no collection, `node <package>/tools/survey/survey.mjs "<Documents>/Bloom"` lists
    those in the usual place, with their languages. If several could be meant, ask.
+   **In PowerShell, write each path in double quotes: `"D:\My Books\Zakadam can’t dance"`.** The curly ’ of a title ends a
+   text in single quotes, and then the command stops with exit code 1 and no message, or gets the wrong names.
 2. **See which Bloom is here and whether it is open:** `node <package>/tools/bloom/bloom.mjs find`. The version matters,
    because an older Bloom cannot finish a book for you. [core/what-bloom-does.md](core/what-bloom-does.md) says what
    differs.

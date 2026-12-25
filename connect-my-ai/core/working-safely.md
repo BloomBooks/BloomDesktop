@@ -14,7 +14,8 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
 2. **Lock the books that you are about to change**: `node <package>/tools/bloom/bloom.mjs lock "<book>" ...`. Bloom saves
    what the person typed, and until you run `bloom.mjs refresh` for the book, neither they nor Bloom can change it. Without
    the lock, Bloom writes the open book back from memory, over your change, without a warning. If Bloom is closed or older,
-   `lock` says so and you go on: [what-bloom-does.md](what-bloom-does.md) says what to ask of the person then.
+   `lock` says so and you go on: [what-bloom-does.md](what-bloom-does.md) says what to ask of the person then. If it ends with
+   exit code 2, it could not find out. Do what it says first, and change nothing.
 3. **Save a copy of the collection as it is now**, however small the change:
 
    ```

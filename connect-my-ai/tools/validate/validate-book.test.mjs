@@ -861,6 +861,93 @@ describe("canvases", () => {
             IMG,
         ]),
     );
+    // The sample book is in English. The pages that these add are in French.
+    const kLanguages = "text/language-not-shown";
+    const inFrench = (setting) => [
+        'data-default-languages="auto">\n                <div class="bloom-editable normal-style" lang="en">',
+        `${setting}><div class="bloom-editable normal-style" lang="fr">`,
+    ];
+    const kSettings =
+        "<Collection><Language1Iso639Code>en</Language1Iso639Code><Language2Iso639Code>fr</Language2Iso639Code><Language3Iso639Code>pt</Language3Iso639Code></Collection>";
+    const kGroup =
+        '<div class="bloom-translationGroup normal-style" data-default-languages="auto">';
+    const quizGroup = (setting) =>
+        `<div class="bloom-translationGroup" ${setting}><div class="bloom-editable" lang="fr"><p>Oui</p></div></div>`;
+    const asQuiz = (setting) => [
+        [
+            'side-left" data-page=""',
+            'side-left" data-activity="x" data-page=""',
+        ],
+        [kGroup, quizGroup(setting) + kGroup],
+    ];
+    for (const [name, expected, ...changes] of [
+        ["words in another language", [kLanguages], inFrench("")],
+        [
+            "words in the book's second language, in a group for its first",
+            [kLanguages],
+            inFrench('data-default-languages="V"'),
+            [
+                '<div data-book="contentLanguage1"',
+                '<div data-book="contentLanguage2" lang="*">fr</div><div data-book="contentLanguage1"',
+            ],
+        ],
+        [
+            "words in the book's second language",
+            [],
+            inFrench('data-default-languages="auto"'),
+            [
+                '<div data-book="contentLanguage1"',
+                '<div data-book="contentLanguage2" lang="*">fr</div><div data-book="contentLanguage1"',
+            ],
+        ],
+        [
+            "a group that shows the collection's second language",
+            [],
+            inFrench('data-default-languages="N1"'),
+        ],
+        [
+            "a group that shows the collection's third language",
+            [kLanguages],
+            inFrench('data-default-languages="N2"'),
+        ],
+        [
+            "a group that names the language",
+            [],
+            inFrench('data-default-languages="V, fr"'),
+        ],
+        [
+            "a book whose first language is not in the collection any more",
+            [],
+            ['lang="*">en<', 'lang="*">xyz<'],
+        ],
+        [
+            "one box of a page in another language",
+            [],
+            [kGroup, quizGroup("") + kGroup],
+        ],
+        [
+            "one box of a game in another language",
+            [kLanguages],
+            ...asQuiz('data-default-languages="L1"'),
+        ],
+        [
+            "one box of a game that says which language it shows",
+            [],
+            ...asQuiz('data-default-languages="N1"'),
+        ],
+    ])
+        test(`${expected.join()}: ${name}`, () => {
+            if (expected.length) covered.add(kLanguages);
+            const parent = fs.mkdtempSync(path.join(scratch, "languages-"));
+            fs.writeFileSync(path.join(parent, "x.bloomCollection"), kSettings);
+            const book = makeBook(change(GOOD, ...changes), {}, "Book", parent);
+            assert.deepEqual(ruleIds(checkBook(book).findings), expected);
+        });
+    breaks(
+        "a role of the collection, when the collection is not known",
+        [],
+        change(GOOD, inFrench('data-default-languages="N1"')),
+    );
     const game = (activity, content, classes = "") =>
         change(
             GOOD,
