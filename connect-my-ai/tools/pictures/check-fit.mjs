@@ -11,6 +11,7 @@ import {
     runTool,
     ToolError,
 } from "../lib/command.mjs";
+import { outsideSandbox } from "../lib/sandbox.mjs";
 import { awaitsLayout, measureBook, withBrowser } from "./browser.mjs";
 import { looseName, openBooks, pairWithBefore } from "./sources.mjs";
 
@@ -649,4 +650,9 @@ const kOptions = {
     book: { ...text, multiple: true },
     matter: { type: "boolean" },
 };
-await runTool(import.meta.url, kUsage, kOptions, main);
+await runTool(
+    import.meta.url,
+    kUsage,
+    kOptions,
+    outsideSandbox(import.meta.url, main),
+);

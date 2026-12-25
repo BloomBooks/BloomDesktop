@@ -72,6 +72,7 @@ export function whatIsReal(found) {
             // Bloom copies some texts to the languages of the collection, and works out the original title.
             ...found.text.wording.filter(
                 (d) =>
+                    !d.isByBloom &&
                     d.alsoIn === undefined &&
                     d.page !== "book data: originalTitle",
             ),

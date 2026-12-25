@@ -14,6 +14,7 @@ import {
     runTool,
     ToolError,
 } from "../lib/command.mjs";
+import { outsideSandbox } from "../lib/sandbox.mjs";
 import { awaitsLayout, cautions, openBook, withBrowser } from "./browser.mjs";
 import { openBooks, pairWithBefore } from "./sources.mjs";
 
@@ -342,5 +343,5 @@ await runTool(
         scale: text,
         most: text,
     },
-    main,
+    outsideSandbox(import.meta.url, main),
 );

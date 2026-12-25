@@ -22,7 +22,8 @@ import {
     isWrittenByBloom,
     unitOf,
 } from "../lib/collection-files.mjs";
-import { isMainProgram, ToolError } from "../lib/command.mjs";
+import { hintOnQuotes, isMainProgram, ToolError } from "../lib/command.mjs";
+import { isShutInByWindows, kAskToBeLetOut } from "../lib/sandbox.mjs";
 
 const kUsage = `Keeps copies of a Bloom collection so that changes can be undone.
 
@@ -110,7 +111,9 @@ export function findCollection(given) {
     )
         folder = path.dirname(folder);
     if (!fs.existsSync(folder))
-        throw new ToolError(`There is no folder at ${folder}`);
+        throw new ToolError(
+            `There is no folder at ${folder}.${hintOnQuotes(folder)}`,
+        );
     folder = fs.realpathSync.native(folder);
     if (!collectionFile(folder)) {
         const parent = path.dirname(folder);
@@ -147,6 +150,8 @@ function collectionId(folder) {
 export function storesRoot() {
     if (process.env.CONNECT_MY_AI_SNAPSHOTS)
         return path.resolve(process.env.CONNECT_MY_AI_SNAPSHOTS);
+    // What we write in the folder that we would take would be gone when this command ends.
+    if (isShutInByWindows()) throw new ToolError(kAskToBeLetOut);
     const parent =
         process.platform === "win32"
             ? (process.env.LOCALAPPDATA ??

@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { bookFile, readText } from "./books.mjs";
-import { installedBlooms } from "./installed-bloom.mjs";
+import { bloomFolders } from "./installed-bloom.mjs";
 
 const kLegacy = "legacy-5-6";
 const readIfThere = (file) => (fs.existsSync(file) ? readText(file) : "");
@@ -90,7 +90,7 @@ export function themeOf(folder, collection) {
             "likely",
             "Bloom 6 has seen the book, and it has no appearance.json",
         );
-    const bloom = installedBlooms().find((b) => fs.existsSync(migrationsIn(b)));
+    const bloom = bloomFolders().find((b) => fs.existsSync(migrationsIn(b)));
     if (!bloom)
         return forecast(
             "unknown",

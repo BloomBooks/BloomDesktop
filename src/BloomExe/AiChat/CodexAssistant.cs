@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Bloom.Api;
 using Newtonsoft.Json.Linq;
 
 namespace Bloom.AiChat
@@ -40,6 +41,11 @@ namespace Bloom.AiChat
             // Prefer the kind of protection that needs no administrator, on computers that have it.
             return new[] { "app-server", "-c", "features.prefer_mxc=true" };
         }
+
+        protected override void AdjustEnvironment(IDictionary<string, string> environment) =>
+            // Codex shuts its commands in, so the guide's tools that cannot work there have us run them.
+            // See GuideToolJobs.
+            environment["CONNECT_MY_AI_BLOOM"] = BloomServer.ServerUrl;
 
         protected override void OnStarted(string collectionFolder, string workFolder)
         {

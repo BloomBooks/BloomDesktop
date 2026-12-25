@@ -527,6 +527,22 @@ test("a picture holds the whole page", (t) => {
     assert.deepEqual(sizeOf(files[1]), { width: 400, height: 300 });
 });
 
+test("a page that Bloom has not saved yet shows what Bloom will show", (t) => {
+    const { makeBook } = makeCollection(t, {
+        settings: "<Language2Iso639Code>fr</Language2Iso639Code>",
+    });
+    const sizesWith = (setting) => {
+        const text = `<div class="bloom-translationGroup" data-default-languages="${setting}">${textBox("fr", "Fin.", { isShown: false })}</div>`;
+        const book = makeBook(setting, {
+            pages: [page(1, text)],
+            head: kStyle(),
+        });
+        return run("text-sizes", book, "--json").out;
+    };
+    assert.match(sizesWith("N1"), /"fr"/);
+    assert.doesNotMatch(sizesWith("auto"), /"fr"/);
+});
+
 test("--show turns a language on in the picture, and leaves the book alone", (t) => {
     const { root, folder, makeBook } = makeCollection(t);
     const book = makeBook("Cat", { pages: kTwoPages, head: kStyle() });

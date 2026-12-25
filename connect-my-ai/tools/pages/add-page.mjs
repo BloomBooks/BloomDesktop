@@ -6,7 +6,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { fileNameFromUrl } from "../compare/book-model.mjs";
 import {
     all,
@@ -23,7 +22,7 @@ import {
     readCollection,
 } from "../lib/books.mjs";
 import { runTool, ToolError } from "../lib/command.mjs";
-import { installedBlooms } from "../lib/installed-bloom.mjs";
+import { bloomFolders } from "../lib/installed-bloom.mjs";
 import { pageMillimeters } from "../lib/pictures.mjs";
 import { isUserStyles } from "../lib/styles.mjs";
 
@@ -39,17 +38,13 @@ const kUsage = `Adds a page from one of Bloom's template books, such as a game, 
 
 It prints the id of each new page. The page has the template's sample text and empty pictures.`;
 
-const kPackage = fileURLToPath(new URL("../..", import.meta.url));
-
-/** The "browser" folder of the Bloom that this package came with, of a developer's build, or of an installed Bloom. */
+/** The "browser" folder of the Bloom that this package came with, or else of an installed Bloom. */
 function findBrowserFolder() {
-    const found = [
-        path.join(kPackage, "..", "browser"),
-        path.join(kPackage, "..", "output", "browser"),
-        ...installedBlooms().map((bloom) => path.join(bloom, "browser")),
-    ].find((folder) =>
-        fs.existsSync(path.join(folder, "templates", "template books")),
-    );
+    const found = bloomFolders()
+        .map((bloom) => path.join(bloom, "browser"))
+        .find((folder) =>
+            fs.existsSync(path.join(folder, "templates", "template books")),
+        );
     if (!found)
         throw new ToolError(
             "No Bloom with template books is on this computer.",

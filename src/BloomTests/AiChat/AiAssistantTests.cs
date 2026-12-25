@@ -77,6 +77,16 @@ namespace BloomTests.AiChat
             protected override void Write(JObject message) => Written.Add(message);
 
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
+
+            public Dictionary<string, string> Environment
+            {
+                get
+                {
+                    var environment = new Dictionary<string, string>();
+                    AdjustEnvironment(environment);
+                    return environment;
+                }
+            }
         }
 
         [SetUp]
@@ -182,6 +192,15 @@ namespace BloomTests.AiChat
             );
             Assert.That(_claude.Plan, Is.EqualTo("Claude Team"));
             Assert.That(_listener.Models.Single().exactId, Is.EqualTo("claude-opus-5-6"));
+        }
+
+        [Test]
+        public void Codex_GetsOurAddress_SoThatWeRunWhatItCannot()
+        {
+            Assert.That(
+                _codex.Environment["CONNECT_MY_AI_BLOOM"],
+                Is.EqualTo(Bloom.Api.BloomServer.ServerUrl)
+            );
         }
 
         [Test]

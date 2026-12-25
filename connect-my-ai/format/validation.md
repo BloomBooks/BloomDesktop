@@ -71,6 +71,7 @@ See [translation-groups.md](translation-groups.md).
 - **`text/group-not-nested`** (error): No `.bloom-translationGroup` is inside another. *Bloom would add each language to both of them.*
 - **`text/group-has-editable`** (warning): A `.bloom-translationGroup` has at least one `.bloom-editable` child (`lang="z"` counts). *The group shows nothing until Bloom has opened the page and added the boxes.*
 - **`text/one-editable-per-language`** (warning): A group has only one `.bloom-editable` for each `lang`. *Bloom joins the text of the two into one box.*
+- **`text/language-not-shown`** (warning): A content page with words shows some of them: at least one is in a language that its group shows. In a game, that holds for each group but the instruction at the top. *Readers get a page with no words. It happens when a page is added in another language than the book's, and no `data-default-languages` says to show it.*
 
 ## Styles
 
