@@ -23,6 +23,10 @@ namespace Bloom.AiChat
             // users make. GPT-6.3-Astra did all of them, and GPT-6.2-Sol and GPT-6-Sol nearly all. GPT-6.1-Terra did
             // half. GPT-6-Luna and GPT-5.6-Luna failed many, and GPT-5.6-Luna said that it was done when it was not.
             ["codex"] = Make("luna|terra"),
+            // Also in December 2026, on Google's free plan and at medium thinking, Gemini Helium did all five requests that it
+            // finished. Gemini Hydrogen only got two, and in one of them the tail of a speech bubble ended at the wrong
+            // place. That is little to go by, so try Hydrogen again.
+            ["gemini"] = Make("hydrogen"),
         };
 
         private static Regex Make(string words) =>

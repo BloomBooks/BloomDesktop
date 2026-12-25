@@ -580,7 +580,11 @@ describe("AiChatSettings", () => {
             ["codex", "plus", "OpenAI"],
             ["codex", "free", "OpenAI"],
             ["gemini", "pro", "Google"],
-            ["gemini", "free", "Google. The free plan has a weekly limit."],
+            [
+                "gemini",
+                "free",
+                "Google. The free plan is enough for a few jobs a week.",
+            ],
             // Such as an account with a key, which may have no plan at all.
             ["claude", undefined, "Anthropic. Needs a paid Claude plan."],
         ])(
