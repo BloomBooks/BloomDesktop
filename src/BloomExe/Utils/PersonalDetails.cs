@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Bloom.Utils
 {
-    /// <summary>Takes out of a text what tells who a person is, before Bloom sends it to the developers.</summary>
+    /// <summary>Takes out of a text what tells who a person is, and their keys, before Bloom sends it to the developers.</summary>
     public static class PersonalDetails
     {
         private static readonly Regex kEmail = new Regex(
@@ -16,10 +16,13 @@ namespace Bloom.Utils
             RegexOptions.IgnoreCase
         );
 
+        // A key that lets one spend the person's money, as OpenRouter, OpenAI and Anthropic make them.
+        private static readonly Regex kKey = new Regex(@"\bsk-[A-Za-z0-9_-]{16,}");
+
         /// <summary>
-        /// Replace email addresses, and the name of the Windows account in a path.
+        /// Replace email addresses, the name of the Windows account in a path, and keys for AI services.
         /// </summary>
         public static string Remove(string text) =>
-            kUserFolder.Replace(kEmail.Replace(text, "[email]"), "[user]");
+            kUserFolder.Replace(kEmail.Replace(kKey.Replace(text, "[key]"), "[email]"), "[user]");
     }
 }

@@ -321,15 +321,16 @@ namespace Bloom.AiChat
                     request.PostSucceeded();
                 }
             );
-            // POST the person's key for OpenRouter. If OpenRouter accepts it, Bloom keeps it, and the conversation is
+            // POST {key}: the person's key for OpenRouter. If OpenRouter accepts it, Bloom keeps it, and the conversation is
             // with that AI. Replies with what OpenRouter says about it, an OpenRouterCredit.
             RegisterForAi(
                 "openRouterKey",
                 request =>
                 {
-                    // Not unescaped, or a "+" would become a space.
-                    var key = request.RequiredPostString(unescape: false).Trim();
-                    var credit = OpenRouterProgram.UseKey(key).GetAwaiter().GetResult();
+                    var key = ((string)JObject.Parse(request.RequiredPostJson())["key"]).Trim();
+                    var credit = Task.Run(() => OpenRouterProgram.UseKey(key))
+                        .GetAwaiter()
+                        .GetResult();
                     if (credit.problem == null)
                     {
                         const string kId = "openrouter";

@@ -2,7 +2,7 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import { Button, TextField } from "@mui/material";
 import { kBloomBlue, kBloomRed } from "../../bloomMaterialUITheme";
-import { postString } from "../../utils/bloomApi";
+import { postJson, postString } from "../../utils/bloomApi";
 import { IAiCredit } from "./aiChatConversation";
 import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
 
@@ -259,7 +259,7 @@ const KeyBox: React.FunctionComponent<{
         setIsChecking(true);
         setProblem("");
         // Undefined if Bloom failed, which it has told the person.
-        const result = await postString("aiChat/openRouterKey", key.trim());
+        const result = await postJson("aiChat/openRouterKey", { key });
         setIsChecking(false);
         const answer = result && (result.data as IAiCredit);
         if (answer?.problem === "wrongKey")
