@@ -86,16 +86,17 @@ namespace Bloom.AiChat
                 var snapshots = new List<JObject>();
                 try
                 {
-                    snapshots = SnapshotTool.List(_collectionSettings.FolderPath);
+                    snapshots = SnapshotTool.List(_collectionSettings.FolderPath, chatId);
                     // Without a new copy we would compare with one from before the person's latest edits.
                     if (GetLatest(snapshots) <= _latestSnapshot)
                         return snapshots;
                     unfinished = SnapshotTool.RecordUnfinishedWork(
                         _collectionSettings.FolderPath,
+                        chatId,
                         name => IsChangeOfAi(chatId, name)
                     );
                     if (unfinished.Any())
-                        snapshots = SnapshotTool.List(_collectionSettings.FolderPath);
+                        snapshots = SnapshotTool.List(_collectionSettings.FolderPath, chatId);
                 }
                 catch (Exception e)
                 {
@@ -132,31 +133,37 @@ namespace Bloom.AiChat
             snapshots.Any() ? (int)snapshots.Last()["snapshot"] : 0;
 
         /// <summary>
-        /// Those of the snapshots that came since we last looked, which we then have dealt with. Quick.
+        /// Those of the snapshots that the sidebar's AI made since we last looked. We then have dealt with
+        /// all of them. Quick.
         /// </summary>
         /// <param name="snapshots">all of the collection's, from RecordWork</param>
         public List<JObject> TakeNew(List<JObject> snapshots)
         {
             var before = _latestSnapshot;
             _latestSnapshot = GetLatest(snapshots);
-            return snapshots.Where(s => (int)s["snapshot"] > before).ToList();
+            return snapshots
+                .Where(s => (int)s["snapshot"] > before && (bool?)s["byOther"] != true)
+                .ToList();
         }
 
         /// <summary>Whatever snapshots there are now are none of the AI's new work.</summary>
-        public void SkipToNow() =>
-            _latestSnapshot = GetLatest(SnapshotTool.List(_collectionSettings.FolderPath));
+        /// <param name="chatId">see BookLock.ChatId</param>
+        public void SkipToNow(string chatId) =>
+            _latestSnapshot = GetLatest(SnapshotTool.List(_collectionSettings.FolderPath, chatId));
 
         /// <summary>
-        /// Put back the books that were changed after a snapshot. Returns false, and changes nothing, if
-        /// the person changed one of them since, unless <paramref name="overwriteLaterEdits"/> is true.
+        /// Put back the books that the AI of a conversation changed after a snapshot. Returns false, and
+        /// changes nothing, if the person or another AI changed one of them since, unless
+        /// <paramref name="overwriteLaterEdits"/> is true.
         /// </summary>
-        public bool PutBack(int snapshot, bool overwriteLaterEdits)
+        public bool PutBack(string chatId, int snapshot, bool overwriteLaterEdits)
         {
             // Returns the books' folders, or null if the person changed one of them since.
             List<string> Restore(bool dryRun)
             {
                 var result = SnapshotTool.Restore(
                     _collectionSettings.FolderPath,
+                    chatId,
                     snapshot,
                     overwriteLaterEdits,
                     dryRun
@@ -196,7 +203,7 @@ namespace Bloom.AiChat
                 Shell
                     .GetShellOrOtherOpenForm()
                     .Invoke((Action)(() => _collectionModel.ReloadEditableCollection()));
-            SkipToNow();
+            SkipToNow(chatId);
             return true;
         }
 
@@ -227,7 +234,7 @@ namespace Bloom.AiChat
                     return;
                 if (DateTime.Now > giveUpAt)
                     throw new ApplicationException(
-                        "Nothing was undone, because Bloom is busy with something else, such as a dialog that is open. Try again when that is finished."
+                        "Nothing was undone, because Bloom is busy with something else, such as a dialog that is open, or another AI is changing one of the books. Try again when that is finished."
                     );
                 Thread.Sleep(500);
             }

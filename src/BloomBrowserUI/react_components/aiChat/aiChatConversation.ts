@@ -163,7 +163,17 @@ type AiChatPart =
 // by writing the path of a file on a line of its own. AIs like to decorate such a line, as code or as a
 // Markdown link or picture, so we allow for that.
 const kLineWithPath =
-    /^[\s>*-]*(?:!?\[[^\]]*\]\()?[`"<]*(?:file:\/\/\/)?([A-Za-z]:[\\/][^`"<>|]*?\.(png|jpe?g|gif|webp|svg|html?))[`">]*\)?[\s.]*$/i;
+    /^[\s>*-]*(?:!?\[[^\]]*\]\()?[`"<]*(file:\/\/\/)?([A-Za-z]:[\\/][^`"<>|]*?\.(png|jpe?g|gif|webp|svg|html?))[`">]*\)?[\s.]*$/i;
+
+// The path that a file URL stands for, such as "C:/my work/a.png" for "C:/my%20work/a.png".
+function withoutEscapes(path: string): string {
+    try {
+        return decodeURIComponent(path);
+    } catch {
+        // It has a % that begins no escape, so it was never encoded.
+        return path;
+    }
+}
 
 export function splitIntoParts(text: string): AiChatPart[] {
     const parts: AiChatPart[] = [];
@@ -181,8 +191,8 @@ export function splitIntoParts(text: string): AiChatPart[] {
         }
         finishWords();
         parts.push({
-            kind: /^html?$/i.test(match[2]) ? "webPage" : "picture",
-            path: match[1],
+            kind: /^html?$/i.test(match[3]) ? "webPage" : "picture",
+            path: match[1] ? withoutEscapes(match[2]) : match[2],
         });
     }
     finishWords();

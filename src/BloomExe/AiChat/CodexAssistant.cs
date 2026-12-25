@@ -166,9 +166,18 @@ namespace Bloom.AiChat
             if (reply["error"] != null)
             {
                 // An account that pays by use has no limits to tell us.
-                if ((int)reply["id"] == kUsageRequest)
+                var id = (int)reply["id"];
+                if (id == kUsageRequest)
                     return;
-                Listener.OnTurnEnded(this, (string)reply["error"]["message"]);
+                var problem = (string)reply["error"]["message"];
+                if (id is kInitializeRequest or kListModelsRequest or kStartThreadRequest)
+                {
+                    // There will be no conversation, so nothing that the person says could reach Codex.
+                    Dispose();
+                    Listener.OnExited(this, problem);
+                }
+                else
+                    Listener.OnTurnEnded(this, problem);
                 return;
             }
             switch ((int)reply["id"])

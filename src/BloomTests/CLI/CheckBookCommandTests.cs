@@ -3,6 +3,7 @@ using Bloom.Book;
 using Bloom.CLI;
 using Bloom.SubscriptionAndFeatures;
 using NUnit.Framework;
+using NUnit.Framework.Constraints;
 
 namespace BloomTests.CLI
 {
@@ -12,6 +13,28 @@ namespace BloomTests.CLI
     [TestFixture]
     public class CheckBookCommandTests
     {
+        [TestCase(SubscriptionTier.Basic, false, true)]
+        [TestCase(SubscriptionTier.Pro, false, false)]
+        [TestCase(SubscriptionTier.Basic, true, false)]
+        public void WhyCannotPublish_NewTableWithoutTheSubscription(
+            SubscriptionTier tier,
+            bool mayUseEverything,
+            bool isRefused
+        )
+        {
+            var whyNot = CheckBookCommand.WhyCannotPublish(
+                new HtmlDom(
+                    "<html><body><div class='bloom-page' data-page-number='3'><div class='bloom-table'></div></div></body></html>"
+                ),
+                Subscription.CreateTempSubscriptionForTier(tier),
+                mayUseEverything
+            );
+            Assert.That(
+                whyNot,
+                isRefused ? Does.Contain("Page 3").And.Contain("Pro") : (IResolveConstraint)Is.Null
+            );
+        }
+
         [Test]
         public void Compare_SaysWhatShowsAndWhyPagesAreDropped()
         {

@@ -46,8 +46,14 @@ namespace BloomTests.AiChat
 
             public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) => Usage = limits;
 
-            public void OnExited(AiAssistant from, string problem) =>
-                Assert.Fail("No program was running");
+            // Null when the test expects none.
+            public List<string> Exits;
+
+            public void OnExited(AiAssistant from, string problem)
+            {
+                Assert.That(Exits, Is.Not.Null, "No program was running");
+                Exits.Add(problem);
+            }
         }
 
         private class ClaudeForTest : ClaudeAssistant
@@ -294,6 +300,16 @@ namespace BloomTests.AiChat
             );
             Assert.That(description, Does.Contain("assistant").And.Contain("FormatException"));
             Assert.That(description, Does.Not.Contain("secret"));
+        }
+
+        [TestCase(1, TestName = "Codex_RefusesToOpenTheConversation_HasExited")]
+        [TestCase(2, TestName = "Codex_RefusesToListItsModels_HasExited")]
+        public void Codex_StartFails_HasExited(int request)
+        {
+            _listener.Exits = new List<string>();
+            _codex.Receive($"{{id:{request},error:{{message:'not today'}}}}");
+            Assert.That(_listener.Exits, Is.EqualTo(new[] { "not today" }));
+            Assert.That(_listener.Problems, Is.Empty, "no turn has ended");
         }
 
         [Test]

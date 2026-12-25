@@ -912,3 +912,45 @@ for (const [before, after] of kRealPairs)
             assert.equal(outcome.restored.length, books.length);
         },
     );
+
+test("a chat of the AI Helper sees which work is its own, and undoes only that", () => {
+    const chat = { chat: "aaaa1111" };
+    take(collection, "before the job", chat);
+    write("Cat/Cat.htm", "by the chat");
+    done(collection, "the chat's work", chat);
+    write("Dog/Dog.htm", "by an AI in a terminal");
+    done(collection, "the other AI's work");
+    assert.deepEqual(
+        list(collection, chat).snapshots.map((s) => [s.description, s.byOther]),
+        [
+            ["before the job", false],
+            ["the chat's work", false],
+            ["the other AI's work", true],
+        ],
+    );
+
+    const outcome = restore(collection, 1, [], chat);
+    assert.deepEqual(
+        outcome.restored.map((b) => b.book),
+        ["Cat"],
+    );
+    assert.equal(read("Cat/Cat.htm"), "<html>Cat original</html>\r\n");
+    assert.equal(read("Dog/Dog.htm"), "by an AI in a terminal");
+});
+
+test("a chat does not undo its work under what another AI did to the same book", () => {
+    const chat = { chat: "aaaa1111" };
+    makeBook("Cat");
+    write("Cat/Cat.htm", bookHtml({ pages: [page(1, textBox("en", "one"))] }));
+    take(collection, "before the job", chat);
+    write("Cat/Cat.htm", bookHtml({ pages: [page(1, textBox("en", "two"))] }));
+    done(collection, "the chat's work", chat);
+    write(
+        "Cat/Cat.htm",
+        bookHtml({ pages: [page(1, textBox("en", "three"))] }),
+    );
+    done(collection, "the other AI's work");
+    const outcome = restore(collection, 1, [], chat);
+    assert.equal(outcome.refused, true);
+    assert.match(read("Cat/Cat.htm"), /three/);
+});

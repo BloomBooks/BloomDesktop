@@ -427,6 +427,38 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task OfferUndo_NewWorkAfterPuttingThingsBack_OnlyThatCanBeUndone()
+        {
+            _api.OnText(_assistant, "a", "Done");
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
+            _api.OnText(_assistant, "b", "I put it back and did it another way");
+            _api.OfferUndo(Snapshots("before", "done", "restored", "before", "done"), kNoBooks);
+
+            Assert.That(
+                (await GetMessages()).Select(m => (string)m["undo"]),
+                Is.EqualTo(new[] { null, "available" })
+            );
+            int? snapshot = null;
+            _api.PutBooksBack = (message, overwrite) =>
+            {
+                snapshot = message.SnapshotBefore;
+                return true;
+            };
+            Assert.That(await PressUndo(), Is.EqualTo("undone"));
+            Assert.That(snapshot, Is.EqualTo(4));
+        }
+
+        [Test]
+        public async Task OfferUndo_WorkOfAnotherAi_IsNotOffered()
+        {
+            _api.OnText(_assistant, "a", "The answer is 4");
+            var snapshots = Snapshots("before", "done");
+            snapshots[1]["byOther"] = true;
+            _api.OfferUndo(snapshots, kNoBooks);
+            Assert.That((string)(await GetMessages()).Single()["undo"], Is.Null);
+        }
+
+        [Test]
         public async Task OfferUndo_AiPutThingsBack_TakesTheEarlierButtonsAway()
         {
             _api.OnText(_assistant, "a", "Done");

@@ -79,6 +79,17 @@ namespace Bloom.Collection
             }
         }
 
+        /// <summary>
+        /// Whether some other process has the collection open that we have locked. See
+        /// IsOpenInAnotherBloom.
+        /// </summary>
+        public bool IsSharedWithAnotherBloom()
+        {
+            var result = false;
+            UnlockFor(() => result = IsOpenInAnotherBloom(_filePath));
+            return result;
+        }
+
         public void Unlock()
         {
             if (_filePath == null)

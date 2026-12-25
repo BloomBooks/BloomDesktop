@@ -62,6 +62,45 @@ namespace BloomTests.AiChat
             Assert.That(api.IsNewsAbout("dog"), Is.True, "its lock ended");
         }
 
+        // 1 and 2 stand for the programs of two AIs that run in terminals. Windows gives no program such an id.
+        [TestCase(null, 1, null, 1, false, TestName = "IsLockedByAnother_SameProgram")]
+        [TestCase(null, 1, null, 2, true, TestName = "IsLockedByAnother_AnotherProgram")]
+        [TestCase(null, null, null, 2, false, TestName = "IsLockedByAnother_WeCannotTell")]
+        [TestCase("chat1", null, "chat1", null, false, TestName = "IsLockedByAnother_SameChat")]
+        [TestCase(
+            "chat1",
+            null,
+            null,
+            1,
+            true,
+            TestName = "IsLockedByAnother_TerminalAfterSidebar"
+        )]
+        [TestCase(
+            null,
+            1,
+            "chat1",
+            null,
+            true,
+            TestName = "IsLockedByAnother_SidebarAfterTerminal"
+        )]
+        [TestCase(null, 1, "undo", null, true, TestName = "IsLockedByAnother_UndoAfterTerminal")]
+        public void IsLockedByAnother_TellsWhoeverElseAsks(
+            string chatId,
+            int? processId,
+            string laterChatId,
+            int? laterProcessId,
+            bool expected
+        )
+        {
+            _locks.WorkingChatId = chatId;
+            Assert.That(Lock("cat", chatId, processId), Is.True, "sanity check");
+            Assert.That(
+                _locks.IsLockedByAnother("cat", laterChatId, laterProcessId),
+                Is.EqualTo(expected)
+            );
+            Assert.That(_locks.IsLockedByAnother("dog", laterChatId, laterProcessId), Is.False);
+        }
+
         [Test]
         public void Lock_LocksOnlyThoseBooks()
         {
