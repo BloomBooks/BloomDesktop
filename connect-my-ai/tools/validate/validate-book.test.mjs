@@ -308,6 +308,14 @@ describe("the HTML file", () => {
             )[1],
         ]),
     );
+    breaks(
+        "a quote inside data-bubble that is no backtick",
+        ["structure/attributes"],
+        change(GOOD, [
+            '<div class="bloom-canvas-element bloom-backgroundImage" style="width:100%; height:100%;">',
+            '<div class="bloom-canvas-element bloom-backgroundImage" style="width:100%; height:100%;" data-bubble="{`style`:`none`,`tails":[{`tipX`:9}],`level`:1}">',
+        ]),
+    );
     test("structure/tags-balanced: says where the unclosed element starts and what ended it", () => {
         const html = change(GOOD, ["<p>Title</p>", "<p>Title"]);
         const [finding] = checkBook(makeBook(html)).findings;
