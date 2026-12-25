@@ -11,7 +11,7 @@ drive Bloom for development. This effort asks how to give that knowledge to an a
 real work done on the user's own books.
 
 The first users (decided) are people who have an account with an AI that can run commands on their computer. Bloom's AI Helper talks with
-Claude Code or Codex. Another AI app that can run commands gets words to paste. The trials so far were all with Claude. These users have an installed Bloom, and they have no build, no knowledge of
+Claude Code, ChatGPT/Codex or Gemini. Another AI app that can run commands gets words to paste. The trials so far were all with Claude. These users have an installed Bloom, and they have no build, no knowledge of
 Git and no command-line habits.
 
 ## The architecture
@@ -155,8 +155,9 @@ below.
 
 **In Bloom:**
 
-- The AI Helper tab, a chat with the Claude Code or Codex that is on the computer. Its settings, behind the gear, have "Copy prompt" for
-  people who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
+- The AI Helper tab, a chat with the Claude Code, ChatGPT/Codex or Gemini (Google's Antigravity CLI) that is on the computer. Its settings,
+  behind the gear, list them with each account, install a missing one, and have the person sign in. They also have "Copy prompt" for people
+  who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
 - Analytics about the AI Helper: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
   each undo. What the AI said and what is in the book stay out.
 - "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the

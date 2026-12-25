@@ -131,7 +131,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                         align-items: flex-start;
                         gap: 8px;
                         // Under the name, not under the radio button.
-                        padding: 0 14px 14px 44px;
+                        padding: 0 14px 14px 42px;
                     `}
                 >
                     <NextStep
@@ -219,7 +219,7 @@ const NextStep: React.FunctionComponent<{
                 <Progress
                     label={
                         setup.step === "signingIn"
-                            ? "Waiting for you to sign in, in your web browser"
+                            ? "Waiting for you in your web browser"
                             : "Installing"
                     }
                     progress={setup.progress}

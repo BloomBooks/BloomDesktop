@@ -547,7 +547,7 @@ describe("AiChatSettings", () => {
             expect(find("ai-chat-sign-in-gemini")).not.toBeNull();
 
             tell({ step: "signingIn" });
-            expect(page.textContent).toContain("Waiting for you to sign in");
+            expect(page.textContent).toContain("Waiting for you");
             expect(find("ai-chat-cancel-gemini")).not.toBeNull();
 
             tell({ step: "signingIn", problem: "You are not signed in yet." });
