@@ -987,6 +987,16 @@ test("the AI of a chat gets the same without naming its chat, and can undo an ea
             .map((s) => [s.kind, s.chat]),
         [["restored", "bbbb2222"]],
     );
+
+    // The next chat needs the ids to undo either.
+    process.env.CONNECT_MY_AI_CHAT = "cccc3333";
+    const { stdout } = spawnSync(
+        process.execPath,
+        [script, "list", collection],
+        { encoding: "utf8" },
+    );
+    assert.match(stdout, /by chat aaaa1111/);
+    assert.match(stdout, /by chat bbbb2222/);
 });
 
 test("a chat does not undo its work under what another AI did to the same book", () => {

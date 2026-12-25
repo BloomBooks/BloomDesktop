@@ -785,6 +785,23 @@ test("a setting that a newer Bloom adds to appearance.json with its default is n
     assert.deepEqual(real({ "pageNumber-color": "red" }), ["settings"]);
 });
 
+test("page numbers that 6.2 hid: Bloom's new way to say so is no choice, and showing them again is", () => {
+    const withNumbers = (values) => ({
+        files: { ...kFiles, "appearance.json": JSON.stringify(values) },
+    });
+    const hidden = withNumbers({ "pageNumber-show": false });
+    const real = (values) =>
+        whatIsReal(changeBook(withNumbers(values), hidden).outcome.books[0]);
+    assert.deepEqual(
+        real({ "pageNumber-show": false, "pageNumber-position": "hidden" }),
+        [],
+    );
+    assert.deepEqual(
+        real({ "pageNumber-show": true, "pageNumber-position": "automatic" }),
+        ["settings"],
+    );
+});
+
 test("the description of the cover's picture is text and not a picture", () => {
     const described = (words) => ({
         data: `<div data-book="coverImageDescription" lang="en"><p>${words}</p></div>`,

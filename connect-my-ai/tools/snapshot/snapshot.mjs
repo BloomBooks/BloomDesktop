@@ -1138,7 +1138,7 @@ const describe = {
                     (s.booksChanged
                         ? ` (${plural(s.booksChanged, "book or file")} changed since the one before)`
                         : "") +
-                    (s.byOther && s.kind === "done"
+                    (s.byOther && ["done", "restored"].includes(s.kind)
                         ? ` (${s.chat ? `by chat ${s.chat}` : "by another AI"})`
                         : ""),
             )

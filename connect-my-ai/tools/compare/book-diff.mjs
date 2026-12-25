@@ -1113,8 +1113,13 @@ function readSettings(name, book) {
     const settings = flatten(kAssumedSettings[name]);
     const add = (values) =>
         flatten(values).forEach((value, field) => settings.set(field, value));
-    if (file) add(JSON.parse(file.readText()));
-    else if (name === "appearance.json") add({ cssThemeName: "legacy-5-6" });
+    if (file) {
+        const inFile = JSON.parse(file.readText());
+        // Bloom takes the way in which 6.2 hid the page numbers for this (BookStorage.cs).
+        if (inFile["pageNumber-show"] === false)
+            add({ "pageNumber-position": "hidden" });
+        add(inFile);
+    } else if (name === "appearance.json") add({ cssThemeName: "legacy-5-6" });
     else if (name === "publish-settings.json")
         add(publishSettingsInOldMeta(book));
     const kCoverColor = "cover-background-color";
