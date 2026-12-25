@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { readBook as readBookModel } from "../compare/book-model.mjs";
+import { attr, attrEdit, closest, has } from "./books.mjs";
+import { escapeHtml } from "./command.mjs";
 import { findBookHtml } from "../validate/lib/check-book.mjs";
 
 // ---- the parts of a file ----
@@ -17,7 +19,10 @@ function pngChunks(png) {
     for (let at = 8; at + 12 <= png.length; ) {
         const end = at + 12 + png.readUInt32BE(at);
         if (end > png.length) break; // Cut off. Show what there is.
-        list.push({ type: png.toString("latin1", at + 4, at + 8), bytes: png.subarray(at, end) });
+        list.push({
+            type: png.toString("latin1", at + 4, at + 8),
+            bytes: png.subarray(at, end),
+        });
         at = end;
     }
     return list;
@@ -43,13 +48,22 @@ function jpegSegments(jpeg) {
 
 /** Size in dots: { width, height }, or undefined for a drawing (svg) or a type that is not known here. */
 export function pictureSize(bytes) {
-    if (isPng(bytes)) return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+    if (isPng(bytes))
+        return {
+            width: bytes.readUInt32BE(16),
+            height: bytes.readUInt32BE(20),
+        };
     if (isJpeg(bytes)) {
         const frame = jpegSegments(bytes).segments.find(
             ({ marker }) =>
                 marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker),
         );
-        return frame && { width: frame.bytes.readUInt16BE(7), height: frame.bytes.readUInt16BE(5) };
+        return (
+            frame && {
+                width: frame.bytes.readUInt16BE(7),
+                height: frame.bytes.readUInt16BE(5),
+            }
+        );
     }
     if (bytes.toString("latin1", 0, 3) === "GIF")
         return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
@@ -166,18 +180,24 @@ export function withCreditOf(original, made) {
     if (isPng(made)) {
         const isText = (c) => /^(iTXt|tEXt|zTXt|eXIf)$/.test(c.type);
         const credit = isPng(original)
-            ? pngChunks(original).filter(isText).map((c) => c.bytes)
+            ? pngChunks(original)
+                  .filter(isText)
+                  .map((c) => c.bytes)
             : xmp
               ? [makeXmpChunk(xmp)]
               : [];
-        const [header, ...others] = pngChunks(made).filter((c) => !isText(c)).map((c) => c.bytes);
+        const [header, ...others] = pngChunks(made)
+            .filter((c) => !isText(c))
+            .map((c) => c.bytes);
         return Buffer.concat([made.subarray(0, 8), header, ...credit, ...others]);
     }
     if (isJpeg(made)) {
         // APP1 holds EXIF and XMP, APP13 holds IPTC.
         const isAbout = (s) => s.marker === 0xe1 || s.marker === 0xed;
         const credit = isJpeg(original)
-            ? jpegSegments(original).segments.filter(isAbout).map((s) => s.bytes)
+            ? jpegSegments(original)
+                  .segments.filter(isAbout)
+                  .map((s) => s.bytes)
             : xmp
               ? [makeXmpSegment(xmp)]
               : [];
@@ -193,6 +213,52 @@ export function withCreditOf(original, made) {
     }
     throw new Error("Only PNG and JPEG pictures can carry a credit here");
 }
+
+const xmpOf = ({ artist, copyright, license }) => {
+    const listed = (name, kind, text) =>
+        text
+            ? `<dc:${name}><rdf:${kind}><rdf:li${kind === "Alt" ? ' xml:lang="x-default"' : ""}>${escapeHtml(text)}</rdf:li></rdf:${kind}></dc:${name}>`
+            : "";
+    const url = license ? ` cc:license="${escapeHtml(license)}"` : "";
+    return `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"${url}>${listed("rights", "Alt", copyright)}${listed("creator", "Seq", artist)}</rdf:Description></rdf:RDF></x:xmpmeta>`;
+};
+
+/** The address of a license that is named as "cc-by-nc" or "cc0", as Bloom writes it. An address stays as it is. */
+export const licenseUrl = (name) => {
+    if (/^https?:/i.test(name)) return name;
+    if (/^cc0$/i.test(name)) return "http://creativecommons.org/publicdomain/zero/1.0/";
+    const kind = name.match(/^(?:cc-)?(by(?:-nc)?(?:-sa|-nd)?)$/i)?.[1];
+    return kind && `http://creativecommons.org/licenses/${kind.toLowerCase()}/4.0/`;
+};
+
+/** The picture with this credit, { artist, copyright, license }, in place of its own. `license` is an address. */
+export function withCredit(credit, made) {
+    const xmp = xmpOf(credit);
+    if (isPng(made)) {
+        const [header, ...others] = pngChunks(made)
+            .filter((c) => !/^(iTXt|tEXt|zTXt)$/.test(c.type))
+            .map((c) => c.bytes);
+        return Buffer.concat([made.subarray(0, 8), header, makeXmpChunk(xmp), ...others]);
+    }
+    if (isJpeg(made)) {
+        const { segments, rest } = jpegSegments(made);
+        // EXIF stays, because it says which way up a photo is.
+        const kept = segments.filter((s) => !isXmpSegment(s) && s.marker !== 0xed);
+        const first = kept.findLastIndex((s) => s.marker === 0xe0 || s.marker === 0xe1) + 1;
+        const bytes = kept.map((s) => s.bytes);
+        return Buffer.concat([
+            made.subarray(0, 2),
+            ...bytes.slice(0, first),
+            makeXmpSegment(xmp),
+            ...bytes.slice(first),
+            rest,
+        ]);
+    }
+    throw new Error("Only PNG and JPEG pictures can carry a credit here");
+}
+
+/** Whether the picture comes from a published collection such as Art of Reading, whose credit is never to be changed. */
+export const isFromCollection = (bytes) => /CollectionURI/i.test(readXmp(bytes));
 
 /** A PNG without the notes on gamma and color that make some programs lighten a gray picture twice. */
 export const withoutPngColorNotes = (bytes) =>
@@ -277,15 +343,18 @@ export function readPictures(folder) {
     );
 }
 
-const readModel = (folder) =>
-    readBookModel(fs.readFileSync(findBookHtml(folder).file, "utf8"));
+const readModel = (folder) => readBookModel(fs.readFileSync(findBookHtml(folder).file, "utf8"));
 const pageName = (page) => (page.matter === "frontCover" ? "front cover" : page.name);
 
 /** The places that wait for a picture, where Bloom shows its placeHolder.png: [{ page, pageId, count }]. */
 export const readEmptyPictures = (folder) =>
     readModel(folder)
         .pages.filter((page) => page.placeholders && (!page.matter || page.matter === "frontCover"))
-        .map((page) => ({ page: pageName(page), pageId: page.id, count: page.placeholders }));
+        .map((page) => ({
+            page: pageName(page),
+            pageId: page.id,
+            count: page.placeholders,
+        }));
 
 function estimateResolution(pageSize, picture, size) {
     const page = pageMillimeters(pageSize);
@@ -300,4 +369,102 @@ function estimateResolution(pageSize, picture, size) {
     };
     const scale = Math.min(room.width / size.width, room.height / size.height);
     return Math.round(kInch / scale);
+}
+
+// ---- cropping ----
+
+const numbersIn = (style) =>
+    Object.fromEntries(
+        [...(style ?? "").matchAll(/(left|top|width|height)\s*:\s*(-?[\d.]+)px/g)].map((m) => [
+            m[1],
+            Number(m[2]),
+        ]),
+    );
+const kPlace = /(^|;)\s*(left|top|width|height)\s*:[^;]*/g;
+const styleOf = (old, place) =>
+    [
+        ...Object.entries(place).map(([k, v]) => `${k}: ${Math.round(v * 100) / 100}px`),
+        ...(old ?? "")
+            .replace(kPlace, "$1")
+            .split(";")
+            .map((s) => s.trim())
+            .filter(Boolean),
+    ].join("; ");
+
+/**
+ * The changes that make a page show only a part of a picture, or all of it again. The file stays as it is.
+ *
+ * `img` is the `<img>` in a `.bloom-canvas-element`. For the cover it is the `coverImage` value in the data div,
+ * because Bloom makes the cover from that. `size` is what `pictureSize` gives for the file. `part` is
+ * `{ left, top, width, height }` in the dots of the file, "all" for the whole picture as the file has it, without
+ * turning or flipping either ("Reset image"), or "fill" for the middle of
+ * the picture in the shape of its space, so that no strip stays empty beside it.
+ *
+ * The part is drawn as large as fits in the space of the picture: the whole canvas for the main picture, and the
+ * element's present box for one that lies over it.
+ */
+export function cropEdits(img, size, part) {
+    const isCover = attr(img, "data-book") === "coverImage";
+    const frame = isCover ? img : closest(img, (n) => has(n, "bloom-canvas-element"));
+    const canvas = isCover ? img : closest(img, (n) => has(n, "bloom-canvas"));
+    const measured = attr(
+        canvas ?? img,
+        isCover ? "data-canvas-imgsizebasedon" : "data-imgsizebasedon",
+    );
+    const frameStyle = isCover ? "data-canvas-element-style" : "style";
+    const isMain = isCover || (frame && has(frame, "bloom-backgroundImage"));
+    if (!frame || (isMain && !measured))
+        throw new Error("Bloom has not laid out this picture yet. Finish the book first.");
+    const old = part === "all" ? "" : (attr(img, "style") ?? "");
+    const turned = old.match(/rotate\((-?\d+)deg\)/)?.[1];
+    if (turned && turned % 180)
+        throw new Error(
+            "This picture is turned on its side in Bloom, and only Bloom can crop that.",
+        );
+
+    const [width, height] = isMain ? measured.split(",").map(Number) : [];
+    const space = isMain ? { left: 0, top: 0, width, height } : numbersIn(attr(frame, frameStyle));
+    if (![space.width, space.height].every((n) => n > 0))
+        throw new Error("The size of this picture's place is not in pixels.");
+    if (part === "all") part = { left: 0, top: 0, ...size };
+    if (part === "fill") {
+        const scale = Math.max(space.width / size.width, space.height / size.height);
+        const shown = {
+            width: space.width / scale,
+            height: space.height / scale,
+        };
+        part = {
+            left: (size.width - shown.width) / 2,
+            top: (size.height - shown.height) / 2,
+            ...shown,
+        };
+    }
+    const right = size.width - part.left - part.width;
+    const bottom = size.height - part.top - part.height;
+    if (Math.min(part.left, part.top, right, bottom) < -1 || !(part.width > 0 && part.height > 0))
+        throw new Error("That part is not inside the picture.");
+
+    const scale = Math.min(space.width / part.width, space.height / part.height);
+    const box = { width: part.width * scale, height: part.height * scale };
+    const place = {
+        left: space.left + (space.width - box.width) / 2,
+        top: space.top + (space.height - box.height) / 2,
+        ...box,
+    };
+    // A flipped picture is mirrored in its own box, so the box lies the other way round.
+    const [, flipX, flipY = flipX] = old.match(/scale\((-?1)(?:,\s*(-?1))?\)/) ?? [];
+    const isUpsideDown = turned && turned % 360 !== 0;
+    const mirrorX = (flipX === "-1") !== Boolean(isUpsideDown);
+    const mirrorY = (flipY === "-1") !== Boolean(isUpsideDown);
+    const isWhole = Math.max(part.left, part.top, right, bottom) < 1;
+    const inFrame = {
+        width: size.width * scale,
+        left: -(mirrorX ? right : part.left) * scale,
+        top: -(mirrorY ? bottom : part.top) * scale,
+    };
+    const style = styleOf(old, isWhole ? {} : inFrame);
+    return [
+        attrEdit(img, "style", style || undefined),
+        attrEdit(frame, frameStyle, styleOf(attr(frame, frameStyle), place)),
+    ];
 }

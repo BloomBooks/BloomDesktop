@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.Reporting;
 
@@ -15,6 +17,13 @@ namespace Bloom.AiChat
     {
         public string id;
         public string name;
+
+        /// <summary>
+        /// The exact model, such as "claude-opus-5-6", if the id is a name that will mean another model
+        /// one day, such as "opus". Otherwise null.
+        /// </summary>
+        [JsonIgnore]
+        public string exactId;
 
         /// <summary>What the maker of the AI says that it is good for, in English.</summary>
         public string description;
@@ -110,6 +119,18 @@ namespace Bloom.AiChat
         /// <summary>How much the model thinks: one of its thinkingLevels.</summary>
         public string Thinking { get; private set; }
 
+        /// <summary>
+        /// The person's subscription to the AI, in the words of the AI program. Null if we do not know it,
+        /// and for an account that pays by use.
+        /// </summary>
+        public string Plan { get; protected set; }
+
+        /// <summary>
+        /// The file in which the AI program keeps this conversation, or null if there is none that we can
+        /// read.
+        /// </summary>
+        public virtual string FindSessionFile() => null;
+
         protected bool IsStarted => _process != null;
 
         protected AiAssistant(IAiAssistantListener listener)
@@ -204,7 +225,7 @@ namespace Bloom.AiChat
                 return;
             lock (_writeLock)
             {
-                _process.StandardInput.WriteLine(message.ToString(Newtonsoft.Json.Formatting.None));
+                _process.StandardInput.WriteLine(message.ToString(Formatting.None));
                 _process.StandardInput.Flush();
             }
         }
@@ -226,8 +247,9 @@ namespace Bloom.AiChat
                 }
                 catch (Exception e)
                 {
-                    // One line that we could not make sense of must not end the conversation.
-                    Logger.WriteError("AI chat could not handle: " + line, e);
+                    // One line that we could not make sense of must not end the conversation. It can hold
+                    // what the person or the AI said, which must not get into the log.
+                    Logger.WriteError($"AI chat could not handle a line: {DescribeLine(line)}", e);
                 }
             }
             if (_disposed)
@@ -238,6 +260,14 @@ namespace Bloom.AiChat
                 errors = _errorOutput.ToString().Trim();
             Logger.WriteEvent("AI chat: the AI program stopped. {0}", errors);
             Listener.OnExited(this, errors);
+        }
+
+        /// <summary>Say what kind of line this is, without anything that it says.</summary>
+        private static string DescribeLine(string line)
+        {
+            var match = Regex.Match(line, @"""(type|method)"":\s*""([\w/]+)""");
+            var kind = match.Success ? match.Groups[2].Value : "unknown kind";
+            return $"{kind}, {line.Length} characters";
         }
 
         /// <summary>Stop the program, or keep it from starting. Nothing can be sent to it any more.</summary>

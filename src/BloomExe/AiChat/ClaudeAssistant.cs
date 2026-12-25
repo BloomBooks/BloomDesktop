@@ -26,6 +26,9 @@ namespace Bloom.AiChat
         private int _requestCount;
         private volatile bool _interrupted;
 
+        // Claude Code's name for this conversation.
+        private volatile string _sessionId;
+
         public ClaudeAssistant(IAiAssistantListener listener)
             : base(listener)
         {
@@ -172,8 +175,12 @@ namespace Bloom.AiChat
             );
         }
 
+        /// <inheritdoc />
+        public override string FindSessionFile() => AiTranscript.FindClaudeSessionFile(_sessionId);
+
         protected override void HandleOutput(JObject line)
         {
+            _sessionId = (string)line["session_id"] ?? _sessionId;
             // Something that a helper of Claude's says is not for the person.
             if (line["parent_tool_use_id"]?.Type == JTokenType.String)
                 return;
@@ -244,6 +251,8 @@ namespace Bloom.AiChat
             else if (requestId.StartsWith(kUsageRequest, StringComparison.Ordinal))
                 Listener.OnUsage(this, GetUsage(reply["response"]["rate_limits"]));
             else if (requestId.StartsWith(kInitializeRequest, StringComparison.Ordinal))
+            {
+                Plan = (string)reply.SelectToken("response.account.subscriptionType");
                 Listener.OnModels(
                     this,
                     reply["response"]
@@ -259,6 +268,7 @@ namespace Bloom.AiChat
                         .Select(m => new AiModel
                         {
                             id = (string)m["value"],
+                            exactId = (string)m["resolvedModel"],
                             name = (string)m["displayName"],
                             description = (string)m["description"],
                             thinkingLevels = ThinkingLevels
@@ -269,6 +279,7 @@ namespace Bloom.AiChat
                         })
                         .ToList()
                 );
+            }
         }
 
         /// <summary>Handle a question that Claude Code waits for us to answer.</summary>

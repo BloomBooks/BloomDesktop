@@ -26,10 +26,13 @@ author. Books sit side by side in a [collection folder](collection-folder.md).
 | [talking-books.md](talking-books.md) | the book has recordings, even if you change only the text |
 | [origami.md](origami.md) | you change how a page is divided, or remove empty panes |
 | [canvas.md](canvas.md) | you change pictures, or text that lies over a picture |
+| [tables.md](tables.md) | the book has a table, or the person wants one |
+| [games.md](games.md) | the person wants a quiz, a game or a widget, or one does not work |
 | [picture-descriptions.md](picture-descriptions.md) | you look for missing descriptions of pictures, or change one |
 | [xmatter.md](xmatter.md) | the change is on the cover, title or credits page |
 | [appearance.md](appearance.md) | you change margins, colors, the cover's color or the theme |
 | [styles.md](styles.md) | you change fonts, sizes or alignment |
+| [readers.md](readers.md) | the book is a decodable or leveled reader, or the person talks of stages, levels or letters learned |
 | [styling-rule.md](styling-rule.md) | you are about to write a `style` attribute |
 | [meta-json.md](meta-json.md) | you copy a book, or read its title, languages or tags in bulk |
 | [validation.md](validation.md) | the validator reported something |

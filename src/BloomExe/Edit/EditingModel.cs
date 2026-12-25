@@ -1274,7 +1274,17 @@ namespace Bloom.Edit
                 : Directory
                     .EnumerateDirectories(Path.GetDirectoryName(book.FolderPath))
                     .FirstOrDefault(folder => BookMetaData.FromFolder(folder)?.Id == book.ID);
+            // The settings in meta.json, appearance.json and publish-settings.json too. Otherwise the next
+            // save would put back the ones that we have in memory.
+            if (renamedTo != null)
+                book.BookInfo.FolderPath = renamedTo;
+            var appearanceBefore = book.BookInfo.AppearanceSettings.Json;
+            book.UpdateBookInfoFromDisk();
             book.ReloadFromDisk(renamedTo);
+            // As when the person changes them in the Book Settings dialog. Otherwise the pages would keep
+            // the old color of the cover, for example, until something else updates the book.
+            if (book.BookInfo.AppearanceSettings.Json != appearanceBefore)
+                book.SettingsUpdated();
         }
 
         /// <summary>

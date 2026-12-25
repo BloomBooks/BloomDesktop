@@ -128,8 +128,9 @@
                 "existing books to adapt"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Get more source books at BloomLibrary.org](CollectionTab.BloomLibraryLinkLabel). On the website, choose a book and its button for translating. It then shows under [Books From BloomLibrary.org](CollectionTab.Books From BloomLibrary.org)",
-            "agent": "person",
-            "how": "Bloom.exe download takes only the address of a book's folder on the server"
+            "see": "core/shared-books-and-uploading.md#getting-a-book-from-bloomlibraryorg",
+            "agent": "command",
+            "how": "Bloom.exe download, with the address of the book's page"
         },
         {
             "id": "delete-from-library",

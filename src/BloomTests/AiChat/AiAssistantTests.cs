@@ -162,6 +162,27 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public void Claude_TellsPlanAndExactModel()
+        {
+            _claude.Receive(
+                "{type:'control_response',response:{subtype:'success',request_id:'initialize1',"
+                    + "response:{account:{email:'ann@example.com',subscriptionType:'Claude Team'},"
+                    + "models:[{value:'opus',resolvedModel:'claude-opus-5-6'}]}}}"
+            );
+            Assert.That(_claude.Plan, Is.EqualTo("Claude Team"));
+            Assert.That(_listener.Models.Single().exactId, Is.EqualTo("claude-opus-5-6"));
+        }
+
+        [Test]
+        public void Codex_Usage_TellsPlan()
+        {
+            _codex.Receive(
+                "{id:3,result:{rateLimits:{primary:null,secondary:null,planType:'plus'}}}"
+            );
+            Assert.That(_codex.Plan, Is.EqualTo("plus"));
+        }
+
+        [Test]
         public void Claude_UseBeforeStart_StartsWithThatModel()
         {
             Assert.That(_claude.Arguments, Does.Contain("opus"), "sanity check");

@@ -3,9 +3,8 @@
 The person may have worked on these books for years, and Bloom has no undo for a change that was made to the files. So
 before the first change, make sure that you can put everything back, and after each change, check what it did.
 
-`<collection>` is the folder that holds the `.bloomCollection` file. The copies need Git. When it is missing, `take`
-says what to tell the person; with their yes, `winget install Git.Git` installs it, and a new shell finds it. Change no
-books until `take` works.
+`<collection>` is the folder that holds the `.bloomCollection` file. The copies need Git, which came
+with Bloom. If `take` does not find it, it says what to tell the person. Change no books until `take` works.
 
 ## The order of work
 

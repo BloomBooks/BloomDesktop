@@ -1,7 +1,9 @@
 import { css } from "@emotion/react";
 import * as React from "react";
+import SentimentVeryDissatisfiedIcon from "@mui/icons-material/SentimentVeryDissatisfied";
+import SentimentVerySatisfiedIcon from "@mui/icons-material/SentimentVerySatisfied";
 import UndoIcon from "@mui/icons-material/Undo";
-import { Button, Dialog } from "@mui/material";
+import { Button, Dialog, IconButton } from "@mui/material";
 import * as MarkdownItNS from "markdown-it";
 import {
     kBloomBlue,
@@ -271,6 +273,7 @@ const Message = React.memo<{
                         canUndo={props.canUndo}
                         busy={props.busy}
                     />
+                    {message.feedback && <Feedback message={message} />}
                 </>
             );
         case "permission":
@@ -514,6 +517,109 @@ const UndoRow: React.FunctionComponent<{
                 {undo === "available" && "Undo"}
                 {changedSince && "Undo both"}
             </Button>
+        </>
+    );
+};
+
+// The yellow of the usual smiley.
+const kChosenFace = "#f2c94c";
+
+// Lets the person say how they like an answer, and then tell the developers more if they do not.
+const Feedback: React.FunctionComponent<{ message: IAiChatMessage }> = (
+    props,
+) => {
+    const { id, feedback } = props.message;
+    const [asking, setAsking] = React.useState(false);
+
+    const makeButton = (
+        feeling: "happy" | "sad",
+        title: string,
+        icon: React.ReactNode,
+    ) => (
+        <IconButton
+            size="small"
+            title={title}
+            aria-pressed={feedback === feeling}
+            data-testid={`ai-chat-${feeling}`}
+            onClick={() => {
+                postJson("aiChat/feedback", { id, feeling });
+                setAsking(feeling === "sad");
+            }}
+            css={css`
+                padding: 3px;
+                color: ${kChatQuietText};
+                &[aria-pressed="true"] {
+                    color: black;
+                    background: ${kChosenFace};
+                }
+                svg {
+                    font-size: 22px;
+                }
+            `}
+        >
+            {icon}
+        </IconButton>
+    );
+
+    return (
+        <>
+            <div
+                css={css`
+                    display: flex;
+                    gap: 4px;
+                    margin-top: -3px;
+                    padding-left: 8px;
+                `}
+            >
+                {makeButton(
+                    "happy",
+                    "This helped",
+                    <SentimentVerySatisfiedIcon />,
+                )}
+                {makeButton(
+                    "sad",
+                    "This did not help",
+                    <SentimentVeryDissatisfiedIcon />,
+                )}
+            </div>
+            {asking && (
+                <div
+                    data-testid="ai-chat-ask-feedback"
+                    css={css`
+                        padding-left: 13px;
+                    `}
+                >
+                    Would you like to send feedback to the Bloom developers?
+                    This chat will go with it.
+                    <div
+                        css={css`
+                            // Bring the words of the buttons into line with the question.
+                            margin-left: -5px;
+                            button {
+                                min-width: 0;
+                            }
+                        `}
+                    >
+                        <Button
+                            size="small"
+                            data-testid="ai-chat-send-feedback"
+                            onClick={() => {
+                                setAsking(false);
+                                postJson("aiChat/reportProblem", { id });
+                            }}
+                        >
+                            Yes
+                        </Button>
+                        <Button
+                            size="small"
+                            data-testid="ai-chat-no-feedback"
+                            onClick={() => setAsking(false)}
+                        >
+                            No
+                        </Button>
+                    </div>
+                </div>
+            )}
         </>
     );
 };

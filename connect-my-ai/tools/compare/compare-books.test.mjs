@@ -410,6 +410,32 @@ test("game sounds, music, videos and activities", () => {
 
 // ---- pages and layout ----
 
+test("the look and language of a box, motion, links and right answers are settings of the page", () => {
+    const of = (box, canvas, choice) =>
+        page(
+            "p1",
+            `<div class="bloom-canvas" ${canvas}></div><div class="bloom-translationGroup ${box}</div><div class="checkbox-and-textbox-choice ${choice}">Yes</div>`,
+        );
+    const plain = of('" data-default-languages="auto" tabindex="0">', "", "");
+    const found = changeBook(
+        {
+            pages: [
+                of(
+                    'bloom-borderstyle-black" data-default-languages="V" tabindex="2">',
+                    'data-initialrect="0 0 1 1" data-href="#p1"',
+                    "correct-answer",
+                ),
+            ],
+        },
+        { pages: [plain] },
+    );
+    assert.deepEqual(changesOf(found.pages.content), ["settings on the page"]);
+    assert.equal(
+        found.pages.content[0].detail,
+        "gained bloom-borderstyle-black, correct-answer, data-href=#p1, data-initialrect=0 0 1 1, languages=V, reading order 2",
+    );
+});
+
 test("removing an empty pane changes the layout and nothing else", () => {
     const spaced = page(
         "p2",

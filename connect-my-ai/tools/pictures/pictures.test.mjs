@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { pictureSize, readCredit } from "../lib/pictures.mjs";
+import { all, applyEdits, attr, parseBook } from "../lib/books.mjs";
+import { cropEdits, pictureSize, readCredit } from "../lib/pictures.mjs";
 import {
     checkUsage,
     coverPage,
@@ -479,4 +480,163 @@ test("copy-credit: an original without a credit changes nothing", (t) => {
     fs.writeFileSync(made, fakePng(10, 5, kCredit));
     assert.match(run("copy-credit", original, made).out, /no credit/);
     assert.equal(readCredit(fs.readFileSync(made)).artist, "Ana & Bo");
+});
+
+/** A page as Bloom lays it out: a canvas of 400 by 300 with a main picture of 1000 by 500, and one that lies on it. */
+const laidOut = (imgStyle = "") =>
+    `<body><div class="bloom-canvas" data-imgsizebasedon="400,300"><div class="bloom-canvas-element bloom-backgroundImage" style="left: 0px; top: 50px; width: 400px; height: 200px"><div class="bloom-imageContainer"><img src="a.png" style="${imgStyle}"></img></div></div><div class="bloom-canvas-element" style="left: 10px; top: 20px; width: 100px; height: 50px"><div class="bloom-imageContainer"><img src="b.png"></img></div></div></div></body>`;
+/** The style of each picture and of its frame after cropping the picture number `index`. */
+function crop(html, index, part) {
+    const img = (h) =>
+        all(parseBook(h, true), (n) => n.tagName === "img")[index];
+    const changed = applyEdits(
+        html,
+        cropEdits(img(html), { width: 1000, height: 500 }, part),
+    );
+    const after = img(changed);
+    return {
+        img: attr(after, "style"),
+        frame: attr(after.parentNode.parentNode, "style"),
+    };
+}
+
+test("cropping shows the part as large as its place allows", () => {
+    assert.deepEqual(
+        crop(laidOut(), 0, { left: 100, top: 50, width: 200, height: 300 }),
+        {
+            img: "width: 1000px; left: -100px; top: -50px",
+            frame: "left: 100px; top: 0px; width: 200px; height: 300px",
+        },
+    );
+    assert.deepEqual(
+        crop(laidOut(), 1, { left: 500, top: 0, width: 500, height: 500 }),
+        {
+            img: "width: 100px; left: -50px; top: 0px",
+            frame: "left: 35px; top: 20px; width: 50px; height: 50px",
+        },
+    );
+});
+
+test("filling the space crops both sides evenly, and the whole picture needs no crop", () => {
+    assert.deepEqual(crop(laidOut(), 0, "fill"), {
+        img: "width: 600px; left: -100px; top: 0px",
+        frame: "left: 0px; top: 0px; width: 400px; height: 300px",
+    });
+    assert.deepEqual(
+        crop(
+            laidOut("width: 600px; left: -9px; transform: rotate(90deg)"),
+            0,
+            "all",
+        ),
+        {
+            img: undefined,
+            frame: "left: 0px; top: 50px; width: 400px; height: 200px",
+        },
+    );
+});
+
+test("a flipped picture shows the part that was asked for", () => {
+    const { img } = crop(laidOut("transform: scale(-1, 1)"), 0, {
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 300,
+    });
+    assert.equal(
+        img,
+        "width: 1000px; left: -600px; top: 0px; transform: scale(-1, 1)",
+    );
+});
+
+test("the cover is cropped in the data div", () => {
+    const html =
+        '<body><div data-book="coverImage" src="a.png" data-canvas-element-style="left: 0px; top: 50px; width: 400px; height: 200px" data-canvas-imgsizebasedon="400,300">a.png</div></body>';
+    const cover = all(parseBook(html, true), (n) => attr(n, "data-book"))[0];
+    const changed = applyEdits(
+        html,
+        cropEdits(cover, { width: 1000, height: 500 }, "fill"),
+    );
+    assert.match(changed, / style="width: 600px; left: -100px; top: 0px"/);
+    assert.match(
+        changed,
+        /data-canvas-element-style="left: 0px; top: 0px; width: 400px; height: 300px"/,
+    );
+});
+
+test("a crop that cannot be right is refused", () => {
+    assert.throws(
+        () =>
+            crop(laidOut(), 0, { left: 900, top: 0, width: 200, height: 200 }),
+        /not inside/,
+    );
+    assert.throws(
+        () =>
+            crop(laidOut("transform: rotate(90deg)"), 0, {
+                left: 0,
+                top: 0,
+                width: 9,
+                height: 9,
+            }),
+        /turned/,
+    );
+    assert.throws(
+        () =>
+            crop(
+                laidOut().replace(/data-imgsizebasedon="[^"]*"/, ""),
+                0,
+                "fill",
+            ),
+        /laid out/,
+    );
+});
+
+test("copy-credit puts a given credit into pictures, and leaves those of a published collection alone", (t) => {
+    const { root } = makeCollection(t);
+    const file = (name, bytes) => {
+        fs.writeFileSync(path.join(root, name), bytes);
+        return path.join(root, name);
+    };
+    const made = [
+        file("a.png", fakePng(20, 10, kCredit)),
+        file("b.jpg", fakeJpeg(20, 10)),
+    ];
+    const official = file(
+        "aor.png",
+        fakePng(20, 10, {
+            ...kCredit,
+            artist: "<mwg-coll:CollectionURI>x</mwg-coll:CollectionURI>",
+        }),
+    );
+    const args = [
+        "--artist",
+        "Bo & Co",
+        "--copyright",
+        "© 2024, Bo",
+        "--license",
+        "cc-by-nc",
+    ];
+    const run = runCli(import.meta.url, "copy-credit.mjs", [
+        ...args,
+        ...made,
+        official,
+    ]);
+    assert.equal(run.code, 0, run.err);
+    for (const f of made) {
+        assert.deepEqual(readCredit(fs.readFileSync(f)), {
+            artist: "Bo & Co",
+            copyright: "© 2024, Bo",
+            license: "http://creativecommons.org/licenses/by-nc/4.0/",
+        });
+        assert.deepEqual(pictureSize(fs.readFileSync(f)), {
+            width: 20,
+            height: 10,
+        });
+    }
+    assert.equal(readCredit(fs.readFileSync(official)).copyright, "© Ana");
+    const wrong = runCli(import.meta.url, "copy-credit.mjs", [
+        "--license",
+        "cc-mine",
+        made[0],
+    ]);
+    assert.equal(wrong.code, 1);
 });

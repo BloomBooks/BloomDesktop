@@ -7,7 +7,7 @@ A collection is a folder of book folders with one settings file. A user's collec
 Sunshine Books/
   Sunshine Books.bloomCollection   the settings (XML)
   customCollectionStyles.css       CSS for every book in the collection (optional)
-  ReaderToolsSettings-<lang>.json  decodable and leveled reader stages (optional)
+  ReaderToolsSettings-<lang>.json  the stages and levels of readers (optional): readers.md
   ReaderToolsWords-<lang>.json     the word list of the reader tools (optional)
   Sample Texts/, Allowed Words/    texts and word lists for the reader tools (optional)
   colorPalettes.json               colors the user has picked (optional)
@@ -73,6 +73,20 @@ its name, and the Collection tab shows the folder name. So there are two ways to
 
 The new book shows in Bloom when the person opens the collection again. For one or two books, "Duplicate Book" in the
 Collection tab does the same.
+
+## Renaming, moving and deleting a book
+
+With Bloom open, `lock` the book first, and run `refresh` afterwards with its new folder; then the list in Bloom is right.
+
+- **Rename**: give the folder and its `.htm` file the same new name, and set `nameLocked` to true in `meta.json`. Without
+  that, Bloom names the folder after the title again. The title on the cover stays.
+- **Move to another collection**: move the folder, when there is no folder of that name. The front and back pages, the
+  fonts and the logos become those of the other collection.
+- **Delete**: only on the person's clear word for that book. Send the folder to the Recycle Bin, as Bloom does. In
+  PowerShell: `Add-Type -AssemblyName Microsoft.VisualBasic`, then `[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory("<book>",
+  'OnlyErrorDialogs', 'SendToRecycleBin')`. Then `refresh` any other book of the collection.
+
+In a Team Collection, the person does these in Bloom.
 
 ## See also
 

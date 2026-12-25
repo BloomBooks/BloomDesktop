@@ -448,6 +448,9 @@
     <Exec Command="move /y $(RootDir)\output\$(Configuration)\arm64\Bloom.exe $(RootDir)\output\$(Configuration)\arm64\Bloom$(channel).exe"/>
     -->
 
+    <!-- Before the items below are collected, since these go into DistFiles. -->
+    <Exec Command="node &quot;$(RootDir)\build\get-ai-helper-programs.mjs&quot;"/>
+
     <!-- Copy everything we want installed on the user's computer into ../installer/content. (First we remove the directory,
     so as not to include anything obsolete from an earlier build).-->
     <ItemGroup>
@@ -472,6 +475,10 @@
         Exclude="**\*.ts;**\*.tsx;**\*.map;**\*.pug;**\*.jade;**\*.less;**\*Spec.js;**\*.jsx" />
       <DistFiles
         Include="..\DistFiles\**\*"/>
+      <!-- The guide for the person's own AI, and its tools -->
+      <ConnectMyAiFiles
+        Include="..\connect-my-ai\**\*"
+        Exclude="..\connect-my-ai\**\*.test.mjs;..\connect-my-ai\README.md;..\connect-my-ai\sources.json;..\connect-my-ai\features\README.md"/>
     </ItemGroup>
 
     <RemoveDir Directories="..\output\installer\content" />
@@ -487,9 +494,11 @@
     <!-- Copy shared files to both locations -->
     <Copy SourceFiles="@(DistFiles)" DestinationFolder="..\output\installer\content\x64\%(RecursiveDir)" />
     <Copy SourceFiles="@(BrowserFiles)" DestinationFolder="..\output\installer\content\x64\browser\%(RecursiveDir)" />
+    <Copy SourceFiles="@(ConnectMyAiFiles)" DestinationFolder="..\output\installer\content\x64\connect-my-ai\%(RecursiveDir)" />
     <!-- restore for arm64
     <Copy SourceFiles="@(DistFiles)" DestinationFolder="..\output\installer\content\arm64\%(RecursiveDir)" />
     <Copy SourceFiles="@(BrowserFiles)" DestinationFolder="..\output\installer\content\arm64\browser\%(RecursiveDir)" />
+    <Copy SourceFiles="@(ConnectMyAiFiles)" DestinationFolder="..\output\installer\content\arm64\connect-my-ai\%(RecursiveDir)" />
     -->
   </Target>
   <!-- Runs Velopack on the staged content (see StageInstallerContent), signing as it goes when this machine can sign

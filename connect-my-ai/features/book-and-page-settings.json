@@ -294,9 +294,9 @@
                 "legal notice"
             ],
             "where": "The [Edit](EditTab.Edit) tab > credits page > [Click to Edit Copyright & License](EditTab.FrontMatter.CopyrightPrompt)",
-            "stores": "copyright, licenseUrl and licenseNotes in the data div",
+            "stores": "copyright, licenseUrl and licenseNotes in the data div, and license and copyright in meta.json",
             "see": "format/data-div.md#the-keys",
-            "agent": "person",
+            "agent": "files",
             "note": "The choice of a license is the owner's. Of a translated book, the license of the original may forbid a change."
         },
         {
@@ -314,7 +314,7 @@
             "where": "The [Edit](EditTab.Edit) tab > credits page > the lock beside the sentence, [Unlock to edit](EditTab.FrontMatter.UnlockOriginalCopyrightAndLicenseTooltip)",
             "stores": "originalCopyright, originalLicenseUrl and userOriginalCopyrightAndLicense in the data div",
             "see": "format/data-div.md#the-keys",
-            "agent": "person",
+            "agent": "files",
             "since": "6.6"
         },
         {

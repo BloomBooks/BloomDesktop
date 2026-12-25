@@ -313,6 +313,19 @@
             "agent": "person"
         },
         {
+            "id": "send-ai-chats",
+            "name": "Send the chats with the AI Helper to Bloom's developers",
+            "says": [
+                "share my chats with the Bloom team",
+                "send the conversation to the developers",
+                "who can read what I write to the AI",
+                "stop sending my chats",
+                "help test the AI Helper"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Advanced](Common.Advanced) > [Send AI Helper chats to the Bloom developers](CollectionSettingsDialog.AdvancedTab.SendAiTranscripts)",
+            "agent": "person"
+        },
+        {
             "id": "experimental-features",
             "name": "Turn experimental features on or off",
             "says": [

@@ -32,6 +32,19 @@ of the page shows its number missing or in the wrong place.
 A book that is printed as a booklet is folded from sheets of four pages, so one more page can add blank ones. Mention
 it.
 
+## A page from Bloom's template books
+
+`node <package>/tools/pages/add-page.mjs "<book>" "Just Video" --after 7 --write` adds what "Add Page" in Bloom adds, with the
+styles, stylesheets, pictures and sounds that the page needs. `--list` names the pages: picture and text in other
+arrangements, video, games, quizzes, tables of contents. Then change the texts and pictures in it. Copy no page out of
+Bloom's folder by hand, because a page without its stylesheet looks right in the file and wrong to a reader.
+
+- **A video**: copy it to `video/<new GUID>.mp4` (H.264). In the `.bloom-videoContainer` of the page, take off the class
+  `bloom-noVideoSelected` and put `<video><source src="video/<name>.mp4"></source></video>`. Large videos should be made smaller first; Bloom
+  does that only to those that the person imports.
+- **"Translation Instructions"** is a page for translators that shows only in Bloom's Edit tab. Its text goes in the box
+  with `lang="*"`.
+
 ## A page of text, from nothing
 
 If no page of the book suits, this is Bloom's own "Just Text" page. Use the size class that the other pages have.
@@ -71,7 +84,7 @@ of questions in French. A box with `lang="fr"` in an ordinary group stays hidden
 | --- | --- |
 | The book already shows French | An ordinary group with a box `lang="fr"` |
 | French is the collection's second or third language | `data-default-languages="N1"` (second) or `"N2"` (third) on the group |
-| French is neither | `data-default-languages="fr"` on the group. Bloom's own Template Starter does this; we have not tried it in the Edit tab |
+| French is neither, or only this one box is to show it | `data-default-languages="fr"` on the group |
 | French should show through the whole book | The person turns it on with the language menu in the Edit tab |
 
 With `N1`, Bloom shows only the second language on that page, and adds an empty box for the first. (Tried with Bloom

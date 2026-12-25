@@ -167,7 +167,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Show playback order buttons](EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder), then the arrows on the page",
             "stores": "tabindex on the groups",
-            "agent": "person"
+            "see": "format/translation-groups.md#what-can-be-set-on-one-box",
+            "agent": "files"
         },
         {
             "id": "record-image-descriptions",
@@ -222,7 +223,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Motion Tool](EditTab.Toolbox.MotionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Enable motion on this page](EditTab.Toolbox.Motion.ThisPage), then place the two numbered rectangles on the picture. [Preview](EditTab.Toolbox.Motion.Preview) shows it",
             "stores": "data-initialrect and data-finalrect on the .bloom-canvas",
-            "agent": "person",
+            "see": "format/canvas.md#motion-moving-over-a-picture",
+            "agent": "files",
             "feature": "Motion",
             "tier": "Pro",
             "note": "Readers see it when they hold the phone sideways, or in a video."
@@ -259,7 +261,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Sign Language Tool](EditTab.Toolbox.SignLanguageTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Import](EditTab.Toolbox.SignLanguage.ImportVideo); or click the video on the page > its ... menu > [Choose video from your computer...](EditTab.Toolbox.ComicTool.Options.ChooseVideo)",
             "stores": "video/<name>.mp4",
-            "agent": "person",
+            "see": "format/adding-a-page.md#a-page-from-blooms-template-books",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs for a page that has a place for it",
             "note": "Bloom makes large videos smaller. In a collection with a sign language, it takes the sound out."
         },
         {

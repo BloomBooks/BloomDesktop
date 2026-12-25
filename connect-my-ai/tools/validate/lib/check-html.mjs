@@ -419,6 +419,7 @@ export const checkHtml = (html, { customCss = [], findings } = {}) => {
     checkStyles({ everything, inDataDiv, customCss, add, findings });
     checkOrigami({ withClass, inDataDiv, pageOf, add });
     checkCanvases({ withClass, inDataDiv, pageOf, add, maintenanceLevel });
+    for (const page of withClass("bloom-page")) checkGame(page, add);
     checkAudioMarkup({ everything, inDataDiv, pageOf, add });
 
     for (const page of pages)
@@ -906,16 +907,176 @@ const checkCanvases = ({
                     `This .bloom-imageContainer has ${images.length} <img> children and must have one.${images.length === 0 ? ' For an empty one, use <img src="placeHolder.png"/>.' : ""}`,
                     container,
                 );
+            for (const img of images) checkCrop(img, el, add);
         }
+        checkRememberedPlace(el, add);
     }
+    for (const canvas of withClass("bloom-canvas"))
+        if (canvas.attrs["data-initialrect"] !== undefined)
+            for (const name of ["data-initialrect", "data-finalrect"]) {
+                const numbers = (canvas.attrs[name] ?? "")
+                    .trim()
+                    .split(/\s+/)
+                    .map(Number);
+                const [left, top, width, height] = numbers;
+                const isGood =
+                    numbers.length === 4 &&
+                    Math.min(left, top) >= -0.01 &&
+                    Math.min(width, height) > 0 &&
+                    Math.max(left + width, top + height) <= 1.01 &&
+                    // Bloom rounds to whole pixels.
+                    Math.abs(width - height) < 0.03;
+                if (!isGood)
+                    add(
+                        "canvas/motion-rectangle",
+                        `${name} is "${canvas.attrs[name] ?? ""}".`,
+                        canvas,
+                    );
+            }
     if (maintenanceLevel >= 7)
+        // Bloom puts a copy of a thing to drag into its target.
         for (const container of withClass("bloom-imageContainer"))
-            if (!container.parent.has("bloom-canvas-element"))
+            if (
+                !container.parent.has("bloom-canvas-element") &&
+                !container.closest(
+                    (e) => e.attrs["data-target-of"] !== undefined,
+                )
+            )
                 add(
                     "canvas/container-in-element",
                     `This .bloom-imageContainer is inside ${describe(container.parent)} and must be in a .bloom-canvas-element.`,
                     container,
                 );
+};
+
+const pixels = (text, name) => {
+    const found = text?.match(
+        new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*(-?[\\d.]+)px`),
+    );
+    return found && Number(found[1]);
+};
+
+/** Bloom puts a bubble back to the place that its text in the book's language remembers. */
+const checkRememberedPlace = (el, add) => {
+    const box = [...el.descendants()].find(
+        (e) => e.has("bloom-content1") && e.attrs["data-bubble-alternate"],
+    );
+    const remembered =
+        box?.attrs["data-bubble-alternate"].match(/`style`:`([^`]*)`/)?.[1];
+    if (!remembered) return;
+    const differs = ["left", "top"].some((side) => {
+        const [now, then] = [el.attrs.style, remembered].map((s) =>
+            pixels(s, side),
+        );
+        return (
+            now !== undefined && then !== undefined && Math.abs(now - then) > 2
+        );
+    });
+    if (differs)
+        add(
+            "canvas/remembered-place",
+            `It is at "${el.attrs.style}", and its text remembers "${remembered}".`,
+            el,
+        );
+};
+
+/** A cropped picture is larger than its frame, and covers it. */
+const checkCrop = (img, frame, add) => {
+    const style = img.attrs.style ?? "";
+    const width = pixels(style, "width");
+    const frameWidth = pixels(frame.attrs.style ?? "", "width");
+    // What is turned on its side covers its frame in another way.
+    if (!width || !frameWidth || /rotate\(-?(90|270)deg/.test(style)) return;
+    const left = pixels(style, "left") ?? 0;
+    const top = pixels(style, "top") ?? 0;
+    if (left > 2 || top > 2 || left + width < frameWidth - 2)
+        add(
+            "canvas/crop-covers-frame",
+            `The picture is ${width}px wide and starts at ${left}px, ${top}px, and its frame is ${frameWidth}px wide.`,
+            img,
+        );
+};
+
+/** A game can look right and be impossible to win. See dragActivityRuntime.ts and SimpleDomChoice.ts in bloom-player. */
+const checkGame = (page, add) => {
+    const parts = [...page.descendants()];
+    const activity = page.attrs["data-activity"];
+    const hasContent = (el) =>
+        el.text().trim() !== "" ||
+        [...el.descendants()].some(
+            (e) =>
+                e.tag === "img" &&
+                e.attrs.src &&
+                !/placeHolder/i.test(e.attrs.src),
+        );
+
+    const ids = parts.map((e) => e.attrs["data-draggable-id"]).filter(Boolean);
+    const targets = parts.filter(
+        (e) => e.attrs["data-target-of"] !== undefined,
+    );
+    const wanted = targets.map((t) => t.attrs["data-target-of"]);
+    const say = (text, el = page) => add("game/targets", text, el);
+    if (new Set(ids).size < ids.length)
+        say("Two things to drag have the same data-draggable-id.");
+    if (ids.length && !targets.length)
+        say("Nothing on this page is a target, so any answer counts as right.");
+    if (page.has("draggables-need-shuffling"))
+        say(
+            "The page has the class draggables-need-shuffling, so Bloom will join things and targets at random.",
+        );
+    for (const target of targets) {
+        const id = target.attrs["data-target-of"];
+        if (!ids.includes(id))
+            say(
+                `The target of "${id}" belongs to nothing on the page.`,
+                target,
+            );
+        else if (wanted.indexOf(id) !== wanted.lastIndexOf(id))
+            say(`"${id}" has more than one target.`, target);
+    }
+
+    const answer = (text) => add("game/right-answer", text, page);
+    if (activity === "simple-dom-choice") {
+        const right = parts.filter(
+            (e) =>
+                (e.attrs["data-activityrole"] ??
+                    e.attrs["data-activityRole"]) === "correct-answer",
+        );
+        if (right.length !== 1)
+            answer(`${right.length} of the choices are marked as right.`);
+        else if (!hasContent(right[0])) answer("The right choice is empty.");
+    } else if (activity === "simple-checkbox-quiz") {
+        const choices = parts.filter((e) =>
+            e.has("checkbox-and-textbox-choice"),
+        );
+        if (!choices.some((e) => e.has("correct-answer") && hasContent(e)))
+            answer("No answer with words in it is marked as right.");
+    } else if (activity === "drag-sort-sentence") {
+        const sentences = parts
+            .filter((e) => e.has("drag-item-order-sentence"))
+            .flatMap((e) =>
+                [...e.descendants()].filter((x) => x.has("bloom-editable")),
+            );
+        if (!sentences.some((e) => /\S\s+\S/.test(e.text().trim())))
+            answer(
+                "There is no sentence of two words or more to put in order.",
+            );
+    }
+
+    for (const container of parts.filter((e) =>
+        e.has("bloom-widgetContainer"),
+    )) {
+        const isEmpty = !container.children.some((e) => e.tag === "iframe");
+        if (
+            isEmpty !== container.has("bloom-noWidgetSelected") ||
+            (!isEmpty && activity !== "iframe")
+        )
+            add(
+                "game/widget",
+                `It has ${isEmpty ? "no" : "an"} <iframe>, the class "${container.attrs.class}", and the page has data-activity "${activity ?? ""}".`,
+                container,
+            );
+    }
 };
 
 const checkAudioMarkup = ({ everything, inDataDiv, pageOf, add }) => {

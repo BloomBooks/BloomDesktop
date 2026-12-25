@@ -160,6 +160,27 @@ const checkMedia = (folder, book, findings) => {
                     { el, page },
                 );
         }
+        for (const name of [
+            "data-correct-sound",
+            "data-wrong-sound",
+            "data-sound",
+        ]) {
+            const sound = el.attrs[name];
+            if (sound && sound !== "none" && !has(`audio/${sound}`))
+                findings.add(
+                    "game/sound-missing",
+                    `${name} is "${sound}", which is not in the book's audio folder.`,
+                    { el, page },
+                );
+        }
+        const widget =
+            el.tag === "iframe" && el.attrs.src && fileOfSrc(el.attrs.src);
+        if (widget && !has(widget))
+            findings.add(
+                "game/widget",
+                `"${widget}" is not in the book folder.`,
+                { el, page },
+            );
         const music = el.has("bloom-page") && el.attrs["data-backgroundaudio"];
         if (music && !has(`audio/${fileOfSrc(music) ?? music}`))
             findings.add(
@@ -193,7 +214,11 @@ const checkMedia = (folder, book, findings) => {
         !el.closest((e) => e.attrs["data-xmatter-page"] !== undefined);
     for (const [page, those] of byPage)
         for (const [rule, some, what] of [
-            ["audio/file-missing", those.filter(isStory), "of the text that shows"],
+            [
+                "audio/file-missing",
+                those.filter(isStory),
+                "of the text that shows",
+            ],
             [
                 "audio/unseen-file-missing",
                 those.filter((el) => !isStory(el)),

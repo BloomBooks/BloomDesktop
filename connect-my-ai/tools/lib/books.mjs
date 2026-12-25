@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileNameFromUrl, printedNumbers, readableText } from "../compare/book-model.mjs";
 import { parse } from "../compare/vendor/parse5.mjs";
 import { booksInCollection, findBookHtml } from "../validate/lib/check-book.mjs";
-import { ToolError } from "./command.mjs";
+import { escapeHtml, ToolError } from "./command.mjs";
 
 // ---- the parser's nodes ----
 
@@ -35,12 +35,26 @@ export const parseBook = (html, positions = false) =>
 export function applyEdits(html, edits) {
     const inOrder = [...edits].sort((a, b) => b.start - a.start);
     inOrder.forEach((edit, i) => {
-        if (i && edit.end > inOrder[i - 1].start) throw new Error("Two changes overlap in the file");
+        if (i && edit.end > inOrder[i - 1].start)
+            throw new Error("Two changes overlap in the file");
     });
     return inOrder.reduce(
         (text, edit) => text.slice(0, edit.start) + edit.text + text.slice(edit.end),
         html,
     );
+}
+
+/**
+ * The change that gives an element an attribute, or takes it away when `value` is undefined. `value` is plain text.
+ * Two of these for the same element are two changes at one place, which is fine unless they are for the same attribute.
+ */
+export function attrEdit(element, name, value) {
+    const tag = element.sourceCodeLocation.startTag ?? element.sourceCodeLocation;
+    const old = tag.attrs?.[name];
+    const written = value === undefined ? "" : `${name}="${escapeHtml(value)}"`;
+    if (old) return { start: old.startOffset, end: old.endOffset, text: written };
+    const at = tag.startOffset + 1 + element.tagName.length;
+    return { start: at, end: at, text: written && ` ${written}` };
 }
 
 /** The change that tells Bloom 6.5 and later to lay out all the pages again (pageLayoutUpdateLevel -1). */
@@ -91,7 +105,10 @@ export function readCollection(folder) {
         name: file.replace(/\.bloomCollection$/i, ""),
         folder: path.resolve(folder),
         languages: [1, 2, 3]
-            .map((n) => ({ tag: value(`Language${n}Iso639Code`), name: value(`Language${n}Name`) }))
+            .map((n) => ({
+                tag: value(`Language${n}Iso639Code`),
+                name: value(`Language${n}Name`),
+            }))
             .filter((l) => l.tag),
         xmatter: value("XMatterPack"),
         branding: brandingOf(value("SubscriptionCode"), value("BrandingProjectName")),
@@ -258,7 +275,11 @@ export function readBook({ folder, collection }) {
         if (key === "bookTitle") kind = kKinds.title;
         else if (key === "coverImageDescription") kind = kKinds.description;
         add(node, {
-            page: { [kKinds.title]: "title", [kKinds.description]: "front cover" }[kind] ?? key,
+            page:
+                {
+                    [kKinds.title]: "title",
+                    [kKinds.description]: "front cover",
+                }[kind] ?? key,
             pageId: "",
             kind,
             key,
@@ -268,7 +289,10 @@ export function readBook({ folder, collection }) {
 
     const pageNodes = all(document, (n) => has(n, "bloom-page"));
     const numbers = printedNumbers(
-        pageNodes.map((n) => ({ classes: classes(n), number: attr(n, "data-page-number") })),
+        pageNodes.map((n) => ({
+            classes: classes(n),
+            number: attr(n, "data-page-number"),
+        })),
     );
     const pages = pageNodes.map((node, index) => {
         const isMatter =

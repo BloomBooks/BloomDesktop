@@ -163,6 +163,60 @@ describe("AiChatMessages", () => {
         expect(button.textContent).toBe("Undoing…");
     });
 
+    describe("feedback", () => {
+        const find = (page: HTMLElement, testId: string) =>
+            page.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+        const showAnswer = () => {
+            const post = vi
+                .spyOn(bloomApi, "postJson")
+                .mockImplementation(() => undefined as never);
+            const page = showMessages([
+                message("greeting", "assistant"),
+                message("a", "assistant", { feedback: "offered" }),
+            ]);
+            expect(
+                page.querySelectorAll('[data-testid="ai-chat-happy"]').length,
+            ).toBe(1);
+            const click = (testId: string) =>
+                act(() => find(page, testId)!.click());
+            return { post, page, click };
+        };
+
+        it("asks nothing when the person is happy", () => {
+            const { post, page, click } = showAnswer();
+            click("ai-chat-happy");
+            expect(post.mock.calls).toEqual([
+                ["aiChat/feedback", { id: "a", feeling: "happy" }],
+            ]);
+            expect(find(page, "ai-chat-ask-feedback")).toBeNull();
+        });
+
+        it.each([
+            ["ai-chat-send-feedback", [["aiChat/reportProblem", { id: "a" }]]],
+            ["ai-chat-no-feedback", []],
+            [
+                "ai-chat-happy",
+                [["aiChat/feedback", { id: "a", feeling: "happy" }]],
+            ],
+        ])(
+            "asks once when the person is sad, and %s ends the question",
+            (answer, expectedPosts) => {
+                const { post, page, click } = showAnswer();
+                click("ai-chat-sad");
+                expect(post.mock.calls).toEqual([
+                    ["aiChat/feedback", { id: "a", feeling: "sad" }],
+                ]);
+                expect(find(page, "ai-chat-ask-feedback")).not.toBeNull();
+                post.mockClear();
+
+                click(answer);
+
+                expect(post.mock.calls).toEqual(expectedPosts);
+                expect(find(page, "ai-chat-ask-feedback")).toBeNull();
+            },
+        );
+    });
+
     it("puts Claude's symbol beside the first of its messages in a row, and never beside Codex's", () => {
         const messages = [
             message("a", "assistant"),
@@ -180,6 +234,29 @@ describe("AiChatMessages", () => {
 });
 
 describe("AiChatSidebar", () => {
+    it("tells Bloom that it was opened when the person clicks the tab, not when it appears by itself", () => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(bloomApi, "get").mockImplementation(() => undefined as never);
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue(
+            undefined,
+        );
+        setAiChatOpen(true);
+        show(<AiChatSidebar />);
+        expect(post).not.toHaveBeenCalled();
+        act(() => root!.unmount());
+
+        setAiChatOpen(false);
+        const page = show(<AiChatSidebar />);
+        act(() =>
+            page
+                .querySelector<HTMLElement>('[data-testid="ai-helper-tab"]')!
+                .click(),
+        );
+        expect(post.mock.calls).toEqual([["aiChat/opened"]]);
+    });
+
     it.each([
         ["in a Team Collection says so and starts no AI", true],
         ["in another collection starts the AI", false],

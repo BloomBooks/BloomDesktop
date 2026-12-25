@@ -10,7 +10,9 @@ using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
+using Bloom.Edit;
 using Bloom.TeamCollection;
+using Bloom.Workspace;
 using BloomTemp;
 using Moq;
 using Newtonsoft.Json.Linq;
@@ -32,12 +34,20 @@ namespace BloomTests.AiChat
         private BookLocks _bookLocks;
         private BookSelection _bookSelection;
 
+        // The analytics events, in place of sending them.
+        private List<(string name, Dictionary<string, string> properties)> _events;
+
+        // The conversations that would go to the developers if the person has turned that on.
+        private List<EndedConversation> _sent;
+
         private class FakeAssistant : AiAssistant
         {
             public readonly List<string> Asked = new List<string>();
 
             public FakeAssistant()
                 : base(null) { }
+
+            public void HasPlan(string plan) => Plan = plan;
 
             protected override IEnumerable<string> GetArguments(string workFolder) => new string[0];
 
@@ -61,6 +71,8 @@ namespace BloomTests.AiChat
             _bookSelection = new BookSelection();
             _handler = new BloomApiHandler(_bookSelection);
             _assistant = new FakeAssistant();
+            _events = new List<(string name, Dictionary<string, string> properties)>();
+            _sent = new List<EndedConversation>();
             UseCollection(null);
         }
 
@@ -93,7 +105,11 @@ namespace BloomTests.AiChat
                 new CollectionSettings(),
                 collectionModel,
                 null,
-                null,
+                new WhatBloomShows(
+                    new WorkspaceTabSelection(),
+                    _bookSelection,
+                    new PageSelection()
+                ),
                 _webSocketServer,
                 _bookLocks,
                 null,
@@ -101,6 +117,9 @@ namespace BloomTests.AiChat
             )
             {
                 AssistantForTests = _assistant,
+                Track = (name, properties) => _events.Add((name, properties)),
+                SaveOpenPage = () => true,
+                SendTranscript = conversation => _sent.Add(conversation),
             };
             _api.RegisterWithApiHandler(_handler);
         }
@@ -198,6 +217,31 @@ namespace BloomTests.AiChat
 
             var withUndo = (await GetMessages()).Where(m => (string)m["undo"] == "available");
             Assert.That((string)withUndo.Single()["text"], Does.Contain(expectedReport));
+        }
+
+        [Test]
+        public async Task NewConversation_WhileTheAiWasChangingABook_BeginsWithUndo()
+        {
+            LockBooks();
+            _api.OnText(_assistant, "a", "I will change it");
+
+            _api.LeaveConversation(Snapshots("before", "done"), new List<string> { "cat" });
+
+            var message = (await GetMessages()).Single();
+            Assert.That((string)message["undo"], Is.EqualTo("available"));
+            Assert.That((string)message["text"], Does.Contain("\"cat\" has only part"));
+            Assert.That(LockedBooks, Is.EqualTo(new[] { "dog" }));
+        }
+
+        [Test]
+        public async Task NewConversation_WhenTheAiWasNotAtWork_BeginsEmpty()
+        {
+            _api.OnText(_assistant, "a", "Done");
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
+
+            _api.LeaveConversation(kNoSnapshots, kNoBooks);
+
+            Assert.That(await GetMessages(), Is.Empty);
         }
 
         [Test]
@@ -474,6 +518,381 @@ namespace BloomTests.AiChat
                 () => assistant.Start("there is no such program", "C:\\", "C:\\"),
                 Throws.Nothing
             );
+        }
+
+        private const string kRequestText = "Make the cat on page 3 blue";
+
+        private async Task Post(string name, object data)
+        {
+            var request = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/aiChat/" + name,
+                HttpMethods.Post
+            );
+            request.SetPostJson(JObject.FromObject(data).ToString());
+            await _handler.ProcessRequestAsync(request, "api/aiChat/" + name);
+        }
+
+        /// <summary>
+        /// Let the AI finish its greeting, on a plan and with a model, then ask it for something.
+        /// </summary>
+        private async Task AskForSomething()
+        {
+            var book = new Mock<Bloom.Book.Book>();
+            book.Setup(b => b.FolderPath).Returns(@"C:\books\cat");
+            _bookSelection.SelectBook(book.Object);
+            _assistant.Use("opus", "low");
+            _assistant.HasPlan("Claude Team");
+            _api.OnModels(
+                _assistant,
+                new List<AiModel>
+                {
+                    new AiModel { id = "opus", exactId = "claude-opus-5-6" },
+                }
+            );
+            _api.OnText(_assistant, "greeting", "I am ready.\n<!--helped:no-->");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            Assert.That(_events, Is.Empty, "the greeting is not a request");
+            await Post("send", new { text = kRequestText, images = new string[0] });
+            Assert.That(
+                _assistant.Asked.Last(),
+                Does.StartWith("send ").And.Contain(@"C:\books\cat").And.EndsWith(kRequestText),
+                "sanity check: Bloom adds something for the AI"
+            );
+            Assert.That(_events, Is.Empty, "it has not ended");
+        }
+
+        private static Dictionary<string, string> PropertiesOfWork =>
+            new Dictionary<string, string>
+            {
+                ["aiApp"] = "claude",
+                ["model"] = "claude-opus-5-6",
+                ["aiPlan"] = "team",
+                ["subscriptionTier"] = "Basic",
+            };
+
+        /// <summary>
+        /// Take the two random ids out of an event, so that the rest can be compared, and return them.
+        /// </summary>
+        private static (string request, string conversation) TakeIds(
+            Dictionary<string, string> properties
+        )
+        {
+            var ids = (properties["requestId"], properties["conversationId"]);
+            Assert.That(Guid.TryParse(ids.Item1, out _), Is.True);
+            Assert.That(Guid.TryParse(ids.Item2, out _), Is.True);
+            properties.Remove("requestId");
+            properties.Remove("conversationId");
+            return ids;
+        }
+
+        // This comparison of the whole event also shows that it has nothing else in it, such as what the AI
+        // said, or the path that Bloom added to what the person typed. Returns the ids.
+        private (string request, string conversation) ExpectOneRequestEvent(
+            string outcome,
+            string helped,
+            string problem = null,
+            string typed = kRequestText
+        )
+        {
+            var expected = PropertiesOfWork;
+            expected["outcome"] = outcome;
+            expected["helped"] = helped;
+            if (problem != null)
+                expected["problem"] = problem;
+            expected["request"] = typed;
+            expected["requestLength"] = typed.Length.ToString();
+            expected["pictureCount"] = "0";
+            var (name, properties) = _events.Single();
+            Assert.That(name, Is.EqualTo("AI Helper Request"));
+            var ids = TakeIds(properties);
+            Assert.That(properties, Is.EquivalentTo(expected));
+            return ids;
+        }
+
+        [Test]
+        public async Task RequestFinishes_SendsOneEvent_AndTheReportIsNotShown()
+        {
+            await AskForSomething();
+            _api.OnText(_assistant, "a", "Done with C:\\books\\cat");
+            _api.OnText(_assistant, "b", "<!--helped:partly-->");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+            ExpectOneRequestEvent("finished", "partly");
+            Assert.That(
+                (await GetMessages()).Select(m => (string)m["text"]),
+                Is.EqualTo(new[] { "I am ready.", kRequestText, "Done with C:\\books\\cat" })
+            );
+
+            // The end of the program that comes later is not the end of another request.
+            _api.EndChat(_assistant, "it crashed", kNoSnapshots, kNoBooks);
+            Assert.That(_events.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task RequestAfterOneWithAReport_WithoutAReport_IsUnknown()
+        {
+            await AskForSomething();
+            _api.OnText(_assistant, "a", "Done\n<!--helped:yes-->");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            var first = ExpectOneRequestEvent("finished", "yes");
+            _events.Clear();
+
+            await Post("send", new { text = "again", images = new string[0] });
+            _api.OnText(_assistant, "b", "Done");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+            var second = ExpectOneRequestEvent("finished", "unknown", typed: "again");
+            Assert.That(second.request, Is.Not.EqualTo(first.request));
+            Assert.That(second.conversation, Is.EqualTo(first.conversation));
+            _events.Clear();
+
+            _api.LeaveConversation(kNoSnapshots, kNoBooks);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            await Post("send", new { text = "more", images = new string[0] });
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            var inNewChat = ExpectOneRequestEvent("finished", "unknown", typed: "more");
+            Assert.That(inNewChat.conversation, Is.Not.EqualTo(first.conversation));
+        }
+
+        [Test]
+        public async Task RequestFails_SendsTheKindOfProblem_AndNotItsText()
+        {
+            await AskForSomething();
+            _api.EndTurn(
+                _assistant,
+                @"Not logged in: C:\Users\Ann\.claude",
+                kNoSnapshots,
+                kNoBooks
+            );
+            ExpectOneRequestEvent("failed", "unknown", "not-signed-in");
+        }
+
+        [Test]
+        public async Task ProgramOfTheAiExitsDuringARequest_ItFailed()
+        {
+            await AskForSomething();
+            _api.EndChat(_assistant, @"crash in C:\Users\Ann", kNoSnapshots, kNoBooks);
+            ExpectOneRequestEvent("failed", "unknown", "program-ended");
+        }
+
+        [TestCase(null)]
+        [TestCase("Interrupted")]
+        public async Task PersonStopsTheRequest_ItWasStopped(string problem)
+        {
+            await AskForSomething();
+            await Request("stop", HttpMethods.Post);
+            Assert.That(_events, Is.Empty, "the AI has not stopped yet");
+            _api.EndTurn(_assistant, problem, kNoSnapshots, kNoBooks);
+            ExpectOneRequestEvent("stopped", "unknown");
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task NewChatOrClosingDuringARequest_ItWasStopped(bool newChat)
+        {
+            await AskForSomething();
+            if (newChat)
+                _api.LeaveConversation(kNoSnapshots, kNoBooks);
+            else
+                _api.Dispose();
+            ExpectOneRequestEvent("stopped", "unknown");
+        }
+
+        /// <summary>Press the Undo of the last message, and return what became of that Undo.</summary>
+        private async Task<string> PressUndo()
+        {
+            var message = (await GetMessages()).Last();
+            Assert.That((string)message["undo"], Is.EqualTo("available"), "sanity check");
+            await Post("undo", new { id = (string)message["id"], overwriteLaterEdits = false });
+            string undo = null;
+            Assert.That(
+                SpinWait.SpinUntil(
+                    () =>
+                    {
+                        undo = (string)
+                            GetMessages()
+                                .Result.Single(m => (string)m["id"] == (string)message["id"])[
+                                "undo"
+                            ];
+                        return undo != "undoing";
+                    },
+                    TimeSpan.FromSeconds(20)
+                ),
+                Is.True
+            );
+            return undo;
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task Undo_Succeeds_SendsAnEventAboutTheAiThatDidTheWork(bool fromNewChat)
+        {
+            await AskForSomething();
+            _api.OnText(_assistant, "a", "Done");
+            if (fromNewChat)
+            {
+                _api.LeaveConversation(Snapshots("before", "done"), kNoBooks);
+                // The greeting of the new chat.
+                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            }
+            else
+                _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+            var request = TakeIds(_events.Single().properties);
+            _events.Clear();
+            // The person has chosen another model since.
+            _assistant.Use("sonnet", "low");
+            _api.PutBooksBack = (message, overwrite) => true;
+
+            Assert.That(await PressUndo(), Is.EqualTo("undone"));
+
+            var (name, properties) = _events.Single();
+            Assert.That(name, Is.EqualTo("AI Helper Undo"));
+            Assert.That(TakeIds(properties), Is.EqualTo(request));
+            Assert.That(properties, Is.EquivalentTo(PropertiesOfWork));
+        }
+
+        [TestCase(true, "available")]
+        [TestCase(false, "changedSince")]
+        public async Task Undo_DidNotHappen_SendsNoEvent(bool goesWrong, string expectedUndo)
+        {
+            await AskForSomething();
+            _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+            _events.Clear();
+            _api.PutBooksBack = (message, overwrite) =>
+                goesWrong ? throw new ApplicationException("Bloom is busy") : false;
+
+            Assert.That(await PressUndo(), Is.EqualTo(expectedUndo));
+
+            Assert.That(_events, Is.Empty);
+        }
+
+        private async Task<string> GetFeedback(string messageId) =>
+            (string)(await GetMessages()).Single(m => (string)m["id"] == messageId)["feedback"];
+
+        [Test]
+        public async Task Feedback_SendsAnEventAboutTheRequest_AndAnotherOnlyForAChangeOfMind()
+        {
+            await AskForSomething();
+            _api.OnText(_assistant, "a", "I'll do it");
+            _api.OnText(_assistant, "b", "Done");
+            Assert.That(await GetFeedback("b"), Is.Null, "it has not finished");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            Assert.That(await GetFeedback("greeting"), Is.Null);
+            Assert.That(await GetFeedback("a"), Is.Null);
+            Assert.That(await GetFeedback("b"), Is.EqualTo("offered"));
+            var request = TakeIds(_events.Single().properties);
+
+            foreach (var feeling in new[] { "sad", "sad", "happy" })
+            {
+                await Post("feedback", new { id = "b", feeling });
+                Assert.That(await GetFeedback("b"), Is.EqualTo(feeling));
+            }
+
+            var feedback = _events.Where(e => e.name == "AI Helper Feedback").ToList();
+            Assert.That(
+                feedback.Select(e => e.properties["feeling"]),
+                Is.EqualTo(new[] { "sad", "happy" })
+            );
+            Assert.That(TakeIds(feedback[0].properties), Is.EqualTo(request));
+            var expected = PropertiesOfWork;
+            expected["feeling"] = "sad";
+            Assert.That(feedback[0].properties, Is.EquivalentTo(expected));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task Feedback_NotOfferedForAnAnswerThatWasCutShort(bool stopped)
+        {
+            await AskForSomething();
+            _api.OnText(_assistant, "a", "I'll do it");
+            if (stopped)
+                await Request("stop", HttpMethods.Post);
+            _api.EndTurn(_assistant, stopped ? null : "No credit", kNoSnapshots, kNoBooks);
+            Assert.That(await GetFeedback("a"), Is.Null);
+        }
+
+        [Test]
+        public async Task ReportProblem_ShowsTheReportWithTheConversationAndTheIds()
+        {
+            await AskForSomething();
+            _api.OnText(_assistant, "a", "Done");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            var request = TakeIds(_events.Single().properties);
+            string details = null;
+            string attached = null;
+            using var shown = new ManualResetEventSlim();
+            _api.ShowProblemReport = (d, files) =>
+            {
+                details = d;
+                attached = File.ReadAllText(files.Single());
+                shown.Set();
+            };
+
+            await Post("reportProblem", new { id = "a" });
+
+            Assert.That(shown.Wait(TimeSpan.FromSeconds(20)), Is.True);
+            Assert.That(details, Does.Contain(request.request).And.Contain(request.conversation));
+            Assert.That(attached, Does.Contain(kRequestText).And.Contain("Done"));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task ConversationEnds_GoesToTheDevelopersOnce_WithIdsAndFeedback(bool newChat)
+        {
+            await AskForSomething();
+            _api.OnText(_assistant, "a", "Done");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            var ids = TakeIds(_events.Single().properties);
+            await Post("feedback", new { id = "a", feeling = "sad" });
+            Assert.That(_sent, Is.Empty, "it goes on");
+
+            if (newChat)
+                _api.LeaveConversation(kNoSnapshots, kNoBooks);
+            _api.Dispose();
+
+            var sent = _sent.Single();
+            Assert.That(sent.conversationId, Is.EqualTo(ids.conversation));
+            Assert.That(
+                sent.messages.Select(m => m.text),
+                Is.EqualTo(new[] { "I am ready.", kRequestText, "Done" })
+            );
+            Assert.That((string)sent.record["conversationId"], Is.EqualTo(ids.conversation));
+            Assert.That(
+                sent.record["requests"].Single(),
+                Is.EqualTo(
+                        new JObject
+                        {
+                            ["requestId"] = ids.request,
+                            ["aiApp"] = "claude",
+                            ["model"] = "claude-opus-5-6",
+                            ["feeling"] = "sad",
+                        }
+                    )
+                    .Using<JToken>(JToken.DeepEquals)
+            );
+        }
+
+        [Test]
+        public void ConversationWithoutARequestEnds_NothingGoesToTheDevelopers()
+        {
+            _api.OnText(_assistant, "greeting", "I am ready.");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            _api.LeaveConversation(kNoSnapshots, kNoBooks);
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public async Task Opened_SendsAnEvent()
+        {
+            await Request("conversation", HttpMethods.Get);
+            Assert.That(_events, Is.Empty, "the sidebar can appear by itself");
+
+            await Request("opened", HttpMethods.Post);
+
+            var (name, properties) = _events.Single();
+            Assert.That(name, Is.EqualTo("AI Helper Open"));
+            Assert.That(properties["subscriptionTier"], Is.EqualTo("Basic"));
+            Assert.That(properties["readiness"], Is.EqualTo("no-subscription"));
         }
 
         [Test]

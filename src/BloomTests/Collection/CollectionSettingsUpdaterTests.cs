@@ -27,6 +27,7 @@ namespace BloomTests.Collection
         private XMatterPackFinder _xmatterPackFinder;
         private string _originalEnabledFeatures;
         private bool _originalAutoUpdate;
+        private bool _originalSendAiTranscripts;
         private List<string> _renameRequests;
         private List<string> _teamCollectionRequests;
 
@@ -55,6 +56,7 @@ namespace BloomTests.Collection
         {
             _originalEnabledFeatures = Settings.Default.EnabledExperimentalFeatures;
             _originalAutoUpdate = Settings.Default.AutoUpdate;
+            _originalSendAiTranscripts = Settings.Default.SendAiTranscripts;
             _renameRequests = new List<string>();
             _teamCollectionRequests = new List<string>();
         }
@@ -64,6 +66,7 @@ namespace BloomTests.Collection
         {
             Settings.Default.EnabledExperimentalFeatures = _originalEnabledFeatures;
             Settings.Default.AutoUpdate = _originalAutoUpdate;
+            Settings.Default.SendAiTranscripts = _originalSendAiTranscripts;
             Settings.Default.Save();
         }
 
@@ -111,6 +114,24 @@ namespace BloomTests.Collection
                     _teamCollectionRequests.Add(folder);
                     onCreateTeamCollection?.Invoke(folder);
                 }
+            );
+        }
+
+        [Test]
+        public void Apply_SendAiTranscripts_IsKeptForTheUserAndNotInTheCollection()
+        {
+            Settings.Default.SendAiTranscripts = false;
+            var settings = CreateCollectionSettings("ApplySendAiTranscripts");
+            var values = CurrentValuesJson(settings);
+            Assert.That((bool)values["advanced"]["sendAiTranscripts"], Is.False, "sanity check");
+            values["advanced"]["sendAiTranscripts"] = true;
+
+            Apply(values, settings);
+
+            Assert.That(Settings.Default.SendAiTranscripts, Is.True);
+            Assert.That(
+                System.IO.File.ReadAllText(settings.SettingsFilePath),
+                Does.Not.Contain("SendAiTranscripts").IgnoreCase
             );
         }
 

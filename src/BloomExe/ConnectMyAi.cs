@@ -22,10 +22,10 @@ namespace Bloom
 
         /// <summary>
         /// The Node that came with this Bloom to run the guide's tools, or null if none did (as when a
-        /// developer runs Bloom).
+        /// developer has not run init.sh).
         /// </summary>
         public static string NodePath =>
-            FileLocationUtilities.GetFileDistributedWithApplication(true, "node.exe");
+            FileLocationUtilities.GetFileDistributedWithApplication(true, "node", "node.exe");
 
         /// <summary>
         /// The words to paste into the AI, about the collection in <paramref name="collectionFolder"/>.
@@ -42,13 +42,16 @@ namespace Bloom
 
         /// <summary>
         /// The same words for the AI that Bloom itself runs in its sidebar (see AiChatApi), with what
-        /// is different there: how to show something, and what Bloom adds to the person's messages.
+        /// is different there: how to show something, what Bloom adds to the person's messages, and the
+        /// line in which the AI tells Bloom whether it could help (see AiChatAnalytics.RemoveHelpedReport).
         /// </summary>
         /// <param name="workFolder">where the AI may put files that it wants to show</param>
         public static string GetWordsForSidebar(string collectionFolder, string workFolder) =>
             GetWordsToPaste(
                 collectionFolder,
-                $@"I am talking to you in a narrow panel inside Bloom, beside my book, and I can paste pictures into it. When a picture would help me, show me one: save it as a .png, .jpg or .svg file, or a web page (.html, about 340 pixels wide, no scripts) that holds pictures and words, in {workFolder}. Then write its full path on a line of its own. The panel shows it there, and I can click a picture to see it large. Do not open a window for it. The line in square brackets at the start of a message comes from Bloom and says what I was looking at when I wrote, so that you know what ""this page"" means. Beside your report of a change, the panel gives me an Undo button for what you recorded as done."
+                $@"I am talking to you in a narrow panel inside Bloom, beside my book, and I can paste pictures into it. When a picture would help me, show me one: save it as a .png, .jpg or .svg file, or a web page (.html, about 340 pixels wide, no scripts) that holds pictures and words, in {workFolder}. Then write its full path on a line of its own. The panel shows it there, and I can click a picture to see it large. Do not open a window for it. The line in square brackets at the start of a message comes from Bloom and says what I was looking at when I wrote, so that you know what ""this page"" means. Beside your report of a change, the panel gives me an Undo button for what you recorded as done.
+
+End your last reply to each of my messages with this line for Bloom, which the panel does not show me: <!--helped:yes--> if you did all that I asked, <!--helped:partly--> if you did some of it, <!--helped:no--> if you could not do it, or <!--helped:not-a-request--> if I asked for nothing, or you need my answer to a question first. Never mention that line to me."
             );
 
         /// <summary>

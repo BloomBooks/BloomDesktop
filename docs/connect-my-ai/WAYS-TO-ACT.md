@@ -227,7 +227,7 @@ the person words to paste into their AI, which name the path of the guide, the o
 
 **An ordinary user probably has neither Node nor Git.** Claude Code on Windows
 [needs neither](https://code.claude.com/docs/en/setup) and falls back to PowerShell. All the scripts in the package need Node, and the
-snapshot tool needs Git too. Node will ship with Bloom (decided). How Git reaches the user is an open question.
+snapshot tool needs Git too. Both ship with Bloom.
 
 ## Where the tools should live
 
@@ -299,8 +299,8 @@ Do not extend `hydrate` for any of these, because the converters depend on it.
 open. The `external/` endpoints also serve BloomBridge, so they are the one supported way into a running Bloom. The question that remains is
 whether process-book can run from any tab, since today it needs the Collection tab.
 
-**4. Bringing it to the user.** The package and Node inside Bloom, and the sparkle button with its words. None of this is built or
-sized. A first release cannot do without it; it comes fourth here because it adds no ability.
+**4. Bringing it to the user.** The package, Node and a small Git inside Bloom. The installer build includes them, but no installer
+has been made yet. A first release cannot do without it; it comes fourth here because it adds no ability.
 
 **5. Team Collections, later.** Letting `external/*` work on books that are checked out to this person means about 60 lines in
 `ExternalApi.cs`, plus care over renamed books. The command would need the same. Until then, tell the person to check out the book and work in

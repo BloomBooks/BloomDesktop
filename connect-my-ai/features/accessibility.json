@@ -88,7 +88,9 @@
                 "low vision filter"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) or [BloomPUB](PublishTab.bloomPUBButton) > [Features](PublishTab.Android.Features) > [Accessible to the Visually Impaired in %0](PublishTab.AccessibleVisually)",
-            "agent": "person",
+            "stores": "blind in features of meta.json",
+            "see": "format/meta-json.md#what-only-this-file-knows",
+            "agent": "files",
             "note": "It is off until the book has picture descriptions."
         }
     ]

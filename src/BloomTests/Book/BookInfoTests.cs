@@ -69,6 +69,32 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void ReloadFromDisk_TakesWhatAnotherProgramWrote_AndDropsWhatItRemoved()
+        {
+            void Write(string name, string json) =>
+                File.WriteAllText(Path.Combine(_folder.Path, name), json);
+            Write(BookInfo.MetaDataFileName, @"{""nameLocked"":false,""summary"":""old""}");
+            Write(
+                "appearance.json",
+                @"{""cssThemeName"":""default"",""cover-background-color"":""tomato""}"
+            );
+            var info = new BookInfo(_folder.Path, true);
+            Assert.That(info.FileNameLocked, Is.False, "setup");
+            string GetCss() => info.AppearanceSettings.GetCssOwnPropsDeclaration();
+            Assert.That(GetCss(), Does.Contain("tomato"), "setup");
+
+            Write(BookInfo.MetaDataFileName, @"{""nameLocked"":true,""summary"":""new""}");
+            Write(BookInfo.PublishSettingsFileName, @"{""audioVideo"": {""pageTurnDelay"":4500}}");
+            Write("appearance.json", @"{""cssThemeName"":""default""}");
+            info.ReloadFromDisk();
+
+            Assert.That(info.FileNameLocked, Is.True);
+            Assert.That(info.Summary, Is.EqualTo("new"));
+            Assert.That(info.PublishSettings.AudioVideo.PageTurnDelay, Is.EqualTo(4500));
+            Assert.That(GetCss(), Does.Not.Contain("tomato"));
+        }
+
+        [Test]
         public void Constructor_OldJson_HasDefaultPublishProps()
         {
             var jsonPath = Path.Combine(_folder.Path, BookInfo.MetaDataFileName);

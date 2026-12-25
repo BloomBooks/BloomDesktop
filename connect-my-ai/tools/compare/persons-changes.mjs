@@ -12,6 +12,10 @@ const kChoicesInMetaJson = new Set([
     "nameLocked",
     "a11y_NoEssentialInfoByColor",
     "a11y_NoTextIncludedInAnyImages",
+    "author",
+    "typicalAgeRange",
+    "readingLevelDescription",
+    "subjects",
     "hazards",
     "a11yFeatures",
     "a11yLevel",
@@ -19,7 +23,8 @@ const kChoicesInMetaJson = new Set([
     "internetLimits",
 ]);
 // The same for the settings in the book data. Bloom works out the others there.
-const kChoicesInBookData = /^(contentLanguage|topic|levelOfBook|.*Layout)/i;
+const kChoicesInBookData =
+    /^(contentLanguage|topic|levelOfBook|kind of reader|.*Layout)/i;
 // What Bloom writes for a choice that nobody has made.
 const kNotChosen = new Set(["none", "false", "null", '""', "[]", "0"]);
 
@@ -32,7 +37,11 @@ function isChoice({ file, field, before, after }) {
     if (kNotChosen.has(before) && kNotChosen.has(after)) return false;
     if (file === "meta.json")
         return kChoicesInMetaJson.has(field.split(".")[0]);
-    if (file === "appearance.json") return true;
+    // Bloom works the others that begin so out from pageNumber-position, and writes them later.
+    if (file === "appearance.json")
+        return (
+            field === "pageNumber-position" || !field.startsWith("pageNumber-")
+        );
     // Bloom adds what a newer version knows to publish-settings.json.
     if (file === "publish-settings.json")
         return before !== "none" && after !== "none";

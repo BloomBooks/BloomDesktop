@@ -274,6 +274,16 @@ test("one file can be restored", () => {
     assert.throws(() => restore(collection, 1, ["Nonesuch"]), /nothing called/);
 });
 
+test("a book can be named by the path of its folder", () => {
+    take(collection, "before the job");
+    write("Cat/Cat.htm", "by AI");
+    write("Dog/Dog.htm", "by AI");
+    done(collection, "changed two");
+    restore(collection, 1, [path.join(collection, "Cat")]);
+    assert.match(read("Cat/Cat.htm"), /original/);
+    assert.equal(read("Dog/Dog.htm"), "by AI");
+});
+
 test("--dry-run changes nothing", () => {
     take(collection, "before");
     write("Cat/Cat.htm", "by AI");
@@ -534,6 +544,31 @@ test("Bloom's rewriting of a book does not count as an edit by the person", () =
     );
     assert.match(read("Cat/Cat.htm"), /The end\./);
     assert.equal(exists("Cat/Basic Book.css"), false);
+});
+
+test("what Bloom works out from a setting is not an edit, and what the person chose is", () => {
+    writeCat();
+    const settings = (rel, values) => write(rel, JSON.stringify(values));
+    settings("Cat/appearance.json", {
+        "pageNumber-position": "automatic",
+        "pageNumber-show": true,
+    });
+    take(collection, "before the job");
+    settings("Cat/appearance.json", {
+        "pageNumber-position": "hidden",
+        "pageNumber-show": true,
+    });
+    done(collection, "no page numbers");
+    settings("Cat/appearance.json", {
+        "pageNumber-position": "hidden",
+        "pageNumber-show": false,
+    });
+    assert.equal(restore(collection, 1).refused, undefined);
+    assert.match(read("Cat/appearance.json"), /automatic/);
+
+    done(collection, "went back");
+    writeCat({ meta: { author: "Ana" } });
+    assert.equal(restore(collection, 1).refused, true);
 });
 
 test("take tells the person's changes from Bloom's rewriting", () => {
