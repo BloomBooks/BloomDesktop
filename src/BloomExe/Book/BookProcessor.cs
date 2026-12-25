@@ -710,51 +710,7 @@ namespace Bloom.Book
             bool fitImageTextSplits
         )
         {
-            var dom = book.GetEditableHtmlDomForPage(page);
-            // So the page's relative links (images, css) resolve against the book folder.
-            dom.BaseForRelativePaths = book.FolderPath;
-
-            // Off-screen processing never types into the page, so CKEditor (the rich-text editor
-            // that AddJavaScriptForEditing injects for the live editor) is pure dead weight here:
-            // ~346KB of script to download/parse into each fresh renderer, plus an editor instance
-            // attached to every editable field during bootstrap(). None of it affects the load-time
-            // DOM changes we capture. Strip the ckeditor <script> so it never loads; bootstrap()'s
-            // existing `typeof CKEDITOR === "undefined"` guard then skips all the attachment work.
-            var ckeditorScripts = dom.SafeSelectNodes("//script[contains(@src,'ckeditor')]");
-            foreach (var script in ckeditorScripts)
-                script.ParentNode?.RemoveChild(script);
-
-            // Frame == "Editing View is updating single displayed page": serves the page as-is.
-            // (Unlike JustCheckingPage, it does not swap videos for placeholder images.)
-            //
-            // We navigate WITHOUT waiting for the 'load' event, which is unreliable for a full editing page
-            // loaded off-screen: the editing bundle opens the edit WebSocket channel and fires editView/* API
-            // calls on load, and we have observed document.readyState getting stuck at "interactive" (load
-            // never firing) even though bootstrap()/SetupElements() has fully run and there are no pending
-            // sub-resources. Waiting for 'load' would just burn the whole timeout. Instead we fire the
-            // navigation and then poll for __bloomEditablePageReady, which is the signal we actually care
-            // about (the load-time DOM changes are in place). The browser is already ready to navigate (the
-            // OffScreenBrowser blocked until it was) so there is no ready-wait to do here.
-            //
-            // The browser may still be showing the previous page, and the navigation call returns before
-            // the new document replaces it, so polling straight away would find that page's handshake
-            // globals already set and capture it a second time. Clear them first. Nothing on that old
-            // page sets them again: the ready flag is set once, as it loads, and the content only when
-            // asked to capture.
-            browser.RunJavascript(
-                "window.__bloomEditablePageReady = false; window.__bloomExternalPageContent = ''; window.editablePageBundle = undefined; 'cleared'"
-            );
-            browser.NavigateWithoutWaitingForLoad(dom, InMemoryHtmlFileSource.Frame);
-
-            // Wait until bootstrap()/SetupElements() has actually run (signaled by
-            // __bloomEditablePageReady), not merely until the bundle's exports exist, so the load-time
-            // DOM changes are in place before we capture the page.
-            WaitForJavascriptResult(
-                browser,
-                "(window.__bloomEditablePageReady && window.editablePageBundle) ? 'ready' : ''",
-                "the editing bundle to initialize",
-                page.Id
-            );
+            LoadPageForEditing(book, browser, page);
 
             // Ask the bundle to gather the (now browser-processed) page content. It stashes the
             // result on window for us to poll, rather than posting to the live editView API (which
@@ -800,6 +756,59 @@ namespace Bloom.Book
         }
 
         /// <summary>
+        /// Load one page off-screen as the Edit tab would show it, and wait until its own code has laid
+        /// it out.
+        /// </summary>
+        internal static void LoadPageForEditing(Book book, OffScreenBrowser browser, IPage page)
+        {
+            var dom = book.GetEditableHtmlDomForPage(page);
+            // So the page's relative links (images, css) resolve against the book folder.
+            dom.BaseForRelativePaths = book.FolderPath;
+
+            // Off-screen processing never types into the page, so CKEditor (the rich-text editor
+            // that AddJavaScriptForEditing injects for the live editor) is pure dead weight here:
+            // ~346KB of script to download/parse into each fresh renderer, plus an editor instance
+            // attached to every editable field during bootstrap(). None of it affects the load-time
+            // DOM changes we capture. Strip the ckeditor <script> so it never loads; bootstrap()'s
+            // existing `typeof CKEDITOR === "undefined"` guard then skips all the attachment work.
+            var ckeditorScripts = dom.SafeSelectNodes("//script[contains(@src,'ckeditor')]");
+            foreach (var script in ckeditorScripts)
+                script.ParentNode?.RemoveChild(script);
+
+            // Frame == "Editing View is updating single displayed page": serves the page as-is.
+            // (Unlike JustCheckingPage, it does not swap videos for placeholder images.)
+            //
+            // We navigate WITHOUT waiting for the 'load' event, which is unreliable for a full editing page
+            // loaded off-screen: the editing bundle opens the edit WebSocket channel and fires editView/* API
+            // calls on load, and we have observed document.readyState getting stuck at "interactive" (load
+            // never firing) even though bootstrap()/SetupElements() has fully run and there are no pending
+            // sub-resources. Waiting for 'load' would just burn the whole timeout. Instead we fire the
+            // navigation and then poll for __bloomEditablePageReady, which is the signal we actually care
+            // about (the load-time DOM changes are in place). The browser is already ready to navigate (the
+            // OffScreenBrowser blocked until it was) so there is no ready-wait to do here.
+            //
+            // The browser may still be showing the previous page, and the navigation call returns before
+            // the new document replaces it, so polling straight away would find that page's handshake
+            // globals already set and capture it a second time. Clear them first. Nothing on that old
+            // page sets them again: the ready flag is set once, as it loads, and the content only when
+            // asked to capture.
+            browser.RunJavascript(
+                "window.__bloomEditablePageReady = false; window.__bloomExternalPageContent = ''; window.editablePageBundle = undefined; 'cleared'"
+            );
+            browser.NavigateWithoutWaitingForLoad(dom, InMemoryHtmlFileSource.Frame);
+
+            // Wait until bootstrap()/SetupElements() has actually run (signaled by
+            // __bloomEditablePageReady), not merely until the bundle's exports exist, so the load-time
+            // DOM changes are in place before we capture the page.
+            WaitForJavascriptResult(
+                browser,
+                "(window.__bloomEditablePageReady && window.editablePageBundle) ? 'ready' : ''",
+                "the editing bundle to initialize",
+                page.Id
+            );
+        }
+
+        /// <summary>
         /// Polls a javascript expression (which evaluates to a non-empty string when "ready") against the
         /// given off-screen browser until it is non-empty or we time out, returning the result.
         ///
@@ -818,6 +827,19 @@ namespace Bloom.Book
             string whatWeAreWaitingFor,
             string pageId,
             int timeoutMs = kReadyTimeoutMs
+        ) =>
+            PollForJavascriptResult(browser, script, timeoutMs)
+            ?? throw new ApplicationException(
+                $"process-book: timed out waiting for {whatWeAreWaitingFor} on page {pageId}."
+            );
+
+        /// <summary>
+        /// As <see cref="WaitForJavascriptResult"/>, but returns null if we time out.
+        /// </summary>
+        internal static string PollForJavascriptResult(
+            OffScreenBrowser browser,
+            string script,
+            int timeoutMs
         )
         {
             var timer = Stopwatch.StartNew();
@@ -828,9 +850,7 @@ namespace Bloom.Book
                     return result;
                 Thread.Sleep(20);
             }
-            throw new ApplicationException(
-                $"process-book: timed out waiting for {whatWeAreWaitingFor} on page {pageId}."
-            );
+            return null;
         }
     }
 }

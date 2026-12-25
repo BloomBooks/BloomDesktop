@@ -129,7 +129,8 @@ Collection. On this branch it gives all three, and also the selected book and th
 `external/process-book` finishes a book anywhere on disk, using the open collection's settings, and may rename the folder.
 `external/update-book`, `add-book` and `select-book` keep Bloom's list and memory in step with the disk.
 `external/collection-languages` gives the languages. The `aiImageEditor/*` endpoints serve one editor window that a person
-has opened on a page, so they are not a way to work through a book.
+has opened on a page, so they are not a way to work through a book. [IMAGE-API.md](IMAGE-API.md) describes the way that this
+branch adds.
 
 **In every Bloom that is released today, calling an endpoint that does not exist is not harmless.** Developer, alpha and beta builds show a
 "Cannot Find API Endpoint" dialog, which blocked every later call in our runs. A release build shows a message that does not block. This

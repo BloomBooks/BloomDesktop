@@ -112,7 +112,7 @@ making new books is still safe, since Bloom holds none of them.
 | Say where text does not fit | no | no | yes |
 | Read a changed book again | no: Bloom must be closed | yes | yes |
 | Lock a book while you change it | no | no | yes |
-| AI Image Editor | no | yes | yes |
+| AI Image Editor | no | only in its window | in its window, or run by you |
 
 ## Calling Bloom.exe yourself
 
@@ -135,7 +135,7 @@ making new books is still safe, since Bloom holds none of them.
 
 - Changes to the collection's settings, a book's languages and the subscription, because Bloom keeps these in memory and
   checks them.
-- Recording, and what exists only as a window: the AI Image Editor, setting up a game. Guide them a step at a time:
+- Recording, and what exists only as a window: setting up a game, or drawing a new picture in the AI Image Editor. Guide them a step at a time:
   which tab, which button, what they will see. Do not drive Bloom's window yourself, since a wrong click in the Edit tab
   is saved as soon as the page is left.
 - One small change to one book, while they sit there, is often quickest by their own hand.

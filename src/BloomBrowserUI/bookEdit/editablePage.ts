@@ -269,6 +269,7 @@ import { setTemplatePageLabel } from "./js/bloomEditing";
 import {
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
+    getBookImagesWithSuggestedTargets,
 } from "./aiImageEditor/aiImageEditorPageCommands";
 import type {
     IAiImageEditorApplyOutcome,
@@ -307,6 +308,7 @@ export {
     setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
+    getBookImagesWithSuggestedTargets,
 };
 import { origamiCanUndo, origamiUndo } from "./js/origami";
 import { postJson } from "../utils/bloomApi";
@@ -641,6 +643,7 @@ interface EditablePageBundleApi {
     setTemplatePageLabel: typeof setTemplatePageLabel;
     applyAiImageEditorReplacements: typeof applyAiImageEditorReplacements;
     getAiImageEditorPageMetrics: typeof getAiImageEditorPageMetrics;
+    getBookImagesWithSuggestedTargets: typeof getBookImagesWithSuggestedTargets;
 }
 
 declare global {
@@ -738,4 +741,5 @@ window.editablePageBundle = {
     setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
+    getBookImagesWithSuggestedTargets,
 };

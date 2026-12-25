@@ -41,9 +41,34 @@ permission to use.
 
 ## Bloom's AI Image Editor
 
-**When the person wants a picture drawn, redrawn, cleaned up or given another look, this is the way**, and not a program
-of yours that changes its colors. Unless you have a tool that makes pictures, say at once that you cannot draw, and guide
-them to this editor before you do anything else. If they have no account for it yet, tell them how to set it up.
+**When the person wants a picture redrawn, cleaned up or given another look, this is the way**, and not a program of
+yours that changes its colors. **You can run it yourself**, without its window:
+
+```
+node <package>/tools/bloom/bloom.mjs estimate-pictures "<book>" --tool change_style --set styleId=print-black-and-white
+node <package>/tools/bloom/bloom.mjs make-pictures "<book>" --tool change_style --set styleId=print-black-and-white
+node <package>/tools/bloom/bloom.mjs use-pictures "<book>" <result id>...
+```
+
+- **Estimate the whole job first.** The person's own account pays for it. When it comes to 1 US dollar or less, go on. When
+  it is more, tell them the total and wait for their yes: [talking-with-the-person.md](talking-with-the-person.md),
+  "Money and other people's services". `make-pictures` refuses more than 1 dollar unless you add `--max-cost <dollars>`
+  with the amount that they agreed to. Do not split a job to stay below it.
+- **`make-pictures` leaves the book as it is** and prints the file of each new picture. For more than a few pictures, make
+  one first with `--picture <file>`, look at it beside the old one, and then make the others.
+- **`use-pictures` puts them in**, on every page that shows the picture, and carries over the artist, the copyright and
+  the license. So `copy-credit.mjs` is not needed. The old files go when nothing uses them, so
+  `lock` the book and take a snapshot first, and `refresh` it afterward, as for any change. Do not lock it while the
+  pictures are being made, because that can take many minutes.
+- `picture-tools "<book>"` lists the tools, what each takes, all the styles with their ids, and the book's pictures. Pick a
+  style by what the list says it is for. **For printing in black and white it is `print-black-and-white`**, and not the
+  woodcut or the coloring book.
+- **A picture is made at the size of its place on the page.** So set the page size, have Bloom `finish` the book, and only
+  then make the pictures.
+- The details are in [../tools/bloom/README.md](../tools/bloom/README.md).
+
+What you still cannot do is draw a picture from nothing (**Create an Image**), or use a tool that needs other pictures to
+go by. For those, and when `bloom.mjs` says that this Bloom has the editor only in its window, guide the person there.
 
 Bloom 6.5 and later has it, and many people do not know it. Offer it also when they talk of poor scans, missing pictures,
 or a picture that almost fits. The person selects a picture in the Edit tab, opens its menu and chooses **"Edit with
@@ -55,13 +80,10 @@ AI…"**. Among its tools:
   Background** and **Change Text** do what they say.
 
 It needs a Bloom subscription of the Pro level or higher, and an account with credits at OpenRouter, from which each picture
-is paid. The editor says when it is not connected, and has a box to paste the key from OpenRouter. You cannot see whether
-that is done, so ask. It shows an estimate before each run, and can do several of a book's pictures in one run.
-
-It is a window for a person, and no other program can start a run in it. Your part is around it: find the pictures that
-need it, suggest the tool and the words to type, and check afterwards. Bloom keeps the OpenRouter key for its own use,
-so do not look for it. If the person wants you to call a picture service yourself, they give you a key for that, and you
-agree on a limit first.
+is paid. The estimate says whether the person has connected the editor to that account. If not, they do it once, in the
+editor's window, which has a box to paste the key from OpenRouter. Bloom keeps that key for its own use, so do not look
+for it. If the person wants you to call another picture service, they give you a key for that, and you agree on a limit
+first.
 
 **AI redraws; it does not repair.** Compare hands, faces, the number of people and things, clothes, letters in the
 picture, and whether a character looks the same from page to page. For real people, places or cultures, the person must

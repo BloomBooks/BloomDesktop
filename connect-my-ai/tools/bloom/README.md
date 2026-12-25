@@ -9,6 +9,10 @@ text fits. This script asks Bloom to do that, whichever version is installed, an
     node tools/bloom/bloom.mjs refresh <book folder...>
     node tools/bloom/bloom.mjs check <book folder>
     node tools/bloom/bloom.mjs connect [collection folder]
+    node tools/bloom/bloom.mjs picture-tools <book folder>
+    node tools/bloom/bloom.mjs estimate-pictures <book folder> --tool <id> [--set <name>=<value>]...
+    node tools/bloom/bloom.mjs make-pictures <book folder> --tool <id> [--set <name>=<value>]... [--use]
+    node tools/bloom/bloom.mjs use-pictures <book folder> <result id>...
 
 Add `--json` for everything in a form that a program can read. **Exit code 0** means done, **1** means that something
 failed, and **2** means that the person has to do something first: tell them what the message says, then run it again.
@@ -63,6 +67,33 @@ It copies the book to a temporary folder, has Bloom publish the copy as it would
 
 It does not say whether the text fits, or how the pages look. Nothing is sent anywhere, and the book itself is not touched. The
 person can go on working in Bloom, in any tab.
+
+## Pictures
+
+`picture-tools`, `estimate-pictures`, `make-pictures` and `use-pictures` run Bloom's AI Image Editor without its window. It
+is the same editor: the same tools, prices and account. No Bloom that is released can do this yet. An older one says so, and
+the person then uses the editor's window.
+
+- **`estimate-pictures`** gives the total for the whole job, what the person can still spend, and whether the editor is
+  connected to their account. It spends nothing. The bill can differ a little from it.
+- **`make-pictures`** makes the pictures and leaves the book as it is. It takes a minute or so for a picture, four at a
+  time, so run it in the background for a whole book. The person can go on working in Bloom.
+  - Without `--picture`, it does all the pictures of the book, except logos, QR codes and empty places. Name one or more
+    with `--picture <file name>`.
+  - It refuses a job above 1 US dollar unless `--max-cost <dollars>` says what the person agreed to. If the pictures turn
+    out to cost more than estimated, it stops at that amount.
+  - A picture that failed is listed, and the others are kept. Run it again for the ones that are missing.
+  - `--use` puts the pictures into the book at once.
+- **`use-pictures`** puts results into the book, each on every page that shows that picture, with the artist, copyright and
+  license of the old one. `lock` the book before and `refresh` it after, as for any change. The person
+  must not have it open in the Publish tab.
+- `use-pictures` refuses to replace a picture that somebody has changed, cropped or replaced since the new one was made
+  from it, and an old result of the editor's window, which does not say what it was made from. Ask the person. If they want
+  the new one, add `--replace-changed`. Going from one of your results to another for the same picture needs no such word.
+- **Every result stays** in `.ai-image-editor/history` in the book folder, beside the old picture. The person sees them all
+  in the editor's window, and can put an old one back there.
+- "Bloom has not laid out this book's pages" means: run `finish` first.
+- It does not work on a Team Collection.
 
 ## Which Bloom it uses
 

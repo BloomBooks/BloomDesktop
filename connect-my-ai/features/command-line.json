@@ -44,6 +44,21 @@
             "since": "6.6"
         },
         {
+            "id": "cli-aiImages",
+            "name": "Bloom.exe aiImages: run the AI Image Editor on a book's pictures",
+            "says": [
+                "redraw pictures without a window",
+                "AI pictures by script",
+                "batch edit images by command"
+            ],
+            "where": "No window: run by a program. `Bloom.exe aiImages --help` gives the options",
+            "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
+            "agent": "command",
+            "how": "through tools/bloom/bloom.mjs make-pictures",
+            "verb": "aiImages",
+            "since": "6.7"
+        },
+        {
             "id": "cli-createArtifacts",
             "name": "Bloom.exe createArtifacts: make a BloomPUB, ePUB, .bloomSource file or thumbnails of a book",
             "says": [

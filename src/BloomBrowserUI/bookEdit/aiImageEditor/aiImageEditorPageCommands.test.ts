@@ -39,6 +39,7 @@ vi.mock("../js/bloomImages", () => ({
 import {
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
+    getBookImagesWithSuggestedTargets,
     launchAiImageEditor,
 } from "./aiImageEditorPageCommands";
 
@@ -485,5 +486,37 @@ describe("aiImageEditorPageCommands: how big the open page is", () => {
         document.body.innerHTML = "";
 
         expect(getAiImageEditorPageMetrics()).toBeNull();
+    });
+
+    test("gives a size to each image whose share of its page is known", () => {
+        const page = makePage("A5Portrait");
+        setLayoutSize(page, 480, 960);
+        const images = [
+            { id: "p1:0", fractionOfPage: { width: 0.5, height: 0.25 } },
+            { id: "p2:0", fractionOfPage: null },
+        ];
+        const answer = JSON.parse(
+            getBookImagesWithSuggestedTargets(images, {
+                longEdgePx: 1280,
+                shortEdgePx: 720,
+            }),
+        );
+        // 240 CSS pixels are 2.5 inches, printed at 300 dots per inch.
+        expect(answer[0].suggestedTarget).toMatchObject({
+            width: 750,
+            height: 750,
+        });
+        expect(answer[1].id).toBe("p2:0");
+        expect(answer[1].suggestedTarget).toBeUndefined();
+    });
+
+    test("does not guess at sizes when the page is not laid out", () => {
+        makePage("A5Portrait");
+        expect(() =>
+            getBookImagesWithSuggestedTargets([], {
+                longEdgePx: 1280,
+                shortEdgePx: 720,
+            }),
+        ).toThrow(/not been laid out/);
     });
 });
