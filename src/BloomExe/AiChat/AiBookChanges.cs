@@ -2,16 +2,39 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Reporting;
 
 namespace Bloom.AiChat
 {
+    /// <summary>
+    /// What we need in order to offer the undoing of an AI's work after Bloom has closed, or crashed, in the middle of it.
+    /// </summary>
+    internal class WorkUnderway
+    {
+        /// <summary>See BookLock.ChatId.</summary>
+        public string chatId;
+
+        /// <summary>See AiProgram.Id.</summary>
+        public string assistant;
+
+        /// <summary>The latest snapshot from before this work.</summary>
+        public int latestSnapshot;
+
+        /// <summary>
+        /// The names of the folders of the books that the AI has locked now, which nobody else can have changed.
+        /// </summary>
+        public List<string> books = new List<string>();
+    }
+
     /// <summary>
     /// Finds out what the sidebar's AI has changed in the books, and puts books back as they were. The
     /// guide's snapshot tool keeps the copies (see SnapshotTool). Its methods can take seconds, so do
@@ -34,6 +57,10 @@ namespace Bloom.AiChat
         // The latest snapshot that we have dealt with.
         private volatile int _latestSnapshot;
 
+        // What the AI is doing now, as it is in FileOfWorkUnderway, or null. Also protects that file.
+        private WorkUnderway _workUnderway;
+        private readonly object _workUnderwayLock = new object();
+
         // Recording is done one at a time, because Stop and the end of the turn can come together.
         private readonly object _recordingLock = new object();
 
@@ -51,14 +78,106 @@ namespace Bloom.AiChat
             _bookLockApi = bookLockApi;
             _bookSelection = bookSelection;
             _bookSelection.SelectionChanged += NoteOpenBook;
+            _bookLocks.Changed += NoteLockedBooks;
         }
 
         /// <summary>The AI begins with something new. Quick.</summary>
-        public void NoteStartOfWork()
+        /// <param name="chatId">see BookLock.ChatId</param>
+        /// <param name="assistant">see AiProgram.Id</param>
+        public void NoteStartOfWork(string chatId, string assistant)
         {
             lock (_booksOpenedMeanwhile)
                 _booksOpenedMeanwhile.Clear();
             NoteOpenBook(this, null);
+            lock (_workUnderwayLock)
+            {
+                _workUnderway = new WorkUnderway
+                {
+                    chatId = chatId,
+                    assistant = assistant,
+                    latestSnapshot = _latestSnapshot,
+                };
+                SaveWorkUnderway();
+            }
+        }
+
+        /// <summary>
+        /// The AI has stopped, or the person has seen the offer to undo what it did before Bloom closed. Quick.
+        /// </summary>
+        public void NoteEndOfWork()
+        {
+            lock (_workUnderwayLock)
+            {
+                _workUnderway = null;
+                SaveWorkUnderway();
+            }
+        }
+
+        private void NoteLockedBooks()
+        {
+            lock (_workUnderwayLock)
+            {
+                if (_workUnderway == null)
+                    return;
+                _workUnderway.books = _bookLocks
+                    .All.Where(l => l.ChatId == _workUnderway.chatId)
+                    .Select(l => Path.GetFileName(l.FolderPath))
+                    .ToList();
+                SaveWorkUnderway();
+            }
+        }
+
+        // One for each collection, beside its snapshots, because it is about those.
+        private string FileOfWorkUnderway
+        {
+            get
+            {
+                var path = Encoding.UTF8.GetBytes(
+                    _collectionSettings.FolderPath.ToLowerInvariant()
+                );
+                var name = $"at work {Convert.ToHexString(MD5.HashData(path))}.json";
+                return Path.Combine(SnapshotTool.StoresFolder, name);
+            }
+        }
+
+        private void SaveWorkUnderway()
+        {
+            try
+            {
+                Directory.CreateDirectory(SnapshotTool.StoresFolder);
+                if (_workUnderway == null)
+                    RobustFile.Delete(FileOfWorkUnderway);
+                else
+                    RobustFile.WriteAllText(
+                        FileOfWorkUnderway,
+                        JsonConvert.SerializeObject(_workUnderway)
+                    );
+            }
+            catch (Exception e)
+            {
+                // The AI can do its work all the same.
+                Logger.WriteError("AI chat could not note what the AI is doing", e);
+            }
+        }
+
+        /// <summary>
+        /// RecordWork for the work that an AI was doing in this collection when Bloom closed. Returns null if there was
+        /// none.
+        /// </summary>
+        public WorkUnderway RecordInterruptedWork(out List<JObject> snapshots)
+        {
+            snapshots = null;
+            if (!RobustFile.Exists(FileOfWorkUnderway))
+                return null;
+            var json = RobustFile.ReadAllText(FileOfWorkUnderway);
+            var work = JsonConvert.DeserializeObject<WorkUnderway>(json);
+            _latestSnapshot = work.latestSnapshot;
+            var before = SnapshotTool.List(_collectionSettings.FolderPath, work.chatId);
+            // If another AI has recorded the state of the books since, what has changed after that can be its work.
+            if ((bool?)before.LastOrDefault()?["byOther"] != false)
+                work.books.Clear();
+            snapshots = RecordWork(work.chatId, out _, work.books.Contains);
+            return work;
         }
 
         /// <summary>Remember which book the person has open. See _booksOpenedMeanwhile.</summary>
@@ -78,7 +197,13 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="chatId">see BookLock.ChatId</param>
         /// <param name="unfinished">the names of the folders of those books</param>
-        public List<JObject> RecordWork(string chatId, out List<string> unfinished)
+        /// <param name="isOfAi">whether a change to the book with this folder name must be the AI's. If null, see
+        /// IsChangeOfAi.</param>
+        public List<JObject> RecordWork(
+            string chatId,
+            out List<string> unfinished,
+            Func<string, bool> isOfAi = null
+        )
         {
             unfinished = new List<string>();
             lock (_recordingLock)
@@ -93,7 +218,7 @@ namespace Bloom.AiChat
                     unfinished = SnapshotTool.RecordUnfinishedWork(
                         _collectionSettings.FolderPath,
                         chatId,
-                        name => IsChangeOfAi(chatId, name)
+                        isOfAi ?? (name => IsChangeOfAi(chatId, name))
                     );
                     if (unfinished.Any())
                         snapshots = SnapshotTool.List(_collectionSettings.FolderPath, chatId);
@@ -240,7 +365,13 @@ namespace Bloom.AiChat
             }
         }
 
-        /// <summary>Stop noting which books the person opens.</summary>
-        public void Dispose() => _bookSelection.SelectionChanged -= NoteOpenBook;
+        /// <summary>
+        /// Stop noting what happens. If the AI is at work, the file about that stays, for the next time.
+        /// </summary>
+        public void Dispose()
+        {
+            _bookSelection.SelectionChanged -= NoteOpenBook;
+            _bookLocks.Changed -= NoteLockedBooks;
+        }
     }
 }

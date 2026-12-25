@@ -322,6 +322,7 @@ describe("AiChatSidebar that was left open", () => {
     // Bloom remembers this, and shows the sidebar by itself the next time.
     const showLeft = async (
         isOpen: boolean,
+        messages: IAiChatMessage[] = [],
     ): Promise<[HTMLElement, () => unknown[]]> => {
         vi.resetModules();
         const { AiChatSidebar: FreshSidebar } = await import("./AiChatSidebar");
@@ -338,7 +339,7 @@ describe("AiChatSidebar that was left open", () => {
                         : {
                               assistant: "claude",
                               status: "off",
-                              messages: [],
+                              messages,
                               usage: [],
                               models: { models: [], model: "", thinking: "" },
                               inTeamCollection: false,
@@ -361,6 +362,25 @@ describe("AiChatSidebar that was left open", () => {
         expect(posted()).toEqual([]);
 
         act(() => input.focus());
+        expect(posted()).toEqual(["aiChat/start"]);
+    });
+
+    it("offers to undo what an AI was doing when Bloom closed, and starts no AI for that", async () => {
+        const [page, posted] = await showLeft(true, [
+            {
+                id: "a",
+                kind: "assistant",
+                text: "Bloom closed before I was done",
+                images: [],
+                undo: "available",
+            },
+        ]);
+        expect(
+            page.querySelector('[data-testid="ai-chat-undo"]'),
+        ).not.toBeNull();
+        expect(posted()).toEqual([]);
+
+        act(() => page.querySelector("textarea")!.focus());
         expect(posted()).toEqual(["aiChat/start"]);
     });
 

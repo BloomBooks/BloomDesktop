@@ -575,7 +575,9 @@ namespace Bloom
             _scope.Resolve<FontsApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<WorkspaceApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<ExternalApi>().RegisterWithApiHandler(server.ApiHandler);
-            _scope.Resolve<AiChat.AiChatApi>().RegisterWithApiHandler(server.ApiHandler);
+            var aiChatApi = _scope.Resolve<AiChat.AiChatApi>();
+            aiChatApi.RegisterWithApiHandler(server.ApiHandler);
+            aiChatApi.OfferInterruptedWork();
             // What the last Bloom had no time for.
             if (!Program.RunningUnitTests)
                 AiChat.AiTranscriptSender.Default.SendWaiting();
