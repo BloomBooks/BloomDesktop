@@ -436,6 +436,7 @@ describe("AiChatSettings", () => {
                     name: "Big",
                     description: "For hard work",
                     thinkingLevels: ["low", "max"],
+                    oftenMakesMistakes: false,
                 },
             ],
             model: "big",
@@ -830,6 +831,35 @@ describe("AiChatUsage", () => {
 });
 
 describe("AiChatModelChooser", () => {
+    it.each([true, false])(
+        "warns about the model in use when it often makes mistakes: %s",
+        (oftenMakesMistakes) => {
+            const model = (id: string, isWeak: boolean) => ({
+                id,
+                name: id,
+                description: "",
+                thinkingLevels: ["low"],
+                oftenMakesMistakes: isWeak,
+            });
+            const page = show(
+                <AiChatModelChooser
+                    name="ChatGPT/Codex"
+                    models={{
+                        models: [
+                            model("used", oftenMakesMistakes),
+                            model("other", !oftenMakesMistakes),
+                        ],
+                        model: "used",
+                        thinking: "low",
+                    }}
+                />,
+            );
+            expect(page.textContent!.includes("look over its work")).toBe(
+                oftenMakesMistakes,
+            );
+        },
+    );
+
     it("keeps the thinking level only if the new model has it", () => {
         const post = vi
             .spyOn(bloomApi, "postJson")
@@ -839,6 +869,7 @@ describe("AiChatModelChooser", () => {
             name: id,
             description: "",
             thinkingLevels,
+            oftenMakesMistakes: false,
         });
         const page = show(
             <AiChatModelChooser

@@ -53,6 +53,7 @@ interface IAiModel {
     name: string;
     description: string;
     thinkingLevels: string[];
+    oftenMakesMistakes: boolean;
 }
 
 export interface IAiModels {

@@ -236,6 +236,60 @@ namespace BloomTests.AiChat
             );
         }
 
+        // The models are in the order in which Codex lists them, and * marks its own default.
+        [TestCase("gpt-9-astra* gpt-9-sol gpt-9-luna", null, "gpt-9-astra medium")]
+        [TestCase("gpt-9-sol gpt-9-astra* gpt-9-luna", null, "gpt-9-astra medium")]
+        // Codex's default is a weak one, but the account has better ones.
+        [TestCase("gpt-9-terra* gpt-9-sol gpt-8-sol", null, "gpt-9-sol medium")]
+        // As on the free plan.
+        [TestCase("gpt-9-luna* gpt-8-luna", null, "gpt-9-luna medium")]
+        // What the person chose stays, even a weak one, as long as there is such a model.
+        [TestCase("gpt-9-astra* gpt-9-luna", "gpt-9-luna", "gpt-9-luna low")]
+        [TestCase("gpt-9-astra* gpt-9-luna", "gpt-7-sol", "gpt-9-astra medium")]
+        public void Codex_Models_UsesTheBestOne_UnlessThePersonChose(
+            string offered,
+            string chosen,
+            string expected
+        )
+        {
+            if (chosen != null)
+                _codex.Use(chosen, "low");
+            ReceiveModelsOfCodex(offered.Split(' '));
+            Assert.That($"{_codex.Model} {_codex.Thinking}", Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void Codex_Models_WarnsOnlyAboutThoseThatWeKnowToBeWeak()
+        {
+            ReceiveModelsOfCodex(
+                "gpt-9-astra*",
+                "gpt-9-sol",
+                "gpt-9-terra",
+                "gpt-9-luna",
+                "gpt-9-new",
+                "gpt-9-lunatic"
+            );
+            Assert.That(
+                _listener.Models.Where(m => m.oftenMakesMistakes).Select(m => m.id),
+                Is.EqualTo(new[] { "gpt-9-terra", "gpt-9-luna" })
+            );
+        }
+
+        /// <param name="ids">with * after that of Codex's own default</param>
+        private void ReceiveModelsOfCodex(params string[] ids) =>
+            _codex.Receive(
+                "{id:2,result:{data:["
+                    + string.Join(
+                        ",",
+                        ids.Select(id =>
+                            $"{{id:'{id.TrimEnd('*')}',isDefault:{(id.EndsWith('*') ? "true" : "false")},"
+                            + "defaultReasoningEffort:'low',supportedReasoningEfforts:"
+                            + "[{reasoningEffort:'low'},{reasoningEffort:'medium'}]}"
+                        )
+                    )
+                    + "]}}"
+            );
+
         [Test]
         public void Codex_Usage_TellsPlan()
         {

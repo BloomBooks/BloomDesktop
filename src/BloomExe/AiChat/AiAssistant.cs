@@ -31,6 +31,12 @@ namespace Bloom.AiChat
 
         /// <summary>How much it can think, from least to most, such as "low".</summary>
         public List<string> thinkingLevels;
+
+        /// <summary>
+        /// Whether we know that it is not good enough for work on books. The person can use it, but gets a
+        /// warning.
+        /// </summary>
+        public bool oftenMakesMistakes;
     }
 
     /// <summary>How much of one of the limits of the person's AI plan is used.</summary>

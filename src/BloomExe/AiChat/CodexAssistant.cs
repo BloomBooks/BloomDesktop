@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Bloom.Api;
 using Newtonsoft.Json.Linq;
 
@@ -17,6 +18,9 @@ namespace Bloom.AiChat
         private const int kListModelsRequest = 2;
         private const int kUsageRequest = 3;
         private int _lastRequestId = kUsageRequest;
+
+        // Codex's own default can be "low", with which a model does worse on books.
+        private const string kDefaultThinking = "medium";
 
         private string _threadId;
         private string _turnId;
@@ -251,8 +255,13 @@ namespace Bloom.AiChat
             // offered, and Codex does not notice that by itself.
             if (models.All(m => (string)m["id"] != Model))
             {
-                var defaultModel = models.First(m => (bool)m["isDefault"]);
-                Use((string)defaultModel["id"], (string)defaultModel["defaultReasoningEffort"]);
+                var best = FindBestModel(models);
+                Use(
+                    (string)best["id"],
+                    GetThinkingLevels(best).Contains(kDefaultThinking)
+                        ? kDefaultThinking
+                        : (string)best["defaultReasoningEffort"]
+                );
             }
             Listener.OnModels(
                 this,
@@ -262,16 +271,44 @@ namespace Bloom.AiChat
                         id = (string)m["id"],
                         name = (string)m["displayName"],
                         description = (string)m["description"],
-                        thinkingLevels = ThinkingLevels
-                            .Intersect(
-                                m["supportedReasoningEfforts"]
-                                    .Select(e => (string)e["reasoningEffort"])
-                            )
-                            .ToList(),
+                        thinkingLevels = GetThinkingLevels(m),
+                        oftenMakesMistakes = OftenMakesMistakes(m),
                     })
                     .ToList()
             );
         }
+
+        /// <summary>
+        /// The model for somebody who has not chosen one: Codex's own default, unless that is one of the
+        /// weak ones and there is a better one. Codex lists the strongest first.
+        /// </summary>
+        private static JToken FindBestModel(JToken models)
+        {
+            var defaultModel = models.First(m => (bool)m["isDefault"]);
+            return models
+                    .OrderByDescending(m => m == defaultModel)
+                    .FirstOrDefault(m => !OftenMakesMistakes(m))
+                ?? defaultModel;
+        }
+
+        // The small models of OpenAI. In December 2026 we had Codex do six requests about books, such as Bloom's
+        // users make. GPT-6.3-Astra did all of them, and GPT-6.2-Sol and GPT-6-Sol nearly all. GPT-6.1-Terra,
+        // GPT-6-Luna and GPT-5.6-Luna failed many, and GPT-5.6-Luna said that it was done when it was not.
+        // Check this again when there are new models.
+        private static readonly Regex kWeakModels = new Regex(
+            @"\b(luna|terra)\b",
+            RegexOptions.IgnoreCase
+        );
+
+        private static bool OftenMakesMistakes(JToken model) =>
+            kWeakModels.IsMatch((string)model["id"]);
+
+        private static List<string> GetThinkingLevels(JToken model) =>
+            ThinkingLevels
+                .Intersect(
+                    model["supportedReasoningEfforts"].Select(e => (string)e["reasoningEffort"])
+                )
+                .ToList();
 
         /// <summary>Handle a question that Codex waits for us to answer.</summary>
         private void HandleRequestFromCodex(JToken id, string method, JObject parameters)

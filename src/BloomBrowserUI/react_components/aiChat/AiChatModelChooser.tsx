@@ -3,7 +3,7 @@ import * as React from "react";
 import { MenuItem, TextField } from "@mui/material";
 import { postJson } from "../../utils/bloomApi";
 import { IAiModels } from "./aiChatConversation";
-import { kChatQuietText } from "./aiChatTheme";
+import { kChatProblemText, kChatQuietText } from "./aiChatTheme";
 
 const kThinkingNames: Record<string, string> = {
     low: "Low",
@@ -50,9 +50,25 @@ export const AiChatModelChooser: React.FunctionComponent<{
                 disabled={!current}
                 value={current ? model : ""}
                 helperText={
-                    current
-                        ? current.description
-                        : `Asking ${props.name} for its models…`
+                    current ? (
+                        <>
+                            {current.description}
+                            {current.oftenMakesMistakes && (
+                                <span
+                                    css={css`
+                                        display: block;
+                                        margin-top: 4px;
+                                        color: ${kChatProblemText};
+                                    `}
+                                >
+                                    This model often makes mistakes with books,
+                                    so look over its work.
+                                </span>
+                            )}
+                        </>
+                    ) : (
+                        `Asking ${props.name} for its models…`
+                    )
                 }
                 onChange={(e) => {
                     const levels = models.find(
