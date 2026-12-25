@@ -93,6 +93,36 @@ test("the page gets a new id, the book's size, and all that it needs", (t) => {
     assert.match(done.notes[0], /subscription feature "game"/);
 });
 
+test("a game that was drawn for a phone is fitted to the pages of the book", (t) => {
+    const { book, read, browser } = setUp(t);
+    const file = path.join(
+        browser,
+        "templates/template books/Games/Games.html",
+    );
+    const canvas =
+        '<div class="bloom-canvas"><div class="bloom-canvas-element bloom-backgroundImage" style="width: 378px; height: 672px;"></div><div class="bloom-canvas-element" style="left: 100px; top: 0px; width: 90%; height: 10px; touch-action: none;"></div></div>';
+    fs.writeFileSync(
+        file,
+        fs
+            .readFileSync(file, "utf8")
+            .replaceAll(
+                'class="bloom-page',
+                'class="bloom-interactive-page bloom-page',
+            )
+            .replaceAll(
+                '<div class="marginBox">',
+                `<div class="marginBox">${canvas}`,
+            ),
+    );
+    addPage(book, "Order Words", { write: true, browser });
+    // A5 is 559 by 794 pixels, so all grows by 794 / 672.
+    assert.ok(
+        read().includes(
+            'style="left: 175px; top: 0px; width: 90%; height: 12px; touch-action: none;"',
+        ),
+    );
+});
+
 test("a second page of the kind repeats neither the stylesheet nor the styles, and goes to the end", (t) => {
     const { book, read, browser } = setUp(t);
     addPage(book, "Order Words", { write: true, browser });

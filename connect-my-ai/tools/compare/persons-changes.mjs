@@ -23,7 +23,8 @@ const kChoicesInMetaJson = new Set([
     "internetLimits",
 ]);
 // The same for the settings in the book data. Bloom works out the others there.
-const kChoicesInBookData = /^(contentLanguage|topic|levelOfBook|.*Layout)/i;
+const kChoicesInBookData =
+    /^(contentLanguage|topic|levelOfBook|kind of reader|.*Layout)/i;
 // What Bloom writes for a choice that nobody has made.
 const kNotChosen = new Set(["none", "false", "null", '""', "[]", "0"]);
 

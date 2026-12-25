@@ -200,7 +200,24 @@ export function compareBooks(before, after) {
 
 // ---- pages and layout ----
 
+/** The entries of a list that another one lacks. One that stands twice must be there twice. */
+function without(list, other) {
+    const rest = [...other];
+    return list.filter((entry) => {
+        const at = rest.indexOf(entry);
+        if (at >= 0) rest.splice(at, 1);
+        return at < 0;
+    });
+}
+
 function comparePages(old, now, pairs, removed, added, found) {
+    if (old.kinds.join() !== now.kinds.join())
+        found.settings.push({
+            file: kBookData,
+            field: "kind of reader",
+            before: old.kinds.join(" ") || "none",
+            after: now.kinds.join(" ") || "none",
+        });
     const holds = (p) =>
         `${p.texts.length} texts, ${p.pictures.length} pictures, ${p.recordings.length} recordings`;
     for (const page of removed)
@@ -236,6 +253,18 @@ function comparePages(old, now, pairs, removed, added, found) {
                 change: "page size",
                 page: b.name,
                 detail: `${b.size || "none"} to ${a.size || "none"}`,
+            });
+        const marks = [without(b.marks, a.marks), without(a.marks, b.marks)];
+        if (!b.matter && marks.some((m) => m.length))
+            list.push({
+                change: "settings on the page",
+                page: b.name,
+                detail: [
+                    marks[0].length && `lost ${marks[0].join(", ")}`,
+                    marks[1].length && `gained ${marks[1].join(", ")}`,
+                ]
+                    .filter(Boolean)
+                    .join(", "),
             });
         const lost = b.classes.filter((c) => !a.classes.includes(c));
         const gained = a.classes.filter((c) => !b.classes.includes(c));

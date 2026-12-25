@@ -10,6 +10,7 @@ const SECTIONS = [
     ["style", "Styles"],
     ["layout", "Origami (panes)"],
     ["canvas", "Pictures and canvases"],
+    ["game", "Games"],
     ["image", "Picture files"],
     ["video", "Video files"],
     ["audio", "Recordings"],

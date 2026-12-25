@@ -503,6 +503,7 @@ function readPage(node) {
         activity: [attr(node, "data-activity"), attr(node, "data-tool-id")]
             .filter(Boolean)
             .join(" "),
+        marks: readMarks(node),
         canvases: readCanvases(node),
         looseText: readableText(marginBoxes.map(textOutsideBoxes).join(" ")),
         layout,
@@ -510,6 +511,43 @@ function readPage(node) {
         emptyPanes: panes.filter((p) => p === "nothing").length,
         ...readContent(node, false),
     };
+}
+
+// What a person or an AI sets on a part of a page: the look, language and order of a box, motion, where a button
+// leads, and what makes a game right or wrong.
+const kMarkAttribute =
+    /^data-(initialrect|finalrect|href|draggable-id|target-of|activityrole|show-.+|same-size|column-widths|row-heights|span-[xy]|bg|v?align|pad|corners|edges-[hv]|border-default)$/;
+const kMarkClass =
+    /^(bloom-borderstyle-.+|bloom-.+-border-off|bloom-background-gray|bloom-transparent|bloom-opaque|correct-answer|drag-item-.+)$/;
+
+/** The marks of a page, as a sorted list of words such as "data-href=#page-1". */
+function readMarks(page) {
+    return (
+        [page, ...findAll(page, () => true)]
+            .filter((n) => !hasClass(n, "bloom-ui"))
+            .flatMap((n) => {
+                const isGroup = hasClass(n, "bloom-translationGroup");
+                const languages = attr(n, "data-default-languages");
+                const order = attr(n, "tabindex");
+                return [
+                    ...n.attrs
+                        .filter((a) => kMarkAttribute.test(a.name) && a.value)
+                        .map((a) => `${a.name}=${a.value}`),
+                    ...classes(n).filter((c) => kMarkClass.test(c)),
+                    isGroup &&
+                        languages &&
+                        !/^auto$/i.test(languages) &&
+                        `languages=${languages}`,
+                    isGroup && Number(order) > 0 && `reading order ${order}`,
+                ].filter(Boolean);
+            })
+            .sort()
+            // Bloom repeats the motion of an old book on a part inside the canvas.
+            .filter(
+                (mark, i, marks) =>
+                    !/rect=/.test(mark) || mark !== marks[i - 1],
+            )
+    );
 }
 
 /** Text placed straight in a page, where Bloom gives no way to edit it. */
@@ -621,5 +659,9 @@ export function readBook(html) {
         data: dataDiv ? readBookData(dataDiv) : new Map(),
         dataContent: dataDiv ? readContent(dataDiv, true) : nothing,
         styles: readUserStyles(document),
+        // Whether it is a decodable or leveled reader.
+        kinds: findAll(document, (n) => n.tagName === "body")
+            .flatMap(classes)
+            .filter((c) => /^(decodable|leveled)-reader$/.test(c)),
     };
 }

@@ -77,6 +77,14 @@
         "src/BloomExe/Book/BookStarter.cs#SetOriginalCopyrightAndLicense",
         "src/BloomExe/Book/BookCopyrightAndLicense.cs"
     ],
+    "format/games.md": [
+        "src/BloomBrowserUI/bookEdit/toolbox/games/GameTool.tsx",
+        "src/BloomBrowserUI/bookEdit/js/simpleComprehensionQuiz.ts",
+        "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts",
+        "src/content/templates/template books/Games/",
+        "src/content/templates/template books/Activity/",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Game"
+    ],
     "format/html-structure.md": [
         "src/BloomExe/XmlHtmlConverter.cs",
         "src/BloomExe/Book/HtmlDom.cs#ValidateBook",

@@ -27,6 +27,7 @@ author. Books sit side by side in a [collection folder](collection-folder.md).
 | [origami.md](origami.md) | you change how a page is divided, or remove empty panes |
 | [canvas.md](canvas.md) | you change pictures, or text that lies over a picture |
 | [tables.md](tables.md) | the book has a table, or the person wants one |
+| [games.md](games.md) | the person wants a quiz, a game or a widget, or one does not work |
 | [picture-descriptions.md](picture-descriptions.md) | you look for missing descriptions of pictures, or change one |
 | [xmatter.md](xmatter.md) | the change is on the cover, title or credits page |
 | [appearance.md](appearance.md) | you change margins, colors, the cover's color or the theme |

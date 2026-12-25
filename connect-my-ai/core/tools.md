@@ -54,7 +54,8 @@ All the tools with a "before" accept that.
   Bloom: try other words, or `--areas`. What Bloom cannot do has entries that say so.
 - **The validator** knows the form of a book. It does not know that a sentence used to be there, or that the page looks
   crowded.
-- **The comparison** knows what changed in the files. It does not look inside picture files, and does not know how a
+- **The comparison** knows what changed in the files. Borders, motion, links and what is right in a game stand under
+  Pages, as "settings on the page". It does not look inside picture files, and does not know how a
   page looks.
 - **`check-fit`** measures every page. It finds text that is cut off, lies on other text or came close to a picture or an
   edge, and a picture that shrank. It does not find a page that is ugly. It leaves out the front and back pages unless

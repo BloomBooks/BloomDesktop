@@ -15,11 +15,13 @@ import {
     attrEdit,
     classes,
     has,
+    kids,
     parseBook,
     readCollection,
 } from "../lib/books.mjs";
 import { runTool, ToolError } from "../lib/command.mjs";
 import { installedBlooms } from "../lib/installed-bloom.mjs";
+import { pageMillimeters } from "../lib/pictures.mjs";
 import { findBookHtml } from "../validate/lib/check-book.mjs";
 
 const kUsage = `Adds a page from one of Bloom's template books, such as a game, a quiz or a page for a video.
@@ -104,6 +106,53 @@ const rulesOf = (css) =>
 const kNotFromTemplate =
     /basePage|editMode|editPaneGlobal|previewMode|XMatter|origami|appearance|branding|defaultLangStyles|customCollectionStyles|customBookStyles/i;
 
+/**
+ * The changes that fit a game to the size of the book's pages. Bloom's games are drawn for a phone, and Bloom leaves
+ * them so: on an A5 page they stand small in a corner. Here all of it grows or shrinks alike, to the middle of the page.
+ */
+function fitEdits(page, sizeClass) {
+    const mm = pageMillimeters(sizeClass);
+    if (!mm || !has(page, "bloom-interactive-page")) return [];
+    const [pageWidth, pageHeight] = [mm.width, mm.height].map(
+        (n) => (n / 25.4) * 96,
+    );
+    return all(page, (n) => has(n, "bloom-canvas")).flatMap((canvas) => {
+        const elements = kids(canvas);
+        const drawnFor = (name) =>
+            pixels(
+                attr(
+                    elements.find((n) => has(n, "bloom-backgroundImage")) ??
+                        canvas,
+                    "style",
+                ),
+                name,
+            );
+        const [width, height] = [drawnFor("width"), drawnFor("height")];
+        if (!width || !height) return [];
+        const scale = Math.min(pageWidth / width, pageHeight / height);
+        if (Math.abs(scale - 1) < 0.02) return [];
+        const start = {
+            left: (pageWidth - width * scale) / 2,
+            top: (pageHeight - height * scale) / 2,
+        };
+        return elements
+            .filter((n) => !has(n, "bloom-backgroundImage") && attr(n, "style"))
+            .map((n) =>
+                attrEdit(
+                    n,
+                    "style",
+                    attr(n, "style").replace(
+                        /\b(left|top|width|height)\s*:\s*(-?[\d.]+)px/g,
+                        (_, name, value) =>
+                            `${name}: ${Math.round((start[name] ?? 0) + value * scale)}px`,
+                    ),
+                ),
+            );
+    });
+}
+const pixels = (style, name) =>
+    Number(style?.match(new RegExp(`\\b${name}\\s*:\\s*([\\d.]+)px`))?.[1]);
+
 /** The template page as it goes into the book: { id, html }. */
 function makePage({ page, html }, sizeClass) {
     const start = page.sourceCodeLocation.startOffset;
@@ -129,6 +178,7 @@ function makePage({ page, html }, sizeClass) {
         ...all(page, (n) => n.tagName === "img" && attr(n, "id")).map((n) =>
             attrEdit(n, "id", crypto.randomUUID()),
         ),
+        ...fitEdits(page, sizeClass),
     ];
     for (const description of all(page, (n) => has(n, "pageDescription"))) {
         const { startTag, endTag } = description.sourceCodeLocation;

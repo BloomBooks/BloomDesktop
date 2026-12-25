@@ -396,6 +396,36 @@ export const RULES = [
         why: "They are shares of the canvas. Bloom Player stretches the picture when the two last numbers differ.",
     },
 
+    // --- Games -----------------------------------------------------------------------------
+    {
+        id: "game/targets",
+        severity: "warning",
+        page: "games.md",
+        rule: "In a game with things to drag, each `data-target-of` names one `data-draggable-id` of the page, each thing has at most one target, and the page does not have the class `draggables-need-shuffling`.",
+        why: "A target that belongs to nothing counts for nothing, so a wrong answer passes for right. With that class, Bloom joins them again at random.",
+    },
+    {
+        id: "game/right-answer",
+        severity: "warning",
+        page: "games.md",
+        rule: "A page of choices has one right answer that is not empty, a quiz has at least one, and a sentence to put in order has two words or more.",
+        why: "Otherwise nobody can answer it right, and the page looks as it should.",
+    },
+    {
+        id: "game/sound-missing",
+        severity: "warning",
+        page: "games.md",
+        rule: "Every file that `data-correct-sound`, `data-wrong-sound` and `data-sound` name is in `audio/`. (`none` means no sound.)",
+        why: "The reader hears nothing.",
+    },
+    {
+        id: "game/widget",
+        severity: "warning",
+        page: "games.md",
+        rule: 'A `.bloom-widgetContainer` has an `<iframe>` with a file of the book, and its page has `data-activity="iframe"`. An empty one has the class `bloom-noWidgetSelected`.',
+        why: "Bloom Player shows an empty page, or turns the page when the reader uses the widget.",
+    },
+
     // --- Files that the book refers to -----------------------------------------------------
     {
         id: "image/file-missing",

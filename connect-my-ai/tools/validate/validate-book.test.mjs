@@ -861,6 +861,90 @@ describe("canvases", () => {
             IMG,
         ]),
     );
+    const game = (activity, content, classes = "") =>
+        change(
+            GOOD,
+            [
+                'side-left" data-page=""',
+                `side-left ${classes}" data-activity="${activity}" data-page=""`,
+            ],
+            [
+                '<div class="bloom-canvas bloom-has-canvas-element">',
+                `<div class="bloom-canvas bloom-has-canvas-element">${content}`,
+            ],
+        );
+    const thing = (id) =>
+        `<div class="bloom-canvas-element" data-draggable-id="${id}"><div class="bloom-imageContainer">${IMG}</div></div>`;
+    const target = (id) => `<div data-target-of="${id}"></div>`;
+    const drag = "drag-image-to-target";
+    breaks(
+        "a game of dragging",
+        [],
+        game(drag, thing("a") + thing("b") + target("a")),
+    );
+    breaks(
+        "a target of nothing",
+        ["game/targets"],
+        game(drag, thing("a") + target("")),
+    );
+    breaks(
+        "things to drag without a target",
+        ["game/targets"],
+        game(drag, thing("a")),
+    );
+    breaks(
+        "a game that Bloom will shuffle",
+        ["game/targets"],
+        game(drag, thing("a") + target("a"), "draggables-need-shuffling"),
+    );
+    const choices = (...roles) =>
+        `<div class="bloom-canvas-element"><div class="bloom-rectangle">${roles.map((r) => `<div class="player-button" data-activityRole="${r}-answer">x</div>`).join("")}</div></div>`;
+    breaks(
+        "one right choice",
+        [],
+        game("simple-dom-choice", choices("correct", "wrong")),
+    );
+    breaks(
+        "two right choices",
+        ["game/right-answer"],
+        game("simple-dom-choice", choices("correct", "correct")),
+    );
+    const quiz = (words) =>
+        `<div class="bloom-canvas-element"><div class="bloom-rectangle"><div class="checkbox-and-textbox-choice correct-answer">${words}</div></div></div>`;
+    breaks("a quiz", [], game("simple-checkbox-quiz", quiz("Yes")));
+    breaks(
+        "a quiz whose right answer is empty",
+        ["game/right-answer"],
+        game("simple-checkbox-quiz", quiz("")),
+    );
+    breaks(
+        "words to put in order",
+        ["game/right-answer"],
+        game("drag-sort-sentence", ""),
+    );
+    const widget = (inside, classes = "") =>
+        `<div class="bloom-canvas-element"><div class="bloom-widgetContainer ${classes}">${inside}</div></div>`;
+    breaks(
+        "a place for a widget",
+        [],
+        game("", widget("", "bloom-noWidgetSelected")),
+    );
+    breaks(
+        "a widget whose file is not there",
+        ["game/widget"],
+        game(
+            "iframe",
+            widget('<iframe src="activities/a/index.html"></iframe>'),
+        ),
+    );
+    breaks(
+        "a sound that is not there",
+        ["game/sound-missing"],
+        change(GOOD, [
+            'id="page-1"',
+            'id="page-1" data-correct-sound="yay.webm" data-wrong-sound="none"',
+        ]),
+    );
     const oldContainer = change(GOOD, [
         /<div class="bloom-canvas [\s\S]*?<\/div>\s*<\/div>\s*<\/div>/.exec(
             GOOD,

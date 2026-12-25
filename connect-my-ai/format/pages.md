@@ -30,7 +30,7 @@ Each page is a `<div>` with the class `bloom-page`, directly in `<body>`.
 | `numberedPage` | a page of the author's that gets a page number |
 | `bloom-frontMatter`, `bloom-backMatter` | a cover, title or credits page, which Bloom rebuilds. See [xmatter.md](xmatter.md) |
 | `customPage` | the user can change the layout |
-| `bloom-interactive-page` | an activity, such as a quiz or game. It has its own rules; copy a whole page rather than write one |
+| `bloom-interactive-page` | an activity, such as a quiz or game. See [games.md](games.md) |
 | `bloom-nonprinting` | shown on screens only |
 | `bloom-noreader` | printed only |
 | `cover`, `coverColor` | has the cover's color |

@@ -22,8 +22,9 @@
                 "interactive puzzles"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages)",
-            "see": "format/pages.md#kinds-of-page",
-            "agent": "person",
+            "see": "format/games.md",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro",
             "note": "They work on phones, on bloomlibrary.org and in BloomPUB Viewer. In a PDF they are only pictures; ePUBs and videos leave them out."
@@ -43,7 +44,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Comprehension Quiz](TemplateBooks.PageLabel.Comprehension Quiz)",
             "stores": "data-activity=\"simple-checkbox-quiz\" on the page",
-            "agent": "person",
+            "see": "format/games.md",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro",
             "note": "For questions on paper, add an ordinary text page."
@@ -61,7 +64,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Choose Image from Word](TemplateBooks.PageLabel.Choose Image from Word)",
             "stores": "data-activity=\"simple-dom-choice\" on the page",
-            "agent": "person",
+            "see": "format/games.md",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro"
         },
@@ -78,7 +83,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Choose Word from Image](TemplateBooks.PageLabel.Choose Word from Image)",
             "stores": "data-activity=\"simple-dom-choice\" on the page",
-            "agent": "person",
+            "see": "format/games.md",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro"
         },
@@ -97,7 +104,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Drag Images to Targets](TemplateBooks.PageLabel.Drag Images to Targets), [Drag Images to Words](TemplateBooks.PageLabel.Drag Images to Words) or [Drag Images to Shadows](TemplateBooks.PageLabel.Drag Images to Shadows)",
             "stores": "data-activity=\"drag-image-to-target\" on the page",
-            "agent": "person",
+            "see": "format/games.md#things-to-drag",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2"
@@ -115,8 +124,10 @@
                 "spoken words"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > Drag Sound to Word or Drag Sounds to Words",
-            "stores": "data-activity=\"drag-image-to-target\" on the page",
-            "agent": "person",
+            "stores": "data-activity=\"drag-image-to-target\" on the page, and data-sound on each thing",
+            "see": "format/games.md#things-to-drag",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2"
@@ -134,7 +145,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Match Word with Image](TemplateBooks.PageLabel.Match Word with Image)",
             "stores": "data-activity=\"drag-image-to-target\" on the page",
-            "agent": "person",
+            "see": "format/games.md#things-to-drag",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2"
@@ -154,7 +167,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Order Words](TemplateBooks.PageLabel.Order Words)",
             "stores": "data-activity=\"drag-sort-sentence\" on the page",
-            "agent": "person",
+            "see": "format/games.md",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2"
@@ -173,7 +188,9 @@
                 "create a unique activity"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Custom Game](TemplateBooks.PageLabel.Custom Game)",
-            "agent": "person",
+            "see": "format/games.md#things-to-drag",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2"
@@ -192,7 +209,9 @@
                 "preview the exercise"
             ],
             "where": "The [Edit](EditTab.Edit) tab > on a game page, the tabs above the page: [Start](EditTab.Toolbox.DragActivity.Start), [Correct](EditTab.Toolbox.DragActivity.Correct), [Wrong](EditTab.Toolbox.DragActivity.Wrong), [Play](EditTab.Toolbox.DragActivity.Play)",
-            "agent": "person",
+            "stores": "the classes drag-item-correct and drag-item-wrong on what shows after an answer",
+            "see": "format/games.md#things-to-drag",
+            "agent": "files",
             "feature": "Game",
             "tier": "Pro",
             "note": "Only on pages where things are dragged. Editing is off in [Play](EditTab.Toolbox.DragActivity.Play)."
@@ -212,8 +231,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Correct Sound](EditTab.Toolbox.DragActivity.CorrectSound) and [Wrong Sound](EditTab.Toolbox.DragActivity.WrongSound). For a game with dragging, first the tab [Correct](EditTab.Toolbox.DragActivity.Correct) or [Wrong](EditTab.Toolbox.DragActivity.Wrong) above the page",
             "stores": "data-correct-sound and data-wrong-sound on the page",
-            "see": "format/talking-books.md#music-and-sound-effects",
-            "agent": "person",
+            "see": "format/games.md#sounds-and-colors",
+            "agent": "files",
             "feature": "Game",
             "tier": "Pro"
         },
@@ -230,7 +249,9 @@
                 "colorful buttons"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Theme](EditTab.Toolbox.Games.Theme)",
-            "agent": "person",
+            "stores": "a class such as game-theme-coral-reef on the page",
+            "see": "format/games.md#sounds-and-colors",
+            "agent": "files",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2",
@@ -250,7 +271,9 @@
                 "add a draggable object"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Objects to Drag](EditTab.Toolbox.DragActivity.ObjectsToDrag) and [Objects that do not Move](EditTab.Toolbox.DragActivity.FixedInPlace). In the ... menu of an item: [Draggable](EditTab.Toolbox.DragActivity.Draggability), [Part of the right answer](EditTab.Toolbox.DragActivity.PartOfRightAnswer)",
-            "agent": "person",
+            "stores": "data-draggable-id on the thing, and data-target-of on its target",
+            "see": "format/games.md#things-to-drag",
+            "agent": "files",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2",
@@ -271,7 +294,8 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Options](EditTab.Toolbox.DragActivity.Options): [Keep all targets the same size so students can't use size as a clue.](EditTab.Toolbox.DragActivity.TargetsSameSize), [Show drag targets during Play](EditTab.Toolbox.DragActivity.ShowTargetsPlay), [Show Answer even during Play](EditTab.Toolbox.DragActivity.ShowAnswersInTargets)",
             "stores": "data-same-size, data-show-targets-during-play, data-show-answers-in-targets on the page",
-            "agent": "person",
+            "see": "format/games.md#things-to-drag",
+            "agent": "files",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2",
@@ -292,7 +316,9 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Widget Page](TemplateBooks.PageLabel.Widget Page) > hold the mouse over the box > [Choose Widget](EditTab.Widget.ChooseWidget)",
             "stores": "a folder in activities/, shown in an <iframe>",
-            "agent": "person",
+            "see": "format/games.md#a-widget-an-activity-from-another-program",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Widget",
             "tier": "Pro",
             "note": "It works in BloomPUBs and on bloomlibrary.org. Bloom cannot translate its text."
