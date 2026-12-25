@@ -477,7 +477,7 @@ function whatPersonMustDo(refusal, book) {
     if (/only allowed while the Collection tab/.test(refusal))
         return `"${name}": ask the person to click Bloom's Collection tab, and leave it there while Bloom works. If "${name}" is open in the Edit tab and you have changed its files, run "refresh" first, or Bloom will save its older copy over your change.`;
     if (/open in Bloom's Edit tab/.test(refusal))
-        return `"${name}" is open in Bloom's Edit tab, and Bloom would save its own copy over your change. Ask the person whether they have typed something on that page that they want to keep. If not, run "refresh" for this book. Bloom shows it again, and lays out its pages by itself if you left it the note pageLayoutUpdateLevel -1, so it needs no "finish". If they have, ask them to click the Collection tab, then make your change again.`;
+        return `"${name}" is open in Bloom's Edit tab, and Bloom would save its own copy over your change. If you locked the book before you changed it, run "refresh" for it now. Bloom shows it again, and lays out its pages by itself if you left it the note pageLayoutUpdateLevel -1, so it needs no "finish". If you did not lock it, first ask the person whether they have typed something on that page that they want to keep. If not, run "refresh". If they have, ask them to click the Collection tab, then make your change again.`;
     if (/open in Bloom's Publish tab|^Bloom is busy/.test(refusal))
         return `"${name}": ${refusal}`;
     return undefined;

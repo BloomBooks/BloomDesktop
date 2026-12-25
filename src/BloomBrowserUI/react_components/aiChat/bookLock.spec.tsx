@@ -48,35 +48,35 @@ afterEach(() => {
 
 describe("the bar over a book that an AI is changing", () => {
     it("shows only while the selected book is locked", () => {
-        const page = show([{ id: "dog", canStop: true }]);
+        const page = show([{ id: "dog", by: "sidebar" }]);
         expect(page.textContent).toBe("");
 
         act(() =>
             sendLockedBooks([
-                { id: "dog", canStop: true },
-                { id: "cat", canStop: true },
+                { id: "dog", by: "sidebar" },
+                { id: "cat", by: "sidebar" },
             ]),
         );
         expect(page.textContent).toContain("Your AI is working on this book");
 
-        act(() => sendLockedBooks([{ id: "dog", canStop: true }]));
+        act(() => sendLockedBooks([{ id: "dog", by: "sidebar" }]));
         expect(page.textContent).toBe("");
     });
 
     it("shows for a book that was locked before Bloom's window loaded", () => {
-        expect(show([{ id: "cat", canStop: true }]).textContent).not.toBe("");
+        expect(show([{ id: "cat", by: "sidebar" }]).textContent).not.toBe("");
     });
 
     it.each([
-        { canStop: true, label: "Stop" },
-        { canStop: false, label: "Take the book back" },
-    ])("offers '$label' when canStop is $canStop, once", (testCase) => {
+        { by: "sidebar" as const, label: "Stop" },
+        { by: "otherAi" as const, label: "Take the book back" },
+    ])("offers '$label' for $by, once", (testCase) => {
         const post = vi
             .spyOn(bloomApi, "postString")
             .mockImplementation(() => {});
-        const button = show([
-            { id: "cat", canStop: testCase.canStop },
-        ]).querySelector("button")!;
+        const button = show([{ id: "cat", by: testCase.by }]).querySelector(
+            "button",
+        )!;
         expect(button.textContent).toBe(testCase.label);
 
         act(() => button.click());
@@ -84,5 +84,11 @@ describe("the bar over a book that an AI is changing", () => {
 
         expect(post.mock.calls).toEqual([["aiChat/endLock", "cat"]]);
         expect(button.disabled).toBe(true);
+    });
+
+    it("offers nothing while Bloom undoes the change", () => {
+        const page = show([{ id: "cat", by: "undo" }]);
+        expect(page.textContent).toContain("undoing");
+        expect(page.querySelector("button")).toBeNull();
     });
 });

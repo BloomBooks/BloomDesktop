@@ -33,8 +33,8 @@ failed, and **2** means that the person has to do something first: tell them wha
 - With Bloom closed, no window appears. In a running Bloom, a progress window covers Bloom until each book is done, so
   somebody who is typing in the Edit tab is interrupted at every book. Tell the person first. What they typed is safe.
 - **It leaves a book that is open in the Edit tab**, and says what to ask the person. There `refresh` is enough:
-  Bloom shows the book again and lays out its pages if the book has the note `pageLayoutUpdateLevel` with `-1`. It drops what they
-  typed on that page since Bloom last saved it, so ask before you run it.
+  Bloom shows the book again and lays out its pages if the book has the note `pageLayoutUpdateLevel` with `-1`. If you did not
+  `lock` the book, that drops what they typed on that page since Bloom last saved it, so ask before you run it.
 - If Bloom is publishing or uploading, it says so and does nothing. Run it again later.
 - It refuses a Team Collection. The person checks the book out and chooses More > Update Book.
 - **Ask the person not to open the collection in Bloom until it is done.** It refuses to start if they have it open, but
@@ -45,7 +45,8 @@ failed, and **2** means that the person has to do something first: tell them wha
 `lock` has Bloom save what the person typed. Then the person can look at the book and cannot change it, and Bloom saves nothing to
 it. Above the book, Bloom shows "Your AI is working on this book", with a button for the person to stop you. Lock only
 the books that you are about to change, and **run `refresh` for each of them, even if you changed nothing**, because that is what unlocks
-it. Do that before you wait for an answer from the person. If `refresh` says that the person took the book back, do what it says.
+it. (`finish` does it too.) Unlock before you wait for an answer from the person. If `refresh` says that the person took the book back, do what it says.
+If a dialog is open in Bloom, or Bloom is publishing, `lock` waits ten seconds and then says so.
 
 Bloom keeps the selected book in memory, and saves its own copy over your change without a word. `refresh` makes it read the book
 again. If the book is open in the Edit tab, the Bloom that brought this package shows the same page again, and Bloom 6.5 and 6.6 go

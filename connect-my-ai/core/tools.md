@@ -32,7 +32,8 @@ All the tools with a "before" accept that.
 | Put the credit of the old picture file into the new one | `pictures/copy-credit.mjs dog.png dog-new.png`. **Writes** the second file |
 | Change a book's words, pages, panes, styles, pictures | your own program: [writing-a-program.md](writing-a-program.md) |
 | Have Bloom lay out the pages and bring the books up to date | `bloom/bloom.mjs finish "<book>"`. **Writes** |
-| Have an open Bloom read a book again | `bloom/bloom.mjs refresh "<book>"` |
+| Keep the person and Bloom from changing a book while you do | `bloom/bloom.mjs lock "<book>"`, until `refresh` |
+| Have an open Bloom read a book again, and unlock it | `bloom/bloom.mjs refresh "<book>"` |
 
 ## Checking
 

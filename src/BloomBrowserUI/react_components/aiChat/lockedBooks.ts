@@ -6,9 +6,10 @@ import { useSubscribeToWebSocketForObjectInMessageParam } from "../../utils/WebS
 // A book that an AI is changing. See BookLocks.cs, which keeps the list, and BookLockApi.cs.
 export interface ILockedBook {
     id: string;
-    // Whether Bloom can stop the AI, which is so for the one in the sidebar. An AI in a terminal, say, goes
-    // on by itself, and the person can only take the book back from it.
-    canStop: boolean;
+    // Who is changing it: the AI in the sidebar, which Bloom can stop; an AI somewhere else, such as in a
+    // terminal, which goes on by itself, so that the person can only take the book back from it; or Bloom,
+    // which is undoing an AI's change and needs only a moment.
+    by: "sidebar" | "otherAi" | "undo";
 }
 
 // The lock on the book that is selected in Bloom, or undefined if no AI is changing it.

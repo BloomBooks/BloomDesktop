@@ -30,7 +30,7 @@ if they ask. What has left the computer, such as an upload, cannot be undone, so
 - **Name a page as they see it**: the book's title and the number printed on the page. That is not its position in the
   file. The tools print it.
 - **Say when you do not know their language.** They can judge a sentence; you can only point to it.
-- **Say what they will see and must do in Bloom**: "Please go to the Collection tab and click another book." The names of
+- **Say what they will see and must do in Bloom**: "Please open the book in the Edit tab and look at page 4." The names of
   the things to click come from `tools/features/find-feature.mjs` ([tools.md](tools.md)).
 - **A mistake**: say it at once, with the names of the books and what you did about it.
 

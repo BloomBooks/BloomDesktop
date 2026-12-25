@@ -78,7 +78,7 @@ trial.
 
 ## 4. Remove them
 
-Change `suggest` in the plan to what was decided. Then, after `snapshot.mjs take`:
+Change `suggest` in the plan to what was decided. Then, after `bloom.mjs lock` and `snapshot.mjs take`:
 
 ```
 node <package>/skills/remove-empty-panes/remove-panes.mjs "<collection>" <plan.json> --books "<name>" --write     two or three first

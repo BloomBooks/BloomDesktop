@@ -36,8 +36,8 @@ author. Books sit side by side in a [collection folder](collection-folder.md).
 
 ## Rules that hold for every change
 
-1. **Bloom must not hold the book.** Bloom keeps the selected book in memory and writes its own copy over the file. See
-   [../core/what-bloom-does.md](../core/what-bloom-does.md).
+1. **Lock the book in Bloom first** (`tools/bloom/bloom.mjs lock`). Bloom keeps the selected book in memory and writes its own
+   copy over the file. See [../core/what-bloom-does.md](../core/what-bloom-does.md).
 2. **Change only what the job needs.** Do not reformat the file, reorder attributes or "clean up" wrappers that look
    redundant. Change the text of the file in place where you can.
 3. **Copy a pattern from the same book** when you need new markup. A book made with an older Bloom has older markup, and

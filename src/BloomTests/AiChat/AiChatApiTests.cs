@@ -12,6 +12,7 @@ using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.TeamCollection;
 using BloomTemp;
+using Moq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -29,6 +30,7 @@ namespace BloomTests.AiChat
         private AiChatApi _api;
         private FakeAssistant _assistant;
         private BookLocks _bookLocks;
+        private BookSelection _bookSelection;
 
         private class FakeAssistant : AiAssistant
         {
@@ -56,7 +58,8 @@ namespace BloomTests.AiChat
         public void Setup()
         {
             _webSocketServer = new BloomWebSocketServer();
-            _handler = new BloomApiHandler(new BookSelection());
+            _bookSelection = new BookSelection();
+            _handler = new BloomApiHandler(_bookSelection);
             _assistant = new FakeAssistant();
             UseCollection(null);
         }
@@ -92,7 +95,9 @@ namespace BloomTests.AiChat
                 null,
                 null,
                 _webSocketServer,
-                _bookLocks
+                _bookLocks,
+                null,
+                _bookSelection
             )
             {
                 AssistantForTests = _assistant,
@@ -155,7 +160,7 @@ namespace BloomTests.AiChat
             Assert.That(conversation["messages"], Is.Empty);
             Assert.That(conversation["usage"], Is.Empty);
 
-            _api.OnExited(_assistant, "a problem of now");
+            _api.EndChat(_assistant, "a problem of now", kNoSnapshots, kNoBooks);
             Assert.That((string)(await GetMessages()).Single()["kind"], Is.EqualTo("problem"));
         }
 
@@ -175,6 +180,94 @@ namespace BloomTests.AiChat
             Assert.That(_assistant.Asked, Is.EqualTo(new[] { "answer p False", "interrupt" }));
         }
 
+        private static readonly List<JObject> kNoSnapshots = new List<JObject>();
+        private static readonly List<string> kNoBooks = new List<string>();
+
+        [TestCase(false, "Done")]
+        [TestCase(true, "stopped before I was done, so \"cat\" has only part")]
+        public async Task TurnEnds_WithWorkThatTheAiDidNotRecord_CanBeUndone(
+            bool stopped,
+            string expectedReport
+        )
+        {
+            _api.OnText(_assistant, "a", "Done");
+            if (stopped)
+                await Request("stop", HttpMethods.Post);
+
+            _api.EndTurn(_assistant, null, Snapshots("before", "done"), new List<string> { "cat" });
+
+            var withUndo = (await GetMessages()).Where(m => (string)m["undo"] == "available");
+            Assert.That((string)withUndo.Single()["text"], Does.Contain(expectedReport));
+        }
+
+        [Test]
+        public async Task ProgramOfTheAiExits_WhatItDidCanBeUndone()
+        {
+            _api.OnText(_assistant, "a", "I will change it");
+            _api.EndChat(_assistant, "it crashed", Snapshots("before", "done"), kNoBooks);
+
+            var withUndo = (await GetMessages()).Where(m => (string)m["undo"] == "available");
+            Assert.That((string)withUndo.Single()["text"], Does.Contain("already changed"));
+        }
+
+        [Test]
+        public void IsChangeOfAi_NotForABookThatThePersonOpened_UnlessItIsLocked()
+        {
+            LockBooks();
+            Assert.That(_api.IsChangeOfAi("cat"), Is.True, "locked by this AI");
+            Assert.That(_api.IsChangeOfAi("emu"), Is.True, "nobody opened it");
+
+            foreach (var name in new[] { "cat", "emu" })
+            {
+                var book = new Mock<Bloom.Book.Book>();
+                book.Setup(b => b.FolderPath).Returns(@"C:\books\" + name);
+                _bookSelection.SelectBook(book.Object);
+            }
+
+            Assert.That(_api.IsChangeOfAi("cat"), Is.True, "the person cannot have changed it");
+            Assert.That(_api.IsChangeOfAi("emu"), Is.False);
+        }
+
+        [Test]
+        public void FindWorkOfAi_LeavesOutWhatBloomOrThePersonDid()
+        {
+            JObject Changed(string book, string path, params string[] what) =>
+                new JObject
+                {
+                    ["book"] = book,
+                    ["what"] = new JArray(what),
+                    ["files"] = new JArray(new JObject { ["path"] = path }),
+                };
+            var changed = new JObject
+            {
+                ["books"] = new JArray(
+                    Changed("half done", "half done/x.htm", "text"),
+                    Changed("only looked at", "only looked at/x.htm"),
+                    Changed("the person's", "the person's/x.htm", "text"),
+                    Changed("a.css", "a.css", "a file beside the books")
+                ),
+            };
+
+            Assert.That(
+                SnapshotTool.FindWorkOfAi(changed, name => name != "the person's"),
+                Is.EqualTo(new[] { "half done" })
+            );
+        }
+
+        [Test]
+        public void PersonEndsTheLock_StopsTheSidebarsAi_ButOnlyTakesTheBookFromAnother()
+        {
+            LockBooks();
+
+            _bookLocks.EndLock("dog");
+            Assert.That(LockedBooks, Is.EqualTo(new[] { "cat" }));
+            Assert.That(_assistant.Asked, Is.Empty);
+
+            _bookLocks.EndLock("cat");
+            Assert.That(_assistant.Asked, Is.EqualTo(new[] { "interrupt" }));
+            Assert.That(LockedBooks, Is.EqualTo(new[] { "cat" }), "until it has stopped");
+        }
+
         /// <summary>Lock a book for the sidebar's AI, and another for an AI in a terminal.</summary>
         private void LockBooks()
         {
@@ -192,14 +285,14 @@ namespace BloomTests.AiChat
         {
             LockBooks();
             using var earlier = new FakeAssistant();
-            _api.EndTurn(earlier, null, new List<JObject>());
+            _api.EndTurn(earlier, null, kNoSnapshots, kNoBooks);
             Assert.That(
                 LockedBooks,
                 Is.EqualTo(new[] { "cat", "dog" }),
                 "not of this conversation"
             );
 
-            _api.EndTurn(_assistant, null, new List<JObject>());
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
 
             Assert.That(LockedBooks, Is.EqualTo(new[] { "dog" }));
             Assert.That(_bookLocks.WorkingChatId, Is.Null);
@@ -209,7 +302,7 @@ namespace BloomTests.AiChat
         public void ProgramOfTheAiExits_EndsItsLocks()
         {
             LockBooks();
-            _api.OnExited(_assistant, "it crashed");
+            _api.EndChat(_assistant, "it crashed", kNoSnapshots, kNoBooks);
             Assert.That(LockedBooks, Is.EqualTo(new[] { "dog" }));
         }
 
@@ -262,7 +355,7 @@ namespace BloomTests.AiChat
         {
             _api.OnText(_assistant, "a", "I will do it");
             _api.OnText(_assistant, "b", "Done");
-            _api.OfferUndo(Snapshots("before", "done"));
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
 
             Assert.That(
                 (await GetMessages()).Select(m => (string)m["undo"]),
@@ -271,14 +364,14 @@ namespace BloomTests.AiChat
 
             // Nothing new since then, so a later reply gets no button.
             _api.OnText(_assistant, "c", "Anything else?");
-            _api.OfferUndo(Snapshots("before", "done"));
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
             Assert.That((string)(await GetMessages()).Last()["undo"], Is.Null);
         }
 
         [Test]
         public async Task OfferUndo_AiSaidNothing_GetsAMessageOfItsOwn()
         {
-            _api.OfferUndo(Snapshots("before", "done"));
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
 
             var message = (await GetMessages()).Single();
             Assert.That((string)message["undo"], Is.EqualTo("available"));
@@ -289,14 +382,14 @@ namespace BloomTests.AiChat
         public async Task OfferUndo_AiPutThingsBack_TakesTheEarlierButtonsAway()
         {
             _api.OnText(_assistant, "a", "Done");
-            _api.OfferUndo(Snapshots("before", "done"));
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
             Assert.That(
                 (string)(await GetMessages()).Single()["undo"],
                 Is.EqualTo("available"),
                 "sanity check"
             );
 
-            _api.OfferUndo(Snapshots("before", "done", "restored"));
+            _api.OfferUndo(Snapshots("before", "done", "restored"), kNoBooks);
 
             Assert.That((string)(await GetMessages()).Single()["undo"], Is.Null);
         }

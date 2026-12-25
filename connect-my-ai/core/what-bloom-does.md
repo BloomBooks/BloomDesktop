@@ -85,15 +85,18 @@ out. So:
 
 `tools/bloom/bloom.mjs` asks an open Bloom when it has that collection open, so that what Bloom holds in memory stays
 right. Otherwise it runs a `Bloom.exe` command that opens no window. You need not choose. Its `find`, `finish`,
-`refresh` and `check` are described in [../tools/bloom/README.md](../tools/bloom/README.md). It exits with 2 when the
+`lock`, `refresh` and `check` are described in [../tools/bloom/README.md](../tools/bloom/README.md). It exits with 2 when the
 person has to do something first, and says what.
 
-**The person has Bloom open during the job.** Bloom holds the selected book in memory and saves that over your change
-without a word. For a small change to the book that they are looking at, let them stay where they are: make the change
-in one go, and run `bloom.mjs refresh "<book>"` at once. The Bloom that brought this package comes back to the same page.
-For a longer job, ask them to go to the Collection tab and click some other book. Run `refresh` right after you change a
-book that is or may be selected. The person sees the result at once, and a progress window covers
-Bloom while it finishes a book.
+**The person has Bloom open during the job.** Bloom holds the selected book in memory and would save that over your
+change without a word. So run `bloom.mjs lock "<book>"` before you change a book, and `bloom.mjs refresh "<book>"` when you
+have changed it. The person can stay where they are, look at that book, and work on any other. After `refresh` they are on
+the same page and see the result at once. In a job on many books, lock and refresh each stage by itself, so that no book
+is locked for long. A progress window covers Bloom while it finishes a book.
+
+**Bloom is open, and `lock` says that this Bloom is too old for it.** For a small change to the book that the person is
+looking at, make the change in one go, and run `refresh` at once. For a longer job, ask them to go to the Collection tab
+and click some other book, and run `refresh` right after you change a book that is or may be selected.
 
 **Bloom is closed.** This is simplest for a long job. Ask the person not to open that collection until you are done. New
 books and new titles show the next time that they open it. If the person is away and Bloom is open on another book,
@@ -108,6 +111,7 @@ making new books is still safe, since Bloom holds none of them.
 | Finish a book | no: the person opens every page in the Edit tab. For many books, say so before you begin | only while Bloom is open on that collection | open or closed |
 | Say where text does not fit | no | no | yes |
 | Read a changed book again | no: Bloom must be closed | yes | yes |
+| Lock a book while you change it | no | no | yes |
 | AI Image Editor | no | yes | yes |
 
 ## Calling Bloom.exe yourself

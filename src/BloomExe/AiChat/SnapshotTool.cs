@@ -47,12 +47,14 @@ namespace Bloom.AiChat
         /// { restored: [{ book }], refused, inTheWay: [{ book }] }. It refuses, and changes nothing,
         /// when the person has changed one of those books since (what Bloom does to a book by itself does
         /// not count), unless
-        /// <paramref name="overwriteLaterEdits"/> is true.
+        /// <paramref name="overwriteLaterEdits"/> is true. With <paramref name="dryRun"/>, it only says
+        /// what it would do.
         /// </summary>
         public static JObject Restore(
             string collectionFolder,
             int snapshot,
-            bool overwriteLaterEdits
+            bool overwriteLaterEdits,
+            bool dryRun = false
         )
         {
             var arguments = new List<string>
@@ -64,11 +66,60 @@ namespace Bloom.AiChat
             };
             if (overwriteLaterEdits)
                 arguments.Add("--overwrite-later-edits");
+            if (dryRun)
+                arguments.Add("--dry-run");
             var (_, output, errors) = RunTool("snapshot/snapshot.mjs", arguments.ToArray());
             if (string.IsNullOrWhiteSpace(output))
                 throw new ApplicationException(errors);
             return JObject.Parse(output);
         }
+
+        /// <summary>
+        /// Record as the AI's work what it changed since the latest snapshot and did not record itself,
+        /// so that it can be undone. Returns the names of those books' folders.
+        /// </summary>
+        /// <param name="isOfAi">whether a change to the book with this folder name must be the AI's</param>
+        public static List<string> RecordUnfinishedWork(
+            string collectionFolder,
+            Func<string, bool> isOfAi
+        )
+        {
+            var (code, output, errors) = RunTool(
+                "snapshot/snapshot.mjs",
+                "changed",
+                collectionFolder,
+                "--json"
+            );
+            if (code != 0)
+                throw new ApplicationException(errors);
+            var books = FindWorkOfAi(JObject.Parse(output), isOfAi);
+            if (!books.Any())
+                return books;
+            (code, _, errors) = RunTool(
+                "snapshot/snapshot.mjs",
+                new[] { "done", collectionFolder, "Not finished" }
+                    .Concat(books.SelectMany(b => new[] { "--only", b }))
+                    .ToArray()
+            );
+            if (code != 0)
+                throw new ApplicationException(errors);
+            return books;
+        }
+
+        /// <summary>
+        /// The books in the output of "snapshot.mjs changed" with a change that Bloom does not make by
+        /// itself, and that is the AI's. Files that stand beside the books are left out, since Bloom and
+        /// the person change those at any time.
+        /// </summary>
+        internal static List<string> FindWorkOfAi(JObject changed, Func<string, bool> isOfAi) =>
+            changed["books"]
+                .Where(b =>
+                    b["what"].Any()
+                    && b["files"].Any(f => ((string)f["path"]).Contains('/'))
+                    && isOfAi((string)b["book"])
+                )
+                .Select(b => (string)b["book"])
+                .ToList();
 
         /// <summary>Have this Bloom read again some books that changed on the disk.</summary>
         public static void Refresh(IReadOnlyCollection<string> bookFolders)
