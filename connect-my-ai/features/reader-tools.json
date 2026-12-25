@@ -11,7 +11,10 @@
                 "phonics",
                 "stages of letters",
                 "book for beginners with few letters",
-                "use only the letters taught so far"
+                "use only the letters taught so far",
+                "sounding out words",
+                "phonetic reading",
+                "unknown letters are marked"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More))",
             "stores": "the stage in tools of meta.json",
@@ -25,7 +28,12 @@
             "says": [
                 "which letters come first",
                 "teach the letters in this order",
-                "sight words"
+                "sight words",
+                "sequence of letters",
+                "literacy curriculum",
+                "lesson plan",
+                "phonics order",
+                "introduce sounds gradually"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Set up Stages](EditTab.Toolbox.DecodableReaderTool.SetUpStages): [Letters](ReaderSetup.Letters), [Sample Words](ReaderSetup.SampleWords), [Decodable Stages](ReaderSetup.DecodableStages)",
             "stores": "ReaderToolsSettings-<lang>.json in the collection folder",
@@ -36,7 +44,15 @@
         {
             "id": "book-stage",
             "name": "Choose the stage of a decodable book",
-            "says": ["this book is for stage 3"],
+            "says": [
+                "this book is for stage 3",
+                "set the stage number",
+                "next lesson",
+                "phonics level",
+                "change from stage 2 to 5",
+                "which lesson does the story belong to",
+                "current stage"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > the arrows beside [Stage {0}](EditTab.Toolbox.DecodableReaderTool.StageNumber)",
             "stores": "tools in meta.json",
             "see": "format/meta-json.md#what-only-this-file-knows",
@@ -48,7 +64,13 @@
             "name": "Say that a book is decodable or not",
             "says": [
                 "do not mark the words in this book",
-                "turn off the marking of words"
+                "turn off the marking of words",
+                "remove the underlines",
+                "ordinary story, not phonics",
+                "ignore stages",
+                "switch off decodable",
+                "highlighting distracts me",
+                "not a phonics reader"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > the switch [Book is Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsDecodable) / [Book is not Decodable](EditTab.Toolbox.DecodableReaderTool.BookIsNotDecodable)",
             "agent": "person",
@@ -60,7 +82,12 @@
             "says": [
                 "give Bloom our word list",
                 "words children know",
-                "import a word list"
+                "import a word list",
+                "vocabulary list",
+                "dictionary file",
+                "examples for each letter",
+                "collect common words",
+                "corpus of our language"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Set up Stages](EditTab.Toolbox.DecodableReaderTool.SetUpStages) > [Sample Words](ReaderSetup.SampleWords)",
             "stores": "Sample Texts folder and ReaderToolsWords-<lang>.json in the collection folder",
@@ -74,7 +101,12 @@
             "name": "Stages by lists of allowed words",
             "says": [
                 "our stages are word lists, not letters",
-                "only words from this list"
+                "only words from this list",
+                "whole word method",
+                "txt file per lesson",
+                "restricted vocabulary",
+                "look and say",
+                "vocabulary control"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Set up Stages](EditTab.Toolbox.DecodableReaderTool.SetUpStages) > [Sample Words](ReaderSetup.SampleWords) > [We are using lists of allowed words to define stages](ReaderSetup.Words.UseAllowedWords); then [Decodable Stages](ReaderSetup.DecodableStages) > [Allowed Words File](ReaderSetup.AllowedWordsFile) for each stage",
             "stores": "text files in the Allowed Words folder of the collection",
@@ -85,7 +117,15 @@
         {
             "id": "letter-word-report",
             "name": "Report of the letters and words of each stage",
-            "says": ["list of words for every stage", "print our reading plan"],
+            "says": [
+                "list of words for every stage",
+                "print our reading plan",
+                "overview of the phonics sequence",
+                "summary for my supervisor",
+                "export the stages",
+                "table of lessons",
+                "scope and sequence"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Decodable Reader Tool](EditTab.Toolbox.DecodableReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Generate Report](EditTab.Toolbox.DecodableReaderTool.GenerateReport)",
             "stores": "a text file that Bloom opens",
             "agent": "person",
@@ -98,7 +138,11 @@
                 "is this book too hard for grade 2",
                 "reading level",
                 "words per page",
-                "sentences too long"
+                "sentences too long",
+                "text difficulty",
+                "simplify the story",
+                "age appropriate",
+                "readability check"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Leveled Reader Tool](EditTab.Toolbox.LeveledReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More))",
             "stores": "the level in tools of meta.json",
@@ -111,7 +155,12 @@
             "name": "Set up the reading levels",
             "says": [
                 "our ministry has its own levels",
-                "maximum words per sentence for each grade"
+                "maximum words per sentence for each grade",
+                "limit sentence length",
+                "criteria for each class",
+                "government standards",
+                "national curriculum",
+                "define difficulty"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Leveled Reader Tool](EditTab.Toolbox.LeveledReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Set up Levels](EditTab.Toolbox.LeveledReaderTool.SetUpLevels) > [Reader Levels](ReaderSetup.ReaderLevels)",
             "stores": "ReaderToolsSettings-<lang>.json in the collection folder",
@@ -122,7 +171,14 @@
         {
             "id": "book-level",
             "name": "Choose the level of a leveled book",
-            "says": ["this is a level 2 book"],
+            "says": [
+                "this is a level 2 book",
+                "assign a grade",
+                "set the difficulty",
+                "mark as easy",
+                "for second class",
+                "raise the level"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Leveled Reader Tool](EditTab.Toolbox.LeveledReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > the arrows beside [Level {0}](EditTab.Toolbox.LeveledReaderTool.LevelNumber)",
             "stores": "tools in meta.json",
             "see": "format/meta-json.md#what-only-this-file-knows",
@@ -135,7 +191,11 @@
             "says": [
                 "how many words are in the book",
                 "count the words",
-                "longest sentence"
+                "longest sentence",
+                "average sentence length",
+                "unique words",
+                "length of the story",
+                "how long is the text"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Leveled Reader Tool](EditTab.Toolbox.LeveledReaderTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Copy Book Stats](EditTab.Toolbox.LeveledReaderTool.CopyBookStatistics)",
             "agent": "files",

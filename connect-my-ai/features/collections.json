@@ -15,7 +15,10 @@
                 "where did my books go",
                 "see my other set of books",
                 "change collection",
-                "switch to a different collection"
+                "switch to a different collection",
+                "load a project",
+                "recent collections",
+                "return to my earlier work"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Other Collection](CollectionTab.Open/CreateCollectionButton) (or the arrow beside the collection's name > [Open or Create Another Collection](CollectionTab.OpenCreateCollectionMenuItem)). [Browse on this computer](OpenCreateNewCollectionsDialog.BrowseOnThisComputer) finds one that is not listed",
             "stores": "a collection is a folder with a .bloomCollection file, normally in Documents/Bloom",
@@ -29,7 +32,11 @@
                 "start a project in another language",
                 "make a new folder for books",
                 "set up Bloom for a new language",
-                "new series"
+                "new series",
+                "another library of books",
+                "begin from zero",
+                "separate set of books",
+                "add a second language community"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Other Collection](CollectionTab.Open/CreateCollectionButton) > [Create New Collection](OpenCreateNewCollectionsDialog.CreateNewCollection)",
             "stores": "a new folder with a .bloomCollection file",
@@ -41,7 +48,11 @@
             "name": "Rename a collection",
             "says": [
                 "change the name of my collection",
-                "call the project something else"
+                "call the project something else",
+                "different title for the project",
+                "collection name is misspelled",
+                "correct the project's name",
+                "relabel the collection"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Advanced](Common.Advanced) > [Collection Name](NewCollectionWizard.CollectionName)",
             "stores": "the names of the collection's folder and its .bloomCollection file",
@@ -53,7 +64,12 @@
             "name": "See how many books of each collection are unpublished or checked out",
             "says": [
                 "which collections do I have",
-                "how many books are not online yet"
+                "how many books are not online yet",
+                "summary of my projects",
+                "list all my collections",
+                "total books",
+                "statistics of my work",
+                "what is left to upload"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Other Collection](CollectionTab.Open/CreateCollectionButton): each card shows the number of books and, where they apply, [Books not yet published to BloomLibrary.org](CollectionChooser.UnpublishedToBloomLibrary) and [{0} checked out to you](CollectionChooser.CheckedOutCount)",
             "agent": "files",
@@ -63,7 +79,16 @@
         {
             "id": "edit-book",
             "name": "Edit a book",
-            "says": ["open a book to change it", "start editing"],
+            "says": [
+                "open a book to change it",
+                "start editing",
+                "continue working on my book",
+                "make corrections",
+                "where do I type",
+                "modify a story",
+                "unlock for editing",
+                "work on a draft"
+            ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > [Edit this book](CollectionTab.EditBookButton), or double-click the book",
             "agent": "person"
         },
@@ -76,7 +101,9 @@
                 "use a template",
                 "translate a book into my language",
                 "make my own version of a book",
-                "adapt a story"
+                "adapt a story",
+                "write my first story",
+                "localize a story"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > click a template or a book > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
             "stores": "a new book folder; meta.json bookLineage names the ancestors",
@@ -89,7 +116,12 @@
             "says": [
                 "where are the templates",
                 "books I can translate",
-                "shell books"
+                "shell books",
+                "sample stories",
+                "starter books",
+                "choose a model",
+                "examples to copy",
+                "catalog of originals"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > the lower left part, [Sources For New Books](CollectionTab.BookSourceHeading): [Templates](CollectionTab.Templates), [Specialized Templates](CollectionTab.Specialized Templates), [Sample Shells](CollectionTab.Sample Shells), [Books From BloomLibrary.org](CollectionTab.Books From BloomLibrary.org)",
             "agent": "person"
@@ -100,7 +132,12 @@
             "says": [
                 "use books from my other collection as a starting point",
                 "see two collections at once",
-                "translate books from my own other collection"
+                "translate books from my own other collection",
+                "add a source collection",
+                "use my old books as originals",
+                "link a second project",
+                "reuse stories from another language",
+                "books from a neighboring language project"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > below, [Sources For New Books](CollectionTab.BookSourceHeading) > [Show another collection...](CollectionTab.AddSourceCollection)",
             "agent": "person",
@@ -112,7 +149,11 @@
             "says": [
                 "put a book in a different collection",
                 "transfer a book from one collection to another",
-                "reorganize my books"
+                "reorganize my books",
+                "send a book to my other project",
+                "book is in the wrong collection",
+                "relocate a book",
+                "shift books between folders"
             ],
             "where": "Open the collection that shall get the book. The [Collections](CollectionTab.CollectionTabLabel) tab > [Show another collection...](CollectionTab.AddSourceCollection) to show the other one > right-click the book there > [Move into {0}](CollectionTab.BookMenu.MoveToCurrentCollection)",
             "agent": "person",
@@ -124,7 +165,11 @@
             "says": [
                 "change the name shown under the book",
                 "the folder name of a book",
-                "two books have the same name"
+                "two books have the same name",
+                "label under the cover",
+                "file name of a book",
+                "relabel a title in the list",
+                "distinguish two books"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [Rename Book](CollectionTab.BookMenu.RenameBook), or press F2",
             "stores": "the folder name, and nameLocked in meta.json. The title on the cover does not change",
@@ -138,7 +183,12 @@
             "says": [
                 "copy a book",
                 "make a second version",
-                "keep the old one and change the copy"
+                "keep the old one and change the copy",
+                "clone a book",
+                "save as another book",
+                "another version for a different age",
+                "variant of a story",
+                "keep the original unchanged"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [Duplicate Book](CollectionTab.BookMenu.DuplicateBook)",
             "stores": "a new folder with a new bookInstanceId",
@@ -155,7 +205,9 @@
                 "get rid of a book",
                 "get back a book that I deleted",
                 "restore a deleted book",
-                "Recycle Bin"
+                "Recycle Bin",
+                "discard a book",
+                "trash old drafts"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [Delete Book](CollectionTab.BookMenu.DeleteBook)",
             "agent": "person",
@@ -167,7 +219,12 @@
             "says": [
                 "where are the files of my book",
                 "find the book on my computer",
-                "show the book in Explorer"
+                "show the book in Explorer",
+                "location on disk",
+                "which directory",
+                "htm file of the book",
+                "reveal in Windows",
+                "path in the documents folder"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [Show in File Explorer](CollectionTab.BookMenu.ShowInFileExplorer)",
             "see": "format/book-folder.md",
@@ -181,7 +238,11 @@
                 "bring the book up to date",
                 "refresh the book",
                 "fix the layout of all pages",
-                "the front matter is old"
+                "the front matter is old",
+                "old book looks wrong in the new Bloom",
+                "reset the pages",
+                "regenerate the book",
+                "credits page did not change"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Update Book](CollectionTab.BookMenu.UpdateFrontMatterToolStrip)",
             "see": "core/what-bloom-does.md#bringing-a-book-up-to-date",
@@ -194,7 +255,12 @@
             "says": [
                 "fix every book",
                 "apply new settings to all books",
-                "look for problems in all my books"
+                "look for problems in all my books",
+                "batch process",
+                "refresh the whole collection",
+                "repair everything",
+                "check for errors everywhere",
+                "maintenance of all books"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > the arrow beside the collection's name > [Troubleshooting](CollectionTab.ContextMenu.Troubleshooting) > [Do Updates of All Books](CollectionTab.CollectionMenu.doChecksAndUpdatesOfAllBooks) or [Do Checks of All Books](CollectionTab.CollectionMenu.doChecksOfAllBooks)",
             "agent": "command",
@@ -206,7 +272,12 @@
             "says": [
                 "pictures disappeared from my books",
                 "images are missing",
-                "picture file not found"
+                "picture file not found",
+                "broken pictures",
+                "red error instead of an image",
+                "recover lost illustrations",
+                "photos vanished",
+                "gray flower placeholder"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > the arrow beside the collection's name > [Troubleshooting](CollectionTab.ContextMenu.Troubleshooting) > [Rescue Missing Images...](CollectionTab.CollectionMenu.rescueMissingImages). Bloom asks for a folder that holds the replacement pictures",
             "agent": "files",
@@ -217,7 +288,11 @@
             "name": "Update Thumbnail: make the small cover picture again",
             "says": [
                 "the little picture of the book is wrong",
-                "the cover icon is old"
+                "the cover icon is old",
+                "refresh the preview icon",
+                "cover changed but the list shows the old one",
+                "regenerate the miniature",
+                "book icon is blank"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Update Thumbnail](CollectionTab.BookMenu.UpdateThumbnail)",
             "stores": "thumbnail files in the book folder",
@@ -232,7 +307,10 @@
                 "get a doc file",
                 "edit the book in a word processor",
                 "send the text to Microsoft Word",
-                "docx file"
+                "docx file",
+                "convert to Word",
+                "OpenDocument file",
+                "edit in LibreOffice Writer"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Export to Word or LibreOffice...](CollectionTab.BookMenu.ExportToWordOrLibreOffice)",
             "stores": "the book's HTML and pictures in a folder that the person chooses, with the ending .doc",
@@ -247,7 +325,10 @@
                 "send the text to a translator",
                 "translate outside Bloom",
                 "list all sentences in a table",
-                "get the text of the book into Excel for translators"
+                "get the text of the book into Excel for translators",
+                "table for a translation agency",
+                "proofread the sentences elsewhere",
+                "Google Sheets file"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Export to Spreadsheet...](CollectionTab.BookMenu.ExportToSpreadsheet)",
             "stores": "a folder with an .xlsx file and the pictures, outside the collection",
@@ -263,7 +344,11 @@
                 "put translations from Excel back in the book",
                 "add a language from a table",
                 "fill a book from a spreadsheet",
-                "bring in text that somebody translated"
+                "bring in text that somebody translated",
+                "load finished translations",
+                "read the xlsx file",
+                "upload Excel text into the pages",
+                "many languages at once"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Import Content from Spreadsheet...](CollectionTab.BookMenu.ImportContentFromSpreadsheet)",
             "stores": "text, pictures and recordings of the book",
@@ -280,11 +365,16 @@
                 "send my book to a colleague",
                 "email a book",
                 "make a backup of a book",
-                "give the book to somebody who will edit it"
+                "give the book to somebody who will edit it",
+                "zip the book",
+                "attach to a mail",
+                "archive on a USB stick",
+                "hand over the source"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Save as Single File (*.bloomSource)...](CollectionTab.BookMenu.SaveAsBloomToolStripMenuItem)",
             "stores": "one .bloomSource file that holds the whole book",
-            "agent": "person"
+            "agent": "command",
+            "how": "Bloom.exe createArtifacts --bloomSourceOutputPath, on a copy of the book: core/what-bloom-does.md"
         },
         {
             "id": "import-single-file",
@@ -292,7 +382,12 @@
             "says": [
                 "open a book that a colleague sent me",
                 "bring a book file into Bloom",
-                "restore a book from a bloomSource"
+                "restore a book from a bloomSource",
+                "I received a file",
+                "load a backup",
+                "add a mailed book",
+                "open an attachment",
+                "someone sent bloomSource"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > the arrow beside the collection's name > [Import .bloomSource File(s)](CollectionTab.ImportBloomSource). Then choose [Import for editing](CollectionTab.ImportBloomSource.EditChoice), or as derivatives, which are new books",
             "agent": "person",
@@ -305,7 +400,11 @@
                 "give a set of books to other teams to translate",
                 "package my books for others",
                 "share books for translation",
-                "bundle shell books for a workshop"
+                "bundle shell books for a workshop",
+                "distribute originals to translators",
+                "training course",
+                "source books for other languages",
+                "hand out stories"
             ],
             "where": "All books: the [Collections](CollectionTab.CollectionTabLabel) tab > the arrow beside the collection's name > [Make Bloom Pack of Shell Books](CollectionTab.MakeBloomPackOfShellBooks). One book: right-click it > [More](CollectionTab.ContextMenu.More) > [Save as Bloom Pack (*.BloomPack)](CollectionTab.BookMenu.SaveAsBloomPackContextMenuItem)",
             "stores": "a .BloomPack file",
@@ -317,7 +416,12 @@
             "says": [
                 "share my decodable stages with other authors",
                 "give writers templates for each level",
-                "send reading levels to the team"
+                "send reading levels to the team",
+                "distribute the letter stages",
+                "same levels on all computers",
+                "reader settings for a workshop",
+                "primer writers",
+                "copy stages to another computer"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > the arrow beside the collection's name > [Make Reader Template Bloom Pack...](CollectionTab.AddMakeReaderTemplateBloomPackToolStripMenuItem)",
             "stores": "a .BloomPack file with the books as templates and the settings of the reader tools",
@@ -329,7 +433,11 @@
             "says": [
                 "open a BloomPack file",
                 "somebody gave me a .BloomPack",
-                "add templates that I was given"
+                "add templates that I was given",
+                "load a pack from a USB stick",
+                "received shell books",
+                "double-click does nothing",
+                "unpack books"
             ],
             "where": "In Windows, double-click the .BloomPack file. Its books then show under [Sources For New Books](CollectionTab.BookSourceHeading)",
             "agent": "person"
@@ -340,7 +448,11 @@
             "says": [
                 "is this book online",
                 "which books have I uploaded",
-                "badge on the book"
+                "badge on the book",
+                "publishing status",
+                "has it been uploaded yet",
+                "what does the icon on the cover mean",
+                "symbol for public books"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab: a badge on the book's picture. Its tooltips are [Published](CollectionTab.OnBlorgBadge.Published), [Marked as Draft](CollectionTab.OnBlorgBadge.MarkedAsDraft), [In Progress](CollectionTab.OnBlorgBadge.Harvesting) or [Problem](CollectionTab.OnBlorgBadge.Problem); [View on BloomLibrary.org](CollectionTab.OnBlorgBadge.ViewOnBlorg) opens the book's page",
             "agent": "person",
@@ -352,7 +464,12 @@
             "says": [
                 "just look through a book",
                 "read the book in Bloom",
-                "see the pages"
+                "see the pages",
+                "browse without changing",
+                "view a finished book",
+                "leaf through",
+                "view only",
+                "proofread before editing"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book. The pages show on the right",
             "agent": "files",
@@ -363,7 +480,11 @@
             "name": "How many books of the language are on Bloom Library",
             "says": [
                 "how many books exist in my language",
-                "goal for number of books"
+                "goal for number of books",
+                "count of titles in our language",
+                "statistics for the language",
+                "how far have we come",
+                "reach a target or milestone"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab, above the name of the collection",
             "stores": "the goal is BooksOnWebGoal in the .bloomCollection file",

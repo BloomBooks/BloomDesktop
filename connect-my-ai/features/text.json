@@ -18,7 +18,9 @@
                 "letters are too small",
                 "font size",
                 "text is too large for the box",
-                "bigger print"
+                "bigger print",
+                "20 point",
+                "children need larger letters"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Characters](EditTab.FormatDialog.CharactersTab)",
             "stores": "a rule for the style in userModifiedStyles, in the head of the book's HTML",
@@ -33,7 +35,12 @@
             "says": [
                 "other letters",
                 "change the typeface",
-                "use a different font in this book"
+                "use a different font in this book",
+                "Comic Sans",
+                "Andika lettering",
+                "handwriting style",
+                "serif or sans",
+                "letter shapes"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Characters](EditTab.FormatDialog.CharactersTab) > [Font](EditTab.FormatDialog.Font)",
             "stores": "a rule for the style in userModifiedStyles, in the head of the book's HTML",
@@ -47,7 +54,11 @@
             "says": [
                 "more space between lines",
                 "spread the words apart",
-                "lines are too close"
+                "lines are too close",
+                "double spaced",
+                "crowded lines",
+                "loosen the text",
+                "wider gaps between words for new readers"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Characters](EditTab.FormatDialog.CharactersTab) > [Spacing](EditTab.FormatDialog.Spacing)",
             "stores": "a rule for the style in userModifiedStyles, in the head of the book's HTML",
@@ -63,7 +74,10 @@
                 "indent the first line",
                 "space between paragraphs",
                 "align right",
-                "justify"
+                "justify",
+                "left or right side",
+                "justified margins",
+                "tab at the beginning"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Paragraph](EditTab.FormatDialog.ParagraphTab): [Alignment](EditTab.FormatDialog.Alignment), [Indent](EditTab.FormatDialog.Indent), [Space Between Paragraphs](EditTab.FormatDialog.ParagraphSpacing)",
             "stores": "a rule for the style in userModifiedStyles, in the head of the book's HTML",
@@ -73,7 +87,15 @@
         {
             "id": "style-color",
             "name": "Color of the text of a style",
-            "says": ["colored text everywhere", "make the story text blue"],
+            "says": [
+                "colored text everywhere",
+                "make the story text blue",
+                "white text on dark pages",
+                "gray words",
+                "all the words in green",
+                "change black letters",
+                "ink color of the story"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Characters](EditTab.FormatDialog.CharactersTab) > [Color](Common.Color)",
             "stores": "a rule for the style in userModifiedStyles, in the head of the book's HTML",
             "see": "format/styles.md#rules-for-writing-in-this-block",
@@ -85,7 +107,12 @@
             "says": [
                 "make this a heading",
                 "this box should look like the others",
-                "normal text and headings"
+                "normal text and headings",
+                "title style",
+                "apply formatting",
+                "same look as another box",
+                "predefined formats",
+                "use a subheading"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Style Name](EditTab.FormatDialog.StyleNameTab) > [Style](EditTab.FormatDialog.Style)",
             "stores": "a class ending in -style on the text box",
@@ -99,7 +126,12 @@
             "says": [
                 "my own style",
                 "only these boxes should look different",
-                "a look for verses"
+                "a look for verses",
+                "custom formatting",
+                "separate format for poems",
+                "change one box without affecting others",
+                "name a new format",
+                "special look for songs"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Style Name](EditTab.FormatDialog.StyleNameTab) > [Create a new style](EditTab.FormatDialog.CreateStyle)",
             "stores": "a new class ending in -style and its rule in userModifiedStyles",
@@ -113,7 +145,12 @@
             "says": [
                 "the yellow while reading aloud",
                 "change the reading highlight",
-                "words light up in another color"
+                "words light up in another color",
+                "yellow background during playback",
+                "karaoke color",
+                "marking of the spoken sentence",
+                "underline while listening",
+                "contrast of the highlight"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > [Highlighting](EditTab.FormatDialog.Highlighting)",
             "stores": "rules with ui-audioCurrent in userModifiedStyles",
@@ -125,7 +162,12 @@
             "name": "Space between bubble text and its border",
             "says": [
                 "text touches the edge of the bubble",
-                "padding in a caption"
+                "padding in a caption",
+                "inner margin of a balloon",
+                "cramped caption",
+                "breathing room in the caption",
+                "words stick to the outline",
+                "tight bubble"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > the tab [Canvas Text](EditTab.FormatDialog.Canvas), which a box on a canvas has > [Padding: space between the text and its border](EditTab.FormatDialog.Padding)",
             "agent": "person",
@@ -139,7 +181,10 @@
                 "slanted letters",
                 "underline a word",
                 "small raised number",
-                "verse number"
+                "verse number",
+                "emphasis on a word",
+                "stress a word",
+                "thick or cursive letters"
             ],
             "where": "The [Edit](EditTab.Edit) tab > select the words > the small bar that appears: [Bold](EditTab.DirectFormatting.Bold), [Italic](EditTab.DirectFormatting.Italic), [Underline](EditTab.DirectFormatting.Underline), [Superscript](EditTab.DirectFormatting.Superscript) (F6)",
             "stores": "<strong>, <em>, <u> or <sup> in the text",
@@ -153,7 +198,11 @@
             "says": [
                 "make one word red",
                 "color a letter",
-                "highlight a vowel in color"
+                "highlight a vowel in color",
+                "syllables in different colors",
+                "emphasize a syllable",
+                "mark new vocabulary",
+                "one letter in blue"
             ],
             "where": "The [Edit](EditTab.Edit) tab > select the words > the small bar that appears > the color button",
             "stores": "a <span> with a color in the text",
@@ -166,7 +215,12 @@
             "says": [
                 "clear formatting",
                 "text I pasted looks strange",
-                "strange bold words"
+                "strange bold words",
+                "plain text again",
+                "normal letters again",
+                "unbold a word",
+                "reset the style of words",
+                "strip pasted styles"
             ],
             "where": "The [Edit](EditTab.Edit) tab > select the words > the small bar that appears > [Remove Formatting](EditTab.DirectFormatting.RemoveFormat), or Ctrl+Space",
             "agent": "files",
@@ -178,7 +232,11 @@
             "says": [
                 "link to a website",
                 "click a word to go to another page",
-                "jump to another book"
+                "jump to another book",
+                "clickable web address",
+                "URL in the story",
+                "connect words to a page",
+                "cross reference"
             ],
             "where": "The [Edit](EditTab.Edit) tab > select the words > the small bar that appears > the link button ([Set Up Hyperlink](EditTab.SetupHyperlink))",
             "stores": "an <a href> in the text",
@@ -192,7 +250,12 @@
             "name": "Headings inside a text box",
             "says": [
                 "title inside the text",
-                "heading in the middle of the text"
+                "heading in the middle of the text",
+                "subtitle on the page",
+                "section title",
+                "bigger line above the story",
+                "keyboard shortcut",
+                "subheading above a paragraph"
             ],
             "where": "The [Edit](EditTab.Edit) tab > in the text, F7 or Ctrl+Alt+1 for a large heading, F8 or Ctrl+Alt+2 for a smaller one, Ctrl+Alt+0 for ordinary text",
             "stores": "<h1> or <h2>",
@@ -201,7 +264,15 @@
         {
             "id": "line-break",
             "name": "New line without a new paragraph",
-            "says": ["break the line but no space", "poem lines"],
+            "says": [
+                "break the line but no space",
+                "poem lines",
+                "Shift+Enter",
+                "soft return",
+                "verse of a song",
+                "start the next line",
+                "gap appears after Enter"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > in the text, Shift+Enter",
             "stores": "<span class=\"bloom-linebreak\"></span>",
             "see": "format/translation-groups.md#what-may-be-in-a-box",
@@ -210,7 +281,14 @@
         {
             "id": "no-indent",
             "name": "Leave one paragraph without indent",
-            "says": ["first paragraph should not be indented"],
+            "says": [
+                "first paragraph should not be indented",
+                "flush left",
+                "remove the indentation",
+                "first line starts further right",
+                "paragraph begins at the margin",
+                "except this paragraph"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > right-click the paragraph > [Do Not Indent This Paragraph](EditTab.TextContextMenu.NoIndent)",
             "stores": "the class bloom-noIndent on the paragraph",
             "agent": "files",
@@ -223,7 +301,10 @@
                 "how do I type ŋ",
                 "letters that are not on my keyboard",
                 "accents",
-                "special characters"
+                "special characters",
+                "type diacritics",
+                "tone marks on vowels",
+                "IPA symbols"
             ],
             "where": "The [Edit](EditTab.Edit) tab > in a text box, hold down the nearest letter, then choose from the letters that appear",
             "agent": "files",
@@ -235,7 +316,12 @@
             "name": "Show invisible characters",
             "says": [
                 "is there a hidden character here",
-                "see spaces and joiners"
+                "see spaces and joiners",
+                "nonprinting formatting marks",
+                "zero width joiner",
+                "double spaces",
+                "strange gap",
+                "nonbreaking space or tab"
             ],
             "where": "The [Edit](EditTab.Edit) tab > in a text box, hold Ctrl+Shift+Space",
             "agent": "files",
@@ -247,7 +333,12 @@
             "says": [
                 "paste from Word",
                 "copy text",
-                "move text to another page"
+                "move text to another page",
+                "clipboard text",
+                "insert text from an email",
+                "take text from another program",
+                "reuse a sentence",
+                "duplicate a paragraph"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the buttons [Copy](EditTab.CopyButton), [Cut](EditTab.CutButton), [Paste](EditTab.PasteButton) at the top, or Ctrl+C, Ctrl+X, Ctrl+V",
             "agent": "files"
@@ -258,7 +349,11 @@
             "says": [
                 "small picture in the middle of a line",
                 "icon in the text",
-                "text around a picture"
+                "text around a picture",
+                "wrap words around a photo",
+                "emoji in a sentence",
+                "symbol between words",
+                "picture beside a paragraph"
             ],
             "where": "The [Edit](EditTab.Edit) tab > right-click in the text > [Insert Image](EditTab.InlineImage.InsertImage)",
             "stores": "an image inside the text box",
@@ -272,7 +367,11 @@
             "says": [
                 "see the English while I type our language",
                 "the box with the other language beside the text",
-                "the yellow bubble with the source text"
+                "the yellow bubble with the source text",
+                "reference text",
+                "copy the source",
+                "view the French while typing",
+                "compare with the original"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in an empty or translated text box. The source text shows beside it, with a tab for each language and a button that copies it",
             "stores": "the boxes of the other languages in the same group",
@@ -290,7 +389,8 @@
                 "add the English below",
                 "only our language should show",
                 "hide the second language",
-                "trilingual"
+                "trilingual",
+                "monolingual or diglot"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the menu at the top that says [One Language](EditTab.Monolingual), [Two Languages](EditTab.Bilingual) or [Three Languages](EditTab.Trilingual). The same is in the [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Languages](BookSettings.LanguagesGroupLabel)",
             "stores": "contentLanguage1 to 3 in the data div",
@@ -304,7 +404,12 @@
             "says": [
                 "this box should always be English",
                 "label in the national language",
-                "text in the wrong language box"
+                "text in the wrong language box",
+                "fixed language",
+                "force English",
+                "instructions in the major language",
+                "vernacular box",
+                "assign a language to a field"
             ],
             "where": "The [Edit](EditTab.Edit) tab > switch on [Change Layout](EditTab.CustomPage.ChangeLayout) > the gear in the middle of the text box > [Text Box Properties](EditTab.TextBoxProperties.Title) > [Language](EditTab.TextBoxProperties.LanguageTab)",
             "stores": "data-default-languages on the group",
@@ -316,7 +421,11 @@
             "name": "Put text at the top, middle or bottom of its box",
             "says": [
                 "center the text up and down",
-                "move the text to the bottom of the box"
+                "move the text to the bottom of the box",
+                "words float too high",
+                "push the words down",
+                "gap above the text",
+                "raise the text"
             ],
             "where": "The [Edit](EditTab.Edit) tab > switch on [Change Layout](EditTab.CustomPage.ChangeLayout) > the gear in the middle of the text box > [Text Box Properties](EditTab.TextBoxProperties.Title) > [Alignment](EditTab.TextBoxProperties.Alignment) > [Vertical Alignment](EditTab.TextBoxProperties.VerticalAlignment)",
             "stores": "the class bloom-vertical-align-center or bloom-vertical-align-bottom on the group",
@@ -329,7 +438,11 @@
             "says": [
                 "put a frame around the text",
                 "gray box behind the text",
-                "rounded corners around text"
+                "rounded corners around text",
+                "outline the words",
+                "shaded colored panel",
+                "line around the paragraph",
+                "callout box"
             ],
             "where": "The [Edit](EditTab.Edit) tab > switch on [Change Layout](EditTab.CustomPage.ChangeLayout) > the gear in the middle of the text box > [Text Box Properties](EditTab.TextBoxProperties.Title) > [Borders & Background](EditTab.TextBoxProperties.BordersAndBackground)",
             "agent": "person"
@@ -339,7 +452,12 @@
             "name": "Hints for the people who fill in a template",
             "says": [
                 "tell authors what to write here",
-                "help text in a template"
+                "help text in a template",
+                "instructions for writers",
+                "placeholder prompt",
+                "guide the author",
+                "explain a field",
+                "tooltip on a box"
             ],
             "where": "The [Edit](EditTab.Edit) tab > switch on [Change Layout](EditTab.CustomPage.ChangeLayout) > the gear in the middle of the text box > [Text Box Properties](EditTab.TextBoxProperties.Title) > [Hint Bubbles](EditTab.TextBoxProperties.HintBubbles)",
             "stores": "a <label class=\"bubble\"> in the group",
@@ -356,7 +474,9 @@
                 "words disappear below the picture",
                 "too much text on the page",
                 "the text is too long for the box",
-                "text does not fit"
+                "text does not fit",
+                "cropped sentence",
+                "last line is missing"
             ],
             "where": "The [Edit](EditTab.Edit) tab: text that does not fit is marked on the page, with [Overflowing](EditTab.Overflow.Overflowing) or [Page overflowing](EditTab.Overflow.PageOverflowing)",
             "stores": "the classes overflow and pageOverflows, which Bloom sets",
@@ -367,7 +487,16 @@
         {
             "id": "keyboard",
             "name": "Keyboard for our language",
-            "says": ["Keyman", "type our script", "switch the keyboard"],
+            "says": [
+                "Keyman",
+                "type our script",
+                "switch the keyboard",
+                "input method",
+                "keyboard layout",
+                "characters come out wrong",
+                "install a keyboard",
+                "Unicode typing"
+            ],
             "where": "Keyboards are set up in Windows or in Keyman, not in Bloom. Bloom works with both",
             "agent": "person"
         }

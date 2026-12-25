@@ -17,7 +17,10 @@
                 "Overlay Tool",
                 "write on the picture",
                 "text over the picture",
-                "label parts of a drawing"
+                "label parts of a drawing",
+                "add labels with arrows on a diagram",
+                "place words on an illustration",
+                "drop items on the image"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag an item onto a picture",
             "stores": ".bloom-canvas-element divs in the .bloom-canvas",
@@ -33,7 +36,11 @@
             "says": [
                 "comic balloon",
                 "what the character says",
-                "talking bubble"
+                "talking bubble",
+                "dialogue in a cartoon",
+                "conversation between characters",
+                "words coming from a mouth",
+                "quote what a person says"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the speech bubble onto the picture. [Element Type](EditTab.Toolbox.ComicTool.Options.ElementType) changes its kind",
             "stores": "data-bubble on the .bloom-canvas-element",
@@ -49,7 +56,11 @@
                 "thinking cloud",
                 "shouting bubble",
                 "round text box",
-                "caption box"
+                "caption box",
+                "dream cloud",
+                "yelling in a comic",
+                "oval or spiky bubble",
+                "change the bubble's shape"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the item > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) > [Element Type](EditTab.Toolbox.ComicTool.Options.ElementType): [Caption](EditTab.Toolbox.ComicTool.Options.Style.Caption), [Thought](EditTab.Toolbox.ComicTool.Options.Style.Thought), [Exclamation](EditTab.Toolbox.ComicTool.Options.Style.Exclamation), [Ellipse](EditTab.Toolbox.ComicTool.Options.Style.Ellipse), [Circle](EditTab.Toolbox.ComicTool.Options.Style.Circle), [Rectangle](EditTab.Toolbox.ComicTool.Options.Style.Rectangle), [Just Text](EditTab.Toolbox.ComicTool.Options.Style.JustText)",
             "stores": "`style` in data-bubble on the .bloom-canvas-element",
@@ -66,7 +77,9 @@
                 "remove the tail",
                 "who is speaking",
                 "pointer of the speech bubble",
-                "move the tail"
+                "move the tail",
+                "arrow of the bubble",
+                "aim at the speaker's mouth"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the bubble > drag the end of its tail. In the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) > [Show Tail](EditTab.Toolbox.ComicTool.Options.ShowTail) turns it on or off",
             "stores": "`tails` in data-bubble on the .bloom-canvas-element",
@@ -78,7 +91,15 @@
         {
             "id": "child-bubble",
             "name": "Two joined bubbles",
-            "says": ["a second bubble for the same speaker", "connect bubbles"],
+            "says": [
+                "a second bubble for the same speaker",
+                "connect bubbles",
+                "character speaks twice",
+                "link two balloons",
+                "chain of bubbles",
+                "continue the dialogue",
+                "merged balloons"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > click the bubble > its ... menu > [Add child bubble](EditTab.Toolbox.ComicTool.Options.AddChildBubble)",
             "see": "format/canvas.md",
             "agent": "person",
@@ -92,7 +113,11 @@
                 "change the color of the bubble",
                 "outline around the letters",
                 "white border around the words",
-                "text hard to read on the picture"
+                "text hard to read on the picture",
+                "make the caption readable",
+                "shadow or glow behind letters",
+                "transparent bubble background",
+                "fill the balloon"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the item > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) > [Text Color](EditTab.Toolbox.ComicTool.Options.TextColor), [Text Outline Color](EditTab.Toolbox.ComicTool.Options.TextOutlineColor), [Background Color](EditTab.Toolbox.ComicTool.Options.BackgroundColor), [Outer Outline Color](EditTab.Toolbox.ComicTool.Options.OuterOutlineColor)",
             "stores": "background and outer outline: data-bubble on the .bloom-canvas-element and the drawing in svg.comical-generated. Text color and its outline: the style of the text",
@@ -105,7 +130,13 @@
         {
             "id": "rounded-corners",
             "name": "Rounded corners of a caption",
-            "says": ["caption with round corners"],
+            "says": [
+                "caption with round corners",
+                "soften the corners",
+                "curved edges on a box",
+                "box is too square",
+                "smooth label"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > click the caption > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) > [Rounded Corners](EditTab.Toolbox.ComicTool.Options.RoundedCorners)",
             "see": "format/canvas.md",
             "agent": "person",
@@ -119,7 +150,11 @@
                 "put a second picture on top",
                 "collage",
                 "comic panels",
-                "small picture on a large one"
+                "small picture on a large one",
+                "overlap images",
+                "add extra images",
+                "layer photos together",
+                "insert a picture inside another"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture item onto the page",
             "see": "format/canvas.md#adding-a-speech-bubble-or-a-caption",
@@ -132,7 +167,11 @@
             "name": "Make a picture on the canvas the background",
             "says": [
                 "use this picture for the whole page",
-                "picture behind the text"
+                "picture behind the text",
+                "full page backdrop",
+                "set as wallpaper",
+                "image fills the canvas",
+                "scenery behind everything"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > its ... menu > [Become background](EditTab.Toolbox.ComicTool.Options.BecomeBackground)",
             "see": "format/canvas.md",
@@ -149,7 +188,10 @@
                 "layers",
                 "one thing covers the other",
                 "move a picture in front of another",
-                "put the picture behind the text"
+                "put the picture behind the text",
+                "overlapping items",
+                "hidden underneath",
+                "stacking order"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the item > its ... menu > [Layer](EditTab.Toolbox.CanvasTool.Layer) > [Bring to Front](EditTab.Toolbox.CanvasTool.Layer.BringToFront) and others",
             "stores": "the order of the elements and `level` in data-bubble on the .bloom-canvas-element",
@@ -166,7 +208,11 @@
                 "move the bubble",
                 "make the text box wider",
                 "put it exactly there",
-                "tilt the text"
+                "tilt the text",
+                "rotate a caption",
+                "stretch the box",
+                "nudge with arrow keys",
+                "shift an object"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the item > drag it, or drag its handles. The arrow keys move it, and Ctrl gives finer steps",
             "stores": "left, top, width and height in the style",
@@ -182,7 +228,11 @@
             "says": [
                 "copy the bubble",
                 "remove the caption",
-                "another one like this"
+                "another one like this",
+                "clone an object",
+                "delete a sticker",
+                "repeat the label",
+                "throw away an overlay"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the item > the buttons below it, or its ... menu: [Duplicate](EditTab.Toolbox.ComicTool.Options.Duplicate), [Delete](Common.Delete)",
             "see": "format/canvas.md",
@@ -196,7 +246,12 @@
             "says": [
                 "free layout",
                 "put text and pictures anywhere",
-                "poster page"
+                "poster page",
+                "blank page to design",
+                "scrapbook page",
+                "arrange things without boxes",
+                "infographic or diagram",
+                "map with labels"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Canvas](TemplateBooks.PageLabel.Canvas), or [Canvas](EditTab.CustomPage.Canvas) for one box in [Change Layout](EditTab.CustomPage.ChangeLayout)",
             "see": "format/canvas.md",
@@ -210,7 +265,11 @@
             "name": "Video on top of a picture",
             "says": [
                 "signing person in the corner of the picture",
-                "small video on the page"
+                "small video on the page",
+                "film floating over an illustration",
+                "interpreter inset",
+                "overlay a movie",
+                "signer beside the drawing"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the video item onto the page",
             "see": "format/canvas.md",
@@ -223,7 +282,11 @@
             "name": "Language of one text box on a custom cover",
             "says": [
                 "title on the cover in English and in our language",
-                "second language in its own box"
+                "second language in its own box",
+                "cover text in the national language",
+                "choose which language a cover box shows",
+                "bilingual cover",
+                "assign English to one cover box"
             ],
             "where": "The [Edit](EditTab.Edit) tab > on a cover with [Custom Layout](EditTab.CustomCover.CustomLayout), click the text > its ... menu > [Language:](EditTab.Toolbox.ComicTool.Options.Language)",
             "stores": "data-default-languages on the group",
@@ -240,7 +303,11 @@
                 "go to page 10 when tapped",
                 "button to another book",
                 "tap a picture to go somewhere",
-                "menu in the book"
+                "menu in the book",
+                "clickable buttons",
+                "next and back buttons",
+                "choose your own adventure",
+                "interactive link on a picture"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Navigation](EditTab.Toolbox.CanvasTool.Navigation) > drag a button onto the page > [Set Destination](EditTab.Toolbox.CanvasTool.SetDest)",
             "stores": "data-href on the element",
@@ -257,7 +324,11 @@
             "says": [
                 "show all our books on one page",
                 "table of contents of an app",
-                "choose a book"
+                "choose a book",
+                "library shelf inside a book",
+                "thumbnails of our books",
+                "collection menu",
+                "page with covers to tap"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Navigation](EditTab.Toolbox.CanvasTool.Navigation) > drag the book grid onto the page > [Choose books...](EditTab.Toolbox.CanvasTool.LinkGrid.ChooseBooks)",
             "stores": "buttons with data-href=\"/book/<id>\"",
@@ -275,7 +346,11 @@
                 "the dog barks when you touch it",
                 "hear an animal when they touch the picture",
                 "play a sound",
-                "sound effect"
+                "sound effect",
+                "animal noises",
+                "press the drum and it plays",
+                "interactive noise",
+                "audio button on an object"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > its ... menu > the sound item > [Choose...](EditTab.Toolbox.DragActivity.ChooseSound)",
             "stores": "data-sound on the element, the file in audio/",
@@ -291,7 +366,11 @@
                 "rows and columns",
                 "make a table on the page",
                 "grid with words",
-                "chart with cells"
+                "chart with cells",
+                "timetable or schedule",
+                "columns of data",
+                "vocabulary list in two columns",
+                "matrix of boxes"
             ],
             "where": "After turning it on at the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage) > [Tables](CollectionSettingsDialog.AdvancedTab.Experimental.Tables): the [Edit](EditTab.Edit) tab > the tools at the right > [Canvas Tool](EditTab.Toolbox.CanvasTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the table onto a canvas, or [Change Layout](EditTab.CustomPage.ChangeLayout) > [Table](EditTab.CustomPage.Table) in an empty box",
             "stores": "a div with the class bloom-table",
@@ -304,7 +383,16 @@
         {
             "id": "table-rows",
             "name": "Add, move or delete rows and columns of a table",
-            "says": ["another row", "delete a column", "swap two columns"],
+            "says": [
+                "another row",
+                "delete a column",
+                "swap two columns",
+                "insert a line in the table",
+                "extra column",
+                "rearrange the grid",
+                "remove an empty row",
+                "table needs more cells"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > click in the table > the small buttons at a row or column: [Add Row Below](EditTab.Table.RowMenu.AddBelow), [Delete Row](EditTab.Table.RowMenu.Delete), [Add Column Right](EditTab.Table.ColumnMenu.AddRight), [Delete Column](EditTab.Table.ColumnMenu.Delete) and others",
             "agent": "person",
             "feature": "Table",
@@ -319,7 +407,11 @@
                 "lines around the cells",
                 "join two cells",
                 "color of a cell",
-                "picture in a table cell"
+                "picture in a table cell",
+                "shade the header row",
+                "no grid lines",
+                "style the table",
+                "thick outline around a table"
             ],
             "where": "The [Edit](EditTab.Edit) tab > right-click a cell > [Table Cell](EditTab.Table.CellMenu.Heading): [Content Type](EditTab.Table.ContentType.Label), [Merge with cell to the right](EditTab.Table.CellMenu.MergeRight), [Border Style](EditTab.Table.Border.Style.Label), [Fill](EditTab.Table.Format.Fill)",
             "agent": "person",

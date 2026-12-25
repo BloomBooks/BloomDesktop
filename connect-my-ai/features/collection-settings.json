@@ -16,7 +16,9 @@
                 "the wrong language is set",
                 "add a national language",
                 "third language",
-                "add a second language to the collection"
+                "add a second language to the collection",
+                "vernacular or mother tongue",
+                "switch the main language"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1), [Written Language 2](CollectionSettingsDialog.LanguagesPage.WrittenLanguage2) or [Written Language 3](CollectionSettingsDialog.LanguagesPage.WrittenLanguage3) > [Change...](CollectionSettingsDialog.LanguageTab.ChangeLanguageLink)",
             "stores": "Language1Iso639Code, Language1Name and the same for 2 and 3 in the .bloomCollection file",
@@ -28,7 +30,11 @@
             "name": "Change how a language's name is written",
             "says": [
                 "the name of our language is spelled wrong on the cover",
-                "show the local name of the language"
+                "show the local name of the language",
+                "autonym of the language",
+                "spelling on the title page",
+                "rename our language",
+                "what our people call the language"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Change...](CollectionSettingsDialog.LanguageTab.ChangeLanguageLink), where the name to show can be typed",
             "stores": "Language1Name in the .bloomCollection file",
@@ -40,7 +46,10 @@
             "name": "Set the sign language of the collection",
             "says": [
                 "we make books in sign language",
-                "choose the sign language of our country"
+                "choose the sign language of our country",
+                "American Sign Language ASL",
+                "deaf community books",
+                "British Sign Language BSL"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Sign Language](PublishTab.Upload.SignLanguage)",
             "stores": "the sign language's code and name in the .bloomCollection file",
@@ -55,7 +64,9 @@
                 "my script needs a special font",
                 "Andika",
                 "default typeface",
-                "one font for all books"
+                "one font for all books",
+                "standard font for the collection",
+                "characters show as boxes"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Default Font](CollectionSettingsDialog.LanguagesPage.DefaultFont)",
             "stores": "DefaultLanguage1FontName in the .bloomCollection file; Bloom writes it to defaultLangStyles.css of each book",
@@ -69,7 +80,11 @@
                 "Arabic script",
                 "text should start at the right",
                 "write from right to left",
-                "RTL"
+                "RTL",
+                "Hebrew or Persian script",
+                "Urdu writing",
+                "text runs the wrong way",
+                "reverse the direction"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > the language > [More](CollectionSettingsDialog.LanguagesPage.More) > [Script](CollectionSettingsDialog.LanguagesPage.Script) > [This is a right to left script](CollectionSettingsDialog.LanguagesPage.RightToLeft)",
             "stores": "IsLanguage1Rtl in the .bloomCollection file",
@@ -82,7 +97,11 @@
             "says": [
                 "letters with marks above are cut off",
                 "lines are too close in our script",
-                "tall script"
+                "tall script",
+                "diacritics overlap",
+                "accents collide with the line above",
+                "more height for vowel signs",
+                "tone marks touch"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > the language > [More](CollectionSettingsDialog.LanguagesPage.More) > [Default line spacing](ScriptSettingsDialog.DefaultLineSpacing)",
             "stores": "Language1LineHeight in the .bloomCollection file",
@@ -94,7 +113,11 @@
             "name": "Turn off special Asian word breaking",
             "says": [
                 "lines break in the wrong place in our script",
-                "Lao or Thai or Khmer or Burmese line breaking"
+                "Lao or Thai or Khmer or Burmese line breaking",
+                "words split in the middle",
+                "no spaces between words",
+                "word wrap problem",
+                "text wraps badly"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > the language > [More](CollectionSettingsDialog.LanguagesPage.More) > [Script](CollectionSettingsDialog.LanguagesPage.Script) > [Do not use special Asian script word breaking](ScriptSettingsDialog.LineBreakCheckBox)",
             "agent": "person"
@@ -104,7 +127,11 @@
             "name": "Font size of a language in Bloom's tools",
             "says": [
                 "the letters in the tools are too small",
-                "text in the side panel is tiny in our script"
+                "text in the side panel is tiny in our script",
+                "cannot read the letters in the toolbox",
+                "bigger characters in the reader tools",
+                "sidebar font",
+                "decodable word list is unreadable"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > the language > [More](CollectionSettingsDialog.LanguagesPage.More) > [Font size when displayed in tools](CollectionSettingsDialog.LanguagesPage.ToolFontSize)",
             "agent": "person"
@@ -115,7 +142,11 @@
             "says": [
                 "page numbers in Arabic digits",
                 "use our own numerals",
-                "Devanagari numbers"
+                "Devanagari numbers",
+                "local digits",
+                "Bengali numerals",
+                "native numbers at the bottom",
+                "count in our script"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1) > [More](CollectionSettingsDialog.LanguagesPage.More) > [Page Numbering Style](CollectionSettingsDialog.BookMakingTab.PageNumberingStyle.PageNumberingStyleLabel)",
             "stores": "PageNumberStyle in the .bloomCollection file",
@@ -127,7 +158,12 @@
             "name": "Alphabet of the language, for the reader tools",
             "says": [
                 "tell Bloom which letters we have",
-                "list of letters and digraphs"
+                "list of letters and digraphs",
+                "our orthography",
+                "special letters like ng and ch",
+                "letter combinations",
+                "ABC of our language",
+                "characters of our writing system"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1) > [More](CollectionSettingsDialog.LanguagesPage.More) > [Alphabet](CollectionSettingsDialog.LanguagesPage.Alphabet), or in the set-up window of the Decodable Reader Tool",
             "stores": "ReaderToolsSettings-<lang>.json in the collection folder",
@@ -142,7 +178,11 @@
                 "Bloom does not know where our sentences end",
                 "record by sentence takes the whole paragraph",
                 "our language uses another full stop",
-                "Thai has no full stop"
+                "Thai has no full stop",
+                "period or danda",
+                "question mark ends a sentence",
+                "divide text into sentences",
+                "full stop is not recognized"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Written Language 1](CollectionSettingsDialog.LanguagesPage.WrittenLanguage1) > [More](CollectionSettingsDialog.LanguagesPage.More) > [Sentence ending punctuation](CollectionSettingsDialog.LanguagesPage.SentenceEndingPunctuation)",
             "stores": "ReaderToolsSettings-<lang>.json in the collection folder",
@@ -156,7 +196,10 @@
                 "credits page should be at the back",
                 "save paper",
                 "remove the title page",
-                "change the order of the first pages"
+                "change the order of the first pages",
+                "move copyright page",
+                "fewer extra pages",
+                "blank pages at the start"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Front & Back Matter](CollectionSettingsDialog.FrontBackMatterPage) > [Style](CollectionSettingsDialog.FrontBackMatterPage.Style). The choices include [Paper Saver](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Paper Saver), [Super Paper Saver](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Super Paper Saver), [Traditional](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Traditional) and [Device](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Device)",
             "stores": "XMatterPack in the .bloomCollection file",
@@ -169,7 +212,11 @@
             "name": "Country, province and district",
             "says": [
                 "put our province on the title page",
-                "where the language is spoken"
+                "where the language is spoken",
+                "name of our district",
+                "country on the book",
+                "region or state",
+                "village location"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Front & Back Matter](CollectionSettingsDialog.FrontBackMatterPage) > [Places](CollectionSettingsDialog.FrontBackMatterPage.Places)",
             "stores": "Country, Province, District in the .bloomCollection file",
@@ -183,7 +230,9 @@
                 "QR code",
                 "link to more books on the printed book",
                 "code to scan with a phone",
-                "remove the square code on the last page"
+                "remove the square code on the last page",
+                "square barcode for phones",
+                "readers find other titles"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Front & Back Matter](CollectionSettingsDialog.FrontBackMatterPage) > [QR Codes](CollectionSettingsDialog.AdvancedTab.QrCodes) > [Show QR Codes](CollectionSettingsDialog.AdvancedTab.ShowQrCodes); the text beside it is [Caption](CollectionSettingsDialog.AdvancedTab.Caption)",
             "stores": "ShowBlorgLanguageQrCode, BadgeQrCodeLabel in the .bloomCollection file",
@@ -200,7 +249,9 @@
                 "Pro or Enterprise",
                 "unlock features",
                 "my subscription expired",
-                "logo of our organization"
+                "logo of our organization",
+                "activation code",
+                "license key"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Subscription](CollectionSettingsDialog.SubscriptionPage) > [Subscription Code:](Settings.Subscription.SubscriptionCodeLabel)",
             "stores": "SubscriptionCode, BrandingProjectName in the .bloomCollection file. Never change these in the file",
@@ -216,7 +267,10 @@
                 "the sponsor's logo is missing",
                 "logos disappeared",
                 "remove the logo",
-                "our organization's logo on every book"
+                "our organization's logo on every book",
+                "ministry emblem",
+                "NGO logo",
+                "partner organization"
             ],
             "where": "Comes with the code at the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Subscription](CollectionSettingsDialog.SubscriptionPage). There is no place to add a logo oneself",
             "stores": "branding.css, and the data-div keys with 'branding' in their names, which Bloom writes",
@@ -230,7 +284,11 @@
             "says": [
                 "put our books on a shelf on the website",
                 "group our books online",
-                "our own page on Bloom Library"
+                "our own page on Bloom Library",
+                "organize our titles in the library",
+                "project page on the website",
+                "category for our organization",
+                "collect our uploads together"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Bloom Library](CollectionSettingsDialog.BloomLibraryPage) > [Bookshelf](CollectionSettingsDialog.BloomLibraryPage.Bookshelf)",
             "stores": "DefaultBookTags in the .bloomCollection file",
@@ -242,7 +300,15 @@
         {
             "id": "auto-update",
             "name": "Update Bloom automatically",
-            "says": ["stop Bloom from updating", "get new versions by itself"],
+            "says": [
+                "stop Bloom from updating",
+                "get new versions by itself",
+                "turn off automatic upgrades",
+                "keep the old version",
+                "Bloom restarts to install",
+                "slow internet and big downloads",
+                "block updates"
+            ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Advanced](Common.Advanced) > [Automatically Update Bloom](CollectionSettingsDialog.AdvancedTab.AutoUpdate)",
             "agent": "person"
         },
@@ -253,7 +319,11 @@
                 "experimental",
                 "where do I switch on tables",
                 "turn on team collections",
-                "a feature is not showing"
+                "a feature is not showing",
+                "beta features",
+                "preview features",
+                "enable something new",
+                "checkbox is gray"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage): [Team Collections](TeamCollection.TeamCollections) and [Tables](CollectionSettingsDialog.AdvancedTab.Experimental.Tables)",
             "agent": "person",
@@ -266,7 +336,11 @@
                 "change all books with CSS",
                 "customCollectionStyles",
                 "special letter shapes of a font",
-                "font features"
+                "font features",
+                "stylesheet for the whole project",
+                "same design for all our books",
+                "OpenType ligatures",
+                "global style"
             ],
             "where": "No place in Bloom's window",
             "stores": "customCollectionStyles.css in the collection folder",

@@ -17,7 +17,10 @@
                 "replace the picture",
                 "insert an image",
                 "change the drawing",
-                "use a picture from my computer"
+                "use a picture from my computer",
+                "import a photo",
+                "upload an illustration",
+                "swap the drawing"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture or its placeholder > the choose button below it, or its ... menu > [Choose image from your computer...](EditTab.Image.ChooseImage)",
             "stores": "the file in the book folder; its name in the src of an <img>",
@@ -32,7 +35,10 @@
                 "free images",
                 "Art of Reading",
                 "Pixabay",
-                "drawings I may use"
+                "drawings I may use",
+                "clip art",
+                "stock photos",
+                "gallery of illustrations"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > [Choose image from your computer...](EditTab.Image.ChooseImage) > [Search](ImageLibrary.Search). Sources are [This Computer](ImageLibrary.ThisComputer) and [Online Sources](ImageLibrary.OnlineSources); Art of Reading must be installed once",
             "agent": "person",
@@ -45,7 +51,12 @@
             "says": [
                 "paste an image from the internet",
                 "put the clipboard picture in the book",
-                "use the same picture on another page"
+                "use the same picture on another page",
+                "paste a screenshot",
+                "duplicate an illustration",
+                "Ctrl+V an image",
+                "reuse an image",
+                "copy from the browser"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > the ... button below it, or right-click it > [Copy image](EditTab.Image.CopyImage) or [Paste image](EditTab.Image.PasteImage), or Ctrl+V",
             "see": "format/canvas.md#changing-a-picture",
@@ -58,7 +69,11 @@
                 "cut off the edge of the picture",
                 "show only part of the photo",
                 "trim the image",
-                "zoom in on the face"
+                "zoom in on the face",
+                "cut out a section",
+                "remove the edges",
+                "frame the subject",
+                "focus on one part"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > drag one of the handles on its sides ([Crop](EditTab.Toolbox.ComicTool.Handle.Crop)). The handle in the middle moves the picture in its frame ([Move image](EditTab.Toolbox.ComicTool.Handle.Shift))",
             "stores": "width, left and top in the style of the <img>. The file is not cut",
@@ -74,7 +89,11 @@
                 "white bands beside the picture",
                 "no gap around the image",
                 "picture to the edge of the box",
-                "full page picture"
+                "full page picture",
+                "stretch the photo",
+                "cover the whole area",
+                "empty strips at the sides",
+                "expand the image"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > the ... button below it, or right-click it > [Expand image to fill space](EditTab.Toolbox.ComicTool.Options.FillSpace)",
             "see": "format/canvas.md#the-structure-in-bloom-62-and-later-maintenancelevel-7-or-more",
@@ -85,7 +104,15 @@
         {
             "id": "reset-picture",
             "name": "Reset a picture: undo cropping, turning and flipping",
-            "says": ["bring back the whole picture", "undo the crop"],
+            "says": [
+                "bring back the whole picture",
+                "undo the crop",
+                "original image again",
+                "restore the photo",
+                "revert the photo",
+                "start over with this image",
+                "full picture is gone"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > the ... button below it, or right-click it > [Reset image](EditTab.Image.Reset)",
             "agent": "person",
             "since": "6.2"
@@ -98,7 +125,10 @@
                 "the photo is lying on its side",
                 "turn the picture",
                 "mirror image",
-                "the picture is upside down"
+                "the picture is upside down",
+                "tilted photo",
+                "face the other way",
+                "swap left and right"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > the ... button below it, or right-click it > [Rotate right](EditTab.Image.RotateRight), or [Flip](EditTab.Image.Flip) > [Flip horizontal](EditTab.Image.FlipHorizontal) or [Flip vertical](EditTab.Image.FlipVertical)",
             "agent": "files",
@@ -111,7 +141,12 @@
             "says": [
                 "white box around the drawing",
                 "make the background of the picture see-through",
-                "line art on a colored page"
+                "line art on a colored page",
+                "white rectangle around the art",
+                "paper color shows through",
+                "hide the white",
+                "clear background",
+                "opaque picture"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture > the ... button below it, or right-click it > [Transparency](EditTab.Image.Transparency) > [Auto](EditTab.Image.Transparency.Auto), [Transparent](EditTab.Image.Transparency.Transparent) or [Opaque](EditTab.Image.Transparency.Opaque)",
             "stores": "a class such as bloom-transparent on the <img>",
@@ -124,7 +159,11 @@
             "says": [
                 "the picture is too small",
                 "enlarge the image",
-                "enlarge the picture on the page"
+                "enlarge the picture on the page",
+                "resize the picture",
+                "fill more of the page",
+                "scale the photo",
+                "make room for more words"
             ],
             "where": "The [Edit](EditTab.Edit) tab > drag the line between the picture and the text. A picture fills its box as far as its shape allows",
             "stores": "the sizes of the split-pane",
@@ -139,7 +178,11 @@
                 "is this picture good enough for printing",
                 "dpi",
                 "blurry when printed",
-                "how large is the image file"
+                "how large is the image file",
+                "resolution in pixels",
+                "megabytes of an image",
+                "low quality warning",
+                "image dimensions"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click the picture, then hold the mouse over it. The text that appears names the file, its size, and the dots per inch when printed",
             "agent": "files",
@@ -155,7 +198,9 @@
                 "set the license of an image",
                 "copyright is missing",
                 "picture has a warning sign",
-                "record the illustrator and copyright of an image"
+                "record the illustrator and copyright of an image",
+                "photographer of the image",
+                "attribution line"
             ],
             "where": "The [Edit](EditTab.Edit) tab > hold the mouse over the picture > the small button at its top left, [Edit image credits, copyright, & license](EditTab.Image.EditMetadata); or its ... menu > [Set image information...](EditTab.Image.EditMetadataOverlay)",
             "stores": "inside the picture file; Bloom copies it to data-copyright, data-creator and data-license",
@@ -169,7 +214,12 @@
             "says": [
                 "the same artist drew everything",
                 "set the copyright for all images at once",
-                "one illustrator for every image"
+                "one illustrator for every image",
+                "batch credits",
+                "whole book by one artist",
+                "repeat the license everywhere",
+                "apply copyright to every photo",
+                "fill in all credits"
             ],
             "where": "The [Edit](EditTab.Edit) tab > hold the mouse over a picture > [Edit image credits, copyright, & license](EditTab.Image.EditMetadata) > [Add this info to all images in this book](CopyrightAndLicense.CopyToAllImages)",
             "see": "core/pictures-and-sound.md#changing-a-picture-file",
@@ -183,7 +233,12 @@
             "says": [
                 "name all artists at the back",
                 "image credits in the book",
-                "acknowledge the illustrators"
+                "acknowledge the illustrators",
+                "list of photographers",
+                "attribution page",
+                "automatic list of artists",
+                "sources of illustrations",
+                "thank the artists"
             ],
             "where": "The [Edit](EditTab.Edit) tab > title page > click in the box for the contributors > [Paste Image Credits](EditTab.FrontMatter.PasteImageCreditsLink) in the hint beside it",
             "stores": "text in originalContributions in the data div",
@@ -195,7 +250,12 @@
             "name": "Warning about JPEG for line drawings",
             "says": [
                 "Bloom complains about my JPEG",
-                "my black and white drawing looks dirty"
+                "my black and white drawing looks dirty",
+                "use PNG instead",
+                "fuzzy lines",
+                "which file format",
+                "artifacts from jpg compression",
+                "scanned line art"
             ],
             "where": "Appears when a JPEG file that looks like a line drawing is chosen: [JPEG Warning](EditTab.JpegWarningDialog.WindowTitle)",
             "agent": "person"
@@ -207,7 +267,11 @@
                 "improve my pictures with AI",
                 "AI pictures",
                 "edit an image by describing it",
-                "make an illustration"
+                "make an illustration",
+                "artificial intelligence for pictures",
+                "OpenRouter account",
+                "modify the art",
+                "touch up a photo"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -224,7 +288,11 @@
                 "old scans look dirty",
                 "make the picture sharp",
                 "blurry picture",
-                "clean up a scan"
+                "clean up a scan",
+                "sharpen a photo",
+                "restore an old drawing",
+                "higher resolution",
+                "remove stains"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Improve Quality](AiImageEditor.Tool.improve_quality.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -241,7 +309,10 @@
                 "turn photos into drawings",
                 "black and white line drawing from a color picture",
                 "print the book in black and white",
-                "black and white copy for printing"
+                "black and white copy for printing",
+                "turn into a cartoon",
+                "grayscale or monochrome",
+                "pencil sketch"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Change Style](AiImageEditor.Tool.change_style.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -258,7 +329,10 @@
                 "I have no illustrator",
                 "make a new illustration",
                 "generate an illustration from a prompt",
-                "make a picture from a description"
+                "make a picture from a description",
+                "text to image",
+                "need artwork",
+                "invent a scene"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Create an Image](AiImageEditor.Tool.generate_image.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -272,7 +346,13 @@
             "name": "AI: [Custom Edit](AiImageEditor.Tool.custom.Title)",
             "says": [
                 "change something in the picture",
-                "add a tree to the picture"
+                "add a tree to the picture",
+                "give him a hat",
+                "change the clothes",
+                "instruct in my own words",
+                "modify a detail",
+                "replace the house",
+                "different background"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Custom Edit](AiImageEditor.Tool.custom.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -287,7 +367,12 @@
             "says": [
                 "translate the words inside the picture",
                 "the picture has English writing on it",
-                "change the sign in the drawing"
+                "change the sign in the drawing",
+                "labels in the image",
+                "foreign words in the artwork",
+                "captions drawn into the art",
+                "localize a poster",
+                "replace words on a signboard"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Change Text](AiImageEditor.Tool.change_text.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -301,7 +386,12 @@
             "name": "AI: [Remove Object](AiImageEditor.Tool.remove_object.Title)",
             "says": [
                 "take a person out of the photo",
-                "remove something from the picture"
+                "remove something from the picture",
+                "delete a tree from the scene",
+                "unwanted item in a photo",
+                "hide a logo",
+                "retouch the scene",
+                "erase a figure"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Remove Object](AiImageEditor.Tool.remove_object.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -315,7 +405,11 @@
             "name": "AI: [Remove Background](AiImageEditor.Tool.remove_background.Title)",
             "says": [
                 "cut out the figure",
-                "only the animal, without the background"
+                "only the animal, without the background",
+                "isolate the main figure",
+                "transparent sticker",
+                "delete everything behind the person",
+                "cutout of an object"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Remove Background](AiImageEditor.Tool.remove_background.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -329,7 +423,13 @@
             "name": "AI: [Change Ethnicity](AiImageEditor.Tool.ethnicity.Title)",
             "says": [
                 "people should look like people here",
-                "make the characters look local"
+                "make the characters look local",
+                "skin color",
+                "African or Asian faces",
+                "culturally appropriate",
+                "adapt illustrations to our culture",
+                "hair and faces",
+                "represent our community"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Change Ethnicity](AiImageEditor.Tool.ethnicity.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -343,7 +443,12 @@
             "name": "AI: [Apply Localized Characters](AiImageEditor.Tool.apply_localized_characters.Title)",
             "says": [
                 "use our own characters in the pictures",
-                "same children in all pictures"
+                "same children in all pictures",
+                "consistent characters",
+                "replace the hero",
+                "hero looks different on each page",
+                "swap in our cast",
+                "familiar people"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Apply Localized Characters](AiImageEditor.Tool.apply_localized_characters.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -357,7 +462,12 @@
             "name": "AI: [Extract Cast of Characters](AiImageEditor.Tool.extract_cast_of_characters.Title)",
             "says": [
                 "get all characters of the book in one picture",
-                "character sheet"
+                "character sheet",
+                "reference sheet",
+                "list the people in the story",
+                "portraits of the protagonists",
+                "collect the figures",
+                "model for consistent drawing"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Extract Cast of Characters](AiImageEditor.Tool.extract_cast_of_characters.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -371,7 +481,12 @@
             "name": "AI: [Add Stylized Title](AiImageEditor.Tool.stylized_title.Title)",
             "says": [
                 "fancy title for the cover",
-                "title with beautiful letters"
+                "title with beautiful letters",
+                "decorative lettering",
+                "artistic heading",
+                "word art",
+                "ornate logo style",
+                "drawn title on the cover"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Add Stylized Title](AiImageEditor.Tool.stylized_title.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -386,7 +501,11 @@
             "says": [
                 "make a coloring book",
                 "outlines for children to color",
-                "line drawings for kids to color in"
+                "line drawings for kids to color in",
+                "draw with crayons",
+                "black outlines",
+                "colouring page",
+                "pages to paint"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Coloring Book](AiImageEditor.Tool.coloring_book.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -401,7 +520,12 @@
             "says": [
                 "make the picture move",
                 "animate a drawing",
-                "animated GIF"
+                "animated GIF",
+                "picture with motion",
+                "blinking eyes",
+                "moving cartoon",
+                "bring the drawing to life",
+                "repeating loop"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Make GIF](AiImageEditor.Tool.make_gif.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -415,7 +539,12 @@
             "name": "AI: [Break into Pieces](AiImageEditor.Tool.break_into_pieces.Title)",
             "says": [
                 "cut a picture into parts for a game",
-                "separate the objects of a picture"
+                "separate the objects of a picture",
+                "jigsaw puzzle pieces",
+                "extract each item",
+                "draggable parts",
+                "split the scene",
+                "segments of an image"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Break into Pieces](AiImageEditor.Tool.break_into_pieces.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
@@ -427,7 +556,15 @@
         {
             "id": "ai-palette",
             "name": "AI: [Generate Palette](AiImageEditor.Tool.generate_pallet.Title)",
-            "says": ["get the colors of a picture", "color palette"],
+            "says": [
+                "get the colors of a picture",
+                "color palette",
+                "matching colors",
+                "hex codes",
+                "color scheme",
+                "which colors were used",
+                "harmonize the illustrations"
+            ],
             "where": "The [Edit](EditTab.Edit) tab > click a picture > its ... menu > [Edit with AI...](EditTab.Image.EditWithAI) > [Generate Palette](AiImageEditor.Tool.generate_pallet.Title)",
             "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
             "agent": "person",

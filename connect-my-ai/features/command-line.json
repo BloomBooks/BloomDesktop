@@ -12,7 +12,11 @@
             "name": "Bloom.exe processBook: bring changed books up to date and lay out their pages",
             "says": [
                 "finish books after changing files",
-                "lay out without a window"
+                "lay out without a window",
+                "headless update",
+                "batch layout from a script",
+                "refresh a book after an edit from outside",
+                "process a book from the terminal"
             ],
             "where": "No window: run by a program. `Bloom.exe processBook --help` gives the options",
             "see": "core/what-bloom-does.md#laying-out-pages",
@@ -24,7 +28,15 @@
         {
             "id": "cli-checkBook",
             "name": "Bloom.exe checkBook: say which pages and languages a reader would get",
-            "says": ["would this page be published", "check before publishing"],
+            "says": [
+                "would this page be published",
+                "check before publishing",
+                "validate from a script",
+                "which languages are complete",
+                "will any page be skipped",
+                "test the output automatically",
+                "missing translation"
+            ],
             "where": "No window: run by a program. `Bloom.exe checkBook --help` gives the options",
             "agent": "command",
             "how": "through tools/bloom/bloom.mjs check",
@@ -37,7 +49,12 @@
             "says": [
                 "make a bloompub with a program",
                 "epub by command",
-                "publish many books by script"
+                "publish many books by script",
+                "automate output files",
+                "thumbnails in batch",
+                "terminal export",
+                "generate files without the window",
+                "build bloomSource automatically"
             ],
             "where": "No window: run by a program. `Bloom.exe createArtifacts --help` gives the options",
             "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
@@ -50,7 +67,11 @@
             "name": "Bloom.exe hydrate: apply front and back matter, page size and languages",
             "says": [
                 "convert a book from another program",
-                "automated conversion"
+                "automated conversion",
+                "raw HTML into a finished book",
+                "add covers by script",
+                "headless page size change",
+                "prepare imported content"
             ],
             "where": "No window: run by a program. `Bloom.exe hydrate --help` gives the options",
             "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
@@ -61,7 +82,14 @@
         {
             "id": "cli-changeLayout",
             "name": "Bloom.exe changeLayout: give the pages in all books of a collection the layout of one page",
-            "says": ["same layout for every page of every book"],
+            "says": [
+                "same layout for every page of every book",
+                "uniform design in the whole collection",
+                "batch template change",
+                "convert all pages",
+                "apply one page's arrangement everywhere",
+                "mass change"
+            ],
             "where": "Run by a program or a person, but it shows a message at the end that somebody must close. `Bloom.exe changeLayout --help` gives the options",
             "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
             "agent": "command",
@@ -71,7 +99,14 @@
         {
             "id": "cli-getfonts",
             "name": "Bloom.exe getfonts: list the fonts of a book",
-            "says": ["which fonts does this book need"],
+            "says": [
+                "which fonts does this book need",
+                "font names by command",
+                "scan a folder for typefaces",
+                "font inventory",
+                "used font families",
+                "script that reports fonts"
+            ],
             "where": "No window: run by a program. `Bloom.exe getfonts --help` gives the options",
             "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
             "agent": "command",
@@ -80,7 +115,13 @@
         {
             "id": "cli-upload",
             "name": "Bloom.exe upload: upload a book or collections to bloomlibrary.org",
-            "says": ["upload by script"],
+            "says": [
+                "upload by script",
+                "terminal upload",
+                "automate publishing to the library",
+                "nightly batch upload",
+                "unattended headless upload"
+            ],
             "where": "No window: run by a program. `Bloom.exe upload --help` gives the options",
             "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
             "agent": "command",
@@ -93,7 +134,13 @@
         {
             "id": "cli-login",
             "name": "Bloom.exe login: sign in to bloomlibrary.org for uploads",
-            "says": ["sign in without opening Bloom"],
+            "says": [
+                "sign in without opening Bloom",
+                "authenticate a script",
+                "credentials for a script",
+                "account token",
+                "log on from the terminal"
+            ],
             "where": "No window: run by a program. `Bloom.exe login --help` gives the options",
             "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
             "agent": "command",
@@ -104,7 +151,13 @@
         {
             "id": "cli-download",
             "name": "Bloom.exe download: download a book by its address on the server",
-            "says": ["fetch a book with a script"],
+            "says": [
+                "fetch a book with a script",
+                "automated fetching",
+                "get many books by script",
+                "download from the terminal",
+                "retrieve from the library server"
+            ],
             "where": "No window: run by a program. `Bloom.exe download --help` gives the options",
             "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
             "agent": "command",
@@ -113,7 +166,14 @@
         {
             "id": "cli-spreadsheetExport",
             "name": "Bloom.exe spreadsheetExport: export a book to an .xlsx file",
-            "says": ["export to Excel by script"],
+            "says": [
+                "export to Excel by script",
+                "xlsx from the terminal",
+                "batch extract of text",
+                "automate Excel files",
+                "dump all text",
+                "many books to spreadsheets"
+            ],
             "where": "No window: run by a program. `Bloom.exe spreadsheetExport --help` gives the options",
             "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
             "agent": "command",
@@ -122,7 +182,13 @@
         {
             "id": "cli-sendFontAnalytics",
             "name": "Bloom.exe sendFontAnalytics: for the Bloom team's servers",
-            "says": ["font analytics"],
+            "says": [
+                "font analytics",
+                "font telemetry",
+                "usage statistics of fonts",
+                "internal command",
+                "report font usage"
+            ],
             "where": "No window: run by a program. `Bloom.exe sendFontAnalytics --help` gives the options",
             "agent": "command",
             "verb": "sendFontAnalytics",

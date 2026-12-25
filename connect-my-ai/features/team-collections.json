@@ -14,7 +14,10 @@
                 "share the collection with my team",
                 "several people edit the same books",
                 "use Dropbox with Bloom",
-                "collaborate"
+                "collaborate",
+                "cooperate on books",
+                "sync between computers",
+                "network folder"
             ],
             "where": "First the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage) > [Team Collections](TeamCollection.TeamCollections). Then the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Team Collection](TeamCollection.TeamCollection) > [Create a Team Collection](TeamCollection.CreateTeamCollection)",
             "stores": "TeamCollectionLink.txt in the collection folder, and a shared folder on Dropbox or a local network",
@@ -30,7 +33,12 @@
             "says": [
                 "a colleague invited me to their collection",
                 "open the team's books on my computer",
-                "get onto the team"
+                "get onto the team",
+                "become a member",
+                "connect to the shared project",
+                "accept an invitation",
+                "second computer",
+                "new teammate"
             ],
             "where": "In Windows Explorer, open the team's shared folder and double-click \"Join this Team Collection.JoinBloomTC\" > [Join](TeamCollection.Join). Help is at [How to join an existing Team Collection](TeamCollection.Joining)",
             "see": "core/shared-books-and-uploading.md#team-collections",
@@ -45,7 +53,11 @@
                 "I cannot edit this book in the team collection",
                 "the book is locked",
                 "start working on a team book",
-                "take the book so nobody else changes it"
+                "take the book so nobody else changes it",
+                "reserve a book",
+                "editing is disabled",
+                "claim a book",
+                "edit buttons are gray"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > [Check out book](TeamCollection.Checkout)",
             "stores": "TeamCollection.status in the book folder, which only Bloom may write",
@@ -61,7 +73,11 @@
                 "send my changes to the team",
                 "I am finished with the book",
                 "let others see my work",
-                "give the book back"
+                "give the book back",
+                "return a book",
+                "save to the shared folder",
+                "release my book",
+                "unlock for others"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > [Check in book](TeamCollection.CheckIn). All at once: the [Collections](CollectionTab.CollectionTabLabel) tab > the Team Collection button at the top > [Status](TeamCollection.Status) > [Check In All Books](TeamCollection.checkInAll)",
             "see": "core/shared-books-and-uploading.md#team-collections",
@@ -75,7 +91,12 @@
             "says": [
                 "undo everything since I checked out",
                 "go back to the team's version",
-                "I made a mess of a team book"
+                "I made a mess of a team book",
+                "discard my edits",
+                "revert to the shared copy",
+                "cancel my editing",
+                "abandon my work",
+                "throw away my version"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > its menu > [Forget Changes & Check in Book...](TeamCollection.ForgetChangesMenuItem)",
             "see": "core/shared-books-and-uploading.md#team-collections",
@@ -91,7 +112,11 @@
                 "a colleague left and has the book checked out",
                 "somebody lost the computer with the book",
                 "take the book away from another person",
-                "a teammate is on holiday and still has the book"
+                "a teammate is on holiday and still has the book",
+                "break the lock",
+                "release someone else's book",
+                "reclaim a stuck book",
+                "person is unavailable"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > its menu > [Force Unlock (Administrator Only)...](TeamCollection.ForceUnlockMenuItem)",
             "see": "core/shared-books-and-uploading.md#team-collections",
@@ -107,7 +132,11 @@
                 "history of a book",
                 "who worked on this",
                 "what changed last week",
-                "who edited this book"
+                "who edited this book",
+                "activity log",
+                "timeline of edits",
+                "date of the last edit",
+                "comments at check in"
             ],
             "where": "One book: the [Collections](CollectionTab.CollectionTabLabel) tab > click the book > [History](TeamCollection.History). All books: the [Collections](CollectionTab.CollectionTabLabel) tab > the Team Collection button at the top > [History](TeamCollection.History)",
             "stores": "history.db in the book folder",
@@ -121,7 +150,11 @@
             "says": [
                 "my colleague's changes do not show",
                 "updates available",
-                "reload the collection"
+                "reload the collection",
+                "sync the collection",
+                "receive changes",
+                "old version is showing",
+                "download from the team"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > the Team Collection button at the top > [Reload Collection](TeamCollection.ReloadCollection), a button that shows only when there is something new",
             "see": "core/shared-books-and-uploading.md#team-collections",
@@ -134,7 +167,13 @@
             "name": "Administrators of a Team Collection",
             "says": [
                 "who may change the settings",
-                "make a colleague administrator"
+                "make a colleague administrator",
+                "permission to manage",
+                "manager of the team",
+                "owner of the collection",
+                "another admin",
+                "settings are locked",
+                "team leader"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Team Collection](TeamCollection.TeamCollection) > [Administrator Emails:](TeamCollection.AdministratorEmails)",
             "stores": "Administrators in the .bloomCollection file",
@@ -146,7 +185,15 @@
         {
             "id": "team-avatar",
             "name": "Your picture and name on checked-out books",
-            "says": ["change my picture in Bloom", "avatar"],
+            "says": [
+                "change my picture in Bloom",
+                "avatar",
+                "profile photo",
+                "photo of my face",
+                "initials in a circle",
+                "icon of a person",
+                "display name"
+            ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > its menu > [About my Avatar...](TeamCollection.AboutAvatar)",
             "see": "core/shared-books-and-uploading.md#team-collections",
             "agent": "person",

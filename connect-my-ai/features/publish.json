@@ -9,7 +9,12 @@
             "says": [
                 "PDF file",
                 "file for the printer",
-                "send a printable book"
+                "send a printable book",
+                "save as PDF",
+                "document to email",
+                "export for printing",
+                "open in Adobe Acrobat",
+                "file for the copy shop"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > choose [Simple](PublishTab.OnePagePerPaperRadio) or a booklet > [Save PDF...](PublishTab.SaveButton)",
             "agent": "person",
@@ -18,7 +23,14 @@
         {
             "id": "print",
             "name": "Print the book",
-            "says": ["print it on my printer", "paper copy"],
+            "says": [
+                "print it on my printer",
+                "paper copy",
+                "hard copy",
+                "photocopy for my class",
+                "output to the printer",
+                "print single pages"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Print...](PublishTab.PrintButton)",
             "agent": "person"
         },
@@ -29,7 +41,11 @@
                 "fold the pages into a book",
                 "staple",
                 "two pages on one sheet",
-                "the pages come out in the wrong order"
+                "the pages come out in the wrong order",
+                "saddle stitch",
+                "fold in half",
+                "double-sided duplex printing",
+                "small book from A4 sheets"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Booklet Mode](PublishTab.PdfPrint.BookletModes): [Booklet Cover](PublishTab.CoverOnlyRadio) and [Booklet Insides](PublishTab.BodyOnlyRadio)",
             "agent": "person",
@@ -38,7 +54,15 @@
         {
             "id": "pdf-color",
             "name": "Color of a PDF for a print shop (CMYK)",
-            "says": ["the print shop wants CMYK", "professional printing"],
+            "says": [
+                "the print shop wants CMYK",
+                "professional printing",
+                "offset press",
+                "ink colors",
+                "RGB or CMYK",
+                "color profile",
+                "colors look different when printed"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Prepare for Printshop](PublishTab.PdfPrint.PrintshopOptions) > [CMYK](PublishTab.PdfMaker.Cmyk)",
             "agent": "person",
             "feature": "PrintShopReady",
@@ -51,7 +75,11 @@
                 "trim marks",
                 "extra millimeters around the page for cutting",
                 "the print shop wants 3 mm bleed",
-                "leave out the bleed"
+                "leave out the bleed",
+                "crop marks",
+                "cutting margin",
+                "printing company",
+                "trim size"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Prepare for Printshop](PublishTab.PdfPrint.PrintshopOptions) > [Exclude print bleed around page edges](PublishTab.PdfMaker.ExcludePrintBleed)",
             "agent": "person",
@@ -63,7 +91,14 @@
         {
             "id": "pdf-background",
             "name": "Colored backgrounds in a PDF",
-            "says": ["the colored pages are white when printed", "save ink"],
+            "says": [
+                "the colored pages are white when printed",
+                "save ink",
+                "printer toner",
+                "tinted pages print blank",
+                "white pages to use less ink",
+                "page color missing on paper"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [PDF & Print](PublishTab.PdfPrint.Button) > [Include background colors](PublishTab.PdfMaker.IncludeBackgroundColors)",
             "agent": "person",
             "since": "6.4"
@@ -77,7 +112,9 @@
                 "share by WhatsApp",
                 "file for Bloom Reader",
                 "book for Android",
-                "put the book on a phone"
+                "put the book on a phone",
+                "offline reading",
+                "distribute to mobiles"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Save BloomPUB File](PublishTab.Android.ChooseBloomPUBFile) > [Save...](PublishTab.Save)",
             "stores": "one .bloompub file",
@@ -93,7 +130,10 @@
                 "try the book on a tablet",
                 "send over the network",
                 "transfer the book to a phone wirelessly",
-                "Wi-Fi"
+                "Wi-Fi",
+                "USB cable",
+                "preview on my device",
+                "test on a mobile"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Share over Wi-Fi](PublishTab.Android.ChooseWifi) or [Send over USB Cable](PublishTab.Android.ChooseUSB)",
             "agent": "person",
@@ -106,7 +146,11 @@
                 "readers should see French too",
                 "a language is missing on the phone",
                 "leave out the English",
-                "a page is missing in the published book"
+                "a page is missing in the published book",
+                "tick a language",
+                "exclude a language",
+                "incomplete translation",
+                "multilingual ebook"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Text Languages](PublishTab.Android.TextLanguages)",
             "stores": "bloomPUB.textLangs and bloomLibrary.textLangs in publish-settings.json",
@@ -119,7 +163,12 @@
             "name": "Recordings that are published",
             "says": [
                 "do not include the English voice",
-                "the book has no sound on the phone"
+                "the book has no sound on the phone",
+                "leave out the recordings",
+                "silent book",
+                "mute one narration",
+                "voice missing after publishing",
+                "choose audio language"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Talking Book Languages](PublishTab.Android.TalkingBookLanguages)",
             "stores": "audioLangs in publish-settings.json",
@@ -131,7 +180,12 @@
             "name": "Features of the published book: talking book, sign language, motion",
             "says": [
                 "is it marked as a talking book",
-                "turn off motion on phones"
+                "turn off motion on phones",
+                "switch off the animation",
+                "label for the talking book",
+                "include signing",
+                "attributes shown to readers",
+                "feature checkboxes"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Features](PublishTab.Android.Features): [Talking Book](PublishTab.TalkingBook), [Sign Language](PublishTab.Upload.SignLanguage), [Motion Book](PublishTab.Android.MotionBookMode)",
             "agent": "person"
@@ -143,7 +197,11 @@
                 "all books for phones in one go",
                 "one file with all our books",
                 "SD cards for schools",
-                "bloombundle"
+                "bloombundle",
+                "batch export",
+                "memory card",
+                "every book in a single package",
+                "schools without internet"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) > [Make All BloomPUBs from Collection](PublishTab.BulkBloomPub.MakeAllBloomPubs): [Produce a .bloomshelf file](PublishTab.BulkBloomPub.ProduceBloomShelf), [Compress into a single .bloombundle file](PublishTab.BulkBloomPub.MakeBloomBundle)",
             "agent": "person",
@@ -156,7 +214,12 @@
             "says": [
                 "ebook for other readers",
                 "Kindle or Google Play Books",
-                "epub file"
+                "epub file",
+                "book for an e-reader",
+                "Apple Books",
+                "sell it in an online shop",
+                "reflowable ebook",
+                "Nook or Thorium"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Save...](PublishTab.Save)",
             "agent": "command",
@@ -171,7 +234,11 @@
             "says": [
                 "text should flow",
                 "pages should look the same in the ePUB",
-                "readers want to enlarge the text"
+                "readers want to enlarge the text",
+                "text reflows",
+                "layout changes on small screens",
+                "same as the printed page",
+                "adjustable font size"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [ePUB mode](PublishTab.Epub.Mode): [Fixed – ePUB 3](PublishTab.Epub.Fixed) or [Flowable](PublishTab.Epub.Flowable)",
             "stores": "epub.mode in publish-settings.json",
@@ -183,7 +250,14 @@
         {
             "id": "epub-descriptions",
             "name": "Picture descriptions on the pages of an ePUB",
-            "says": ["show the descriptions below the pictures"],
+            "says": [
+                "show the descriptions below the pictures",
+                "visible alt text",
+                "captions for images",
+                "text under images in the ebook",
+                "describe pictures for everyone",
+                "written descriptions"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Accessibility](PublishTab.Epub.Accessibility) > [Include image descriptions on page](PublishTab.Epub.IncludeOnPage)",
             "stores": "epub.howToPublishImageDescriptions in publish-settings.json",
             "see": "format/picture-descriptions.md",
@@ -198,7 +272,12 @@
             "says": [
                 "author and subject in the ebook",
                 "age range",
-                "accessibility level"
+                "accessibility level",
+                "catalog information",
+                "keywords and grade",
+                "bookstore details",
+                "genre in the epub",
+                "reading age"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Book Metadata](PublishTab.BookMetadata): [Author](BookMetadata.author), [Subjects](BookMetadata.subjects), [Typical age range](BookMetadata.typicalAgeRange), [Reading level](BookMetadata.level)",
             "agent": "person",
@@ -213,7 +292,10 @@
                 "Facebook video",
                 "mp4",
                 "mp3 of the story",
-                "film of the book"
+                "film of the book",
+                "animated story",
+                "Vimeo or TikTok",
+                "share on social media"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Audio or Video](PublishTab.RecordVideoButton) > [Format](PublishTab.RecordVideo.Format): [Facebook](PublishTab.RecordVideo.Facebook), [YouTube](PublishTab.RecordVideo.YouTube), [Feature Phone](PublishTab.RecordVideo.FeaturePhone) or [Mp3 Audio](PublishTab.RecordVideo.Mp3) > [Record](PublishTab.RecordVideo.Record) > [Save...](PublishTab.Save)",
             "stores": "audioVideo.format in publish-settings.json",
@@ -225,7 +307,15 @@
         {
             "id": "video-timing",
             "name": "How long a page stays in a video",
-            "says": ["pages turn too fast", "more time to look at the picture"],
+            "says": [
+                "pages turn too fast",
+                "more time to look at the picture",
+                "slow down the pages",
+                "seconds per page",
+                "speed of the slideshow",
+                "pause after reading",
+                "delay before the next page"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [Audio or Video](PublishTab.RecordVideoButton) > [Options](Common.Options): [After playing narration on a page, pause for:](PublishTab.RecordVideo.PauseAfterNarration) and [If a page does not have any narration, turn after:](PublishTab.RecordVideo.TurnPageAfterNoNarration)",
             "stores": "audioVideo.pauseAfterNarration and audioVideo.pageTurnDelay in publish-settings.json",
             "agent": "files",
@@ -235,7 +325,13 @@
         {
             "id": "video-pages",
             "name": "Only some pages in a video",
-            "says": ["leave the credits out of the film"],
+            "says": [
+                "leave the credits out of the film",
+                "skip pages",
+                "without the cover",
+                "first page to last page",
+                "exclude the end"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [Audio or Video](PublishTab.RecordVideoButton) > [Record These Pages:](PublishTab.RecordVideo.RecordThesePages)",
             "stores": "audioVideo.pageRange in publish-settings.json",
             "agent": "person",
@@ -249,7 +345,11 @@
                 "our own app",
                 "APK",
                 "Play Store",
-                "app with all our books"
+                "app with all our books",
+                "Reading App Builder",
+                "publish in Google Play",
+                "application for mobiles",
+                "install file"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Apps](PublishTab.Apps) > [Prepare](PublishTab.Apps.PrepareButton), [Customize...](PublishTab.Apps.CustomizeButton), [Choose Books...](PublishTab.Apps.ChooseBooks), [Build](PublishTab.Apps.Build)",
             "agent": "person",
@@ -261,7 +361,15 @@
         {
             "id": "app-books",
             "name": "Choose the books of an app, and see its size",
-            "says": ["which books go into the app", "the app is too large"],
+            "says": [
+                "which books go into the app",
+                "the app is too large",
+                "add another book to the app",
+                "megabytes of the app",
+                "remove a title",
+                "reduce the app",
+                "order of stories"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [Apps](PublishTab.Apps) > [Choose Books...](PublishTab.Apps.ChooseBooks); [Measure exact sizes](PublishTab.Apps.MeasureBooks) gives exact sizes",
             "agent": "person",
             "feature": "AppBuilder",
@@ -271,7 +379,16 @@
         {
             "id": "app-settings",
             "name": "Name, icon and colors of an app",
-            "says": ["change the app icon", "name of the app", "package name"],
+            "says": [
+                "change the app icon",
+                "name of the app",
+                "package name",
+                "rename the app",
+                "launcher picture",
+                "branding of the app",
+                "color scheme",
+                "app identifier"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [Apps](PublishTab.Apps) > [Customize...](PublishTab.Apps.CustomizeButton): [App Name](PublishTab.Apps.SettingsDialog.AppName), [Icon](PublishTab.Apps.SettingsDialog.Icon), [Color Scheme](PublishTab.Apps.SettingsDialog.ColorScheme), [Package Name](PublishTab.Apps.SettingsDialog.PackageName)",
             "agent": "person",
             "feature": "AppBuilder",
@@ -281,7 +398,15 @@
         {
             "id": "app-on-phone",
             "name": "Try the app on a phone",
-            "says": ["install our app on my phone", "USB debugging"],
+            "says": [
+                "install our app on my phone",
+                "USB debugging",
+                "test the APK",
+                "developer mode",
+                "run on a device",
+                "sideload the app",
+                "preview before the Play Store"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [Apps](PublishTab.Apps) > [Try on phone](PublishTab.Apps.TryOnPhone)",
             "agent": "person",
             "feature": "AppBuilder",

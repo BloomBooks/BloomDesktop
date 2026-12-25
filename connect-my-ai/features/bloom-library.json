@@ -14,7 +14,10 @@
                 "put the book online",
                 "share it with the world",
                 "publish on the internet",
-                "website for my book"
+                "website for my book",
+                "post my book to the library",
+                "make the book available for free download",
+                "release the finished book"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > [Upload Book](PublishTab.Upload.UploadButton)",
             "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
@@ -29,7 +32,11 @@
                 "replace the book on the website",
                 "I corrected a mistake in an uploaded book",
                 "update my online book",
-                "fix a typo in a book that is already online"
+                "fix a typo in a book that is already online",
+                "corrected edition of a published book",
+                "overwrite the old version online",
+                "upload again after changes",
+                "refresh the copy on Bloom Library"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > [Upload Book](PublishTab.Upload.UploadButton) > [Yes, I want to update this book](PublishTab.UploadCollisionDialog.Radio.SameBook2)",
             "stores": "the same bookInstanceId in meta.json",
@@ -40,7 +47,14 @@
         {
             "id": "bulk-upload",
             "name": "Upload a whole collection",
-            "says": ["all books at once on the website", "upload 100 books"],
+            "says": [
+                "all books at once on the website",
+                "upload 100 books",
+                "send every book to the library in one go",
+                "batch or mass upload",
+                "upload an entire folder",
+                "publish a whole series"
+            ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > the arrow beside [Upload Book](PublishTab.Upload.UploadButton) > [Upload this Collection](PublishTab.Upload.UploadCollection) or [Upload Folder of Collections](PublishTab.Upload.UploadFolder)",
             "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
             "agent": "command",
@@ -57,7 +71,10 @@
                 "hide the book on the website",
                 "only people with the link",
                 "share with reviewers before it is public",
-                "private link"
+                "private link",
+                "unlisted book",
+                "not visible to everybody",
+                "preview link for feedback"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > [Visibility](PublishTab.Upload.Visibility) > [Do not show this book to the public yet. I will share its URL with reviewers for feedback.](PublishTab.Upload.Draft)",
             "stores": "draft in meta.json",
@@ -70,7 +87,11 @@
             "says": [
                 "description of the book",
                 "what is the book about",
-                "text below the book online"
+                "text below the book online",
+                "blurb on the library page",
+                "short introduction for readers",
+                "synopsis of the plot",
+                "what the story tells"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > [Summary](PublishTab.Upload.Summary)",
             "stores": "summary in meta.json",
@@ -80,7 +101,15 @@
         {
             "id": "sign-in",
             "name": "Sign in to bloomlibrary.org",
-            "says": ["log in", "my account", "change the user"],
+            "says": [
+                "log in",
+                "my account",
+                "change the user",
+                "login with a password",
+                "register with Google",
+                "sign out of the website",
+                "which email is Bloom Library using"
+            ],
             "where": "The account menu at the top right > [Sign in](AccountMenu.SignIn)",
             "agent": "person",
             "how": "Bloom.exe login opens the sign-in page, for uploads by command"
@@ -92,7 +121,11 @@
                 "download a book",
                 "find a book to translate",
                 "free books in English",
-                "more source books"
+                "more source books",
+                "browse the library",
+                "ready stories in other languages",
+                "borrow a story from the internet",
+                "existing books to adapt"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Get more source books at BloomLibrary.org](CollectionTab.BloomLibraryLinkLabel). On the website, choose a book and its button for translating. It then shows under [Books From BloomLibrary.org](CollectionTab.Books From BloomLibrary.org)",
             "agent": "person",
@@ -103,7 +136,11 @@
             "name": "Take a book off bloomlibrary.org",
             "says": [
                 "remove my book from the website",
-                "delete an uploaded book"
+                "delete an uploaded book",
+                "withdraw or unpublish a book",
+                "take it down",
+                "I uploaded it by accident",
+                "duplicate copy online"
             ],
             "where": "Not in Bloom. On bloomlibrary.org, signed in as the uploader, the page of the book",
             "agent": "person",
