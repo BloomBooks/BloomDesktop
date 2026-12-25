@@ -34,7 +34,9 @@ namespace Bloom.AiChat
         /// <inheritdoc />
         public override bool ShutsCommandsIn => false;
 
-        // It says that it did things that it did not do, and spoils the record that Undo needs.
+        // This rests on trials with Haiku 5.5 in December 2026. It got 5 of 9 requests for speech bubbles right, where Sonnet
+        // got all of its own right. It also said that it had done things that it had not done, and spoiled the record that
+        // Undo needs. Try it again when there is a later version.
         private static readonly Regex kWeakModels = MakeWeakModels("haiku");
 
         /// <inheritdoc />
