@@ -1,11 +1,9 @@
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Utils;
@@ -52,38 +50,6 @@ namespace BloomTests.web
             _folder.Dispose();
 
             Monitor.Exit(EndpointHandlerTests._portMonitor);
-        }
-
-        [TestCase("serviceKeys/key?name=OR", true)]
-        [TestCase("serviceKeys/key?name=OR", false)]
-        [TestCase("serviceKeys/keys?prefix=O", true)]
-        [TestCase("serviceKeys/keys?prefix=O", false)]
-        public async Task Keys_OnceBloomShowsPages_AreOnlyForThose(string endpoint, bool isPage)
-        {
-            ServiceKeyStore.Set("OR", "my key");
-            try
-            {
-                PagePass.Value = "a secret";
-                var request = new PretendRequestInfo(
-                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endpoint,
-                    headers: new Dictionary<string, string>
-                    {
-                        ["Cookie"] = isPage ? "other=1; " + PagePass.Header : "other=1",
-                    }
-                );
-                await _server.ApiHandler.ProcessRequestAsync(
-                    request,
-                    "api/" + endpoint.Split('?')[0]
-                );
-
-                Assert.That((request.ReplyContents ?? "").Contains("my key"), Is.EqualTo(isPage));
-                if (!isPage)
-                    Assert.That(request.StatusCode, Is.EqualTo(403));
-            }
-            finally
-            {
-                PagePass.Value = null;
-            }
         }
 
         [Test]

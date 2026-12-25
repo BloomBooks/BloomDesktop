@@ -15,7 +15,6 @@ import { AiAssistantCard } from "./AiAssistantCard";
 import {
     AiAssistantId,
     AiChatStatus,
-    canBeUsed,
     IAiAssistantInfo,
     IAiModels,
     IAiSetup,
@@ -56,10 +55,6 @@ export const AiChatSettings: React.FunctionComponent<{
     };
     useMountEffect(() => look());
 
-    // A program that was slow has told Bloom who is signed in.
-    useSubscribeToWebSocketForObject(kWebSocketContext, "described", () =>
-        look(),
-    );
     useSubscribeToWebSocketForObject<{
         id: AiAssistantId;
         setup: IAiSetup | null;
@@ -74,8 +69,6 @@ export const AiChatSettings: React.FunctionComponent<{
                 ),
             );
     });
-
-    const stillLooking = looking || !!assistants?.some((a) => a.checking);
 
     const inUse = getKey(props.chosen, props.chosenAccount);
     const { selected, select } = useChoiceThatSettles(inUse, props.choose);
@@ -141,7 +134,8 @@ export const AiChatSettings: React.FunctionComponent<{
                             ).map((account) => {
                                 const key = getKey(assistant.id, account?.id);
                                 const chosen =
-                                    canBeUsed(account) && key === selected;
+                                    !!account?.offersGoodModel &&
+                                    key === selected;
                                 return (
                                     <AiAssistantCard
                                         key={key}
@@ -167,13 +161,13 @@ export const AiChatSettings: React.FunctionComponent<{
                     </div>
                     <Button
                         size="small"
-                        disabled={stillLooking}
+                        disabled={looking}
                         onClick={() => look(true)}
                         css={css`
                             align-self: flex-start;
                         `}
                     >
-                        {stillLooking ? "Looking…" : "Look again"}
+                        {looking ? "Looking…" : "Look again"}
                     </Button>
                 </>
             )}

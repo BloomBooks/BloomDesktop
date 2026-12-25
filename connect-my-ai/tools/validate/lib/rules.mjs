@@ -34,13 +34,6 @@ export const RULES = [
         why: "One missing or extra `</div>` moves everything after it into the wrong element, often the next pages into this one.",
     },
     {
-        id: "structure/attributes",
-        severity: "error",
-        page: "html-structure.md",
-        rule: "Every attribute has a name of letters, digits and `-`, `_`, `:` or `.`, and its value has no quote inside that is like the ones around it.",
-        why: "Bloom cannot read the file as XML. It moves the file aside as `_broken_.htm` and goes on with its older copy, so the change is lost.",
-    },
-    {
         id: "structure/self-closed",
         severity: "warning",
         page: "html-structure.md",

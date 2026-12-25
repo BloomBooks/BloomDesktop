@@ -43,11 +43,7 @@ namespace BloomTests.AiChat
 
             public override AiAssistant CreateAssistant(IAiAssistantListener listener) => null;
 
-            protected override Task<AiAccount> AskForAccount(
-                string exePath,
-                string folder,
-                CancellationToken cancel
-            ) => null;
+            protected override Task<AiAccount> AskForAccount(string exePath, string folder) => null;
 
             public override Task Install(AiInstaller installer, CancellationToken cancel) =>
                 DoInstall(installer, cancel);

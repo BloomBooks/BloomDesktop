@@ -39,9 +39,6 @@ namespace Bloom.AiChat
         /// </summary>
         public bool offersGoodModel = true;
 
-        /// <summary>What is left of the person's money, if this is a key for OpenRouter. Otherwise null.</summary>
-        public OpenRouterCredit credit;
-
         /// <summary>See AiAssistantInfo.asksBeforeEachStep.</summary>
         [JsonIgnore]
         public bool AsksBeforeEachStep;
@@ -70,18 +67,6 @@ namespace Bloom.AiChat
         /// How far Bloom is with something that the person started on the card of this program, or null.
         /// </summary>
         public AiSetupState setup;
-
-        /// <summary>
-        /// Whether the program has not told us yet who is signed in to it. Then there are no accounts here, which does
-        /// not mean that nobody is signed in.
-        /// </summary>
-        public bool checking;
-
-        /// <summary>
-        /// Whether the program did not tell us in TimeToDescribe who is signed in to it. We say this only if it told us of
-        /// no other account.
-        /// </summary>
-        public bool didNotAnswer;
     }
 
     /// <summary>
@@ -96,13 +81,12 @@ namespace Bloom.AiChat
             new ClaudeProgram(),
             new CodexProgram(),
             new GeminiProgram(),
-            new OpenRouterProgram(),
         };
 
         /// <summary>The program with this id.</summary>
         public static AiProgram Get(string id) => All.Single(p => p.Id == id);
 
-        /// <summary>"claude", "codex", "gemini" or "openrouter".</summary>
+        /// <summary>"claude", "codex" or "gemini".</summary>
         public abstract string Id { get; }
 
         /// <summary>What the sidebar calls it.</summary>
@@ -136,7 +120,7 @@ namespace Bloom.AiChat
         /// Whether a model is not good enough for working on books. Bloom does not offer such a model, and never starts
         /// a chat with one. One that we do not know counts as good enough, because the makers add new ones all the time.
         /// </summary>
-        public virtual bool IsWeak(string modelId) =>
+        public bool IsWeak(string modelId) =>
             modelId != null && WeakModels?.IsMatch(modelId) == true;
 
         /// <summary>
@@ -148,9 +132,6 @@ namespace Bloom.AiChat
 
         /// <summary>The name of the program's file.</summary>
         protected abstract string ExeName { get; }
-
-        /// <summary>Whether to install this one also installs the other, or is the same as this.</summary>
-        internal bool IsSameProgramAs(AiProgram other) => ExeName == other.ExeName;
 
         /// <summary>
         /// Where installers put the program. We look for the .exe itself, since a .cmd file, such as npm makes, would
@@ -171,11 +152,7 @@ namespace Bloom.AiChat
         /// Ask the program who is signed in, and whether that account has a good model. Returns null if nobody is.
         /// </summary>
         /// <param name="folder">see AiAccount.id</param>
-        protected abstract Task<AiAccount> AskForAccount(
-            string exePath,
-            string folder,
-            CancellationToken cancel
-        );
+        protected abstract Task<AiAccount> AskForAccount(string exePath, string folder);
 
         /// <summary>
         /// Let the person sign in on the maker's web page. Returns when they have done that, or when the
@@ -228,32 +205,19 @@ namespace Bloom.AiChat
             };
             if (exePath == null)
                 return info;
-            var answers = await Task.WhenAll(
+            var accounts = await Task.WhenAll(
                 GetAccountFolders()
                     .Select(folder => Task.Run(() => AskForAccountOrLog(exePath, folder)))
             );
-            info.accounts = LeaveOutRepeated(
-                answers.Select(a => a.account).Where(a => a != null),
-                ChosenAccount
-            );
-            info.didNotAnswer = !info.accounts.Any() && answers.Any(a => !a.didAnswer);
+            info.accounts = LeaveOutRepeated(accounts.Where(a => a != null), ChosenAccount);
             return info;
         }
 
-        private async Task<(AiAccount account, bool didAnswer)> AskForAccountOrLog(
-            string exePath,
-            string folder
-        )
+        private async Task<AiAccount> AskForAccountOrLog(string exePath, string folder)
         {
             try
             {
-                using var timeout = new CancellationTokenSource(TimeToDescribe);
-                return (await AskForAccount(exePath, folder, timeout.Token), true);
-            }
-            catch (OperationCanceledException)
-            {
-                Logger.WriteEvent("AI chat: {0} did not say who is signed in", Id);
-                return (null, false);
+                return await AskForAccount(exePath, folder);
             }
             catch (Exception e)
             {
@@ -263,7 +227,7 @@ namespace Bloom.AiChat
                     Id,
                     e.GetType()
                 );
-                return (null, true);
+                return null;
             }
         }
 
@@ -381,13 +345,7 @@ namespace Bloom.AiChat
 
         protected static bool IsArm64 => RuntimeInformation.OSArchitecture == Architecture.Arm64;
 
-        /// <summary>
-        /// How long a program gets to tell us who is signed in to it. The first start after Windows has started, or after
-        /// the program has updated itself, can take much longer than a later one. Tests replace it.
-        /// </summary>
-        internal TimeSpan TimeToDescribe = TimeSpan.FromMinutes(2);
-
-        /// <summary>How long a program gets to tell us something else about itself.</summary>
+        /// <summary>How long a program gets to tell us something about itself.</summary>
         protected static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(15);
 
         /// <summary>

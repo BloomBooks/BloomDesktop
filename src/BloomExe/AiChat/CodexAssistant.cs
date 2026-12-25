@@ -26,31 +26,13 @@ namespace Bloom.AiChat
         // A message that came before Codex had opened the conversation.
         private Action _sendWhenThreadIsOpen;
 
-        /// <param name="program">a CodexProgram</param>
         public CodexAssistant(AiProgram program, IAiAssistantListener listener)
-            : base(program, listener)
-        {
-            CanHideFiles = () => ((CodexProgram)program).CanHideFiles(Account);
-        }
-
-        /// <summary>Tests replace this, which starts Codex.</summary>
-        internal Func<bool> CanHideFiles;
-
-        // Whether the person's keys are hidden from the commands that the AI runs. See CodexProgram.CanHideFiles.
-        private bool _keysAreHidden;
+            : base(program, listener) { }
 
         protected override IEnumerable<string> GetArguments(string workFolder)
         {
-            _keysAreHidden = CanHideFiles();
             // Prefer the kind of protection that needs no administrator, on computers that have it.
-            return new[] { "app-server", "-c", "features.prefer_mxc=true" }.Concat(
-                _keysAreHidden
-                    ? CodexProgram
-                        .GetPermissions(workFolder)
-                        .Append($"default_permissions='{CodexProgram.kPermissions}'")
-                        .SelectMany(s => new[] { "-c", s })
-                    : new string[0]
-            );
+            return new[] { "app-server", "-c", "features.prefer_mxc=true" };
         }
 
         protected override JObject Introduction => IntroduceBloom();
@@ -78,23 +60,24 @@ namespace Bloom.AiChat
                 imagePaths.Select(path => new JObject { ["type"] = "localImage", ["path"] = path })
             );
             input.Add(new JObject { ["type"] = "text", ["text"] = text });
-            var turn = new JObject
-            {
-                ["threadId"] = _threadId,
-                ["input"] = input,
-                ["model"] = Model,
-                ["effort"] = Thinking,
-            };
-            // This would take the place of the permissions that GetArguments gave.
-            if (!_keysAreHidden)
-                turn["sandboxPolicy"] = new JObject
+            Request(
+                ++_lastRequestId,
+                "turn/start",
+                new JObject
                 {
-                    ["type"] = "workspaceWrite",
-                    ["writableRoots"] = new JArray(CollectionFolder, WorkFolder),
-                    // The guide's tools talk to this Bloom.
-                    ["networkAccess"] = true,
-                };
-            Request(++_lastRequestId, "turn/start", turn);
+                    ["threadId"] = _threadId,
+                    ["input"] = input,
+                    ["model"] = Model,
+                    ["effort"] = Thinking,
+                    ["sandboxPolicy"] = new JObject
+                    {
+                        ["type"] = "workspaceWrite",
+                        ["writableRoots"] = new JArray(CollectionFolder, WorkFolder),
+                        // The guide's tools talk to this Bloom.
+                        ["networkAccess"] = true,
+                    },
+                }
+            );
         }
 
         /// <inheritdoc />
@@ -124,15 +107,12 @@ namespace Bloom.AiChat
             Reply(id, new JObject { ["decision"] = allow ? "accept" : "decline" });
         }
 
-        /// <summary>Say in words for the person what Codex says went wrong.</summary>
-        protected virtual string DescribeProblem(string problem) => problem;
-
         protected override void HandleError(int id, JObject error)
         {
             // An account that pays by use has no limits to tell us.
             if (id == kUsageRequest)
                 return;
-            var problem = DescribeProblem((string)error["message"]);
+            var problem = (string)error["message"];
             if (id is kInitializeRequest or kListModelsRequest or kStartThreadRequest)
                 EndBecauseItCannotStart(problem);
             else
@@ -150,23 +130,25 @@ namespace Bloom.AiChat
                 case kListModelsRequest:
                     if (!HandleModels(result["data"]))
                         return;
-                    var thread = new JObject
-                    {
-                        ["cwd"] = CollectionFolder,
-                        ["approvalPolicy"] = "on-request",
-                        ["approvalsReviewer"] = "user",
-                        // Without what the person set up in Codex for other work.
-                        ["config"] = new JObject
+                    Request(
+                        kStartThreadRequest,
+                        "thread/start",
+                        new JObject
                         {
-                            ["project_doc_max_bytes"] = 0,
-                            ["features.plugins"] = false,
-                            ["features.hooks"] = false,
-                            ["features.apps"] = false,
-                        },
-                    };
-                    if (!_keysAreHidden)
-                        thread["sandbox"] = "workspace-write";
-                    Request(kStartThreadRequest, "thread/start", thread);
+                            ["cwd"] = CollectionFolder,
+                            ["approvalPolicy"] = "on-request",
+                            ["approvalsReviewer"] = "user",
+                            ["sandbox"] = "workspace-write",
+                            // Without what the person set up in Codex for other work.
+                            ["config"] = new JObject
+                            {
+                                ["project_doc_max_bytes"] = 0,
+                                ["features.plugins"] = false,
+                                ["features.hooks"] = false,
+                                ["features.apps"] = false,
+                            },
+                        }
+                    );
                     break;
                 case kUsageRequest:
                     var limits = result["rateLimits"];
@@ -199,7 +181,7 @@ namespace Bloom.AiChat
         /// Handle the list of the models that the person's account offers. Returns false if none of them is good
         /// enough.
         /// </summary>
-        protected virtual bool HandleModels(JToken models) =>
+        private bool HandleModels(JToken models) =>
             // The usual one is not the one that the person's Codex settings name, because that can be one that is no
             // longer offered, and Codex does not notice that by itself.
             UseGoodModel(
@@ -265,10 +247,7 @@ namespace Bloom.AiChat
                     Listener.OnTurnEnded(
                         this,
                         (string)turn["status"] == "failed"
-                            ? DescribeProblem(
-                                (string)turn.SelectToken("error.message")
-                                    ?? $"{Program.Name} stopped."
-                            )
+                            ? (string)turn.SelectToken("error.message") ?? "ChatGPT/Codex stopped."
                             : null
                     );
                     break;

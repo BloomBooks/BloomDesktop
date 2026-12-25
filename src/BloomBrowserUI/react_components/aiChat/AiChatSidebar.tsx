@@ -19,7 +19,6 @@ import { AiChatComposer } from "./AiChatComposer";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
-import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
 import {
@@ -34,11 +33,10 @@ const kAiChatSidebarWidth = 380;
 const kFeatureName = "AiChat";
 
 // The panel at the right of Bloom's window in which a person talks with their own AI (Claude,
-// ChatGPT/Codex, Gemini, or a model of OpenRouter) about their books. AiChatApi.cs runs the AI and keeps the conversation.
+// ChatGPT/Codex or Gemini) about their books. AiChatApi.cs runs the AI and keeps the conversation.
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
     const open = useAiChatOpen();
-    if (open === undefined) return null;
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
     // the chat.
     return open ? <OpenSidebar /> : <OpenerTab />;
@@ -132,8 +130,7 @@ const OpenSidebar: React.FunctionComponent = () => {
         canUseAi &&
         !!conversation.assistant &&
         conversation.status === "off" &&
-        // There can be an offer to undo what an AI was doing when Bloom closed.
-        !conversation.messages.some((m) => m.kind === "problem");
+        conversation.messages.length === 0;
     React.useEffect(() => {
         if (shouldStart) post("aiChat/start");
     }, [shouldStart]);
@@ -189,9 +186,6 @@ const OpenSidebar: React.FunctionComponent = () => {
                     onUse={() => setIsWanted(true)}
                 />
                 <AiChatUsage usage={conversation.usage} />
-                {conversation.credit && (
-                    <OpenRouterCreditInChat credit={conversation.credit} />
-                )}
             </>
         );
     }

@@ -81,9 +81,6 @@ namespace Bloom.AiChat
         // How much of the person's AI plan is used, as of the end of the AI's latest work.
         private List<AiUsageLimit> _usage = new List<AiUsageLimit>();
 
-        // What is left of the person's money on OpenRouter, as of the same time. Null for any other AI.
-        private OpenRouterCredit _credit;
-
         // The latest thing that the AI has said since we last sent it something, or null.
         private AiChatMessage _latestReply;
 
@@ -110,16 +107,6 @@ namespace Bloom.AiChat
         // What each AI program has told us about itself, or is about to, by its id. Protected by itself and not by _lock.
         private readonly Dictionary<string, Task<AiAssistantInfo>> _descriptions =
             new Dictionary<string, Task<AiAssistantInfo>>();
-
-        // Finds what an AI was doing when Bloom closed. A conversation must wait for this, or its own snapshots would be
-        // mixed up with those.
-        private Task _lookingForInterruptedWork = Task.CompletedTask;
-
-        // The message that offers to undo that, until the first conversation begins with it. Then null.
-        private AiChatMessage _interruptedWork;
-
-        // Whether the sidebar has asked for the conversation, so that it shows what we add to that.
-        private bool _isShown;
 
         // Why the person must choose an AI again, or null.
         private string _notice;
@@ -190,9 +177,7 @@ namespace Bloom.AiChat
         {
             // Now it can have a program or an account that it did not have.
             if (state == null)
-                ForgetDescriptions(
-                    AiProgram.All.Where(p => p.IsSameProgramAs(AiProgram.Get(id))).Select(p => p.Id)
-                );
+                ForgetDescriptions(new[] { id });
             // Not through SendToSidebar, since this has nothing to do with the conversation.
             Send(
                 kWebsocketContext,
@@ -251,40 +236,21 @@ namespace Bloom.AiChat
 
             // GET the whole conversation, for a sidebar that has just appeared.
             Register("conversation", HandleConversation);
-            // GET or POST whether the sidebar is open. We remember that for the person, but it stays closed in a collection in
-            // which it does not work.
-            Register(
-                "isOpen",
-                request =>
-                {
-                    if (request.HttpMethod == HttpMethods.Get)
-                    {
-                        request.ReplyWithBoolean(
-                            Settings.Default.AiChatOpen
-                                && SubscriptionIncludesAiChat
-                                && !_collectionModel.IsEditableCollectionATeamCollection
-                        );
-                        return;
-                    }
-                    Settings.Default.AiChatOpen = request.RequiredPostBooleanAsJson();
-                    Settings.Default.Save();
-                    request.PostSucceeded();
-                }
-            );
             // POST when the person opens the sidebar, but not when it appears by itself.
             Register("opened", HandleOpened);
             // GET ?again=... which AI programs are on this computer. To find out takes a second or two, so we remember it,
-            // unless "again" is true. If one of them takes longer, we reply without it (see AiAssistantInfo.checking), and send
-            // the event "described" when it has answered, so that the sidebar can ask again.
+            // unless "again" is true.
             Register(
                 "assistants",
                 request =>
                 {
                     if (request.GetParamOrNull("again") == "true")
                         ForgetDescriptions(AiProgram.All.Select(p => p.Id));
-                    var programs = DescribePrograms();
+                    var programs = Task.WhenAll(AiProgram.All.Select(GetDescription))
+                        .GetAwaiter()
+                        .GetResult();
                     lock (_lock)
-                        foreach (var program in programs.Where(p => !p.checking && !p.didNotAnswer))
+                        foreach (var program in programs)
                             NoteSignedIn(program.id, program.accounts.Any());
                     foreach (var program in programs)
                         program.setup = _setup.GetState(program.id);
@@ -329,27 +295,6 @@ namespace Bloom.AiChat
                     var data = JObject.Parse(request.RequiredPostJson());
                     Choose((string)data["assistant"], (string)data["account"]);
                     request.PostSucceeded();
-                }
-            );
-            // POST {key}: the person's key for OpenRouter. If OpenRouter accepts it, Bloom keeps it, and the conversation is
-            // with that AI. Replies with what OpenRouter says about it, an OpenRouterCredit.
-            RegisterForAi(
-                "openRouterKey",
-                request =>
-                {
-                    var key = ((string)JObject.Parse(request.RequiredPostJson())["key"]).Trim();
-                    var credit = Task.Run(() => OpenRouterProgram.UseKey(key))
-                        .GetAwaiter()
-                        .GetResult();
-                    if (credit.problem == null)
-                    {
-                        const string kId = "openrouter";
-                        if (!credit.IsUsedUp)
-                            UseAfterSigningIn(kId, "");
-                        // The card shows the old key, or none.
-                        HandleSetupChanged(kId, null);
-                    }
-                    request.ReplyWithJson(credit);
                 }
             );
             // POST the model to use, and how much it should think, from the next message on.
@@ -453,51 +398,8 @@ namespace Bloom.AiChat
                             OfferUndo(snapshots, unfinished);
                     }
                     _bookLocks.ReleaseAllOf(chatId);
-                    _bookChanges.NoteEndOfWork();
                 });
         }
-
-        /// <summary>
-        /// If Bloom closed, or crashed, while an AI was changing books of this collection, let the person undo what it did.
-        /// They see that when the sidebar is open. It starts no AI. Call it once, when the collection opens.
-        /// </summary>
-        /// <returns>only for tests</returns>
-        internal Task OfferInterruptedWork() =>
-            _lookingForInterruptedWork = Task.Run(() =>
-            {
-                try
-                {
-                    // Where the AI Helper does not work, it waits for a time when it does.
-                    if (
-                        !SubscriptionIncludesAiChat
-                        || _collectionModel.IsEditableCollectionATeamCollection
-                    )
-                        return;
-                    var work = _bookChanges.RecordInterruptedWork(out var snapshots);
-                    if (work == null)
-                        return;
-                    lock (_lock)
-                    {
-                        _workFolder = Path.Combine(WorkFolders, work.chatId);
-                        _program = AiProgram.Get(work.assistant);
-                        OfferUndo(
-                            snapshots,
-                            new List<string>(),
-                            work.books.Any()
-                                ? $"Bloom closed before I was done, so {NameBooks(work.books)} may have only part of the change."
-                                : "Bloom closed before I could tell you that I had changed something."
-                        );
-                        _interruptedWork = _messages.LastOrDefault();
-                        // Otherwise we offer it again the next time, because nobody has seen it.
-                        if (_isShown || _interruptedWork == null)
-                            _bookChanges.NoteEndOfWork();
-                    }
-                }
-                catch (Exception e)
-                {
-                    Logger.WriteError("AI chat could not offer to undo interrupted work", e);
-                }
-            });
 
         /// <summary>Stop the AI, if it is the one of this conversation.</summary>
         private void StopIfCurrent(string chatId)
@@ -517,16 +419,11 @@ namespace Bloom.AiChat
             _bookLocks.WorkingChatId = null;
             _guideTools.StopAll();
             _bookLocks.ReleaseAllOf(ChatId);
-            _bookChanges.NoteEndOfWork();
         }
 
         private void HandleConversation(ApiRequest request)
         {
             lock (_lock)
-            {
-                _isShown = true;
-                if (_interruptedWork != null)
-                    _bookChanges.NoteEndOfWork();
                 request.ReplyWithJson(
                     new
                     {
@@ -538,7 +435,6 @@ namespace Bloom.AiChat
                         status = _status,
                         messages = _messages,
                         usage = _usage,
-                        credit = _credit,
                         models = DescribeModels(),
                         // Then the sidebar says that it does not work there yet. Bloom cannot
                         // read a changed book again in a Team Collection (see
@@ -546,7 +442,6 @@ namespace Bloom.AiChat
                         inTeamCollection = _collectionModel.IsEditableCollectionATeamCollection,
                     }
                 );
-            }
         }
 
         /// <summary>Tell analytics that the person opened the sidebar.</summary>
@@ -584,7 +479,6 @@ namespace Bloom.AiChat
             {
                 _notice = null;
                 SetUsage(new List<AiUsageLimit>());
-                SetCredit(null);
             }
             StartConversation();
         }
@@ -641,42 +535,6 @@ namespace Bloom.AiChat
                     _descriptions[program.Id] = description = Task.Run(() => Describe(program));
                 return description;
             }
-        }
-
-        // How long the sidebar waits for an AI program that is slow to say who is signed in.
-        internal TimeSpan TimeToWaitForDescriptions = TimeSpan.FromSeconds(4);
-
-        /// <summary>
-        /// What we know about all the AI programs, waiting a short time for those that have not answered yet. See
-        /// "assistants".
-        /// </summary>
-        private AiAssistantInfo[] DescribePrograms()
-        {
-            var all = AiProgram
-                .All.Select(program => (program, description: GetDescription(program)))
-                .ToArray();
-            Task.WhenAny(
-                    Task.WhenAll(all.Select(one => one.description)),
-                    Task.Delay(TimeToWaitForDescriptions)
-                )
-                .Wait();
-            return all.Select(one =>
-                {
-                    if (one.description.IsCompleted)
-                        return one.description.GetAwaiter().GetResult();
-                    one.description.ContinueWith(_ =>
-                        // Not through SendToSidebar, since this has nothing to do with the conversation.
-                        Send(kWebsocketContext, "described", new JObject())
-                    );
-                    return new AiAssistantInfo
-                    {
-                        id = one.program.Id,
-                        name = one.program.Name,
-                        installed = one.program.FindExe() != null,
-                        checking = true,
-                    };
-                })
-                .ToArray();
         }
 
         /// <summary>Something can have changed about these AIs, so ask their programs the next time.</summary>
@@ -800,7 +658,6 @@ namespace Bloom.AiChat
             // The sidebar offers this only with a subscription that includes it.
             if (!SubscriptionIncludesAiChat)
                 throw new ApplicationException("The AI chat requires a subscription.");
-            _lookingForInterruptedWork.Wait();
             bool wasWorking;
             lock (_lock)
             {
@@ -939,9 +796,6 @@ namespace Bloom.AiChat
                     ["unsent"] = _unsent,
                 }
             );
-            if (_interruptedWork?.undo is "available" or "changedSince")
-                AddOrUpdate(_interruptedWork);
-            _interruptedWork = null;
             _wasStopped = true;
             ReportEndOfRequest("stopped");
             OfferUndo(snapshots, unfinished);
@@ -1015,7 +869,7 @@ namespace Bloom.AiChat
                 return;
             SetStatus("working");
             _wasStopped = false;
-            _bookChanges.NoteStartOfWork(ChatId, _program.Id);
+            _bookChanges.NoteStartOfWork();
             _bookLocks.WorkingChatId = ChatId;
             _guideTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
@@ -1346,9 +1200,6 @@ namespace Bloom.AiChat
                         AddOrUpdate(_latestReply);
                     }
                     ReportEndOfRequest(problem == null ? "finished" : "failed", category);
-                    // What it did say reports something else, such as what it was about to do.
-                    if (problem != null)
-                        _latestReply = null;
                     OfferUndo(snapshots, unfinished);
                     EndLocks();
                     SetStatus("idle");
@@ -1364,13 +1215,7 @@ namespace Bloom.AiChat
         /// change, because the snapshot tool knows.
         /// </summary>
         /// <param name="unfinished">the books that the AI changed without recording it</param>
-        /// <param name="whyItStopped">what to say when the AI has not said anything itself, or null for the usual words
-        /// </param>
-        internal void OfferUndo(
-            List<JObject> snapshots,
-            List<string> unfinished,
-            string whyItStopped = null
-        )
+        internal void OfferUndo(List<JObject> snapshots, List<string> unfinished)
         {
             if (!snapshots.Any())
                 return;
@@ -1403,13 +1248,9 @@ namespace Bloom.AiChat
             {
                 id = Guid.NewGuid().ToString(),
                 kind = "assistant",
-                text =
-                    whyItStopped
-                    ?? (
-                        unfinished.Any()
-                            ? $"I stopped before I was done, so {NameBooks(unfinished)} {(unfinished.Count == 1 ? "has" : "have")} only part of the change."
-                            : "I stopped, but I had already changed something."
-                    ),
+                text = unfinished.Any()
+                    ? $"I stopped before I was done, so {DescribeBooks(unfinished)} only part of the change."
+                    : "I stopped, but I had already changed something.",
             };
             report.SnapshotBefore = (int)firstDone["snapshot"] - 1;
             report.ChatId = ChatId;
@@ -1418,9 +1259,9 @@ namespace Bloom.AiChat
             AddOrUpdate(report);
         }
 
-        /// <summary>What to call these books at the start of a sentence.</summary>
-        private static string NameBooks(List<string> names) =>
-            names.Count == 1 ? $"\"{names[0]}\"" : $"{names.Count} books";
+        /// <summary>The start of a sentence about what these books have.</summary>
+        private static string DescribeBooks(List<string> names) =>
+            names.Count == 1 ? $"\"{names[0]}\" has" : $"{names.Count} books have";
 
         /// <inheritdoc />
         public void OnModels(AiAssistant from, List<AiModel> models) =>
@@ -1509,19 +1350,6 @@ namespace Bloom.AiChat
         /// <inheritdoc />
         public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) =>
             IfCurrent(from, () => SetUsage(limits));
-
-        /// <inheritdoc />
-        public void OnCredit(AiAssistant from, OpenRouterCredit credit) =>
-            IfCurrent(from, () => SetCredit(credit));
-
-        private void SetCredit(OpenRouterCredit credit)
-        {
-            _credit = credit;
-            SendToSidebar(
-                "credit",
-                new JObject { ["credit"] = credit == null ? null : JObject.FromObject(credit) }
-            );
-        }
 
         private void SetUsage(List<AiUsageLimit> limits)
         {

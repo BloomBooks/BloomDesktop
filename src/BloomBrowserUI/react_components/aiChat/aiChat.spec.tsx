@@ -14,13 +14,11 @@ import { AiChatSettings } from "./AiChatSettings";
 import { setAiChatOpen } from "./aiChatOpen";
 import { AiChatSidebar } from "./AiChatSidebar";
 import { AiChatUsage } from "./AiChatUsage";
-import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import {
     AiAssistantId,
     AiChatStatus,
     IAiAssistantInfo,
     IAiChatMessage,
-    IAiCredit,
     IAiModels,
     IAiSetup,
     splitIntoParts,
@@ -34,12 +32,6 @@ function show(element: React.ReactElement): HTMLElement {
     act(() => root!.render(element));
     return getTestRoot();
 }
-
-beforeEach(() => {
-    vi.spyOn(bloomApi, "postBoolean").mockImplementation(
-        () => undefined as never,
-    );
-});
 
 afterEach(() => {
     act(() => root?.unmount());
@@ -319,11 +311,8 @@ describe("AiChatSidebar", () => {
 });
 
 describe("AiChatSidebar that was left open", () => {
-    // Bloom remembers this, and shows the sidebar by itself the next time.
-    const showLeft = async (
-        isOpen: boolean,
-        messages: IAiChatMessage[] = [],
-    ): Promise<[HTMLElement, () => unknown[]]> => {
+    // Bloom's page remembers this, and shows the sidebar by itself the next time.
+    const showLeftOpen = async (): Promise<[HTMLElement, () => unknown[]]> => {
         vi.resetModules();
         const { AiChatSidebar: FreshSidebar } = await import("./AiChatSidebar");
         const api = await import("../../utils/bloomApi");
@@ -331,24 +320,22 @@ describe("AiChatSidebar that was left open", () => {
         const post = vi
             .spyOn(api, "post")
             .mockImplementation(() => undefined as never);
-        vi.spyOn(api, "get").mockImplementation((url, callback) =>
+        vi.spyOn(api, "get").mockImplementation((_url, callback) =>
             callback({
-                data:
-                    url === "aiChat/isOpen"
-                        ? isOpen
-                        : {
-                              assistant: "claude",
-                              status: "off",
-                              messages,
-                              usage: [],
-                              models: { models: [], model: "", thinking: "" },
-                              inTeamCollection: false,
-                          },
+                data: {
+                    assistant: "claude",
+                    status: "off",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                },
             } as never),
         );
         vi.spyOn(status, "useGetFeatureStatus").mockReturnValue({
             enabled: true,
         } as featureStatus.FeatureStatus);
+        localStorage.setItem("aiChatSidebarOpen", "true");
         return [
             show(<FreshSidebar />),
             () => post.mock.calls.map((call) => call[0]),
@@ -356,51 +343,13 @@ describe("AiChatSidebar that was left open", () => {
     };
 
     it("starts no AI until the person goes to the box for messages", async () => {
-        const [page, posted] = await showLeft(true);
+        const [page, posted] = await showLeftOpen();
         const input = page.querySelector("textarea")!;
         expect(document.activeElement).not.toBe(input);
         expect(posted()).toEqual([]);
 
         act(() => input.focus());
         expect(posted()).toEqual(["aiChat/start"]);
-    });
-
-    it("offers to undo what an AI was doing when Bloom closed, and starts no AI for that", async () => {
-        const [page, posted] = await showLeft(true, [
-            {
-                id: "a",
-                kind: "assistant",
-                text: "Bloom closed before I was done",
-                images: [],
-                undo: "available",
-            },
-        ]);
-        expect(
-            page.querySelector('[data-testid="ai-chat-undo"]'),
-        ).not.toBeNull();
-        expect(posted()).toEqual([]);
-
-        act(() => page.querySelector("textarea")!.focus());
-        expect(posted()).toEqual(["aiChat/start"]);
-    });
-
-    it("stays closed if Bloom says so", async () => {
-        const [page] = await showLeft(false);
-        expect(
-            page.querySelector('[data-testid="ai-chat-sidebar"]'),
-        ).toBeNull();
-        expect(
-            page.querySelector('[data-testid="ai-helper-tab"]'),
-        ).not.toBeNull();
-    });
-
-    it("tells Bloom when the person opens or closes it", () => {
-        setAiChatOpen(true);
-        setAiChatOpen(false);
-        expect(vi.mocked(bloomApi.postBoolean).mock.calls).toEqual([
-            ["aiChat/isOpen", true],
-            ["aiChat/isOpen", false],
-        ]);
     });
 });
 
@@ -519,7 +468,6 @@ describe("AiChatSettings", () => {
                 claude: "Claude Code",
                 codex: "ChatGPT/Codex",
                 gemini: "Gemini",
-                openrouter: "OpenRouter",
             }[id],
             installed: true,
             accounts: [],
@@ -542,7 +490,6 @@ describe("AiChatSettings", () => {
         // What Bloom finds, which a test can change before Bloom looks again.
         let found: IAiAssistantInfo[];
         let tellSetup: (data: unknown) => void;
-        let tellDescribed: () => void;
 
         const kNoModels = { models: [], model: "", thinking: "" };
         const kModels: IAiModels = {
@@ -576,10 +523,8 @@ describe("AiChatSettings", () => {
             vi.spyOn(
                 webSockets,
                 "useSubscribeToWebSocketForObject",
-            ).mockImplementation((_context, event, listener) => {
-                if (event === "described")
-                    tellDescribed = listener as () => void;
-                else tellSetup = listener as (data: unknown) => void;
+            ).mockImplementation((_context, _event, listener) => {
+                tellSetup = listener as (data: unknown) => void;
             });
             const post = vi
                 .spyOn(bloomApi, "postString")
@@ -859,174 +804,6 @@ describe("AiChatSettings", () => {
                 ]);
             },
         );
-
-        it("of a slow program says that Bloom is still checking, and corrects itself", () => {
-            const { page, find, radios } = showSettings([
-                assistant("codex", { checking: true }),
-            ]);
-            expect(page.textContent).toContain("Still checking");
-            expect(find("ai-chat-sign-in-codex")).toBeNull();
-
-            found = [assistant("codex", { accounts: [kWork] })];
-            act(() => tellDescribed());
-
-            expect(page.textContent).not.toContain("Still checking");
-            expect(radios()[0].checked).toBe(true);
-        });
-
-        it("of a program that never answered does not claim that nobody is signed in", () => {
-            const { page, find } = showSettings([
-                assistant("codex", { didNotAnswer: true }),
-            ]);
-            expect(page.textContent).toContain("did not answer");
-            expect(find("ai-chat-sign-in-codex")).not.toBeNull();
-        });
-
-        describe("of OpenRouter", () => {
-            const withCredit = (credit?: IAiCredit) =>
-                assistant("openrouter", {
-                    accounts: credit
-                        ? [{ id: "", offersGoodModel: true, credit }]
-                        : [],
-                });
-            const kBoth: IAiCredit = {
-                keyLimit: 5,
-                keyLeft: 1.5,
-                keyReset: "daily",
-                accountTotal: 20,
-                accountLeft: 8,
-                runsOutFirst: "key",
-            };
-
-            it.each<[string, IAiCredit | undefined, boolean, string]>([
-                ["there is no key", undefined, false, "a key"],
-                ["both have enough", kBoth, true, "key’s limit will stop"],
-                [
-                    "the account has less",
-                    { ...kBoth, accountLeft: 1, runsOutFirst: "account" },
-                    true,
-                    "account’s credit will stop",
-                ],
-                [
-                    "the key's limit is used up",
-                    { ...kBoth, keyLeft: 0, isUsedUp: true },
-                    false,
-                    "limit of this key is used up",
-                ],
-                [
-                    "the account has nothing left",
-                    {
-                        ...kBoth,
-                        accountLeft: 0,
-                        runsOutFirst: "account",
-                        isUsedUp: true,
-                    },
-                    false,
-                    "account has no credit left",
-                ],
-                [
-                    "the key has no limit",
-                    { ...kBoth, keyLimit: null, keyLeft: null },
-                    true,
-                    "None set",
-                ],
-                [
-                    "the key is wrong",
-                    { problem: "wrongKey" },
-                    false,
-                    "does not accept this key",
-                ],
-                [
-                    "OpenRouter cannot be reached",
-                    { problem: "unreachable" },
-                    true,
-                    "could not reach OpenRouter",
-                ],
-            ])("when %s", (_when, credit, canBeChosen, expectedText) => {
-                const { page, radios, find } = showSettings([
-                    withCredit(credit),
-                ]);
-                expect(radios()[0].disabled).toBe(!canBeChosen);
-                expect(page.textContent).toContain(expectedText);
-                expect(page.textContent!.includes("Uses the key")).toBe(
-                    canBeChosen,
-                );
-                // The box for a key is there at once only if nothing else helps.
-                expect(!!find("ai-chat-use-key")).toBe(
-                    !credit || credit.problem === "wrongKey",
-                );
-            });
-
-            it.each([
-                ["key", "https://openrouter.ai/settings/keys"],
-                ["account", "https://openrouter.ai/settings/credits"],
-            ])(
-                "opens the page where the person can change the limit of the %s",
-                (runsOutFirst, url) => {
-                    const { post, find } = showSettings([
-                        withCredit({
-                            ...kBoth,
-                            runsOutFirst: runsOutFirst as "key" | "account",
-                        }),
-                    ]);
-                    act(() => find("ai-chat-more-credit")!.click());
-                    expect(post.mock.calls).toEqual([["link", url]]);
-                },
-            );
-
-            it("gives Bloom the key, and says so if OpenRouter does not accept it", async () => {
-                const { page, postJson, find } = showSettings([withCredit()]);
-                postJson.mockResolvedValue({
-                    data: { problem: "wrongKey" },
-                } as never);
-                const input = find("ai-chat-openrouter-key")!.querySelector(
-                    "input",
-                )!;
-                expect(input.type).toBe("password");
-                const button = () =>
-                    find("ai-chat-use-key") as HTMLButtonElement;
-                expect(button().disabled).toBe(true);
-                act(() => {
-                    // React only notices a change that goes through the browser's own setter.
-                    Object.getOwnPropertyDescriptor(
-                        HTMLInputElement.prototype,
-                        "value",
-                    )!.set!.call(input, "my-key");
-                    input.dispatchEvent(new Event("input", { bubbles: true }));
-                });
-                await act(async () => button().click());
-
-                expect(postJson.mock.calls).toEqual([
-                    ["aiChat/openRouterKey", { key: "my-key" }],
-                ]);
-                expect(page.textContent).toContain(
-                    "Check that you copied all of it",
-                );
-                expect(input.value).toBe("my-key");
-            });
-
-            it("lets the person use another key, and change their mind", () => {
-                const { page, find } = showSettings([withCredit(kBoth)]);
-                act(() => find("ai-chat-other-key")!.click());
-                expect(find("ai-chat-use-key")).not.toBeNull();
-                const cancel = Array.from(page.querySelectorAll("button")).find(
-                    (b) => b.textContent === "Cancel",
-                )!;
-                act(() => cancel.click());
-                expect(find("ai-chat-use-key")).toBeNull();
-            });
-
-            it("installs the program first", () => {
-                const { post, find } = showSettings([
-                    assistant("openrouter", { installed: false }),
-                ]);
-                expect(find("ai-chat-use-key")).toBeNull();
-                act(() => find("ai-chat-install-openrouter")!.click());
-                expect(post.mock.calls).toEqual([
-                    ["aiChat/install", "openrouter"],
-                ]);
-            });
-        });
 
         it("lets Bloom use what it remembers, until the person clicks Look again", () => {
             const { page } = showSettings([assistant("codex")]);
@@ -1334,33 +1111,6 @@ describe("AiChatUsage", () => {
         expect(page.textContent).toBe(
             "5-hour limit0% usedWeekly limit17% used",
         );
-    });
-});
-
-describe("OpenRouterCreditInChat", () => {
-    const credit: IAiCredit = {
-        keyLimit: 5,
-        keyLeft: 4,
-        accountTotal: 200,
-        accountLeft: 2,
-    };
-
-    it.each([
-        ["account" as const, "Your whole OpenRouter accountUS$2.00"],
-        ["key" as const, "This key’s limitUS$4.00"],
-    ])("shows only what runs out first: %s", (runsOutFirst, expected) => {
-        const page = show(
-            <OpenRouterCreditInChat credit={{ ...credit, runsOutFirst }} />,
-        );
-        expect(page.textContent).toContain(expected);
-        expect(page.textContent!.match(/left of/g)!.length).toBe(1);
-    });
-
-    it("shows nothing when Bloom could not ask", () => {
-        const page = show(
-            <OpenRouterCreditInChat credit={{ problem: "unreachable" }} />,
-        );
-        expect(page.textContent).toBe("");
     });
 });
 

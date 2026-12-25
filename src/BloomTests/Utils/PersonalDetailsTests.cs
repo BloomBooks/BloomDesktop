@@ -15,8 +15,6 @@ namespace BloomTests.Utils
         // As it is in JSON, or in a command.
         [TestCase(@"C:\\Users\\ann\\cat.htm", @"C:\\Users\\[user]\\cat.htm")]
         [TestCase(@"Look in C:\Users\ann please", @"Look in C:\Users\[user] please")]
-        [TestCase("My key is sk-or-v1-0123456789abcdef0123, use it", "My key is [key], use it")]
-        [TestCase("a risk-or-reward question", "a risk-or-reward question")]
         [TestCase("Meet @ 5 with 3 users/readers", "Meet @ 5 with 3 users/readers")]
         public void Remove_TakesOutEmailAndAccountName(string text, string expected)
         {

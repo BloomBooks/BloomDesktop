@@ -354,7 +354,6 @@ function createStore(collection) {
 // ---------------------------------------------------------------------------------------------
 
 /** The Git that came with Bloom, which stands beside this package, or else the one on this computer. */
-// Why not LibGit2Sharp: see kGit in build/get-ai-helper-programs.mjs.
 const kGit =
     process.env.CONNECT_MY_AI_GIT ??
     // An installed Bloom, and a developer's.

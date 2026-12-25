@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Bloom.AiChat;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -50,13 +49,6 @@ namespace BloomTests.AiChat
             public void OnNoGoodModel(AiAssistant from) => NoGoodModelCount++;
 
             public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) => Usage = limits;
-
-            // An assistant asks OpenRouter on another thread.
-            public readonly TaskCompletionSource<OpenRouterCredit> Credit =
-                new TaskCompletionSource<OpenRouterCredit>();
-
-            public void OnCredit(AiAssistant from, OpenRouterCredit credit) =>
-                Credit.TrySetResult(credit);
 
             // Null when the test expects none.
             public List<string> Exits;
@@ -109,8 +101,6 @@ namespace BloomTests.AiChat
             protected override void Write(JObject message) => Written.Add(message);
 
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
-
-            public string[] Arguments => GetArguments(@"C:\work").ToArray();
 
             public Dictionary<string, string> Environment
             {
@@ -497,148 +487,6 @@ namespace BloomTests.AiChat
             _codex.Send("something else", new string[0]);
             _codex.Receive("{method:'turn/started',params:{turn:{id:'two'}}}");
             Assert.That((string)_codex.Written.Last()["method"], Is.EqualTo("turn/start"));
-        }
-
-        private class OpenRouterForTest : OpenRouterAssistant
-        {
-            public OpenRouterForTest(IAiAssistantListener listener)
-                : base(AiProgram.Get("openrouter"), listener)
-            {
-                CanHideFiles = () => true;
-            }
-
-            protected override void Write(JObject message) { }
-
-            public void Receive(string line) => HandleOutput(JObject.Parse(line));
-
-            public string[] Arguments => GetArguments(@"C:\work").ToArray();
-        }
-
-        [TestCase(true)]
-        [TestCase(false)]
-        public void Codex_HidesTheFileWithTheKeys_WhereItCan(bool canHideFiles)
-        {
-            using var codex = new CodexForTest(_listener) { CanHideFiles = () => canHideFiles };
-            var arguments = string.Join(" ", codex.Arguments);
-            codex.Receive(
-                "{id:2,result:{data:[{id:'gpt-6.3-astra',isDefault:true,supportedReasoningEfforts:[]}]}}"
-            );
-            codex.Receive("{id:1,result:{thread:{id:'t'}}}");
-            codex.Send("hello", new string[0]);
-            JToken Parameter(string method, string name) =>
-                codex.Written.Single(w => (string)w["method"] == method)["params"][name];
-
-            Assert.That(
-                arguments.Contains("services.blm"),
-                Is.EqualTo(canHideFiles),
-                "the permissions name the file"
-            );
-            // These would take the place of the permissions.
-            Assert.That(Parameter("thread/start", "sandbox") == null, Is.EqualTo(canHideFiles));
-            Assert.That(Parameter("turn/start", "sandboxPolicy") == null, Is.EqualTo(canHideFiles));
-        }
-
-        // What Codex 0.177 says when OpenRouter answers so.
-        [TestCase(
-            "unexpected status 401 Unauthorized: User not found., url: https://x",
-            "does not accept your key",
-            "not-signed-in"
-        )]
-        [TestCase(
-            "unexpected status 403 Forbidden: Key limit exceeded (total limit). Manage it using https://x",
-            "limit of your OpenRouter key is used up",
-            "usage-limit"
-        )]
-        [TestCase(
-            "unexpected status 402 Payment Required: Insufficient credits. Add more using https://x",
-            "account has no credit left",
-            "usage-limit"
-        )]
-        [TestCase(
-            "stream disconnected before completion: Insufficient credits",
-            "account has no credit left",
-            "usage-limit"
-        )]
-        // It does not say which of the two is meant.
-        [TestCase(
-            "unexpected status 402 Payment Required: This request requires more credits, or fewer max_tokens.",
-            "what is left of your key’s limit and of your account",
-            "usage-limit"
-        )]
-        [TestCase(
-            "unexpected status 402 Payment Required: In-flight budget",
-            "wait a minute",
-            "other"
-        )]
-        [TestCase("unexpected status 503: no provider", "503: no provider", "ai-service")]
-        public void OpenRouter_Refuses_SaysWhatThePersonCanDo(
-            string problem,
-            string expected,
-            string expectedCategory
-        )
-        {
-            using var openRouter = new OpenRouterForTest(_listener);
-            openRouter.Receive(
-                new JObject
-                {
-                    ["method"] = "turn/completed",
-                    ["params"] = new JObject
-                    {
-                        ["turn"] = new JObject
-                        {
-                            ["status"] = "failed",
-                            ["error"] = new JObject { ["message"] = problem },
-                        },
-                    },
-                }.ToString()
-            );
-            var told = _listener.Problems.Single();
-            Assert.That(told, Does.Contain(expected));
-            Assert.That(AiChatAnalytics.CategorizeProblem(told), Is.EqualTo(expectedCategory));
-        }
-
-        [Test]
-        public void OpenRouter_OffersOnlyTheModelsThatWeTried_WhateverItLists()
-        {
-            using var openRouter = new OpenRouterForTest(_listener);
-            openRouter.Use("some/new-model", "medium");
-            openRouter.Receive("{id:2,result:{data:[{id:'some/new-model',isDefault:true}]}}");
-            Assert.That(
-                _listener.Models.Select(m => m.id),
-                Is.EqualTo(OpenRouterProgram.Models.Select(m => m.id))
-            );
-            Assert.That(openRouter.Model, Is.EqualTo(OpenRouterProgram.Models[0].id));
-            Assert.That(openRouter.Thinking, Is.EqualTo("medium"));
-        }
-
-        [Test]
-        public async Task OpenRouter_GetsTheKeyWhereNoOtherProgramSeesIt_AndTellsWhatIsLeft()
-        {
-            using var folder = new BloomTemp.TemporaryFolder("AiAssistantTests-keys");
-            using var server = new FakeOpenRouter { GoodKey = "sk-or-v1-secret" };
-            server.Key = "{data:{limit:5,limit_remaining:3}}";
-            Bloom.Utils.ServiceKeyStore.FolderForTests = folder.FolderPath;
-            try
-            {
-                OpenRouterProgram.Key = "sk-or-v1-secret";
-                using var openRouter = new OpenRouterForTest(_listener);
-                Assert.That(string.Join(" ", openRouter.Arguments), Does.Not.Contain("secret"));
-                Assert.That(
-                    openRouter.Arguments,
-                    Does.Contain(
-                        $"shell_environment_policy.exclude=['{OpenRouterProgram.kKeyVariable}']"
-                    )
-                );
-
-                openRouter.AskForUsage();
-
-                var credit = await _listener.Credit.Task.WaitAsync(System.TimeSpan.FromSeconds(30));
-                Assert.That(credit.keyLeft, Is.EqualTo(3));
-            }
-            finally
-            {
-                Bloom.Utils.ServiceKeyStore.FolderForTests = null;
-            }
         }
 
         [Test]

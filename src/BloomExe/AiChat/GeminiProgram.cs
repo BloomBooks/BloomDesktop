@@ -172,14 +172,11 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        protected override async Task<AiAccount> AskForAccount(
-            string exePath,
-            string folder,
-            CancellationToken cancel
-        )
+        protected override async Task<AiAccount> AskForAccount(string exePath, string folder)
         {
-            var status = Run(exePath, "login --status", folder, cancel);
-            using var agy = await Connect(exePath, cancel);
+            using var timeout = new CancellationTokenSource(TimeToAnswer);
+            var status = Run(exePath, "login --status", folder, timeout.Token);
+            using var agy = await Connect(exePath, timeout.Token);
             JObject session;
             try
             {
@@ -187,7 +184,7 @@ namespace Bloom.AiChat
                 session = await agy.Request(
                     "session/new",
                     GeminiAssistant.DescribeSession(ProjectContext.AppDataPath),
-                    cancel
+                    timeout.Token
                 );
             }
             catch (JsonRpcException e) when (e.Code == kAuthenticationRequired)

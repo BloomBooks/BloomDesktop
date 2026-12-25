@@ -98,22 +98,15 @@ and the four libraries that it loads from the official MinGit, 7.7 MB of its 120
 commands all work on local files. **Measured:** all its tests pass with only this Git, and the copies of a 414 MB collection take as long
 as with a full Git, about 1.2 seconds after the first.
 
-**An update of Bloom while that Node or Git is running (tried).** Bloom's updater stops every program that runs from Bloom's folder, and then replaces
-the folder. So an AI that works in its own window loses the command that it was running, and can run it again. The copies for Undo are
-in another place, and work after the update.
-
-**Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. An unsigned installer of
-this branch, built on 25 December 2026, is 152.5 MB. That of the alpha 6.6.1944 is 113.1 MB. In the package, Node takes 36.0 MB of the
-difference, Git 4.0 and the guide 0.4. The delta package from one build of
-this branch to the next, with the same Node, is 2.1 MB.
+**Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. Compressed by itself, it is 34.7 MB with gzip and 23.6 MB with xz. **Not
+verified:** how much it adds to Bloom's installer, because nobody has built an installer with it.
 
 ### How it reaches the person's Claude
 
 **Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The AI Helper
 tab, at the right edge of Bloom's window, gives the guide to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
 paste into the app. Both say where the guide (`SKILL.md`), the open collection and Node are. The tab and "Copy prompt" are built, and
-the installer includes the package, Node and Git. **Tried:** a Bloom unpacked from that installer uses its own Node and Git, on a PATH that has
-neither.
+the installer build now includes the package, Node and Git. No installer has been made with them yet.
 
 **Decided.** This version has no one-time code and no choice of permissions, because Claude works on files and Bloom is not guarding a
 connection. Bloom cannot know that the person pasted the words, so it shows no "connected" indicator.
@@ -123,8 +116,7 @@ connection. Bloom cannot know that the person pasted the words, so it shows no "
 **Decided and built.** Before Claude changes anything, and after each stage, it takes a Git snapshot that is kept outside the
 collection. This is an instruction in the package plus a script, `tools/snapshot/snapshot.mjs`. Claude also tries a change on two or
 three books and shows them before doing the rest, and it leaves uploads and Team Collection check-ins until the person has looked. In the AI
-Helper tab, an Undo button beside the AI's report puts back what the AI recorded as its own, with the same script. If Bloom closes or crashes
-while the AI is changing a book, the tab offers that Undo when the collection is open again. An undo for other
+Helper tab, an Undo button beside the AI's report puts back what the AI recorded as its own, with the same script. An undo for other
 changes in Bloom is outside this effort.
 
 **Decided and built.** The AI locks a book in Bloom before it changes the files (`external/lock-book`). Until the AI has Bloom read the
@@ -166,18 +158,6 @@ below.
 - The AI Helper tab, a chat with the Claude Code, ChatGPT/Codex or Gemini (Google's Antigravity CLI) that is on the computer. Its settings,
   behind the gear, list them with each account, install a missing one, and have the person sign in. They also have "Copy prompt" for people
   who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
-- OpenRouter in the same list, for people who have no subscription to an AI and want to pay by use. They enter a key, or Bloom uses the one
-  that the AI Image Editor has. OpenRouter has no program of its own, so Bloom runs OpenAI's Codex with OpenRouter as its provider, which
-  both document. Claude Code would work only with Claude's models: Anthropic does not support others, and its judgment of which steps are
-  safe needs one. Codex gets a folder of Bloom's own (`CODEX_HOME`), so a person's own sign-in and settings for Codex stay as they are, and
-  both can work at the same time.
-- Who can get at the person's key for OpenRouter. Bloom keeps it encrypted for the Windows user, and gives it to Codex in its environment, never
-  on a command line. With a stand-in for OpenRouter and a made-up key, we had the real Codex (0.177.4, on Windows 11 build 26300) run
-  commands that looked for it. They found it neither in their environment, nor in Codex's folder, nor in the memory of Codex. Bloom's local
-  server gives keys only to Bloom's own pages (`PagePass.cs`). The encrypted file could be decrypted by any program of the person, so Codex
-  is told not to let commands read it. **What remains:** on a computer without the newer sandbox of Windows, Codex cannot hide a file, so a
-  command that sets out to find the key can. The same goes for Claude Code, which has no sandbox on Windows, and for each command that the
-  person lets Codex run outside of it. A limit on the key bounds what that could cost.
 - Analytics about the AI Helper: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
   each undo. What the AI said and what is in the book stay out.
 - "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the
@@ -241,6 +221,9 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 
 ## Open questions
 
+- **How much does Node add to Bloom's installer?** Compressed by itself it is 24 to 35 MB. Building an installer with it will settle this.
+  We should also see what a Bloom update does while the person's Claude is running that `node.exe`, since Windows locks a running program's
+  file.
 - **Should the local API require a key?** The pasted words could carry it. BloomBridge and Bloom's own pages call the same API, so a key
   affects them too.
 - **What do we do about Team Collections?** Today the AI Helper is off in them, both the command and the `external/` endpoints refuse to
@@ -261,8 +244,9 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 
 This work targets Bloom 6.7. **Nothing merges to `master` until John says that `master` is open for 6.7.** Before a merge, these must happen:
 
+- Make an installer with the package, Node and Git, and see how much they add to it.
 - Build the remaining abilities that the first version needs.
-- Answer the question above about the API key.
+- Answer the questions above about installer size and the API key.
 - Write e2e tests for the AI Helper tab, and for finishing a book both with Bloom open and with Bloom closed. So far there are only unit and
   component tests in Bloom. The nightly run has the package's own Node tests.
 - Localize what the AI Helper tab shows.

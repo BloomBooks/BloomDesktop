@@ -11,14 +11,12 @@ import { kBloomBlue } from "../../bloomMaterialUITheme";
 import { postJson, postString } from "../../utils/bloomApi";
 import {
     AiAssistantId,
-    canBeUsed,
     IAiAccount,
     IAiAssistantInfo,
     IAiModels,
 } from "./aiChatConversation";
 import { AiChatModelChooser } from "./AiChatModelChooser";
 import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
-import { OpenRouterKey } from "./OpenRouterCredit";
 
 interface IDescription {
     maker: string;
@@ -77,17 +75,6 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         signIn: "Your web browser will open Google’s page. You can create a free account there.",
         website: "https://antigravity.google/product/antigravity-cli",
     },
-    openrouter: {
-        maker: "One account for the AIs of many makers",
-        // What Gemini Helium cost in December 2026, in three trials.
-        cost: "No plan: you pay for what you use. Adding a quiz to a book costs about 30 to 40 US cents.",
-        paidPlan: "credit on OpenRouter",
-        programName: "Codex",
-        program:
-            "Bloom will install a program from OpenAI that does the work, Codex, about 210 MB. Then you enter your OpenRouter key.",
-        signIn: "You need an OpenRouter account with some credit, and a key that you make there.",
-        website: "https://openai.com/codex",
-    },
 };
 
 // One account of an AI program, which the person can choose. The chosen one grows to show the choice of its models.
@@ -105,7 +92,7 @@ export const AiAssistantCard: React.FunctionComponent<{
     const lessMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     const { id, name } = props.assistant;
     const description = kDescriptions[id];
-    const selectable = canBeUsed(props.account);
+    const selectable = !!props.account?.offersGoodModel;
     return (
         <div
             data-testid={`ai-chat-card-${id}`}
@@ -180,7 +167,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                     <AiChatModelChooser models={props.models} name={name} />
                 </div>
             </Collapse>
-            {(!selectable || (id === "openrouter" && !!props.account)) && (
+            {!selectable && (
                 <div
                     css={css`
                         display: flex;
@@ -224,11 +211,6 @@ function describeMaker(
 }
 
 function describeAccount(account: IAiAccount): string {
-    if (account.credit)
-        // If it cannot be used, the rest of the card says why.
-        return canBeUsed(account)
-            ? "Uses the key that Bloom has for “Edit with AI”"
-            : "";
     const plan =
         account.plan &&
         `${account.plan[0].toUpperCase()}${account.plan.slice(1)} plan`;
@@ -266,14 +248,6 @@ const NextStep: React.FunctionComponent<{
         else postString("aiChat/install", id);
     };
 
-    if (id === "openrouter" && installed) {
-        return (
-            <>
-                {!props.account && <Quiet>{props.description.signIn}</Quiet>}
-                <OpenRouterKey credit={props.account?.credit ?? undefined} />
-            </>
-        );
-    }
     if (confirming) {
         return (
             <>
@@ -391,18 +365,8 @@ const NextStep: React.FunctionComponent<{
             </>
         );
     }
-    if (props.assistant.checking) {
-        return <Progress label="Still checking whether you are signed in" />;
-    }
     return (
         <>
-            {props.assistant.didNotAnswer && (
-                <div role="alert">
-                    {props.description.programName} did not answer, so Bloom
-                    does not know whether you are signed in. You can click “Look
-                    again” below.
-                </div>
-            )}
             <Quiet>
                 {installed
                     ? props.description.signIn

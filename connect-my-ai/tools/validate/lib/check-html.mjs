@@ -87,8 +87,6 @@ const BUILTIN_STYLES = new Set([
     "GameHeader",
 ]);
 
-// What XML allows as the name of an attribute, with letters of any alphabet.
-const IS_XML_NAME = /^[\p{L}_:][\p{L}\p{N}_:.-]*$/u;
 const BLOCKS_THAT_END_A_PARAGRAPH = new Set([
     "div",
     "p",
@@ -275,13 +273,6 @@ const checkStructure = ({
             );
     }
     for (const el of everything) {
-        const wrongName = Object.keys(el.attrs).find((name) => !IS_XML_NAME.test(name));
-        if (wrongName !== undefined)
-            add(
-                "structure/attributes",
-                `${describe(el)} has an attribute named ${wrongName.slice(0, 40)}. A quote inside the value of the attribute before it probably ended that value too early. In data-bubble, every quote is a backtick.`,
-                el,
-            );
         if (el.tag !== "p") continue;
         const block = el.children.find((c) =>
             BLOCKS_THAT_END_A_PARAGRAPH.has(c.tag),
