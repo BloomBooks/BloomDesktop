@@ -25,13 +25,13 @@ namespace BloomTests.web
             );
             ExternalLinkController.RegisterWithApiHandler(_server.ApiHandler);
             new GatewayApi(null).RegisterWithApiHandler(_server.ApiHandler);
-            PagePass.Value = "a secret";
+            PagePass.IsNeeded = true;
         }
 
         [TearDown]
         public void TearDown()
         {
-            PagePass.Value = null;
+            PagePass.IsNeeded = false;
             _server.Dispose();
         }
 

@@ -753,7 +753,7 @@ namespace BloomTests.AiChat
         public async Task CommandThatTheAiRuns_CannotAllowWhatTheAiAsks()
         {
             _api.OnPermissionNeeded(_assistant, "p", "Delete x", "del x");
-            PagePass.Value = "a secret";
+            PagePass.IsNeeded = true;
             try
             {
                 async Task<long> Allow(Dictionary<string, string> headers)
@@ -782,7 +782,7 @@ namespace BloomTests.AiChat
             }
             finally
             {
-                PagePass.Value = null;
+                PagePass.IsNeeded = false;
             }
         }
 

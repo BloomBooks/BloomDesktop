@@ -17,15 +17,18 @@ namespace Bloom.Api
         // Several Blooms can run at once, and a cookie does not belong to one port.
         private static readonly string kName = "bloomPage" + Environment.ProcessId;
 
-        /// <summary>Null as long as Bloom has no browser. Then there is no page to tell from another program.</summary>
-        internal static string Value { get; set; }
+        private static readonly string kValue = Convert.ToHexString(
+            RandomNumberGenerator.GetBytes(32)
+        );
+
+        /// <summary>For tests, whose requests come from no page: false to let in a request without the cookie.</summary>
+        internal static bool IsNeeded { get; set; } = true;
 
         /// <summary>Let the pages of a browser prove that they are Bloom's.</summary>
         public static void GiveTo(CoreWebView2 browser)
         {
-            Value ??= Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             // The host of BloomServer.ServerUrl, and of the server that developers use.
-            var cookie = browser.CookieManager.CreateCookie(kName, Value, "localhost", "/");
+            var cookie = browser.CookieManager.CreateCookie(kName, kValue, "localhost", "/");
             cookie.IsHttpOnly = true;
             cookie.SameSite = CoreWebView2CookieSameSiteKind.Strict;
             browser.CookieManager.AddOrUpdateCookie(cookie);
@@ -41,13 +44,13 @@ namespace Bloom.Api
                 request.GetHeader("Sec-Fetch-Site")
             )
             && (
-                Value == null
+                !IsNeeded
                 || (request.GetHeader("Cookie") ?? "")
                     .Split(';')
-                    .Any(cookie => cookie.Trim() == $"{kName}={Value}")
+                    .Any(cookie => cookie.Trim() == $"{kName}={kValue}")
             );
 
         /// <summary>For tests: the header that a page sends.</summary>
-        internal static string Header => $"{kName}={Value}";
+        internal static string Header => $"{kName}={kValue}";
     }
 }

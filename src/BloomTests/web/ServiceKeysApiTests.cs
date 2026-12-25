@@ -58,12 +58,12 @@ namespace BloomTests.web
         [TestCase("serviceKeys/key?name=OR", false)]
         [TestCase("serviceKeys/keys?prefix=O", true)]
         [TestCase("serviceKeys/keys?prefix=O", false)]
-        public async Task Keys_OnceBloomShowsPages_AreOnlyForThose(string endpoint, bool isPage)
+        public async Task Keys_AreOnlyForBloomsPages(string endpoint, bool isPage)
         {
             ServiceKeyStore.Set("OR", "my key");
             try
             {
-                PagePass.Value = "a secret";
+                PagePass.IsNeeded = true;
                 var request = new PretendRequestInfo(
                     BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endpoint,
                     headers: new Dictionary<string, string>
@@ -82,7 +82,7 @@ namespace BloomTests.web
             }
             finally
             {
-                PagePass.Value = null;
+                PagePass.IsNeeded = false;
             }
         }
 
