@@ -4,7 +4,6 @@
 
 import path from "node:path";
 import { listOption, plural, runTool, ToolError } from "../lib/command.mjs";
-import { outsideSandbox } from "../lib/sandbox.mjs";
 import { measureBook, withBrowser } from "./browser.mjs";
 import { openBooks } from "./sources.mjs";
 
@@ -186,5 +185,5 @@ await runTool(
     import.meta.url,
     kUsage,
     { show: text, hide: text, matter: { type: "boolean" } },
-    outsideSandbox(import.meta.url, main),
+    main,
 );

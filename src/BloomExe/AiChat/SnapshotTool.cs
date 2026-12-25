@@ -141,10 +141,10 @@ namespace Bloom.AiChat
             return code == 0 ? output : throw new ApplicationException(errors);
         }
 
-        /// <summary>
-        /// How to run one of the guide's tools, given by its path in connect-my-ai/tools, with no window.
-        /// </summary>
-        internal static ProcessStartInfo GetStartInfo(string tool, IEnumerable<string> arguments)
+        private static (int code, string output, string errors) RunTool(
+            string tool,
+            params string[] arguments
+        )
         {
             var start = new ProcessStartInfo
             {
@@ -161,15 +161,7 @@ namespace Bloom.AiChat
             );
             foreach (var argument in arguments)
                 start.ArgumentList.Add(argument);
-            return start;
-        }
-
-        private static (int code, string output, string errors) RunTool(
-            string tool,
-            params string[] arguments
-        )
-        {
-            using var process = Process.Start(GetStartInfo(tool, arguments));
+            using var process = Process.Start(start);
             // Both must be read, or the tool could wait for room to write.
             var errors = process.StandardError.ReadToEndAsync();
             var output = process.StandardOutput.ReadToEnd();

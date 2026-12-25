@@ -74,7 +74,5 @@ for (const folder of booksInCollection(collection)) {
 - **When a book does not look as you expected, skip it and report it.** Pages from before Bloom 6.2 have older markup
   for pictures: see [../format/canvas.md](../format/canvas.md).
 - **Write files with Node.** In Windows PowerShell, `Set-Content` and `>` ruin the letters of many languages.
-- **Keep a program in a file**, not in `node -e "…"`, where PowerShell changes quotes and `$` before Node sees them. In a
-  command, a path goes in double quotes, since the curly ’ of a title ends a text in single quotes.
 - **New ids** are `crypto.randomUUID()`, with an `i` in front for a recording.
 - **Keep the person's exceptions in a list** that the program reads ("leave page 12 of Little Goat").

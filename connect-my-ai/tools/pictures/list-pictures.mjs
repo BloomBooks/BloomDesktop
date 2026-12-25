@@ -4,7 +4,6 @@
 
 import path from "node:path";
 import { numberOption, plural, runTool } from "../lib/command.mjs";
-import { outsideSandbox } from "../lib/sandbox.mjs";
 import { findBooks } from "../lib/books.mjs";
 import {
     hasCredit,
@@ -201,5 +200,5 @@ await runTool(
     import.meta.url,
     kUsage,
     { below: { type: "string" }, estimate: { type: "boolean" } },
-    outsideSandbox(import.meta.url, main),
+    main,
 );

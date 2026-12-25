@@ -22,14 +22,7 @@ import {
     isWrittenByBloom,
     unitOf,
 } from "../lib/collection-files.mjs";
-import {
-    hintOnQuotes,
-    isInside,
-    isMainProgram,
-    realFolderOf,
-    ToolError,
-} from "../lib/command.mjs";
-import { isShutInByWindows, kAskToBeLetOut } from "../lib/sandbox.mjs";
+import { isMainProgram, ToolError } from "../lib/command.mjs";
 
 const kUsage = `Keeps copies of a Bloom collection so that changes can be undone.
 
@@ -117,9 +110,7 @@ export function findCollection(given) {
     )
         folder = path.dirname(folder);
     if (!fs.existsSync(folder))
-        throw new ToolError(
-            `There is no folder at ${folder}.${hintOnQuotes(folder)}`,
-        );
+        throw new ToolError(`There is no folder at ${folder}`);
     folder = fs.realpathSync.native(folder);
     if (!collectionFile(folder)) {
         const parent = path.dirname(folder);
@@ -156,8 +147,6 @@ function collectionId(folder) {
 export function storesRoot() {
     if (process.env.CONNECT_MY_AI_SNAPSHOTS)
         return path.resolve(process.env.CONNECT_MY_AI_SNAPSHOTS);
-    // What we write in the folder that we would take would be gone when this command ends.
-    if (isShutInByWindows()) throw new ToolError(kAskToBeLetOut);
     const parent =
         process.platform === "win32"
             ? (process.env.LOCALAPPDATA ??
@@ -197,6 +186,12 @@ function writeStoreInfo(store) {
         JSON.stringify({ collection, id }, null, 2),
     );
 }
+
+/** Whether a path is that of a folder or of something in it. */
+const isInside = (inner, folder) => {
+    const relative = path.relative(folder, inner);
+    return !relative.startsWith("..") && !path.isAbsolute(relative);
+};
 
 /** Whether a folder is in the computer's folder for temporary files, as the scratch copies of a test are. */
 const isTemporary = (folder) =>
@@ -260,7 +255,6 @@ function findStore(collection, movedFrom, notes) {
 // housekeeping of its own. Files over 1 MB are nearly all pictures, sound and video that are already
 // compressed, so they are stored as they are.
 const kGitSettings = `[core]
-	hooksPath = /dev/null
 	repositoryformatversion = 0
 	bare = false
 	autocrlf = false
@@ -282,36 +276,6 @@ const kGitSettings = `[core]
 [maintenance]
 	auto = false
 `;
-// This outranks any .gitattributes file inside a book, so bytes are always kept as they are.
-const kGitAttributes = "* -text -filter -ident -diff\n";
-
-/**
- * Puts Git's settings for a store back as we want them. Git runs the commands that its settings name. Bloom starts us
- * outside of the sandbox that an AI can be in, and that AI may write in the store.
- */
-function writeGitSettings(gitDir) {
-    if (
-        !isInside(
-            fs.realpathSync.native(gitDir),
-            fs.realpathSync.native(storesRoot()),
-        )
-    )
-        throw new ToolError(
-            `The kept copies are not in ${gitDir}, but a link to another place is.`,
-        );
-    for (const [name, content] of [
-        ["config", kGitSettings],
-        ["info/attributes", kGitAttributes],
-    ]) {
-        const file = path.join(gitDir, name);
-        if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === content)
-            continue;
-        fs.rmSync(file, { force: true });
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, content);
-    }
-}
-
 // The first snapshot of a big collection is much faster when smaller pictures are left as they are
 // too. Later snapshots hold mostly pages, which are worth compressing.
 const kFirstSnapshotThreshold = "core.bigFileThreshold=32k";
@@ -333,7 +297,13 @@ function createStore(collection) {
     const store = { folder, collection, id: collectionId(collection) };
     const gitDir = path.join(folder, "git");
     runGit(["init", "--quiet", "--bare", gitDir], { gitDir: undefined });
-    writeGitSettings(gitDir);
+    fs.writeFileSync(path.join(gitDir, "config"), kGitSettings);
+    // This outranks any .gitattributes file inside a book, so bytes are always kept as they are.
+    fs.mkdirSync(path.join(gitDir, "info"), { recursive: true });
+    fs.writeFileSync(
+        path.join(gitDir, "info", "attributes"),
+        "* -text -filter -ident -diff\n",
+    );
     // Last, because a folder without this file is not looked at: an interrupted start is ignored.
     writeStoreInfo(store);
     return store;
@@ -374,12 +344,7 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
         LC_ALL: "C",
     });
     // Passing both folders in the environment is what keeps a .git file out of the collection.
-    if (gitDir) {
-        writeGitSettings(gitDir);
-        env.GIT_DIR = gitDir;
-        // Otherwise a file in the store could name another folder with other settings.
-        env.GIT_COMMON_DIR = gitDir;
-    }
+    if (gitDir) env.GIT_DIR = gitDir;
     if (workTree) env.GIT_WORK_TREE = workTree;
     if (indexFile) env.GIT_INDEX_FILE = indexFile;
     const result = spawnSync(kGit, args, {
@@ -589,14 +554,7 @@ class Snapshots {
             "\0",
         )) {
             const match = line.match(/^\d+ blob (\w+)\t([\s\S]+)$/);
-            if (!match) continue;
-            const file = path.resolve(this.collection, match[2]);
-            // We never store such a one, but whoever can write in the store can.
-            if (!isInside(file, this.collection))
-                throw new ToolError(
-                    `The kept copies in ${this.store.folder} are damaged: they have a file outside of the collection, ${match[2]}`,
-                );
-            files.set(match[2], { sha: match[1] });
+            if (match) files.set(match[2], { sha: match[1] });
         }
         this.knownFiles.set(tree, files);
         return files;
@@ -950,7 +908,6 @@ export function restore(given, name, only = [], options = {}) {
         "before",
         `Going back to snapshot ${target.number}`,
     );
-    checkForLinks(snapshots.collection, plan);
     keepBloomsOwnFiles(snapshots.collection, sameBook, plan);
     writeFiles(snapshots, target.tree, plan);
 
@@ -1006,15 +963,6 @@ function matchRenamedBooks(snapshots, oldTree, newTree) {
                 renamed.set(newFolder, oldFolder);
     }
     return renamed;
-}
-
-/** Refuses to go on when a folder of the collection is a link, because we would then change files somewhere else. */
-function checkForLinks(root, plan) {
-    for (const folder of new Set(plan.map((c) => path.dirname(c.path))))
-        if (!isInside(realFolderOf(path.join(root, folder, "x")), root))
-            throw new ToolError(
-                `Nothing was put back, because ${folder} is a link to a folder outside of the collection.`,
-            );
 }
 
 /**

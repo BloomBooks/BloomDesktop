@@ -17,17 +17,7 @@ import {
     rawText,
     readText,
 } from "../lib/books.mjs";
-import {
-    hintOnQuotes,
-    isMainProgram,
-    plural,
-    ToolError,
-} from "../lib/command.mjs";
-import {
-    kAskToBeLetOut,
-    localAppData,
-    runThroughBloom,
-} from "../lib/sandbox.mjs";
+import { isMainProgram, plural, ToolError } from "../lib/command.mjs";
 
 const kUsage = `Asks Bloom about itself, and has it finish or check books and redraw their pictures.
 
@@ -122,7 +112,7 @@ function describeExe(exe) {
  * beside the new one, in folders such as app-6.2.7111. Only the newest of each product counts.
  */
 function installedBlooms() {
-    const root = localAppData();
+    const root = process.env.LOCALAPPDATA;
     const newestOf = (product) =>
         fs
             .readdirSync(path.join(root, product))
@@ -184,42 +174,15 @@ function runPowerShellForJson(script) {
  * ports from 8089, 8092, 8095... The first is for HTTP, but Windows itself listens there for Bloom, so
  * what identifies a Bloom is the second, its web socket.
  */
-const bloomProcesses = () =>
-    bloomsAmong(
-        runPowerShellForJson(`
+function bloomProcesses() {
+    const processes = runPowerShellForJson(`
         $ports = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
             Where-Object { $_.LocalPort -ge 8089 -and $_.LocalPort -lt 8149 })
-        ConvertTo-Json -Compress -Depth 4 @{
-            # Process 4 is Windows itself, which always runs.
-            seesOthers = [bool](Get-Process -Id 4 -ErrorAction SilentlyContinue)
-            processes = @(Get-Process Bloom* -ErrorAction SilentlyContinue | ForEach-Object {
-                $id = $_.Id
-                @{ id = $id; name = $_.ProcessName; path = $_.Path; ports = @($ports | Where-Object OwningProcess -eq $id | ForEach-Object { [int]$_.LocalPort }) }
-            })
-        }`),
-    );
-
-/**
- * The Blooms among some processes. Throws when there can be one that we do not see, since a caller that
- * takes this for "no Bloom is running" changes a book that Bloom then saves its older copy over.
- */
-export function bloomsAmong({ seesOthers, processes }) {
-    if (!seesOthers)
-        throw new PersonMustAct(
-            `Not known whether Bloom is running, so change no books yet. ${kAskToBeLetOut}`,
-        );
-    if (
-        processes.some(
-            (p) =>
-                !p.path &&
-                /^bloom(alpha|beta|release)?(internal)?$/i.test(p.name),
-        )
-    )
-        throw new PersonMustAct(
-            "Bloom is running, but this command may not find out what it has open, so change no books yet. If the app that runs you shuts its commands in (a sandbox), ask for permission to run this command outside of that. Otherwise the person has started Bloom as an administrator: ask them to close it and start it in the usual way.",
-        );
+        ConvertTo-Json -Compress @(Get-Process Bloom* -ErrorAction SilentlyContinue | Where-Object { $_.Path } | ForEach-Object {
+            $id = $_.Id
+            @{ id = $id; path = $_.Path; ports = @($ports | Where-Object OwningProcess -eq $id | ForEach-Object { [int]$_.LocalPort }) }
+        })`);
     return processes.filter(({ path: exe }) => {
-        if (!exe) return false;
         const name = path.basename(exe).toLowerCase();
         // Not Bloom's helper programs, nor other products whose names start the same way.
         return (
@@ -320,9 +283,7 @@ function findBooks(folders) {
     return folders.flatMap((given) => {
         const folder = path.resolve(given);
         if (!fs.existsSync(folder))
-            throw new ToolError(
-                `There is no such folder as ${folder}.${hintOnQuotes(folder)}`,
-            );
+            throw new ToolError(`There is no such folder as ${folder}`);
         if (isBook(folder)) {
             if (!settingsFile(path.dirname(folder)))
                 throw new ToolError(`${folder} is not in a collection`);
@@ -386,13 +347,7 @@ export function chooseBloom(option, openIn) {
 
 /** Run a Bloom (from describeExe) with a command. Resolves to { code, stdout, stderr }. `onStderr` gets
  * standard error as it comes. */
-export function runBloom({ exe, acceptsSettingsFolder }, args, onStderr) {
-    // Then we run outside of the sandbox of the AI that asked, which can start a program that passes for a Bloom.
-    const only = process.env.CONNECT_MY_AI_ONLY_BLOOM;
-    if (only && !sameFolder(exe, only))
-        throw new ToolError(
-            `You may only use the Bloom that you work for, and not ${exe}.`,
-        );
+function runBloom({ exe, acceptsSettingsFolder }, args, onStderr) {
     // For trying this out without touching the settings of the Bloom that the person uses.
     const settings = process.env.BLOOM_USER_SETTINGS_FOLDER;
     if (settings && acceptsSettingsFolder)
@@ -431,14 +386,7 @@ async function runBloomForJson(bloom, args, onStderr) {
 
 async function find() {
     const installed = installedBlooms();
-    let running = [];
-    let notKnown;
-    try {
-        running = await runningBlooms();
-    } catch (e) {
-        if (!(e instanceof PersonMustAct)) throw e;
-        notKnown = e.message;
-    }
+    const running = await runningBlooms();
     const lines = ["Installed:"];
     const abilities = (b) =>
         [
@@ -486,12 +434,8 @@ async function find() {
                 `      This version of Bloom does not say ${missing.join(", or ")}.`,
             );
     }
-    if (!running.length) lines.push(`  ${notKnown ?? "none"}`);
-    return {
-        exitCode: notKnown ? 2 : 0,
-        result: { installed, running, notKnown },
-        lines,
-    };
+    if (!running.length) lines.push("  none");
+    return { exitCode: 0, result: { installed, running }, lines };
 }
 
 /** What to call a page: its number, or what kind of front or back matter it is. */
@@ -1380,8 +1324,6 @@ async function main(args) {
         return command === undefined ? 0 : 1;
     }
     try {
-        const code = await runThroughBloom(import.meta.url);
-        if (code !== undefined) return code;
         const { exitCode, result, lines } =
             run === find ? await find() : await run(folders, options);
         if (options.json) console.log(JSON.stringify(result, null, 1));
