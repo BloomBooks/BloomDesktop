@@ -30,6 +30,7 @@ All the tools with a "before" accept that.
 | Save the books before and after each stage, and undo | `snapshot/snapshot.mjs take "<collection>" "<what comes next>"`. **Its `restore` writes** |
 | Make a new book from an old one | `copy-book/copy-book.mjs "<book>" --name "<new name>" --write`. **Writes** a new book |
 | Put the credit of the old picture file into the new one | `pictures/copy-credit.mjs dog.png dog-new.png`. **Writes** the second file |
+| Have pictures redrawn, cleaned up or changed by Bloom's AI Image Editor | `bloom/bloom.mjs estimate-pictures`, `make-pictures`, then `use-pictures`: [pictures-and-sound.md](pictures-and-sound.md). **Costs money, and the last one writes** |
 | Change a book's words, pages, panes, styles, pictures | your own program: [writing-a-program.md](writing-a-program.md) |
 | Have Bloom lay out the pages and bring the books up to date | `bloom/bloom.mjs finish "<book>"`. **Writes** |
 | Have an open Bloom read a book again | `bloom/bloom.mjs refresh "<book>"` |

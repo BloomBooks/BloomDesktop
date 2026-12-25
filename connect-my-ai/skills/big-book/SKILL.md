@@ -39,7 +39,8 @@ The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs
 6. **The note for Bloom** that the layout changed (`layoutAgainEdit`), and then `bloom.mjs finish`.
 
 **The pictures** stay. List those that are too coarse for the new size with `list-pictures.mjs --below 150`. A picture
-that is seen from a few steps away can do with less. Making a file larger adds no detail; Bloom's AI Image Editor can.
+that is seen from a few steps away can do with less. Making a file larger adds no detail; Bloom's AI Image Editor can
+([../../core/pictures-and-sound.md](../../core/pictures-and-sound.md), its tool `improve_quality`).
 
 ## Finding the right size
 

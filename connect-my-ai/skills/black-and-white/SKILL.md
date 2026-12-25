@@ -8,23 +8,43 @@ description: Make a black and white version of a color Bloom book that looks goo
 The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs`, and work on that. Read
 [../../core/working-safely.md](../../core/working-safely.md) first.
 
-**Offer to have the pictures redrawn first.** Bloom's AI Image Editor has the style "Black & White for Printing" (Change
-Style), which gives ink drawings that print best. You cannot run it, and it costs a little for each picture. So make the
-copy with its pictures still in color, guide the person to the editor, and do the rest of this page around it:
-[../../core/pictures-and-sound.md](../../core/pictures-and-sound.md). When they asked for pictures that are *redrawn*, a
-conversion is not what they asked for. Convert, as below, when they have no account for the editor and do not want one, or
-when the drawings have dark outlines and free is what matters.
+**Have Bloom's AI Image Editor redraw the pictures.** Its style "Black & White for Printing" gives ink drawings, which
+print best. You run it yourself, and it costs the person a cent or two for each picture. Follow "Redraw the pictures". Only
+when that is not possible, or the person wants it free, follow "Convert the pictures to gray".
+
+## Redraw the pictures
+
+Read "Bloom's AI Image Editor" in [../../core/pictures-and-sound.md](../../core/pictures-and-sound.md) first. It has the
+rule about the cost.
+
+1. **Copy the book, with its pictures in color**, because color is what the editor draws from. If the pictures of a copy are
+   gray already, put the color files back first.
+   `node <package>/tools/copy-book/copy-book.mjs "<book>" --name "<title> - black and white" --write`
+2. **Settle the page size.** A picture is made at the size of its place, so a phone-shaped book gives small ones. If the
+   book is phone-shaped and is to be printed, offer the paper size now ([../big-book/SKILL.md](../big-book/SKILL.md)).
+3. `bloom.mjs finish "<the copy>"`, then
+   `bloom.mjs estimate-pictures "<the copy>" --tool change_style --set styleId=print-black-and-white`.
+4. **Make one picture first**, with `make-pictures`, the same options and `--picture <file>`. Look at the old and the new
+   one: is everyone there, with their skin tone, hands and faces? Lettering in a picture is easily spoiled.
+5. Make them all with the same command, without `--picture`. The first one is made again, which costs a cent. Look at all
+   of them. For one that came out wrong, run it again, with `--set "extraInstructions=<what to keep or change>"`.
+6. `use-pictures "<the copy>" <result id>...`, one result for each picture. Then do "What is not a picture", below.
+
+When Bloom says that its editor works only in the window, make the copy, guide the person to Change Style in the editor,
+and do the rest around it.
+
+## Convert the pictures to gray
 
 An ordinary conversion to gray turns bright colors into a dark mud that swallows ink, and a hard cut to pure black and
 white breaks thin lines. `to-gray.mjs` takes the brightest of red, green and blue instead, so strong colors go nearly
 white and ink lines stay dark. It keeps each picture's shape and credit.
 
-## 1. Choose the books, if the person leaves it to you
+### 1. Choose the books, if the person leaves it to you
 
 `page-pictures.mjs "<collection>" --out <folder>` shows some pages of every book. **Drawings with dark outlines work
 best.** Pale paintings come out faint, and dark paintings and photos eat ink. Those need the AI Image Editor.
 
-## 2. Find the setting for each book
+### 2. Find the setting for each book
 
 ```
 node <package>/skills/black-and-white/to-gray.mjs "<book>" --out <work folder>/try1
@@ -36,14 +56,16 @@ until people are whole again: the four books that we converted needed 0, 0, 35 a
 pictures of a book, or it looks patched together. Show the person one picture of each kind in two settings, and let them
 choose.
 
-## 3. Make the copy gray
+### 3. Make the copy gray
 
 ```
 node <package>/tools/copy-book/copy-book.mjs "<book>" --name "<title> - black and white" --write
 node <package>/skills/black-and-white/to-gray.mjs "<the copy>" --write --mix 35
 ```
 
-Then change by your own program what is not a picture:
+## What is not a picture
+
+Change this by your own program, whichever way you took:
 
 - **The cover's color** to white: `cover-background-color` in `appearance.json`, or the `coverColor` rule in the head
   when there is no such file ([../../format/appearance.md](../../format/appearance.md)).
@@ -55,7 +77,7 @@ Then change by your own program what is not a picture:
 Colors of a story can matter: "the red ball", or a page where the reader matches colors. Look for them, and tell the
 person which pages.
 
-Title and page size stay. If the book is phone-shaped and is to be printed, say so, and offer the paper size as a second
+The title stays, and the page size stays unless the person wants another. If the book is phone-shaped and is to be printed, say so, and offer the paper size as a second
 step ([../big-book/SKILL.md](../big-book/SKILL.md)). Logos on the front and back pages stay in color, since Bloom puts
 them there.
 
