@@ -20,8 +20,9 @@ rule about the cost.
 1. **Copy the book, with its pictures in color**, because color is what the editor draws from. If the pictures of a copy are
    gray already, put the color files back first.
    `node <package>/tools/copy-book/copy-book.mjs "<book>" --name "<title> - black and white" --write`
-2. **Settle the page size.** A picture is made at the size of its place, so a phone-shaped book gives small ones. If the
-   book is phone-shaped and is to be printed, offer the paper size now ([../big-book/SKILL.md](../big-book/SKILL.md)).
+2. **Settle the page size before any picture is made**, because each is made at the size of its place on the page, and
+   pictures made for a phone are too small for paper. If the book is phone-shaped, ask the person now which paper they will
+   print on, and change the copy first ([../big-book/SKILL.md](../big-book/SKILL.md)).
 3. `bloom.mjs finish "<the copy>"`, then
    `bloom.mjs estimate-pictures "<the copy>" --tool change_style --set styleId=print-black-and-white`.
 4. **Make one picture first**, with `make-pictures`, the same options and `--picture <file>`. Look at the old and the new
@@ -77,9 +78,8 @@ Change this by your own program, whichever way you took:
 Colors of a story can matter: "the red ball", or a page where the reader matches colors. Look for them, and tell the
 person which pages.
 
-The title stays, and the page size stays unless the person wants another. If the book is phone-shaped and is to be printed, say so, and offer the paper size as a second
-step ([../big-book/SKILL.md](../big-book/SKILL.md)). Logos on the front and back pages stay in color, since Bloom puts
-them there.
+The title stays, and the page size stays unless the person wants another. Logos on the front and back pages stay in
+color, since Bloom puts them there.
 
 ## Done when
 
