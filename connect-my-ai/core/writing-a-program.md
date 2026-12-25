@@ -48,7 +48,8 @@ for (const folder of booksInCollection(collection)) {
   Another place for a divider: `...shareEdits(page, "", 45, html)` in `lib/panes.mjs` gives the lower or right pane of the
   first split 45% of the page. Put `layoutAgainEdit(document)` with it.
 - `readBooks` in `lib/books.mjs` gives a book's pages and texts with their languages, whether they show, and whether
-  they are recorded.
+  they are recorded. For a whole collection, give it a function too, `readBooks([collection], (book) => …)`. It keeps only
+  what that returns for each book, because hundreds of whole books do not fit in memory.
 
 ## Changing words
 

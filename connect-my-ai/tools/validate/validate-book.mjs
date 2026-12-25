@@ -7,6 +7,7 @@ import {
     checkBook,
     checkUniqueInstanceIds,
 } from "./lib/check-book.mjs";
+import { plural } from "../lib/command.mjs";
 import { RULES, RULES_BY_ID } from "./lib/rules.mjs";
 
 const USAGE = `Usage: node validate-book.mjs <book folder, .htm file, or collection folder> [more...] [options]
@@ -34,8 +35,6 @@ const countBySeverity = (findings) =>
             findings.filter((f) => f.severity === s).length,
         ]),
     );
-
-const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** Where a finding is, for a reader of the report. */
 const whereText = (finding) => {

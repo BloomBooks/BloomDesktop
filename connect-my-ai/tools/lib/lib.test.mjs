@@ -11,6 +11,7 @@ import {
     layoutAgainEdit,
     parseBook,
     readBook,
+    readBooks,
     readCollection,
 } from "./books.mjs";
 import { hasCredit, pageMillimeters, pictureSize, readCredit } from "./pictures.mjs";
@@ -27,6 +28,7 @@ import {
 } from "./testing.mjs";
 import { pathWithout, shareEdits } from "./panes.mjs";
 import { styleSize, styleSizeEdit } from "./styles.mjs";
+import { escapeHtml, unescapeXml } from "./command.mjs";
 import { cssChecksum, themeOf } from "./theme.mjs";
 import { sentenceAround, splitWords } from "./words.mjs";
 import { makeXlsx } from "./xlsx.mjs";
@@ -98,6 +100,22 @@ test("page numbers follow what is printed, and else Bloom's way to count", (t) =
         ),
         ["page at position 1", "page 2", "page 1"],
     );
+});
+
+test("many books are read one at a time, and only what is made of each is kept", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    for (const name of ["Cat", "Dog", "Eel"]) makeBook(name, { pages: [page(1, "")] });
+    const { books, problems } = readBooks([folder], (book) => {
+        if (book.name === "Dog") throw new Error("It bites");
+        return book.name;
+    });
+    assert.deepEqual(books, ["Cat", "Eel"]);
+    assert.match(problems.join(), /Dog: It bites$/);
+});
+
+test("characters that XML writes in another way are read once, and not twice", () => {
+    assert.equal(unescapeXml("&#65;&#x42; &lt;b&gt; &amp;lt; &nbsp;"), "AB <b> &lt; &nbsp;");
+    assert.equal(unescapeXml(escapeHtml('"<&amp;>"')), '"<&amp;>"');
 });
 
 // ---- styles and dividers ----
@@ -238,6 +256,20 @@ for (const {
         assert.equal(found.theme, expected, found.why);
         assert.equal(found.isForecast, isForecast);
     });
+
+test("theme: two stylesheets with one replacement in Bloom are both known", (t) => {
+    const { root, folder, makeBook } = makeCollection(t);
+    fakeBloom(t, root);
+    const other = `/* another version */ ${kKnownCss}`;
+    const file = path.join(root, "Bloom/browser/appearanceMigrations/known/appearance.json");
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("111", cssChecksum(other)));
+    fs.writeFileSync(path.join(folder, "customCollectionStyles.css"), other);
+    const book = makeBook("Cat", {
+        pages: [page(1, "")],
+        files: { "customBookStyles.css": kKnownCss },
+    });
+    assert.equal(themeOf(book).theme, "zero-margin-ebook");
+});
 
 // ---- pictures ----
 

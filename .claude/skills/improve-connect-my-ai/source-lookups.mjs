@@ -1,7 +1,6 @@
 // In the developer's own sessions the AI has Bloom's source, and answers questions by reading it. The AI
 // of a person who only has Bloom cannot, so each such answer may be a fact that the guide should give.
 
-import { formats } from "./transcripts.mjs";
 import { analyzeSession } from "./digest.mjs";
 
 const productSource = /(^|\/)src\/(BloomExe|BloomBrowserUI|content)\//i;
@@ -9,7 +8,7 @@ const editingTools = new Set(["Edit", "Write", "NotebookEdit"]);
 
 /** Requests since a time that asked about books or features, were answered from the source, and changed no file. */
 export async function findSourceLookups(file, since) {
-    const session = await analyzeSession(file, { format: formats[0] });
+    const session = await analyzeSession(file);
     if (session.connect) return [];
     return session.requests.flatMap((request) => {
         if (request.start < since || !asksAboutBooks(request.text)) return [];

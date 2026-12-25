@@ -1,10 +1,11 @@
-// The text of one language across books, for the two tools in this folder.
+// The text of one language across books, for the tools in this folder and for skills/find-misspellings.
 
-import { plural, ToolError } from "../lib/command.mjs";
+import { plural, ToolError, writeOutput } from "../lib/command.mjs";
 import { kKinds, readBooks } from "../lib/books.mjs";
 import { countWords, kUsualMarks, splitWords } from "../lib/words.mjs";
+import { makeXlsx } from "../lib/xlsx.mjs";
 
-/** Options that the tools in this folder share. */
+/** Options that these tools share. */
 export const kTextOptions = {
     lang: { type: "string" },
     out: { type: "string" },
@@ -20,9 +21,12 @@ export const kTextHelp = `  --lang <tag>          the language, such as snk. Wit
                         The title is always included, once for each book.
   --shown-only          only text that shows on the page, not that of hidden languages`;
 
-/** The wanted paragraphs: { books, problems, texts }, where each text also has its `book`. */
+/** The wanted paragraphs: { problems, texts }, where each text also has its `book`. */
 export function readTexts(given, options) {
-    const { books, problems } = readBooks(given);
+    const { books, problems } = readBooks(given, ({ name, texts }) => ({
+        name,
+        texts,
+    }));
     if (!options.lang)
         throw new ToolError(
             `Choose a language with --lang.\n${languagesIn(books)}`,
@@ -39,7 +43,7 @@ export function readTexts(given, options) {
         throw new ToolError(
             `These books have no text in "${options.lang}".\n${languagesIn(books)}`,
         );
-    return { books, problems, texts };
+    return { problems, texts };
 }
 
 function languagesIn(books) {
@@ -80,6 +84,24 @@ export const wordsOf = (text, options) =>
 /** A place, as a person finds it: "page 4", "page 4 (picture description)", "title". */
 export const placeOf = (t) =>
     t.kind === kKinds.description ? `${t.page} (picture description)` : t.page;
+
+/**
+ * Writes what a tool found where the caller wants it: `json` into a .json file, and into any other a spreadsheet
+ * with a row for each of `items`. Each of `columns` is { title, width, value }. Returns the path.
+ */
+export const writeList = (file, { json, name, columns, items }) =>
+    writeOutput(
+        file,
+        /\.json$/i.test(file)
+            ? json
+            : makeXlsx([
+                  {
+                      name,
+                      columns,
+                      rows: items.map((i) => columns.map((c) => c.value(i))),
+                  },
+              ]),
+    );
 
 const kBetweenLetters =
     /[\p{L}\p{M}]([^\p{L}\p{M}\s\u200C\u200D])(?=[\p{L}\p{M}])/gu;

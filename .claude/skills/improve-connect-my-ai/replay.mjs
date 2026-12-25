@@ -23,7 +23,7 @@ const kUsage = `Replays a request in a new folder with copies of the guide and t
 It prints the transcript, for "review.mjs digest". Exit code: 0 done, 1 not done, 2 the AI went outside its folder,
 so the replay proves nothing.`;
 
-/** `file` with forward slashes and in lower case, so that a path can be found in any spelling, JSON's too. */
+/** `text` with forward slashes and in lower case, so that a path can be found in any spelling, JSON's too. */
 const loose = (text) =>
     text
         .replace(/\\+/g, "/")

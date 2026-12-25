@@ -5,12 +5,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { findBookHtml } from "../validate/lib/check-book.mjs";
+import { bookFile, readText } from "./books.mjs";
 import { installedBlooms } from "./installed-bloom.mjs";
 
 const kLegacy = "legacy-5-6";
-const readText = (file) =>
-    fs.existsSync(file) ? fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "") : "";
+const readIfThere = (file) => (fs.existsSync(file) ? readText(file) : "");
+const themeIn = (appearance) =>
+    appearance.match(/"cssThemeName"\s*:\s*"([^"]+)"/)?.[1] ?? "default";
 
 /** Bloom's checksum of a stylesheet: without the comment that nearly all of them start with. */
 export const cssChecksum = (css) =>
@@ -26,17 +27,24 @@ export const cssChecksum = (css) =>
         )
         .digest("hex");
 
-/** The old stylesheets that Bloom has a modern theme for: a map from checksum to { theme, name }. */
+const migrationsIn = (bloom) => path.join(bloom, "browser", "appearanceMigrations");
+const knownIn = new Map(); // by Bloom, because a survey asks for every book of a collection
+/**
+ * The old stylesheets that Bloom has a modern theme for: a map from checksum to { theme, name }. Stylesheets with the
+ * same replacement have the same object.
+ */
 function knownStylesheets(bloom) {
-    const root = path.join(bloom, "browser", "appearanceMigrations");
+    if (!knownIn.has(bloom)) knownIn.set(bloom, readKnownStylesheets(migrationsIn(bloom)));
+    return knownIn.get(bloom);
+}
+function readKnownStylesheets(root) {
     const known = new Map();
-    if (!fs.existsSync(root)) return undefined;
     for (const name of fs.readdirSync(root)) {
         // The checksums are in a comment at the top of the file. The .css beside it is the replacement, not the old one.
-        const text = readText(path.join(root, name, "appearance.json"));
-        const theme = text.match(/"cssThemeName"\s*:\s*"([^"]+)"/)?.[1] ?? "default";
+        const text = readIfThere(path.join(root, name, "appearance.json"));
+        const replacement = { theme: themeIn(text), name };
         for (const checksum of text.match(/ with checksum ([a-f0-9, ]*)/)?.[1].split(",") ?? [])
-            known.set(checksum.trim(), { theme, name });
+            known.set(checksum.trim(), replacement);
     }
     return known;
 }
@@ -55,7 +63,7 @@ function packRefusesLegacy(bloom, pack) {
     const root = path.join(bloom, "browser", "templates", "xMatter");
     return [root, path.join(root, "project-specific")].some((folder) =>
         /"legacyThemeCanBeUsed"\s*:\s*false/i.test(
-            readText(path.join(folder, `${pack}-XMatter`, "xmatter.json")),
+            readIfThere(path.join(folder, `${pack}-XMatter`, "xmatter.json")),
         ),
     );
 }
@@ -65,17 +73,15 @@ function packRefusesLegacy(bloom, pack) {
  * already, and else "likely" or "unsure".
  */
 export function themeOf(folder, collection) {
-    const appearance = readText(path.join(folder, "appearance.json"));
-    if (appearance) {
-        const theme = appearance.match(/"cssThemeName"\s*:\s*"([^"]+)"/)?.[1] ?? "default";
+    const appearance = readIfThere(path.join(folder, "appearance.json"));
+    if (appearance)
         return {
-            theme,
+            theme: themeIn(appearance),
             isForecast: false,
             sure: "certain",
             why: "the book has this theme already",
         };
-    }
-    const html = readText(findBookHtml(folder).file);
+    const html = readText(bookFile(folder));
     const forecast = (theme, sure, why) => ({ theme, isForecast: true, sure, why });
     const level = Number(html.match(/name="maintenanceLevel"\s+content="(\d+)"/)?.[1] ?? 0);
     if (level >= 4)
@@ -84,18 +90,15 @@ export function themeOf(folder, collection) {
             "likely",
             "Bloom 6 has seen the book, and it has no appearance.json",
         );
-    const bloom = installedBlooms().find((b) =>
-        fs.existsSync(path.join(b, "browser", "appearanceMigrations")),
-    );
-    const known = bloom && knownStylesheets(bloom);
-    if (!known)
+    const bloom = installedBlooms().find((b) => fs.existsSync(migrationsIn(b)));
+    if (!bloom)
         return forecast(
             "unknown",
             "unsure",
             "there is no Bloom 6 or later on this computer to take the rules from",
         );
 
-    const result = decide(html, readStylesheets(folder), known);
+    const result = decide(html, readStylesheets(folder), knownStylesheets(bloom));
     if (result.theme === kLegacy && packRefusesLegacy(bloom, collection?.xmatter))
         return forecast(
             "default",
@@ -110,7 +113,7 @@ const readStylesheets = (folder) =>
         path.join(folder, "customBookStyles.css"),
         path.join(folder, "..", "customCollectionStyles.css"),
     ]
-        .map((file) => ({ name: path.basename(file), css: readText(file) }))
+        .map((file) => ({ name: path.basename(file), css: readIfThere(file) }))
         .filter((s) => s.css.trim());
 
 function decide(html, stylesheets, known) {

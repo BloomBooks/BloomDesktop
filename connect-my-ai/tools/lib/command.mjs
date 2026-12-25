@@ -8,13 +8,17 @@ import { parseArgs } from "node:util";
 /** A problem with what the caller asked for. Its message is for the AI to act on; no stack trace is shown. */
 export class ToolError extends Error {}
 
+/** Whether a file is the program that Node was started with, also when it was named through a link to its folder. */
+export const isMainProgram = (importMetaUrl) =>
+    !!process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(importMetaUrl);
+
 /**
  * Runs a tool's main function when its file is the program that Node was started with.
  * `main(positionals, options)` returns the exit code. `--help` prints the usage and exits with 0.
+ * A call that names nothing is refused with the usage, unless it has one of the options in `enough`.
  */
-export async function runTool(importMetaUrl, usage, options, main) {
-    if (!process.argv[1] || fs.realpathSync(process.argv[1]) !== fileURLToPath(importMetaUrl))
-        return;
+export async function runTool(importMetaUrl, usage, options, main, enough = ["from", "list"]) {
+    if (!isMainProgram(importMetaUrl)) return;
     try {
         let parsed;
         try {
@@ -34,7 +38,7 @@ export async function runTool(importMetaUrl, usage, options, main) {
             console.log(usage);
             return;
         }
-        if (!parsed.positionals.length && !parsed.values.from && !parsed.values.list)
+        if (!parsed.positionals.length && !enough.some((name) => parsed.values[name]))
             throw new ToolError(usage);
         process.exitCode = (await main(parsed.positionals, parsed.values)) ?? 0;
     } catch (error) {
@@ -52,6 +56,13 @@ export function numberOption(options, name, usual) {
         throw new ToolError(`--${name} needs a number, not "${options[name]}"`);
     return value;
 }
+
+/** The parts of an option that is a list, such as "fr,en", or undefined when it was not given. */
+export const listOption = (options, name) =>
+    options[name]
+        ?.split(",")
+        .map((part) => part.trim())
+        .filter(Boolean);
 
 /** Refuses a place inside a collection or a book, where Bloom could take the file for part of a book or delete it. */
 export function checkOutputPlace(file) {
@@ -90,3 +101,10 @@ export const escapeHtml = (text) =>
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+
+const kXmlNames = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
+/** The plain text of what stands in an XML file, where a character may be written as &amp; or &#38; or &#x26;. */
+export const unescapeXml = (text) =>
+    text.replace(/&(?:#[xX]([\da-fA-F]+)|#(\d+)|(lt|gt|quot|apos|amp));/g, (_, hex, decimal, name) =>
+        name ? kXmlNames[name] : String.fromCodePoint(hex ? parseInt(hex, 16) : Number(decimal)),
+    );

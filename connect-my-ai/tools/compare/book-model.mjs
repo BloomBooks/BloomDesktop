@@ -1,15 +1,9 @@
 // Reads a Bloom book's page file into the things that matter to a person: the text, pictures,
 // recordings, videos and layout of each page, and the book-wide text in #bloomDataDiv.
 
+import { all, attr, classes, has, kids } from "../lib/nodes.mjs";
 import { parse } from "./vendor/parse5.mjs";
 
-// ---- small helpers over parse5's nodes ----
-
-const attr = (node, name) => node.attrs?.find((a) => a.name === name)?.value;
-const classes = (node) =>
-    (attr(node, "class") ?? "").split(/\s+/).filter(Boolean);
-const hasClass = (node, name) => classes(node).includes(name);
-const elements = (node) => (node.childNodes ?? []).filter((n) => n.tagName);
 const styleOf = (node) =>
     Object.fromEntries(
         (attr(node, "style") ?? "")
@@ -19,13 +13,7 @@ const styleOf = (node) =>
             .map(([k, v]) => [k.toLowerCase(), v]),
     );
 
-function* descendants(node) {
-    for (const child of node.childNodes ?? []) {
-        if (child.tagName) yield child;
-        yield* descendants(child);
-    }
-}
-const findAll = (node, test) => [...descendants(node)].filter(test);
+const kEvery = () => true;
 
 const kBlocks = new Set([
     "p",
@@ -47,7 +35,7 @@ const kNotContent = new Set(["script", "style", "svg", "label"]);
 
 function rawText(node) {
     if (node.nodeName === "#text") return node.value;
-    if (kNotContent.has(node.tagName) || hasClass(node, "bloom-ui")) return "";
+    if (kNotContent.has(node.tagName) || has(node, "bloom-ui")) return "";
     const inner = (node.childNodes ?? []).map(rawText).join("");
     return kBlocks.has(node.tagName) ? `\n${inner}\n` : inner;
 }
@@ -79,7 +67,7 @@ function formatting(node, around = []) {
             .replace(/\s+/g, " ")
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;");
-    if (!node.tagName || hasClass(node, "bloom-ui")) return "";
+    if (!node.tagName || has(node, "bloom-ui")) return "";
     const isLook = kLooks.has(node.tagName);
     const inner = (node.childNodes ?? [])
         .map((child) =>
@@ -174,15 +162,13 @@ function placeOf(node) {
  * picture, because Bloom moves everything along when that gets another size.
  */
 function readCanvases(page) {
-    return findAll(page, (n) => hasClass(n, "bloom-canvas")).map((canvas) => {
-        const things = elements(canvas).filter((n) =>
-            hasClass(n, "bloom-canvas-element"),
+    return all(page, (n) => has(n, "bloom-canvas")).map((canvas) => {
+        const things = kids(canvas).filter((n) =>
+            has(n, "bloom-canvas-element"),
         );
-        const background = things.find((n) =>
-            hasClass(n, "bloom-backgroundImage"),
-        );
+        const background = things.find((n) => has(n, "bloom-backgroundImage"));
         const image =
-            background && findAll(background, (n) => n.tagName === "img")[0];
+            background && all(background, (n) => n.tagName === "img")[0];
         const hasPicture =
             image &&
             !kNotAPicture.test(fileNameFromUrl(attr(image, "src") ?? ""));
@@ -191,7 +177,7 @@ function readCanvases(page) {
             size: attr(canvas, "data-imgsizebasedon") ?? "",
             frame: frame?.width && frame?.height ? frame : undefined,
             things: things.map((node) => {
-                const picture = findAll(node, (n) => n.tagName === "img")[0];
+                const picture = all(node, (n) => n.tagName === "img")[0];
                 return {
                     isBackground: node === background,
                     what:
@@ -234,14 +220,13 @@ const percent = (style, name) => {
 function paneRectangle(node, parent) {
     const style = styleOf(node);
     const slice = { x: 0, y: 0, w: 1, h: 1 };
-    if (hasClass(node, "position-top"))
-        slice.h = 1 - percent(style, "bottom") / 100;
-    else if (hasClass(node, "position-bottom")) {
+    if (has(node, "position-top")) slice.h = 1 - percent(style, "bottom") / 100;
+    else if (has(node, "position-bottom")) {
         slice.h = percent(style, "height") / 100;
         slice.y = 1 - slice.h;
-    } else if (hasClass(node, "position-left"))
+    } else if (has(node, "position-left"))
         slice.w = 1 - percent(style, "right") / 100;
-    else if (hasClass(node, "position-right")) {
+    else if (has(node, "position-right")) {
         slice.w = percent(style, "width") / 100;
         slice.x = 1 - slice.w;
     } else return parent;
@@ -309,14 +294,14 @@ function readContent(root, isDataDiv) {
                     key: attr(node, "data-book") ?? "",
                     raw: raw.trim(),
                     text: readableText(raw),
-                    paragraphs: findAll(
+                    paragraphs: all(
                         node,
                         (n) => n.tagName === "p" && readableText(rawText(n)),
                     ).length,
                     formatting: innerFormatting(node),
                     style: list.filter((c) => c.endsWith("-style")).join(" "),
                     visible: list.includes("bloom-visibility-code-on"),
-                    recordingIds: [node, ...descendants(node)]
+                    recordingIds: [node, ...all(node, kEvery)]
                         .map((n) => attr(n, "id"))
                         .filter(Boolean),
                 });
@@ -355,7 +340,7 @@ function readContent(root, isDataDiv) {
             });
         if (node.tagName === "iframe" && source)
             content.widgets.push({ name: fileNameFromUrl(source) });
-        for (const child of elements(node)) visit(child, pane, canvasElement);
+        for (const child of kids(node)) visit(child, pane, canvasElement);
     };
     visit(root, { x: 0, y: 0, w: 1, h: 1 }, undefined);
     return content;
@@ -383,11 +368,10 @@ function readLayout(node) {
     const splits = [];
     let pane;
     const look = (parent) => {
-        for (const child of elements(parent)) {
-            if (hasClass(child, "split-pane")) splits.push(child);
+        for (const child of kids(parent)) {
+            if (has(child, "split-pane")) splits.push(child);
             else {
-                if (hasClass(child, "split-pane-component-inner"))
-                    pane ??= child;
+                if (has(child, "split-pane-component-inner")) pane ??= child;
                 look(child);
             }
         }
@@ -395,16 +379,16 @@ function readLayout(node) {
     look(node);
     if (splits.length > 1) return { overlapping: splits.map(readSplit) };
     if (splits.length === 1) return readSplit(splits[0]);
-    if (hasClass(node, "split-pane-component")) pane = node;
+    if (has(node, "split-pane-component")) pane = node;
     return pane && { holds: whatPaneHolds(pane) };
 }
 
 function readSplit(split) {
-    const [first, second] = elements(split).filter((e) =>
-        hasClass(e, "split-pane-component"),
+    const [first, second] = kids(split).filter((e) =>
+        has(e, "split-pane-component"),
     );
     if (!first || !second) return { holds: "half of a broken split" };
-    const sideways = hasClass(first, "position-left");
+    const sideways = has(first, "position-left");
     const whole = { x: 0, y: 0, w: 1, h: 1 };
     return {
         direction: sideways ? "sideways" : "down",
@@ -428,10 +412,10 @@ function whatPaneHolds(pane) {
     if (widgets.length) holds.push("activity");
     if (texts.length) holds.push("text");
     if (holds.length) return holds.join(" and ");
-    if (findAll(pane, (n) => hasClass(n, "bloom-translationGroup")).length)
+    if (all(pane, (n) => has(n, "bloom-translationGroup")).length)
         return "text box with no text";
     if (emptyPictures) return "picture box with no picture";
-    if (findAll(pane, (n) => hasClass(n, "bloom-videoContainer")).length)
+    if (all(pane, (n) => has(n, "bloom-videoContainer")).length)
         return "video box with no video";
     return readableText(rawText(pane)) ? "text outside a text box" : "nothing";
 }
@@ -485,7 +469,7 @@ function readPage(node) {
     const list = classes(node);
     // The whole page, because a damaged page can have two margin boxes, one on top of the other.
     const layout = readLayout(node);
-    const marginBoxes = findAll(node, (n) => hasClass(n, "marginBox"));
+    const marginBoxes = all(node, (n) => has(n, "marginBox"));
     const panes = leaves(layout);
     return {
         id: attr(node, "id") ?? "",
@@ -523,10 +507,10 @@ const kMarkClass =
 /** The marks of a page, as a sorted list of words such as "data-href=#page-1". */
 function readMarks(page) {
     return (
-        [page, ...findAll(page, () => true)]
-            .filter((n) => !hasClass(n, "bloom-ui"))
+        [page, ...all(page, kEvery)]
+            .filter((n) => !has(n, "bloom-ui"))
             .flatMap((n) => {
-                const isGroup = hasClass(n, "bloom-translationGroup");
+                const isGroup = has(n, "bloom-translationGroup");
                 const languages = attr(n, "data-default-languages");
                 const order = attr(n, "tabindex");
                 return [
@@ -554,14 +538,13 @@ function readMarks(page) {
 function textOutsideBoxes(node) {
     if (node.nodeName === "#text") return node.value;
     if (kNotContent.has(node.tagName) || node.tagName === "textarea") return "";
-    if (hasClass(node, "bloom-editable") || hasClass(node, "bloom-ui"))
-        return "";
+    if (has(node, "bloom-editable") || has(node, "bloom-ui")) return "";
     return (node.childNodes ?? []).map(textOutsideBoxes).join(" ");
 }
 
 function readBookData(node) {
     const entries = new Map();
-    for (const child of elements(node)) {
+    for (const child of kids(node)) {
         const key = [
             "data-book",
             "data-derived",
@@ -600,7 +583,7 @@ function readBookData(node) {
  */
 function readUserStyles(document) {
     const rules = new Map();
-    for (const style of findAll(
+    for (const style of all(
         document,
         (n) =>
             n.tagName === "style" &&
@@ -628,11 +611,8 @@ function readUserStyles(document) {
 /** Reads a page file. The parser accepts what a browser accepts, so it need not be strict XML. */
 export function readBook(html) {
     const document = parse(html.replace(/^\uFEFF/, ""));
-    const dataDiv = findAll(
-        document,
-        (n) => attr(n, "id") === "bloomDataDiv",
-    )[0];
-    const nodes = findAll(document, (n) => hasClass(n, "bloom-page"));
+    const dataDiv = all(document, (n) => attr(n, "id") === "bloomDataDiv")[0];
+    const nodes = all(document, (n) => has(n, "bloom-page"));
     const pages = nodes.map(readPage);
     const printed = printedNumbers(
         nodes.map((n) => ({
@@ -660,7 +640,7 @@ export function readBook(html) {
         dataContent: dataDiv ? readContent(dataDiv, true) : nothing,
         styles: readUserStyles(document),
         // Whether it is a decodable or leveled reader.
-        kinds: findAll(document, (n) => n.tagName === "body")
+        kinds: all(document, (n) => n.tagName === "body")
             .flatMap(classes)
             .filter((c) => /^(decodable|leveled)-reader$/.test(c)),
     };

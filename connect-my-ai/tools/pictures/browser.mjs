@@ -6,10 +6,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { bookFile, readText } from "../lib/books.mjs";
 import { ToolError } from "../lib/command.mjs";
 import { printedNumbers } from "../compare/book-model.mjs";
 import { bloomFonts } from "../lib/installed-bloom.mjs";
-import { findBookHtml } from "../validate/lib/check-book.mjs";
 
 /** The browser to use. Every Windows computer has Edge. A Mac has neither Edge nor Chrome until somebody installs one. */
 function findBrowser() {
@@ -49,6 +49,7 @@ function findBrowser() {
 /** A running browser, spoken to through a pipe, so that no port is opened. */
 export class Browser {
     static async start() {
+        const program = findBrowser(); // before the folder is made, because there may be none
         const browser = new Browser();
         browser.folder = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-pages-"));
         const options = [
@@ -65,7 +66,7 @@ export class Browser {
             `--user-data-dir=${path.join(browser.folder, "profile")}`,
             "about:blank",
         ];
-        browser.process = spawn(findBrowser(), options, {
+        browser.process = spawn(program, options, {
             stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
         });
         browser.waiting = new Map();
@@ -273,7 +274,7 @@ const kRefitPictures = `.bloom-canvas>.bloom-backgroundImage:not(:has(img[style*
 /** Whether a book is marked for Bloom to lay out its pages again. */
 export const awaitsLayout = (folder) =>
     /name="pageLayoutUpdateLevel"\s+content="-1"/.test(
-        fs.readFileSync(findBookHtml(folder).file, "utf8"),
+        readText(bookFile(folder)),
     );
 
 let copies = 0;
@@ -287,9 +288,7 @@ export async function openBook(
     folder,
     { show = [], hide = [], isRefitted = awaitsLayout(folder) } = {},
 ) {
-    const { file } = findBookHtml(folder);
-    if (!file) throw new ToolError(`Bloom would find no book in ${folder}`);
-    const html = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+    const html = readText(bookFile(folder));
     const base = `<base href="${pathToFileURL(path.resolve(folder)).href.replace(/"/g, "%22")}/">`;
     const styles = `<style>${fontRules()}\n${kPlainPages}${isRefitted ? kRefitPictures : ""}</style>`;
     const copy = path.join(browser.folder, `book${++copies}.htm`);
@@ -318,6 +317,18 @@ export async function openBook(
         isRefitted,
         close: () => tab.close(),
     };
+}
+
+/**
+ * Runs a function in the page of a book: { found, nameOf, notes }, where `found` is what it returns, `nameOf` gives the
+ * name of a page from its id, and `notes` are the cautions. `options` are those of openBook.
+ */
+export async function measureBook(browser, folder, options, inPage, ...values) {
+    const book = await openBook(browser, folder, options);
+    const found = await book.tab.run(inPage, ...values);
+    await book.close();
+    const names = new Map(book.pages.map((p) => [p.id, p.name]));
+    return { found, nameOf: (id) => names.get(id), notes: cautions(book) };
 }
 
 /** Runs in the page: turns languages on and off, waits for the fonts, and lists the pages and missing fonts. */

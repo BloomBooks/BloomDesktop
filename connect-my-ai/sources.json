@@ -5,6 +5,7 @@
     ],
     "core/pictures-and-sound.md": [
         "src/BloomExe/web/controllers/AiImageEditorApi.cs",
+        "src/BloomExe/AiImages/",
         "src/BloomBrowserUI/bookEdit/aiImageEditor/"
     ],
     "core/shared-books-and-uploading.md": [

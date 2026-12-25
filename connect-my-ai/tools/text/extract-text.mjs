@@ -2,14 +2,14 @@
 // Lists all the text of one language across books, with where each piece is.
 // It only reads the books. It needs Node 20 or later and no installation.
 
-import { plural, runTool, writeOutput } from "../lib/command.mjs";
+import { plural, runTool } from "../lib/command.mjs";
 import { countWords } from "../lib/words.mjs";
-import { makeXlsx } from "../lib/xlsx.mjs";
 import {
     kTextHelp,
     kTextOptions,
     placeOf,
     readTexts,
+    writeList,
 } from "./words-of-books.mjs";
 
 const kUsage = `Lists all the text of one language across books. It only reads them.
@@ -51,16 +51,13 @@ function main(given, options) {
     const json = () =>
         JSON.stringify({ lang: options.lang, words, texts, problems }, null, 1);
     if (options.out) {
-        const content = /\.json$/i.test(options.out)
-            ? json()
-            : makeXlsx([
-                  {
-                      name: `Text ${options.lang}`,
-                      columns: kColumns,
-                      rows: texts.map((t) => kColumns.map((c) => c.value(t))),
-                  },
-              ]);
-        console.error(`${total}: ${writeOutput(options.out, content)}`);
+        const file = writeList(options.out, {
+            json: json(),
+            name: `Text ${options.lang}`,
+            columns: kColumns,
+            items: texts,
+        });
+        console.error(`${total}: ${file}`);
     }
     if (options.json) console.log(json());
     else if (!options.out) {

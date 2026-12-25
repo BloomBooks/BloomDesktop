@@ -108,7 +108,7 @@ Beta is 6.5.106. The table describes Bloom without the changes on this branch.
 | `Bloom.exe` commands | Yes, but uploading one book needs 6.6 | No | `hydrate` and `changeLayout` refuse | Used by the harvester, so steady |
 | `blorg` for bloomlibrary.org | Not part of Bloom, and not on npm yet | No | Does not apply | Says itself that it is not stable |
 | MCP server | Does not exist | It depends on how it is built | It depends on how it is built | |
-| Skill (pages and Node scripts) | No. It will ship inside Bloom (decided) | No | Its scripts refuse or warn | Matches the Bloom that it ships in |
+| Skill (pages and Node scripts) | No. It ships inside Bloom from this branch on | No | Its scripts refuse or warn | Matches the Bloom that it ships in |
 
 ### CDP into Bloom's window
 
@@ -222,8 +222,9 @@ A skill is a folder with a `SKILL.md`, and it can hold scripts and reference pag
 from a marketplace, which can be a GitHub repo or [a folder on the computer](https://code.claude.com/docs/en/plugins/install).
 Updates from a marketplace like ours are off until the person turns them on, so a plugin could fall behind the person's Bloom.
 
-**The skill will ship inside Bloom (decided, not built).** That way it always matches the version of Bloom. A sparkle button in Bloom will give
-the person words to paste into their AI, which name the path of the guide, the open collection and the path of Node.
+**The skill ships inside Bloom (decided, and built on this branch).** That way it always matches the version of Bloom. The AI Helper tab gives
+it to the AI that runs there. "Copy prompt" in that tab's settings gives the person words to paste into another AI app, which name the path of
+the guide, the open collection and the path of Node.
 
 **An ordinary user probably has neither Node nor Git.** Claude Code on Windows
 [needs neither](https://code.claude.com/docs/en/setup) and falls back to PowerShell. All the scripts in the package need Node, and the
@@ -267,12 +268,12 @@ later when Bloom is open, and the `processBook` command of this branch when it i
 | Remove the empty panes from 400 books | Files, then finish in batches (about 10 s a book, so over an hour), or the -1 note so that each book finishes when it is next edited | Nothing |
 | Word list and misspellings | Read the files | Nothing |
 | A page of comprehension questions in French | Files, then finish, then `bloom.mjs check` to see that Bloom publishes the page, then look at it | Nothing |
-| Black and white versions of ten books | Copy the books with new ids, change the picture files, then finish | Nothing for simple conversion. Redrawing as line art needs an image service |
+| Black and white versions of ten books | Copy the books with new ids, change the picture files, then finish | Nothing. `bloom.mjs make-pictures` redraws them as ink drawings, and the person pays for that |
 | A big book from a phone book | Copy, change the page size and text styles, then finish, then look at every page | Nothing |
-| Clean up scanned pictures | One book: the person uses the AI image editor. Many pictures: Claude calls the image service and swaps the files | A way to run the editor's own steps over a whole book. That belongs in the editor's repo; not counted |
+| Clean up scanned pictures | `bloom.mjs make-pictures` with the tool `improve_quality`, then `use-pictures` | Nothing found, but not run |
 | Change Myra's voice | Files: find her sentences, send each recording to ElevenLabs, keep the file names | Nothing found, but not run. Bloom ships `ffmpeg.exe` and `lame.exe` |
-| Add comprehension games | Files, from templates, then finish. The person plays the game to judge it | A format page for games, written from the games-2027 branch and its `make-bloom-game` skill |
-| Make the girl wave at the player | Files (the game's script), then play it over and over while adjusting | The same format page, and a way for Claude to play the page and see it. Not sized |
+| Add comprehension games | Files, from templates, then finish. The person plays the game to judge it | Nothing found, but not run. `format/games.md` says how, and `tools/pages/add-page.mjs` adds the page |
+| Make the girl wave at the player | Files (the game's script), then play it over and over while adjusting | A format page for scripted games, from the games-2027 branch and its `make-bloom-game` skill, and a way for Claude to play the page and see it. Not sized |
 
 ## What to invest in, in this order
 
@@ -290,14 +291,16 @@ three old books, and guessed wrong. Each of these abilities gets a command and a
 | Ability | Command | Endpoint of a running Bloom | State |
 | --- | --- | --- | --- |
 | Finish the layout, and say where text does not fit | `processBook` | `external/process-book` | Both built on this branch, and `bloom.mjs finish` chooses |
-| Say what would show and be published: the languages on each page, whether publishing would drop the page and why, the theme | None. `createArtifacts` on a copy, through `bloom.mjs check`, answers part of it | None | Proposed as the next to build. Not sized, because the reasons for dropping a page are spread through `PublishHelper.cs` |
+| Say what would be published: the languages on each page, whether publishing would drop the page and why | `checkBook` | `external/check-book` | Both built on this branch, and `bloom.mjs check` chooses. It does not say which theme the book will get |
+| Redraw or clean pictures with the AI Image Editor | `aiImages` | `external/ai-images` | Both built on this branch: [IMAGE-API.md](IMAGE-API.md) |
 | Upload | `upload`, with `login` | None under `external/` | The command exists. The endpoint is not sized |
 
 Do not extend `hydrate` for any of these, because the converters depend on it.
 
 **3. What only a running Bloom can do.** `external/update-book`, `add-book` and `select-book` exist, and `common/instanceInfo` now says what is
-open. The `external/` endpoints also serve BloomBridge, so they are the one supported way into a running Bloom. The question that remains is
-whether process-book can run from any tab, since today it needs the Collection tab.
+open. The `external/` endpoints also serve BloomBridge, so they are the one supported way into a running Bloom. On this branch, process-book
+runs from any tab, except on a book that is open in the Edit or Publish tab, and `external/lock-book` keeps the person and Bloom from changing
+a book while an AI works on it.
 
 **4. Bringing it to the user.** The package, Node and a small Git inside Bloom. The installer build includes them, but no installer
 has been made yet. A first release cannot do without it; it comes fourth here because it adds no ability.
@@ -318,10 +321,12 @@ build on it. The hundreds of other API endpoints serve Bloom's own front end, so
 
 **Retire or rename.** Consider retiring `changeLayout`, if nobody still uses it. We did not find out who does.
 
-### What the changes to Bloom cost so far
+### What the first changes to Bloom cost
 
-Before the work, we estimated about 150 lines for `processBook` and about 100 for four additions to the API. Built, they are 785 added
-lines in 11 files, with 191 lines of tests. `ProcessBookCommand.cs` alone is 391. Much of the difference is in reporting:
+This was counted at commit a7be89ccb7. The branch has grown much since.
+
+Before the work, we estimated about 150 lines for `processBook` and about 100 for four additions to the API. Built, they were 785 added
+lines in 11 files, with 191 lines of tests. `ProcessBookCommand.cs` alone was 391. Much of the difference was in reporting:
 which page failed, and output that a program can read. The next estimates may be as low.
 
 ## What a first version needs from Bloom

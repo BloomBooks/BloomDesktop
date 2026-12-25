@@ -12,21 +12,31 @@ const DECOY =
 const isHtml = (name) => /\.html?$/i.test(name);
 
 /**
- * Find a book folder's HTML file by Bloom's rules.
+ * Choose a book's HTML file among the names of the files in its folder, by Bloom's rules.
  * @returns {{file?: string, candidates: string[]}} `file` is undefined when Bloom would find none.
  */
-export const findBookHtml = (folder) => {
-    const names = fs.readdirSync(folder).filter(isHtml);
-    const folderName = path.basename(path.resolve(folder)).toLowerCase();
+export const chooseBookHtml = (folderName, fileNames) => {
+    const names = fileNames.filter(isHtml);
     const candidates = names.filter((name) => !DECOY.test(name));
     const file =
         [".htm", ".html"]
             .map((ext) =>
-                names.find((n) => n.toLowerCase() === folderName + ext),
+                names.find(
+                    (n) => n.toLowerCase() === folderName.toLowerCase() + ext,
+                ),
             )
             .find(Boolean) ??
         (candidates.length === 1 ? candidates[0] : undefined) ??
         candidates.find((n) => /^templatePages\.html?$/i.test(n));
+    return { file, candidates };
+};
+
+/** The same for a folder on disk. `file` is a path. */
+export const findBookHtml = (folder) => {
+    const { file, candidates } = chooseBookHtml(
+        path.basename(path.resolve(folder)),
+        fs.readdirSync(folder),
+    );
     return { file: file && path.join(folder, file), candidates };
 };
 

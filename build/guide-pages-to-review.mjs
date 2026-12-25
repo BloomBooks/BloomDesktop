@@ -91,17 +91,34 @@ export function findPages(sourcesOfPages, changedFiles, diffOf) {
         .filter(({ sources }) => sources.length);
 }
 
+/**
+ * What has changed since a commit: Map of file → its diff. One call for all of them, since a call for each takes many
+ * seconds on a large branch. A file that moved is one that is gone and one that is new, so its old place is there too.
+ */
+const diffsSince = (commit) =>
+    new Map(
+        git(
+            "-c",
+            "core.quotepath=off",
+            "diff",
+            "-U0",
+            "--no-renames",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            commit,
+        )
+            .split(/^diff --git /m)
+            .slice(1)
+            .map((diff) => [diff.match(/^a\/(.*) b\/\1$/m)[1], diff]),
+    );
+
 function main(base = "origin/master") {
     const from = git("merge-base", base, "HEAD").trim();
-    const changedFiles = git("diff", "--name-only", from)
-        .split("\n")
-        .filter((file) => file && !kIsTest.test(file));
-    const diffs = new Map();
-    const diffOf = (file) => {
-        if (!diffs.has(file))
-            diffs.set(file, git("diff", "-U0", from, "--", file));
-        return diffs.get(file);
-    };
+    const diffs = diffsSince(from);
+    const diffOf = (file) => diffs.get(file);
+    const changedFiles = [...diffs.keys()].filter(
+        (file) => !kIsTest.test(file),
+    );
     const show = (found) => {
         for (const { page, sources } of found) {
             const isChanged = changedFiles.includes(`connect-my-ai/${page}`);

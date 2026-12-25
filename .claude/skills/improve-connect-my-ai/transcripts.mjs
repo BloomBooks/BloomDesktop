@@ -51,8 +51,6 @@ export function readConnectWords(text) {
  * `cwd` is the folder that the session worked in, and `model` the AI's model, when the line says it.
  */
 const claudeCode = {
-    name: "Claude Code",
-
     /** The transcripts in a config folder. A session's subagents are in a folder beside it, and are left out. */
     sessionFiles(configFolder) {
         const projects = path.join(configFolder, "projects");
@@ -216,17 +214,12 @@ export async function findSessions(configFolder) {
             const details = await readSession(format, session);
             (details.connect ? found : mentions).push(details);
         }
-    return { configFolder, total, found, mentions };
+    return { total, found, mentions };
 }
 
 /** What the list of sessions tells about one: when, how long, and the words that connected it. */
 async function readSession(format, session) {
-    const details = {
-        ...session,
-        format: format.name,
-        requests: 0,
-        messageLines: 0,
-    };
+    const details = { ...session, requests: 0, messageLines: 0 };
     for await (const event of format.events(session.file)) {
         details.messageLines = event.line;
         details.cwd ??= event.cwd;

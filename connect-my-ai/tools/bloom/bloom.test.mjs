@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { linkToPackage, runCli } from "../lib/testing.mjs";
 import {
+    chooseBloom,
     estimateLines,
     madeLines,
     picturesRequest,
@@ -11,6 +16,76 @@ const pictures = [
     { id: "p1:0", file: "cat.png", where: ["Front Cover", "Page 1"] },
     { id: "p2:0", file: "dog.png", where: ["Page 2"] },
 ];
+
+/** A folder with installed Blooms, each { product, folder, version }, in place of the person's own. */
+function installBlooms(t, blooms) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-installed-"));
+    for (const { product, folder, version } of blooms) {
+        const place = path.join(root, product, folder);
+        fs.mkdirSync(place, { recursive: true });
+        const [major, minor, build] = version.split(".").map(Number);
+        const info = Buffer.alloc(24);
+        info.set([0xbd, 0x04, 0xef, 0xfe, 0, 0, 1, 0]);
+        info.writeUInt16LE(minor, 8);
+        info.writeUInt16LE(major, 10);
+        info.writeUInt16LE(build, 14);
+        fs.writeFileSync(path.join(place, `${product}.exe`), info);
+    }
+    const before = { ...process.env };
+    process.env.LOCALAPPDATA = root;
+    delete process.env.BLOOM_EXE;
+    t.after(() => {
+        process.env.LOCALAPPDATA = before.LOCALAPPDATA;
+        if (before.BLOOM_EXE) process.env.BLOOM_EXE = before.BLOOM_EXE;
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+}
+
+for (const { name, blooms, expected } of [
+    {
+        name: "the newest of the versions that the installer left",
+        blooms: [
+            { product: "Bloom", folder: "app-6.2.9", version: "6.2.9" },
+            { product: "Bloom", folder: "app-6.2.10", version: "6.2.10" },
+        ],
+        expected: "6.2.10",
+    },
+    {
+        name: "the release and not the newer beta",
+        blooms: [
+            { product: "BloomBeta", folder: "current", version: "6.5.1" },
+            { product: "Bloom", folder: "current", version: "6.4.5" },
+        ],
+        expected: "6.4.5",
+    },
+    {
+        name: "the beta when it is all there is, whatever older ones are beside it",
+        blooms: [
+            { product: "BloomBeta", folder: "app-6.2.1", version: "6.2.1" },
+            { product: "BloomBeta", folder: "current", version: "6.5.1" },
+        ],
+        expected: "6.5.1",
+    },
+])
+    test(`which installed Bloom does the work: ${name}`, (t) => {
+        installBlooms(t, blooms);
+        assert.equal(chooseBloom().version, expected);
+    });
+
+test("with two test versions and no release, the person chooses", (t) => {
+    installBlooms(t, [
+        { product: "BloomBeta", folder: "current", version: "6.5.1" },
+        { product: "BloomAlpha", folder: "current", version: "6.6.1" },
+    ]);
+    assert.throws(() => chooseBloom(), /Ask the person which one they use/);
+});
+
+test("the tool runs when it is started through a link to its folder", (t) => {
+    const { out } = runCli(linkToPackage(t), "./tools/bloom/bloom.mjs", [
+        "--help",
+    ]);
+    assert.match(out, /node bloom\.mjs find/);
+});
 
 test("the options become the request that Bloom takes", () => {
     assert.deepEqual(

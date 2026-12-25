@@ -21,7 +21,7 @@ const validator = path.join(
     "connect-my-ai/tools/validate/validate-book.mjs",
 );
 
-/** What the validator says about each book of a collection: Map of book id → Set of "rule: message". */
+/** What the validator says about each book of a collection: Map of book id → { name, folder, findings }. */
 function validate(collection) {
     let output;
     try {

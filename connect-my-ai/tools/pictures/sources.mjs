@@ -55,16 +55,18 @@ export function openBooks(given, temp) {
     }));
 }
 
+/** A name for comparing: Windows ignores capitals, and Macs may spell accents differently. */
+export const looseName = (name) => name.normalize("NFC").toLowerCase();
+
 /** Finds each book's earlier state: [{ after, before }]. Books that are new have no `before`, and are left out. */
 export function pairWithBefore(after, before) {
     if (after.length === 1 && before.length === 1)
         return [{ after: after[0], before: before[0] }];
-    const loose = (name) => name.normalize("NFC").toLowerCase();
     const pairs = after
         .map((a) => ({
             after: a,
             before:
-                before.find((b) => loose(b.name) === loose(a.name)) ??
+                before.find((b) => looseName(b.name) === looseName(a.name)) ??
                 before.find((b) => a.id && b.id === a.id),
         }))
         .filter((p) => p.before);

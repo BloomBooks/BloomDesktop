@@ -30,12 +30,12 @@ program cannot find out by looking at the files.
 
 Do this once in a conversation, before you promise anything.
 
-1. **Settle three paths.** The words that the person pasted name this file, the folder of the collection that was open
+1. **Settle three paths.** The first message, which Bloom wrote for the person, names this file, the folder of the collection that was open
    in Bloom, and the Node program that came with Bloom. In these pages, `<package>` is the folder that holds this file
-   and `node` means that Node program; in PowerShell, `& "<its path>"`. If the words name no Node, use one that is on
+   and `node` means that Node program; in PowerShell, `& "<its path>"`. If the message names no Node, use one that is on
    the PATH (`node --version` must say 20 or later), and tell the person that you are using their own. If there is none,
    say: "This copy of Bloom didn't bring the helper program that I need to work safely, so I can look at your books but
-   not change them." If the words name no collection, `node <package>/tools/survey/survey.mjs "<Documents>/Bloom"` lists
+   not change them." If it names no collection, `node <package>/tools/survey/survey.mjs "<Documents>/Bloom"` lists
    those in the usual place, with their languages. If several could be meant, ask.
 2. **See which Bloom is here and whether it is open:** `node <package>/tools/bloom/bloom.mjs find`. The version matters,
    because an older Bloom cannot finish a book for you. [core/what-bloom-does.md](core/what-bloom-does.md) says what

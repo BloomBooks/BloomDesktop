@@ -6,22 +6,24 @@ import path from "node:path";
 import { fileNameFromUrl, printedNumbers, readableText } from "../compare/book-model.mjs";
 import { parse } from "../compare/vendor/parse5.mjs";
 import { booksInCollection, findBookHtml } from "../validate/lib/check-book.mjs";
-import { escapeHtml, ToolError } from "./command.mjs";
+import { escapeHtml, ToolError, unescapeXml } from "./command.mjs";
+import { all, attr, classes, closest, has, kids } from "./nodes.mjs";
 
-// ---- the parser's nodes ----
+export * from "./nodes.mjs";
 
-export const attr = (node, name) => node.attrs?.find((a) => a.name === name)?.value;
-export const classes = (node) => (attr(node, "class") ?? "").split(/\s+/).filter(Boolean);
-export const has = (node, name) => classes(node).includes(name);
-export const kids = (node) => (node.childNodes ?? []).filter((n) => n.tagName);
-/** Every element below the node that passes the test, in the order of the file. */
-export const all = (node, test) =>
-    kids(node).flatMap((k) => [...(test(k) ? [k] : []), ...all(k, test)]);
-/** The node or the nearest one above it that passes the test. */
-export function closest(node, test) {
-    for (let n = node; n; n = n.parentNode) if (test(n)) return n;
-    return undefined;
-}
+// ---- the page file ----
+
+/** The address of the picture that an element shows itself, as an <img> or as its background, or undefined. */
+export const pictureUrl = (node) =>
+    node.tagName === "img"
+        ? attr(node, "src")
+        : attr(node, "style")?.match(/background-image:\s*url\(\s*['"]?([^'")]+)/)?.[1];
+
+/** Whether a page is one of the front and back pages, which Bloom makes anew. */
+export const isMatterPage = (page) =>
+    attr(page, "data-xmatter-page") !== undefined ||
+    has(page, "bloom-frontMatter") ||
+    has(page, "bloom-backMatter");
 
 /**
  * Parses a page file. With `positions`, each element knows its place in the file (`sourceCodeLocation`).
@@ -70,7 +72,8 @@ export function layoutAgainEdit(document) {
 
 // ---- collections ----
 
-const readText = (file) => fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+/** The text of a file, without the byte-order mark that Bloom puts before some. */
+export const readText = (file) => fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
 
 /** The JSON in a file, `undefined` when there is no such file, or `{ damaged }`, the reason it cannot be read. */
 export function readJson(file) {
@@ -81,12 +84,6 @@ export function readJson(file) {
         return { damaged: error.message };
     }
 }
-
-const unescapeXml = (text) =>
-    text.replace(
-        /&(lt|gt|quot|apos|amp);/g,
-        (_, n) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[n],
-    );
 
 /** The branding that a subscription stands for. Bloom 6.1 and later read it from the code: "PNG-RISE-123456-1234" is PNG-RISE. */
 function brandingOf(code, brandingProjectName) {
@@ -152,6 +149,16 @@ export function collectionsIn(folder) {
         .map((e) => path.join(folder, e.name))
         .filter((f) => readCollection(f));
     return inside.length ? inside : undefined;
+}
+
+/** The path of a book's page file. Refuses a folder in which Bloom would find no book. */
+export function bookFile(folder) {
+    const { file, candidates } = findBookHtml(folder);
+    if (file) return file;
+    const why = candidates.length
+        ? `it has ${candidates.length} HTML files and none has the folder's name`
+        : "it has no HTML file";
+    throw new ToolError(`Bloom would find no book in ${folder}: ${why}.`);
 }
 
 // ---- texts ----
@@ -225,11 +232,7 @@ export const kKinds = {
  * `recording` is "yes", "some", "none yet" (marked for recording, but no sound file) or "not marked".
  */
 export function readBook({ folder, collection }) {
-    const { file, candidates } = findBookHtml(folder);
-    if (!file)
-        throw new ToolError(
-            `Bloom would find no book in ${folder}: ${candidates.length ? `it has ${candidates.length} HTML files and none has the folder's name` : "it has no HTML file"}.`,
-        );
+    const file = bookFile(folder);
     const html = readText(file);
     const document = parseBook(html);
     const audioFolder = path.join(folder, "audio");
@@ -295,21 +298,17 @@ export function readBook({ folder, collection }) {
         })),
     );
     const pages = pageNodes.map((node, index) => {
-        const isMatter =
-            attr(node, "data-xmatter-page") !== undefined ||
-            has(node, "bloom-frontMatter") ||
-            has(node, "bloom-backMatter");
-        const printed = numbers[index];
-        const matterName = attr(node, "data-xmatter-page") ?? "";
+        const isMatter = isMatterPage(node);
+        let name = `page at position ${index + 1}`;
+        if (isMatter) {
+            const kind = attr(node, "data-xmatter-page");
+            name = kMatterNames[kind] ?? (kind || "front or back page");
+        } else if (numbers[index]) name = `page ${numbers[index]}`;
         const page = {
             position: index + 1,
             id: attr(node, "id") ?? "",
             isMatter,
-            name: isMatter
-                ? (kMatterNames[matterName] ?? (matterName || "front or back page"))
-                : printed
-                  ? `page ${printed}`
-                  : `page at position ${index + 1}`,
+            name,
             size: classes(node).find((c) => /(Portrait|Landscape|Square)$/.test(c)) ?? "",
             hasMedia: !!all(
                 node,
@@ -403,10 +402,8 @@ export function readDescribedPictures(page) {
     const holders = all(page, (n) => isHolder(n) && !closest(n.parentNode, isOver));
     return holders.map((holder) => {
         const isInDescription = (n) => closest(n, (e) => has(e, "bloom-imageDescription"));
-        const sources = [holder, ...all(holder, (n) => !isInDescription(n))].map((n) =>
-            n.tagName === "img"
-                ? attr(n, "src")
-                : attr(n, "style")?.match(/background-image:\s*url\(\s*['"]?([^'")]+)/)?.[1],
+        const sources = [holder, ...all(holder, (n) => !isInDescription(n))].map(
+            pictureUrl,
         );
         const file = fileNameFromUrl(sources.find(Boolean) ?? "");
         const boxes = all(
@@ -422,13 +419,17 @@ export function readDescribedPictures(page) {
     });
 }
 
-/** Reads the books, leaving out those that cannot be read. Returns { books, problems }. */
-export function readBooks(given) {
+/**
+ * Reads the books, leaving out those that cannot be read. Returns { books, problems }. With `summarize`, `books` has
+ * what that function makes of each book. A tool for whole collections needs it, because a few hundred books together
+ * take more memory than Node has.
+ */
+export function readBooks(given, summarize = (book) => book) {
     const books = [];
     const problems = [];
     for (const found of findBooks(given)) {
         try {
-            books.push(readBook(found));
+            books.push(summarize(readBook(found)));
         } catch (error) {
             problems.push(
                 error instanceof ToolError ? error.message : `${found.folder}: ${error.message}`,

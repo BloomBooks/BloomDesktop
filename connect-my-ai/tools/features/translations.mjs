@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ToolError } from "../lib/command.mjs";
+import { ToolError, unescapeXml } from "../lib/command.mjs";
 import { installedBlooms } from "../lib/installed-bloom.mjs";
 
 const kPackage = fileURLToPath(new URL("../../", import.meta.url));
@@ -26,17 +26,6 @@ export function findLocalizationFolder() {
         fs.existsSync(path.join(folder, "en", "Bloom.xlf")),
     );
 }
-
-const unescapeXml = (text) =>
-    text
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&quot;/g, '"')
-        .replace(/&apos;/g, "'")
-        .replace(/&#(x?)([\da-f]+);/gi, (_, hex, code) =>
-            String.fromCodePoint(parseInt(code, hex ? 16 : 10)),
-        )
-        .replace(/&amp;/g, "&");
 
 /** What the person sees: without the "&" that marks a shortcut key ("&Print..."), but with the one in "PDF & Print". */
 export const labelText = (xml) =>

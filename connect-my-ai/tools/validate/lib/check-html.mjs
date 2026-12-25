@@ -143,7 +143,9 @@ export class Findings {
  * @param {string} html
  * @param {{customCss?: string[], findings?: Findings}} options `customCss` holds the text of the
  *   book's own stylesheets, where a named style may be defined.
- * @returns {{findings: Findings, root, body, dataDiv, pages: {el, position, number, id, isMatter}[], maintenanceLevel: number}}
+ * @returns {{findings: Findings, everything: El[], inDataDiv: Set<El>, pageOf: Function, metas: Map}} the findings, and
+ *   what checking the files around the book needs: every element, those in the data div, a function that gives the
+ *   page of an element ({el, position, number, id, isMatter}), and the content of the <meta> elements by name.
  */
 export const checkHtml = (html, { customCss = [], findings } = {}) => {
     findings ??= new Findings();
@@ -182,7 +184,55 @@ export const checkHtml = (html, { customCss = [], findings } = {}) => {
     const withClass = (className) =>
         everything.filter((el) => el.has(className));
 
-    // --- structure ---
+    checkStructure({
+        html,
+        problems,
+        htmlEl,
+        body,
+        everything,
+        pages,
+        pageByEl,
+        pageOf,
+        dataDivs,
+        metas,
+        add,
+        findings,
+    });
+    checkPages({ pages, pageOf, add });
+    checkDataDiv({ dataDivs, add });
+    checkText({ everything, inDataDiv, pageOf, add });
+    checkStyles({ everything, inDataDiv, customCss, add, findings });
+    checkOrigami({ withClass, inDataDiv, pageOf, add });
+    checkCanvases({ withClass, inDataDiv, pageOf, add, maintenanceLevel });
+    for (const page of withClass("bloom-page")) checkGame(page, add);
+    checkAudioMarkup({ everything, inDataDiv, pageOf, add });
+
+    for (const page of pages)
+        if (!page.isMatter && isBlank(page.el))
+            add(
+                "page/blank",
+                "This page has no text, picture, video or activity.",
+                page.el,
+            );
+
+    return { findings, everything, inDataDiv, pageOf, metas };
+};
+
+/** The tags, the parts of the file and the ids. */
+const checkStructure = ({
+    html,
+    problems,
+    htmlEl,
+    body,
+    everything,
+    pages,
+    pageByEl,
+    pageOf,
+    dataDivs,
+    metas,
+    add,
+    findings,
+}) => {
     if (!htmlEl || !body)
         findings.add(
             "structure/html-and-body",
@@ -292,8 +342,9 @@ export const checkHtml = (html, { customCss = [], findings } = {}) => {
             "structure/format-version",
             'The head has no <meta name="BloomFormatVersion">.',
         );
+};
 
-    // --- pages ---
+const checkPages = ({ pages, pageOf, add }) => {
     const pageById = new Map();
     const sizes = new Map();
     for (const page of pages) {
@@ -397,8 +448,9 @@ export const checkHtml = (html, { customCss = [], findings } = {}) => {
                 those[0].el,
             );
     }
+};
 
-    // --- data div ---
+const checkDataDiv = ({ dataDivs, add }) => {
     for (const entry of dataDivs.length === 1 ? dataDivs[0].children : []) {
         if (!DATA_DIV_KEYS.some((key) => entry.attrs[key] !== undefined))
             add(
@@ -414,34 +466,6 @@ export const checkHtml = (html, { customCss = [], findings } = {}) => {
                 entry,
             );
     }
-
-    checkText({ everything, inDataDiv, pageOf, add });
-    checkStyles({ everything, inDataDiv, customCss, add, findings });
-    checkOrigami({ withClass, inDataDiv, pageOf, add });
-    checkCanvases({ withClass, inDataDiv, pageOf, add, maintenanceLevel });
-    for (const page of withClass("bloom-page")) checkGame(page, add);
-    checkAudioMarkup({ everything, inDataDiv, pageOf, add });
-
-    for (const page of pages)
-        if (!page.isMatter && isBlank(page.el))
-            add(
-                "page/blank",
-                "This page has no text, picture, video or activity.",
-                page.el,
-            );
-
-    return {
-        findings,
-        root,
-        everything,
-        body,
-        dataDiv: dataDivs[0],
-        inDataDiv,
-        pages,
-        pageOf,
-        metas,
-        maintenanceLevel,
-    };
 };
 
 const isBlank = (page) => {

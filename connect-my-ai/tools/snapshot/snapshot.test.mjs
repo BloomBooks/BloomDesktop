@@ -7,8 +7,8 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { bookHtml, coverPage, group, page, textBox } from "../lib/testing.mjs";
+import { ToolError } from "../lib/command.mjs";
 import {
-    SnapshotError,
     changed,
     done,
     findCollection,
@@ -263,6 +263,24 @@ test("a book that the person renamed after the AI changed it is not restored bes
     assert.equal(exists("Cat"), false);
 });
 
+test("restore changes nothing when a stored file is missing from the copies", () => {
+    take(collection, "before");
+    write("Cat/Cat.htm", "by AI");
+    write("Cat/new.png", "by AI");
+    done(collection, "stage");
+    const snapshots = openSnapshots(collection);
+    const { sha } = snapshots
+        .filesIn(snapshots.find(1).tree)
+        .get("Cat/Cat.htm");
+    fs.rmSync(
+        path.join(snapshots.gitDir, "objects", sha.slice(0, 2), sha.slice(2)),
+        { force: true },
+    );
+    assert.throws(() => restore(collection, 1), /are damaged/);
+    assert.equal(read("Cat/Cat.htm"), "by AI");
+    assert.ok(exists("Cat/new.png"));
+});
+
 test("one file can be restored", () => {
     take(collection, "before");
     write("Cat/Cat.htm", "by AI");
@@ -374,7 +392,7 @@ test("folders that are not books are reported, not saved", () => {
 });
 
 test("a folder that is not a collection is refused", () => {
-    assert.throws(() => findCollection(temp), SnapshotError);
+    assert.throws(() => findCollection(temp), ToolError);
     assert.throws(
         () => findCollection(path.join(collection, "Cat")),
         /is a book in the collection/,

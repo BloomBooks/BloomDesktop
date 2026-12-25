@@ -4,9 +4,15 @@
 // It never changes a book.
 
 import path from "node:path";
-import { numberOption, plural, runTool, ToolError } from "../lib/command.mjs";
-import { awaitsLayout, cautions, openBook, withBrowser } from "./browser.mjs";
-import { openBooks, pairWithBefore } from "./sources.mjs";
+import {
+    listOption,
+    numberOption,
+    plural,
+    runTool,
+    ToolError,
+} from "../lib/command.mjs";
+import { awaitsLayout, measureBook, withBrowser } from "./browser.mjs";
+import { looseName, openBooks, pairWithBefore } from "./sources.mjs";
 
 const kRoomy = 5; // mm: with this much between them, nobody finds text and picture crowded
 const kUsage = `Measures whether the text on each page fits. It never changes a book.
@@ -135,15 +141,12 @@ function measurePages(withMatter) {
         return words;
     };
 
+    const isMatterPage = (page) =>
+        page.matches(
+            "[data-xmatter-page], .bloom-frontMatter, .bloom-backMatter",
+        );
     return [...document.querySelectorAll(".bloom-page")]
-        .filter(
-            (page) =>
-                withMatter ||
-                !(
-                    page.dataset.xmatterPage ||
-                    page.matches(".bloom-frontMatter, .bloom-backMatter")
-                ),
-        )
+        .filter((page) => withMatter || !isMatterPage(page))
         .map((page) => {
             const paper = page.getBoundingClientRect();
             const pictures = [...page.querySelectorAll(".marginBox img")]
@@ -156,11 +159,8 @@ function measurePages(withMatter) {
                 .map(pictureBox);
             const boxes = [];
             const texts = []; // the words of each text, to find those that lie on each other
-            const isMatter = page.matches(
-                "[data-xmatter-page], .bloom-frontMatter, .bloom-backMatter",
-            );
             // The front and back pages also have texts that are not in a box: copyright, license, the sponsor's.
-            if (isMatter)
+            if (isMatterPage(page))
                 for (const e of page.querySelectorAll(".marginBox *")) {
                     const isText = [...e.childNodes].some(
                         (n) => n.nodeType === 3 && n.data.trim(),
@@ -381,19 +381,18 @@ function findShrunk(page, earlier, usualShare) {
     return faults;
 }
 
-/** The usual and the smallest gap between text and picture in a book, or undefined. */
+/** The usual and the smallest gap between text and picture in a book, or null. */
 function gapsOf(pages) {
     const gaps = pages
         .flatMap((p) => p.boxes.map((b) => ({ gap: b.toPicture, on: p.name })))
         .filter((g) => g.gap !== null && g.gap !== undefined)
         .sort((a, b) => a.gap - b.gap);
-    return (
-        gaps.length && {
-            usual: gaps[gaps.length >> 1].gap,
-            smallest: gaps[0].gap,
-            on: gaps[0].on,
-        }
-    );
+    if (!gaps.length) return null;
+    return {
+        usual: gaps[gaps.length >> 1].gap,
+        smallest: gaps[0].gap,
+        on: gaps[0].on,
+    };
 }
 const describeGaps = (g) =>
     `usually ${g.usual} mm, the smallest ${g.smallest} mm (${g.on})`;
@@ -430,14 +429,14 @@ export function findWorse(page, earlier, limits, usualShare) {
 }
 
 async function measure(browser, folder, options) {
-    const book = await openBook(browser, folder, options);
-    const measured = await book.tab.run(measurePages, options.matter);
-    await book.close();
-    const names = new Map(book.pages.map((p) => [p.id, p.name]));
-    return {
-        pages: measured.map((p) => ({ name: names.get(p.id), ...p })),
-        notes: cautions(book),
-    };
+    const { found, nameOf, notes } = await measureBook(
+        browser,
+        folder,
+        options,
+        measurePages,
+        options.matter,
+    );
+    return { pages: found.map((p) => ({ name: nameOf(p.id), ...p })), notes };
 }
 
 async function main([given, ...others], options) {
@@ -449,23 +448,22 @@ async function main([given, ...others], options) {
     };
     const choice = {
         matter: !!options.matter,
-        show: options.show?.split(",").map((s) => s.trim()),
-        hide: options.hide?.split(",").map((s) => s.trim()),
+        show: listOption(options, "show"),
+        hide: listOption(options, "hide"),
     };
     const results = await withBrowser(async (browser) => {
         const temp = path.join(browser.folder, "snapshot");
         let books = openBooks(given, temp);
         if (options.book) {
-            const loose = (n) => n.normalize("NFC").toLowerCase();
-            const wanted = options.book.map(loose);
+            const wanted = options.book.map(looseName);
             const unknown = options.book.filter(
-                (n) => !books.some((b) => loose(b.name) === loose(n)),
+                (n) => !books.some((b) => looseName(b.name) === looseName(n)),
             );
             if (unknown.length)
                 throw new ToolError(
                     `There is no book folder called ${unknown.join(", ")}`,
                 );
-            books = books.filter((b) => wanted.includes(loose(b.name)));
+            books = books.filter((b) => wanted.includes(looseName(b.name)));
         }
         const pairs = options.before
             ? pairWithBefore(books, openBooks(options.before, temp))
@@ -501,8 +499,8 @@ async function main([given, ...others], options) {
             list.push({
                 book: after.name,
                 notes: now.notes,
-                gaps: gapsOf(now.pages) || null,
-                ...(old ? { gapsBefore: gapsOf(old.pages) || null } : {}),
+                gaps: gapsOf(now.pages),
+                ...(old ? { gapsBefore: gapsOf(old.pages) } : {}),
                 pages,
             });
         }

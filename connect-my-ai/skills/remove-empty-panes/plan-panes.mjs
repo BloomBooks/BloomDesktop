@@ -63,7 +63,7 @@ function describePlace([one, two]) {
 }
 
 /** The suggestion for one empty area: { suggest, why }. */
-export function judge(area, place, theme) {
+function judge(area, place, theme) {
     const remove = (why) => ({ suggest: "remove", why });
     const ask = (why) => ({ suggest: "ask", why });
     const keep = (why) => ({ suggest: "keep", why });
@@ -138,7 +138,7 @@ function askWhereNoSpace(panes, areas) {
 }
 
 /** Every empty area of a book's own pages, with a suggestion. */
-export function emptyPanes(book, only) {
+function emptyPanes(book) {
     const theme = themeOf(book.folder, book.collection);
     const panes = book.pages.flatMap((page) => {
         if (page.isMatter) return [];
@@ -176,18 +176,18 @@ export function emptyPanes(book, only) {
                     ...judge(area, place, theme),
                 };
             });
-        return askWhereNoSpace(found, areas).map((p) =>
-            !only || only.includes(p.place)
-                ? p
-                : {
-                      ...p,
-                      suggest: "keep",
-                      why: "not a place named with --only",
-                  },
-        );
+        return askWhereNoSpace(found, areas);
     });
     return { name: book.name, folder: book.folder, theme, panes };
 }
+
+/** The panes of a book with "keep" for those that are at none of these places. */
+const keepElsewhere = (panes, places) =>
+    panes.map((p) =>
+        places.includes(p.place)
+            ? p
+            : { ...p, suggest: "keep", why: "not a place named with --only" },
+    );
 
 const tally = (list, keyOf) => {
     const counts = new Map();
@@ -224,19 +224,18 @@ function describe(books, details) {
 }
 
 function main(given, options) {
-    const { books, problems } = readBooks(given);
-    const everything = books.map((b) => emptyPanes(b));
-    const places = new Set(
-        everything.flatMap((b) => b.panes).map((p) => p.place),
-    );
-    const unknown = (options.only ?? []).filter((o) => !places.has(o));
-    if (unknown.length)
-        throw new ToolError(
-            `There is no empty pane at the place "${unknown.join('", "')}". The places are: ${[...places].join("; ")}`,
+    const { books: found, problems } = readBooks(given, emptyPanes);
+    if (options.only) {
+        const places = new Set(
+            found.flatMap((b) => b.panes).map((p) => p.place),
         );
-    const found = options.only
-        ? books.map((b) => emptyPanes(b, options.only))
-        : everything;
+        const unknown = options.only.filter((o) => !places.has(o));
+        if (unknown.length)
+            throw new ToolError(
+                `There is no empty pane at the place "${unknown.join('", "')}". The places are: ${[...places].join("; ")}`,
+            );
+        for (const b of found) b.panes = keepElsewhere(b.panes, options.only);
+    }
     const panes = found.flatMap((b) => b.panes);
     const withPanes = found.filter((b) => b.panes.length);
     if (options.plan) {
@@ -254,7 +253,7 @@ function main(given, options) {
         for (const line of describe(withPanes, options.details))
             console.log(line);
         console.log(
-            `\n${plural(panes.length, "empty pane")} in ${withPanes.length} of ${plural(books.length, "book")}:`,
+            `\n${plural(panes.length, "empty pane")} in ${withPanes.length} of ${plural(found.length, "book")}:`,
         );
         for (const [key, count] of tally(
             panes,

@@ -52,18 +52,11 @@ else {
     process.exitCode = 1;
 }
 
-/** All sessions in all the config folders, with what each folder held. */
-async function searchAll() {
-    const results = [];
-    for (const folder of ledger.configFolders())
-        results.push(await findSessions(folder));
-    return results;
-}
-
 async function find() {
-    for (const { configFolder, total, found, mentions } of await searchAll()) {
+    for (const folder of ledger.configFolders()) {
+        const { total, found, mentions } = await findSessions(folder);
         console.log(
-            `${configFolder}: ${total} sessions, ${found.length} from the guide`,
+            `${folder}: ${total} sessions, ${found.length} from the guide`,
         );
         for (const session of found.sort((a, b) => a.first - b.first)) {
             const review = ledger.review(session.id);

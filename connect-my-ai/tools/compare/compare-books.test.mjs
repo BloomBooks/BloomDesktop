@@ -6,8 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { take } from "../snapshot/snapshot.mjs";
+import { openSnapshots, take } from "../snapshot/snapshot.mjs";
 import { brokenExpectations, compare, writeReport } from "./compare-books.mjs";
+import { whatPersonChanged } from "./persons-changes.mjs";
 
 const script = fileURLToPath(new URL("./compare-books.mjs", import.meta.url));
 let temp;
@@ -605,6 +606,23 @@ test("a book whose page file is gone is a problem", () => {
     assert.match(compare(before, after).books[0].problems[0], /no page file/);
 });
 
+test("a copy that Bloom does not take for the book does not hide the page file", () => {
+    const [before, after] = [
+        makeBook("before/Cat 2"),
+        makeBook("after/Cat 2", { pages: [one, two] }),
+    ];
+    for (const folder of [before, after]) {
+        fs.renameSync(
+            path.join(folder, "Cat 2.htm"),
+            path.join(folder, "Cat.htm"),
+        );
+        fs.writeFileSync(path.join(folder, "Cat_conflict.htm"), "<html/>");
+    }
+    const [found] = compare(before, after).books;
+    assert.deepEqual(found.problems, []);
+    assert.deepEqual(changesOf(found.text.wording), ["removed"]);
+});
+
 // ---- collections and the command line ----
 
 const makeCollection = (name, books) => {
@@ -664,6 +682,44 @@ test("a snapshot can be compared with the collection as it is now", () => {
     );
 });
 
+test("many changed books are read from the snapshots in a few runs of Git", () => {
+    const names = Array.from({ length: 12 }, (_, i) => `Book ${i}`);
+    // No two files are the same, because Git keeps those only once.
+    const makeAll = (word) =>
+        makeCollection(
+            "My Books",
+            Object.fromEntries(
+                names.map((n) => [
+                    n,
+                    {
+                        id: n,
+                        pages: [page("p1", textBox(`${n} ${word}`))],
+                        files: {
+                            "appearance.json": JSON.stringify({ n, word }),
+                        },
+                    },
+                ]),
+            ),
+        );
+    const collection = makeAll("before");
+    take(collection, "before");
+    makeAll("after");
+    take(collection, "after");
+
+    const snapshots = openSnapshots(collection);
+    const [from, to] = snapshots.all().map((s) => s.tree);
+    const changes = snapshots.diff(from, to);
+    let runs = 0;
+    const git = snapshots.git;
+    snapshots.git = (...args) => {
+        runs++;
+        return git.apply(snapshots, args);
+    };
+    const found = whatPersonChanged(snapshots, from, to, changes);
+    assert.equal(found.size, names.length);
+    assert.deepEqual(found.get("Book 3"), ["text", "settings"]);
+    assert.ok(runs < names.length, `${runs} runs of Git`);
+});
 test("the command line: expectations set the exit code", () => {
     const before = makeCollection("before", {
         Cat: { id: "c" },

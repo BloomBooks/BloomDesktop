@@ -2,12 +2,14 @@
 // Says what a job changed in a book or a collection: its text, pictures, recordings, pages and
 // layout. Run it without arguments for help. It needs Node 20 or later and no installation.
 
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
-import { SnapshotError } from "../snapshot/snapshot.mjs";
+import { runTool, ToolError } from "../lib/command.mjs";
 import { compareBooks } from "./book-diff.mjs";
-import { CompareError, looseName, pairBooks } from "./book-folders.mjs";
-import { openCurrentThroughSnapshots, openSide } from "./sides.mjs";
+import { looseName, pairBooks, prefetchForComparing } from "./book-folders.mjs";
+import {
+    openCurrentThroughSnapshots,
+    openSide,
+    readSnapshotName,
+} from "./sides.mjs";
 
 const kUsage = `Says what changed in Bloom books between two states.
 
@@ -71,14 +73,12 @@ export function compare(beforePath, afterPath, { books: onlyBooks = [] } = {}) {
     let after;
     if (afterPath) after = openSide(afterPath);
     else {
-        const match =
-            !fs.existsSync(beforePath) &&
-            beforePath.match(/^(.+)@(\d+|latest)$/);
-        if (!match)
-            throw new CompareError(
+        const stored = readSnapshotName(beforePath);
+        if (!stored)
+            throw new ToolError(
                 `Give a second folder to compare with ${beforePath}`,
             );
-        after = openCurrentThroughSnapshots(match[1]);
+        after = openCurrentThroughSnapshots(stored.collection);
     }
     if (onlyBooks.length) {
         const wanted = new Set(onlyBooks.map(looseName));
@@ -88,21 +88,14 @@ export function compare(beforePath, afterPath, { books: onlyBooks = [] } = {}) {
             [...before.books, ...after.books].filter(isWanted).map((b) => b.id),
         );
         if (!ids.size)
-            throw new CompareError(
-                `No book is called ${onlyBooks.join(" or ")}`,
-            );
+            throw new ToolError(`No book is called ${onlyBooks.join(" or ")}`);
         for (const side of [before, after])
             side.books = side.books.filter(
                 (b) => isWanted(b) || (b.id && ids.has(b.id)),
             );
     }
     const { pairs, removed, added } = pairBooks(before, after);
-    // Read the changed page files of a snapshot in one go, which is far faster than one by one.
-    const changedPages = pairs
-        .map(([b, a]) => [b.files.get(b.pageFile), a.files.get(a.pageFile)])
-        .filter(([b, a]) => b && a && !b.isSameAs(a));
-    before.prefetch(changedPages.map(([b]) => b));
-    after.prefetch(changedPages.map(([, a]) => a));
+    prefetchForComparing(before, after, pairs);
 
     const results = pairs.map(([b, a]) => {
         const found = compareBooks(b, a);
@@ -316,7 +309,7 @@ export function writeReport(outcome, { all = false, summary = false } = {}) {
     const out = [`Before: ${outcome.before}`, `After: ${outcome.after}`, ""];
     const max = all ? Infinity : 12;
     const showEach = (names) =>
-        names.slice(0, max === Infinity ? undefined : 40).join("; ") +
+        names.slice(0, all ? undefined : 40).join("; ") +
         (names.length > 40 && !all ? `; and ${names.length - 40} more` : "");
     if (outcome.booksRemoved.length)
         out.push(`Books that are gone: ${showEach(outcome.booksRemoved)}`, "");
@@ -400,36 +393,20 @@ function writeSummary(s) {
     return lines;
 }
 
-function main(argv) {
-    if (argv.includes("--help") || argv.includes("-h")) {
-        console.log(kUsage);
-        return 0;
-    }
-    const options = { books: [], expect: [] };
-    const paths = [];
-    for (let i = 0; i < argv.length; i++) {
-        const arg = argv[i];
-        const expectation = {
-            "--expect-no-text-change": "text",
-            "--expect-no-picture-change": "pictures",
-            "--expect-no-audio-change": "audio",
-            "--expect-only-added-pages": "pages that were there before",
-        }[arg];
-        if (expectation) options.expect.push(expectation);
-        else if (arg === "--json") options.json = true;
-        else if (arg === "--all") options.all = true;
-        else if (arg === "--summary") options.summary = true;
-        else if (arg === "--book" && argv[i + 1]) options.books.push(argv[++i]);
-        else if (arg.startsWith("--"))
-            throw new CompareError(`Unknown option ${arg}\n\n${kUsage}`);
-        else paths.push(arg);
-    }
-    if (!paths.length || paths.length > 2) {
-        console.log(kUsage);
-        return argv.length ? 1 : 0;
-    }
-    const outcome = compare(paths[0], paths[1], options);
-    const broken = brokenExpectations(outcome, options.expect);
+const kExpectationOptions = {
+    "expect-no-text-change": "text",
+    "expect-no-picture-change": "pictures",
+    "expect-no-audio-change": "audio",
+    "expect-only-added-pages": "pages that were there before",
+};
+
+function main([before, after, ...others], options) {
+    if (others.length) throw new ToolError(kUsage);
+    const expected = Object.keys(kExpectationOptions)
+        .filter((option) => options[option])
+        .map((option) => kExpectationOptions[option]);
+    const outcome = compare(before, after, { books: options.book });
+    const broken = brokenExpectations(outcome, expected);
     if (options.json)
         console.log(
             JSON.stringify({ ...outcome, brokenExpectations: broken }, null, 1),
@@ -438,24 +415,25 @@ function main(argv) {
         console.log(writeReport(outcome, options));
         for (const sentence of broken)
             console.log(`EXPECTATION BROKEN: ${sentence}`);
-        if (options.expect.length && !broken.length)
+        if (expected.length && !broken.length)
             console.log(
-                `As expected, no change to the ${options.expect.join(", ")}.`,
+                `As expected, no change to the ${expected.join(", ")}.`,
             );
     }
     return broken.length ? 3 : 0;
 }
 
-if (
-    process.argv[1] &&
-    fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
-    try {
-        process.exitCode = main(process.argv.slice(2));
-    } catch (error) {
-        if (!(error instanceof CompareError || error instanceof SnapshotError))
-            throw error;
-        console.error(error.message);
-        process.exitCode = 1;
-    }
-}
+const flag = { type: "boolean" };
+await runTool(
+    import.meta.url,
+    kUsage,
+    {
+        ...Object.fromEntries(
+            Object.keys(kExpectationOptions).map((option) => [option, flag]),
+        ),
+        book: { type: "string", multiple: true },
+        summary: flag,
+        all: flag,
+    },
+    main,
+);

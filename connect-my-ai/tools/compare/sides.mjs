@@ -3,21 +3,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isNeverSaved } from "../lib/collection-files.mjs";
+import { ToolError } from "../lib/command.mjs";
 import { openSnapshots } from "../snapshot/snapshot.mjs";
 import {
     BookFile,
     BookFolder,
-    CompareError,
     looksLikeBook,
     storedSide,
 } from "./book-folders.mjs";
 
+/** What "<collection>@<snapshot>" names: { collection, number }. Undefined for the path of something real. */
+export function readSnapshotName(given) {
+    if (fs.existsSync(given)) return undefined;
+    const [, collection, number] = given.match(/^(.+)@(\d+|latest)$/) ?? [];
+    return collection && { collection, number };
+}
+
 /** Opens one side. Returns { description, isSingleBook, books: [BookFolder], prefetch }. */
 export function openSide(given) {
     if (!fs.existsSync(given)) {
-        const match = given.match(/^(.+)@(\d+|latest)$/);
-        if (match) return openSnapshotSide(match[1], match[2]);
-        throw new CompareError(
+        const stored = readSnapshotName(given);
+        if (stored) return openSnapshotSide(stored);
+        throw new ToolError(
             `There is nothing at ${given}. Give a book folder, a collection folder, or "<collection>@<snapshot number>".`,
         );
     }
@@ -29,7 +36,7 @@ function openDiskSide(folder) {
     const names = fs.readdirSync(folder);
     const isBook =
         !names.some((n) => /\.bloomCollection$/i.test(n)) &&
-        names.some((n) => n === "meta.json" || /\.html?$/i.test(n));
+        looksLikeBook(names);
     if (isBook)
         return {
             description: folder,
@@ -41,9 +48,8 @@ function openDiskSide(folder) {
         .readdirSync(folder, { withFileTypes: true })
         .filter((e) => e.isDirectory() && !e.name.startsWith("."))
         .map((e) => readFolder(path.join(folder, e.name)))
-        .filter(looksLikeBook);
-    if (!books.length)
-        throw new CompareError(`There are no books in ${folder}`);
+        .filter((book) => looksLikeBook(book.topFiles()));
+    if (!books.length) throw new ToolError(`There are no books in ${folder}`);
     return { description: folder, isSingleBook: false, books, prefetch() {} };
 }
 
@@ -59,15 +65,16 @@ function readFolder(folder) {
         if (isNeverSaved(relative)) continue;
         files.set(
             relative,
-            new BookFile(fs.statSync(absolute).size, undefined, () =>
-                fs.readFileSync(absolute),
-            ),
+            new BookFile({
+                size: fs.statSync(absolute).size,
+                readContent: () => fs.readFileSync(absolute),
+            }),
         );
     }
     return new BookFolder(path.basename(folder), files);
 }
 
-function openSnapshotSide(collection, number) {
+function openSnapshotSide({ collection, number }) {
     const snapshots = openSnapshots(collection);
     const snapshot = snapshots.find(number);
     return storedSide(

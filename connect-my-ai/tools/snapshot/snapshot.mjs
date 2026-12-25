@@ -15,20 +15,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { looksLikeBook, readInstanceId } from "../compare/book-folders.mjs";
 import { whatPersonChanged } from "../compare/persons-changes.mjs";
 import {
     isNeverSaved,
     isWrittenByBloom,
     unitOf,
 } from "../lib/collection-files.mjs";
-
-/** An error whose message is meant to be read by the AI and passed on. No stack trace is shown. */
-export class SnapshotError extends Error {
-    constructor(message, exitCode = 1) {
-        super(message);
-        this.exitCode = exitCode;
-    }
-}
+import { isMainProgram, ToolError } from "../lib/command.mjs";
 
 const kUsage = `Keeps copies of a Bloom collection so that changes can be undone.
 
@@ -81,7 +75,7 @@ function walkCollection(root) {
                     if (entry.name.startsWith(".")) continue;
                     if (
                         !kCollectionFolders.test(entry.name) &&
-                        !looksLikeBook(abs)
+                        !looksLikeBook(fs.readdirSync(abs))
                     ) {
                         notSaved.push(`${rel} (a folder that is not a book)`);
                         continue;
@@ -102,12 +96,6 @@ function walkCollection(root) {
     return { files, notSaved, bytes };
 }
 
-function looksLikeBook(folder) {
-    return fs
-        .readdirSync(folder)
-        .some((name) => name === "meta.json" || /\.html?$/i.test(name));
-}
-
 /** The real folder of the collection. Throws when the folder is not a Bloom collection. */
 export function findCollection(given) {
     let folder = path.resolve(given);
@@ -118,14 +106,14 @@ export function findCollection(given) {
     )
         folder = path.dirname(folder);
     if (!fs.existsSync(folder))
-        throw new SnapshotError(`There is no folder at ${folder}`);
+        throw new ToolError(`There is no folder at ${folder}`);
     folder = fs.realpathSync.native(folder);
     if (!collectionFile(folder)) {
         const parent = path.dirname(folder);
         const hint = collectionFile(parent)
             ? ` It is a book in the collection ${parent}, so use that folder.`
             : "";
-        throw new SnapshotError(
+        throw new ToolError(
             `${folder} has no .bloomCollection file, so it is not a Bloom collection.${hint}`,
         );
     }
@@ -195,11 +183,15 @@ function writeStoreInfo(store) {
     );
 }
 
-/** Whether a folder is in the computer's folder for temporary files, as the scratch copies of a test are. */
-const isTemporary = (folder) => {
-    const inside = path.relative(fs.realpathSync.native(os.tmpdir()), folder);
-    return !inside.startsWith("..") && !path.isAbsolute(inside);
+/** Whether a path is that of a folder or of something in it. */
+const isInside = (inner, folder) => {
+    const relative = path.relative(folder, inner);
+    return !relative.startsWith("..") && !path.isAbsolute(relative);
 };
+
+/** Whether a folder is in the computer's folder for temporary files, as the scratch copies of a test are. */
+const isTemporary = (folder) =>
+    isInside(folder, fs.realpathSync.native(os.tmpdir()));
 
 /**
  * Finds the copies kept for a collection. The folder path is the main key. When the collection has
@@ -219,14 +211,13 @@ function findStore(collection, movedFrom, notes) {
     if (movedFrom) {
         const old = path.resolve(movedFrom);
         moved = stores.find((s) => samePath(s.collection, old));
-        if (!moved)
-            throw new SnapshotError(`There are no snapshots for ${old}`);
+        if (!moved) throw new ToolError(`There are no snapshots for ${old}`);
         if (byPath)
-            throw new SnapshotError(
+            throw new ToolError(
                 `${collection} already has snapshots of its own`,
             );
         if (!isGone(moved))
-            throw new SnapshotError(
+            throw new ToolError(
                 `${old} is still there, so its snapshots stay with it`,
             );
     } else {
@@ -294,12 +285,8 @@ function createStore(collection) {
         storesRoot(),
         `${name}-${crypto.randomBytes(3).toString("hex")}`,
     );
-    const insideCollection = path.relative(collection, folder);
-    if (
-        !insideCollection.startsWith("..") &&
-        !path.isAbsolute(insideCollection)
-    )
-        throw new SnapshotError(
+    if (isInside(folder, collection))
+        throw new ToolError(
             `The copies cannot be kept inside the collection (${folder})`,
         );
     fs.mkdirSync(folder, { recursive: true });
@@ -363,12 +350,12 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
         maxBuffer: 4096 * kMegabyte,
         windowsHide: true,
     });
-    if (result.error?.code === "ENOENT") throw new SnapshotError(kNoGit);
+    if (result.error?.code === "ENOENT") throw new ToolError(kNoGit);
     if (result.error) throw result.error;
     if (result.status !== 0) {
         const message = result.stderr.toString("utf8").trim();
         if (/index\.lock/.test(message))
-            throw new SnapshotError(
+            throw new ToolError(
                 "Another snapshot command is running on this collection, or one was interrupted. " +
                     `If none is running, delete the .lock file named here and try again: ${message}`,
             );
@@ -377,10 +364,10 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
                 message,
             )
         )
-            throw new SnapshotError(
+            throw new ToolError(
                 `A file could not be read, probably because Bloom or another program has it open. Close it and try again. ${message}`,
             );
-        throw new SnapshotError(`git ${args[0]} failed: ${message}`);
+        throw new ToolError(`git ${args[0]} failed: ${message}`);
     }
     return binary ? result.stdout : result.stdout.toString("utf8");
 }
@@ -392,6 +379,7 @@ class Snapshots {
         this.store = store;
         this.notes = notes;
         this.gitDir = path.join(store.folder, "git");
+        this.knownFiles = new Map();
     }
 
     git(args, options = {}) {
@@ -435,7 +423,7 @@ class Snapshots {
     find(name) {
         const all = this.all();
         if (!all.length)
-            throw new SnapshotError(
+            throw new ToolError(
                 "There are no snapshots of this collection yet",
             );
         const found =
@@ -443,7 +431,7 @@ class Snapshots {
                 ? all.at(-1)
                 : all.find((s) => String(s.number) === String(name));
         if (!found)
-            throw new SnapshotError(
+            throw new ToolError(
                 `There is no snapshot ${name}. There are ${all.length}; see: snapshot.mjs list "${this.collection}"`,
             );
         return found;
@@ -480,7 +468,7 @@ class Snapshots {
         const { bavail, bsize } = fs.statfsSync(this.store.folder);
         const free = Number(bavail) * Number(bsize);
         if (free < bytes + 500 * kMegabyte)
-            throw new SnapshotError(
+            throw new ToolError(
                 `The first snapshot may need ${inMegabytes(bytes)}, and the drive that holds ${this.store.folder} has only ${inMegabytes(free)} free. Nothing was saved.`,
             );
     }
@@ -545,17 +533,40 @@ class Snapshots {
         return all;
     }
 
-    /** Every file in a state: Map of path to { sha, size }. */
+    /** Every file in a state: Map of path to { sha }. */
     filesIn(tree) {
+        // One command asks for the same state several times, and Git takes long to list a big collection.
+        if (this.knownFiles.has(tree)) return this.knownFiles.get(tree);
         const files = new Map();
-        for (const line of this.git(["ls-tree", "-r", "-l", "-z", tree]).split(
+        for (const line of this.git(["ls-tree", "-r", "-z", tree]).split(
             "\0",
         )) {
-            const match = line.match(/^\d+ blob (\w+)\s+(\d+)\t([\s\S]+)$/);
-            if (match)
-                files.set(match[3], { sha: match[1], size: Number(match[2]) });
+            const match = line.match(/^\d+ blob (\w+)\t([\s\S]+)$/);
+            if (match) files.set(match[2], { sha: match[1] });
         }
+        this.knownFiles.set(tree, files);
         return files;
+    }
+
+    /**
+     * The sizes of stored files: Map of sha to a number of bytes. Git opens every one of them for this, which can
+     * take a minute for a big collection that it has not read lately. So ask only when a size is needed.
+     */
+    sizesOf(shas) {
+        const lines = this.git(
+            ["cat-file", "--batch-check=%(objectname) %(objectsize)"],
+            { input: [...new Set(shas)].map((sha) => sha + "\n").join("") },
+        );
+        const sizes = new Map();
+        for (const line of lines.split("\n").filter(Boolean)) {
+            const [sha, size] = line.split(" ");
+            if (size === "missing")
+                throw new ToolError(
+                    `The kept copies in ${this.store.folder} are damaged: the stored file ${sha} is missing. Nothing was put back. Name single books, since others may still be whole.`,
+                );
+            sizes.set(sha, Number(size));
+        }
+        return sizes;
     }
 
     /** The contents of several stored files at once: Map of sha to Buffer. */
@@ -591,10 +602,7 @@ class Snapshots {
         return new Map(
             metas.map(([p, f]) => [
                 unitOf(p),
-                contents
-                    .get(f.sha)
-                    .toString("utf8")
-                    .match(/"bookInstanceId"\s*:\s*"([^"]+)"/)?.[1],
+                readInstanceId(contents.get(f.sha).toString("utf8")),
             ]),
         );
     }
@@ -612,7 +620,7 @@ export function openSnapshots(given, { create = false, movedFrom } = {}) {
     let store = findStore(collection, movedFrom, notes);
     if (!store) {
         if (!create)
-            throw new SnapshotError(
+            throw new ToolError(
                 [`There are no snapshots of ${collection}.`, ...notes].join(
                     "\n",
                 ),
@@ -626,25 +634,27 @@ export function openSnapshots(given, { create = false, movedFrom } = {}) {
 // The commands
 // ---------------------------------------------------------------------------------------------
 
-/**
- * Groups the files that differ between two states by book: [{ book, files: [{status, path}] }]. With
- * `tellWho`, each also has what a person changed in it, such as ["text"], and onlyWrittenByBloom when
- * Bloom alone can have made all of the changes. That takes longer, since it reads the books.
- */
-function groupByBook(changes, tellWho) {
+/** Groups the files that differ between two states by book: [{ book, files: [{status, path}] }]. */
+function groupByBook(changes) {
     const books = new Map();
     for (const change of changes) {
         const book = unitOf(change.path);
         if (!books.has(book)) books.set(book, []);
         books.get(book).push(change);
     }
-    const groups = [...books].map(([book, files]) => ({ book, files }));
-    if (!tellWho) return groups;
-    const { snapshots, from, to } = tellWho;
+    return [...books].map(([book, files]) => ({ book, files }));
+}
+
+/**
+ * The books that differ between two states, as groupByBook gives them, each with what a person changed in it,
+ * such as ["text"], and onlyWrittenByBloom when Bloom alone can have made all of the changes. It reads the books.
+ */
+function findWhoChanged(snapshots, from, to) {
+    const changes = snapshots.diff(from, to);
     const real = personsChanges(snapshots, from, to, changes);
     // A book that got a new folder is there twice, and what changed in it is told of the new one.
     const renamed = matchRenamedBooks(snapshots, from, to);
-    return groups.map((group) => {
+    return groupByBook(changes).map((group) => {
         const newName = [...renamed].find(([, old]) => old === group.book)?.[0];
         const what = real.get(group.book) ?? real.get(newName) ?? [];
         return { ...group, what, onlyWrittenByBloom: !what.length };
@@ -667,11 +677,7 @@ export function take(given, description, options = {}) {
     const previous = snapshots.all().at(-1);
     const tree = snapshots.storeCurrentState();
     const books = previous
-        ? groupByBook(snapshots.diff(previous.tree, tree), {
-              snapshots,
-              from: previous.tree,
-              to: tree,
-          })
+        ? findWhoChanged(snapshots, previous.tree, tree)
         : [];
     const saved = snapshots.commit(tree, "before", description);
     return result(snapshots, {
@@ -702,7 +708,7 @@ export function done(given, description, options = {}) {
         : bare(options.except);
     for (const name of except)
         if (!books.some((b) => b.book === name))
-            throw new SnapshotError(
+            throw new ToolError(
                 `--except ${name}: no such book has changed since snapshot ${previous.number}`,
             );
     if (except.length) {
@@ -763,12 +769,10 @@ export function changed(given, since = "latest", options = {}) {
     const snapshots = openSnapshots(given, options);
     const from = snapshots.find(since);
     const now = snapshots.storeCurrentState();
-    const books = groupByBook(snapshots.diff(from.tree, now), {
-        snapshots,
-        from: from.tree,
-        to: now,
+    return result(snapshots, {
+        since: from.number,
+        books: findWhoChanged(snapshots, from.tree, now),
     });
-    return result(snapshots, { since: from.number, books });
 }
 
 /**
@@ -797,25 +801,19 @@ export function restore(given, name, only = [], options = {}) {
     // Who changed each book after the target snapshot?
     const byAi = new Set();
     const others = [];
-    let previous = target;
-    for (const s of since) {
-        const changes = snapshots.diff(previous.tree, s.tree);
-        if (s.kind === "done" || s.kind === "restored")
+    const states = [target.tree, ...since.map((s) => s.tree), now];
+    const steps = states.slice(1).map((to, i) => [states[i], to]);
+    snapshots.diffs(steps).forEach((changes, i) => {
+        const snapshot = since[i]; // None holds what has changed after the latest one.
+        if (snapshot?.kind === "done" || snapshot?.kind === "restored") {
             changes.forEach((c) => byAi.add(bookOf(c.path)));
-        else
-            others.push({
-                from: previous.tree,
-                to: s.tree,
-                changes,
-                when: `between snapshots ${previous.number} and ${s.number}`,
-            });
-        previous = s;
-    }
-    others.push({
-        from: previous.tree,
-        to: now,
-        changes: snapshots.diff(previous.tree, now),
-        when: `after snapshot ${previous.number}, the latest one`,
+            return;
+        }
+        const [from, to] = steps[i];
+        const when = snapshot
+            ? `between snapshots ${snapshot.number - 1} and ${snapshot.number}`
+            : `after snapshot ${all.length}, the latest one`;
+        others.push({ from, to, changes, when });
     });
 
     // What would have to change on disk?
@@ -849,7 +847,7 @@ export function restore(given, name, only = [], options = {}) {
                 (p) => p === w || p.startsWith(w + "/"),
             );
             if (!exists)
-                throw new SnapshotError(
+                throw new ToolError(
                     `Snapshot ${target.number} has nothing called "${w}", and nothing by that name was added since`,
                 );
         }
@@ -888,11 +886,8 @@ export function restore(given, name, only = [], options = {}) {
         "before",
         `Going back to snapshot ${target.number}`,
     );
-    // HOOK (Bloom is running): if one of these books is open in Bloom, tell Bloom to let go of it
-    // here, before its files change. Otherwise Bloom may save its own copy over the restored files.
     keepBloomsOwnFiles(snapshots.collection, sameBook, plan);
     writeFiles(snapshots, target.tree, plan);
-    // HOOK (Bloom is running): and tell Bloom here to load the restored books again.
 
     const after = snapshots.storeCurrentState();
     const failed = snapshots
@@ -904,7 +899,7 @@ export function restore(given, name, only = [], options = {}) {
         `Went back to snapshot ${target.number}`,
     );
     if (failed.length)
-        throw new SnapshotError(
+        throw new ToolError(
             `${plural(failed.length, "file")} could not be put back, probably because Bloom or another program has them open. Close Bloom and run the same command again. The first: ${failed
                 .slice(0, 5)
                 .map((c) => c.path)
@@ -978,6 +973,9 @@ function keepBloomsOwnFiles(root, renamed, plan) {
 function writeFiles(snapshots, tree, plan) {
     const root = snapshots.collection;
     const inTree = snapshots.filesIn(tree);
+    const toWrite = plan.map((c) => c.path).filter((p) => inTree.has(p));
+    // Before anything on disk changes, because this finds out whether a stored file is missing.
+    const sizes = snapshots.sizesOf(toWrite.map((p) => inTree.get(p).sha));
     // Deletions go first, so that a file whose name changed only in case is not deleted afterwards.
     for (const { path: p } of plan.filter((c) => c.status === "removed")) {
         try {
@@ -995,7 +993,6 @@ function writeFiles(snapshots, tree, plan) {
             if (!fs.existsSync(abs) || !removeIfNothingIsLeft(abs, dir)) break;
         }
     }
-    const toWrite = plan.map((c) => c.path).filter((p) => inTree.has(p));
     // A few at a time, because all of a big collection's media would not fit in memory.
     let batch = [];
     let batchBytes = 0;
@@ -1022,7 +1019,7 @@ function writeFiles(snapshots, tree, plan) {
     };
     for (const p of toWrite) {
         batch.push(p);
-        batchBytes += inTree.get(p).size;
+        batchBytes += sizes.get(inTree.get(p).sha);
         if (batchBytes > 200 * kMegabyte) flush();
     }
     if (batch.length) flush();
@@ -1167,7 +1164,7 @@ const describe = {
                 : "") +
             (r.dryRun
                 ? ""
-                : `\nThe collection as it was a moment ago is snapshot ${r.undoThisWith}. If Bloom is open, close and reopen it now, without editing first.`)
+                : `\nThe collection as it was a moment ago is snapshot ${r.undoThisWith}. Now run "bloom.mjs refresh" for these books, so that a running Bloom does not save its older copy over them.`)
         );
     },
     where: (r) =>
@@ -1179,7 +1176,7 @@ function parseArguments(argv) {
     const positional = [];
     const args = [...argv];
     const valueOf = (flag) => {
-        if (!args.length) throw new SnapshotError(`${flag} needs a value`);
+        if (!args.length) throw new ToolError(`${flag} needs a value`);
         return args.shift();
     };
     while (args.length) {
@@ -1192,7 +1189,7 @@ function parseArguments(argv) {
         else if (arg === "--only") options.only.push(valueOf(arg));
         else if (arg === "--moved-from") options.movedFrom = valueOf(arg);
         else if (arg.startsWith("--"))
-            throw new SnapshotError(`Unknown option ${arg}\n\n${kUsage}`);
+            throw new ToolError(`Unknown option ${arg}\n\n${kUsage}`);
         else positional.push(arg);
     }
     return { positional, options };
@@ -1207,7 +1204,7 @@ function main(argv) {
     const [command, collection, ...rest] = positional;
     const need = (value, what) => {
         if (!value)
-            throw new SnapshotError(`${command} needs ${what}\n\n${kUsage}`);
+            throw new ToolError(`${command} needs ${what}\n\n${kUsage}`);
         return value;
     };
     const commands = {
@@ -1253,15 +1250,12 @@ function main(argv) {
     return outcome.refused ? 2 : 0;
 }
 
-if (
-    process.argv[1] &&
-    fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMainProgram(import.meta.url)) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (error) {
-        if (!(error instanceof SnapshotError)) throw error;
+        if (!(error instanceof ToolError)) throw error;
         console.error(error.message);
-        process.exitCode = error.exitCode;
+        process.exitCode = 1;
     }
 }

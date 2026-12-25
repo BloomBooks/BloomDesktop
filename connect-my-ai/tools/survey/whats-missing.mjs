@@ -8,8 +8,7 @@ import {
     hasCredit,
     licenseName,
     readCredit,
-    readEmptyPictures,
-    readPictures,
+    readPicturePlaces,
 } from "../lib/pictures.mjs";
 import { makeXlsx } from "../lib/xlsx.mjs";
 
@@ -56,8 +55,7 @@ export function whatsMissing(book) {
     const hasSound = book.sentences.recorded > 0;
     if (!hasSound) add("", "no recordings at all");
 
-    const pictures = readPictures(book.folder);
-    const empty = readEmptyPictures(book.folder);
+    const { pictures, empty } = readPicturePlaces(book.folder);
     const bookLicense = book.meta?.license;
     for (const page of book.pages) {
         const texts = book.texts.filter((t) => t.pageId === page.id && t.shown);
@@ -133,8 +131,8 @@ export function whatsMissing(book) {
                     detail: `${license}, and the book has ${bookLicense}`,
                 });
         }
-        const waiting = empty.find((e) => e.pageId === page.id);
-        if (waiting) add(page.name, "no picture yet");
+        if (empty.some((e) => e.pageId === page.id))
+            add(page.name, "no picture yet");
         const hasOther = page.hasMedia || here.length;
         if (!page.isMatter && !texts.length && !hasOther)
             add(page.name, "blank page");
@@ -152,8 +150,7 @@ const kColumns = [
 ];
 
 function main(given, options) {
-    const { books, problems } = readBooks(given);
-    const list = books.map((b) => ({
+    const { books: list, problems } = readBooks(given, (b) => ({
         book: b.name,
         language: b.shownLanguages[0],
         missing: whatsMissing(b),
