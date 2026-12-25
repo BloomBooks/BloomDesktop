@@ -80,7 +80,7 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
     openrouter: {
         maker: "One account for the AIs of many makers",
         // What Gemini Helium cost in December 2026, in three trials.
-        cost: "No plan: you pay for what you use. To add a quiz to a book costs about 30 to 40 US cents.",
+        cost: "No plan: you pay for what you use. Adding a quiz to a book costs about 30 to 40 US cents.",
         paidPlan: "credit on OpenRouter",
         programName: "Codex",
         program:
