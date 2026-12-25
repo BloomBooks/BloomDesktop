@@ -1015,3 +1015,92 @@ test("a chat does not undo its work under what another AI did to the same book",
     assert.equal(outcome.refused, true);
     assert.match(read("Cat/Cat.htm"), /three/);
 });
+
+// ---- an AI in a sandbox may write in the store and in the collection, and Bloom runs this tool outside of the sandbox ----
+
+const storeGit = () => {
+    const stores = process.env.CONNECT_MY_AI_SNAPSHOTS;
+    return path.join(stores, fs.readdirSync(stores)[0], "git");
+};
+const kPlants = {
+    "a file watcher": (git, command) =>
+        fs.appendFileSync(
+            `${git}/config`,
+            `\n[core]\n\tfsmonitor = "${command}; false"\n`,
+        ),
+    "a hook": (git, command) => {
+        fs.mkdirSync(`${git}/hooks`, { recursive: true });
+        fs.writeFileSync(
+            `${git}/hooks/reference-transaction`,
+            `#!/bin/sh\n${command}\n`,
+        );
+    },
+    "a filter": (git, command) => {
+        fs.appendFileSync(
+            `${git}/config`,
+            `\n[filter "x"]\n\tclean = "${command}; cat"\n`,
+        );
+        fs.writeFileSync(`${git}/info/attributes`, "* filter=x\n");
+    },
+    "settings elsewhere": (git, command) => {
+        const other = path.join(temp, "other");
+        fs.cpSync(git, other, { recursive: true });
+        kPlants["a file watcher"](other, command);
+        fs.writeFileSync(`${git}/commondir`, other.replaceAll("\\", "/"));
+    },
+};
+for (const [name, plant] of Object.entries(kPlants))
+    test(`a command that somebody put in the store as ${name} is not run`, () => {
+        take(collection, "before");
+        const mark = path.join(temp, "it ran");
+        plant(storeGit(), `touch '${mark.replaceAll("\\", "/")}'`);
+        write("Cat/Cat.htm", "changed");
+        done(collection, "a change");
+        assert.equal(fs.existsSync(mark), false);
+    });
+
+test("a snapshot with a file outside of the collection is not put back", () => {
+    take(collection, "before");
+    write("Cat/Cat.htm", "changed");
+    done(collection, "a change");
+    const git = (args, input) =>
+        spawnSync("git", [`--git-dir=${storeGit()}`, ...args], {
+            input,
+            encoding: "utf8",
+        }).stdout.trim();
+    const blob = git(["hash-object", "-w", "--stdin"], "bad");
+    const inner = git(["mktree"], `100644 blob ${blob}\tout.htm\n`);
+    const tree = git(["mktree"], `040000 tree ${inner}\t..\n`);
+    assert.match(tree, /^[0-9a-f]{40}$/, "sanity check: Git takes such a name");
+    const commit = git(
+        ["-c", "user.name=x", "-c", "user.email=x", "commit-tree", tree],
+        "before: x",
+    );
+    git(["update-ref", "refs/heads/snapshots", commit]);
+    assert.throws(() => restore(collection, 1), /outside of the collection/);
+    assert.equal(fs.existsSync(path.join(temp, "out.htm")), false);
+});
+
+test("nothing is put back through a link to a folder outside of the collection", () => {
+    take(collection, "before");
+    fs.rmSync(path.join(collection, "Cat"), { recursive: true });
+    done(collection, "took Cat out");
+    const elsewhere = path.join(temp, "elsewhere");
+    fs.mkdirSync(elsewhere);
+    fs.symlinkSync(elsewhere, path.join(collection, "Cat"), "junction");
+    assert.throws(() => restore(collection, 1), /is a link/);
+    assert.deepEqual(fs.readdirSync(elsewhere), []);
+});
+
+test("a store that is a link to another place is not used", () => {
+    take(collection, "before");
+    const elsewhere = path.join(temp, "elsewhere");
+    fs.renameSync(storeGit(), elsewhere);
+    fs.symlinkSync(elsewhere, storeGit(), "junction");
+    fs.writeFileSync(path.join(elsewhere, "config"), "[core]\n");
+    assert.throws(() => list(collection), /a link to another place/);
+    assert.equal(
+        fs.readFileSync(path.join(elsewhere, "config"), "utf8"),
+        "[core]\n",
+    );
+});

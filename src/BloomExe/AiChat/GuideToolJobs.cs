@@ -110,13 +110,7 @@ namespace Bloom.AiChat
             {
                 if (_workFolder == null || Path.GetFileName(_workFolder) != chatId)
                     return "The person has stopped you. Do nothing more until they ask for something again.";
-                var start = SnapshotTool.GetStartInfo(tool, arguments);
-                start.WorkingDirectory = folder;
-                start.Environment["CONNECT_MY_AI_CHAT"] = chatId;
-                start.Environment["CONNECT_MY_AI_OUTPUT"] = _workFolder;
-                // Or it would hand itself over again.
-                start.Environment.Remove("CONNECT_MY_AI_BLOOM");
-                var process = Process.Start(start);
+                var process = Process.Start(GetStartInfo(_workFolder, tool, arguments, folder));
                 jobId = Guid.NewGuid().ToString("N");
                 _jobs[jobId] = new Job
                 {
@@ -126,6 +120,27 @@ namespace Bloom.AiChat
                 };
                 return null;
             }
+        }
+
+        /// <summary>
+        /// How to run a tool for the AI of the conversation that has this work folder, so that the AI
+        /// cannot use it to start another program, or to write somewhere else.
+        /// </summary>
+        internal static ProcessStartInfo GetStartInfo(
+            string workFolder,
+            string tool,
+            string[] arguments,
+            string folder
+        )
+        {
+            var start = SnapshotTool.GetStartInfo(tool, arguments);
+            start.WorkingDirectory = folder;
+            start.Environment["CONNECT_MY_AI_CHAT"] = Path.GetFileName(workFolder);
+            start.Environment["CONNECT_MY_AI_OUTPUT"] = workFolder;
+            start.Environment["CONNECT_MY_AI_ONLY_BLOOM"] = Environment.ProcessPath;
+            // Or it would hand itself over again.
+            start.Environment.Remove("CONNECT_MY_AI_BLOOM");
+            return start;
         }
 
         /// <summary>What external/guide-tool-status replies.</summary>
