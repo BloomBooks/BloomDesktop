@@ -539,6 +539,65 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task IsOpen_IsSavedForTheUser_ButIsFalseWhereTheAiHelperDoesNotWork()
+        {
+            var original = Settings.Default.AiChatOpen;
+            try
+            {
+                UseCollection(null, SubscriptionTier.Pro);
+                foreach (var wanted in new[] { false, true })
+                {
+                    await Post("isOpen", wanted);
+
+                    // Forget what was not saved.
+                    Settings.Default.Reload();
+                    Assert.That(Settings.Default.AiChatOpen, Is.EqualTo(wanted));
+                    Assert.That(
+                        await Request("isOpen", HttpMethods.Get),
+                        Is.EqualTo(wanted ? "true" : "false")
+                    );
+                }
+
+                UseCollection(null, SubscriptionTier.Basic);
+                Assert.That(await Request("isOpen", HttpMethods.Get), Is.EqualTo("false"));
+                using var folder = new TemporaryFolder("AiChatApiTests_IsOpen");
+                UseTeamCollection(folder.FolderPath, SubscriptionTier.Pro);
+                Assert.That(await Request("isOpen", HttpMethods.Get), Is.EqualTo("false"));
+                Assert.That(Settings.Default.AiChatOpen, Is.True, "for the next collection");
+                Assert.That(_events, Is.Empty, "only a person who opens it counts");
+            }
+            finally
+            {
+                Settings.Default.AiChatOpen = original;
+                Settings.Default.Save();
+            }
+        }
+
+        /// <summary>Make the API anew, for a Team Collection.</summary>
+        private void UseTeamCollection(
+            string folder,
+            SubscriptionTier tier = SubscriptionTier.Basic
+        )
+        {
+            // It need not be connected to the shared folder.
+            FolderTeamCollection.CreateTeamCollectionLinkFile(
+                folder,
+                Path.Combine(folder, "no such folder")
+            );
+            UseCollection(
+                new TeamCollectionManager(
+                    CollectionSettings.GetDefaultSettingsFilePath(folder),
+                    null,
+                    new BookStatusChangeEvent(),
+                    null,
+                    null,
+                    null
+                ),
+                tier
+            );
+        }
+
+        [Test]
         public async Task InTeamCollection_WhatStartsOrDrivesAnAi_IsRefused()
         {
             Assert.That(
@@ -550,21 +609,7 @@ namespace BloomTests.AiChat
                 "sanity check"
             );
             using var folder = new TemporaryFolder("AiChatApiTests_TeamCollection");
-            // It need not be connected to the shared folder.
-            FolderTeamCollection.CreateTeamCollectionLinkFile(
-                folder.FolderPath,
-                Path.Combine(folder.FolderPath, "no such folder")
-            );
-            UseCollection(
-                new TeamCollectionManager(
-                    CollectionSettings.GetDefaultSettingsFilePath(folder.FolderPath),
-                    null,
-                    new BookStatusChangeEvent(),
-                    null,
-                    null,
-                    null
-                )
-            );
+            UseTeamCollection(folder.FolderPath);
 
             foreach (
                 var name in new[]
@@ -734,6 +779,44 @@ namespace BloomTests.AiChat
             _api.EndTurn(_assistant, "Not logged in", kNoSnapshots, kNoBooks);
             Assert.That(await GetAsked("assistants"), Is.EqualTo("claude"));
             Assert.That(await GetAsked("assistants?again=true"), Is.EqualTo("claude codex gemini"));
+        }
+
+        [Test]
+        public async Task Assistants_SlowProgram_IsStillBeingChecked_AndTheSidebarHearsWhenItHasAnswered()
+        {
+            var answer = new TaskCompletionSource<AiAssistantInfo>();
+            var described = new SemaphoreSlim(0);
+            _api.TimeToWaitForDescriptions = TimeSpan.FromMilliseconds(50);
+            _api.Send = (context, eventId, data) =>
+            {
+                if (eventId == "described")
+                    described.Release();
+            };
+            _api.Describe = program =>
+                program.Id == "codex"
+                    ? answer.Task
+                    : Task.FromResult(new AiAssistantInfo { id = program.Id });
+            async Task<JObject> GetCodex() =>
+                (JObject)JArray.Parse(await Request("assistants", HttpMethods.Get))[1];
+
+            var codex = await GetCodex();
+            Assert.That((string)codex["id"], Is.EqualTo("codex"));
+            Assert.That((string)codex["name"], Is.EqualTo("ChatGPT/Codex"));
+            Assert.That((bool)codex["checking"], Is.True);
+            Assert.That(described.CurrentCount, Is.EqualTo(0));
+
+            answer.SetResult(
+                new AiAssistantInfo
+                {
+                    id = "codex",
+                    accounts = new List<AiAccount> { new AiAccount { id = "a" } },
+                }
+            );
+
+            Assert.That(await described.WaitAsync(TimeSpan.FromSeconds(30)), Is.True);
+            codex = await GetCodex();
+            Assert.That((bool)codex["checking"], Is.False);
+            Assert.That((string)codex["accounts"][0]["id"], Is.EqualTo("a"));
         }
 
         [Test]

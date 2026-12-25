@@ -96,19 +96,27 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        protected override async Task<AiAccount> AskForAccount(string exePath, string folder)
+        protected override async Task<AiAccount> AskForAccount(
+            string exePath,
+            string folder,
+            CancellationToken cancel
+        )
         {
             // Codex refuses to start if this names a folder that is not there.
             if (!Directory.Exists(folder))
                 return null;
-            using var timeout = new CancellationTokenSource(TimeToAnswer);
-            using var codex = await Connect(exePath, folder, timeout.Token);
+            using var codex = await Connect(exePath, folder, cancel);
             var account = ReadAccount(
-                await codex.Request("account/read", new JObject(), timeout.Token),
+                await codex.Request("account/read", new JObject(), cancel),
                 folder
             );
             if (account != null)
+            {
+                // Without the internet, this can go unanswered.
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                timeout.CancelAfter(TimeToAnswer);
                 account.offersGoodModel = await OffersGoodModel(codex, timeout.Token);
+            }
             return account;
         }
 

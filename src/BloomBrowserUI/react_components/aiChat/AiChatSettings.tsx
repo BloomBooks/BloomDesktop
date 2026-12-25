@@ -55,6 +55,10 @@ export const AiChatSettings: React.FunctionComponent<{
     };
     useMountEffect(() => look());
 
+    // A program that was slow has told Bloom who is signed in.
+    useSubscribeToWebSocketForObject(kWebSocketContext, "described", () =>
+        look(),
+    );
     useSubscribeToWebSocketForObject<{
         id: AiAssistantId;
         setup: IAiSetup | null;
@@ -69,6 +73,8 @@ export const AiChatSettings: React.FunctionComponent<{
                 ),
             );
     });
+
+    const stillLooking = looking || !!assistants?.some((a) => a.checking);
 
     const inUse = getKey(props.chosen, props.chosenAccount);
     const { selected, select } = useChoiceThatSettles(inUse, props.choose);
@@ -161,13 +167,13 @@ export const AiChatSettings: React.FunctionComponent<{
                     </div>
                     <Button
                         size="small"
-                        disabled={looking}
+                        disabled={stillLooking}
                         onClick={() => look(true)}
                         css={css`
                             align-self: flex-start;
                         `}
                     >
-                        {looking ? "Looking…" : "Look again"}
+                        {stillLooking ? "Looking…" : "Look again"}
                     </Button>
                 </>
             )}

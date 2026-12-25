@@ -67,6 +67,18 @@ namespace Bloom.AiChat
         /// How far Bloom is with something that the person started on the card of this program, or null.
         /// </summary>
         public AiSetupState setup;
+
+        /// <summary>
+        /// Whether the program has not told us yet who is signed in to it. Then there are no accounts here, which does
+        /// not mean that nobody is signed in.
+        /// </summary>
+        public bool checking;
+
+        /// <summary>
+        /// Whether the program did not tell us in TimeToDescribe who is signed in to it. We say this only if it told us of
+        /// no other account.
+        /// </summary>
+        public bool didNotAnswer;
     }
 
     /// <summary>
@@ -152,7 +164,11 @@ namespace Bloom.AiChat
         /// Ask the program who is signed in, and whether that account has a good model. Returns null if nobody is.
         /// </summary>
         /// <param name="folder">see AiAccount.id</param>
-        protected abstract Task<AiAccount> AskForAccount(string exePath, string folder);
+        protected abstract Task<AiAccount> AskForAccount(
+            string exePath,
+            string folder,
+            CancellationToken cancel
+        );
 
         /// <summary>
         /// Let the person sign in on the maker's web page. Returns when they have done that, or when the
@@ -205,19 +221,32 @@ namespace Bloom.AiChat
             };
             if (exePath == null)
                 return info;
-            var accounts = await Task.WhenAll(
+            var answers = await Task.WhenAll(
                 GetAccountFolders()
                     .Select(folder => Task.Run(() => AskForAccountOrLog(exePath, folder)))
             );
-            info.accounts = LeaveOutRepeated(accounts.Where(a => a != null), ChosenAccount);
+            info.accounts = LeaveOutRepeated(
+                answers.Select(a => a.account).Where(a => a != null),
+                ChosenAccount
+            );
+            info.didNotAnswer = !info.accounts.Any() && answers.Any(a => !a.didAnswer);
             return info;
         }
 
-        private async Task<AiAccount> AskForAccountOrLog(string exePath, string folder)
+        private async Task<(AiAccount account, bool didAnswer)> AskForAccountOrLog(
+            string exePath,
+            string folder
+        )
         {
             try
             {
-                return await AskForAccount(exePath, folder);
+                using var timeout = new CancellationTokenSource(TimeToDescribe);
+                return (await AskForAccount(exePath, folder, timeout.Token), true);
+            }
+            catch (OperationCanceledException)
+            {
+                Logger.WriteEvent("AI chat: {0} did not say who is signed in", Id);
+                return (null, false);
             }
             catch (Exception e)
             {
@@ -227,7 +256,7 @@ namespace Bloom.AiChat
                     Id,
                     e.GetType()
                 );
-                return null;
+                return (null, true);
             }
         }
 
@@ -345,7 +374,13 @@ namespace Bloom.AiChat
 
         protected static bool IsArm64 => RuntimeInformation.OSArchitecture == Architecture.Arm64;
 
-        /// <summary>How long a program gets to tell us something about itself.</summary>
+        /// <summary>
+        /// How long a program gets to tell us who is signed in to it. The first start after Windows has started, or after
+        /// the program has updated itself, can take much longer than a later one. Tests replace it.
+        /// </summary>
+        internal TimeSpan TimeToDescribe = TimeSpan.FromMinutes(2);
+
+        /// <summary>How long a program gets to tell us something else about itself.</summary>
         protected static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(15);
 
         /// <summary>

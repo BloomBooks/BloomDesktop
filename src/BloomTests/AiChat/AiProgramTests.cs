@@ -246,6 +246,29 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task Describe_ProgramThatDoesNotAnswer_IsNotTakenForSignedOut()
+        {
+            var codex = new CodexForTest
+            {
+                Folder = _folder.FolderPath,
+                // It answers only the first request, which every conversation begins with.
+                Exe = MakeProgram(
+                    @"(m) => m.method === ""initialize"" && write({ id: m.id, result: {} })"
+                ),
+                TimeToDescribe = TimeSpan.FromSeconds(2),
+            };
+            var info = await codex.Describe();
+            Assert.That(info.accounts, Is.Empty);
+            Assert.That(info.didNotAnswer, Is.True);
+
+            codex.Exe = MakeProgram(@"(m) => write({ id: m.id, result: { account: null } })");
+            codex.TimeToDescribe = TimeSpan.FromMinutes(2);
+            info = await codex.Describe();
+            Assert.That(info.accounts, Is.Empty, "it said that nobody is signed in");
+            Assert.That(info.didNotAnswer, Is.False);
+        }
+
+        [Test]
         public void Gemini_DeleteOldConversations_LeavesRecentOnesAndEverythingElse()
         {
             const string kOld = "0f663c75-1135-45aa-a02f-88010eb3780d";

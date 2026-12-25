@@ -236,21 +236,40 @@ namespace Bloom.AiChat
 
             // GET the whole conversation, for a sidebar that has just appeared.
             Register("conversation", HandleConversation);
+            // GET or POST whether the sidebar is open. We remember that for the person, but it stays closed in a collection in
+            // which it does not work.
+            Register(
+                "isOpen",
+                request =>
+                {
+                    if (request.HttpMethod == HttpMethods.Get)
+                    {
+                        request.ReplyWithBoolean(
+                            Settings.Default.AiChatOpen
+                                && SubscriptionIncludesAiChat
+                                && !_collectionModel.IsEditableCollectionATeamCollection
+                        );
+                        return;
+                    }
+                    Settings.Default.AiChatOpen = request.RequiredPostBooleanAsJson();
+                    Settings.Default.Save();
+                    request.PostSucceeded();
+                }
+            );
             // POST when the person opens the sidebar, but not when it appears by itself.
             Register("opened", HandleOpened);
             // GET ?again=... which AI programs are on this computer. To find out takes a second or two, so we remember it,
-            // unless "again" is true.
+            // unless "again" is true. If one of them takes longer, we reply without it (see AiAssistantInfo.checking), and send
+            // the event "described" when it has answered, so that the sidebar can ask again.
             Register(
                 "assistants",
                 request =>
                 {
                     if (request.GetParamOrNull("again") == "true")
                         ForgetDescriptions(AiProgram.All.Select(p => p.Id));
-                    var programs = Task.WhenAll(AiProgram.All.Select(GetDescription))
-                        .GetAwaiter()
-                        .GetResult();
+                    var programs = DescribePrograms();
                     lock (_lock)
-                        foreach (var program in programs)
+                        foreach (var program in programs.Where(p => !p.checking && !p.didNotAnswer))
                             NoteSignedIn(program.id, program.accounts.Any());
                     foreach (var program in programs)
                         program.setup = _setup.GetState(program.id);
@@ -535,6 +554,42 @@ namespace Bloom.AiChat
                     _descriptions[program.Id] = description = Task.Run(() => Describe(program));
                 return description;
             }
+        }
+
+        // How long the sidebar waits for an AI program that is slow to say who is signed in.
+        internal TimeSpan TimeToWaitForDescriptions = TimeSpan.FromSeconds(4);
+
+        /// <summary>
+        /// What we know about all the AI programs, waiting a short time for those that have not answered yet. See
+        /// "assistants".
+        /// </summary>
+        private AiAssistantInfo[] DescribePrograms()
+        {
+            var all = AiProgram
+                .All.Select(program => (program, description: GetDescription(program)))
+                .ToArray();
+            Task.WhenAny(
+                    Task.WhenAll(all.Select(one => one.description)),
+                    Task.Delay(TimeToWaitForDescriptions)
+                )
+                .Wait();
+            return all.Select(one =>
+                {
+                    if (one.description.IsCompleted)
+                        return one.description.GetAwaiter().GetResult();
+                    one.description.ContinueWith(_ =>
+                        // Not through SendToSidebar, since this has nothing to do with the conversation.
+                        Send(kWebsocketContext, "described", new JObject())
+                    );
+                    return new AiAssistantInfo
+                    {
+                        id = one.program.Id,
+                        name = one.program.Name,
+                        installed = one.program.FindExe() != null,
+                        checking = true,
+                    };
+                })
+                .ToArray();
         }
 
         /// <summary>Something can have changed about these AIs, so ask their programs the next time.</summary>
