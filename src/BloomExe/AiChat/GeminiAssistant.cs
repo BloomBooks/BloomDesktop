@@ -269,6 +269,8 @@ namespace Bloom.AiChat
                 // The conversation goes on with the model that it has.
                 if (id == kSettingRequest)
                     Logger.WriteEvent("AI chat: Gemini refused a setting: {0}", error["code"]);
+                else if (id is kInitializeRequest or kNewSessionRequest)
+                    EndBecauseItCannotStart((string)error["message"]);
                 else
                     Listener.OnTurnEnded(this, (string)error["message"]);
                 return;

@@ -387,6 +387,9 @@ namespace Bloom.web.controllers
         // The latest job of external/ai-images, or null. Only the UI thread sets it.
         private volatile AiImagesJob _aiImagesJob;
 
+        /// <summary>Stop making pictures for the AI of this conversation, which the person has stopped.</summary>
+        internal void StopAiImagesFor(string chatId) => _aiImagesJob?.StopIfFor(chatId);
+
         /// <summary>
         /// Answer external/ai-images. See AiImageRuns for why "apply" happens in this Bloom and the
         /// other actions do not.
@@ -403,7 +406,7 @@ namespace Bloom.web.controllers
             var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
                 request.RequiredPostJson()
             );
-            var job = new AiImagesJob();
+            var job = new AiImagesJob(aiRequest.Chat);
             _aiImagesJob = job;
             if (aiRequest.Action != "apply")
                 job.Start(() => job.RunCommand(aiRequest));

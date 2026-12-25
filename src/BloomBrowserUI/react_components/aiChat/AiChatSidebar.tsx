@@ -21,7 +21,11 @@ import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
 import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
-import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
+import {
+    setAiChatOpen,
+    useAiChatOpen,
+    wasAiChatOpenedByPerson,
+} from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
 
@@ -116,10 +120,13 @@ const OpenSidebar: React.FunctionComponent = () => {
         !!conversation &&
         !conversation.inTeamCollection;
 
-    // Start the AI when the person first opens the sidebar, so that it can read the guide while they
-    // are still thinking about what to say. This is an effect because it reacts to the state that we
-    // get from C#. After a problem, the person has to start it again.
+    // Start the AI when the person opens the sidebar, so that it can read the guide while they are still
+    // thinking about what to say. That uses some of their plan, so when the sidebar only appears because it
+    // was open the last time, we wait until they go to the box for messages. This is an effect because it reacts
+    // to the state that we get from C#. After a problem, the person has to start it again.
+    const [isWanted, setIsWanted] = React.useState(wasAiChatOpenedByPerson);
     const shouldStart =
+        isWanted &&
         canUseAi &&
         !!conversation.assistant &&
         conversation.status === "off" &&
@@ -172,7 +179,11 @@ const OpenSidebar: React.FunctionComponent = () => {
         content = (
             <>
                 <AiChatMessages conversation={conversation} />
-                <AiChatComposer status={conversation.status} />
+                <AiChatComposer
+                    status={conversation.status}
+                    focusAtOnce={isWanted}
+                    onUse={() => setIsWanted(true)}
+                />
                 <AiChatUsage usage={conversation.usage} />
             </>
         );

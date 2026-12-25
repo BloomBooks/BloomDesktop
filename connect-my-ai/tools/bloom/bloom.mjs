@@ -1058,7 +1058,11 @@ export function picturesRequest(action, bookFolder, options) {
 
 /** Have a running Bloom answer a request about pictures. */
 async function askRunningBloomAboutPictures(bloom, request, onProgress) {
-    const { jobId } = await ask(bloom.httpPort, "external/ai-images", request);
+    const { jobId } = await ask(bloom.httpPort, "external/ai-images", {
+        ...request,
+        // So that the person can stop it.
+        chat: process.env.CONNECT_MY_AI_CHAT,
+    });
     for (;;) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         const job = await ask(

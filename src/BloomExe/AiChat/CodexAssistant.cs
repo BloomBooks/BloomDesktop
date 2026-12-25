@@ -180,11 +180,7 @@ namespace Bloom.AiChat
                     return;
                 var problem = (string)reply["error"]["message"];
                 if (id is kInitializeRequest or kListModelsRequest or kStartThreadRequest)
-                {
-                    // There will be no conversation, so nothing that the person says could reach Codex.
-                    Dispose();
-                    Listener.OnExited(this, problem);
-                }
+                    EndBecauseItCannotStart(problem);
                 else
                     Listener.OnTurnEnded(this, problem);
                 return;

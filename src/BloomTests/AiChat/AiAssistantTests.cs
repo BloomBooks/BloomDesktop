@@ -417,6 +417,16 @@ namespace BloomTests.AiChat
             Assert.That(description, Does.Not.Contain("secret"));
         }
 
+        [TestCase(0, TestName = "Gemini_RefusesToBegin_HasExited")]
+        [TestCase(1, TestName = "Gemini_RefusesToOpenTheConversation_HasExited")]
+        public void Gemini_StartFails_HasExited(int request)
+        {
+            _listener.Exits = new List<string>();
+            _gemini.Receive($"{{id:{request},error:{{code:1,message:'not today'}}}}");
+            Assert.That(_listener.Exits, Is.EqualTo(new[] { "not today" }));
+            Assert.That(_listener.Problems, Is.Empty, "no turn has ended");
+        }
+
         [TestCase(1, TestName = "Codex_RefusesToOpenTheConversation_HasExited")]
         [TestCase(2, TestName = "Codex_RefusesToListItsModels_HasExited")]
         public void Codex_StartFails_HasExited(int request)

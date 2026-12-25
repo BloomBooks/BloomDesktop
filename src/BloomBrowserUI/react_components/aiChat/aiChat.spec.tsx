@@ -309,6 +309,49 @@ describe("AiChatSidebar", () => {
     });
 });
 
+describe("AiChatSidebar that was left open", () => {
+    // Bloom's page remembers this, and shows the sidebar by itself the next time.
+    const showLeftOpen = async (): Promise<[HTMLElement, () => unknown[]]> => {
+        vi.resetModules();
+        const { AiChatSidebar: FreshSidebar } = await import("./AiChatSidebar");
+        const api = await import("../../utils/bloomApi");
+        const status = await import("../featureStatus");
+        const post = vi
+            .spyOn(api, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(api, "get").mockImplementation((_url, callback) =>
+            callback({
+                data: {
+                    assistant: "claude",
+                    status: "off",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                },
+            } as never),
+        );
+        vi.spyOn(status, "useGetFeatureStatus").mockReturnValue({
+            enabled: true,
+        } as featureStatus.FeatureStatus);
+        localStorage.setItem("aiChatSidebarOpen", "true");
+        return [
+            show(<FreshSidebar />),
+            () => post.mock.calls.map((call) => call[0]),
+        ];
+    };
+
+    it("starts no AI until the person goes to the box for messages", async () => {
+        const [page, posted] = await showLeftOpen();
+        const input = page.querySelector("textarea")!;
+        expect(document.activeElement).not.toBe(input);
+        expect(posted()).toEqual([]);
+
+        act(() => input.focus());
+        expect(posted()).toEqual(["aiChat/start"]);
+    });
+});
+
 describe("AiChatSidebar's settings", () => {
     it("take the place of the chat until the person goes back, and choosing another AI does not close them", () => {
         const post = vi
@@ -887,7 +930,13 @@ describe("AiChatComposer", () => {
             const post = vi
                 .spyOn(bloomApi, "postJson")
                 .mockResolvedValue({ data: taken } as never);
-            const page = show(<AiChatComposer status={status} />);
+            const page = show(
+                <AiChatComposer
+                    status={status}
+                    focusAtOnce={true}
+                    onUse={() => {}}
+                />,
+            );
             const input = page.querySelector("textarea")!;
             act(() => {
                 // React notices a change only through the element's own setter.
@@ -923,17 +972,21 @@ function type(page: HTMLElement, text: string) {
     });
 }
 
+const Composer: React.FunctionComponent<{ status: AiChatStatus }> = (props) => (
+    <AiChatComposer status={props.status} focusAtOnce={true} onUse={() => {}} />
+);
+
 describe("what the person has typed and not sent", () => {
     it("is still there when the composer comes back", () => {
-        type(show(<AiChatComposer status="idle" />), "not yet");
+        type(show(<Composer status="idle" />), "not yet");
         act(() => root!.unmount());
-        const page = show(<AiChatComposer status="idle" />);
+        const page = show(<Composer status="idle" />);
         expect(page.querySelector("textarea")!.value).toBe("not yet");
         type(page, "");
     });
 
     it("does not take Stop away while the AI works", () => {
-        const page = show(<AiChatComposer status="working" />);
+        const page = show(<Composer status="working" />);
         const buttons = () =>
             Array.from(page.querySelectorAll("button")).map((b) => b.title);
         type(page, "");

@@ -39,6 +39,9 @@ namespace BloomTests.AiChat
         // The analytics events, in place of sending them.
         private List<(string name, Dictionary<string, string> properties)> _events;
 
+        // The ids of conversations for which Bloom was told to make no more pictures.
+        private readonly List<string> _picturesStoppedFor = new List<string>();
+
         // The conversations that would go to the developers if the person has turned that on.
         private List<EndedConversation> _sent;
 
@@ -121,6 +124,7 @@ namespace BloomTests.AiChat
                 AssistantForTests = _assistant,
                 Track = (name, properties) => _events.Add((name, properties)),
                 SaveOpenPage = () => true,
+                StopPictures = chatId => _picturesStoppedFor.Add(chatId),
                 SendTranscript = conversation => _sent.Add(conversation),
             };
             _api.RegisterWithApiHandler(_handler);
@@ -199,6 +203,14 @@ namespace BloomTests.AiChat
 
             Assert.That((string)(await GetMessages()).Single()["answer"], Is.EqualTo("refused"));
             Assert.That(_assistant.Asked, Is.EqualTo(new[] { "answer p False", "interrupt" }));
+        }
+
+        [Test]
+        public async Task Stop_StopsThePicturesOfThisChatToo()
+        {
+            _picturesStoppedFor.Clear();
+            await Request("stop", HttpMethods.Post);
+            Assert.That(_picturesStoppedFor, Is.EqualTo(new[] { "none" }));
         }
 
         private static readonly List<JObject> kNoSnapshots = new List<JObject>();

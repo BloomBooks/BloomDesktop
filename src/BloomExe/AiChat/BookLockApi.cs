@@ -239,6 +239,9 @@ namespace Bloom.AiChat
             return isNews;
         }
 
+        /// <summary>See ExternalApi.StopAiImagesFor.</summary>
+        internal void StopAiImagesFor(string chatId) => _externalApi.StopAiImagesFor(chatId);
+
         /// <summary>
         /// The AI stopped without having Bloom read these books again, and may have changed them.
         /// </summary>

@@ -252,6 +252,16 @@ namespace Bloom.AiChat
             return true;
         }
 
+        /// <summary>
+        /// The program refused something that it needs for a conversation. There will be none, so nothing that the person
+        /// says could reach the AI, and they have to start it again.
+        /// </summary>
+        protected void EndBecauseItCannotStart(string problem)
+        {
+            Dispose();
+            Listener.OnExited(this, problem);
+        }
+
         /// <summary>Stop working on the last message, but keep the conversation.</summary>
         public abstract void Interrupt();
 

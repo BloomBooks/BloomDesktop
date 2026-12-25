@@ -111,6 +111,9 @@ namespace Bloom.AiChat
         internal Action<string, string, JObject> Send;
         internal Func<bool> SaveOpenPage;
 
+        /// <summary>Takes the id of the conversation. See ExternalApi.StopAiImagesFor.</summary>
+        internal Action<string> StopPictures;
+
         /// <summary>See AiBookChanges.PutBack: takes the message that offers it, and overwriteLaterEdits.</summary>
         internal Func<AiChatMessage, bool, bool> PutBooksBack;
         internal Action<string, string[]> ShowProblemReport = ShowProblemReportDialog;
@@ -147,6 +150,7 @@ namespace Bloom.AiChat
             _whatBloomShows = whatBloomShows;
             Send = webSocketServer.SendBundle;
             SaveOpenPage = () => _editingModel.SaveCurrentPageAndBook();
+            StopPictures = chatId => bookLockApi.StopAiImagesFor(chatId);
             _setup.Changed = (id, state) =>
                 // Not through SendToSidebar, since this has nothing to do with the conversation.
                 Send(
@@ -378,6 +382,7 @@ namespace Bloom.AiChat
                 _guideTools.StopAll();
                 _wasStopped = true;
                 chatId = ChatId;
+                StopPictures(chatId);
                 _assistant?.Interrupt();
             }
             Task.Delay(TimeToStop)
@@ -643,6 +648,7 @@ namespace Bloom.AiChat
                 _assistant?.Dispose();
                 // Nothing that it still says counts.
                 _assistant = null;
+                StopPictures(ChatId);
             }
             // The books are still locked, so what has changed in them is the AI's.
             var unfinished = new List<string>();
@@ -1390,6 +1396,7 @@ namespace Bloom.AiChat
         {
             _bookLocks.MustStop -= StopIfCurrent;
             _setup.Dispose();
+            StopPictures(ChatId);
             _guideTools.Dispose();
             _bookChanges.Dispose();
             lock (_lock)

@@ -24,6 +24,10 @@ let unsent: { text: string; images: string[] } = { text: "", images: [] };
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
     status: AiChatStatus;
+    // Whether to take the keyboard when this appears.
+    focusAtOnce: boolean;
+    // Called when the person begins to do something here.
+    onUse: () => void;
 }> = (props) => {
     const [text, setText] = React.useState(unsent.text);
     // The pictures to send with the text, as data URLs.
@@ -52,6 +56,7 @@ export const AiChatComposer: React.FunctionComponent<{
         const files = Array.from(data.files).filter((f) =>
             kPictureTypes.includes(f.type),
         );
+        if (files.length > 0) props.onUse();
         files.forEach((file) => {
             const reader = new FileReader();
             reader.onload = () =>
@@ -116,7 +121,8 @@ export const AiChatComposer: React.FunctionComponent<{
                         ref={textArea}
                         data-testid="ai-chat-input"
                         aria-label="Message"
-                        autoFocus
+                        autoFocus={props.focusAtOnce}
+                        onFocus={props.onUse}
                         rows={1}
                         value={text}
                         placeholder="How can I help?"
