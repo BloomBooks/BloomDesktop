@@ -163,6 +163,7 @@ const OpenSidebar: React.FunctionComponent = () => {
                 chosen={conversation.assistant}
                 chosenAccount={conversation.account}
                 models={conversation.models}
+                status={conversation.status}
                 choose={choose}
             />
         );

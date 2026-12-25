@@ -19,6 +19,7 @@ import {
     AiChatStatus,
     IAiAssistantInfo,
     IAiChatMessage,
+    IAiModels,
     IAiSetup,
     splitIntoParts,
     useAiChatConversation,
@@ -390,6 +391,7 @@ describe("AiChatSettings", () => {
                     chosen="claude"
                     chosenAccount=""
                     models={{ models: [], model: "", thinking: "" }}
+                    status="idle"
                     choose={vi.fn()}
                 />,
             );
@@ -426,7 +428,25 @@ describe("AiChatSettings", () => {
         let found: IAiAssistantInfo[];
         let tellSetup: (data: unknown) => void;
 
-        const showSettings = (assistants: IAiAssistantInfo[]) => {
+        const kNoModels = { models: [], model: "", thinking: "" };
+        const kModels: IAiModels = {
+            models: [
+                {
+                    id: "big",
+                    name: "Big",
+                    description: "For hard work",
+                    thinkingLevels: ["low", "max"],
+                },
+            ],
+            model: "big",
+            thinking: "low",
+        };
+
+        const showSettings = (
+            assistants: IAiAssistantInfo[],
+            models: IAiModels = kNoModels,
+            status: AiChatStatus = "idle",
+        ) => {
             found = assistants;
             vi.useFakeTimers();
             vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([
@@ -450,7 +470,8 @@ describe("AiChatSettings", () => {
                 <AiChatSettings
                     chosen="codex"
                     chosenAccount={kWork.id}
-                    models={{ models: [], model: "", thinking: "" }}
+                    models={models}
+                    status={status}
                     choose={choose}
                 />,
             );
@@ -531,6 +552,68 @@ describe("AiChatSettings", () => {
             act(() => vi.runAllTimers());
 
             expect(choose.mock.calls).toEqual([["codex", kHome.id]]);
+        });
+
+        const findModels = (page: HTMLElement) =>
+            page.querySelector('[data-testid="ai-chat-model"]');
+        const kTwo = [
+            assistant("claude", { accounts: [kHome] }),
+            assistant("codex", { accounts: [kWork] }),
+        ];
+
+        it("holds the choice of models when it is chosen, and says so while Bloom does not know them yet", () => {
+            const { page, radios, find } = showSettings(kTwo, kModels);
+            const codex = find("ai-chat-card-codex")!;
+            expect(codex.contains(findModels(page))).toBe(true);
+            expect(codex.textContent).toContain("For hard work");
+
+            act(() => radios()[0].click());
+            // Those that we have are not Claude's.
+            const ofClaude = find("ai-chat-card-claude")!.querySelector(
+                '[role="group"]',
+            )!;
+            expect(ofClaude.getAttribute("aria-busy")).toBe("true");
+            expect(ofClaude.textContent).toContain(
+                "Asking Claude Code for its models",
+            );
+            act(() => vi.runAllTimers());
+            expect(
+                page.querySelectorAll('[data-testid="ai-chat-model"]').length,
+            ).toBe(1);
+        });
+
+        it("does not wait for the models of an AI that could not start", () => {
+            const { page } = showSettings(kTwo, kNoModels, "off");
+            expect(findModels(page)).toBeNull();
+        });
+
+        it("is not chosen by a click or a key in the choice of models", () => {
+            const { page, choose, radios } = showSettings(kTwo, kModels);
+            const box = page.querySelector<HTMLElement>(
+                '[data-testid="ai-chat-thinking"] [role="combobox"]',
+            )!;
+            act(() => {
+                box.focus();
+                box.dispatchEvent(
+                    new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+                );
+                box.click();
+            });
+            const option =
+                document.querySelector<HTMLElement>('[role="option"]')!;
+            act(() => {
+                option.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowUp",
+                        bubbles: true,
+                    }),
+                );
+                vi.advanceTimersByTime(5000);
+            });
+            expect(choose).not.toHaveBeenCalled();
+            expect(radios().map((r) => r.checked)).toEqual([false, true]);
+            // A click on the label chooses the card.
+            expect(box.closest("label")).toBeNull();
         });
 
         it("tells the choice at once when the person leaves the settings", () => {
@@ -626,6 +709,25 @@ it("shows the AI that Bloom starts a new conversation with", () => {
     expect(page.textContent).toBe("claude 1");
     act(() => listeners["conversationStarted"]({ assistant: "codex" }));
     expect(page.textContent).toBe("codex 0");
+});
+
+it("forgets the models of the other AI when Bloom starts a new conversation", () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
+        (_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        },
+    );
+    vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+        callback({ data: { models: { models: [{ id: "big" }] } } } as never),
+    );
+    const Shower: React.FunctionComponent = () => (
+        <>{useAiChatConversation()?.models.models.length}</>
+    );
+    const page = show(<Shower />);
+    expect(page.textContent).toBe("1");
+    act(() => listeners["conversationStarted"]({ assistant: "codex" }));
+    expect(page.textContent).toBe("0");
 });
 
 describe("AiChatComposer", () => {
@@ -740,6 +842,7 @@ describe("AiChatModelChooser", () => {
         });
         const page = show(
             <AiChatModelChooser
+                name="Claude Code"
                 models={{
                     models: [
                         model("big", ["low", "max"]),

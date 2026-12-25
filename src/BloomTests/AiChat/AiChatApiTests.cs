@@ -556,6 +556,7 @@ namespace BloomTests.AiChat
                     "useModel",
                     "answerPermission",
                     "undo",
+                    "install",
                     "signIn",
                 }
             )
@@ -585,6 +586,33 @@ namespace BloomTests.AiChat
                 () => assistant.Start("there is no such program", "C:\\", "C:\\"),
                 Throws.Nothing
             );
+        }
+
+        [Test]
+        public async Task UseModel_IsRememberedForEachAi()
+        {
+            var originalAssistant = Settings.Default.AiChatAssistant;
+            var originalModels = Settings.Default.AiChatModels;
+            try
+            {
+                Settings.Default.AiChatModels = "";
+                Settings.Default.AiChatAssistant = "claude";
+                await Post("useModel", new { model = "opus", thinking = "max" });
+                Settings.Default.AiChatAssistant = "gemini";
+                await Post("useModel", new { model = "helium", thinking = "low" });
+
+                Assert.That((_assistant.Model, _assistant.Thinking), Is.EqualTo(("helium", "low")));
+                var saved = JObject.Parse(Settings.Default.AiChatModels);
+                Assert.That((string)saved["claude"]["model"], Is.EqualTo("opus"));
+                Assert.That((string)saved["claude"]["thinking"], Is.EqualTo("max"));
+                Assert.That((string)saved["gemini"]["model"], Is.EqualTo("helium"));
+            }
+            finally
+            {
+                Settings.Default.AiChatAssistant = originalAssistant;
+                Settings.Default.AiChatModels = originalModels;
+                Settings.Default.Save();
+            }
         }
 
         private const string kRequestText = "Make the cat on page 3 blue";

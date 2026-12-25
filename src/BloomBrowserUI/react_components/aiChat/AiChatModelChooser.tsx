@@ -14,25 +14,32 @@ const kThinkingNames: Record<string, string> = {
 };
 
 // Lets the person choose which of the AI's models to use, and how much it thinks before it answers. The
-// AI itself tells us what there is to choose from (AiChatApi.cs).
+// AI itself tells us what there is to choose from (AiChatApi.cs). Until it has, this takes the same room.
 export const AiChatModelChooser: React.FunctionComponent<{
-    models: IAiModels;
+    // Undefined, or without any models, until the AI has told us.
+    models?: IAiModels;
+    // The name of the AI.
+    name: string;
 }> = (props) => {
-    const { models, model, thinking } = props.models;
+    const { models, model, thinking } = props.models ?? {
+        models: [],
+        model: "",
+        thinking: "",
+    };
     const current = models.find((m) => m.id === model);
-    // The AI has not told us yet.
-    if (!current) return null;
 
     const use = (newModel: string, newThinking: string) =>
         postJson("aiChat/useModel", { model: newModel, thinking: newThinking });
 
     return (
         <div
+            role="group"
+            aria-label={`Model and thinking of ${props.name}`}
+            aria-busy={!current}
             css={css`
                 display: flex;
                 flex-direction: column;
                 gap: 16px;
-                margin-top: 8px;
             `}
         >
             <TextField
@@ -40,8 +47,13 @@ export const AiChatModelChooser: React.FunctionComponent<{
                 size="small"
                 label="Model"
                 data-testid="ai-chat-model"
-                value={model}
-                helperText={current.description}
+                disabled={!current}
+                value={current ? model : ""}
+                helperText={
+                    current
+                        ? current.description
+                        : `Asking ${props.name} for its models…`
+                }
                 onChange={(e) => {
                     const levels = models.find(
                         (m) => m.id === e.target.value,
@@ -63,11 +75,12 @@ export const AiChatModelChooser: React.FunctionComponent<{
                 size="small"
                 label="Thinking"
                 data-testid="ai-chat-thinking"
-                value={thinking}
+                disabled={!current}
+                value={current ? thinking : ""}
                 helperText="More thinking is slower, and uses up your limits faster."
                 onChange={(e) => use(model, e.target.value)}
             >
-                {current.thinkingLevels.map((level) => (
+                {current?.thinkingLevels.map((level) => (
                     <MenuItem key={level} value={level}>
                         {kThinkingNames[level]}
                     </MenuItem>

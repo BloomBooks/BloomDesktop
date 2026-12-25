@@ -14,12 +14,12 @@ import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
 import { AiAssistantCard } from "./AiAssistantCard";
 import {
     AiAssistantId,
+    AiChatStatus,
     IAiAssistantInfo,
     IAiModels,
     IAiSetup,
     kWebSocketContext,
 } from "./aiChatConversation";
-import { AiChatModelChooser } from "./AiChatModelChooser";
 import { kChatBorder, kChatQuietText } from "./aiChatTheme";
 
 const kHeadingId = "ai-chat-which-ai";
@@ -34,6 +34,7 @@ export const AiChatSettings: React.FunctionComponent<{
     chosen: AiAssistantId | "";
     chosenAccount: string | null;
     models: IAiModels;
+    status: AiChatStatus;
     choose: (assistant: AiAssistantId, account: string) => void;
 }> = (props) => {
     const [assistants, setAssistants] = React.useState<IAiAssistantInfo[]>();
@@ -63,10 +64,11 @@ export const AiChatSettings: React.FunctionComponent<{
             );
     });
 
-    const { selected, select } = useChoiceThatSettles(
-        getKey(props.chosen, props.chosenAccount),
-        props.choose,
-    );
+    const inUse = getKey(props.chosen, props.chosenAccount);
+    const { selected, select } = useChoiceThatSettles(inUse, props.choose);
+    // If the AI could not start, it will not tell us its models. The chat says what is wrong.
+    const willTellModels =
+        props.status !== "off" || props.models.models.length > 0;
 
     return (
         <div
@@ -115,12 +117,22 @@ export const AiChatSettings: React.FunctionComponent<{
                                 : [undefined]
                             ).map((account) => {
                                 const key = getKey(assistant.id, account?.id);
+                                const chosen = !!account && key === selected;
                                 return (
                                     <AiAssistantCard
                                         key={key}
                                         assistant={assistant}
                                         account={account}
-                                        chosen={!!account && key === selected}
+                                        chosen={chosen}
+                                        showModels={
+                                            chosen &&
+                                            (key !== inUse || willTellModels)
+                                        }
+                                        models={
+                                            key === inUse
+                                                ? props.models
+                                                : undefined
+                                        }
                                         choose={() =>
                                             select(assistant.id, account!.id)
                                         }
@@ -141,12 +153,7 @@ export const AiChatSettings: React.FunctionComponent<{
                     </Button>
                 </>
             )}
-            {props.chosen && (
-                <>
-                    <AiChatModelChooser models={props.models} />
-                    <SendTranscripts />
-                </>
-            )}
+            {props.chosen && <SendTranscripts />}
             <AnotherAi />
         </div>
     );

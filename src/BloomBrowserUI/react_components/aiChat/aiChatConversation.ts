@@ -126,6 +126,8 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
             ...old,
             assistant: data.assistant,
             account: data.account,
+            // Those that we have are of the other one. Bloom sends the new ones when it knows them.
+            models: { models: [], model: "", thinking: "" },
             messages: [],
         })),
     );

@@ -1,14 +1,22 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import { Button, LinearProgress, Radio } from "@mui/material";
+import {
+    Button,
+    Collapse,
+    LinearProgress,
+    Radio,
+    useMediaQuery,
+} from "@mui/material";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
 import { postString } from "../../utils/bloomApi";
 import {
     AiAssistantId,
     IAiAccount,
     IAiAssistantInfo,
+    IAiModels,
     kAssistantNames,
 } from "./aiChatConversation";
+import { AiChatModelChooser } from "./AiChatModelChooser";
 import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
 
 interface IDescription {
@@ -26,6 +34,9 @@ interface IDescription {
     signIn: string;
     website: string;
 }
+
+// What is below the name lines up with it, not with the radio button.
+const kLeftOfText = 42;
 
 const kDescriptions: Record<AiAssistantId, IDescription> = {
     claude: {
@@ -58,14 +69,19 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
     },
 };
 
-// One account of an AI program, which the person can choose. Without an account, the card helps the person to install the
+// One account of an AI program, which the person can choose. The chosen one grows to show the choice of its models.
+// Without an account, the card helps the person to install the
 // program or to sign in.
 export const AiAssistantCard: React.FunctionComponent<{
     assistant: IAiAssistantInfo;
     account?: IAiAccount;
     chosen: boolean;
     choose: () => void;
+    // Whether to show the choice of its models, and those that there are. Undefined until we know them.
+    showModels: boolean;
+    models?: IAiModels;
 }> = (props) => {
+    const lessMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     const { id } = props.assistant;
     const description = kDescriptions[id];
     const selectable = !!props.account;
@@ -128,6 +144,23 @@ export const AiAssistantCard: React.FunctionComponent<{
                     </Quiet>
                 </div>
             </label>
+            {/* Not in the label, or a click here would choose the card. */}
+            <Collapse
+                in={props.showModels}
+                timeout={lessMotion ? 0 : 200}
+                unmountOnExit
+            >
+                <div
+                    css={css`
+                        padding: 6px 14px 14px ${kLeftOfText}px;
+                    `}
+                >
+                    <AiChatModelChooser
+                        models={props.models}
+                        name={description.name}
+                    />
+                </div>
+            </Collapse>
             {!props.account && (
                 <div
                     css={css`
@@ -135,8 +168,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                         flex-direction: column;
                         align-items: flex-start;
                         gap: 8px;
-                        // Under the name, not under the radio button.
-                        padding: 0 14px 14px 42px;
+                        padding: 0 14px 14px ${kLeftOfText}px;
                     `}
                 >
                     <NextStep
