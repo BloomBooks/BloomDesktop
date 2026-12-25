@@ -564,6 +564,33 @@ test("Bloom's rewriting of a book does not count as an edit by the person", () =
     assert.equal(exists("Cat/Basic Book.css"), false);
 });
 
+test("what Bloom adds to a new quiz is not an edit, and what the person types there is", () => {
+    const quiz = (boxes, groupStyle, boxStyle) =>
+        page(
+            3,
+            `<div class="bloom-translationGroup ${groupStyle} bloom-ignoreChildrenForBookLanguageList">${boxes}</div><div class="bloom-translationGroup ${groupStyle}"><div class="bloom-editable ${boxStyle}" lang="fr"><p>Qui ?</p></div></div>`,
+        );
+    const heading = (style, more = "") =>
+        `<div class="bloom-editable ${style}" lang="en" ${more}>Check Your Understanding</div>`;
+    writeCat();
+    take(collection, "before");
+    writeCat({
+        last: quiz(
+            heading("", 'data-generate-translations="true"'),
+            "QuizQuestion-style",
+            "",
+        ),
+    });
+    done(collection, "added a quiz");
+    const style = "QuizQuestion-style";
+    const translated = `${heading(style)}<div class="bloom-editable ${style}" lang="es">Compruebe su comprensión</div>`;
+    writeCat({ last: quiz(translated, "", style) });
+    assert.deepEqual(changed(collection).books[0].what, []);
+
+    editCat("Qui ?", "Qui donc ?");
+    assert.deepEqual(changed(collection).books[0].what, ["text"]);
+});
+
 test("what Bloom works out from a setting is not an edit, and what the person chose is", () => {
     writeCat();
     const settings = (rel, values) => write(rel, JSON.stringify(values));

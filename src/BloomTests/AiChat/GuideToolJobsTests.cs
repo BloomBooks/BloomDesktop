@@ -13,7 +13,6 @@ namespace BloomTests.AiChat
     public class GuideToolJobsTests
     {
         private const string kChat = "c0de0001";
-        private BookLocks _bookLocks;
         private GuideToolJobs _jobs;
         private TemporaryFolder _folder;
 
@@ -21,15 +20,16 @@ namespace BloomTests.AiChat
         public void Setup()
         {
             _folder = new TemporaryFolder("GuideToolJobsTests");
-            _bookLocks = new BookLocks { WorkingChatId = kChat };
-            _jobs = new GuideToolJobs(_bookLocks);
+            var workFolder = Path.Combine(_folder.FolderPath, kChat);
+            Directory.CreateDirectory(workFolder);
+            _jobs = new GuideToolJobs();
+            _jobs.Allow(workFolder);
         }
 
         [TearDown]
         public void TearDown()
         {
             _jobs.Dispose();
-            _bookLocks.Dispose();
             _folder.Dispose();
         }
 
@@ -38,7 +38,7 @@ namespace BloomTests.AiChat
             string chat,
             string tool,
             params string[] arguments
-        ) => _jobs.Start(chat, _folder.FolderPath, tool, arguments, _folder.FolderPath, out jobId);
+        ) => _jobs.Start(chat, tool, arguments, _folder.FolderPath, out jobId);
 
         private JObject WaitFor(string jobId)
         {
@@ -67,7 +67,7 @@ namespace BloomTests.AiChat
         [Test]
         public void Start_WritesOnlyInFolderOfChat()
         {
-            var outside = Path.Combine(Path.GetDirectoryName(_folder.FolderPath), "elsewhere");
+            var outside = Path.Combine(_folder.FolderPath, "elsewhere");
             Assert.That(
                 Start(
                     out var jobId,
@@ -100,19 +100,20 @@ namespace BloomTests.AiChat
 
         [TestCase(null)]
         [TestCase("another")]
-        public void Start_AiIsNotTheOneAtWork_Refuses(string chat)
+        public void Start_AiOfAnotherChat_Refuses(string chat)
         {
             Assert.That(Start(out _, chat, "bloom/bloom.mjs", "--help"), Does.Contain("stopped"));
         }
 
         [Test]
-        public void StopAll_ToolIsRunning_StopsIt()
+        public void StopAll_StopsToolsAndStartsNoMore()
         {
             Assert.That(Start(out var jobId, kChat, "bloom/bloom.mjs", "find"), Is.Null);
             _jobs.StopAll();
             var status = WaitFor(jobId);
             Assert.That((int)status["exitCode"], Is.EqualTo(1));
             Assert.That((string)status["errors"], Does.Contain("Bloom has stopped"));
+            Assert.That(Start(out _, kChat, "bloom/bloom.mjs", "--help"), Does.Contain("stopped"));
         }
     }
 }

@@ -492,7 +492,13 @@ function compareText(old, now, pairs, removedPages, addedPages, found) {
         for (const [x, y] of [...same, ...changed])
             compareOneText(b.name, x, y, found);
         for (const text of left) lost.push({ page: b, text });
-        for (const text of right) gained.push({ page: a, text });
+        for (const text of right)
+            gained.push({
+                page: a,
+                text,
+                // The translations of the line at the top of a quiz.
+                isByBloom: b.awaitsTranslations && text.isInstruction,
+            });
         compareCoverWithBookData(old, now, b, a, found);
         if (!b.matter && b.looseText !== a.looseText)
             found.text.wording.push({
@@ -520,12 +526,13 @@ function compareText(old, now, pairs, removedPages, addedPages, found) {
             lang: text.lang,
             before: excerpt(text.text),
         });
-    for (const { page, text } of gained)
+    for (const { page, text, isByBloom } of gained)
         found.text.wording.push({
             change: "added",
             page: page.name,
             lang: text.lang,
             after: excerpt(text.text),
+            ...(isByBloom && { isByBloom }),
         });
 
     compareBookData(old.data, now.data, found);

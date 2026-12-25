@@ -73,7 +73,7 @@ namespace Bloom.AiChat
         private readonly Queue<(string text, string typed, List<string> images)> _waiting =
             new Queue<(string text, string typed, List<string> images)>();
         private string _workFolder;
-        private readonly GuideToolJobs _guideTools;
+        private readonly GuideToolJobs _guideTools = new GuideToolJobs();
 
         // True while we end one conversation in order to start another, which takes a second when the AI was
         // at work.
@@ -117,7 +117,6 @@ namespace Bloom.AiChat
         {
             _bookLocks = bookLocks;
             _bookLocks.MustStop += StopIfCurrent;
-            _guideTools = new GuideToolJobs(bookLocks);
             _bookChanges = new AiBookChanges(
                 collectionSettings,
                 collectionModel,
@@ -282,7 +281,7 @@ namespace Bloom.AiChat
             Register("feedback", HandleFeedback);
             // POST the id of an answer, to send the developers a problem report about it.
             Register("reportProblem", HandleReportProblem);
-            _guideTools.RegisterWithApiHandler(apiHandler, () => _workFolder);
+            _guideTools.RegisterWithApiHandler(apiHandler);
         }
 
         // How long an AI that the person stopped may keep its books locked.
@@ -488,6 +487,8 @@ namespace Bloom.AiChat
                 );
                 Directory.CreateDirectory(_workFolder);
                 Directory.CreateDirectory(SnapshotTool.StoresFolder);
+                // It looks around before the person asks for anything.
+                _guideTools.Allow(_workFolder);
 
                 var id = Settings.Default.AiChatAssistant;
                 var assistant =
@@ -637,6 +638,7 @@ namespace Bloom.AiChat
             _wasStopped = false;
             _bookChanges.NoteStartOfWork();
             _bookLocks.WorkingChatId = ChatId;
+            _guideTools.Allow(_workFolder);
             _latestReply = null;
             _requests.Begin(DescribeRequest(next.typed, next.images.Count));
             _assistant.Send(_noteForAi + next.text, next.images);

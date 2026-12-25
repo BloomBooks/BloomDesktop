@@ -6,10 +6,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { bookFile, readText } from "../lib/books.mjs";
+import { bookFile, readCollection, readText } from "../lib/books.mjs";
 import { ToolError } from "../lib/command.mjs";
 import { printedNumbers } from "../compare/book-model.mjs";
 import { bloomFonts } from "../lib/installed-bloom.mjs";
+import { languagesOfBook, languagesOfGroup } from "../lib/shown-languages.mjs";
 import {
     isShutInByWindows,
     kAskToBeLetOut,
@@ -284,6 +285,36 @@ export const awaitsLayout = (folder) =>
         readText(bookFile(folder)),
     );
 
+/**
+ * The languages that a group shows, by its data-default-languages. Bloom marks the boxes that show when it
+ * saves the page, so a new page has no such marks yet.
+ */
+function shownBySetting(html, collection) {
+    const inCollection = collection?.languages.map((l) => l.tag);
+    const ofBook = languagesOfBook(
+        [1, 2, 3].map((n) =>
+            html
+                .match(
+                    new RegExp(`data-book="contentLanguage${n}"[^>]*>([^<]*)<`),
+                )?.[1]
+                .trim(),
+        ),
+        inCollection,
+    );
+    const settings = [
+        "",
+        ...[...html.matchAll(/data-default-languages="([^"]*)"/g)].map(
+            (m) => m[1],
+        ),
+    ];
+    return Object.fromEntries(
+        settings.map((setting) => [
+            setting,
+            ofBook && languagesOfGroup(setting, ofBook, inCollection),
+        ]),
+    );
+}
+
 let copies = 0;
 /**
  * Opens a book: { tab, pages, missingFonts, isRefitted, close }. `show` and `hide` are languages to turn
@@ -306,7 +337,15 @@ export async function openBook(
             .replace(/<\/head>/i, () => `${styles}</head>`),
     );
     const tab = await browser.open(copy);
-    const found = await tab.run(prepareBook, show, hide);
+    const found = await tab.run(
+        prepareBook,
+        show,
+        hide,
+        shownBySetting(
+            html,
+            readCollection(path.dirname(path.resolve(folder))),
+        ),
+    );
     const numbers = printedNumbers(found.pages);
     const pages = found.pages.map(({ id, matter, box }, i) => {
         let name = `page at position ${i + 1}`;
@@ -338,9 +377,17 @@ export async function measureBook(browser, folder, options, inPage, ...values) {
     return { found, nameOf: (id) => names.get(id), notes: cautions(book) };
 }
 
-/** Runs in the page: turns languages on and off, waits for the fonts, and lists the pages and missing fonts. */
-async function prepareBook(show, hide) {
+/** Runs in the page: marks the boxes that Bloom will show on a new page, turns languages on and off, waits for the fonts, and lists the pages and missing fonts. */
+async function prepareBook(show, hide, shownBySetting) {
     /* global document, getComputedStyle, scrollX, scrollY */
+    for (const group of document.querySelectorAll(
+        ".bloom-page .bloom-translationGroup:not([data-visibility-variable],:has(>.bloom-visibility-code-on))",
+    )) {
+        const setting = group.getAttribute("data-default-languages") ?? "";
+        for (const box of group.children)
+            if (shownBySetting[setting]?.includes(box.getAttribute("lang")))
+                box.classList.add("bloom-visibility-code-on");
+    }
     for (const box of document.querySelectorAll(
         ".bloom-page .bloom-editable",
     )) {

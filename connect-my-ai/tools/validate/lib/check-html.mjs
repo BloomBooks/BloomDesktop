@@ -1,6 +1,10 @@
 // The checks that need only the book's HTML. See rules.mjs for what each rule means and why.
 import { createHash } from "node:crypto";
 import { parseHtml, parseStyle } from "./parse-html.mjs";
+import {
+    languagesOfBook,
+    languagesOfGroup,
+} from "../../lib/shown-languages.mjs";
 import { RULES_BY_ID } from "./rules.mjs";
 
 // The sizes a user can choose in Bloom (SizeAndOrientation.GetSizeAndOrientationChoices).
@@ -550,53 +554,17 @@ const checkText = ({ everything, inDataDiv, pageOf, add }) => {
     }
 };
 
-/** The languages turned on for the book, first to third (BookData.CacheLangData). */
-const languagesOfBook = (dataDivs, collectionLanguages) => {
-    const tags = [1, 2, 3]
-        .map((n) =>
-            dataDivs
-                .flatMap((div) => div.children)
-                .find((el) => el.attrs["data-book"] === `contentLanguage${n}`)
-                ?.text()
-                .trim(),
-        )
-        .map((tag) =>
-            !collectionLanguages || collectionLanguages.includes(tag)
-                ? tag
-                : undefined,
-        );
-    const first = tags[0] || collectionLanguages?.[0];
-    return first && [first, ...tags.slice(1).filter((t) => t && t !== first)];
-};
-
 /** Finds words that no reader sees, because their language is not one that their group shows. */
 const checkLanguagesShown = ({ pages, dataDivs, collectionLanguages, add }) => {
-    const ofBook = languagesOfBook(dataDivs, collectionLanguages);
+    const tags = [1, 2, 3].map((n) =>
+        dataDivs
+            .flatMap((div) => div.children)
+            .find((el) => el.attrs["data-book"] === `contentLanguage${n}`)
+            ?.text()
+            .trim(),
+    );
+    const ofBook = languagesOfBook(tags, collectionLanguages);
     if (!ofBook) return;
-    // What a word in data-default-languages stands for (TranslationGroupManager.ShouldNormallyShowEditable).
-    // Undefined when we do not know it.
-    const [c1, c2, c3] = collectionLanguages ?? [];
-    const roles = {
-        V: ofBook[0],
-        L1: ofBook[0],
-        L2: ofBook[1] ?? "",
-        L3: ofBook[2] ?? "",
-        CL1: c1,
-        N1: c2,
-        CL2: c2,
-        N2: c3,
-        CL3: c3,
-    };
-    /** The languages that a group shows, or undefined when we cannot tell. */
-    const shownIn = (group) => {
-        const setting = group.attrs["data-default-languages"] ?? "";
-        const names = setting.split(/[ ,]+/).filter(Boolean);
-        if (!names.length || /^auto$/i.test(names[0])) return ofBook;
-        const tags = names.map((n) => (n in roles ? roles[n] : n));
-        return setting.includes("[") || tags.includes(undefined)
-            ? undefined
-            : tags.filter(Boolean);
-    };
     for (const { el: page, isMatter } of pages) {
         if (isMatter) continue;
         const groups = [...page.descendants()]
@@ -615,7 +583,11 @@ const checkLanguagesShown = ({ pages, dataDivs, collectionLanguages, add }) => {
                             hasVisibleText(box.text()),
                     )
                     .map((box) => box.attrs.lang);
-                const shown = shownIn(group);
+                const shown = languagesOfGroup(
+                    group.attrs["data-default-languages"],
+                    ofBook,
+                    collectionLanguages,
+                );
                 return {
                     group,
                     languages,
