@@ -131,7 +131,8 @@ const OpenSidebar: React.FunctionComponent = () => {
         canUseAi &&
         !!conversation.assistant &&
         conversation.status === "off" &&
-        conversation.messages.length === 0;
+        // There can be an offer to undo what an AI was doing when Bloom closed.
+        !conversation.messages.some((m) => m.kind === "problem");
     React.useEffect(() => {
         if (shouldStart) post("aiChat/start");
     }, [shouldStart]);

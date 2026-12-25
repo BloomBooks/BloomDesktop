@@ -123,7 +123,8 @@ connection. Bloom cannot know that the person pasted the words, so it shows no "
 **Decided and built.** Before Claude changes anything, and after each stage, it takes a Git snapshot that is kept outside the
 collection. This is an instruction in the package plus a script, `tools/snapshot/snapshot.mjs`. Claude also tries a change on two or
 three books and shows them before doing the rest, and it leaves uploads and Team Collection check-ins until the person has looked. In the AI
-Helper tab, an Undo button beside the AI's report puts back what the AI recorded as its own, with the same script. An undo for other
+Helper tab, an Undo button beside the AI's report puts back what the AI recorded as its own, with the same script. If Bloom closes or crashes
+while the AI is changing a book, the tab offers that Undo when the collection is open again. An undo for other
 changes in Bloom is outside this effort.
 
 **Decided and built.** The AI locks a book in Bloom before it changes the files (`external/lock-book`). Until the AI has Bloom read the
