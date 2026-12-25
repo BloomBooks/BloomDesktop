@@ -146,3 +146,33 @@ test("a spreadsheet is written, but never inside a collection", (t) => {
     assert.match(refused.err, /inside a Bloom collection/);
     assert.equal(fs.existsSync(path.join(folder, "words.xlsx")), false);
 });
+
+test("books of two collections with one name stay two books", (t) => {
+    const collections = ["Cats", "Pets"].map((name) => {
+        const { folder, makeBook } = makeCollection(t, { name });
+        makeBook("Tom", {
+            title: "",
+            pages: [page(1, group(textBox("en", `Tom ${name}`)))],
+        });
+        return folder;
+    });
+    const { words } = run(
+        "word-list",
+        ...collections,
+        "--lang",
+        "en",
+        "--json",
+    ).json();
+    const tom = words.find((w) => w.word === "tom");
+    assert.equal(tom.books, 2);
+    assert.deepEqual(
+        tom.places,
+        Object.fromEntries(
+            collections.map((folder) => [`Tom (in ${folder})`, ["page 1"]]),
+        ),
+    );
+    assert.match(
+        run("word-list", ...collections).err,
+        /en: 4 words in 2 books/,
+    );
+});

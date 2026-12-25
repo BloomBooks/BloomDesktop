@@ -38,6 +38,10 @@ namespace Bloom.AiChat
         [JsonIgnore]
         public int SnapshotBefore;
 
+        /// <summary>The conversation whose AI did that work. See BookLock.ChatId.</summary>
+        [JsonIgnore]
+        public string ChatId;
+
         /// <summary>The request that this answers, if there is feedback or undo.</summary>
         [JsonIgnore]
         public AiWork Work;

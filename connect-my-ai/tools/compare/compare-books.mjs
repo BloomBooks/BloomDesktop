@@ -35,7 +35,8 @@ the snapshot is a number from "snapshot.mjs list", or "latest".
 It reads the credits (artist, copyright, license) that are written on the pages. It does not look inside
 the picture files, where Bloom takes them from: after a change to pictures, run pictures/check-credits.mjs.
 
-Exit code: 0 compared, 1 could not compare, 3 an expectation was broken.`;
+Exit code: 0 compared, 1 could not compare, 3 an expectation was broken, or could not be checked because
+a book has lost its page file.`;
 
 /** The three things that a person minds losing, and how to find changes to them in a result. */
 const kLosses = {
@@ -45,27 +46,13 @@ const kLosses = {
 };
 const kExpectations = {
     ...kLosses,
-    "pages that were there before": (f) => {
-        const added = new Set(
-            f.pages.content
-                .filter((p) => p.change === "added")
-                .map((p) => p.page),
-        );
-        return [
-            ...Object.values(kLosses)
-                .flatMap((find) => find(f))
-                .filter(
-                    (d) =>
-                        !(
-                            /^((sound|video|activity) )?added$/.test(
-                                d.change,
-                            ) && added.has(d.page)
-                        ),
-                ),
-            ...f.pages.content.filter((p) => p.change !== "added"),
-            ...f.layout.pages,
-        ];
-    },
+    "pages that were there before": (f) => [
+        ...Object.values(kLosses)
+            .flatMap((find) => find(f))
+            .filter((d) => !d.isOnAddedPage),
+        ...f.pages.content.filter((p) => p.change !== "added"),
+        ...f.layout.pages,
+    ],
 };
 
 export function compare(beforePath, afterPath, { books: onlyBooks = [] } = {}) {
@@ -164,9 +151,24 @@ function summarize(outcome, compared) {
     };
 }
 
-/** Which of the named expectations are broken, as sentences. A deleted book breaks them all. */
+const inBooks = (books) =>
+    `in ${books.length} books: ${books.slice(0, 20).join("; ")}${books.length > 20 ? "; ..." : ""}`;
+
+/**
+ * Which of the named expectations are broken, as sentences. A deleted book breaks them all, and so does one whose
+ * pages could not be compared.
+ */
 export function brokenExpectations(outcome, names) {
-    return names.flatMap((name) => {
+    const notCompared = outcome.books
+        .filter((b) => b.pagesNotCompared)
+        .map((b) => b.book);
+    const unknown =
+        names.length && notCompared.length
+            ? [
+                  `The pages could not be compared ${inBooks(notCompared)}. So nothing shows that they are as you expected`,
+              ]
+            : [];
+    const broken = names.flatMap((name) => {
         const broken = outcome.books
             .filter((b) => kExpectations[name](b).length)
             .map((b) => b.book);
@@ -176,10 +178,11 @@ export function brokenExpectations(outcome, names) {
         ];
         return all.length
             ? [
-                  `You expected no change to the ${name}, but there is one in ${all.length} books: ${all.slice(0, 20).join("; ")}${all.length > 20 ? "; ..." : ""}`,
+                  `You expected no change to the ${name}, but there is one ${inBooks(all)}`,
               ]
             : [];
     });
+    return [...unknown, ...broken];
 }
 
 // ---------------------------------------------------------------------------------------------

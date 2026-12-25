@@ -119,6 +119,9 @@ export const kEmpty = [
 ];
 const kBare = ["nothing", "switched-off text box"];
 export const isBare = (area) => kBare.includes(area.kind);
+/** How much of the page a strip takes from one side to the other, in percent. */
+export const thicknessOf = (area) =>
+    area.isUpAndDown ? area.height : area.width;
 
 /**
  * The undivided areas of a page: [{ path, x, y, width, height, kind, detail, isUpAndDown }], in percent

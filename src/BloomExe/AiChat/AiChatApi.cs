@@ -146,7 +146,7 @@ namespace Bloom.AiChat
                 );
             _setup.SignedIn = UseAfterSigningIn;
             PutBooksBack = (message, overwriteLaterEdits) =>
-                _bookChanges.PutBack(message.SnapshotBefore, overwriteLaterEdits);
+                _bookChanges.PutBack(message.ChatId, message.SnapshotBefore, overwriteLaterEdits);
         }
 
         /// <summary>Register the endpoints that the sidebar uses.</summary>
@@ -577,11 +577,12 @@ namespace Bloom.AiChat
                 _assistant = assistant;
                 SetModels(new List<AiModel>());
                 var workFolder = _workFolder;
+                var chatId = ChatId;
                 Task.Run(() =>
                 {
                     try
                     {
-                        _bookChanges.SkipToNow();
+                        _bookChanges.SkipToNow(chatId);
                         assistant.Start(
                             program.FindExe(),
                             _collectionSettings.FolderPath,
@@ -1069,8 +1070,9 @@ namespace Bloom.AiChat
                 return;
             var newOnes = _bookChanges.TakeNew(snapshots);
             // The person asked the AI in words to put things back, so what an earlier button would
-            // put back may be gone already.
-            if (newOnes.Any(s => (string)s["kind"] == "restored"))
+            // put back may be gone already. What the AI did after that can still be undone.
+            var lastRestored = newOnes.FindLastIndex(s => (string)s["kind"] == "restored");
+            if (lastRestored >= 0)
             {
                 foreach (
                     var message in _messages
@@ -1080,7 +1082,7 @@ namespace Bloom.AiChat
                 {
                     SetUndo(message, null);
                 }
-                return;
+                newOnes = newOnes.Skip(lastRestored + 1).ToList();
             }
             var firstDone = newOnes.FirstOrDefault(s =>
                 (string)s["kind"] == "done" && (int)s["booksChanged"] > 0
@@ -1100,6 +1102,7 @@ namespace Bloom.AiChat
                     : "I stopped, but I had already changed something.",
             };
             report.SnapshotBefore = (int)firstDone["snapshot"] - 1;
+            report.ChatId = ChatId;
             report.Work = _requests.Latest ?? DescribeRequest();
             report.undo = "available";
             AddOrUpdate(report);
@@ -1154,6 +1157,8 @@ namespace Bloom.AiChat
                 () =>
                 {
                     ShowProblem(problem);
+                    if (AiChatAnalytics.CategorizeProblem(problem) == "not-signed-in")
+                        NoteSignedIn(Settings.Default.AiChatAssistant, false);
                     ReportEndOfRequest("failed", "program-ended");
                     // What it did say reports something else, such as what it was about to do.
                     _latestReply = null;

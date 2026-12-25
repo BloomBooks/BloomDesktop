@@ -105,6 +105,20 @@ export function foldersTouched(lines, forbidden) {
     });
 }
 
+/**
+ * The environment of the Claude in a replay. It must not find out that a Claude Code session started this program: some
+ * versions then refuse to start, and others take themselves for a part of that session. ClaudeAssistant.cs does the same.
+ */
+export function replayEnvironment(environment, config) {
+    const isOfSession = (name) => /^(CLAUDECODE$|CLAUDE_CODE_)/.test(name);
+    return {
+        ...Object.fromEntries(
+            Object.entries(environment).filter(([name]) => !isOfSession(name)),
+        ),
+        CLAUDE_CONFIG_DIR: path.resolve(config),
+    };
+}
+
 function findTranscript(config, sessionId) {
     const projects = path.join(config, "projects");
     const found = fs
@@ -173,10 +187,7 @@ function main() {
                 cwd: folder,
                 input: prompt,
                 encoding: "utf8",
-                env: {
-                    ...process.env,
-                    CLAUDE_CONFIG_DIR: path.resolve(values.config),
-                },
+                env: replayEnvironment(process.env, values.config),
                 maxBuffer: 1e8,
             },
         );

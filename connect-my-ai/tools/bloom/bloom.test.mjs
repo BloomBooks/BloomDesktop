@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { linkToPackage, runCli } from "../lib/testing.mjs";
 import {
+    checkLines,
     chooseBloom,
     estimateLines,
     madeLines,
@@ -180,4 +181,20 @@ test("the report of a run gives the file of each picture and names the failures"
     assert.match(lines, /abc  from cat\.png  \(Front Cover, Page 1\)/);
     assert.match(lines, /D:\/x\/abc\.png/);
     assert.match(lines, /FAILED: dog\.png: The service was busy\./);
+});
+
+test("the report on a book says first that Bloom would not publish it", () => {
+    const result = {
+        bloomVersion: "6.7.1",
+        pages: [],
+        dropped: [],
+        languagesInBook: [],
+        languagesPublished: [],
+    };
+    assert.doesNotMatch(checkLines("C:/Cat", result).join(), /PUBLISHABLE/);
+    result.cannotPublish = "Page 3 uses Table";
+    assert.match(
+        checkLines("C:/Cat", result)[2],
+        /NOT PUBLISHABLE: Page 3 uses Table/,
+    );
 });

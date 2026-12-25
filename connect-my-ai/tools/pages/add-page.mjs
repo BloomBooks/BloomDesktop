@@ -22,7 +22,7 @@ import {
     readCollection,
 } from "../lib/books.mjs";
 import { runTool, ToolError } from "../lib/command.mjs";
-import { installedBlooms } from "../lib/installed-bloom.mjs";
+import { bloomFolders } from "../lib/installed-bloom.mjs";
 import { pageMillimeters } from "../lib/pictures.mjs";
 import { isUserStyles } from "../lib/styles.mjs";
 
@@ -40,7 +40,7 @@ It prints the id of each new page. The page has the template's sample text and e
 
 /** The "browser" folder of the Bloom that this package came with, or else of an installed Bloom. */
 function findBrowserFolder() {
-    const found = installedBlooms()
+    const found = bloomFolders()
         .map((bloom) => path.join(bloom, "browser"))
         .find((folder) =>
             fs.existsSync(path.join(folder, "templates", "template books")),

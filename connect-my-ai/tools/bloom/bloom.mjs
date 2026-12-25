@@ -963,12 +963,14 @@ async function check(folders, options) {
 }
 
 /** The report on a checked book. */
-function checkLines(book, result) {
+export function checkLines(book, result) {
     const list = (codes) => codes.join(", ") || "none";
     const lines = [
         `${path.basename(book)}, as Bloom ${result.bloomVersion} would publish it for phones and bloomlibrary.org:`,
         `  Pages: ${result.pages.length} of ${result.pages.length + result.dropped.length}, not counting front and back matter`,
     ];
+    if (result.cannotPublish)
+        lines.push(`  NOT PUBLISHABLE: ${result.cannotPublish}`);
     for (const p of result.dropped)
         lines.push(
             `  DROPPED: page ${p.page || p.id}. ${p.why ?? `It has ${p.languagesWithText.length ? "text only in: " + list(p.languagesWithText) : "no text"}.`}`,

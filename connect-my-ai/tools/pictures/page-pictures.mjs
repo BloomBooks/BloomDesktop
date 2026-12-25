@@ -230,8 +230,16 @@ async function main([given, ...others], options) {
     const made = await withBrowser(async (browser) => {
         const temp = path.join(browser.folder, "snapshot");
         const books = openBooks(given, temp);
-        const nameFor = (book) => (rest) =>
-            path.join(out, `${fileName(book.name + rest)}.png`);
+        const used = new Set();
+        const nameFor = (book) => (rest) => {
+            const name = fileName(book.name + rest);
+            // A book can start its page numbers again, and then has two pages with one name.
+            let own = name;
+            for (let n = 2; used.has(own.toLowerCase()); n++)
+                own = `${name} (${n})`;
+            used.add(own.toLowerCase());
+            return path.join(out, `${own}.png`);
+        };
         if (options.before) {
             const results = [];
             for (const { after, before } of pairWithBefore(

@@ -186,6 +186,31 @@ test("done --only records the other books as the person's, and nothing when none
     assert.equal(read("Emu/Emu.htm"), "by the person");
 });
 
+for (const given of ["Kitten", "Cat"])
+    test(`done takes a renamed book as one when it is called ${given}`, () => {
+        const rename = () =>
+            fs.renameSync(
+                path.join(collection, "Cat"),
+                path.join(collection, "Kitten"),
+            );
+        take(collection, "before");
+        rename();
+        write("Emu/Emu.htm", "by the person");
+        done(collection, "renamed", { only: [given] });
+        assert.equal(restore(collection, 1).refused, undefined);
+        assert.equal(exists("Kitten"), false);
+        assert.match(read("Cat/Cat.htm"), /original/);
+        assert.equal(read("Emu/Emu.htm"), "by the person");
+
+        take(collection, "before the person's rename");
+        rename();
+        write("Dog/Dog.htm", "by AI");
+        const { changedByYou } = done(collection, "changed Dog", {
+            except: [given],
+        });
+        assert.deepEqual(changedByYou, ["Dog"]);
+    });
+
 test("changes with no done after them are not assumed to be the AI's", () => {
     take(collection, "before");
     write("Cat/Cat.htm", "who did this?");
@@ -731,6 +756,82 @@ for (const [what, kind, edit] of [
         assert.match(read("Cat/Cat.htm"), /The end\./);
     });
 
+for (const [what, kind, from, to] of [
+    [
+        "the right answer of a quiz",
+        "pages",
+        'choice correct-answer">1</div><div class="checkbox-and-textbox-choice">2',
+        'choice">1</div><div class="checkbox-and-textbox-choice correct-answer">2',
+    ],
+    ["the volume of the music", "recordings", 'volume="0.5"', 'volume="0.1"'],
+    [
+        "the music to No Music",
+        "recordings",
+        'id="quiet"',
+        'id="quiet" data-backgroundaudio="none"',
+    ],
+])
+    test(`the person changed ${what}: restore refuses and says so`, () => {
+        writeCat({
+            last:
+                '<div class="bloom-page" id="quiz" data-backgroundaudio="tune.mp3" data-backgroundaudiovolume="0.5"><div class="marginBox">' +
+                '<div class="checkbox-and-textbox-choice correct-answer">1</div><div class="checkbox-and-textbox-choice">2</div></div></div>' +
+                '<div class="bloom-page" id="quiet"><div class="marginBox"></div></div>',
+        });
+        take(collection, "before");
+        editCat("The end.", "The very end.");
+        done(collection, "changed a word");
+        editCat(from, to);
+        const outcome = restore(collection, 1);
+        assert.equal(outcome.refused, true);
+        assert.deepEqual(outcome.inTheWay[0].what, [kind]);
+    });
+
+const kFirstAppearance = {
+    cssThemeName: "default",
+    "pageNumber-position": "automatic",
+    "pageNumber-show": true,
+    "pageNumber-left-margin-override": "unset",
+    "cover-title-L3-show": false,
+    "cover-background-color": "#FFFFFF",
+};
+const kFirstPublishSettings = {
+    audioVideo: { pageTurnDelay: 3000, format: "facebook", pageRange: [] },
+    epub: { mode: "fixed" },
+    bloomPUB: { motion: true, imageSettings: { maxWidth: 1280 } },
+    bloomLibrary: { textLangs: { en: "IncludeByDefault" } },
+};
+for (const [what, appearance, publishSettings] of [
+    ["", {}, {}],
+    ["the page numbers", { "pageNumber-position": "hidden" }, {}],
+    ["the color of the cover", { "cover-background-color": "#EE3644" }, {}],
+    ["the theme", { cssThemeName: "edge-to-edge" }, {}],
+    ["the kind of ePUB", {}, { epub: { mode: "flowable" } }],
+    [
+        "a language to publish",
+        {},
+        { bloomLibrary: { textLangs: { en: "Exclude" } } },
+    ],
+])
+    test(`the first settings files of a book, in which the person chose ${what || "nothing"}`, () => {
+        aiChangesCat();
+        write(
+            "Cat/appearance.json",
+            JSON.stringify({ ...kFirstAppearance, ...appearance }),
+        );
+        write(
+            "Cat/publish-settings.json",
+            JSON.stringify({ ...kFirstPublishSettings, ...publishSettings }),
+        );
+        assert.deepEqual(
+            changed(collection).books[0].what,
+            what ? ["settings"] : [],
+        );
+        const outcome = restore(collection, 1);
+        assert.equal(outcome.refused, what ? true : undefined);
+        assert.equal(exists("Cat/appearance.json"), Boolean(what));
+    });
+
 test("a bubble that the person moved counts, and one that moved along with its picture does not", () => {
     const image = (place, bubblePlace, look) =>
         bloomPicture(place, { more: bubble(bubblePlace, look) });
@@ -838,3 +939,45 @@ for (const [before, after] of kRealPairs)
             assert.equal(outcome.restored.length, books.length);
         },
     );
+
+test("a chat of the AI Helper sees which work is its own, and undoes only that", () => {
+    const chat = { chat: "aaaa1111" };
+    take(collection, "before the job", chat);
+    write("Cat/Cat.htm", "by the chat");
+    done(collection, "the chat's work", chat);
+    write("Dog/Dog.htm", "by an AI in a terminal");
+    done(collection, "the other AI's work");
+    assert.deepEqual(
+        list(collection, chat).snapshots.map((s) => [s.description, s.byOther]),
+        [
+            ["before the job", false],
+            ["the chat's work", false],
+            ["the other AI's work", true],
+        ],
+    );
+
+    const outcome = restore(collection, 1, [], chat);
+    assert.deepEqual(
+        outcome.restored.map((b) => b.book),
+        ["Cat"],
+    );
+    assert.equal(read("Cat/Cat.htm"), "<html>Cat original</html>\r\n");
+    assert.equal(read("Dog/Dog.htm"), "by an AI in a terminal");
+});
+
+test("a chat does not undo its work under what another AI did to the same book", () => {
+    const chat = { chat: "aaaa1111" };
+    makeBook("Cat");
+    write("Cat/Cat.htm", bookHtml({ pages: [page(1, textBox("en", "one"))] }));
+    take(collection, "before the job", chat);
+    write("Cat/Cat.htm", bookHtml({ pages: [page(1, textBox("en", "two"))] }));
+    done(collection, "the chat's work", chat);
+    write(
+        "Cat/Cat.htm",
+        bookHtml({ pages: [page(1, textBox("en", "three"))] }),
+    );
+    done(collection, "the other AI's work");
+    const outcome = restore(collection, 1, [], chat);
+    assert.equal(outcome.refused, true);
+    assert.match(read("Cat/Cat.htm"), /three/);
+});

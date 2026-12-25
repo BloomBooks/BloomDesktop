@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { bloomsAmong } from "../bloom/bloom.mjs";
-import { installedBlooms } from "./installed-bloom.mjs";
+import { bloomFolders } from "./installed-bloom.mjs";
 import { group, makeCollection, page, runCli, textBox } from "./testing.mjs";
 
 const kShutIn = { LOCALAPPDATA: "C:\\Users\\Ana\\AppData\\Local\\Packages\\sandbox.1\\AC" };
@@ -143,7 +143,7 @@ test("Bloom's own files are those beside the guide, and then those of an install
     delete process.env.BLOOM_FOLDER;
     for (const local of [root, path.join(root, "Packages", "sandbox.1", "AC")]) {
         process.env.LOCALAPPDATA = local;
-        const found = installedBlooms(path.join(ours, "connect-my-ai"));
+        const found = bloomFolders(path.join(ours, "connect-my-ai"));
         assert.deepEqual(found, [ours, release, ours]);
     }
 });

@@ -305,8 +305,10 @@ const checkMetadata = (folder, book, findings) => {
 /**
  * The book folders of a collection, or undefined when the folder is itself a book.
  * Bloom skips folders that start with a period, xMatter folders and those with BloomIgnore.txt.
+ * Bloom also skips a folder with a meta.json and no HTML file: a book that has lost its pages.
+ * `withLostPages` adds those.
  */
-export const booksInCollection = (folder) => {
+export const booksInCollection = (folder, { withLostPages = false } = {}) => {
     const entries = fs.readdirSync(folder, { withFileTypes: true });
     const isCollection = entries.some((e) =>
         /\.bloomCollection$/i.test(e.name),
@@ -325,7 +327,12 @@ export const booksInCollection = (folder) => {
             const names = fs.readdirSync(dir);
             return (
                 !names.includes("BloomIgnore.txt") &&
-                names.some((n) => isHtml(n) || n === "bookhtml.bak")
+                names.some(
+                    (n) =>
+                        isHtml(n) ||
+                        n === "bookhtml.bak" ||
+                        (withLostPages && n === "meta.json"),
+                )
             );
         });
     return books.length > 0 || isCollection ? books : undefined;

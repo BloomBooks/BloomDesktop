@@ -69,6 +69,9 @@ namespace Bloom
 
         private CollectionLock _collectionLock;
 
+        /// <summary>See CollectionLock.IsSharedWithAnotherBloom.</summary>
+        internal bool IsCollectionOpenInAnotherBloom => _collectionLock.IsSharedWithAnotherBloom();
+
         /// <summary>
         /// Start things up so all the collection-specific objects we need can be created.
         /// </summary>

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ToolError, unescapeXml } from "../lib/command.mjs";
-import { installedBlooms } from "../lib/installed-bloom.mjs";
+import { bloomFolders } from "../lib/installed-bloom.mjs";
 
 // The files that hold the labels of Bloom's window.
 export const kXlfFiles = [
@@ -14,7 +14,7 @@ export const kXlfFiles = [
 
 /** The folder that holds one folder for each language: of the Bloom that this package came with, or else of an installed Bloom. */
 export const findLocalizationFolder = () =>
-    installedBlooms()
+    bloomFolders()
         .map((bloom) => path.join(bloom, "localization"))
         .find((folder) => fs.existsSync(path.join(folder, "en", "Bloom.xlf")));
 

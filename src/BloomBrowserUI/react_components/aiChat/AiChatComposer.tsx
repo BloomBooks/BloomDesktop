@@ -17,13 +17,18 @@ import { kChatBorder, kChatQuietText } from "./aiChatTheme";
 // The kinds of picture that both AIs can read.
 const kPictureTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
+// What the person has typed and pasted and not sent. It is kept out here because the composer goes away
+// while the settings show, and with the sidebar.
+let unsent: { text: string; images: string[] } = { text: "", images: [] };
+
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
     status: AiChatStatus;
 }> = (props) => {
-    const [text, setText] = React.useState("");
+    const [text, setText] = React.useState(unsent.text);
     // The pictures to send with the text, as data URLs.
-    const [images, setImages] = React.useState<string[]>([]);
+    const [images, setImages] = React.useState<string[]>(unsent.images);
+    unsent = { text, images };
     const textArea = React.useRef<HTMLTextAreaElement>(null);
 
     // While no AI is running, there is nobody to send it to; what the person typed stays here.
@@ -104,6 +109,7 @@ export const AiChatComposer: React.FunctionComponent<{
                     css={css`
                         display: flex;
                         align-items: flex-end;
+                        gap: 4px;
                     `}
                 >
                     <textarea
@@ -145,14 +151,15 @@ export const AiChatComposer: React.FunctionComponent<{
                             color: inherit;
                         `}
                     />
-                    {working && !canSend ? (
+                    {working && (
                         <RoundButton
                             title="Stop"
                             onClick={() => post("aiChat/stop")}
                         >
                             <StopRoundedIcon />
                         </RoundButton>
-                    ) : (
+                    )}
+                    {(canSend || !working) && (
                         <RoundButton
                             title="Send"
                             disabled={!canSend}

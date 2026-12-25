@@ -50,7 +50,8 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="sessionFile">where Claude Code keeps the conversation, or null. Without it, we
         /// write what the sidebar showed.</param>
-        /// <param name="maxBytes">see WriteTrimmedCopy</param>
+        /// <param name="maxBytes">If the files would be larger together, pictures are left out. See
+        /// WriteTrimmedCopy. Without a session file, that is the oldest first.</param>
         public static string[] MakeFiles(
             string sessionFile,
             List<AiChatMessage> messages,
@@ -64,14 +65,26 @@ namespace Bloom.AiChat
                 WriteTrimmedCopy(sessionFile, transcript, maxBytes);
                 return new[] { transcript };
             }
+            var pictures = new Queue<string>(
+                messages
+                    .SelectMany(m => m.images)
+                    .Where(RobustFile.Exists)
+                    .Select(path => CopyPicture(path, folder))
+            );
+            var text = DescribeConversation(messages);
+            var size = Encoding.UTF8.GetByteCount(text) + pictures.Sum(p => new FileInfo(p).Length);
+            var leftOut = 0;
+            while (size > maxBytes && pictures.TryDequeue(out var picture))
+            {
+                size -= new FileInfo(picture).Length;
+                RobustFile.Delete(picture);
+                leftOut++;
+            }
+            if (leftOut > 0)
+                text += $"\n\n[Bloom left out {leftOut} of the pictures, to keep this small]";
             var conversation = Path.Combine(folder, "AI Helper conversation.txt");
-            RobustFile.WriteAllText(conversation, DescribeConversation(messages));
-            return messages
-                .SelectMany(m => m.images)
-                .Where(RobustFile.Exists)
-                .Select(path => CopyPicture(path, folder))
-                .Prepend(conversation)
-                .ToArray();
+            RobustFile.WriteAllText(conversation, text);
+            return pictures.Prepend(conversation).ToArray();
         }
 
         private static string CopyPicture(string path, string folder)

@@ -61,6 +61,14 @@ describe("splitIntoParts", () => {
         expect(parts[0].kind).toBe("webPage");
     });
 
+    it.each([
+        ["file:///C:/my%20work/a%231.png", "C:/my work/a#1.png"],
+        ["file:///C:/work/100% sure.png", "C:/work/100% sure.png"],
+        ["C:/work/a%20b.png", "C:/work/a%20b.png"],
+    ])("gives the path of the file for %s", (line, path) => {
+        expect(splitIntoParts(line)).toEqual([{ kind: "picture", path }]);
+    });
+
     it("leaves a path inside a sentence alone", () => {
         const text = "I saved C:\\work\\a.png for you";
         expect(splitIntoParts(text)).toEqual([{ kind: "words", text }]);
@@ -655,6 +663,39 @@ describe("AiChatComposer", () => {
             expect(input.value).toBe(kept);
         },
     );
+});
+
+function type(page: HTMLElement, text: string) {
+    const input = page.querySelector("textarea")!;
+    act(() => {
+        // React notices a change only through the element's own setter.
+        Object.getOwnPropertyDescriptor(
+            HTMLTextAreaElement.prototype,
+            "value",
+        )!.set!.call(input, text);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+describe("what the person has typed and not sent", () => {
+    it("is still there when the composer comes back", () => {
+        type(show(<AiChatComposer status="idle" />), "not yet");
+        act(() => root!.unmount());
+        const page = show(<AiChatComposer status="idle" />);
+        expect(page.querySelector("textarea")!.value).toBe("not yet");
+        type(page, "");
+    });
+
+    it("does not take Stop away while the AI works", () => {
+        const page = show(<AiChatComposer status="working" />);
+        const buttons = () =>
+            Array.from(page.querySelectorAll("button")).map((b) => b.title);
+        type(page, "");
+        expect(buttons()).toEqual(["Stop"]);
+        type(page, "and also this");
+        expect(buttons()).toEqual(["Stop", "Send"]);
+        type(page, "");
+    });
 });
 
 describe("AiChatUsage", () => {
