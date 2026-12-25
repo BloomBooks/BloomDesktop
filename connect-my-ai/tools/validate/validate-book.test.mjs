@@ -931,6 +931,17 @@ describe("canvases", () => {
             ...asQuiz('data-default-languages="L1"'),
         ],
         [
+            "the instruction at the top of a game, as Bloom's own pages have it",
+            [],
+            ...asQuiz('data-hint="GameHeader-style"').map(([from, to]) => [
+                from,
+                to.replace(
+                    'bloom-translationGroup" data-hint="GameHeader-style"',
+                    'bloom-translationGroup GameHeader-style"',
+                ),
+            ]),
+        ],
+        [
             "one box of a game that says which language it shows",
             [],
             ...asQuiz('data-default-languages="N1"'),

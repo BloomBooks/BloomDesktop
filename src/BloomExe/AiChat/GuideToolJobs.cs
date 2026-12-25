@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
@@ -15,8 +16,8 @@ namespace Bloom.AiChat
     /// this Bloom, and a browser that they start sometimes hangs. So we give Codex our address, and those
     /// tools hand themselves over to us (see sandbox.mjs).
     ///
-    /// What we run is not shut in, so we only run tools of our own, for the sidebar's AI while it is at
-    /// work. They change no book, except by asking Bloom, and write only in the folder of the chat.
+    /// What we run is not shut in, so we only run tools of our own, for the sidebar's AI until it is
+    /// stopped. They change no book, except by asking Bloom, and write only in the folder of the chat.
     /// </summary>
     public class GuideToolJobs : IDisposable
     {
@@ -36,22 +37,24 @@ namespace Bloom.AiChat
             public Task<string> Errors;
         }
 
-        private readonly BookLocks _bookLocks;
+        // The folder in which the AI may write, or null when it may not have tools run.
+        private string _workFolder;
 
-        // By id. Also guards against starting a job while StopAll runs.
+        // By id. Locking it also keeps a job from starting while StopAll runs.
         private readonly Dictionary<string, Job> _jobs = new Dictionary<string, Job>();
 
-        /// <param name="bookLocks">knows which conversation's AI is at work</param>
-        public GuideToolJobs(BookLocks bookLocks)
+        /// <summary>
+        /// Let the AI of a conversation have tools run, until StopAll. <paramref name="workFolder"/> is the
+        /// folder in which it may write, whose name is that of the conversation.
+        /// </summary>
+        public void Allow(string workFolder)
         {
-            _bookLocks = bookLocks;
+            lock (_jobs)
+                _workFolder = workFolder;
         }
 
-        /// <summary>
-        /// Register the endpoints. <paramref name="getWorkFolder"/> gives the folder in which the AI of the
-        /// present conversation may write.
-        /// </summary>
-        public void RegisterWithApiHandler(BloomApiHandler apiHandler, Func<string> getWorkFolder)
+        /// <summary>Register the endpoints.</summary>
+        public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
             // POST {chat, tool, arguments, folder} to run a tool as if it had been started in that folder.
             // Replies {jobId}.
@@ -62,7 +65,6 @@ namespace Bloom.AiChat
                     var data = JObject.Parse(request.RequiredPostJson());
                     var whyNot = Start(
                         (string)data["chat"],
-                        getWorkFolder(),
                         (string)data["tool"],
                         data["arguments"].Values<string>().ToArray(),
                         (string)data["folder"],
@@ -92,7 +94,6 @@ namespace Bloom.AiChat
         /// </summary>
         internal string Start(
             string chatId,
-            string workFolder,
             string tool,
             string[] arguments,
             string folder,
@@ -107,12 +108,12 @@ namespace Bloom.AiChat
                 return "Leave out --bloom. The Bloom that you work for does this itself.";
             lock (_jobs)
             {
-                if (chatId == null || !_bookLocks.MayLock(chatId))
+                if (_workFolder == null || Path.GetFileName(_workFolder) != chatId)
                     return "The person has stopped you. Do nothing more until they ask for something again.";
                 var start = SnapshotTool.GetStartInfo(tool, arguments);
                 start.WorkingDirectory = folder;
                 start.Environment["CONNECT_MY_AI_CHAT"] = chatId;
-                start.Environment["CONNECT_MY_AI_OUTPUT"] = workFolder;
+                start.Environment["CONNECT_MY_AI_OUTPUT"] = _workFolder;
                 // Or it would hand itself over again.
                 start.Environment.Remove("CONNECT_MY_AI_BLOOM");
                 var process = Process.Start(start);
@@ -154,11 +155,12 @@ namespace Bloom.AiChat
             }
         }
 
-        /// <summary>Stop all tools, because the AI is not at work anymore.</summary>
+        /// <summary>Stop all tools, and start no more, because the AI is not at work anymore.</summary>
         public void StopAll()
         {
             lock (_jobs)
             {
+                _workFolder = null;
                 foreach (var job in _jobs.Values)
                 {
                     try
