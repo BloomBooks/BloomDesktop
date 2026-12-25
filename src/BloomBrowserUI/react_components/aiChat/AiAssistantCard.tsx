@@ -64,10 +64,12 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
     },
     gemini: {
         maker: "Google",
-        cost: "Free to try, with a weekly limit.",
+        // In December 2026, a trial got about 15 requests of all kinds out of a week. That can change at any time, so we
+        // give no number.
+        cost: "Free to try, with a weekly limit: enough for a few jobs a week.",
         paidPlan: "a paid Google AI plan",
         programName: "Antigravity",
-        freePlan: "The free plan has a weekly limit.",
+        freePlan: "The free plan is enough for a few jobs a week.",
         program:
             "Bloom will install Google’s program for this, Antigravity CLI (agy), about 340 MB. Then you can sign in or create a free account.",
         signIn: "Your web browser will open Google’s page. You can create a free account there.",

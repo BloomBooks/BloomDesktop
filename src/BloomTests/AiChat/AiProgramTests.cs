@@ -164,6 +164,17 @@ namespace BloomTests.AiChat
             );
         }
 
+        [TestCase("gemini-helium-high", true)]
+        [TestCase("gemini-4-hydrogen-high", false)]
+        public void Gemini_ReadAccount_TellsWhetherItHasAGoodModel(string modelId, bool expected)
+        {
+            var account = new GeminiProgram().ReadAccount(
+                "",
+                JObject.Parse($"{{models:{{availableModels:[{{modelId:'{modelId}'}}]}}}}")
+            );
+            Assert.That(account.offersGoodModel, Is.EqualTo(expected));
+        }
+
         [TestCase("auto", false)]
         [TestCase("accept-edits", true)]
         public void Gemini_ReadAccount(string mode, bool asksBeforeEachStep)
@@ -186,6 +197,8 @@ namespace BloomTests.AiChat
         [TestCase("codex", "", true)]
         // What is weak for one maker says nothing about another's models.
         [TestCase("gemini", "gpt-6-luna", true)]
+        [TestCase("gemini", "gemini-helium-low gemini-4-hydrogen-low", true)]
+        [TestCase("gemini", "gemini-4-hydrogen-high gemini-4-hydrogen-low", false)]
         [TestCase("claude", "haiku", false)]
         public void HasGoodModel(string program, string models, bool expected)
         {

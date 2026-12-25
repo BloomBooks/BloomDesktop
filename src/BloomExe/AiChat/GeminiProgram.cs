@@ -45,6 +45,14 @@ namespace Bloom.AiChat
         /// <inheritdoc />
         public override bool ShutsCommandsIn => true;
 
+        // In December 2026, on Google's free plan and at medium thinking, Gemini Helium did all five requests about books
+        // that it finished. Gemini Hydrogen only got two, and in one of them the tail of a speech bubble ended at the wrong
+        // place. That is little to go by, so try Hydrogen again.
+        private static readonly Regex kWeakModels = MakeWeakModels("hydrogen");
+
+        /// <inheritdoc />
+        protected override Regex WeakModels => kWeakModels;
+
         /// <inheritdoc />
         protected override string ExeName => "agy.exe";
 

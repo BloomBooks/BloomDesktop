@@ -563,6 +563,28 @@ namespace BloomTests.AiChat
             );
         }
 
+        [TestCase("helium,hydrogen", "gemini-helium")]
+        [TestCase("hydrogen", null)]
+        public void Gemini_DoesNotOfferHydrogen_AndSendsItNothing(string offered, string expected)
+        {
+            _gemini.Send("hello", new string[0]);
+            var names = offered.Split(',');
+            _gemini.Receive(
+                "{id:1,result:{sessionId:'s',models:{availableModels:["
+                    + string.Join(",", names.Select(n => $"{{modelId:'gemini-{n}-medium'}}"))
+                    // Even if it is the one that Gemini would use by itself.
+                    + "]},configOptions:[{id:'model',currentValue:'gemini-hydrogen',options:["
+                    + string.Join(",", names.Select(n => $"{{value:'gemini-{n}',name:'{n}'}}"))
+                    + "]}]}}"
+            );
+            Assert.That(_gemini.Model, Is.EqualTo(expected));
+            Assert.That(_listener.NoGoodModelCount, Is.EqualTo(expected == null ? 1 : 0));
+            Assert.That(
+                _gemini.GetWritten("session/prompt").Length,
+                Is.EqualTo(expected == null ? 0 : 1)
+            );
+        }
+
         private string[] SettingsOfGemini =>
             _gemini
                 .GetWritten("session/set_config_option")
