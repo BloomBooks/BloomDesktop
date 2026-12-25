@@ -170,7 +170,9 @@
                 "tight bubble"
             ],
             "where": "The [Edit](EditTab.Edit) tab > click in the text > the small gear at the lower left of the box > [Format](EditTab.FormatDialog.Format) > the tab [Canvas Text](EditTab.FormatDialog.Canvas), which a box on a canvas has > [Padding: space between the text and its border](EditTab.FormatDialog.Padding)",
-            "agent": "person",
+            "stores": "padding of the style in userModifiedStyles",
+            "see": "format/canvas.md#adding-a-speech-bubble-or-a-caption",
+            "agent": "files",
             "since": "6.0"
         },
         {

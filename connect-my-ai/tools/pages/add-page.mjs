@@ -29,7 +29,7 @@ const kUsage = `Adds a page from one of Bloom's template books, such as a game, 
 
   --after <n>     after the page with this printed number. Without it, after the last page of the story
   --count <n>     how many of them
-  --template <t>  the template book, when two have a page of that name
+  --template <t>  the template book, for a page of that name in another one than Basic Book
   --write         do it; without this, it only says what it would do
 
 It prints the id of each new page. The page has the template's sample text and empty pictures.`;
@@ -282,11 +282,9 @@ export function addPage(folder, name, options = {}) {
         throw new ToolError(
             `No template book has a page "${name}". --list shows what there is.`,
         );
-    const books = [...new Set(found.map((p) => p.template))];
-    if (books.length > 1)
-        throw new ToolError(
-            `Several template books have "${name}". Add --template with one of: ${books.join(", ")}`,
-        );
+    // Of the pages with the same name, such as "Just Text", the usual one is Basic Book's.
+    const usual = found.filter((p) => p.template === "Basic Book");
+    if (usual.length) found = usual;
     // Some games have a page for each orientation.
     const wanted = orientationOf(sizeClass);
     const source =

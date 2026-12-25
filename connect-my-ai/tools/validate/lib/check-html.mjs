@@ -908,6 +908,7 @@ const checkCanvases = ({
                 );
             for (const img of images) checkCrop(img, el, add);
         }
+        checkRememberedPlace(el, add);
     }
     for (const canvas of withClass("bloom-canvas"))
         if (canvas.attrs["data-initialrect"] !== undefined)
@@ -941,21 +942,46 @@ const checkCanvases = ({
                 );
 };
 
+const pixels = (text, name) => {
+    const found = text?.match(
+        new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*(-?[\\d.]+)px`),
+    );
+    return found && Number(found[1]);
+};
+
+/** Bloom puts a bubble back to the place that its text in the book's language remembers. */
+const checkRememberedPlace = (el, add) => {
+    const box = [...el.descendants()].find(
+        (e) => e.has("bloom-content1") && e.attrs["data-bubble-alternate"],
+    );
+    const remembered =
+        box?.attrs["data-bubble-alternate"].match(/`style`:`([^`]*)`/)?.[1];
+    if (!remembered) return;
+    const differs = ["left", "top"].some((side) => {
+        const [now, then] = [el.attrs.style, remembered].map((s) =>
+            pixels(s, side),
+        );
+        return (
+            now !== undefined && then !== undefined && Math.abs(now - then) > 2
+        );
+    });
+    if (differs)
+        add(
+            "canvas/remembered-place",
+            `It is at "${el.attrs.style}", and its text remembers "${remembered}".`,
+            el,
+        );
+};
+
 /** A cropped picture is larger than its frame, and covers it. */
 const checkCrop = (img, frame, add) => {
     const style = img.attrs.style ?? "";
-    const px = (text, name) => {
-        const found = text.match(
-            new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*(-?[\\d.]+)px`),
-        );
-        return found && Number(found[1]);
-    };
-    const width = px(style, "width");
-    const frameWidth = px(frame.attrs.style ?? "", "width");
+    const width = pixels(style, "width");
+    const frameWidth = pixels(frame.attrs.style ?? "", "width");
     // What is turned on its side covers its frame in another way.
     if (!width || !frameWidth || /rotate\(-?(90|270)deg/.test(style)) return;
-    const left = px(style, "left") ?? 0;
-    const top = px(style, "top") ?? 0;
+    const left = pixels(style, "left") ?? 0;
+    const top = pixels(style, "top") ?? 0;
     if (left > 2 || top > 2 || left + width < frameWidth - 2)
         add(
             "canvas/crop-covers-frame",

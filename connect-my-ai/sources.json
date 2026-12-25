@@ -59,7 +59,9 @@
         "src/BloomExe/Book/BookStorage.cs#MigrateToLevel7BloomCanvas",
         "src/BloomExe/Book/HtmlDom.cs#GetImageTransparencyMode",
         "src/BloomExe/web/controllers/ImageGalleryApi.cs",
-        "src/BloomBrowserUI/bookEdit/toolbox/motion/motionTool.tsx"
+        "src/BloomBrowserUI/bookEdit/toolbox/motion/motionTool.tsx",
+        "src/BloomBrowserUI/bookEdit/js/linkGrid.ts",
+        "src/BloomBrowserUI/bookEdit/js/bloomVideo.ts#updateVideoInContainer"
     ],
     "format/collection-folder.md": [
         "src/BloomExe/Collection/CollectionSettings.cs",
@@ -119,6 +121,10 @@
         "src/BloomExe/Book/BookStorage.cs#EnsureHasLinksToStylesheets",
         "src/BloomExe/Book/Book.cs#UpdateCollectionRelatedStylesAndSettings",
         "src/BloomExe/Book/AppearanceSettings.cs#ShouldUseCustomBookStyles"
+    ],
+    "format/tables.md": [
+        "src/BloomBrowserUI/bookEdit/js/tableEditing.ts",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Table"
     ],
     "format/talking-books.md": [
         "src/BloomBrowserUI/bookEdit/toolbox/talkingBook/audioRecording.ts",

@@ -809,6 +809,17 @@ describe("canvases", () => {
             "width: 250px; left: -50px; top: -10px",
         ),
     );
+    const remembering = (left) =>
+        change(GOOD, [
+            '<div class="bloom-canvas bloom-has-canvas-element">',
+            `<div class="bloom-canvas bloom-has-canvas-element"><div class="bloom-canvas-element" style="left: 20px; top: 30px;"><div class="bloom-translationGroup"><div class="bloom-editable bloom-content1" lang="tpi" data-bubble-alternate="{\`lang\`:\`tpi\`,\`style\`:\`left: ${left}px; top: 30px;\`}"><p>Hi</p></div></div></div>`,
+        ]);
+    breaks("a bubble in its place", [], remembering(20));
+    breaks(
+        "a bubble that Bloom will move back",
+        ["canvas/remembered-place"],
+        remembering(90),
+    );
     const moving = (start, end) =>
         change(GOOD, [
             '<div class="bloom-canvas bloom-has-canvas-element"',

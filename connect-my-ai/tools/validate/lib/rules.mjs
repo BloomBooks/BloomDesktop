@@ -382,6 +382,13 @@ export const RULES = [
         why: "A strip beside the picture stays empty, and it shows only on the page. `cropEdits` in `tools/lib/pictures.mjs` works the numbers out.",
     },
     {
+        id: "canvas/remembered-place",
+        severity: "warning",
+        page: "canvas.md",
+        rule: "A `.bloom-canvas-element` with text is where the `data-bubble-alternate` of its text in the book's first language says.",
+        why: "Bloom puts it back to that place. To move it, take off every `data-bubble-alternate` in it.",
+    },
+    {
         id: "canvas/motion-rectangle",
         severity: "warning",
         page: "canvas.md",

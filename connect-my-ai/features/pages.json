@@ -465,7 +465,9 @@
                 "overview of our books"
             ],
             "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > [Special Pages](TemplateBooks.BookName.Special Pages) > [Page with Simple Book Grid](TemplateBooks.PageLabel.Page with Simple Book Grid)",
-            "agent": "person",
+            "see": "format/canvas.md#videos-buttons-and-books-on-a-canvas",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs",
             "feature": "Canvas",
             "tier": "Pro",
             "since": "6.3",
