@@ -136,25 +136,27 @@ namespace BloomTests.AiImages
         }
 
         [Test]
-        public void GroupByPicture_OldBookNamesAFileWithEncodingLeftIn_FindsIt()
+        public void EnumerateBookImages_OldBookNamesAFileWithEncodingLeftIn_NamesTheFileThatIsThere()
         {
-            MakePicture("my pic.png", Color.Red);
-            // As TryMakeCroppedViewOfSlotImage would render the second one.
-            MakePicture(".ai-image-editor/cropped/p2-0.png", Color.Blue);
-            var whole = Slot("p1:0", "my%20pic.png");
-            whole.Crop = "";
-            var cropped = Slot("p2:0", "my%20pic.png");
-            cropped.ServedRelativePath = ".ai-image-editor/cropped/p2-0.png";
-            cropped.Crop = "-0.250";
+            var book = MakeBookWithPictures();
+            MakePicture("my pic.png", Color.Green);
+            // Decoded once, as for any src, this is still "my%20pic.png".
+            ImgOf(book, kPage1).SetAttribute("src", "my%2520pic.png");
+            // Here a file really has that name.
+            MakePicture("100%25.png", Color.Yellow);
+            ImgOf(book, kPage2).SetAttribute("src", "100%2525.png");
 
-            var pictures = AiImageRuns.GroupByPicture(
-                new List<AiImageEditorApi.BookImage> { whole, cropped },
-                BookFolder
+            var images = AiImageEditorApi.EnumerateBookImages(book.OurHtmlDom, book.FolderPath);
+
+            Assert.That(images[0].FileName, Is.EqualTo("my pic.png"));
+            Assert.That(images[0].src, Does.EndWith("/my%20pic.png"));
+            Assert.That(images[1].FileName, Is.EqualTo("100%25.png"));
+            Assert.That(images[1].src, Does.EndWith("/100%2525.png"));
+            // So work on the book, and on a cropped picture of that kind, can go on.
+            Assert.That(
+                AiImageRuns.GroupByPicture(images, book.FolderPath).Select(p => p.File),
+                Is.EqualTo(new[] { "my pic.png", "100%25.png", "cat.png" })
             );
-
-            Assert.That(pictures, Has.Count.EqualTo(2));
-            var ofWhole = pictures[0].Fingerprints["p1:0"];
-            Assert.That(pictures[1].Fingerprints["p2:0"], Is.EqualTo(ofWhole + " -0.250"));
         }
 
         [Test]

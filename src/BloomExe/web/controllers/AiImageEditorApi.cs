@@ -1421,6 +1421,10 @@ namespace Bloom.web.controllers
                     if (string.IsNullOrEmpty(relativePath))
                         continue;
 
+                    // Some old books name a file in a form that needs decoding again (BL-3901).
+                    // From here on we use the name that the file has.
+                    UrlPathString.GetFullyDecodedPath(bookFolderPath, ref relativePath);
+
                     // Only offer images the AI image editor can actually edit. A book may
                     // legitimately contain formats the AI image editor can't open (e.g. an svg
                     // illustration); those slots are simply omitted from the list rather than
