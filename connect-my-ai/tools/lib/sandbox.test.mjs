@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { bloomsAmong } from "../bloom/bloom.mjs";
+import { bloomsAmong, runBloom } from "../bloom/bloom.mjs";
 import { bloomFolders } from "./installed-bloom.mjs";
 import { group, makeCollection, page, runCli, textBox } from "./testing.mjs";
 
@@ -188,3 +188,35 @@ for (const [tool, args] of [
         const other = runCli(import.meta.url, `../${tool}`, args(path.join(folder, "Dog")));
         assert.doesNotMatch(other.err, /If you mean/);
     });
+
+test(
+    "a program that an AI put in the folder of the command does not run in place of Windows' own",
+    { skip: process.platform !== "win32" },
+    (t) => {
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), "planted-"));
+        t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+        // This one fails with the arguments of PowerShell.
+        fs.copyFileSync(
+            path.join(process.env.SystemRoot, "System32", "whoami.exe"),
+            path.join(folder, "powershell.exe"),
+        );
+        const env = { ...process.env };
+        delete env.NoDefaultCurrentDirectoryInExePath;
+        const tool = fileURLToPath(new URL("../bloom/bloom.mjs", import.meta.url));
+        const { stdout, stderr } = spawnSync(process.execPath, [tool, "find"], {
+            cwd: folder,
+            env,
+            encoding: "utf8",
+        });
+        assert.match(stdout, /Running:/, stderr);
+    },
+);
+
+test("when Bloom runs us, we start no other program that passes for a Bloom", (t) => {
+    t.after(() => delete process.env.CONNECT_MY_AI_ONLY_BLOOM);
+    process.env.CONNECT_MY_AI_ONLY_BLOOM = "C:/Programs/Bloom/Bloom.exe";
+    assert.throws(
+        () => runBloom({ exe: "C:/chat/Bloom.exe" }, ["checkBook"]),
+        /only use the Bloom that you work for/,
+    );
+});

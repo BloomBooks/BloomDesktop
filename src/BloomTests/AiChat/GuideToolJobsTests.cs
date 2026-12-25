@@ -85,6 +85,20 @@ namespace BloomTests.AiChat
             Assert.That(Directory.Exists(outside), Is.False);
         }
 
+        [Test]
+        public void GetStartInfo_TellsTheToolItsLimits()
+        {
+            var environment = GuideToolJobs
+                .GetStartInfo(@"C:\work\" + kChat, "bloom/bloom.mjs", new string[0], @"C:\")
+                .Environment;
+            Assert.That(environment["CONNECT_MY_AI_CHAT"], Is.EqualTo(kChat));
+            Assert.That(environment["CONNECT_MY_AI_OUTPUT"], Is.EqualTo(@"C:\work\" + kChat));
+            Assert.That(
+                environment["CONNECT_MY_AI_ONLY_BLOOM"],
+                Is.EqualTo(System.Environment.ProcessPath)
+            );
+        }
+
         [TestCase("snapshot/snapshot.mjs", "list")]
         [TestCase("../../other.mjs", "x")]
         [TestCase("bloom/bloom.mjs", "check", "x", "--bloom", "C:/other.exe")]

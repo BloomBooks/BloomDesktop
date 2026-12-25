@@ -386,7 +386,13 @@ export function chooseBloom(option, openIn) {
 
 /** Run a Bloom (from describeExe) with a command. Resolves to { code, stdout, stderr }. `onStderr` gets
  * standard error as it comes. */
-function runBloom({ exe, acceptsSettingsFolder }, args, onStderr) {
+export function runBloom({ exe, acceptsSettingsFolder }, args, onStderr) {
+    // Then we run outside of the sandbox of the AI that asked, which can start a program that passes for a Bloom.
+    const only = process.env.CONNECT_MY_AI_ONLY_BLOOM;
+    if (only && !sameFolder(exe, only))
+        throw new ToolError(
+            `You may only use the Bloom that you work for, and not ${exe}.`,
+        );
     // For trying this out without touching the settings of the Bloom that the person uses.
     const settings = process.env.BLOOM_USER_SETTINGS_FOLDER;
     if (settings && acceptsSettingsFolder)

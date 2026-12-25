@@ -5,6 +5,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+// Windows looks for a program that is named without its folder, such as powershell, first in the folder that a command
+// is started in. That can be a collection, or another folder in which an AI may write.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 /** A problem with what the caller asked for. Its message is for the AI to act on; no stack trace is shown. */
 export class ToolError extends Error {}
 
@@ -85,8 +89,14 @@ export function hintOnQuotes(missing) {
         : "";
 }
 
+/** Whether a path is that of a folder or of something in it. */
+export const isInside = (inner, folder) => {
+    const relative = path.relative(folder, inner);
+    return !relative.startsWith("..") && !path.isAbsolute(relative);
+};
+
 /** The folder that holds a file, or the nearest one above it that exists, without links. */
-function realFolderOf(file) {
+export function realFolderOf(file) {
     let folder = path.dirname(file);
     while (!fs.existsSync(folder)) folder = path.dirname(folder);
     return fs.realpathSync.native(folder);
@@ -99,11 +109,8 @@ function realFolderOf(file) {
 export function checkOutputPlace(file) {
     const absolute = path.resolve(file);
     const only = process.env.CONNECT_MY_AI_OUTPUT;
-    if (only) {
-        const way = path.relative(fs.realpathSync.native(only), realFolderOf(absolute));
-        if (way.startsWith("..") || path.isAbsolute(way))
-            throw new ToolError(`Choose a place in ${only}. You may not write to ${absolute}.`);
-    }
+    if (only && !isInside(realFolderOf(absolute), fs.realpathSync.native(only)))
+        throw new ToolError(`Choose a place in ${only}. You may not write to ${absolute}.`);
     for (let folder = path.dirname(absolute); ; folder = path.dirname(folder)) {
         if (fs.existsSync(folder)) {
             const names = fs.readdirSync(folder);
