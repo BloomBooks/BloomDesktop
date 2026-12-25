@@ -75,31 +75,26 @@ The tools need Node 20 or later, and the snapshots need Git.
 
 ## Keeping it true
 
-A page here is a promise to somebody who cannot check it. When you change how Bloom reads or writes a book, look for the
-page that describes it. `format/validation.md` is generated: change `tools/validate/lib/rules.mjs` and run
-`tools/validate/write-rule-docs.mjs`.
+A page here is a promise to somebody who cannot check it. `sources.json` says which part of Bloom's source each page came
+from, as a file, a folder, or a file with the name of a function in it. When a page and the source disagree, the source is
+right. Four checks look after this:
 
-The format pages began as `docs/bloom-format` in the BloomBridge repo and were checked against Bloom's source in
-December 2026. When a page and the source disagree, the source is right. Where to look:
+| When | What | What it finds |
+| --- | --- | --- |
+| in every preflight | `node build/guide-pages-to-review.mjs` | the pages and index entries whose source this branch changes. Somebody reads the change and decides whether they are still true |
+| in every preflight | the tests that the root `AGENTS.md` names under "Preflight checks" | a label, command, subscription feature or source that the guide names and Bloom no longer has |
+| every night | all tests, and `build/check-guide-against-bloom.mjs` | Bloom writes books in a way that the validator does not accept |
+| at each release | the steps in `features/README.md` | what the others missed |
 
-| Page | Source |
-| --- | --- |
-| `core/looking-at-pages.md` | `basePage.less` (`overflow`); in the bloom-player repo `scrolling.ts` and `bloom-player-content.less`; `HydrateBookCommand.cs` |
-| `core/what-a-reader-misses.md` | `AccessibilityCheckers.cs`, `accessibilityChecklist.tsx`, `LibraryPublishSteps.tsx`, `Book.RemoveBlankPages` |
-| `core/what-bloom-does.md` | `Book.EnsureUpToDate`, `BookSelection.SelectBook`, `BookProcessor.cs`, `AppearanceMigrator`, `AppearanceSettings.GetThemeAndSubstituteCss`, `CreateArtifactsCommand.cs`, `PublishHelper.MakeDeviceXmatterTempBook` |
-| `format/adding-a-page.md` | `Book.InsertPageAfter`, `BookStarter.SetupPage`, `SetupIdAndLineage`, `UniqueifyIds`, `HtmlDom.GetTemplateStyleSheets`, `PublishHelper.cs`, `updateVideoInContainer` in `bloomVideo.ts` |
-| `format/appearance.md` | `AppearanceSettings.cs`, `src/content/appearanceThemes/`. The names of the settings were checked, and not that each has an effect in every theme |
-| `format/book-folder.md` | `BookStorage.cs` (`FindBookHtmlInFolder`, `CleanupUnusedSupportFiles`, `SanitizeNameForFileSystem`), `ImageUpdater.cs`, `UrlPathString.cs` |
-| `format/canvas.md` | `src/BloomBrowserUI/bookEdit/js/canvasElementManager/`, `canvasElementConstants.ts`, `getDefaultBubbleSpec` and `makeTail` in comicaljs, `FeatureRegistry.cs` (`Canvas`), `BookStorage.MigrateToLevel5CanvasElement`, `MigrateToLevel7BloomCanvas`; `HtmlDom.GetImageTransparencyMode`, `ImageGalleryApi.cs`, `motionTool.tsx` |
-| `format/collection-folder.md` | `CollectionSettings.cs`, `BookCollection.LoadBooks`, `BookInfo.CheckForDuplicateInstanceIdsAndRepair`, `BookStorage.Duplicate`, `BookStorage.SetBookName`, `CollectionModel.moveBookIntoThisCollection`, `src/BloomExe/TeamCollection/` |
-| `format/data-div.md` | `BookData.cs`. Its opening comment is the best description. `BookStarter.SetOriginalCopyrightAndLicense`, `BookCopyrightAndLicense.cs` |
-| `format/html-structure.md` | `XmlHtmlConverter.cs`, `HtmlDom.ValidateBook`, the history above `kMaintenanceLevel` in `BookStorage.cs` |
-| `format/meta-json.md` | `BookMetaData` in `BookInfo.cs`, `BookInfo.SetLicenseAndCopyrightMetadata`, `BookMetadataApi.cs`, `Book.UpdateMetadataFeatures` |
-| `format/origami.md` | `origami.ts` (`closeClickHandler`, `setupLayoutMode`), `src/BloomBrowserUI/lib/split-pane/`, `BookStorage.FixProblematicSplitPaneMarginBoxes`, the "Padding" section of `basePage.less` |
-| `format/pages.md` | `SizeAndOrientation.cs`, `Layout.cs`, `HtmlDom.UpdatePageNumberAndSideClassOfPages`, `BookStorage.RepairEmptyPages` |
-| `format/picture-descriptions.md` | `imageDescription.tsx` (`onCheckChanged`), `EpubMaker.HandleImageDescriptions`, `AccessibilityCheckers.cs`; `narration.ts` in the bloom-player repo |
-| `format/readers.md` | `ReadersApi.cs`, `DecodableReaderToolSettings.cs`, `ReaderSettings.ts`, `decodableStagesUtils.ts`, `Book.SetIsDecodable`, `BookData.UpdateToolRelatedDataFromBookInfo` |
-| `format/styles.md` | `StyleEditor.ts` (`getPointSizes`), `StyleSheetLinkSorter.cs`, `BookStorage.OrderedPrefixesOfCssFilesToSort…`, `EnsureHasLinksToStylesheets`, `Book.UpdateCollectionRelatedStylesAndSettings`, `AppearanceSettings.ShouldUseCustomBookStyles` |
-| `format/talking-books.md` | `audioRecording.ts`, `recordable.ts`, `AudioProcessor.cs`, `Book.AddMissingAudioDurations`, `Book.FixDuplicateAudioIdInBookPages`. `recordingmd5` is made from the browser's `innerText` without `\|`. Of 946 recorded sentences from Bloom Library, 80% matched the text in the file, and we do not know whether the rest were really changed |
-| `format/translation-groups.md` | `TranslationGroupManager.cs`, `translationGroupLanguages.ts`, `TextBoxProperties.ts`, `inlineImages.ts`, `sortOutTabindexValues` in `audioRecording.ts` |
-| `format/xmatter.md` | `XMatterHelper.cs`, `Book.BringXmatterHtmlUpToDate`, `customXmatterPage.tsx`, `BookData.UpdateOneElementFromDataSet`, `adjustBackgroundImageSizeToFit`, `src/content/templates/xMatter/bloom-xmatter-mixins.pug` |
+`format/validation.md` is generated: change `tools/validate/lib/rules.mjs` and run `tools/validate/write-rule-docs.mjs`.
+
+Some things that `sources.json` cannot say:
+
+- `core/looking-at-pages.md`, `format/picture-descriptions.md` and the bubbles in `format/canvas.md` also rest on other repos:
+  `scrolling.ts`, `narration.ts` and `bloom-player-content.less` in bloom-player, and `getDefaultBubbleSpec` and `makeTail` in
+  comicaljs. Look at them when Bloom takes a new version of either.
+- `format/appearance.md`: the names of the settings were checked, and not that each has an effect in every theme.
+- `format/data-div.md`: the opening comment of `BookData.cs` is the best description.
+- `format/html-structure.md`: the history of the format stands above `kMaintenanceLevel` in `BookStorage.cs`.
+- `format/talking-books.md`: `recordingmd5` is made from the browser's `innerText` without `|`. Of 946 recorded sentences from
+  Bloom Library, 80% matched the text in the file, and we do not know whether the rest were really changed.

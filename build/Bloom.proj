@@ -478,7 +478,7 @@
       <!-- The guide for the person's own AI, and its tools -->
       <ConnectMyAiFiles
         Include="..\connect-my-ai\**\*"
-        Exclude="..\connect-my-ai\**\*.test.mjs;..\connect-my-ai\README.md;..\connect-my-ai\features\README.md"/>
+        Exclude="..\connect-my-ai\**\*.test.mjs;..\connect-my-ai\README.md;..\connect-my-ai\sources.json;..\connect-my-ai\features\README.md"/>
     </ItemGroup>
 
     <RemoveDir Directories="..\output\installer\content" />

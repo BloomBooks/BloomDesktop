@@ -69,5 +69,7 @@ The index is in English only. The AI translates what the person said before it s
 2. For each new string, decide whether a feature without an entry is behind it. For each area that changed, read
    `git diff <version> -- <its sources>`, and look for controls that moved, disappeared or got a new condition. Check the
    entries of that area again.
-3. Run the tests, and correct what they report.
-4. Set `bloomVersion` in `index.json`. A test fails until it is the version in `build/Bloom.proj`.
+3. Do the same for the pages: `node build/guide-pages-to-review.mjs origin/Version6.5` lists those whose source has changed since
+   that version. Read each change, and correct the page.
+4. Run the tests, and correct what they report.
+5. Set `bloomVersion` in `index.json`. A test fails until it is the version in `build/Bloom.proj`.
