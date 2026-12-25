@@ -479,6 +479,36 @@ describe("AiChatSettings", () => {
             expect(page.querySelector('[role="radiogroup"]')).not.toBeNull();
         });
 
+        it.each<[AiAssistantId, string | undefined, string]>([
+            ["claude", "team", "Anthropic"],
+            ["codex", "plus", "OpenAI"],
+            ["codex", "free", "OpenAI"],
+            ["gemini", "pro", "Google"],
+            ["gemini", "free", "Google. The free plan has a weekly limit."],
+            // Such as an account with a key, which may have no plan at all.
+            ["claude", undefined, "Anthropic. Needs a paid Claude plan."],
+        ])(
+            "of %s with the plan %s does not say what the person needs to begin",
+            (id, plan, expected) => {
+                const { find } = showSettings([
+                    assistant(id, {
+                        accounts: [{ id: "", email: "ann@home.org", plan }],
+                    }),
+                ]);
+                const lines = find(`ai-chat-card-${id}`)!.querySelectorAll(
+                    "label > div > div",
+                );
+                expect(lines[lines.length - 1].textContent).toBe(expected);
+            },
+        );
+
+        it("without an account says what the person needs to begin", () => {
+            const { find } = showSettings([assistant("codex")]);
+            expect(find("ai-chat-card-codex")!.textContent).toContain(
+                "OpenAI. Free to try",
+            );
+        });
+
         it("tells the choice when it has settled, and not each card that the arrow keys pass", () => {
             const { choose, radios } = showSettings([
                 assistant("claude", { accounts: [kHome] }),

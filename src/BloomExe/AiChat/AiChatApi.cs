@@ -554,7 +554,11 @@ namespace Bloom.AiChat
             {
                 _isChangingConversation = false;
                 LeaveConversation(snapshots, unfinished);
-                Task.Run(() => DeleteOldWorkFolders(WorkFolders, AiTranscriptSender.kLongestWait));
+                Task.Run(() =>
+                {
+                    DeleteOldWorkFolders(WorkFolders, AiTranscriptSender.kLongestWait);
+                    GeminiProgram.DeleteOldConversations(AiTranscriptSender.kLongestWait);
+                });
                 _workFolder = Path.Combine(
                     WorkFolders,
                     Guid.NewGuid().ToString("N").Substring(0, 8)

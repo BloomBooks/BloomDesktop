@@ -14,10 +14,12 @@ import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
 interface IDescription {
     name: string;
     maker: string;
-    // What the makers say of an account without a paid plan, no more than that:
+    // For somebody who has no account yet. What the makers say of one without a paid plan, no more than that:
     // https://learn.chatgpt.com/docs/pricing, https://antigravity.google/docs/plans and
     // https://code.claude.com/docs/en/setup.
     cost: string;
+    // For somebody who has the free plan, if there is something that they should still know.
+    freePlan?: string;
     // What Bloom is going to install, and about how large it is.
     program: string;
     // What the person finds on the page where they sign in.
@@ -46,6 +48,7 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         name: kAssistantNames.gemini,
         maker: "Google",
         cost: "Free to try, with a weekly limit.",
+        freePlan: "The free plan has a weekly limit.",
         program:
             "Bloom will install Google’s program for this, Antigravity CLI (agy), about 340 MB.",
         signIn: "Your web browser will open Google’s page. You can create a free account there.",
@@ -112,10 +115,10 @@ export const AiAssistantCard: React.FunctionComponent<{
                         <div>{describeAccount(props.account)}</div>
                     )}
                     <Quiet>
-                        {description.maker}. {description.cost}
+                        {describeMaker(description, props.account)}
                         {props.assistant.asksBeforeEachStep && (
                             <>
-                                {" "}
+                                <br />
                                 On this version of Windows, it will ask you
                                 before each step.
                             </>
@@ -154,6 +157,17 @@ const Quiet: React.FunctionComponent = (props) => (
         {props.children}
     </div>
 );
+
+// What one needs to begin only matters until we know that the person has it.
+function describeMaker(
+    description: IDescription,
+    account?: IAiAccount,
+): string {
+    const note = account?.plan
+        ? account.plan === "free" && description.freePlan
+        : description.cost;
+    return note ? `${description.maker}. ${note}` : description.maker;
+}
 
 function describeAccount(account: IAiAccount): string {
     const plan =
