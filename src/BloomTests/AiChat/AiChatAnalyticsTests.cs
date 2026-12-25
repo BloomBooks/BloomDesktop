@@ -73,11 +73,21 @@ namespace BloomTests.AiChat
 
         [TestCase("Claude Max", "max")]
         [TestCase("plus", "plus")]
+        [TestCase("free", "free")]
+        [TestCase("ultra", "ultra")]
         [TestCase("Ann's organization", "other")]
         [TestCase(null, "unknown")]
         public void Plan_IsAFixedValue(string plan, string expected)
         {
             Assert.That(GetProperties("opus", plan)["aiPlan"], Is.EqualTo(expected));
+        }
+
+        [TestCase("claude", "claude")]
+        [TestCase("codex", "chatgpt")]
+        [TestCase("gemini", "gemini")]
+        public void App_IsAFixedValue(string id, string expected)
+        {
+            Assert.That(AiChatAnalytics.GetAppName(id), Is.EqualTo(expected));
         }
 
         private class AssistantWithPlan : ClaudeAssistant

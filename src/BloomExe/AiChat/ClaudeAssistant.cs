@@ -81,6 +81,7 @@ namespace Bloom.AiChat
             )
                 environment.Remove(name);
             environment["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1";
+            new ClaudeProgram().UseAccount(environment, Account);
         }
 
         protected override void OnStarted(string collectionFolder, string workFolder) =>
@@ -177,7 +178,8 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        public override string FindSessionFile() => AiTranscript.FindClaudeSessionFile(_sessionId);
+        public override string FindSessionFile() =>
+            AiTranscript.FindClaudeSessionFile(_sessionId, Account);
 
         protected override void HandleOutput(JObject line)
         {

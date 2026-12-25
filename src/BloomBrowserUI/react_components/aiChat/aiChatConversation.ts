@@ -3,18 +3,36 @@ import { get, postJson } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
 
-export type AiAssistantId = "claude" | "codex";
+export type AiAssistantId = "claude" | "codex" | "gemini";
 
 export const kAssistantNames: Record<AiAssistantId, string> = {
     claude: "Claude",
-    codex: "Codex",
+    codex: "ChatGPT/Codex",
+    gemini: "Gemini",
 };
 
-// See AiAssistantInfo in AiAssistantFinder.cs.
+// See AiAccount in AiProgram.cs, which explains the fields.
+export interface IAiAccount {
+    id: string;
+    email?: string;
+    plan?: string;
+}
+
+// See AiSetupState in AiSetup.cs, which explains the fields.
+export interface IAiSetup {
+    step: "installing" | "signingIn";
+    progress?: number;
+    problem?: string;
+}
+
+// See AiAssistantInfo in AiProgram.cs, which explains the fields.
 export interface IAiAssistantInfo {
     id: AiAssistantId;
     installed: boolean;
-    signedIn: boolean;
+    accounts: IAiAccount[];
+    asksBeforeEachStep: boolean;
+    // What Bloom is doing, or failed to do, because the person clicked something on the card.
+    setup?: IAiSetup;
 }
 
 // See AiChatMessage in AiChatApi.cs, which explains the fields.
@@ -58,6 +76,8 @@ export type AiChatStatus = "off" | "starting" | "working" | "undoing" | "idle";
 export interface IAiChatConversation {
     // Empty until the person has chosen one.
     assistant: AiAssistantId | "";
+    // The id of the account in use, or null until the person has chosen an assistant.
+    account: string | null;
     status: AiChatStatus;
     messages: IAiChatMessage[];
     // Empty until we know it, and for an account that has no limits.
@@ -67,7 +87,7 @@ export interface IAiChatConversation {
     inTeamCollection: boolean;
 }
 
-const kWebSocketContext = "aiChat";
+export const kWebSocketContext = "aiChat";
 
 type Change = (old: IAiChatConversation) => IAiChatConversation;
 
@@ -98,15 +118,16 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         setConversation((old) => old && change(old));
     };
 
-    useSubscribeToWebSocketForObject<{ assistant: AiAssistantId }>(
-        kWebSocketContext,
-        "conversationStarted",
-        (data) =>
-            apply((old) => ({
-                ...old,
-                assistant: data.assistant,
-                messages: [],
-            })),
+    useSubscribeToWebSocketForObject<{
+        assistant: AiAssistantId;
+        account: string;
+    }>(kWebSocketContext, "conversationStarted", (data) =>
+        apply((old) => ({
+            ...old,
+            assistant: data.assistant,
+            account: data.account,
+            messages: [],
+        })),
     );
     useSubscribeToWebSocketForObject<{ status: AiChatStatus }>(
         kWebSocketContext,

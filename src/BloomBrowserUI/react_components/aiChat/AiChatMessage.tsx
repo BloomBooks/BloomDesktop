@@ -19,6 +19,7 @@ import {
     kChatBorder,
     kChatBubble,
     kChatLink,
+    kChatProblemText,
     kChatQuietText,
 } from "./aiChatTheme";
 import { IAiChatMessage, splitIntoParts } from "./aiChatConversation";
@@ -104,7 +105,7 @@ export const AiChatMessage = React.memo<{
             return (
                 <div
                     css={css`
-                        color: #ffd2cb;
+                        color: ${kChatProblemText};
                         background: #5a2f2a;
                         border-radius: 14px;
                         padding: 10px 14px;

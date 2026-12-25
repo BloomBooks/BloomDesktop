@@ -505,6 +505,19 @@ namespace Bloom.Properties {
         [global::System.Configuration.SettingsProviderAttribute(typeof(Bloom.BloomSettingsProvider))]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string AiChatAccounts {
+            get {
+                return ((string)(this["AiChatAccounts"]));
+            }
+            set {
+                this["AiChatAccounts"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.SettingsProviderAttribute(typeof(Bloom.BloomSettingsProvider))]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string AiChatModels {
             get {
                 return ((string)(this["AiChatModels"]));

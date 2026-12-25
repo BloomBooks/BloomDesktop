@@ -42,29 +42,32 @@ namespace Bloom.AiChat
             return new[] { "app-server", "-c", "features.prefer_mxc=true" };
         }
 
-        protected override void AdjustEnvironment(IDictionary<string, string> environment) =>
+        protected override void AdjustEnvironment(IDictionary<string, string> environment)
+        {
+            new CodexProgram().UseAccount(environment, Account);
             // Codex shuts its commands in, so the guide's tools that cannot work there have us run them.
             // See GuideToolJobs.
             environment["CONNECT_MY_AI_BLOOM"] = BloomServer.ServerUrl;
+        }
 
         protected override void OnStarted(string collectionFolder, string workFolder)
         {
             _collectionFolder = collectionFolder;
             _workFolder = workFolder;
-            Request(
-                kInitializeRequest,
-                "initialize",
-                new JObject
-                {
-                    ["clientInfo"] = new JObject
-                    {
-                        ["name"] = "bloom",
-                        ["title"] = "Bloom",
-                        ["version"] = Shell.GetShortVersionInfo(),
-                    },
-                }
-            );
+            Request(kInitializeRequest, "initialize", IntroduceBloom());
         }
+
+        /// <summary>The parameters of the first request to Codex.</summary>
+        internal static JObject IntroduceBloom() =>
+            new JObject
+            {
+                ["clientInfo"] = new JObject
+                {
+                    ["name"] = "bloom",
+                    ["title"] = "Bloom",
+                    ["version"] = Shell.GetShortVersionInfo(),
+                },
+            };
 
         private void Request(int id, string method, JObject parameters)
         {
@@ -323,7 +326,7 @@ namespace Bloom.AiChat
                     Listener.OnTurnEnded(
                         this,
                         (string)turn["status"] == "failed"
-                            ? (string)turn.SelectToken("error.message") ?? "Codex stopped."
+                            ? (string)turn.SelectToken("error.message") ?? "ChatGPT/Codex stopped."
                             : null
                     );
                     break;

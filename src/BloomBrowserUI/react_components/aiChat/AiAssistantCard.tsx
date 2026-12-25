@@ -1,0 +1,289 @@
+import { css } from "@emotion/react";
+import * as React from "react";
+import { Button, LinearProgress, Radio } from "@mui/material";
+import { kBloomBlue } from "../../bloomMaterialUITheme";
+import { postString } from "../../utils/bloomApi";
+import {
+    AiAssistantId,
+    IAiAccount,
+    IAiAssistantInfo,
+    kAssistantNames,
+} from "./aiChatConversation";
+import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
+
+interface IDescription {
+    name: string;
+    maker: string;
+    // What the makers say of an account without a paid plan, no more than that:
+    // https://learn.chatgpt.com/docs/pricing, https://antigravity.google/docs/plans and
+    // https://code.claude.com/docs/en/setup.
+    cost: string;
+    // What Bloom is going to install, and about how large it is.
+    program: string;
+    // What the person finds on the page where they sign in.
+    signIn: string;
+    website: string;
+}
+
+const kDescriptions: Record<AiAssistantId, IDescription> = {
+    claude: {
+        name: "Claude Code",
+        maker: "Anthropic",
+        cost: "Needs a paid Claude plan.",
+        program: "Bloom will install Claude Code from Anthropic, about 330 MB.",
+        signIn: "Your web browser will open Anthropic’s page. The account needs a paid plan.",
+        website: "https://claude.com/claude-code",
+    },
+    codex: {
+        name: kAssistantNames.codex,
+        maker: "OpenAI",
+        cost: "Free to try, for small tasks.",
+        program: "Bloom will install OpenAI’s program Codex, about 210 MB.",
+        signIn: "Your web browser will open OpenAI’s page. You can create a free account there.",
+        website: "https://openai.com/codex",
+    },
+    gemini: {
+        name: kAssistantNames.gemini,
+        maker: "Google",
+        cost: "Free to try, with a weekly limit.",
+        program:
+            "Bloom will install Google’s program for this, Antigravity CLI (agy), about 340 MB.",
+        signIn: "Your web browser will open Google’s page. You can create a free account there.",
+        website: "https://antigravity.google/product/antigravity-cli",
+    },
+};
+
+// One account of an AI program, which the person can choose. Without an account, the card helps the person to install the
+// program or to sign in.
+export const AiAssistantCard: React.FunctionComponent<{
+    assistant: IAiAssistantInfo;
+    account?: IAiAccount;
+    chosen: boolean;
+    choose: () => void;
+}> = (props) => {
+    const { id } = props.assistant;
+    const description = kDescriptions[id];
+    const selectable = !!props.account;
+    return (
+        <div
+            data-testid={`ai-chat-card-${id}`}
+            css={css`
+                border-radius: 14px;
+                border: 1.5px solid ${props.chosen ? kBloomBlue : kChatBorder};
+                &:focus-within {
+                    border-color: ${kBloomBlue};
+                }
+            `}
+        >
+            <label
+                css={css`
+                    display: flex;
+                    align-items: flex-start;
+                    gap: 6px;
+                    padding: 10px 14px 10px 6px;
+                    cursor: ${selectable ? "pointer" : "default"};
+                `}
+            >
+                <Radio
+                    size="small"
+                    name="ai-chat-assistant"
+                    checked={props.chosen}
+                    disabled={!selectable}
+                    onChange={props.choose}
+                    css={css`
+                        padding: 1px 6px;
+                    `}
+                />
+                <div
+                    css={css`
+                        // Or a long email address would make the card wider.
+                        min-width: 0;
+                        overflow-wrap: anywhere;
+                    `}
+                >
+                    <div
+                        css={css`
+                            font-weight: 600;
+                        `}
+                    >
+                        {description.name}
+                    </div>
+                    {props.account && (
+                        <div>{describeAccount(props.account)}</div>
+                    )}
+                    <Quiet>
+                        {description.maker}. {description.cost}
+                        {props.assistant.asksBeforeEachStep && (
+                            <>
+                                {" "}
+                                On this version of Windows, it will ask you
+                                before each step.
+                            </>
+                        )}
+                    </Quiet>
+                </div>
+            </label>
+            {!props.account && (
+                <div
+                    css={css`
+                        display: flex;
+                        flex-direction: column;
+                        align-items: flex-start;
+                        gap: 8px;
+                        // Under the name, not under the radio button.
+                        padding: 0 14px 14px 44px;
+                    `}
+                >
+                    <NextStep
+                        assistant={props.assistant}
+                        description={description}
+                    />
+                </div>
+            )}
+        </div>
+    );
+};
+
+const Quiet: React.FunctionComponent = (props) => (
+    <div
+        css={css`
+            color: ${kChatQuietText};
+            font-size: 12px;
+        `}
+    >
+        {props.children}
+    </div>
+);
+
+function describeAccount(account: IAiAccount): string {
+    const plan =
+        account.plan &&
+        `${account.plan[0].toUpperCase()}${account.plan.slice(1)} plan`;
+    return (
+        [account.email, plan].filter((part) => part).join(" · ") ||
+        "Ready to use"
+    );
+}
+
+// What the person can do to get closer to using the AI, or how far Bloom is with it.
+const NextStep: React.FunctionComponent<{
+    assistant: IAiAssistantInfo;
+    description: IDescription;
+}> = (props) => {
+    const { id, installed, setup } = props.assistant;
+    const start = () =>
+        postString(installed ? "aiChat/signIn" : "aiChat/install", id);
+
+    if (setup?.problem) {
+        return (
+            <>
+                <div
+                    role="alert"
+                    css={css`
+                        color: ${kChatProblemText};
+                    `}
+                >
+                    {setup.problem}
+                </div>
+                <div
+                    css={css`
+                        display: flex;
+                        gap: 8px;
+                    `}
+                >
+                    <Button
+                        size="small"
+                        variant="contained"
+                        data-testid={`ai-chat-try-again-${id}`}
+                        onClick={start}
+                    >
+                        Try again
+                    </Button>
+                    {!installed && (
+                        <Button
+                            size="small"
+                            onClick={() =>
+                                postString("link", props.description.website)
+                            }
+                        >
+                            Open {props.description.maker}’s website
+                        </Button>
+                    )}
+                </div>
+            </>
+        );
+    }
+    if (setup) {
+        return (
+            <>
+                <Progress
+                    label={
+                        setup.step === "signingIn"
+                            ? "Waiting for you to sign in, in your web browser"
+                            : "Installing"
+                    }
+                    progress={setup.progress}
+                />
+                <Button
+                    size="small"
+                    variant="outlined"
+                    data-testid={`ai-chat-cancel-${id}`}
+                    onClick={() => postString("aiChat/cancelSetup", id)}
+                >
+                    Cancel
+                </Button>
+            </>
+        );
+    }
+    return (
+        <>
+            <Quiet>
+                {installed
+                    ? props.description.signIn
+                    : props.description.program}
+            </Quiet>
+            <Button
+                size="small"
+                variant="contained"
+                data-testid={`ai-chat-${installed ? "sign-in" : "install"}-${id}`}
+                onClick={start}
+            >
+                {installed ? "Sign in" : "Install"}
+            </Button>
+        </>
+    );
+};
+
+const Progress: React.FunctionComponent<{
+    label: string;
+    // From 0 to 1, if we know it.
+    progress?: number | null;
+}> = (props) => {
+    const percent =
+        typeof props.progress === "number"
+            ? Math.round(props.progress * 100)
+            : undefined;
+    return (
+        <div
+            css={css`
+                align-self: stretch;
+            `}
+        >
+            <div
+                css={css`
+                    margin-bottom: 6px;
+                `}
+            >
+                {props.label}
+                {percent === undefined ? "…" : `… ${percent}%`}
+            </div>
+            <LinearProgress
+                aria-label={props.label}
+                variant={
+                    percent === undefined ? "indeterminate" : "determinate"
+                }
+                value={percent}
+            />
+        </div>
+    );
+};

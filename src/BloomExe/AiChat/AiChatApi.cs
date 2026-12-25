@@ -46,6 +46,9 @@ namespace Bloom.AiChat
         private readonly object _lock = new object();
         private AiAssistant _assistant;
 
+        // Has a lock of its own.
+        private readonly AiSetup _setup = new AiSetup();
+
         internal AiBookChanges BookChangesForTests => _bookChanges;
 
         internal AiAssistant AssistantForTests
@@ -131,6 +134,18 @@ namespace Bloom.AiChat
             _whatBloomShows = whatBloomShows;
             Send = webSocketServer.SendBundle;
             SaveOpenPage = () => _editingModel.SaveCurrentPageAndBook();
+            _setup.Changed = (id, state) =>
+                // Not through SendToSidebar, since this has nothing to do with the conversation.
+                Send(
+                    kWebsocketContext,
+                    "setup",
+                    new JObject
+                    {
+                        ["id"] = id,
+                        ["setup"] = state == null ? null : JObject.FromObject(state),
+                    }
+                );
+            _setup.SignedIn = UseAfterSigningIn;
             PutBooksBack = (message, overwriteLaterEdits) =>
                 _bookChanges.PutBack(message.SnapshotBefore, overwriteLaterEdits);
         }
@@ -188,36 +203,62 @@ namespace Bloom.AiChat
                 "assistants",
                 request =>
                 {
-                    var assistants = AiAssistantFinder
-                        .Ids.AsParallel()
+                    var programs = AiProgram
+                        .All.AsParallel()
                         .AsOrdered()
-                        .Select(AiAssistantFinder.Find)
+                        .Select(p => p.Describe())
                         .ToArray();
                     lock (_lock)
-                        foreach (var assistant in assistants)
-                            NoteSignedIn(assistant.id, assistant.signedIn);
-                    request.ReplyWithJson(assistants);
+                        foreach (var program in programs)
+                            NoteSignedIn(program.id, program.accounts.Any());
+                    // Each with how far Bloom is with something that the person started on its card, if anything.
+                    request.ReplyWithJson(
+                        programs.Select(p =>
+                        {
+                            var description = JObject.FromObject(p);
+                            var setup = _setup.GetState(p.id);
+                            if (setup != null)
+                                description["setup"] = JObject.FromObject(setup);
+                            return description;
+                        })
+                    );
+                }
+            );
+            // POST the id of an AI to install its program, or to have the person sign in. These return at once, and
+            // the "setup" event tells how it goes. After signing in, the conversation is with that AI.
+            RegisterForAi(
+                "install",
+                request =>
+                {
+                    _setup.Install(request.RequiredPostString());
+                    request.PostSucceeded();
                 }
             );
             RegisterForAi(
                 "signIn",
                 request =>
                 {
-                    AiAssistantFinder.StartSigningIn(request.RequiredPostString());
+                    _setup.SignIn(request.RequiredPostString());
                     request.PostSucceeded();
                 }
             );
-            // POST the id of the AI to use from now on. Starts a new conversation with it.
+            // POST the id of an AI to stop what one of those two does.
+            Register(
+                "cancelSetup",
+                request =>
+                {
+                    _setup.Cancel(request.RequiredPostString());
+                    request.PostSucceeded();
+                }
+            );
+            // POST {assistant, account}: the AI to use from now on, and the id of one of its accounts. Starts a new
+            // conversation with it.
             RegisterForAi(
                 "choose",
                 request =>
                 {
-                    Settings.Default.AiChatAssistant = request.RequiredPostString();
-                    Settings.Default.Save();
-                    // What we have is about the other AI.
-                    lock (_lock)
-                        SetUsage(new List<AiUsageLimit>());
-                    StartConversation();
+                    var data = JObject.Parse(request.RequiredPostJson());
+                    Choose((string)data["assistant"], (string)data["account"]);
                     request.PostSucceeded();
                 }
             );
@@ -354,6 +395,7 @@ namespace Bloom.AiChat
                     new
                     {
                         assistant = Settings.Default.AiChatAssistant,
+                        account = ChosenAccount,
                         status = _status,
                         messages = _messages,
                         usage = _usage,
@@ -380,13 +422,40 @@ namespace Bloom.AiChat
                             SubscriptionIncludesAiChat,
                             _status,
                             chosen,
-                            id => AiAssistantFinder.FindProgram(id) != null,
+                            id => AiProgram.Get(id).FindExe() != null,
                             _signedOut
                         ),
                         _collectionSettings.Subscription
                     )
                 );
             request.PostSucceeded();
+        }
+
+        /// <summary>Use another AI, or another account, and start a conversation with it.</summary>
+        private void Choose(string id, string account)
+        {
+            AiProgram.Get(id).ChosenAccount = account;
+            Settings.Default.AiChatAssistant = id;
+            Settings.Default.Save();
+            // What we have is about the other one.
+            lock (_lock)
+                SetUsage(new List<AiUsageLimit>());
+            StartConversation();
+        }
+
+        /// <summary>
+        /// The person has signed in to an AI from its card, so they want to use it. But if another is at work,
+        /// signing in must not stop that.
+        /// </summary>
+        internal void UseAfterSigningIn(string id, string account)
+        {
+            lock (_lock)
+            {
+                NoteSignedIn(id, true);
+                if (_status == "working" || _status == "undoing")
+                    return;
+            }
+            Choose(id, account);
         }
 
         private bool SubscriptionIncludesAiChat =>
@@ -434,6 +503,12 @@ namespace Bloom.AiChat
                 Track(AiChatAnalytics.kRequestEvent, properties);
         }
 
+        /// <summary>The account in use of the AI in use (see AiAccount.id), or null before the person has chosen one.</summary>
+        private static string ChosenAccount =>
+            string.IsNullOrEmpty(Settings.Default.AiChatAssistant)
+                ? null
+                : AiProgram.Get(Settings.Default.AiChatAssistant).ChosenAccount;
+
         /// <summary>The models that the person can choose from, and the one in use.</summary>
         private JObject DescribeModels() =>
             new JObject
@@ -480,20 +555,18 @@ namespace Bloom.AiChat
             {
                 _isChangingConversation = false;
                 LeaveConversation(snapshots, unfinished);
-                var workFolders = Path.Combine(Path.GetTempPath(), "BloomAiChat");
-                Task.Run(() => DeleteOldWorkFolders(workFolders, AiTranscriptSender.kLongestWait));
+                Task.Run(() => DeleteOldWorkFolders(WorkFolders, AiTranscriptSender.kLongestWait));
                 _workFolder = Path.Combine(
-                    workFolders,
+                    WorkFolders,
                     Guid.NewGuid().ToString("N").Substring(0, 8)
                 );
                 Directory.CreateDirectory(_workFolder);
                 Directory.CreateDirectory(SnapshotTool.StoresFolder);
 
                 var id = Settings.Default.AiChatAssistant;
-                var assistant =
-                    id == "codex"
-                        ? (AiAssistant)new CodexAssistant(this)
-                        : new ClaudeAssistant(this);
+                var program = AiProgram.Get(id);
+                var assistant = program.CreateAssistant(this);
+                assistant.Account = program.ChosenAccount;
                 if (GetModelChoices()[id] is JObject choice)
                     assistant.Use((string)choice["model"], (string)choice["thinking"]);
                 _assistant = assistant;
@@ -505,7 +578,7 @@ namespace Bloom.AiChat
                     {
                         _bookChanges.SkipToNow();
                         assistant.Start(
-                            AiAssistantFinder.FindProgram(id),
+                            program.FindExe(),
                             _collectionSettings.FolderPath,
                             workFolder
                         );
@@ -525,6 +598,9 @@ namespace Bloom.AiChat
                 });
             }
         }
+
+        /// <summary>Holds the folder of each conversation.</summary>
+        internal static string WorkFolders => Path.Combine(Path.GetTempPath(), "BloomAiChat");
 
         /// <summary>
         /// Delete the folders of old conversations, with the pictures that the person pasted and what the AI
@@ -566,7 +642,11 @@ namespace Bloom.AiChat
             _noteForAi = "";
             SendToSidebar(
                 "conversationStarted",
-                new JObject { ["assistant"] = Settings.Default.AiChatAssistant }
+                new JObject
+                {
+                    ["assistant"] = Settings.Default.AiChatAssistant,
+                    ["account"] = ChosenAccount,
+                }
             );
             _wasStopped = true;
             ReportEndOfRequest("stopped");
@@ -1157,6 +1237,7 @@ namespace Bloom.AiChat
         public void Dispose()
         {
             _bookLocks.MustStop -= StopIfCurrent;
+            _setup.Dispose();
             _guideTools.Dispose();
             _bookChanges.Dispose();
             lock (_lock)

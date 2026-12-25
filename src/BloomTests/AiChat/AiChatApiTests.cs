@@ -758,6 +758,20 @@ namespace BloomTests.AiChat
             return undo;
         }
 
+        [Test]
+        public async Task PersonSignsInToAnotherAi_WhileThisOneWorks_DoesNotStopIt()
+        {
+            var original = Settings.Default.AiChatAssistant;
+            await AskForSomething();
+            _assistant.Asked.Clear();
+
+            _api.UseAfterSigningIn("gemini", "");
+
+            Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo(original));
+            _api.OnText(_assistant, "a", "Done");
+            Assert.That((string)(await GetMessages()).Last()["text"], Is.EqualTo("Done"));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public async Task Undo_Succeeds_SendsAnEventAboutTheAiThatDidTheWork(bool fromNewChat)

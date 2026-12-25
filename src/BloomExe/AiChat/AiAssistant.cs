@@ -127,6 +127,11 @@ namespace Bloom.AiChat
         public string Plan { get; protected set; }
 
         /// <summary>
+        /// The account that the program is to use. See AiAccount.id. Null means the one that it uses by itself.
+        /// </summary>
+        public string Account { get; set; }
+
+        /// <summary>
         /// The file in which the AI program keeps this conversation, or null if there is none that we can
         /// read.
         /// </summary>
@@ -186,7 +191,9 @@ namespace Bloom.AiChat
         /// <summary>The arguments of the command line that starts the program.</summary>
         protected abstract IEnumerable<string> GetArguments(string workFolder);
 
-        /// <summary>Change the environment variables that the program gets from Bloom.</summary>
+        /// <summary>
+        /// Change the environment variables that the program gets from Bloom, such as to use Account.
+        /// </summary>
         protected virtual void AdjustEnvironment(IDictionary<string, string> environment) { }
 
         /// <summary>For a program that needs some conversation before the first message.</summary>
