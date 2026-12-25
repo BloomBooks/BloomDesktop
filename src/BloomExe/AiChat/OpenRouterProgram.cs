@@ -28,8 +28,18 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// The models that did well when we had them do what Bloom's users ask for, the best choice first. OpenRouter has
-        /// hundreds, and most make mistakes in books, so here a model that we do not know is not good enough.
+        /// hundreds, and we have tried few, so here a model that we do not know is not good enough.
         /// </summary>
+        /// <remarks>
+        /// In December 2026, at medium thinking and each through this class, with what one request cost:
+        /// - Gemini Helium: three French quizzes of three were right (30 to 41 cents), and a practice book (about 50). Of three
+        ///   pairs of joined speech bubbles (about 30 to 65), one was right, one had its tail across the speaker's face, and one
+        ///   was not made, because of a wrong quote that the guide's validator has reported since then.
+        /// - Kimi K3.2 Flash: two quizzes of two and a practice book were right, for 2 to 4 cents each, but both pairs of
+        ///   bubbles had the tail across the face. Try it again: it had been out for one day.
+        /// - Claude Haiku 5.5: a quiz was right (3 cents), but the tail of the bubbles ended in the hair (4 cents).
+        /// - Claude Sonnet 5.6: only bubbles, whose tail ended beside the eye (35 cents).
+        /// </remarks>
         internal static readonly IReadOnlyList<AiModel> Models = new[]
         {
             new AiModel
