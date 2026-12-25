@@ -59,16 +59,10 @@ structures. If a job is easier with the new one, have Bloom finish the book firs
 
 ## Adding a speech bubble or a caption
 
-**See where the speaker's mouth is** with `page-pictures.mjs "<book>" --out <folder> --bubbles <page>`, before you choose any
-number. It shows the canvas enlarged, under a grid that counts as the numbers of a bubble do. The picture's own file has
-other pixels, and a mouth is so small that a place worked out from it is off by half a face. When the bubble is in the
-file, run it again: it draws the bubbles without waiting for Bloom, and shows the end of each tail close up, with a
-question to answer. This picture is for you. If you show the person one, make it with `--pages`.
-
 Put a `.bloom-canvas-element` with a text group in it at the end of the `.bloom-canvas`, before the drawing, and give the
 canvas the class `bloom-has-canvas-element`. Then have Bloom finish the book, which draws the bubble. When no Bloom
 here can finish it, leave the note `pageLayoutUpdateLevel`: Bloom draws the bubble when the person opens the book, and until then
-other pictures of the page show only the words. Do not draw it yourself. For a speech bubble:
+your pictures of the page show only the words. Do not draw it yourself. For a speech bubble:
 
 ```html
 <div class="bloom-canvas-element" style="left: 20px; top: 20px; width: 150px; height: 40px;"
@@ -79,17 +73,13 @@ other pictures of the page show only the words. Do not draw it yourself. For a s
 </div>
 ```
 
-- **The tail** ends at `tipX`, `tipY`, and bends through the midpoint. Like the element's `left` and `top`, they are pixels
-  from the corner of the canvas. The balloon is drawn around the text box, and larger.
-- **A good tail** stops a few pixels short of the mouth, and reaches it over the background and not over the eyes, the
-  face or the hair. So put the balloon on the side that the speaker looks to, and the midpoint in the open space in front
-  of the mouth, below the eyes. A tail that comes straight down from above the head crosses the face.
+- **The tail** ends at `tipX`, `tipY`, near the mouth of the speaker, and bends through the midpoint. Like the element's
+  `left` and `top`, they are pixels from the corner of the canvas. The balloon is drawn around the text box, and larger.
 - **A caption**, a box without a tail: `{`version`:`1.0`,`style`:`caption`,`tails`:[],`level`:3,`backgroundColors`:[`#FFFFFF`,`#DFB28B`],`shadowOffset`:5}`.
 - The other styles are `thought`, `pointedArcs` (an exclamation), `ellipse`, `circle`, `rectangle` and `none` (only the words).
 - **Each has its own `level`**, one higher than the last. Bloom takes two with the same level for parts of one bubble.
-- **Two joined bubbles**, for one speaker who says two things: both have the same `level`; the first has also `order`:1 and
-  the only tail to the mouth. The second has `order`:2, the same style, and one tail with `joiner`:true, whose tip is in the
-  first. Bloom draws the joint.
+- **Two joined bubbles**: both have the same `level`; the first has also `order`:1. The second has `order`:2, the same style, and
+  one tail with `joiner`:true, whose tip is in the first. Bloom draws the joint.
 - **Rounded corners** of a caption: `cornerRadiusX`:8,`cornerRadiusY`:8 in `data-bubble`.
 - **Space between the words and the border**: `.Bubble-style { padding: 10px !important; }` in `userModifiedStyles`, for all
   boxes of that style.

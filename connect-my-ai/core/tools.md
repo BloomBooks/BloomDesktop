@@ -22,7 +22,6 @@ All the tools with a "before" accept that.
 | Which words are there, how often and where? | `text/word-list.mjs "<collection>" --lang snk --out words.xlsx` |
 | Which pictures are there, whose are they, and are they sharp enough on the page? | `pictures/list-pictures.mjs "<book>" --below 150` |
 | How do the pages look? | `pictures/page-pictures.mjs "<book>" --out <folder>` |
-| Where do I put a speech bubble, and does its tail end at the speaker's mouth? | `pictures/page-pictures.mjs "<book>" --out <folder> --bubbles 4` |
 
 ## Changing
 

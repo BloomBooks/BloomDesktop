@@ -15,7 +15,6 @@ import {
     ToolError,
 } from "../lib/command.mjs";
 import { outsideSandbox } from "../lib/sandbox.mjs";
-import { noteAboutTails, photographBubbles } from "./bubble-pictures.mjs";
 import { awaitsLayout, cautions, openBook, withBrowser } from "./browser.mjs";
 import { openBooks, pairWithBefore } from "./sources.mjs";
 
@@ -25,9 +24,6 @@ const kUsage = `Makes pictures of pages, for you and for the person to look at. 
   node page-pictures.mjs <book> --out <folder> --pages 4,7,cover    each of these pages, full size
   node page-pictures.mjs <book> --out <folder> --before <earlier>   the pages that look different, in pairs
   node page-pictures.mjs <collection> --out <folder>                each book's cover and two pages, on sheets
-  node page-pictures.mjs <book> --out <folder> --bubbles 4          for placing speech bubbles on this page: its
-                                                                    canvas, enlarged, under a grid that counts as
-                                                                    left, top and tipX do, and the end of each tail
 
 <earlier> is another copy of the book, or "<collection>@<snapshot number>" of tools/snapshot. In a pair both
 pages have the same scale, and a picture always holds the whole page.
@@ -48,7 +44,7 @@ a newer look: for that, picture a copy that Bloom has updated. Exit code: 0 done
 const kSheet = { width: 1560, height: 1560, longSide: 440, gap: 16, label: 24 };
 const kStyle = `body{margin:0;background:#888;font:15px "Segoe UI",Arial,sans-serif;width:max-content}
 main{display:flex;flex-wrap:wrap;gap:${kSheet.gap}px;padding:${kSheet.gap}px;align-items:flex-start}
-figure{margin:0}figcaption{height:${kSheet.label}px;color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}b{display:block;height:${kSheet.label}px;color:#ff0}img{display:block}`;
+figure{margin:0}figcaption{height:${kSheet.label}px;color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}img{display:block}`;
 
 /** Photographs a web page made of pictures with captions. */
 async function compose(browser, inside, file) {
@@ -74,8 +70,8 @@ async function compose(browser, inside, file) {
     return file;
 }
 
-const figure = ({ png, width, height, label, question = "" }) =>
-    `<figure style="width:${Math.round(width)}px"><figcaption>${escapeHtml(label)}</figcaption>${question && `<b>${escapeHtml(question)}</b>`}<img width="${Math.round(width)}" height="${Math.round(height)}" src="data:image/png;base64,${png.toString("base64")}"></figure>`;
+const figure = ({ png, width, height, label }) =>
+    `<figure style="width:${Math.round(width)}px"><figcaption>${escapeHtml(label)}</figcaption><img width="${Math.round(width)}" height="${Math.round(height)}" src="data:image/png;base64,${png.toString("base64")}"></figure>`;
 
 /** Puts cells on as many sheets as needed. A sheet stays small enough for an AI to see it at full size. */
 async function makeSheets(browser, cells, nameOf) {
@@ -138,32 +134,6 @@ function choosePages(book, wanted) {
     return book.pages.filter((p) => wanted.some((w) => matches(p, w)));
 }
 
-/** One picture for each page: its canvas under a grid, with the end of each tail beside it. */
-async function makeBubblePictures(browser, book, pages, nameOf) {
-    const files = [];
-    const notes = [];
-    for (const page of pages) {
-        const { cells, tails, hasCanvas } = await photographBubbles(book, page);
-        if (!hasCanvas)
-            throw new ToolError(
-                `There is no .bloom-canvas on ${page.name}. If it has a picture, have Bloom finish the book first (tools/bloom/bloom.mjs finish).`,
-            );
-        const [canvas, ...ends] = cells;
-        const rows = ends.length > 4 ? 3 : 2;
-        const inside = `<main style="flex-wrap:nowrap;width:max-content">${figure(canvas)}${ends.length ? `<div style="display:grid;grid-auto-flow:column;grid-template-rows:repeat(${rows},max-content);gap:${kSheet.gap}px">${ends.map(figure).join("")}</div>` : ""}</main>`;
-        files.push(
-            await compose(browser, inside, nameOf(` ${page.name} bubbles`)),
-        );
-        notes.push(
-            ...tails.map(
-                ({ words, x, y }) =>
-                    `The tail of "${words}" ends at ${Math.round(x)}, ${Math.round(y)}. Answer the questions in the picture. For each no, read better numbers from the grid.`,
-            ),
-        );
-    }
-    return { files, notes };
-}
-
 /** The person's file names must not depend on what Windows forbids in them. */
 const fileName = (text) =>
     text
@@ -181,7 +151,6 @@ async function makePairs(browser, after, before, options, nameOf) {
     ];
     const pages = options.pages ? choosePages(now, options.pages) : now.pages;
     const pairs = [];
-    const pictured = [];
     let skipped = 0;
     let unpaired = 0;
     for (const page of pages) {
@@ -199,7 +168,6 @@ async function makePairs(browser, after, before, options, nameOf) {
             skipped++;
             continue;
         }
-        pictured.push(page);
         // Pages of different sizes keep their proportion: a phone page beside an A4 page looks small.
         const scale = Math.min(1, 1100 / Math.max(page.height, earlier.height));
         const cells = [
@@ -228,10 +196,7 @@ async function makePairs(browser, after, before, options, nameOf) {
             ),
         );
     }
-    const notes = [
-        ...(await noteAboutTails(now, pictured)),
-        ...new Set([...cautions(now), ...cautions(old)]),
-    ];
+    const notes = [...new Set([...cautions(now), ...cautions(old)])];
     if (!pairs.length) notes.push("No page looks different.");
     if (skipped)
         notes.push(
@@ -257,7 +222,6 @@ async function main([given, ...others], options) {
         show: listOption(options, "show"),
         hide: listOption(options, "hide"),
         pages: listOption(options, "pages"),
-        bubbles: listOption(options, "bubbles"),
         most: numberOption(options, "most", 8),
     };
     const out = checkOutputPlace(path.join(options.out, "x.png")).slice(0, -6);
@@ -305,23 +269,9 @@ async function main([given, ...others], options) {
             ];
         const [book] = books;
         const open = await openBook(browser, book.folder(), wanted);
-        if (wanted.bubbles) {
-            const pages = choosePages(open, wanted.bubbles);
-            const made = await makeBubblePictures(
-                browser,
-                open,
-                pages,
-                nameFor(book),
-            );
-            made.notes.push(...cautions(open));
-            return [{ book: book.name, ...made }];
-        }
         const files = [];
-        const notes = [];
         if (wanted.pages) {
-            const pages = choosePages(open, wanted.pages);
-            notes.push(...(await noteAboutTails(open, pages)));
-            for (const page of pages) {
+            for (const page of choosePages(open, wanted.pages)) {
                 const file = nameFor(book)(` ${page.name}`);
                 fs.writeFileSync(
                     file,
@@ -337,8 +287,7 @@ async function main([given, ...others], options) {
             for (const page of open.pages) cells.push(await cellOf(open, page));
             files.push(...(await makeSheets(browser, cells, nameFor(book))));
         }
-        notes.push(...cautions(open));
-        return [{ book: book.name, files, notes }];
+        return [{ book: book.name, files, notes: cautions(open) }];
     });
 
     if (options.json) console.log(JSON.stringify(made, null, 1));
@@ -388,7 +337,6 @@ await runTool(
     {
         out: text,
         pages: text,
-        bubbles: text,
         before: text,
         show: text,
         hide: text,

@@ -92,8 +92,7 @@ Some things that `sources.json` cannot say:
 
 - `core/looking-at-pages.md`, `format/picture-descriptions.md` and the bubbles in `format/canvas.md` also rest on other repos:
   `scrolling.ts`, `narration.ts` and `bloom-player-content.less` in bloom-player, and `getDefaultBubbleSpec` and `makeTail` in
-  comicaljs, and the bubbles that `tools/pictures/bubble-pictures.mjs` draws are copies of `makeSpeechBubble` and `ArcTail`
-  there. Look at them when Bloom takes a new version of either.
+  comicaljs. Look at them when Bloom takes a new version of either.
 - `format/appearance.md`: the names of the settings were checked, and not that each has an effect in every theme.
 - `format/data-div.md`: the opening comment of `BookData.cs` is the best description.
 - `format/html-structure.md`: the history of the format stands above `kMaintenanceLevel` in `BookStorage.cs`.
