@@ -6832,6 +6832,16 @@ is mostly status, which shows on the Collection Tab -->
         <source xml:lang="en">Drag Sounds to Word Targets</source>
         <note>ID: TemplateBooks.PageLabel.Drag Sounds to Word Targets</note>
       </trans-unit>
+      <trans-unit id="TemplateBooks.PageLabel.Drag Sound to Word" sil:dynamic="true">
+        <source xml:lang="en">Drag Sound to Word</source>
+        <note>ID: TemplateBooks.PageLabel.Drag Sound to Word</note>
+        <note>The name of a game page in the Add Page dialog: readers listen to several sound recordings and drag the one that matches a word.</note>
+      </trans-unit>
+      <trans-unit id="TemplateBooks.PageLabel.Drag Sounds to Words" sil:dynamic="true">
+        <source xml:lang="en">Drag Sounds to Words</source>
+        <note>ID: TemplateBooks.PageLabel.Drag Sounds to Words</note>
+        <note>The name of a game page in the Add Page dialog: readers match several sound recordings to the right words.</note>
+      </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Match Word with Image" sil:dynamic="true">
         <source xml:lang="en">Match Word with Image</source>
         <note>ID: TemplateBooks.PageLabel.Match Word with Image</note>
