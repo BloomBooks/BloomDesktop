@@ -4,8 +4,7 @@ How a person's own AI changes the pictures of a book with Bloom's AI Image Edito
 it on 24 December 2026, after a practice session in which an AI drove the editor's window: "We would rather be able to have
 the agent drive an API off of that editor to make image changes, without showing the UI."
 
-Statements here are true of the branches `BL-17639-image-api` (Bloom) and `headless-tool-runs` (bloom-ai-image-tools), unless they
-say otherwise.
+Statements here are true of the Bloom branch `BL-17639-image-api` with bloom-ai-image-tools 0.2.21, unless they say otherwise.
 
 ## What it does
 
@@ -113,7 +112,7 @@ and not to the settings folder that `--user-settings-folder` names.
   at that time. Bloom's own event, "Change Picture" from "ai-editor", is sent for each place. The other events carry `withoutWindow`.
 - Remembering what a run cost, to show as the price next time.
 
-## Before it can ship
+## Which editor it needs
 
-The editor's part must be released first. Then Bloom's `package.json` must name that version. With an older editor, every action answers that
-the editor works only in its window.
+bloom-ai-image-tools 0.2.21 or later, which Bloom's `package.json` names. With an older editor, every action answers that the editor works
+only in its window.
