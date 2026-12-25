@@ -39,6 +39,9 @@ namespace Bloom.AiChat
         /// </summary>
         public bool offersGoodModel = true;
 
+        /// <summary>What is left of the person's money, if this is a key for OpenRouter. Otherwise null.</summary>
+        public OpenRouterCredit credit;
+
         /// <summary>See AiAssistantInfo.asksBeforeEachStep.</summary>
         [JsonIgnore]
         public bool AsksBeforeEachStep;
@@ -81,12 +84,13 @@ namespace Bloom.AiChat
             new ClaudeProgram(),
             new CodexProgram(),
             new GeminiProgram(),
+            new OpenRouterProgram(),
         };
 
         /// <summary>The program with this id.</summary>
         public static AiProgram Get(string id) => All.Single(p => p.Id == id);
 
-        /// <summary>"claude", "codex" or "gemini".</summary>
+        /// <summary>"claude", "codex", "gemini" or "openrouter".</summary>
         public abstract string Id { get; }
 
         /// <summary>What the sidebar calls it.</summary>
@@ -120,7 +124,7 @@ namespace Bloom.AiChat
         /// Whether a model is not good enough for working on books. Bloom does not offer such a model, and never starts
         /// a chat with one. One that we do not know counts as good enough, because the makers add new ones all the time.
         /// </summary>
-        public bool IsWeak(string modelId) =>
+        public virtual bool IsWeak(string modelId) =>
             modelId != null && WeakModels?.IsMatch(modelId) == true;
 
         /// <summary>
@@ -132,6 +136,9 @@ namespace Bloom.AiChat
 
         /// <summary>The name of the program's file.</summary>
         protected abstract string ExeName { get; }
+
+        /// <summary>Whether to install this one also installs the other, or is the same as this.</summary>
+        internal bool IsSameProgramAs(AiProgram other) => ExeName == other.ExeName;
 
         /// <summary>
         /// Where installers put the program. We look for the .exe itself, since a .cmd file, such as npm makes, would

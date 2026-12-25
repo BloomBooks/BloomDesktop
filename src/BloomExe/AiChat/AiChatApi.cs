@@ -81,6 +81,9 @@ namespace Bloom.AiChat
         // How much of the person's AI plan is used, as of the end of the AI's latest work.
         private List<AiUsageLimit> _usage = new List<AiUsageLimit>();
 
+        // What is left of the person's money on OpenRouter, as of the same time. Null for any other AI.
+        private OpenRouterCredit _credit;
+
         // The latest thing that the AI has said since we last sent it something, or null.
         private AiChatMessage _latestReply;
 
@@ -177,7 +180,9 @@ namespace Bloom.AiChat
         {
             // Now it can have a program or an account that it did not have.
             if (state == null)
-                ForgetDescriptions(new[] { id });
+                ForgetDescriptions(
+                    AiProgram.All.Where(p => p.IsSameProgramAs(AiProgram.Get(id))).Select(p => p.Id)
+                );
             // Not through SendToSidebar, since this has nothing to do with the conversation.
             Send(
                 kWebsocketContext,
@@ -295,6 +300,26 @@ namespace Bloom.AiChat
                     var data = JObject.Parse(request.RequiredPostJson());
                     Choose((string)data["assistant"], (string)data["account"]);
                     request.PostSucceeded();
+                }
+            );
+            // POST the person's key for OpenRouter. If OpenRouter accepts it, Bloom keeps it, and the conversation is
+            // with that AI. Replies with what OpenRouter says about it, an OpenRouterCredit.
+            RegisterForAi(
+                "openRouterKey",
+                request =>
+                {
+                    // Not unescaped, or a "+" would become a space.
+                    var key = request.RequiredPostString(unescape: false).Trim();
+                    var credit = OpenRouterProgram.UseKey(key).GetAwaiter().GetResult();
+                    if (credit.problem == null)
+                    {
+                        const string kId = "openrouter";
+                        if (!credit.IsUsedUp)
+                            UseAfterSigningIn(kId, "");
+                        // The card shows the old key, or none.
+                        HandleSetupChanged(kId, null);
+                    }
+                    request.ReplyWithJson(credit);
                 }
             );
             // POST the model to use, and how much it should think, from the next message on.
@@ -435,6 +460,7 @@ namespace Bloom.AiChat
                         status = _status,
                         messages = _messages,
                         usage = _usage,
+                        credit = _credit,
                         models = DescribeModels(),
                         // Then the sidebar says that it does not work there yet. Bloom cannot
                         // read a changed book again in a Team Collection (see
@@ -479,6 +505,7 @@ namespace Bloom.AiChat
             {
                 _notice = null;
                 SetUsage(new List<AiUsageLimit>());
+                SetCredit(null);
             }
             StartConversation();
         }
@@ -1350,6 +1377,19 @@ namespace Bloom.AiChat
         /// <inheritdoc />
         public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) =>
             IfCurrent(from, () => SetUsage(limits));
+
+        /// <inheritdoc />
+        public void OnCredit(AiAssistant from, OpenRouterCredit credit) =>
+            IfCurrent(from, () => SetCredit(credit));
+
+        private void SetCredit(OpenRouterCredit credit)
+        {
+            _credit = credit;
+            SendToSidebar(
+                "credit",
+                new JObject { ["credit"] = credit == null ? null : JObject.FromObject(credit) }
+            );
+        }
 
         private void SetUsage(List<AiUsageLimit> limits)
         {

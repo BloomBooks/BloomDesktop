@@ -3,7 +3,19 @@ import { get, postJson } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
 
-export type AiAssistantId = "claude" | "codex" | "gemini";
+export type AiAssistantId = "claude" | "codex" | "gemini" | "openrouter";
+
+// See OpenRouterCredit in OpenRouterClient.cs, which explains the fields.
+export interface IAiCredit {
+    problem?: "wrongKey" | "unreachable" | null;
+    keyLimit?: number | null;
+    keyLeft?: number | null;
+    keyReset?: string | null;
+    accountTotal?: number | null;
+    accountLeft?: number | null;
+    runsOutFirst?: "key" | "account" | null;
+    isUsedUp?: boolean;
+}
 
 // See AiAccount in AiProgram.cs, which explains the fields.
 export interface IAiAccount {
@@ -11,6 +23,16 @@ export interface IAiAccount {
     email?: string;
     plan?: string;
     offersGoodModel: boolean;
+    credit?: IAiCredit | null;
+}
+
+// Whether the person can start a chat with this account.
+export function canBeUsed(account?: IAiAccount): boolean {
+    return (
+        !!account?.offersGoodModel &&
+        account.credit?.problem !== "wrongKey" &&
+        !account.credit?.isUsedUp
+    );
 }
 
 // See AiSetupState in AiSetup.cs, which explains the fields.
@@ -91,6 +113,8 @@ export interface IAiChatConversation {
     messages: IAiChatMessage[];
     // Empty until we know it, and for an account that has no limits.
     usage: IAiUsageLimit[];
+    // Null until we know it, and for any AI but OpenRouter.
+    credit?: IAiCredit | null;
     models: IAiModels;
     // If so, Bloom refuses to start an AI.
     inTeamCollection: boolean;
@@ -164,6 +188,11 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         kWebSocketContext,
         "usage",
         (data) => apply((old) => ({ ...old, usage: data.usage })),
+    );
+    useSubscribeToWebSocketForObject<{ credit: IAiCredit | null }>(
+        kWebSocketContext,
+        "credit",
+        (data) => apply((old) => ({ ...old, credit: data.credit })),
     );
     useSubscribeToWebSocketForObject<IAiModels>(
         kWebSocketContext,

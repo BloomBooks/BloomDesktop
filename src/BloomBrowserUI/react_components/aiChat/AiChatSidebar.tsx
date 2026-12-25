@@ -19,6 +19,7 @@ import { AiChatComposer } from "./AiChatComposer";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
+import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
 import {
@@ -33,7 +34,7 @@ const kAiChatSidebarWidth = 380;
 const kFeatureName = "AiChat";
 
 // The panel at the right of Bloom's window in which a person talks with their own AI (Claude,
-// ChatGPT/Codex or Gemini) about their books. AiChatApi.cs runs the AI and keeps the conversation.
+// ChatGPT/Codex, Gemini, or a model of OpenRouter) about their books. AiChatApi.cs runs the AI and keeps the conversation.
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
     const open = useAiChatOpen();
@@ -186,6 +187,9 @@ const OpenSidebar: React.FunctionComponent = () => {
                     onUse={() => setIsWanted(true)}
                 />
                 <AiChatUsage usage={conversation.usage} />
+                {conversation.credit && (
+                    <OpenRouterCreditInChat credit={conversation.credit} />
+                )}
             </>
         );
     }

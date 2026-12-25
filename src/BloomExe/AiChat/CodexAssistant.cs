@@ -107,12 +107,15 @@ namespace Bloom.AiChat
             Reply(id, new JObject { ["decision"] = allow ? "accept" : "decline" });
         }
 
+        /// <summary>Say in words for the person what Codex says went wrong.</summary>
+        protected virtual string DescribeProblem(string problem) => problem;
+
         protected override void HandleError(int id, JObject error)
         {
             // An account that pays by use has no limits to tell us.
             if (id == kUsageRequest)
                 return;
-            var problem = (string)error["message"];
+            var problem = DescribeProblem((string)error["message"]);
             if (id is kInitializeRequest or kListModelsRequest or kStartThreadRequest)
                 EndBecauseItCannotStart(problem);
             else
@@ -181,7 +184,7 @@ namespace Bloom.AiChat
         /// Handle the list of the models that the person's account offers. Returns false if none of them is good
         /// enough.
         /// </summary>
-        private bool HandleModels(JToken models) =>
+        protected virtual bool HandleModels(JToken models) =>
             // The usual one is not the one that the person's Codex settings name, because that can be one that is no
             // longer offered, and Codex does not notice that by itself.
             UseGoodModel(
@@ -247,7 +250,10 @@ namespace Bloom.AiChat
                     Listener.OnTurnEnded(
                         this,
                         (string)turn["status"] == "failed"
-                            ? (string)turn.SelectToken("error.message") ?? "ChatGPT/Codex stopped."
+                            ? DescribeProblem(
+                                (string)turn.SelectToken("error.message")
+                                    ?? $"{Program.Name} stopped."
+                            )
                             : null
                     );
                     break;

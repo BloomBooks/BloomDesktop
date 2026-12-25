@@ -90,6 +90,9 @@ namespace Bloom.AiChat
         /// <summary>The answer to AskForUsage. Empty for an account that has no such limits.</summary>
         void OnUsage(AiAssistant from, List<AiUsageLimit> limits);
 
+        /// <summary>The answer to AskForUsage for an AI that the person pays by use through OpenRouter.</summary>
+        void OnCredit(AiAssistant from, OpenRouterCredit credit);
+
         /// <summary>The program stopped although nobody asked it to.</summary>
         void OnExited(AiAssistant from, string problem);
     }

@@ -233,7 +233,11 @@ namespace Bloom.AiChat
             bool Has(string pattern) => Regex.IsMatch(problem, pattern, RegexOptions.IgnoreCase);
             if (Has(@"\blimit\b|\bcredits?\b|\bquota\b"))
                 return "usage-limit";
-            if (Has(@"\b(logg?|sign)(ed)?[ -]?in\b|authenticat|\b401\b|\boauth\b"))
+            if (
+                Has(
+                    @"\b(logg?|sign)(ed)?[ -]?in\b|authenticat|\b401\b|\boauth\b|not accept your key"
+                )
+            )
                 return "not-signed-in";
             if (Has(@"overloaded|\b5\d\d\b"))
                 return "ai-service";

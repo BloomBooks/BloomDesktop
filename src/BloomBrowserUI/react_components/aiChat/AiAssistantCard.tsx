@@ -11,12 +11,14 @@ import { kBloomBlue } from "../../bloomMaterialUITheme";
 import { postJson, postString } from "../../utils/bloomApi";
 import {
     AiAssistantId,
+    canBeUsed,
     IAiAccount,
     IAiAssistantInfo,
     IAiModels,
 } from "./aiChatConversation";
 import { AiChatModelChooser } from "./AiChatModelChooser";
 import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
+import { OpenRouterKey } from "./OpenRouterCredit";
 
 interface IDescription {
     maker: string;
@@ -75,6 +77,16 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         signIn: "Your web browser will open Google’s page. You can create a free account there.",
         website: "https://antigravity.google/product/antigravity-cli",
     },
+    openrouter: {
+        maker: "One account for the AIs of many makers",
+        cost: "No plan: you pay for what you use.",
+        paidPlan: "credit on OpenRouter",
+        programName: "Codex",
+        program:
+            "Bloom will install a program from OpenAI that does the work, Codex, about 210 MB. Then you enter your OpenRouter key.",
+        signIn: "You need an OpenRouter account with some credit, and a key that you make there.",
+        website: "https://openai.com/codex",
+    },
 };
 
 // One account of an AI program, which the person can choose. The chosen one grows to show the choice of its models.
@@ -92,7 +104,7 @@ export const AiAssistantCard: React.FunctionComponent<{
     const lessMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     const { id, name } = props.assistant;
     const description = kDescriptions[id];
-    const selectable = !!props.account?.offersGoodModel;
+    const selectable = canBeUsed(props.account);
     return (
         <div
             data-testid={`ai-chat-card-${id}`}
@@ -167,7 +179,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                     <AiChatModelChooser models={props.models} name={name} />
                 </div>
             </Collapse>
-            {!selectable && (
+            {(!selectable || (id === "openrouter" && !!props.account)) && (
                 <div
                     css={css`
                         display: flex;
@@ -248,6 +260,14 @@ const NextStep: React.FunctionComponent<{
         else postString("aiChat/install", id);
     };
 
+    if (id === "openrouter" && installed) {
+        return (
+            <>
+                {!props.account && <Quiet>{props.description.signIn}</Quiet>}
+                <OpenRouterKey credit={props.account?.credit ?? undefined} />
+            </>
+        );
+    }
     if (confirming) {
         return (
             <>
