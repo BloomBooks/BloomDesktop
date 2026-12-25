@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "../compare/vendor/parse5.mjs";
 
-const kUsage = `Asks Bloom about itself, and has it finish or check books.
+const kUsage = `Asks Bloom about itself, and has it finish or check books and redraw their pictures.
 
   node bloom.mjs find                      Which Blooms are installed and running, and what each can do.
   node bloom.mjs finish <book folder...>   After you changed a book's files: have Bloom bring it up to
@@ -23,6 +23,22 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books.
   node bloom.mjs connect [collection folder]
                                            Print the words that a person pastes into their AI, as
                                            "Copy prompt" in Bloom's AI Helper tab gives them. Bloom must be running.
+
+Redrawing or cleaning pictures with Bloom's AI Image Editor, without its window:
+  node bloom.mjs picture-tools <book folder>
+                                           What the editor can do, its styles, and the book's pictures.
+  node bloom.mjs estimate-pictures <book folder> --tool <id> [--set <name>=<value>]...
+                                           What a job would cost. Spends nothing.
+  node bloom.mjs make-pictures <book folder> --tool <id> [--set <name>=<value>]...
+                                           Do it. The new pictures are files beside the book's own; the
+                                           book does not show them yet.
+  node bloom.mjs use-pictures <book folder> <result id>...
+                                           Put pictures that were made into the book, with their credits.
+  For estimate-pictures and make-pictures:
+    --picture <file>     Only this picture of the book, by its file name. Repeat it for more.
+    --max-cost <dollars> The person agreed that the job may cost this much. Needed above 1 US dollar.
+    --use                make-pictures: put the pictures into the book at once.
+    --model <id>         Another of the tool's models than the one that the person uses in the editor.
 
   --bloom <Bloom.exe>    Use this Bloom to finish or check. The environment variable BLOOM_EXE does the
                          same. Otherwise it is the Bloom that has the collection open, or else the one
@@ -72,6 +88,7 @@ function describeExe(exe) {
         canBeToldOfChanges: says("external/update-book"),
         canCheck: names("CreateArtifactsCommand") && names("NoAnalytics"),
         canSayWhyPagesAreDropped: names("CheckBookCommand"),
+        canMakePictures: names("AiImagesCommand"),
         answersInstanceInfo: says("common/instanceInfo"),
         acceptsSettingsFolder: says("--user-settings-folder"),
     };
@@ -317,8 +334,9 @@ function chooseBloom(option, openIn) {
     return choices[0];
 }
 
-/** Run a Bloom (from describeExe) with a command. Resolves to { code, stdout, stderr }. */
-function runBloom({ exe, acceptsSettingsFolder }, args) {
+/** Run a Bloom (from describeExe) with a command. Resolves to { code, stdout, stderr }. `onStderr` gets
+ * standard error as it comes. */
+function runBloom({ exe, acceptsSettingsFolder }, args, onStderr) {
     // For trying this out without touching the settings of the Bloom that the person uses.
     const settings = process.env.BLOOM_USER_SETTINGS_FOLDER;
     if (settings && acceptsSettingsFolder)
@@ -331,7 +349,10 @@ function runBloom({ exe, acceptsSettingsFolder }, args) {
         let stdout = "";
         let stderr = "";
         child.stdout.setEncoding("utf8").on("data", (t) => (stdout += t));
-        child.stderr.setEncoding("utf8").on("data", (t) => (stderr += t));
+        child.stderr.setEncoding("utf8").on("data", (t) => {
+            stderr += t;
+            onStderr?.(t);
+        });
         child.on("error", reject);
         child.on("close", (code) => resolve({ code, stdout, stderr }));
     });
@@ -349,6 +370,7 @@ async function find() {
             b.canProcessBookFromCommandLine && "can finish books while closed",
             b.canProcessBookWhenRunning && "can finish books while running",
             b.canCheck && "can check books",
+            b.canMakePictures && "can redraw pictures",
         ]
             .filter(Boolean)
             .join(", ") || "can do none of what this tool asks for";
@@ -853,6 +875,295 @@ function checkLines(book, result) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Pictures. What Bloom takes and answers is in src/BloomExe/AiImages/AiImagesContract.cs.
+
+const kUseTheWindow =
+    'Ask the person to use the AI Image Editor in its window: in the Edit tab, select a picture, open its menu, and choose "Edit with AI…".';
+
+/** What the options of estimate-pictures and make-pictures ask of Bloom. */
+export function picturesRequest(action, bookFolder, options) {
+    if (!options.tool)
+        throw new BloomError(
+            'Say which tool with --tool. "picture-tools" lists them.',
+        );
+    const params = {};
+    for (const setting of options.set ?? []) {
+        const at = setting.indexOf("=");
+        if (at < 1)
+            throw new BloomError(`Write --set ${setting} as name=value.`);
+        params[setting.slice(0, at)] = setting.slice(at + 1);
+    }
+    const maxCostUsd =
+        options.maxCost === undefined ? undefined : Number(options.maxCost);
+    if (Number.isNaN(maxCostUsd))
+        throw new BloomError(
+            `--max-cost ${options.maxCost} is not a number of US dollars.`,
+        );
+    return {
+        action,
+        bookFolder,
+        tool: options.tool,
+        params,
+        model: options.model,
+        pictures: options.picture,
+        maxCostUsd,
+    };
+}
+
+/** Have a running Bloom answer a request about pictures. */
+async function askRunningBloomAboutPictures(bloom, request, onProgress) {
+    const started = await ask(
+        bloom.httpPort,
+        "external/ai-images",
+        request,
+        180000,
+    );
+    if (!started.jobId) return started;
+    for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const job = await ask(
+            bloom.httpPort,
+            `external/ai-images-status?jobId=${started.jobId}`,
+        );
+        if (job.progress) onProgress(job.progress);
+        if (job.state === "done") return job.reply;
+        if (job.state === "unknown")
+            throw new BloomError(
+                "Bloom was closed, or lost track of this job. Pictures that were finished are in the book's .ai-image-editor/history folder.",
+            );
+    }
+}
+
+/** Have a Bloom with no window answer a request about pictures. */
+async function askBloomCommandAboutPictures(bloom, request, onProgress) {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-pictures-"));
+    try {
+        const file = path.join(temp, "request.json");
+        fs.writeFileSync(file, JSON.stringify(request));
+        const run = await runBloom(bloom, ["aiImages", file], (text) => {
+            const found = text.match(/^progress (\S+)/m);
+            if (found) onProgress(found[1]);
+        });
+        try {
+            return JSON.parse(run.stdout);
+        } catch {
+            throw new BloomError(
+                `Bloom's aiImages stopped with exit code ${run.code} and no answer. ${run.stderr.slice(-1000)}`,
+            );
+        }
+    } finally {
+        fs.rmSync(temp, { recursive: true, force: true });
+    }
+}
+
+/** Have Bloom answer a request about a book's pictures, in whichever way works. */
+async function askAboutPictures(request, options) {
+    const running = await runningBlooms();
+    const openIn = bloomWithCollection(
+        running,
+        path.dirname(request.bookFolder),
+    );
+    let lastProgress;
+    const onProgress = (progress) => {
+        if (progress !== lastProgress && !options.json)
+            console.error(`Pictures done: ${progress}`);
+        lastProgress = progress;
+    };
+    let reply;
+    if (openIn) {
+        if (!openIn.externalEndpoints?.includes("external/ai-images"))
+            throw new PersonMustAct(
+                `Bloom ${openIn.version} has this collection open, and can redraw pictures only in the window of its AI Image Editor. ${kUseTheWindow}`,
+            );
+        reply = await askRunningBloomAboutPictures(openIn, request, onProgress);
+    } else {
+        const bloom = chooseBloom(options.bloom);
+        if (!bloom.canMakePictures)
+            throw new PersonMustAct(
+                `Bloom ${bloom.version} can redraw pictures only in the window of its AI Image Editor. ${kUseTheWindow}`,
+            );
+        reply = await askBloomCommandAboutPictures(bloom, request, onProgress);
+    }
+    // When there is something to show as well, the caller reports the error with it.
+    if (reply.error && !reply.editor && !reply.applied) {
+        if (/has not laid out/.test(reply.error))
+            throw new BloomError(
+                `Bloom has not laid out this book's pages since they were changed. Run "finish" for it, then this again.`,
+            );
+        if (reply.personMustAct) throw new PersonMustAct(reply.error);
+        throw new BloomError(reply.error);
+    }
+    return { reply, openIn };
+}
+
+/** The one book that a command about pictures works on. */
+function oneBook(folder) {
+    const books = findBooks([folder]);
+    if (books.length > 1 || !isBook(path.resolve(folder)))
+        throw new BloomError("Name one book at a time.");
+    return books[0];
+}
+
+const dollars = (usd) => `$${usd.toFixed(2)}`;
+
+/** A list of pictures, each with where the book shows it. */
+const pictureLines = (pictures) =>
+    pictures.map((p) => `  ${p.file}  (${p.where.join(", ")})`);
+
+/** The report of picture-tools. */
+export function pictureToolsLines({ editor, pictures }) {
+    const lines = ["Tools:"];
+    for (const tool of editor.tools) {
+        lines.push(
+            `  ${tool.id}  ${tool.title}. ${tool.description}${tool.costsMoney ? "" : " (free)"}`,
+        );
+        for (const p of tool.parameters) {
+            const isNeeded = p.required ? "needed" : "optional";
+            const values = p.isArtStyle ? "a style from the list below" : "";
+            lines.push(
+                `      --set ${p.name}=…  ${isNeeded}. ${[p.label, values].filter(Boolean).join(": ")}`,
+            );
+            for (const o of p.options ?? [])
+                lines.push(
+                    `          "${o.value}"${o.value === p.defaultValue ? " (the default)" : ""}${o.description ? `  ${o.description}` : ""}`,
+                );
+        }
+    }
+    lines.push("Styles:");
+    for (const style of editor.artStyles)
+        lines.push(`  ${style.id}  ${style.name}. ${style.description}`);
+    lines.push("Pictures in the book:", ...pictureLines(pictures));
+    return lines;
+}
+
+/** The report of estimate-pictures. */
+export function estimateLines({ editor, pictures, needsApproval }) {
+    const count = `${pictures.length} picture${pictures.length === 1 ? "" : "s"}`;
+    const lines = [];
+    if (!editor.costsMoney) lines.push(`${count}, free of charge.`);
+    else if (editor.totalUsd === null)
+        lines.push(`${count}. The price of ${editor.model.name} is not known.`);
+    else
+        lines.push(
+            `${count} with ${editor.model.name}: about ${dollars(editor.totalUsd)} in all.`,
+        );
+    if (editor.costsMoney && !editor.isConnected)
+        lines.push(
+            `The person has not connected the AI Image Editor to OpenRouter, where the pictures are paid for. ${kUseTheWindow} It asks them to connect.`,
+        );
+    if (typeof editor.creditLeftUsd === "number")
+        lines.push(
+            `The person can still spend ${dollars(editor.creditLeftUsd)} there.`,
+        );
+    if (needsApproval)
+        lines.push(
+            "Tell the person what the job will cost and wait for their yes. Then give the amount to make-pictures with --max-cost.",
+        );
+    lines.push(...pictureLines(pictures));
+    return lines;
+}
+
+/** The report of make-pictures. */
+export function madeLines({ editor, pictures, resultFiles }) {
+    const lines = [
+        `Made ${editor.results.length} of ${pictures.length}, for ${dollars(editor.spentUsd)}:`,
+    ];
+    const byId = new Map(pictures.map((p) => [p.id, p]));
+    for (const result of editor.results) {
+        const { file, where } = byId.get(result.imageId);
+        lines.push(
+            `  ${result.resultId}  from ${file}  (${where.join(", ")})`,
+            `      ${resultFiles[result.resultId]}`,
+        );
+    }
+    for (const failure of editor.failures)
+        lines.push(
+            `  FAILED: ${byId.get(failure.imageId).file}: ${failure.error}`,
+        );
+    return lines;
+}
+
+/** Put results into a book, and have a running Bloom show it. */
+async function applyPictures(book, results, options) {
+    const { reply, openIn } = await askAboutPictures(
+        { action: "apply", bookFolder: book, results },
+        options,
+    );
+    // This makes the thumbnail in Bloom's list right.
+    if (openIn)
+        await ask(openIn.httpPort, "external/update-book", {
+            id: bookId(reply.newBookFolder),
+        });
+    const lines = reply.applied.map(
+        (a) => `  ${a.where}: ${a.newFile} in place of ${a.oldFile}`,
+    );
+    lines.unshift(`Now in the book: ${reply.applied.length}`);
+    if (reply.error) lines.push(`FAILED: ${reply.error}`);
+    if (!sameFolder(reply.newBookFolder, book))
+        lines.push(`Bloom renamed the folder: ${reply.newBookFolder}`);
+    return { reply, lines };
+}
+
+async function pictureTools([folder], options) {
+    const { reply } = await askAboutPictures(
+        { action: "tools", bookFolder: oneBook(folder) },
+        options,
+    );
+    return { exitCode: 0, result: reply, lines: pictureToolsLines(reply) };
+}
+
+async function estimatePictures([folder], options) {
+    const { reply } = await askAboutPictures(
+        picturesRequest("estimate", oneBook(folder), options),
+        options,
+    );
+    return { exitCode: 0, result: reply, lines: estimateLines(reply) };
+}
+
+async function makePictures([folder], options) {
+    const book = oneBook(folder);
+    const { reply } = await askAboutPictures(
+        picturesRequest("run", book, options),
+        options,
+    );
+    const lines = madeLines(reply);
+    const ids = reply.editor.results.map((r) => r.resultId);
+    if (!options.use || !ids.length) {
+        if (ids.length)
+            lines.push(
+                "The book does not show them yet. Look at them, then: use-pictures <book folder> <result id>...",
+            );
+        return { exitCode: reply.error ? 1 : 0, result: reply, lines };
+    }
+    // They are paid for, so say what was made even if putting them in the book fails.
+    if (!options.json) console.log(lines.join("\n"));
+    let applied;
+    try {
+        applied = await applyPictures(book, ids, options);
+    } catch (e) {
+        // The reason stays the same, so keep its kind. JSON has no other place for the ids.
+        e.message += ` The pictures are kept. When that is settled, run: use-pictures "${book}" ${ids.join(" ")}`;
+        throw e;
+    }
+    return {
+        exitCode: reply.error || applied.reply.error ? 1 : 0,
+        result: { ...reply, applied: applied.reply },
+        lines: applied.lines,
+    };
+}
+
+async function usePictures([folder, ...results], options) {
+    if (!results.length)
+        throw new BloomError("Name the results, as make-pictures gave them.");
+    const { reply, lines } = await applyPictures(
+        oneBook(folder),
+        results,
+        options,
+    );
+    return { exitCode: reply.error ? 1 : 0, result: reply, lines };
+}
+
+// ---------------------------------------------------------------------------------------------
 // connect
 
 /** Print what "Copy prompt" in Bloom's AI Helper tab gives the person to paste. The words are Bloom's own. */
@@ -881,16 +1192,35 @@ async function connect([collection]) {
 async function main(args) {
     const options = {};
     const positional = [];
+    const single = {
+        "--bloom": "bloom",
+        "--tool": "tool",
+        "--model": "model",
+        "--max-cost": "maxCost",
+    };
+    const repeated = { "--set": "set", "--picture": "picture" };
     for (let i = 0; i < args.length; i++) {
-        if (args[i] === "--json") options.json = true;
-        else if (args[i] === "--bloom") options.bloom = args[++i];
-        else if (args[i].startsWith("--") && args[i] !== "--help") {
-            console.error(`Unknown option ${args[i]}\n\n${kUsage}`);
+        const arg = args[i];
+        if (arg === "--json" || arg === "--use") options[arg.slice(2)] = true;
+        else if (single[arg]) options[single[arg]] = args[++i];
+        else if (repeated[arg]) (options[repeated[arg]] ??= []).push(args[++i]);
+        else if (arg.startsWith("--") && arg !== "--help") {
+            console.error(`Unknown option ${arg}\n\n${kUsage}`);
             return 1;
-        } else positional.push(args[i]);
+        } else positional.push(arg);
     }
     const [command, ...folders] = positional;
-    const run = { find, finish, refresh, check, connect }[command];
+    const run = {
+        find,
+        finish,
+        refresh,
+        check,
+        connect,
+        "picture-tools": pictureTools,
+        "estimate-pictures": estimatePictures,
+        "make-pictures": makePictures,
+        "use-pictures": usePictures,
+    }[command];
     if (!run || (run !== find && run !== connect && !folders.length)) {
         console.log(kUsage);
         return command === undefined || command === "--help" ? 0 : 1;

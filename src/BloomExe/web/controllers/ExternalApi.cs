@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using System.Threading.Tasks;
+using Bloom.AiImages;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
@@ -353,6 +354,103 @@ namespace Bloom.web.controllers
                 handleOnUiThread: false,
                 requiresSync: false
             );
+
+            // POST an AiImagesRequest to have the AI Image Editor's tools work on a book's pictures
+            // without its window. "apply" changes the book and answers with an AiImagesReply. The other
+            // actions take longer: they answer with a jobId, and external/ai-images-status then gives
+            // {state: "running" | "done" | "unknown", progress: "3/12", reply}. On the UI thread,
+            // because "apply" reads and refreshes what the UI has open.
+            apiHandler.RegisterEndpointHandler(
+                "external/ai-images",
+                HandleAiImages,
+                handleOnUiThread: true,
+                requiresSync: false
+            );
+            apiHandler.RegisterEndpointHandler(
+                "external/ai-images-status",
+                request =>
+                {
+                    var job = _aiImagesJob;
+                    request.ReplyWithJson(
+                        job != null && job.Id == request.GetParamOrNull("jobId")
+                            ? job.Status
+                            : new { state = "unknown" }
+                    );
+                },
+                handleOnUiThread: false,
+                requiresSync: false
+            );
+        }
+
+        // The latest job of external/ai-images, or null. Only the UI thread sets it.
+        private volatile AiImagesJob _aiImagesJob;
+
+        /// <summary>
+        /// Answer external/ai-images. See AiImageRuns for why the two kinds of action differ.
+        /// </summary>
+        private void HandleAiImages(ApiRequest request)
+        {
+            var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
+                request.RequiredPostJson()
+            );
+            try
+            {
+                AiImageRuns.CheckBookFolder(aiRequest);
+                if (aiRequest.Action == "apply")
+                {
+                    request.ReplyWithJson(ApplyAiImages(aiRequest));
+                    return;
+                }
+            }
+            catch (AiImageRuns.RefusedException e)
+            {
+                request.ReplyWithJson(
+                    new AiImagesReply { Error = e.Message, PersonMustAct = e.PersonMustAct }
+                );
+                return;
+            }
+            if (_aiImagesJob?.IsRunning == true)
+            {
+                request.Failed(
+                    "external/ai-images is still working on an earlier request. Try again when that is done."
+                );
+                return;
+            }
+            var job = new AiImagesJob();
+            _aiImagesJob = job;
+            job.Start(aiRequest);
+            request.ReplyWithJson(job.Status);
+        }
+
+        /// <summary>
+        /// Put results into a book, and have the UI show it if the book is selected.
+        /// </summary>
+        private AiImagesReply ApplyAiImages(AiImagesRequest aiRequest)
+        {
+            var whyNot = WhyNotProcessBookNow(aiRequest.BookFolder, null);
+            if (whyNot != null)
+                throw new AiImageRuns.RefusedException(whyNot, personMustAct: true);
+            var selected = _collectionModel.GetSelectedBookOrNull();
+            var isSelected =
+                selected != null && AreSameFolder(selected.FolderPath, aiRequest.BookFolder);
+            AiImagesReply reply;
+            // As in ProcessFreshBook.
+            using (
+                BloomFileLocator.OverrideForScope(BloomFileLocator.sTheMostRecentBloomFileLocator)
+            )
+                reply = AiImageRuns.Apply(
+                    _bookServer.GetBookFromBookInfo(
+                        new BookInfo(aiRequest.BookFolder, true, new AlwaysEditSaveContext())
+                    ),
+                    aiRequest.Results
+                );
+            if (isSelected)
+            {
+                // Otherwise the next save would put the older copy back; see ProcessBookByPath.
+                _editingModel.ReloadCurrentBookDiscardingEdits();
+                _collectionModel.ReloadEditableCollection();
+            }
+            return reply;
         }
 
         /// <summary>

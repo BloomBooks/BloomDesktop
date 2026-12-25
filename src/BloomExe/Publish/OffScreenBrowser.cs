@@ -41,6 +41,7 @@ namespace Bloom.Publish
     /// </summary>
     public sealed class OffScreenBrowser : IDisposable
     {
+        private readonly bool _contactsOnlyBloomServer;
         private readonly Thread _thread;
         private WebView2Browser _browser;
 
@@ -65,8 +66,11 @@ namespace Bloom.Publish
         /// <summary>
         /// Starts the dedicated thread and blocks until its WebView2 is initialized and ready to navigate.
         /// </summary>
-        public OffScreenBrowser()
+        /// <param name="contactsOnlyBloomServer">False for a page that sends requests to other sites too,
+        /// which must go through the user's proxy if there is one.</param>
+        public OffScreenBrowser(bool contactsOnlyBloomServer = true)
         {
+            _contactsOnlyBloomServer = contactsOnlyBloomServer;
             _thread = new Thread(ThreadMain) { IsBackground = true, Name = "OffScreenBrowser" };
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.Start();
@@ -141,7 +145,7 @@ namespace Bloom.Publish
         {
             _browser =
                 _environment == null
-                    ? WebView2Browser.CreateForOffScreenUse()
+                    ? WebView2Browser.CreateForOffScreenUse(_contactsOnlyBloomServer)
                     : WebView2Browser.CreateWithInjectedEnvironment(_environment);
             // Realize the HWND now; CoreWebView2 initialization can only complete once the control has a
             // window handle, and nothing else (no parent Form) will create it for us. Same trick as
@@ -194,6 +198,19 @@ namespace Bloom.Publish
             RunAndBlock(() =>
             {
                 _browser.Navigate(htmlDom, source: source);
+                return Task.FromResult(true);
+            });
+        }
+
+        /// <summary>
+        /// Starts navigating to a URL that Bloom's server offers, without waiting for it to load; see
+        /// the other <see cref="NavigateWithoutWaitingForLoad(HtmlDom, InMemoryHtmlFileSource)"/>.
+        /// </summary>
+        public void NavigateWithoutWaitingForLoad(string url)
+        {
+            RunAndBlock(() =>
+            {
+                _browser.Navigate(url, cleanupFileAfterNavigating: false);
                 return Task.FromResult(true);
             });
         }
