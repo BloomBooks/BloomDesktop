@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { estimateLines, madeLines, picturesRequest } from "./bloom.mjs";
+import {
+    estimateLines,
+    madeLines,
+    picturesRequest,
+    refusalMessage,
+} from "./bloom.mjs";
 
 const pictures = [
     { id: "p1:0", file: "cat.png", where: ["Front Cover", "Page 1"] },
@@ -67,6 +72,23 @@ test("an estimate says what to do when make-pictures would refuse the job", () =
     );
     // A reason that a later editor adds still says what it is.
     assert.match(report({ reason: "new", message: "Because." }), /Because\./);
+});
+
+test("a refusal to use pictures says how to go on without making them again", () => {
+    const again = 'run: use-pictures "D:/books/cat" abc';
+    assert.equal(
+        refusalMessage({ error: "It changed.", reason: "changed" }, again),
+        `It changed. If it is the new one, ${again} --replace-changed`,
+    );
+    assert.ok(
+        refusalMessage({ error: "x", reason: "needs-lock" }, again).endsWith(
+            `Run "lock" for it, then ${again}.`,
+        ),
+    );
+    assert.equal(
+        refusalMessage({ error: "No such book." }, again),
+        "No such book.",
+    );
 });
 
 test("the report of a run gives the file of each picture and names the failures", () => {

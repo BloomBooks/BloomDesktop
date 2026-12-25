@@ -271,6 +271,13 @@ namespace Bloom.AiImages
             Convert.ToHexString(SHA256.HashData(RobustFile.ReadAllBytes(path)));
 
         /// <summary>
+        /// The path of a picture that a book names. Some old books name it in a form that needs decoding
+        /// again, and the rest of Bloom allows for that.
+        /// </summary>
+        private static string GetPicturePath(string bookFolder, string relativePath) =>
+            UrlPathString.GetFullyDecodedPath(bookFolder, ref relativePath);
+
+        /// <summary>
         /// What a slot shows: the content of the picture's file, its credits included, and which part of
         /// it is visible. It changes when somebody puts another picture there, or changes or crops this one.
         /// Bloom writes it into a result as sourceFingerprint, and compares it when the result is applied.
@@ -280,7 +287,7 @@ namespace Bloom.AiImages
         internal static string GetFingerprint(
             AiImageEditorApi.BookImage image,
             string bookFolder
-        ) => $"{GetHash(Path.Combine(bookFolder, image.FileName))} {image.Crop}".TrimEnd();
+        ) => $"{GetHash(GetPicturePath(bookFolder, image.FileName))} {image.Crop}".TrimEnd();
 
         /// <summary>
         /// The book's pictures: the slots that show the same thing count as one, so that a picture
@@ -295,7 +302,9 @@ namespace Bloom.AiImages
             // An image element can name a file that is not there.
             return images
                 .Where(image => !image.isPlaceholder)
-                .Select(image => (image, path: Path.Combine(bookFolder, image.ServedRelativePath)))
+                .Select(image =>
+                    (image, path: GetPicturePath(bookFolder, image.ServedRelativePath))
+                )
                 .Where(entry => RobustFile.Exists(entry.path))
                 .GroupBy(entry => GetHash(entry.path))
                 .Select(group =>

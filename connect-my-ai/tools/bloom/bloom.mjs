@@ -1049,8 +1049,21 @@ async function askBloomCommandAboutPictures(bloom, request, onProgress) {
     }
 }
 
+/**
+ * What to tell the caller when Bloom refuses a request about pictures. `again` says how to repeat
+ * the request without paying again for pictures that are made.
+ */
+export function refusalMessage({ error, reason }, again = "run this again") {
+    const first = { "needs-finish": "finish", "needs-lock": "lock" }[reason];
+    if (first)
+        return `${kWhyFirst[first]} Run "${first}" for it, then ${again}.`;
+    if (reason === "changed")
+        return `${error} If it is the new one, ${again} --replace-changed`;
+    return error;
+}
+
 /** Have Bloom answer a request about a book's pictures, in whichever way works. */
-async function askAboutPictures(request, options) {
+async function askAboutPictures(request, options, again) {
     const running = await runningBlooms();
     const openIn = bloomWithCollection(
         running,
@@ -1079,19 +1092,9 @@ async function askAboutPictures(request, options) {
     }
     // When there is something to show as well, the caller reports the error with it.
     if (reply.error && !reply.editor && !reply.applied) {
-        const first = { "needs-finish": "finish", "needs-lock": "lock" }[
-            reply.reason
-        ];
-        if (first)
-            throw new BloomError(
-                `${kWhyFirst[first]} Run "${first}" for it, then this again.`,
-            );
-        if (reply.reason === "changed")
-            throw new PersonMustAct(
-                `${reply.error} If it is the new one, run this again with --replace-changed.`,
-            );
-        if (reply.personMustAct) throw new PersonMustAct(reply.error);
-        throw new BloomError(reply.error);
+        const message = refusalMessage(reply, again);
+        if (reply.personMustAct) throw new PersonMustAct(message);
+        throw new BloomError(message);
     }
     return reply;
 }
@@ -1185,6 +1188,10 @@ export function madeLines({ editor, pictures, resultFiles }) {
     return lines;
 }
 
+/** How to put results that are made already into a book. */
+const usePicturesCommand = (book, results) =>
+    `run: use-pictures "${book}" ${results.join(" ")}`;
+
 /** Put results into a book. */
 async function applyPictures(book, results, options) {
     const reply = await askAboutPictures(
@@ -1195,6 +1202,7 @@ async function applyPictures(book, results, options) {
             replaceChanged: options["replace-changed"] ?? false,
         },
         options,
+        usePicturesCommand(book, results),
     );
     const lines = reply.applied.map(
         (a) => `  ${a.where}: ${a.newFile} in place of ${a.oldFile}`,
@@ -1239,16 +1247,16 @@ async function makePictures([folder], options) {
     }
     // They are paid for, so say what was made even if putting them in the book fails.
     if (!options.json) console.log(lines.join("\n"));
+    const bookNow = reply.newBookFolder ?? book;
     let applied;
     try {
-        applied = await applyPictures(
-            reply.newBookFolder ?? book,
-            ids,
-            options,
-        );
+        applied = await applyPictures(bookNow, ids, options);
     } catch (e) {
         // The reason stays the same, so keep its kind. JSON has no other place for the ids.
-        e.message += ` The pictures are kept. When that is settled, run: use-pictures "${reply.newBookFolder ?? book}" ${ids.join(" ")}`;
+        const again = usePicturesCommand(bookNow, ids);
+        e.message = e.message.includes(again)
+            ? `The pictures are kept. ${e.message}`
+            : `${e.message} The pictures are kept. When that is settled, ${again}`;
         throw e;
     }
     return {

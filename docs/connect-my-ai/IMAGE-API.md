@@ -94,7 +94,7 @@ Bloom has no credits of its own for this. The feature needs the same subscriptio
 - **Bloom enforces the amount, and not the yes.** `run` refuses a job whose estimate is above 1 dollar unless the request names a higher
   `maxCostUsd`. While it runs, it checks the limit before every request to OpenRouter, also when one picture asks again after an answer
   without a picture, and it counts what each answer cost. A price is known only from the answer. So the four requests that are under way
-  together can still cost more than was expected of them, and after that each request is expected to cost as much as the dearest so far. An AI that names an amount without asking, or that splits a job into
+  together can still cost more than was expected of them, and after that each request is expected to go over its estimate as far as the worst one did. An AI that names an amount without asking, or that splits a job into
   small ones, is not stopped by this. The spending limit that a person can set for the key at OpenRouter always holds.
 
 ## Trying it for nothing

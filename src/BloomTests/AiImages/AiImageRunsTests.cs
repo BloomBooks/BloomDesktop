@@ -136,6 +136,28 @@ namespace BloomTests.AiImages
         }
 
         [Test]
+        public void GroupByPicture_OldBookNamesAFileWithEncodingLeftIn_FindsIt()
+        {
+            MakePicture("my pic.png", Color.Red);
+            // As TryMakeCroppedViewOfSlotImage would render the second one.
+            MakePicture(".ai-image-editor/cropped/p2-0.png", Color.Blue);
+            var whole = Slot("p1:0", "my%20pic.png");
+            whole.Crop = "";
+            var cropped = Slot("p2:0", "my%20pic.png");
+            cropped.ServedRelativePath = ".ai-image-editor/cropped/p2-0.png";
+            cropped.Crop = "-0.250";
+
+            var pictures = AiImageRuns.GroupByPicture(
+                new List<AiImageEditorApi.BookImage> { whole, cropped },
+                BookFolder
+            );
+
+            Assert.That(pictures, Has.Count.EqualTo(2));
+            var ofWhole = pictures[0].Fingerprints["p1:0"];
+            Assert.That(pictures[1].Fingerprints["p2:0"], Is.EqualTo(ofWhole + " -0.250"));
+        }
+
+        [Test]
         public void FollowRenamedBook_BringsTheHistoryToTheBook()
         {
             var collection = Path.Combine(_testFolder.Path, "Renamed");
