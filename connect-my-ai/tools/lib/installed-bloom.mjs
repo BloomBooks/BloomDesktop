@@ -18,18 +18,16 @@ function foldersOfOurBloom(packageFolder) {
 }
 
 /**
- * The folders to look in for a file that comes with Bloom: of the Bloom that this package came with, and
- * then of every Bloom installed here, the ordinary release first. Bloom's older installer has no "current", but a
+ * The install folders of every Bloom here, the ordinary release first. Bloom's older installer has no "current", but a
  * folder for each version, such as app-6.2.7114, and there only the newest counts.
  */
-export function installedBlooms(packageFolder = kPackage) {
+export function installedBlooms() {
     const root = localAppData();
     const names =
         root && fs.existsSync(root) ? fs.readdirSync(root).filter((n) => /^Bloom/i.test(n)) : [];
     const rank = (n) => ["bloom", "bloombeta", "bloomalpha"].indexOf(n.toLowerCase()) + 1 || 9;
     return [
         process.env.BLOOM_FOLDER, // For an installation in an unusual place.
-        ...foldersOfOurBloom(packageFolder),
         ...names
             .sort((a, b) => rank(a) - rank(b))
             .map((n) => path.join(root, n))
@@ -45,8 +43,17 @@ export function installedBlooms(packageFolder = kPackage) {
     ].filter((f) => f && fs.existsSync(f));
 }
 
+/**
+ * The folders to look in for a file that comes with Bloom: of the Bloom that this package came with, and then of
+ * those installed here.
+ */
+export const bloomFolders = (packageFolder = kPackage) =>
+    [process.env.BLOOM_FOLDER, ...foldersOfOurBloom(packageFolder), ...installedBlooms()].filter(
+        (f) => f && fs.existsSync(f),
+    );
+
 const firstWith = (relative) =>
-    installedBlooms()
+    bloomFolders()
         .map((f) => path.join(f, relative))
         .find((f) => fs.existsSync(f));
 
