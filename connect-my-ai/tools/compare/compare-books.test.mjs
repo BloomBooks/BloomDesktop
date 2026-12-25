@@ -802,6 +802,64 @@ test("page numbers that 6.2 hid: Bloom's new way to say so is no choice, and sho
     );
 });
 
+for (const [what, lang, heading, id, isReal] of [
+    [
+        "Bloom's own translation",
+        "es",
+        "Compruebe su comprensión",
+        undefined,
+        false,
+    ],
+    [
+        "a translation that the person edited",
+        "es",
+        "¿Qué comprendió?",
+        undefined,
+        true,
+    ],
+    [
+        "another language's words",
+        "fr",
+        "Compruebe su comprensión",
+        undefined,
+        true,
+    ],
+    ["a language that Bloom does not have", "xyz", "Kama", undefined, true],
+    [
+        "words for a line that Bloom does not know",
+        "es",
+        "Compruebe su comprensión",
+        "No.Such.Id",
+        true,
+    ],
+])
+    test(`the heading of a quiz, with ${what}, ${isReal ? "is" : "is not"} the person's work`, () => {
+        const quiz = (attributes, more = "") =>
+            page(
+                "p1",
+                `<div class="bloom-translationGroup"><div class="bloom-editable" lang="en" ${attributes}>Check Your Understanding</div>${more}</div>`,
+            );
+        const { outcome } = changeBook(
+            {
+                pages: [
+                    quiz(
+                        "",
+                        `<div class="bloom-editable" lang="${lang}">${heading}</div>`,
+                    ),
+                ],
+            },
+            {
+                pages: [
+                    quiz(
+                        `data-generate-translations="true" data-i18n="${id ?? "Quiz.CheckYourUnderstanding"}"`,
+                    ),
+                ],
+            },
+        );
+        assert.deepEqual(changesOf(outcome.books[0].text.wording), ["added"]);
+        assert.deepEqual(whatIsReal(outcome.books[0]), isReal ? ["text"] : []);
+    });
+
 test("the description of the cover's picture is text and not a picture", () => {
     const described = (words) => ({
         data: `<div data-book="coverImageDescription" lang="en"><p>${words}</p></div>`,

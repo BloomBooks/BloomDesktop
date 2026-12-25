@@ -1,8 +1,16 @@
 // Says what differs between two states of one book, as lists of plain facts.
 
+import fs from "node:fs";
+import path from "node:path";
 import { describeLayout, readBook, readableText } from "./book-model.mjs";
 import { kSettingsFiles } from "./book-folders.mjs";
 import { isWrittenByBloom } from "../lib/collection-files.mjs";
+import {
+    findLocalizationFolder,
+    kXlfFiles,
+    languagesIn,
+    readXlf,
+} from "../features/translations.mjs";
 
 const kBookData = "book data";
 
@@ -432,6 +440,25 @@ function aroundDifference(b, a, around = 40, max = 160) {
     return { before: cut(b), after: cut(a) };
 }
 
+const translations = new Map();
+/** Bloom's own translation of one of its strings, or undefined when it has none or its files are not found. */
+function bloomsTranslation(id, lang) {
+    const key = `${lang} ${id}`;
+    if (!translations.has(key)) {
+        const folder = findLocalizationFolder();
+        const unit =
+            folder &&
+            languagesIn(folder).includes(lang) &&
+            kXlfFiles
+                .map((name) => path.join(folder, lang, name))
+                .filter((file) => fs.existsSync(file))
+                .flatMap((file) => readXlf(fs.readFileSync(file, "utf8")))
+                .find((u) => u.id === id);
+        translations.set(key, (unit && unit.target) || undefined);
+    }
+    return translations.get(key);
+}
+
 function compareText(old, now, pairs, removedPages, addedPages, found) {
     const lost = [];
     const gained = [];
@@ -509,8 +536,10 @@ function compareText(old, now, pairs, removedPages, addedPages, found) {
             gained.push({
                 page: a,
                 text,
-                // The translations of the line at the top of a quiz.
-                isByBloom: b.awaitsTranslations && text.isInstruction,
+                // Such as the translations of the line at the top of a quiz.
+                isByBloom: b.awaitedTranslations.some(
+                    (id) => bloomsTranslation(id, text.lang) === text.text,
+                ),
             });
         compareCoverWithBookData(old, now, b, a, found);
         if (!b.matter && b.looseText !== a.looseText)

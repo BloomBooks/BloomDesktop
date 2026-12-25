@@ -601,7 +601,10 @@ test("what Bloom adds to a new quiz is not an edit, and what the person types th
     take(collection, "before");
     writeCat({
         last: quiz(
-            heading("", 'data-generate-translations="true"'),
+            heading(
+                "",
+                'data-generate-translations="true" data-i18n="Quiz.CheckYourUnderstanding"',
+            ),
             "QuizQuestion-style",
             "",
         ),
@@ -615,6 +618,33 @@ test("what Bloom adds to a new quiz is not an edit, and what the person types th
     editCat("Qui ?", "Qui donc ?");
     assert.deepEqual(changed(collection).books[0].what, ["text"]);
 });
+
+for (const [whose, spanish, isRefused] of [
+    ["the words that Bloom put", "Compruebe su comprensión", undefined],
+    ["the person's own words", "¿Qué comprendió?", true],
+])
+    test(`taking back a new quiz with ${whose} in its heading ${isRefused ? "asks first" : "needs no question"}`, () => {
+        const quiz = (attributes, more = "") =>
+            page(
+                3,
+                `<div class="bloom-translationGroup"><div class="bloom-editable" lang="en" ${attributes}>Check Your Understanding</div>${more}</div>`,
+            );
+        writeCat();
+        take(collection, "before");
+        writeCat({
+            last: quiz(
+                'data-generate-translations="true" data-i18n="Quiz.CheckYourUnderstanding"',
+            ),
+        });
+        done(collection, "added a quiz");
+        writeCat({
+            last: quiz(
+                "",
+                `<div class="bloom-editable" lang="es">${spanish}</div>`,
+            ),
+        });
+        assert.equal(restore(collection, 1).refused, isRefused);
+    });
 
 test("what Bloom works out from a setting is not an edit, and what the person chose is", () => {
     writeCat();
