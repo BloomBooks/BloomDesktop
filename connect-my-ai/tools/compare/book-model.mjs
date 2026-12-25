@@ -245,12 +245,12 @@ const kSoundAttributes = [
     "data-backgroundaudio",
 ];
 
-/** Collects everything in a page, or in #bloomDataDiv. */
 const stylesOf = (node) =>
     classes(node)
         .filter((c) => c.endsWith("-style"))
         .join(" ");
 
+/** Collects everything in a page, or in #bloomDataDiv. */
 function readContent(root, isDataDiv) {
     const content = {
         texts: [],

@@ -635,6 +635,13 @@ async function finishCollection(
             for (const book of summary.books) report(finishedLines(book));
             results.push(...summary.books);
         }
+        // Somebody can have opened the collection meanwhile, and that Bloom can have read a book before it was finished.
+        const now = await runningBlooms();
+        const finished = results
+            .filter((r) => r.ok)
+            .map((r) => r.newBookFolder ?? r.bookFolder);
+        if (finished.length && bloomWithCollection(now, collection))
+            report((await refreshIn(now, finished)).lines);
         return results;
     }
     // From here on nothing can be done without the person.
@@ -777,11 +784,13 @@ async function lock(folders) {
     return { exitCode: 0, result, lines };
 }
 
-async function refresh(folders) {
+const refresh = async (folders) => refreshIn(await runningBlooms(), folders);
+
+/** Has these books read again by the one of the running Blooms that has their collection open. */
+export async function refreshIn(running, folders) {
     const lines = [];
     const result = [];
     let exitCode = 0;
-    const running = await runningBlooms();
     for (const book of findBooks(folders)) {
         const bloom = bloomWithCollection(running, path.dirname(book));
         const silent = running.filter((b) => !b.collectionFolder);

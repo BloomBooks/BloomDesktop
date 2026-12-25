@@ -229,6 +229,13 @@ These came to John's mind as examples. **We use them as tests. They are not a li
   change their books, and the person must check the book out and work in Bloom. Nothing stops an AI from changing the files directly, which can lose the work.
 - **What about Mac and Linux?** Bloom, `node.exe` and `tools/bloom/bloom.mjs` are for Windows today. Some of the package's other scripts
   allow for the other systems, but they have been run only on Windows.
+- **What if two AIs work in one collection at the same moment?** `snapshot.mjs` keeps the state of the whole collection. When an AI in a
+  terminal saves one while the sidebar's AI is in the middle of a book, that half of the work is recorded as the other AI's, or as the
+  person's, and the sidebar offers no Undo for it. Nothing is lost: the earlier snapshot can still be put back by its number. To
+  fix it, the tool must know which AI has which book locked. Today only the running Bloom knows. `bloom.mjs lock` and `refresh`
+  could write that in the store, so that `take` and `done` leave out books that another AI has locked. The hard part is a lock whose
+  AI has crashed: a snapshot must not go on leaving out that book, because then the person's own work in it would have no copy. The
+  record therefore needs the AI's process id, as Bloom's locks have. An estimate is 100 lines with tests.
 - **Do the four scenario skills meet the bar?** We need to learn which requests real users make often. The analytics of the AI Helper will
   help with that.
 
