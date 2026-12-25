@@ -11,7 +11,8 @@ namespace Bloom.Publish
     /// Publish tab and for the real thing. Each one gets its own folder,
     /// %TEMP%\bps\&lt;five random characters&gt; ("bps" for Bloom publish staging), so that two
     /// publications being made at once, whether by one Bloom or by several, never share (and
-    /// delete) each other's files.
+    /// delete) each other's files. RuntimeImageProcessor keeps its cached pictures in such a folder
+    /// too, for the same reason.
     /// </summary>
     /// <remarks>
     /// The Bloom that claims a staging folder creates a marker file beside it,

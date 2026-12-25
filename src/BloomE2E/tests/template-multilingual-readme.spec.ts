@@ -113,7 +113,7 @@ async function expectReadmeShown(
             () => images.evaluate((img: HTMLImageElement) => img.naturalWidth),
             {
                 message: `the ReadMe's picture did not load from ${README_IMAGE_PATH} in the template's folder`,
-                timeout: 30000,
+                timeout: slowed(30000),
             },
         )
         .toBe(README_IMAGE_WIDTH);

@@ -133,7 +133,7 @@ namespace Bloom.web.controllers
         }
 
         private static bool ModelIndicatesSignLanguageChecked =>
-            Model.Book.HasSignLanguageVideos() && Model.IsPublishSignLanguage();
+            Model.IsPublishingSignLanguageVideos;
 
         private void HandleGetBookInfo(ApiRequest request)
         {
@@ -213,10 +213,10 @@ namespace Bloom.web.controllers
         /// </summary>
         private bool RefuseUploadWhileRunningE2eTests()
         {
-            if (!Program.RunningE2eTests || BookUpload.UseSandbox)
+            if (!BookUpload.IsUploadForbiddenInE2eRun)
                 return false;
             _webSocketProgress.MessageWithoutLocalizing(
-                "Uploading to bloomlibrary.org is disabled while Bloom is running e2e tests (--e2e); an automated run may upload only to dev.bloomlibrary.org.",
+                BookUpload.kUploadForbiddenInE2eRunMessage,
                 ProgressKind.Error
             );
             return true;
@@ -245,11 +245,6 @@ namespace Bloom.web.controllers
                         );
                         return "quiet"; // suppress other completion/fail messages
                     }
-
-                    Model.UpdateBookMetadataFeatures(
-                        Model.Book.BookInfo.PublishSettings.BloomLibrary.AudioLangs.Any(),
-                        ModelIndicatesSignLanguageChecked
-                    );
 
                     // We currently have no way to turn this off. This is by design, we don't think it is a needed complication.
                     var includeBackgroundMusic = true;

@@ -25,7 +25,6 @@ import {
     dragCanvasElementCorner,
     dragCanvasElementSide,
     dragPaletteItemOntoCanvas,
-    openCanvasToolNavigationSection,
     selectCanvasElement,
     type Corner,
     type PaletteItem,
@@ -102,8 +101,6 @@ async function dropOnCanvas(
     item: PaletteItem,
     at: { xFraction: number; yFraction: number },
 ): Promise<number> {
-    if (item === "navigation-image-button")
-        await openCanvasToolNavigationSection(page);
     const index = await dragPaletteItemOntoCanvas(page, item, at);
     await ensureSelected(page, index);
     return index;

@@ -34,6 +34,7 @@ import {
     addPage,
     editablePageFrame,
     getContentPages,
+    getShownPageId,
     goToPage,
     makeBookFromTemplate,
     typeInGroup,
@@ -51,6 +52,10 @@ import {
     type SubscriptionTier,
 } from "../helpers/collectionSettings";
 import { chooseImageFile } from "../helpers/images";
+import {
+    markEditablePage,
+    waitForEditablePageReload,
+} from "../helpers/pageThumbnails";
 import { realRightClick } from "../helpers/realClick";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
@@ -106,10 +111,21 @@ async function pictureFileName(page: Page): Promise<string> {
 
 /**
  * Give the picture on the page being edited these credits, by the same calls the Image Credits
- * dialog makes when a person fills it in and presses OK.
+ * dialog makes when a person fills it in and presses OK, and return once the Edit tab has settled
+ * on the page again.
+ *
+ * Bloom answers the credits by saving the book and then showing the page again
+ * (EditingModel.UpdateMetaData), and the save also renames the book's folder when the title has
+ * changed since the last save. Until the page has come back, a right-click on its picture lands on
+ * the page being replaced, and no menu comes up.
  */
 async function setPictureCredits(page: Page): Promise<void> {
     const fileName = await pictureFileName(page);
+    const pageId = await getShownPageId(page);
+    if (!pageId)
+        throw new Error(
+            "The Edit tab is not showing a page, so there is no picture to give credits to.",
+        );
     const current = await apiGetJson<{
         copyrightInfo: typeof CREDITS;
         licenseInfo: unknown;
@@ -117,12 +133,15 @@ async function setPictureCredits(page: Page): Promise<void> {
         page,
         `copyrightAndLicense/imageCopyrightAndLicense?imageUrl=${encodeURIComponent(fileName)}`,
     );
+    await markEditablePage(page);
     await apiPost(
         page,
         "copyrightAndLicense/imageCopyrightAndLicense",
         JSON.stringify({ ...current, copyrightInfo: CREDITS }),
         "application/json",
     );
+    await waitForEditablePageReload(page, pageId);
+    await waitForEditTabSettled(page);
     await expect
         .poll(
             async () =>

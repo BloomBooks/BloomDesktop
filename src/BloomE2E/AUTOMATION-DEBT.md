@@ -65,9 +65,25 @@ the box is dismissed.
 The New Collection wizard is WinForms. Its buttons and its name page are driven over UI Automation
 (`helpers/newCollectionWizard.ts`), but its language page is a language chooser in a WebView2 that
 CDP does not reach, so the helper gives the language through `newCollection/selectLanguage`, the
-call that chooser makes, and no test picks a language in the wizard. Fix direction: move the
-wizard to the web UI.
+call that chooser makes, and no test picks a language in the wizard. UI Automation reads what the
+chooser shows (`helpers/webPageOverUia.ts`, as `first-install-wizard-language.spec.ts` does), but
+typing into it and picking a result that way is untried. Fix direction: move the wizard to the web
+UI.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
+
+## Without `--e2e`, only one of Bloom's browsers answers CDP
+
+Under `--e2e` every browser that Bloom makes on its UI thread shares one WebView2 environment, so
+one browser process answers CDP for all of them (`WebView2Browser.InitWebView`). Without `--e2e`,
+which a test of what `--e2e` hides needs (the license, the question about new versions), each
+browser makes an environment of its own, and each asks for the same debugging port. Only the
+process that starts while the port is free answers: after the Choose Collection dialog changed
+its UI language and opened again, the new dialog answered CDP in 1 run of 4. So such a test uses
+CDP only for Bloom's first browser, and reads and presses the later pages over UI Automation
+(`helpers/webPageOverUia.ts`), which matches elements by their accessible names, not by test ids.
+Fix direction: share the environment whenever Bloom runs with `--automation`, not only under
+`--e2e`.
+(Found 2026-12-19 while automating Test Case ID 647, `first-install-wizard-language.spec.ts`.)
 
 ## The New Collection wizard has no folder of its own under `--e2e`
 
@@ -181,7 +197,7 @@ the result to `external/login`, the endpoint the website posts a browser login b
 keeps it in the run's own settings folder. What stays out of reach is the button itself: Sign in
 opens the system browser on bloomlibrary.org's login page, and Playwright drives only Bloom's
 WebView2, so the click, the browser round trip, and the hand-back to Bloom are never exercised.
-Sign out is a plain button and could be, but no test does yet. Cost: the manual cases about the
+Sign out is a plain menu item, which `team-collection-sign-in-invitation.spec.ts` drives. Cost: the manual cases about the
 sign-in and sign-out buttons stay manual; every case that merely needs to be signed in (the upload
 cases) can run. Fix direction: none cheap. A Bloom-hosted login page under `--e2e` would test a
 different flow from the one users have.
@@ -804,19 +820,31 @@ too, and have the armed answer record the chooser's `InitialDirectory`, readable
 `E2eTestingApi`.
 (Found 2026-12-09 while evaluating Test Case ID 745.)
 
-## A test cannot give the Image Chooser an image collection of its own
+## An e2e Bloom cannot be given a regional format
 
-The Image Chooser lists and searches the image collections installed on the machine, such as Art of
-Reading, under "This Computer". It reads them only from `ImageGalleryApi.LocalCollectionsBaseFolder`,
-which is always `%ProgramData%\SIL\ImageCollections`, and nothing under `--e2e` points it
-elsewhere. A CI runner has no collection there, and on a developer's machine the results depend on
-what is installed. Writing a fixture into that folder would change what every Bloom on the machine
-sees. So no test can search a small known collection, pick a picture from it and check what lands
-on the page. Cost: Test Case ID 801 ("Image Chooser") stays manual. Fix direction: under `--e2e`,
-give the machine-wide `%ProgramData%\SIL` folder a stand-in of the run's own, so a test can put a
-small collection (an `index.txt` and an `images` folder) in its `ImageCollections` before Bloom
-starts. Bloom builds two paths from that folder, `LocalCollectionsBaseFolder` and
-`ProjectContext.GetBloomCommonDataFolder()` (the machine's xMatter packs), so one override covers
-both. The fix in "Installed collections go in the machine's shared folder, not one of the run's
-own" redirects only the per-user `ProjectContext.AppDataPath`, which does not reach this folder.
-(Found 2026-12-09 while evaluating Test Case ID 801.)
+Bloom runs in the invariant culture and keeps the user's regional format in `UserCulture.Current`,
+which `UserCulture.UseInvariantCulture` reads from `CultureInfo.CurrentCulture` once, first thing
+in `Main` (BL-16981). On Windows, .NET takes that culture from the Windows user's regional format,
+so a Bloom started by the e2e fixture always runs in the format of whoever runs the suite, and
+nothing in `fixtures/launchBloom.ts` or under `--e2e` can choose another. The only way that the
+suite has to change it is `setWindowsCulture` in `helpers/installedBloom.ts`, which runs
+`Set-Culture` for the runner's own Windows user, and which therefore refuses to run anywhere but on
+CI. So no e2e test can check what a user with a comma-decimal format (such as English (Sweden))
+sees in a running Bloom: numbers and dates that Bloom shows or reads, sorted lists, the license
+dialog. The C# side is tested: `src/BloomTests/CommaDecimalUserTests.cs` sets `UserCulture` to
+sv-SE, and `.github/workflows/culture-sweep.yml` runs the whole C# suite weekly under fr-FR, tr-TR,
+th-TH and ar-SA. Cost: the running-Bloom part of Test Case ID 68 ("Comma Decimal Number Parsing")
+stays manual, and number-parsing bugs that only show in the UI go unseen until a user reports one.
+Fix direction, either of:
+
+- **A culture variant of an e2e run on CI**, as `culture-sweep.yml` is for the C# suite: a job that
+  runs `Set-Culture sv-SE` (or `fr-FR`) for its runner's user before Playwright starts, so that
+  every Bloom that the fixture starts has that format. This changes only test infrastructure, but
+  the suite would also need to know the format it runs in, for any test that reads a number or a
+  date off the screen.
+- **A test-only startup option**, such as `--user-culture sv-SE` that `--e2e` honours, read in
+  `UserCulture.UseInvariantCulture` in place of the Windows format, with a matching option on
+  `bloomApp.restart`. This is a product change, but it lets one spec, on any machine, check a
+  chosen format.
+
+(Found 2026-12-21 while evaluating Test Case ID 68 again.)
