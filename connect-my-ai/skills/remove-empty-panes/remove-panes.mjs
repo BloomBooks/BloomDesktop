@@ -15,7 +15,12 @@ import {
     layoutAgainEdit,
     parseBook,
 } from "../../tools/lib/books.mjs";
-import { isBare, readAreas, withoutPanes } from "../../tools/lib/panes.mjs";
+import {
+    isBare,
+    readAreas,
+    thicknessOf,
+    withoutPanes,
+} from "../../tools/lib/panes.mjs";
 
 const kUsage = `Takes empty panes out of books, by a plan that plan-panes.mjs made. A dry run unless you say --write.
 
@@ -76,6 +81,23 @@ function removePanes(html, panes) {
         if (full.length) {
             problems.push(
                 `${name}: pane ${full.map((p) => p.pane || "(whole page)").join(", ")} is not empty. Skipped the page`,
+            );
+            continue;
+        }
+        // The suggestion was made for what lay beside each pane, and for a strip as thin as it was.
+        const isAsPlanned =
+            `${areas.map((a) => `${a.path} ${a.kind}`)}` === `${planned}` &&
+            wanted.every(
+                (p) =>
+                    Number(
+                        thicknessOf(
+                            areas.find((a) => a.path === p.pane),
+                        ).toFixed(1),
+                    ) === p.thickness,
+            );
+        if (!isAsPlanned) {
+            problems.push(
+                `${name}: its panes hold something else than in the plan, or have another size. Skipped. Make a new plan for this book`,
             );
             continue;
         }

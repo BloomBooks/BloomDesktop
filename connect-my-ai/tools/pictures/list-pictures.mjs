@@ -78,15 +78,19 @@ async function describePictures(pictures, folder, browser) {
         ? (await measureBook(browser, folder, {}, measurePictures)).found
         : [];
     return pictures.map(
-        ({ page, pageId, name, exists, bytes, size, credit, estimate }) => {
-            const same = drawn.filter(
-                (d) =>
-                    d.pageId === pageId &&
-                    d.name.normalize("NFC") === name.normalize("NFC"),
-            );
-            const inches = same.length
-                ? Math.max(...same.map((d) => d.inches))
-                : undefined;
+        ({ page, pageId, name, exists, bytes, size, credit, estimate }, i) => {
+            const isSame = (d) =>
+                d.pageId === pageId &&
+                d.name.normalize("NFC") === name.normalize("NFC");
+            const same = drawn.filter(isSame).map((d) => d.inches);
+            // A page can show one file several times. Both lists have them in the order of the page. When some
+            // are not drawn, nobody knows which, and the largest stands for all.
+            const inches =
+                same.length === pictures.filter(isSame).length
+                    ? same[pictures.slice(0, i).filter(isSame).length]
+                    : same.length
+                      ? Math.max(...same)
+                      : undefined;
             const inFile = bytes && readCredit(bytes);
             return {
                 page,

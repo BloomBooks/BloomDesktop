@@ -19,7 +19,8 @@ function foldersOfOurBloom(packageFolder) {
 
 /**
  * The folders to look in for a file that comes with Bloom: of the Bloom that this package came with, and
- * then of every Bloom installed here, the ordinary release first.
+ * then of every Bloom installed here, the ordinary release first. Bloom's older installer has no "current", but a
+ * folder for each version, such as app-6.2.7114, and there only the newest counts.
  */
 export function installedBlooms(packageFolder = kPackage) {
     const root = localAppData();
@@ -29,7 +30,18 @@ export function installedBlooms(packageFolder = kPackage) {
     return [
         process.env.BLOOM_FOLDER, // For an installation in an unusual place.
         ...foldersOfOurBloom(packageFolder),
-        ...names.sort((a, b) => rank(a) - rank(b)).map((n) => path.join(root, n, "current")),
+        ...names
+            .sort((a, b) => rank(a) - rank(b))
+            .map((n) => path.join(root, n))
+            .filter((product) => fs.statSync(product).isDirectory())
+            .map((product) => {
+                const versions = fs.readdirSync(product).filter((n) => /^app-\d/.test(n));
+                versions.sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+                const current = path.join(product, "current");
+                return fs.existsSync(current) || !versions.length
+                    ? current
+                    : path.join(product, versions[0]);
+            }),
     ].filter((f) => f && fs.existsSync(f));
 }
 

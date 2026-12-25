@@ -701,8 +701,13 @@ export function done(given, description, options = {}) {
     const previous = snapshots.find("latest");
     let tree = snapshots.storeCurrentState();
     let books = groupByBook(snapshots.diff(previous.tree, tree));
-    const bare = (names) => (names ?? []).map((b) => b.replace(/[\\/]+$/, ""));
-    const only = bare(options.only);
+    // A book that got a new folder differs under both names, and either of them means the book.
+    const renamed = [...matchRenamedBooks(snapshots, previous.tree, tree)];
+    const foldersOf = (names) =>
+        (names ?? [])
+            .map((b) => b.replace(/[\\/]+$/, ""))
+            .flatMap((b) => renamed.find((pair) => pair.includes(b)) ?? [b]);
+    const only = foldersOf(options.only);
     if (only.length && !books.some((b) => only.includes(b.book)))
         return result(snapshots, {
             snapshot: previous.number,
@@ -710,7 +715,7 @@ export function done(given, description, options = {}) {
         });
     const except = only.length
         ? books.map((b) => b.book).filter((name) => !only.includes(name))
-        : bare(options.except);
+        : foldersOf(options.except);
     for (const name of except)
         if (!books.some((b) => b.book === name))
             throw new ToolError(

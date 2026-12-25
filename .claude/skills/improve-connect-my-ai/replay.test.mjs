@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { foldersTouched, prepareReplay } from "./replay.mjs";
+import { foldersTouched, prepareReplay, replayEnvironment } from "./replay.mjs";
 
 const kGuide = fileURLToPath(
     new URL("../../../connect-my-ai", import.meta.url),
@@ -89,4 +89,20 @@ test("a call that names a forbidden folder is found in each way of writing the p
         0,
         "what the person or a tool wrote is no call of the AI",
     );
+});
+
+test("the Claude of a replay does not find out that a Claude Code session started it", () => {
+    const environment = replayEnvironment(
+        {
+            CLAUDECODE: "1",
+            CLAUDE_CODE_CHILD_SESSION: "1",
+            CLAUDE_CONFIG_DIR: "C:/mine",
+            PATH: "C:/programs",
+        },
+        "C:/clean",
+    );
+    assert.deepEqual(environment, {
+        CLAUDE_CONFIG_DIR: path.resolve("C:/clean"),
+        PATH: "C:/programs",
+    });
 });

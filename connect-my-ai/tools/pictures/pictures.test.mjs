@@ -251,6 +251,118 @@ test("check-fit --before leaves out what was so already, and reads a snapshot", 
     assert.deepEqual(faultsOf(json()), ["page 2: near the edge"]);
 });
 
+// Four texts, of which the first two lie on each other, and the last two do when `second` is 0.
+const twoPairs = (first, second) =>
+    kStyle(
+        `.bloom-translationGroup{position:absolute}${[
+            0,
+            first,
+            100,
+            100 + second,
+        ]
+            .map(
+                (top, i) =>
+                    `.bloom-translationGroup:nth-child(${i + 1}){top:${top}px}`,
+            )
+            .join("")}`,
+    );
+const kFourTexts = [
+    page(
+        1,
+        ["The cat sat.", "It ran.", "A dog came.", "It barked."]
+            .map((words) => group(textBox("en", words)))
+            .join(""),
+    ),
+];
+for (const { name, before, after, expected } of [
+    {
+        name: "two more texts on each other, on a page that had two already",
+        before: [0, 30],
+        after: [0, 0],
+        expected: ["A,It: it was not so before"],
+    },
+    {
+        name: "one pair of texts apart, and another on each other",
+        before: [0, 30],
+        after: [30, 0],
+        expected: ["A,It: it was not so before"],
+    },
+    {
+        name: "the same two texts on each other",
+        before: [0, 30],
+        after: [0, 30],
+        expected: [],
+    },
+])
+    test(`check-fit --before: ${name}`, (t) => {
+        const { old, now } = makePair(t, {
+            before: { pages: kFourTexts, head: twoPairs(...before) },
+            after: { pages: kFourTexts, head: twoPairs(...after) },
+        });
+        const { json } = run(
+            "check-fit",
+            now.folder,
+            "--before",
+            old.folder,
+            "--json",
+        );
+        const found = json().books[0].pages[0].faults.map(
+            (f) =>
+                `${[...f.text.matchAll(/“(.*?)”/g)].map((m) => m[1])}: ${f.was}`,
+        );
+        assert.deepEqual(found, expected);
+    });
+
+test("check-fit --before: two more texts on each other, on a page that got another text", (t) => {
+    const more = kFourTexts.map((p) =>
+        p.replace(/<\/div><\/div>$/, `${group(textBox("en", "End."))}$&`),
+    );
+    const { old, now } = makePair(t, {
+        before: { pages: kFourTexts, head: twoPairs(0, 30) },
+        after: {
+            pages: more,
+            head: twoPairs(0, 0).replace(
+                "</style>",
+                ".bloom-translationGroup:nth-child(5){top:180px}</style>",
+            ),
+        },
+    });
+    const options = ["--before", old.folder, "--json"];
+    const found = faultsOf(run("check-fit", now.folder, ...options).json());
+    assert.deepEqual(found, ["page 1: overlaps", "page 1: words appeared"]);
+});
+
+test("check-fit --before: a text that is cut off now, beside one that was already", (t) => {
+    const pages = [
+        page(
+            1,
+            group(textBox("en", "One two three four.")) +
+                group(textBox("en", "The cat sat.")),
+        ),
+    ];
+    const cut = (...numbers) =>
+        kStyle(
+            numbers
+                .map(
+                    (n) =>
+                        `.bloom-translationGroup:nth-child(${n}){height:12px;overflow:hidden}`,
+                )
+                .join(""),
+        );
+    const { old, now } = makePair(t, {
+        before: { pages, head: cut(1) },
+        after: { pages, head: cut(1, 2) },
+    });
+    const options = ["--before", old.folder, "--json"];
+    const { json } = run("check-fit", now.folder, ...options);
+    const { faults } = json().books[0].pages[0];
+    assert.deepEqual(
+        faults.map((f) => f.kind),
+        ["cut off"],
+    );
+    assert.match(faults[0].text, /The cat sat/);
+});
+
 test("check-fit names a font that is not on the computer", (t) => {
     const { folder, makeBook } = makeCollection(t);
     makeBook("Cat", {
@@ -378,6 +490,40 @@ test("--before shows only the pages that look different", (t) => {
     assert.ok(sizeOf(files[0]).width > 800);
 });
 
+test("two pages with the same printed number have a picture each", (t) => {
+    const twice = (words) => [
+        page(1, group(textBox("en", words))),
+        page(1, group(textBox("en", `${words} Again.`)), {
+            classes: "numberedPage customPage bloom-startPageNumbering",
+        }).replace('id="page-1"', 'id="again"'),
+    ];
+    const { old, now } = makePair(t, {
+        before: { pages: twice("The cat sat.") },
+        after: { pages: twice("The dog sat.") },
+    });
+    const picturesOf = (out, ...options) => {
+        const [{ files }] = run(
+            "page-pictures",
+            now.folder,
+            "--out",
+            path.join(now.root, out),
+            "--json",
+            ...options,
+        ).json();
+        const [one, two] = files.map((f) => fs.readFileSync(f));
+        assert.equal(one.equals(two), false, files.join());
+        return files.map((f) => path.basename(f));
+    };
+    assert.deepEqual(picturesOf("single", "--pages", "1"), [
+        "Cat page 1.png",
+        "Cat page 1 (2).png",
+    ]);
+    assert.deepEqual(picturesOf("pairs", "--before", old.folder), [
+        "Cat page 1 before and after.png",
+        "Cat page 1 before and after (2).png",
+    ]);
+});
+
 test("a page that is not there is refused, with the pages that are", (t) => {
     const { root, folder, makeBook } = makeCollection(t);
     makeBook("Cat", { pages: kTwoPages, head: kStyle() });
@@ -451,6 +597,24 @@ test("list-pictures uses printed page numbers, and lists places without a pictur
     const { out } = run("list-pictures", folder, "--estimate");
     assert.match(out, / page 2: cat\.png/);
     assert.match(out, / page 3: NO PICTURE YET: 1 empty picture box\n/);
+});
+
+test("list-pictures gives each place of a repeated picture its own resolution", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    const cat = picture("cat.svg.png");
+    makeBook("Cat", {
+        pages: [page(1, cat + cat)],
+        head: kStyle(
+            "img{display:block;height:20px;width:300px}.bloom-canvas:last-child img{width:75px}",
+        ),
+        files: { "cat.svg.png": fakePng(300, 20) },
+    });
+    const dotsPerInch = (...options) =>
+        run("list-pictures", folder, "--json", ...options)
+            .json()[0]
+            .pictures.map((p) => p.dotsPerInch);
+    assert.deepEqual(dotsPerInch(), [96, 384]);
+    assert.deepEqual(dotsPerInch("--below", "150"), [96]);
 });
 
 test("list-pictures --below keeps the coarser pictures, and refuses what is not a number", (t) => {

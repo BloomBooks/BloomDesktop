@@ -255,7 +255,13 @@ function comparePages(old, now, pairs, removed, added, found) {
                 page: b.name,
                 detail: `${b.size || "none"} to ${a.size || "none"}`,
             });
-        const marks = [without(b.marks, a.marks), without(a.marks, b.marks)];
+        let marks = [without(b.marks, a.marks), without(a.marks, b.marks)];
+        // The same marks may be on other parts of the page, as when another answer of a quiz is the right one.
+        if (!marks.some((m) => m.length))
+            marks = [
+                without(b.placedMarks, a.placedMarks),
+                without(a.placedMarks, b.placedMarks),
+            ];
         if (!b.matter && marks.some((m) => m.length))
             list.push({
                 change: "settings on the page",
@@ -396,6 +402,13 @@ function comparePlacesOnPictures(pairs, found) {
     }
 }
 
+/**
+ * Added to a change that adds something, when that is on a page which is itself new. The name of a page does not
+ * tell, because a new page gets the number that another page had before.
+ */
+const onAddedPage = (page, addedPages) =>
+    addedPages.includes(page) && !page.matter ? { isOnAddedPage: true } : {};
+
 // ---- text ----
 
 const excerpt = (text, max = 160) =>
@@ -533,6 +546,7 @@ function compareText(old, now, pairs, removedPages, addedPages, found) {
             lang: text.lang,
             after: excerpt(text.text),
             ...(isByBloom && { isByBloom }),
+            ...onAddedPage(page, addedPages),
         });
 
     compareBookData(old.data, now.data, found);
@@ -726,12 +740,13 @@ function comparePictures(
             nowName: p.name,
             left: [],
             right: onPage(now, p),
+            isNew: onAddedPage(p, addedPages),
         })),
     ];
     const lost = [];
     const gained = [];
     const pagesUsing = new Map();
-    for (const { name, nowName, left, right } of groups) {
+    for (const { name, nowName, left, right, isNew } of groups) {
         const inOrder = [...left];
         const same = takePairs(left, right, (b, a) => b.name === a.name).sort(
             (x, y) => inOrder.indexOf(x[0]) - inOrder.indexOf(y[0]),
@@ -762,7 +777,7 @@ function comparePictures(
                 detail: `now ${right.shift().name}`,
             });
         left.forEach((p) => lost.push({ page: name, picture: p }));
-        right.forEach((p) => gained.push({ page: nowName, picture: p }));
+        right.forEach((p) => gained.push({ page: nowName, picture: p, isNew }));
     }
     for (const [x, y] of takePairs(
         lost,
@@ -785,8 +800,13 @@ function comparePictures(
     }
     for (const { page, picture } of lost)
         changes.push({ change: "removed", page, picture: picture.name });
-    for (const { page, picture } of gained) {
-        changes.push({ change: "added", page, picture: picture.name });
+    for (const { page, picture, isNew } of gained) {
+        changes.push({
+            change: "added",
+            page,
+            picture: picture.name,
+            ...isNew,
+        });
         if (!after.find(picture.name))
             found.problems.push(
                 `${page} uses the picture ${picture.name}, which is not in the book folder`,
@@ -873,6 +893,7 @@ function compareRecordings(
                     recordings.set(r.id, {
                         ...r,
                         page,
+                        isNew: onAddedPage(content, addedPages),
                         contentPages: isCopy ? 0 : 1,
                     });
                 else if (!isCopy) known.contentPages++;
@@ -930,6 +951,7 @@ function compareRecordings(
                 page: a.page,
                 recording: id,
                 text: excerpt(a.text, 80),
+                ...a.isNew,
             });
         if (
             a.contentPages > 1 &&
@@ -976,6 +998,12 @@ function compareRecordings(
                         ...what,
                         detail: `${x.trim || "whole"} to ${y.trim || "whole"}`,
                     });
+                if (x.volume !== y.volume)
+                    changes.push({
+                        change: `${word} volume changed`,
+                        ...what,
+                        detail: `${x.volume || "not set"} to ${y.volume || "not set"}`,
+                    });
             }
             for (const m of left)
                 changes.push({
@@ -984,7 +1012,12 @@ function compareRecordings(
                     [word]: m.name,
                 });
             for (const m of right)
-                changes.push({ change: `${word} added`, page, [word]: m.name });
+                changes.push({
+                    change: `${word} added`,
+                    page,
+                    [word]: m.name,
+                    ...onAddedPage(a, addedPages),
+                });
         }
 }
 
@@ -1009,13 +1042,80 @@ function flatten(value, prefix = "", into = new Map()) {
     return into;
 }
 
+// What Bloom assumes for a book that lacks the file, and writes into the first one that it makes
+// (AppearanceSettings.cs and PublishSettings.cs).
+const kAssumedSettings = {
+    "meta.json": {},
+    "appearance.json": {
+        cssThemeName: "legacy-5-6",
+        fullBleed: false,
+        "pageNumber-position": "automatic",
+        "pageNumber-show": true,
+        "pageNumber-left-margin-override": "unset",
+        "pageNumber-right-margin-override": "unset",
+        "cover-creditsRow-show": true,
+        "cover-title-L1-show": true,
+        "cover-title-L2-show": true,
+        "cover-title-L3-show": false,
+        "cover-topic-show": true,
+        "cover-languageName-show": true,
+        "topLevel-text-padding": "",
+    },
+    "publish-settings.json": {
+        audioVideo: {
+            format: "facebook",
+            pageTurnDelay: 3000,
+            motion: false,
+            playerSettings: "",
+            pageRange: [],
+        },
+        epub: {
+            howToPublishImageDescriptions: 0,
+            removeFontSizes: false,
+            mode: "fixed",
+        },
+        bloomPUB: {
+            motion: true,
+            imageSettings: { maxWidth: 1280, maxHeight: 720 },
+        },
+    },
+};
+
+/** What Bloom assumes for a book that lacks this settings file: a Map as from flatten. */
+function assumedSettings(name, book) {
+    const assumed = flatten(kAssumedSettings[name]);
+    if (name === "appearance.json") {
+        // The color of the cover is in the page file then.
+        const color = book.files
+            .get(book.pageFile)
+            ?.readText()
+            .match(
+                /\.bloom-page\.coverColor\s*\{[^}]*?background-color:\s*(#[0-9a-f]*|[a-z]+)/i,
+            )?.[1];
+        assumed.set(
+            "cover-background-color",
+            JSON.stringify(color ?? "#FFFFFF"),
+        );
+    }
+    return assumed;
+}
+
 function compareSettings(before, after, found) {
     for (const name of kSettingsFiles) {
         const files = [before.find(name), after.find(name)];
-        if (!files[0] || !files[1] || files[0].isSameAs(files[1])) continue;
+        const isEither = files[0] || files[1];
+        if (!isEither || (files[0] && files[1]?.isSameAs(files[0]))) continue;
+        const bookWithout = [before, after].find((_, i) => !files[i]);
+        const assumed = bookWithout ? assumedSettings(name, bookWithout) : [];
         let values;
         try {
-            values = files.map((f) => flatten(JSON.parse(f.readText())));
+            values = files.map(
+                (f) =>
+                    new Map([
+                        ...assumed,
+                        ...flatten(f ? JSON.parse(f.readText()) : {}),
+                    ]),
+            );
         } catch (error) {
             found.problems.push(`${name} is not valid JSON: ${error.message}`);
             continue;
@@ -1030,6 +1130,7 @@ function compareSettings(before, after, found) {
                     file: name,
                     field,
                     ...aroundDifference(b, a, 20, 100),
+                    ...(files[0] ? {} : { isInFirstFile: true }),
                 });
         }
     }

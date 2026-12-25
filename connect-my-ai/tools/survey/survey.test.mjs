@@ -100,7 +100,7 @@ const missing = (...args) =>
 test("whats-missing: usage", () =>
     checkUsage(import.meta.url, "./whats-missing.mjs"));
 
-for (const { name, content, files = {}, expected } of [
+for (const { name, content, classes, files = {}, expected } of [
     {
         name: "nothing",
         content: group(textBox("en", "It ran.", { id: "s1" })),
@@ -172,12 +172,64 @@ for (const { name, content, files = {}, expected } of [
         content: picture("placeHolder.png"),
         expected: ["no picture yet", "blank page"],
     },
+    {
+        name: "a paragraph of which one sentence has no sound",
+        content: group(
+            textBox(
+                "en",
+                '<p><span class="audio-sentence" id="s1">It ran.</span> It fell.</p>',
+            ),
+        ),
+        expected: ["no recording"],
+    },
+    {
+        name: "a box that waits for a video",
+        content:
+            '<div class="bloom-videoContainer bloom-noVideoSelected"></div>',
+        expected: ["blank page"],
+    },
+    {
+        name: "a video without a file",
+        content: '<div class="bloom-videoContainer"><video></video></div>',
+        expected: ["blank page"],
+    },
+    {
+        name: "a video",
+        content:
+            '<div class="bloom-videoContainer"><video><source src="video/a.mp4"></source></video></div>',
+        expected: [],
+    },
+    {
+        name: "a box that waits for an activity",
+        content:
+            '<div class="bloom-widgetContainer bloom-noWidgetSelected"></div>',
+        expected: ["blank page"],
+    },
+    {
+        name: "an activity",
+        content:
+            '<div class="bloom-widgetContainer"><iframe src="activities/a/index.html"></iframe></div>',
+        expected: [],
+    },
+    {
+        name: "a box that waits for an activity, on a page made for one",
+        content:
+            '<div class="bloom-widgetContainer bloom-noWidgetSelected"></div>',
+        classes: "numberedPage bloom-interactive-page",
+        expected: ["blank page"],
+    },
+    {
+        name: "a game without text",
+        content: "",
+        classes: "numberedPage bloom-interactive-page",
+        expected: [],
+    },
 ])
     test(`whats-missing: ${name}`, (t) => {
         const { folder, makeBook } = makeCollection(t);
         makeBook("Cat", {
             pages: [
-                page(1, content),
+                page(1, content, { classes }),
                 page(2, group(textBox("en", "End.", { id: "s1" }))),
             ],
             files: {

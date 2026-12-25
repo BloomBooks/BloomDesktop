@@ -87,7 +87,8 @@ several places is right.
 ## Music and sound effects
 
 - `data-backgroundaudio="tune.mp3"` on a **page** plays music from that page on, until another page has the attribute.
-  An empty value stops it. `data-backgroundaudiovolume` is a number up to 1. The file is in `audio/`.
+  `none` stops it, and so does an empty value. `data-backgroundaudiovolume` is a number up to 1. The file is in
+  `audio/`.
 - For front and back matter, the attributes are also kept in the data div. See `data-xmatter-page` in
   [data-div.md](data-div.md).
 - `data-sound` on an element of an activity or canvas, and `data-correct-sound` and `data-wrong-sound` on an activity

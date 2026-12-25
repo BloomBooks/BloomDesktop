@@ -276,11 +276,18 @@ function readContent(root, isDataDiv) {
 
         for (const name of kSoundAttributes) {
             const value = attr(node, name);
-            if (value && value !== "none")
-                content.sounds.push({
-                    name: fileNameFromUrl(value),
-                    use: name,
-                });
+            const isMusic = name === "data-backgroundaudio";
+            // Music that is turned off is "none", or empty from an older Bloom. Without the attribute, the music of
+            // the page before goes on, and a game plays Bloom's own sounds. Only for data-sound is "none" the same
+            // as nothing.
+            if (isMusic ? value === undefined : !value) continue;
+            if (name === "data-sound" && value === "none") continue;
+            content.sounds.push({
+                name: fileNameFromUrl(value) || "none",
+                use: name,
+                volume:
+                    (isMusic && attr(node, "data-backgroundaudiovolume")) || "",
+            });
         }
         if (list.includes("audio-sentence") && attr(node, "id"))
             content.recordings.push({
@@ -501,7 +508,7 @@ function readPage(node) {
         activity: [attr(node, "data-activity"), attr(node, "data-tool-id")]
             .filter(Boolean)
             .join(" "),
-        marks: readMarks(node),
+        ...readMarks(node),
         canvases: readCanvases(node),
         looseText: readableText(marginBoxes.map(textOutsideBoxes).join(" ")),
         layout,
@@ -518,34 +525,62 @@ const kMarkAttribute =
 const kMarkClass =
     /^(bloom-borderstyle-.+|bloom-.+-border-off|bloom-background-gray|bloom-transparent|bloom-opaque|correct-answer|drag-item-.+)$/;
 
-/** The marks of a page, as a sorted list of words such as "data-href=#page-1". */
+// The parts of a page that are counted, to tell which of them has a mark. Bloom adds backgrounds and picture
+// descriptions by itself, so those are not counted.
+const kCountedParts = {
+    "checkbox-and-textbox-choice": "choice",
+    "player-button": "button",
+    "bloom-translationGroup": "text box",
+    "bloom-canvas-element": "thing on a picture",
+    "bloom-cell": "cell",
+};
+const kNotCounted = ["bloom-backgroundImage", "bloom-imageDescription"];
+
+/**
+ * The marks of a page, as a sorted list of words such as "data-href=#page-1", and as `placedMarks` the same with
+ * the part of the page that has each, such as "correct-answer (choice 2)".
+ */
 function readMarks(page) {
-    return (
-        [page, ...all(page, kEvery)]
-            .filter((n) => !has(n, "bloom-ui"))
-            .flatMap((n) => {
-                const isGroup = has(n, "bloom-translationGroup");
-                const languages = attr(n, "data-default-languages");
-                const order = attr(n, "tabindex");
-                return [
-                    ...n.attrs
-                        .filter((a) => kMarkAttribute.test(a.name) && a.value)
-                        .map((a) => `${a.name}=${a.value}`),
-                    ...classes(n).filter((c) => kMarkClass.test(c)),
-                    isGroup &&
-                        languages &&
-                        !/^auto$/i.test(languages) &&
-                        `languages=${languages}`,
-                    isGroup && Number(order) > 0 && `reading order ${order}`,
-                ].filter(Boolean);
-            })
-            .sort()
-            // Bloom repeats the motion of an old book on a part inside the canvas.
-            .filter(
-                (mark, i, marks) =>
-                    !/rect=/.test(mark) || mark !== marks[i - 1],
-            )
-    );
+    const counts = {};
+    const partOf = (n) => {
+        const part = classes(n).find((c) => Object.hasOwn(kCountedParts, c));
+        if (!part || kNotCounted.some((c) => has(n, c))) return undefined;
+        counts[part] = (counts[part] ?? 0) + 1;
+        return `${kCountedParts[part]} ${counts[part]}`;
+    };
+    const found = [page, ...all(page, kEvery)]
+        .filter((n) => !has(n, "bloom-ui"))
+        .flatMap((n) => {
+            const part = partOf(n);
+            const isGroup = has(n, "bloom-translationGroup");
+            const languages = attr(n, "data-default-languages");
+            const order = attr(n, "tabindex");
+            return [
+                ...n.attrs
+                    .filter((a) => kMarkAttribute.test(a.name) && a.value)
+                    .map((a) => `${a.name}=${a.value}`),
+                ...classes(n).filter((c) => kMarkClass.test(c)),
+                isGroup &&
+                    languages &&
+                    !/^auto$/i.test(languages) &&
+                    `languages=${languages}`,
+                isGroup && Number(order) > 0 && `reading order ${order}`,
+            ]
+                .filter(Boolean)
+                .map((mark) => ({ mark, part }));
+        })
+        .sort((x, y) => (x.mark < y.mark ? -1 : x.mark > y.mark ? 1 : 0))
+        // Bloom repeats the motion of an old book on a part inside the canvas.
+        .filter(
+            ({ mark }, i, marks) =>
+                !/rect=/.test(mark) || mark !== marks[i - 1]?.mark,
+        );
+    return {
+        marks: found.map(({ mark }) => mark),
+        placedMarks: found.map(({ mark, part }) =>
+            part && !/rect=/.test(mark) ? `${mark} (${part})` : mark,
+        ),
+    };
 }
 
 /** Text placed straight in a page, where Bloom gives no way to edit it. */
@@ -575,7 +610,7 @@ function readBookData(node) {
             raw: raw.trim(),
             text: readableText(raw),
             formatting: innerFormatting(child),
-            picture: /^coverImage/.test(key)
+            picture: /^coverImage\d*$/.test(key)
                 ? {
                       ...readPicture(
                           child,

@@ -1,5 +1,6 @@
 // The text of one language across books, for the tools in this folder and for skills/find-misspellings.
 
+import path from "node:path";
 import { plural, ToolError, writeOutput } from "../lib/command.mjs";
 import { kKinds, readBooks } from "../lib/books.mjs";
 import { countWords, kUsualMarks, splitWords } from "../lib/words.mjs";
@@ -21,12 +22,18 @@ export const kTextHelp = `  --lang <tag>          the language, such as snk. Wit
                         The title is always included, once for each book.
   --shown-only          only text that shows on the page, not that of hidden languages`;
 
-/** The wanted paragraphs: { problems, texts }, where each text also has its `book`. */
+/** The wanted paragraphs: { problems, texts }, where each text also has its `book`, the name, with the place where two books share it. */
 export function readTexts(given, options) {
-    const { books, problems } = readBooks(given, ({ name, texts }) => ({
+    const { books, problems } = readBooks(given, ({ name, folder, texts }) => ({
         name,
+        folder,
         texts,
     }));
+    // Books of two collections can have one name, and a list tells books apart by it.
+    const names = books.map((b) => b.name);
+    for (const book of books)
+        if (names.filter((n) => n === book.name).length > 1)
+            book.name += ` (in ${path.dirname(book.folder)})`;
     if (!options.lang)
         throw new ToolError(
             `Choose a language with --lang.\n${languagesIn(books)}`,

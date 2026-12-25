@@ -16,6 +16,7 @@ import {
     neighbors,
     pathWithout,
     readAreas,
+    thicknessOf,
     touching,
 } from "../../tools/lib/panes.mjs";
 
@@ -77,7 +78,7 @@ function judge(area, place, theme) {
         area.kind === "empty video or activity box"
     )
         return keep(`an ${area.kind}: the page may be unfinished`);
-    const thickness = area.isUpAndDown ? area.height : area.width;
+    const thickness = thicknessOf(area);
     if (area.kind === "empty text box")
         return thickness > kLarge
             ? keep(
@@ -157,7 +158,7 @@ function emptyPanes(book) {
                     page: page.name,
                     pageId: page.id,
                     pane: area.path,
-                    // So that remove-panes.mjs can tell a page that changed from one that is done.
+                    // So that remove-panes.mjs can tell a page as it was from one that changed and one that is done.
                     panesOfPage: areas.map((a) => `${a.path} ${a.kind}`),
                     holds: area.kind,
                     place,
@@ -168,11 +169,7 @@ function emptyPanes(book) {
                     percentOfPage: Number(
                         ((area.width * area.height) / 100).toFixed(1),
                     ),
-                    thickness: Number(
-                        (area.isUpAndDown ? area.height : area.width).toFixed(
-                            1,
-                        ),
-                    ),
+                    thickness: Number(thicknessOf(area).toFixed(1)),
                     ...judge(area, place, theme),
                 };
             });

@@ -26,6 +26,7 @@ import {
     split,
     textBox,
 } from "./testing.mjs";
+import { installedBlooms } from "./installed-bloom.mjs";
 import { pathWithout, shareEdits } from "./panes.mjs";
 import { styleSize, styleSizeEdit } from "./styles.mjs";
 import { escapeHtml, unescapeXml } from "./command.mjs";
@@ -84,6 +85,19 @@ test("one paragraph is one text, also when recording marks divide a word", (t) =
     assert.equal(story.length, 1);
     assert.equal(story[0].text, "The cat sat.\nIt ran.");
     assert.equal(story[0].recording, "some");
+});
+
+test("a paragraph is recorded only when all of its text is", (t) => {
+    const { makeBook } = makeCollection(t);
+    const s1 = '<span class="audio-sentence" id="s1">The cat sat.</span>';
+    const recordingOf = (paragraph) => {
+        const pages = [page(1, group(textBox("en", `<p>${paragraph}</p>`)))];
+        const folder = makeBook("Cat", { pages, files: { "audio/s1.mp3": "x" } });
+        return readBook({ folder }).texts.find((x) => x.kind === "story").recording;
+    };
+    assert.equal(recordingOf(`${s1} `), "yes");
+    assert.equal(recordingOf(`${s1} It ran.`), "some");
+    assert.equal(recordingOf(`${s1.replace("s1", "s2")} It ran.`), "none yet");
 });
 
 test("page numbers follow what is printed, and else Bloom's way to count", (t) => {
@@ -343,3 +357,29 @@ for (const [name, head] of [
         assert.equal(marked.match(/pageLayoutUpdateLevel/g).length, 1);
         assert.match(marked, /^\uFEFF<html><head><meta name="pageLayoutUpdateLevel" content="-1"><\/meta>\s*<\/head>/);
     });
+
+// ---- the installed Bloom ----
+
+test("a Bloom from the older installer is found in the folder of its newest version", (t) => {
+    const { root } = makeCollection(t);
+    const make = (...names) => fs.mkdirSync(path.join(root, ...names), { recursive: true });
+    make("Bloom", "app-6.2.99");
+    make("Bloom", "app-6.2.7114");
+    make("Bloom", "packages");
+    make("BloomBeta", "app-6.2.7114");
+    make("BloomBeta", "current");
+    make("BloomConnectMyAI", "snapshots");
+    fs.writeFileSync(path.join(root, "Bloom.log"), "");
+    const before = { LOCALAPPDATA: process.env.LOCALAPPDATA, BLOOM_FOLDER: process.env.BLOOM_FOLDER };
+    t.after(() => {
+        for (const [name, value] of Object.entries(before))
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+    });
+    process.env.LOCALAPPDATA = root;
+    delete process.env.BLOOM_FOLDER;
+    assert.deepEqual(installedBlooms(), [
+        path.join(root, "Bloom", "app-6.2.7114"),
+        path.join(root, "BloomBeta", "current"),
+    ]);
+});
