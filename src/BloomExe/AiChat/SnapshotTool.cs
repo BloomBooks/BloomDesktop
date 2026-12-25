@@ -25,16 +25,20 @@ namespace Bloom.AiChat
             );
 
         /// <summary>
-        /// Every snapshot of the collection, oldest first: { snapshot, kind, description, booksChanged }.
+        /// Every snapshot of the collection, oldest first: { snapshot, kind, description, booksChanged,
+        /// byOther }, where byOther is whether another AI than that of the conversation recorded it.
         /// Empty if there are none yet.
         /// </summary>
-        public static List<JObject> List(string collectionFolder)
+        /// <param name="chatId">the conversation. See BookLock.ChatId.</param>
+        public static List<JObject> List(string collectionFolder, string chatId)
         {
             // It fails when the collection has no snapshots yet.
             var (code, output, _) = RunTool(
                 "snapshot/snapshot.mjs",
                 "list",
                 collectionFolder,
+                "--chat",
+                chatId,
                 "--json"
             );
             return code == 0
@@ -43,15 +47,16 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Put back everything that an AI changed after a snapshot. Returns what snapshot.mjs says:
+        /// Put back everything that the AI of a conversation changed after a snapshot. Returns what snapshot.mjs says:
         /// { restored: [{ book }], refused, inTheWay: [{ book }] }. It refuses, and changes nothing,
-        /// when the person has changed one of those books since (what Bloom does to a book by itself does
+        /// when the person or another AI has changed one of those books since (what Bloom does to a book by itself does
         /// not count), unless
         /// <paramref name="overwriteLaterEdits"/> is true. With <paramref name="dryRun"/>, it only says
         /// what it would do.
         /// </summary>
         public static JObject Restore(
             string collectionFolder,
+            string chatId,
             int snapshot,
             bool overwriteLaterEdits,
             bool dryRun = false
@@ -62,6 +67,8 @@ namespace Bloom.AiChat
                 "restore",
                 collectionFolder,
                 snapshot.ToString(),
+                "--chat",
+                chatId,
                 "--json",
             };
             if (overwriteLaterEdits)
@@ -81,6 +88,7 @@ namespace Bloom.AiChat
         /// <param name="isOfAi">whether a change to the book with this folder name must be the AI's</param>
         public static List<string> RecordUnfinishedWork(
             string collectionFolder,
+            string chatId,
             Func<string, bool> isOfAi
         )
         {
@@ -95,7 +103,7 @@ namespace Bloom.AiChat
                 return books;
             RunToolOrThrow(
                 "snapshot/snapshot.mjs",
-                new[] { "done", collectionFolder, "Not finished" }
+                new[] { "done", collectionFolder, "Not finished", "--chat", chatId }
                     .Concat(books.SelectMany(b => new[] { "--only", b }))
                     .ToArray()
             );

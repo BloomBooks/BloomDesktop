@@ -46,7 +46,8 @@ const kUsage = `Keeps copies of a Bloom collection so that changes can be undone
       Where the copies are kept and how much disk space they use.
 
 <collection> is the folder that holds the .bloomCollection file. <snapshot> is a number from list, or
-"latest". Options: --json; --moved-from <old folder> when the collection was moved and is not
+"latest". Bloom uses --chat <id>, to list and restore only what the AI of one conversation did; what
+another AI did then counts as the person's edits. Options: --json; --moved-from <old folder> when the collection was moved and is not
 recognised. Exit code: 0 done, 1 failed, 2 refused in order to protect the person's edits.`;
 
 // ---------------------------------------------------------------------------------------------
@@ -379,7 +380,9 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
 
 /** One collection and the copies kept for it. */
 class Snapshots {
-    constructor(collection, store, notes = []) {
+    /** @param chat the conversation of Bloom's AI Helper that the caller belongs to, or undefined */
+    constructor(collection, store, notes, chat) {
+        this.chat = chat;
         this.collection = collection;
         this.store = store;
         this.notes = notes;
@@ -411,8 +414,8 @@ class Snapshots {
             .filter(Boolean)
             .map((record, index) => {
                 const [sha, tree, when, body] = record.split("\0");
-                const [, kind, description] = body.match(
-                    /^(\w+): ([\s\S]*?)\s*$/,
+                const [, kind, description, chat] = body.match(
+                    /^(\w+): ([\s\S]*?)(?:\n\nChat: (\S+))?\s*$/,
                 );
                 return {
                     number: index + 1,
@@ -421,6 +424,7 @@ class Snapshots {
                     when,
                     kind,
                     description,
+                    chat,
                 };
             });
     }
@@ -480,7 +484,8 @@ class Snapshots {
 
     commit(tree, kind, description) {
         const parent = this.all().at(-1);
-        const message = `${kind}: ${description.replaceAll("\0", " ").trim()}`;
+        let message = `${kind}: ${description.replaceAll("\0", " ").trim()}`;
+        if (this.chat) message += `\n\nChat: ${this.chat}`;
         const args = ["commit-tree", tree, "-F", "-"];
         if (parent) args.push("-p", parent.sha);
         const sha = this.git(args, {
@@ -617,7 +622,11 @@ const inMegabytes = (bytes) =>
     `${Math.max(1, Math.round(bytes / kMegabyte)).toLocaleString("en-US")} MB`;
 
 /** Opens the copies kept for a collection. Used by the comparison tool too. */
-export function openSnapshots(given, { create = false, movedFrom } = {}) {
+export function openSnapshots(
+    given,
+    // Bloom sets that variable for the AI of its AI Helper.
+    { create = false, movedFrom, chat = process.env.CONNECT_MY_AI_CHAT } = {},
+) {
     const collection = findCollection(given);
     // Checked here so that a missing Git is the first thing reported, before any folder is made.
     runGit(["--version"]);
@@ -632,7 +641,7 @@ export function openSnapshots(given, { create = false, movedFrom } = {}) {
             );
         store = createStore(collection);
     }
-    return new Snapshots(collection, store, notes);
+    return new Snapshots(collection, store, notes, chat);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -769,6 +778,8 @@ export function list(given, options = {}) {
         snapshot: s.number,
         when: s.when,
         kind: s.kind,
+        // Whether another AI recorded it than the one of the conversation that the caller asks about.
+        byOther: options.chat ? s.chat !== options.chat : undefined,
         description: s.description,
         booksChanged: i ? groupByBook(changes[i - 1]).length : 0,
     }));
@@ -815,7 +826,9 @@ export function restore(given, name, only = [], options = {}) {
     const steps = states.slice(1).map((to, i) => [states[i], to]);
     snapshots.diffs(steps).forEach((changes, i) => {
         const snapshot = since[i]; // None holds what has changed after the latest one.
-        if (snapshot?.kind === "done" || snapshot?.kind === "restored") {
+        const isByAi =
+            snapshot?.kind === "done" || snapshot?.kind === "restored";
+        if (isByAi && (!options.chat || snapshot.chat === options.chat)) {
             changes.forEach((c) => byAi.add(bookOf(c.path)));
             return;
         }
@@ -1198,6 +1211,7 @@ function parseArguments(argv) {
         else if (arg === "--except") options.except.push(valueOf(arg));
         else if (arg === "--only") options.only.push(valueOf(arg));
         else if (arg === "--moved-from") options.movedFrom = valueOf(arg);
+        else if (arg === "--chat") options.chat = valueOf(arg);
         else if (arg.startsWith("--"))
             throw new ToolError(`Unknown option ${arg}\n\n${kUsage}`);
         else positional.push(arg);

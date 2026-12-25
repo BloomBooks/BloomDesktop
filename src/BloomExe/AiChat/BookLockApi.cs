@@ -145,13 +145,18 @@ namespace Bloom.AiChat
                 return "Using an AI to change the books of a Team Collection does not work yet.";
             var books = _collectionModel.TheOneEditableCollection.GetBookInfos().ToList();
             var selected = _collectionModel.GetSelectedBookOrNull();
+            string WhyNotFree(string id, string folder) =>
+                _bookLocks.IsLockedByAnother(id, chatId, processId)
+                    ? $"Another AI is changing the book in {folder} at this moment. Do not change it, and tell the person."
+                    : null;
             foreach (var asked in folders)
             {
                 var folder = Path.GetFullPath(asked).TrimEnd('\\', '/');
                 bool IsIt(string f) => ExternalApi.AreSameFolder(f, asked);
                 if (selected != null && IsIt(selected.FolderPath))
                 {
-                    var whyNot = WhyNotLockSelectedBook(selected);
+                    var whyNot =
+                        WhyNotFree(selected.ID, folder) ?? WhyNotLockSelectedBook(selected);
                     if (whyNot != null)
                         return whyNot;
                     // What the person typed must be in the file, where the AI will find it.
@@ -166,6 +171,8 @@ namespace Bloom.AiChat
                     ?? BookMetaData.FromFolder(folder)?.Id;
                 if (id == null)
                     return "There is no book at " + folder;
+                if (WhyNotFree(id, folder) is { } reason)
+                    return reason;
                 locked.Add((id, asked, folder));
             }
             return _bookLocks.Lock(locked.Select(b => (b.id, b.folder)), chatId, processId)

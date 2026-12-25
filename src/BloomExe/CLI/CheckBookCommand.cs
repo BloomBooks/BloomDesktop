@@ -57,6 +57,12 @@ namespace Bloom.CLI
             [JsonProperty("error", NullValueHandling = NullValueHandling.Ignore)]
             public string Error;
 
+            /// <summary>
+            /// Why the Publish tab would refuse to publish the book at all, or null if it would not.
+            /// </summary>
+            [JsonProperty("cannotPublish", NullValueHandling = NullValueHandling.Ignore)]
+            public string CannotPublish;
+
             [JsonProperty("bloomVersion")]
             public string BloomVersion = Shell.GetShortVersionInfo();
 
@@ -93,7 +99,9 @@ namespace Bloom.CLI
             Report report;
             try
             {
-                report = CheckBook(Path.TrimEndingDirectorySeparator(options.BookFolder));
+                report = CheckBook(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.BookFolder))
+                );
             }
             catch (Exception e)
             {
@@ -150,16 +158,44 @@ namespace Bloom.CLI
                         $"Bloom could not publish the book ({exitCode}). Its log has the details"
                     );
                 var settings = new CollectionSettings(settingsCopy);
+                var isDerivative = new BookData(source, settings, null).BookIsDerivative();
                 var report = Compare(
                     source,
                     new HtmlDom(XmlHtmlConverter.GetXmlDomFromHtmlFile(publishedPath)),
                     settings.Subscription,
-                    new BookData(source, settings, null).BookIsDerivative()
+                    isDerivative
+                );
+                report.CannotPublish = WhyCannotPublish(
+                    source,
+                    settings.Subscription,
+                    isDerivative || new BookInfo(bookFolder, false).IsPlayground
                 );
                 if (RobustFile.Exists(fontsPath))
                     report.FontProblems = RobustFile.ReadAllText(fontsPath).Trim();
                 return report;
             }
+        }
+
+        /// <summary>
+        /// Why the Publish tab would refuse to publish a book at all, or null if it would not. See
+        /// PublishModel.GetFeaturePreventingPublishingOrNull.
+        /// </summary>
+        /// <param name="mayUseEverything">true for a translation of another book, and for the Playground</param>
+        internal static string WhyCannotPublish(
+            HtmlDom source,
+            Subscription subscription,
+            bool mayUseEverything
+        )
+        {
+            var feature = mayUseEverything
+                ? null
+                : FeatureStatus.GetFirstFeatureThatIsInvalidForNewBooks(
+                    subscription,
+                    source.RawDom
+                );
+            return feature == null
+                ? null
+                : $"Page {feature.FirstPageNumber} uses {feature.FeatureName}, for which this collection needs a {feature.SubscriptionTier} subscription.";
         }
 
         /// <summary>

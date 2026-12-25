@@ -228,6 +228,42 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public void MakeFiles_WithoutASessionFile_TooLarge_LeavesOutTheOldestPictures()
+        {
+            string Paste(string name)
+            {
+                var path = _folder.Combine(name);
+                File.WriteAllBytes(path, MakePicture(50, 50));
+                return path;
+            }
+            var messages = new List<AiChatMessage>
+            {
+                new AiChatMessage
+                {
+                    kind = "person",
+                    text = "Two",
+                    images = new List<string> { Paste("old.png"), Paste("new.png") },
+                },
+            };
+            var destination = Directory.CreateDirectory(_folder.Combine("files")).FullName;
+            var all = AiTranscript.MakeFiles(null, messages, destination, long.MaxValue);
+            Assert.That(all.Length, Is.EqualTo(3), "sanity check");
+
+            var some = AiTranscript.MakeFiles(
+                null,
+                messages,
+                destination,
+                all.Sum(f => new FileInfo(f).Length) - 1
+            );
+
+            Assert.That(
+                some.Select(Path.GetFileNameWithoutExtension),
+                Is.EqualTo(new[] { "AI Helper conversation", "new" })
+            );
+            Assert.That(File.ReadAllText(some[0]), Does.Contain("left out 1 of the pictures"));
+        }
+
+        [Test]
         public void MakeFiles_WithoutASessionFile_WritesTheConversationAndThePastedPictures()
         {
             var picture = _folder.Combine("pasted-1.png");

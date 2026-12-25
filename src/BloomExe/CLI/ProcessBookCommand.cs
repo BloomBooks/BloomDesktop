@@ -240,6 +240,9 @@ namespace Bloom.CLI
             return result;
         }
 
+        private const string kOpenInBloom =
+            "Bloom has this collection open. Close Bloom first, or have that Bloom process the book (external/process-book)";
+
         /// <summary>
         /// Open one collection, without a window, and process some books with its settings.
         /// </summary>
@@ -259,9 +262,7 @@ namespace Bloom.CLI
 
             if (CollectionLock.IsOpenInAnotherBloom(settingsPath))
             {
-                FailAll(
-                    "Bloom has this collection open. Close Bloom first, or have that Bloom process the book (external/process-book)"
-                );
+                FailAll(kOpenInBloom);
                 return;
             }
 
@@ -286,6 +287,12 @@ namespace Bloom.CLI
                 Program.SetProjectContext(projectContext);
                 foreach (var folder in bookFolders)
                 {
+                    // Somebody can open it while we are at work, and that Bloom does not know of us.
+                    if (projectContext.IsCollectionOpenInAnotherBloom)
+                    {
+                        report(new BookResult { BookFolder = folder, Error = kOpenInBloom });
+                        continue;
+                    }
                     // On another thread, because the pages being laid out call back into Bloom, and some
                     // of those calls may need this one.
                     report(await Task.Run(() => ProcessOneBook(projectContext, folder)));

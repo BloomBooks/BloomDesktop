@@ -146,6 +146,27 @@ namespace BloomTests.CLI
         }
 
         [Test]
+        public void IsSharedWithAnotherBloom_LeavesOutOurOwnLock_AndKeepsIt()
+        {
+            var settings = Path.Combine(MakeCollection("Mine", false), "Mine.bloomCollection");
+            var ours = new CollectionLock(settings);
+            var theirs = new CollectionLock(settings);
+            ours.Lock();
+            try
+            {
+                Assert.That(ours.IsSharedWithAnotherBloom(), Is.False);
+                Assert.That(CollectionLock.IsOpenInAnotherBloom(settings), Is.True, "still locked");
+                theirs.Lock();
+                Assert.That(ours.IsSharedWithAnotherBloom(), Is.True);
+            }
+            finally
+            {
+                theirs.Unlock();
+                ours.Unlock();
+            }
+        }
+
+        [Test]
         public void PageTextFit_FromCapturedContent_ReportsOnlyPagesWithSomethingToSay()
         {
             var page = new PageIdentity { Name = "3", Position = 5 };

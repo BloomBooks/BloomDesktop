@@ -23,6 +23,7 @@ namespace Bloom.AiChat
         public string ChatId;
 
         // The program of an AI that runs somewhere else, if we know it, so that the lock ends with it.
+        internal int? ProcessId;
         internal Process Program;
     }
 
@@ -125,6 +126,25 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
+        /// Whether another AI than the caller's has this book locked, or Bloom has, to undo something. An AI
+        /// may lock its own book again.
+        /// </summary>
+        /// <param name="chatId">see BookLock.ChatId</param>
+        /// <param name="processId">see Lock. Of two AIs that are not the sidebar's, we can tell only by this
+        /// that they are not the same.</param>
+        public bool IsLockedByAnother(string id, string chatId, int? processId = null)
+        {
+            lock (_syncRoot)
+                return _locks.Any(l =>
+                    l.Id == id
+                    && (
+                        l.ChatId != chatId
+                        || (processId != null && l.ProcessId != null && l.ProcessId != processId)
+                    )
+                );
+        }
+
+        /// <summary>
         /// Lock some books, given as (id, folder). Returns false, and does nothing, if the person has
         /// stopped the AI in the meantime.
         /// </summary>
@@ -149,6 +169,7 @@ namespace Bloom.AiChat
                         Id = id,
                         FolderPath = folderPath,
                         ChatId = chatId,
+                        ProcessId = processId,
                     };
                     _locks.Add(bookLock);
                     if (processId != null)
