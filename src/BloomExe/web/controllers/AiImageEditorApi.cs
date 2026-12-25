@@ -436,7 +436,10 @@ namespace Bloom.web.controllers
                 return;
             }
 
-            request.ReplyWithJson(StartSession(book));
+            var launch = StartSession(book);
+            if (!PagePass.IsHeldBy(request))
+                launch.apiKey = null;
+            request.ReplyWithJson(launch);
         }
 
         /// <summary>

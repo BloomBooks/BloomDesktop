@@ -26,13 +26,31 @@ namespace Bloom.AiChat
         // A message that came before Codex had opened the conversation.
         private Action _sendWhenThreadIsOpen;
 
+        /// <param name="program">a CodexProgram</param>
         public CodexAssistant(AiProgram program, IAiAssistantListener listener)
-            : base(program, listener) { }
+            : base(program, listener)
+        {
+            CanHideFiles = () => ((CodexProgram)program).CanHideFiles(Account);
+        }
+
+        /// <summary>Tests replace this, which starts Codex.</summary>
+        internal Func<bool> CanHideFiles;
+
+        // Whether the person's keys are hidden from the commands that the AI runs. See CodexProgram.CanHideFiles.
+        private bool _keysAreHidden;
 
         protected override IEnumerable<string> GetArguments(string workFolder)
         {
+            _keysAreHidden = CanHideFiles();
             // Prefer the kind of protection that needs no administrator, on computers that have it.
-            return new[] { "app-server", "-c", "features.prefer_mxc=true" };
+            return new[] { "app-server", "-c", "features.prefer_mxc=true" }.Concat(
+                _keysAreHidden
+                    ? CodexProgram
+                        .GetPermissions(workFolder)
+                        .Append($"default_permissions='{CodexProgram.kPermissions}'")
+                        .SelectMany(s => new[] { "-c", s })
+                    : new string[0]
+            );
         }
 
         protected override JObject Introduction => IntroduceBloom();
@@ -60,24 +78,23 @@ namespace Bloom.AiChat
                 imagePaths.Select(path => new JObject { ["type"] = "localImage", ["path"] = path })
             );
             input.Add(new JObject { ["type"] = "text", ["text"] = text });
-            Request(
-                ++_lastRequestId,
-                "turn/start",
-                new JObject
+            var turn = new JObject
+            {
+                ["threadId"] = _threadId,
+                ["input"] = input,
+                ["model"] = Model,
+                ["effort"] = Thinking,
+            };
+            // This would take the place of the permissions that GetArguments gave.
+            if (!_keysAreHidden)
+                turn["sandboxPolicy"] = new JObject
                 {
-                    ["threadId"] = _threadId,
-                    ["input"] = input,
-                    ["model"] = Model,
-                    ["effort"] = Thinking,
-                    ["sandboxPolicy"] = new JObject
-                    {
-                        ["type"] = "workspaceWrite",
-                        ["writableRoots"] = new JArray(CollectionFolder, WorkFolder),
-                        // The guide's tools talk to this Bloom.
-                        ["networkAccess"] = true,
-                    },
-                }
-            );
+                    ["type"] = "workspaceWrite",
+                    ["writableRoots"] = new JArray(CollectionFolder, WorkFolder),
+                    // The guide's tools talk to this Bloom.
+                    ["networkAccess"] = true,
+                };
+            Request(++_lastRequestId, "turn/start", turn);
         }
 
         /// <inheritdoc />
@@ -133,25 +150,23 @@ namespace Bloom.AiChat
                 case kListModelsRequest:
                     if (!HandleModels(result["data"]))
                         return;
-                    Request(
-                        kStartThreadRequest,
-                        "thread/start",
-                        new JObject
+                    var thread = new JObject
+                    {
+                        ["cwd"] = CollectionFolder,
+                        ["approvalPolicy"] = "on-request",
+                        ["approvalsReviewer"] = "user",
+                        // Without what the person set up in Codex for other work.
+                        ["config"] = new JObject
                         {
-                            ["cwd"] = CollectionFolder,
-                            ["approvalPolicy"] = "on-request",
-                            ["approvalsReviewer"] = "user",
-                            ["sandbox"] = "workspace-write",
-                            // Without what the person set up in Codex for other work.
-                            ["config"] = new JObject
-                            {
-                                ["project_doc_max_bytes"] = 0,
-                                ["features.plugins"] = false,
-                                ["features.hooks"] = false,
-                                ["features.apps"] = false,
-                            },
-                        }
-                    );
+                            ["project_doc_max_bytes"] = 0,
+                            ["features.plugins"] = false,
+                            ["features.hooks"] = false,
+                            ["features.apps"] = false,
+                        },
+                    };
+                    if (!_keysAreHidden)
+                        thread["sandbox"] = "workspace-write";
+                    Request(kStartThreadRequest, "thread/start", thread);
                     break;
                 case kUsageRequest:
                     var limits = result["rateLimits"];

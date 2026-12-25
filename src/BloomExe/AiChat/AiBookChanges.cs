@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -25,6 +26,9 @@ namespace Bloom.AiChat
 
         /// <summary>See AiProgram.Id.</summary>
         public string assistant;
+
+        /// <summary>The Bloom whose AI does it, or null in a file that does not say so.</summary>
+        public int? processId;
 
         /// <summary>The latest snapshot from before this work.</summary>
         public int latestSnapshot;
@@ -95,6 +99,7 @@ namespace Bloom.AiChat
                 {
                     chatId = chatId,
                     assistant = assistant,
+                    processId = Environment.ProcessId,
                     latestSnapshot = _latestSnapshot,
                 };
                 SaveWorkUnderway();
@@ -160,6 +165,21 @@ namespace Bloom.AiChat
             }
         }
 
+        // Tests replace this.
+        internal Func<int, bool> IsRunningBloom = processId =>
+        {
+            try
+            {
+                using var process = Process.GetProcessById(processId);
+                // Windows can have given the number to another program since.
+                return process.ProcessName.StartsWith("Bloom", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (ArgumentException)
+            {
+                return false; // It has ended.
+            }
+        };
+
         /// <summary>
         /// RecordWork for the work that an AI was doing in this collection when Bloom closed. Returns null if there was
         /// none.
@@ -171,6 +191,9 @@ namespace Bloom.AiChat
                 return null;
             var json = RobustFile.ReadAllText(FileOfWorkUnderway);
             var work = JsonConvert.DeserializeObject<WorkUnderway>(json);
+            // Another Bloom has this collection open too, and its AI is still at work.
+            if (work.processId is { } id && id != Environment.ProcessId && IsRunningBloom(id))
+                return null;
             _latestSnapshot = work.latestSnapshot;
             var before = SnapshotTool.List(_collectionSettings.FolderPath, work.chatId);
             // If another AI has recorded the state of the books since, what has changed after that can be its work.

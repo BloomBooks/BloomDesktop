@@ -1346,6 +1346,9 @@ namespace Bloom.AiChat
                         AddOrUpdate(_latestReply);
                     }
                     ReportEndOfRequest(problem == null ? "finished" : "failed", category);
+                    // What it did say reports something else, such as what it was about to do.
+                    if (problem != null)
+                        _latestReply = null;
                     OfferUndo(snapshots, unfinished);
                     EndLocks();
                     SetStatus("idle");

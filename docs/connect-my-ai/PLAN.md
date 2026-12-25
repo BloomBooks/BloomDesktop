@@ -170,7 +170,14 @@ below.
   that the AI Image Editor has. OpenRouter has no program of its own, so Bloom runs OpenAI's Codex with OpenRouter as its provider, which
   both document. Claude Code would work only with Claude's models: Anthropic does not support others, and its judgment of which steps are
   safe needs one. Codex gets a folder of Bloom's own (`CODEX_HOME`), so a person's own sign-in and settings for Codex stay as they are, and
-  both can work at the same time. The commands that the AI runs do not see the key.
+  both can work at the same time.
+- Who can get at the person's key for OpenRouter. Bloom keeps it encrypted for the Windows user, and gives it to Codex in its environment, never
+  on a command line. With a stand-in for OpenRouter and a made-up key, we had the real Codex (0.177.4, on Windows 11 build 26300) run
+  commands that looked for it. They found it neither in their environment, nor in Codex's folder, nor in the memory of Codex. Bloom's local
+  server gives keys only to Bloom's own pages (`PagePass.cs`). The encrypted file could be decrypted by any program of the person, so Codex
+  is told not to let commands read it. **What remains:** on a computer without the newer sandbox of Windows, Codex cannot hide a file, so a
+  command that sets out to find the key can. The same goes for Claude Code, which has no sandbox on Windows, and for each command that the
+  person lets Codex run outside of it. A limit on the key bounds what that could cost.
 - Analytics about the AI Helper: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
   each undo. What the AI said and what is in the book stay out.
 - "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Threading.Tasks;
 using Bloom.Api;
 using Bloom.MiscUI;
@@ -47,8 +48,26 @@ namespace Bloom.web.controllers
         /// <summary>Wires up the endpoints. See the class comment.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            apiHandler.RegisterEndpointHandler("serviceKeys/key", HandleKey, false);
-            apiHandler.RegisterEndpointHandler("serviceKeys/keys", HandleNamespace, false);
+            void Register(string name, EndpointHandler handler) =>
+                apiHandler
+                    .RegisterEndpointHandler(
+                        name,
+                        request =>
+                        {
+                            if (PagePass.IsHeldBy(request))
+                                handler(request);
+                            else
+                                request.Failed(
+                                    HttpStatusCode.Forbidden,
+                                    "Only Bloom's own pages may use the person's keys."
+                                );
+                        },
+                        false
+                    )
+                    // Or a key could get into a problem report.
+                    .PostIsPrivate = true;
+            Register("serviceKeys/key", HandleKey);
+            Register("serviceKeys/keys", HandleNamespace);
         }
 
         /// <summary>

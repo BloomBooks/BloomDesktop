@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Bloom.Utils;
 using Newtonsoft.Json.Linq;
 using SIL.Reporting;
 
@@ -78,7 +79,10 @@ namespace Bloom.AiChat
                     "There is not enough credit left for this on OpenRouter. The settings show what is left of your key’s limit and of your account.";
             else
                 return problem;
-            Logger.WriteEvent("AI chat: OpenRouter refused a request: {0}", problem);
+            Logger.WriteEvent(
+                "AI chat: OpenRouter refused a request: {0}",
+                PersonalDetails.Remove(problem)
+            );
             return plain;
         }
     }

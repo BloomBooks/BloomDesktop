@@ -445,6 +445,28 @@ namespace BloomTests.AiChat
             );
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task WorkOfTheAiOfAnotherBloom_IsInterruptedOnlyIfThatBloomHasEnded(
+            bool isRunning
+        )
+        {
+            using var work = new InterruptedWork();
+            BeginWork(work);
+            var file = Directory.GetFiles(SnapshotTool.StoresFolder, "at work*.json").Single();
+            var underway = JObject.Parse(File.ReadAllText(file));
+            // Windows gives no program an odd number.
+            underway["processId"] = 12345;
+            UseCollection(null, SubscriptionTier.Pro, work.SettingsFile);
+            File.WriteAllText(file, underway.ToString());
+            _api.BookChangesForTests.IsRunningBloom = id => id == 12345 && isRunning;
+
+            await _api.OfferInterruptedWork();
+
+            Assert.That((await GetMessages()).Any(), Is.EqualTo(!isRunning));
+            Assert.That(File.Exists(file), Is.EqualTo(isRunning), "the other Bloom needs it");
+        }
+
         [Test]
         public async Task ClosedAfterTheAiHadFinished_OffersNothing()
         {
@@ -614,6 +636,24 @@ namespace BloomTests.AiChat
             _api.OnText(_assistant, "c", "Anything else?");
             _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
             Assert.That((string)(await GetMessages()).Last()["undo"], Is.Null);
+        }
+
+        [Test]
+        public async Task TurnFailsInTheMiddleOfABook_SaysSo_AndTheHalfDoneWorkCanBeUndone()
+        {
+            _api.OnText(_assistant, "a", "I will add a quiz");
+            _api.EndTurn(
+                _assistant,
+                "no credit left",
+                Snapshots("before", "done"),
+                new List<string> { "cat" }
+            );
+
+            var messages = await GetMessages();
+            Assert.That((string)messages[0]["undo"], Is.Null, "it says nothing about the change");
+            Assert.That((string)messages[1]["text"], Is.EqualTo("no credit left"));
+            Assert.That((string)messages[2]["text"], Does.Contain("cat").And.Contain("only part"));
+            Assert.That((string)messages[2]["undo"], Is.EqualTo("available"));
         }
 
         [Test]

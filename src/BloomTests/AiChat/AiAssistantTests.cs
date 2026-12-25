@@ -110,6 +110,8 @@ namespace BloomTests.AiChat
 
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
 
+            public string[] Arguments => GetArguments(@"C:\work").ToArray();
+
             public Dictionary<string, string> Environment
             {
                 get
@@ -500,13 +502,40 @@ namespace BloomTests.AiChat
         private class OpenRouterForTest : OpenRouterAssistant
         {
             public OpenRouterForTest(IAiAssistantListener listener)
-                : base(AiProgram.Get("openrouter"), listener) { }
+                : base(AiProgram.Get("openrouter"), listener)
+            {
+                CanHideFiles = () => true;
+            }
 
             protected override void Write(JObject message) { }
 
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
 
             public string[] Arguments => GetArguments(@"C:\work").ToArray();
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Codex_HidesTheFileWithTheKeys_WhereItCan(bool canHideFiles)
+        {
+            using var codex = new CodexForTest(_listener) { CanHideFiles = () => canHideFiles };
+            var arguments = string.Join(" ", codex.Arguments);
+            codex.Receive(
+                "{id:2,result:{data:[{id:'gpt-6.3-astra',isDefault:true,supportedReasoningEfforts:[]}]}}"
+            );
+            codex.Receive("{id:1,result:{thread:{id:'t'}}}");
+            codex.Send("hello", new string[0]);
+            JToken Parameter(string method, string name) =>
+                codex.Written.Single(w => (string)w["method"] == method)["params"][name];
+
+            Assert.That(
+                arguments.Contains("services.blm"),
+                Is.EqualTo(canHideFiles),
+                "the permissions name the file"
+            );
+            // These would take the place of the permissions.
+            Assert.That(Parameter("thread/start", "sandbox") == null, Is.EqualTo(canHideFiles));
+            Assert.That(Parameter("turn/start", "sandboxPolicy") == null, Is.EqualTo(canHideFiles));
         }
 
         // What Codex 0.177 says when OpenRouter answers so.

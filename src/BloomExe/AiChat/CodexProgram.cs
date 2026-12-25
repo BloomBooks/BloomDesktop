@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Bloom.ToPalaso;
+using Bloom.Utils;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.Reporting;
 
@@ -77,6 +81,83 @@ namespace Bloom.AiChat
         /// <inheritdoc />
         public override void UseAccount(IDictionary<string, string> environment, string folder) =>
             SetAccountFolder(environment, kFolderVariable, UsualFolder, folder);
+
+        /// <summary>What we call the permissions that Codex gives to the commands that the AI runs.</summary>
+        internal const string kPermissions = "bloom";
+
+        /// <summary>
+        /// The settings for Codex that let commands write in the collection, which they start in, and in the chat's folder,
+        /// use the network, and read everything but the file with the person's keys. That file is encrypted for the
+        /// person, but the commands run as the person, so they could decrypt it.
+        /// https://learn.chatgpt.com/docs/config-file/config-reference (permissions)
+        /// </summary>
+        internal static string[] GetPermissions(string workFolder)
+        {
+            // A string in JSON is one in TOML too.
+            string Quote(string path) => JsonConvert.ToString(path);
+            const string kTable = "permissions." + kPermissions;
+            return new[]
+            {
+                kTable + ".extends=':workspace'",
+                // The guide's tools talk to this Bloom.
+                kTable + ".network.enabled=true",
+                $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny'}}",
+            };
+        }
+
+        // By the path of the program.
+        private static readonly ConcurrentDictionary<string, bool> kCanHideFiles =
+            new ConcurrentDictionary<string, bool>();
+
+        /// <summary>
+        /// Whether Codex can keep the commands that the AI runs from reading a file. On a computer without the newer
+        /// protection of Windows, it would refuse to run any command with such permissions. This runs Codex for a moment.
+        /// </summary>
+        /// <param name="folder">see AiAccount.id</param>
+        internal bool CanHideFiles(string folder) =>
+            kCanHideFiles.GetOrAdd(
+                FindExe() ?? "",
+                exePath =>
+                {
+                    if (exePath == "")
+                        return false;
+                    const int kExitCode = 7;
+                    var start = ProcessExtra.GetHiddenStartInfo(exePath);
+                    foreach (
+                        var argument in new[] { "sandbox", "-c", "features.prefer_mxc=true" }
+                            .Concat(
+                                GetPermissions(Path.GetTempPath())
+                                    .SelectMany(s => new[] { "-c", s })
+                            )
+                            .Concat(
+                                new[]
+                                {
+                                    "-P",
+                                    kPermissions,
+                                    "cmd.exe",
+                                    "/d",
+                                    "/c",
+                                    "exit " + kExitCode,
+                                }
+                            )
+                    )
+                        start.ArgumentList.Add(argument);
+                    UseAccount(start.Environment, folder);
+                    try
+                    {
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                        return ProcessExtra
+                                .RunHidden(start, timeout.Token)
+                                .GetAwaiter()
+                                .GetResult()
+                                .exitCode == kExitCode;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return false;
+                    }
+                }
+            );
 
         private async Task<JsonRpcProgram> Connect(
             string exePath,

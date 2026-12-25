@@ -235,6 +235,7 @@ namespace Bloom
                     // hard exit
                     Environment.Exit(1);
                 }
+                Api.PagePass.GiveTo(_webview.CoreWebView2);
                 try
                 {
                     Logger.WriteEvent(
