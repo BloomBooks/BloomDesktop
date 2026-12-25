@@ -9,12 +9,12 @@ import {
     all,
     applyEdits,
     attr,
+    bookFile,
     findBooks,
     has,
     layoutAgainEdit,
     parseBook,
 } from "../../tools/lib/books.mjs";
-import { findBookHtml } from "../../tools/validate/lib/check-book.mjs";
 import { isBare, readAreas, withoutPanes } from "../../tools/lib/panes.mjs";
 
 const kUsage = `Takes empty panes out of books, by a plan that plan-panes.mjs made. A dry run unless you say --write.
@@ -36,7 +36,7 @@ out the pages again. Bloom 6.4 does that only for each page that somebody opens 
 Exit code: 0 done, now or already; 1 when a page was skipped or something could not be read.`;
 
 /** The change to one book: { html, removed, problems, done }, where `done` counts the pages that need nothing more. */
-export function removePanes(html, panes) {
+function removePanes(html, panes) {
     const document = parseBook(html, true);
     const pages = new Map(
         all(document, (n) => has(n, "bloom-page")).map((n) => [
@@ -139,7 +139,7 @@ function main([given, planFile, ...others], options) {
             (p) => p.book === name && p.suggest === "remove",
         );
         if (!panes.length) continue;
-        const { file } = findBookHtml(folder);
+        const file = bookFile(folder);
         const before = fs.readFileSync(file, "utf8"); // with its byte-order mark, which stays
         const { html, removed, problems, done } = removePanes(before, panes);
         if (options.write && removed.length) fs.writeFileSync(file, html);

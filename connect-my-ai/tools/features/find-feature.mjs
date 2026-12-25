@@ -2,8 +2,6 @@
 // Looks a feature of Bloom up in the index of connect-my-ai/features/: what it is called, where it is in the
 // window, what it changes in the book, and who can do it. It only reads. Node 20 or later, nothing to install.
 
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { plural, runTool, ToolError } from "../lib/command.mjs";
 import {
     allEntries,
@@ -249,20 +247,21 @@ function main(positionals, options) {
         folder,
         limit,
     });
-    const labelNote = result.strings.length
-        ? `"${result.strings[0].text}" is Bloom's label "${result.strings[0].english}" (${result.strings[0].lang}).`
-        : options.label
-          ? `No language of Bloom has the label "${options.label}". It may be from another version of Bloom, or not from Bloom.`
-          : "";
-    const heading = result.entries.length
-        ? result.isWeak
-            ? `Nothing in the index fits well. ${kNothing}\nThe nearest entries, which may be about something else:`
-            : `As in Bloom ${bloomVersion}:`
-        : `Nothing in the index fits. ${kNothing}`;
+    const [string] = result.strings;
+    let labelNote = "";
+    if (string)
+        labelNote = `"${string.text}" is Bloom's label "${string.english}" (${string.lang}).`;
+    else if (options.label)
+        labelNote = `No language of Bloom has the label "${options.label}". It may be from another version of Bloom, or not from Bloom.`;
+    let heading = `As in Bloom ${bloomVersion}:`;
+    if (!result.entries.length)
+        heading = `Nothing in the index fits. ${kNothing}`;
+    else if (result.isWeak)
+        heading = `Nothing in the index fits well. ${kNothing}\nThe nearest entries, which may be about something else:`;
     print(
         {
             bloomVersion,
-            label: result.strings[0],
+            label: string,
             fits: Boolean(result.entries.length) && !result.isWeak,
             entries: result.entries.map((entry) => asJson(entry, printLabel)),
         },
@@ -279,14 +278,6 @@ function main(positionals, options) {
     return 0;
 }
 
-// runTool refuses a call without words, and these options need none.
-const isThisTool =
-    path.resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url);
-if (
-    isThisTool &&
-    process.argv.some((a) => /^--(areas|area|id|label)(=|$)/.test(a))
-)
-    process.argv.push("--", "");
 await runTool(
     import.meta.url,
     kUsage,
@@ -300,4 +291,5 @@ await runTool(
         limit: { type: "string" },
     },
     main,
+    ["areas", "area", "id", "label"],
 );

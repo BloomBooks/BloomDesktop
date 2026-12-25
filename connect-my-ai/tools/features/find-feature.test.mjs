@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { checkUsage, runCli } from "../lib/testing.mjs";
+import { checkUsage, linkToPackage, runCli } from "../lib/testing.mjs";
 import { compareStrings } from "./changed-strings.mjs";
 import { allEntries, searchEntries } from "./feature-index.mjs";
 import { findFeatures } from "./find-feature.mjs";
@@ -102,6 +102,15 @@ test("an entry that says what Bloom cannot do says so", () => {
         run("--id", "no-spell-check").out,
         /Bloom itself does not do this/,
     );
+});
+
+test("--areas works when the tool is started through a link to its folder", (t) => {
+    const { code, err } = runCli(
+        linkToPackage(t),
+        "./tools/features/find-feature.mjs",
+        ["--areas"],
+    );
+    assert.equal(code, 0, err);
 });
 
 test("the areas and the entries of one area are listed", () => {

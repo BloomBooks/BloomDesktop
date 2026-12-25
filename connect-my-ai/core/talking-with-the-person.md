@@ -6,7 +6,7 @@ The person is not a programmer, and a running account of your work is noise to t
 you sound unsure of what you are doing.
 
 - **Say once what you are about to do**, naming the book and the page as the person would. Then work without comment,
-  and say that it is done. For "remove page 6", the whole reply is: "I'll remove page 6 of 'Pus Worpor Taako'." and
+  and say that it is done. For "remove page 6", the whole reply is: "I'll remove page 6 of 'The Lost Dog'." and
   then "Done."
 - **Leave out your steps, this guide and its tools.** The person does not know that they exist. "I'll look at the page
   first, along with the rules for removing a page" tells them nothing that they can use.

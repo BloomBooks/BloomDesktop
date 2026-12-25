@@ -241,7 +241,7 @@ namespace Bloom.Book
             //
             // The browser loads the pages one after another into the same control, so its renderer keeps
             // the compiled editing bundle from one page to the next; a new renderer for every page roughly
-            // doubles the time per page. See ProcessOnePage for what that requires.
+            // doubles the time per page. See LoadPageForEditing for what that requires.
             using (var browser = new OffScreenBrowser())
             {
                 try

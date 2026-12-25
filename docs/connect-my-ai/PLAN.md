@@ -10,8 +10,8 @@ In a year, many people will work with an AI partner beside their desktop apps. T
 drive Bloom for development. This effort asks how to give that knowledge to an advanced Bloom user, so that the user's own AI can get
 real work done on the user's own books.
 
-The first users (decided) are people with a Claude subscription and a Claude desktop app that can run commands: Claude Code, or the
-Code tab of Claude Desktop. Other AI services come later. These users have an installed Bloom, and they have no build, no knowledge of
+The first users (decided) are people who have an account with an AI that can run commands on their computer. Bloom's AI Helper talks with
+Claude Code or Codex. Another AI app that can run commands gets words to paste. The trials so far were all with Claude. These users have an installed Bloom, and they have no build, no knowledge of
 Git and no command-line habits.
 
 ## The architecture
@@ -64,7 +64,7 @@ flowchart TB
     subgraph bloom["Bloom"]
         command["Bloom.exe command<br/>no window"]
         api["Local API<br/>of a running Bloom"]
-        own["Needs Bloom's own code<br/>finish layout, what would show and publish, upload"]
+        own["Needs Bloom's own code<br/>finish layout, what would be published, redraw pictures, upload"]
         live["Only a running Bloom can do it<br/>reload a book, say what is open"]
         command --> own
         api --> own
@@ -76,8 +76,8 @@ flowchart TB
     own -->|"reads and saves"| files
 ```
 
-The diagram shows the decided design. Of the abilities that need Bloom's own code, only finishing the layout has both a command and an
-endpoint today. Uploading has only a command, and "what Bloom would show and publish" has no command or endpoint of its own yet.
+The diagram shows the decided design. Of the abilities that need Bloom's own code, these have both a command and an endpoint (built):
+finishing the layout, saying what a reader would get, and running the AI Image Editor. Uploading has only a command.
 
 ### Node ships with Bloom
 
@@ -104,7 +104,7 @@ verified:** how much it adds to Bloom's installer, because nobody has built an i
 ### How it reaches the person's Claude
 
 **Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The AI Helper
-tab gives the guide to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
+tab, at the right edge of Bloom's window, gives the guide to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
 paste into the app. Both say where the guide (`SKILL.md`), the open collection and Node are. The tab and "Copy prompt" are built, and
 the installer build now includes the package, Node and Git. No installer has been made with them yet.
 
@@ -115,8 +115,12 @@ connection. Bloom cannot know that the person pasted the words, so it shows no "
 
 **Decided and built.** Before Claude changes anything, and after each stage, it takes a Git snapshot that is kept outside the
 collection. This is an instruction in the package plus a script, `tools/snapshot/snapshot.mjs`. Claude also tries a change on two or
-three books and shows them before doing the rest, and it leaves uploads and Team Collection check-ins until the person has looked. A
-real undo inside Bloom is outside this effort.
+three books and shows them before doing the rest, and it leaves uploads and Team Collection check-ins until the person has looked. In the AI
+Helper tab, an Undo button beside the AI's report puts back what the AI recorded as its own, with the same script. An undo for other
+changes in Bloom is outside this effort.
+
+**Decided and built.** The AI locks a book in Bloom before it changes the files (`external/lock-book`). Until the AI has Bloom read the
+book again, neither the person nor Bloom can change it, and the person can take it back.
 
 **A known risk, not addressed.** Any program or web page on the computer can call Bloom's local API. As more abilities go behind that API,
 this matters more. One answer is a key that travels in the words that the person pastes. It is not built, and it is an open question
@@ -140,27 +144,36 @@ below.
 - `skills/`, four scenario skills that Claude opens only when the request matches: removing empty panes, finding misspellings, black
   and white versions, and big books. That users ask for these often is an assumption that the first users should confirm.
 - `features/`, an index of what Bloom can do and where it is in the window, which Claude searches with `tools/features/find-feature.mjs`.
-- In Bloom: the AI Helper tab, with "Copy prompt" in its settings for people who use another AI app; `Bloom.exe checkBook` and
-  `external/check-book`; and `external/process-book` from any tab.
 - Tools for checking and safety: the validator, the comparison, the snapshots.
 - Tools for looking: the survey of a collection, text and word lists, pictures of pages, a check that text fits and a check of picture
   credits.
 - `tools/copy-book`, which makes a new book from an existing one.
 - `tools/bloom/bloom.mjs`, the script that chooses between a running Bloom and the command. `find` says which Blooms are here and what
-  each can do. `finish` lays out changed books. `refresh` makes a running Bloom read a book again. `check` has Bloom publish a
-  temporary copy, and reports the pages and languages that a reader would get.
+  each can do. `finish` lays out changed books. `lock` and `refresh` keep a running Bloom off a book and make it read the book again.
+  `check` has Bloom publish a temporary copy, and reports the pages and languages that a reader would get. The four commands for pictures
+  run the AI Image Editor without its window: [IMAGE-API.md](IMAGE-API.md).
 
-**In Bloom, 785 added lines in 11 files, and 191 lines of tests:**
+**In Bloom:**
 
+- The AI Helper tab, a chat with the Claude Code or Codex that is on the computer. Its settings, behind the gear, have "Copy prompt" for
+  people who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
+- Analytics about the AI Helper: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
+  each undo. What the AI said and what is in the book stay out.
+- "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the
+  chat ends. The server for it is not live yet, so until then the chats wait on the computer.
 - `Bloom.exe processBook`, new on this branch, does with no window what `external/process-book` does in a running Bloom.
-- Both now report the pages where text does not fit. On master, `external/process-book` replies with only a page count.
+- `Bloom.exe checkBook` and `external/check-book`, also new, say which pages and languages a reader would get, and why a page is left out.
+- `Bloom.exe aiImages` and `external/ai-images`, also new, run the AI Image Editor's tools on a book.
+- `external/process-book` now works from any tab, except on a book that is open in the Edit or Publish tab. On master it needs the
+  Collection tab.
+- `processBook` and `external/process-book` now report the pages where text does not fit. On master, `external/process-book` replies with only a page count.
 - `common/instanceInfo` now also gives Bloom's version, its `external/` endpoints, the active tab, the selected book, and whether the
   collection is a Team Collection.
 - A call to an `external/` endpoint that does not exist now gets a 404 reply and shows the person nothing. On master, developer, alpha
   and beta builds show a dialog.
 - `external/process-book` now refuses a book folder in any Team Collection. On master it looks only at the collection that is open.
 
-**Decided but not built:** a report from Bloom itself of what it would show and publish, and an endpoint for uploading.
+**Decided but not built:** an endpoint for uploading.
 
 ## What the trials showed
 
@@ -198,12 +211,12 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 - "Take these ten nice, colorfully illustrated books and make me simple black and white ones that will look good on a printer." *(Tried)*
 - "Make a 'big book' version of this book that was originally designed for viewing on phones." *(Tried)*
 - "The quality of this book is really poor because it's a bunch of old scans. Make it look clean and crisp." The AI should know that
-  Bloom has an AI image editor without being told. *(Not tried)*
+  Bloom has an AI Image Editor without being told. *(Written up in the package, not tried)*
 - "The voice for Myra is supposed to be a little girl, but it sounds like an adult woman. Use my ElevenLabs key to replace her voice." A
   voice changer that works on the recording keeps the pronunciation and the timing, and text to speech would not. *(Written up in the package,
   not tried)*
-- "Let's add some comprehension games to this book", and "make the girl wave at the player" in a scripted game. These need the games-2027
-  branch, so they are outside this proof of concept.
+- "Let's add some comprehension games to this book." *(Written up in the package, not tried)*
+- "Make the girl wave at the player" in a scripted game. This needs the games-2027 branch, so it is outside this effort.
 
 ## Open questions
 
@@ -212,14 +225,12 @@ These came to John's mind as examples. **We use them as tests. They are not a li
   file.
 - **Should the local API require a key?** The pasted words could carry it. BloomBridge and Bloom's own pages call the same API, so a key
   affects them too.
-- **Can `external/process-book` run from any tab?** Today it refuses unless the Collection tab is showing, so that it never writes a
-  book out from under the editor. Because the command also refuses a collection that is open, a person in the Edit tab has to change
-  tabs before Claude can finish a book.
-- **What do we do about Team Collections?** Today both the command and the `external/` endpoints refuse to change their books, and the
-  person must check the book out and work in Bloom. Nothing stops an AI from changing the files directly, which can lose the work.
+- **What do we do about Team Collections?** Today the AI Helper is off in them, both the command and the `external/` endpoints refuse to
+  change their books, and the person must check the book out and work in Bloom. Nothing stops an AI from changing the files directly, which can lose the work.
 - **What about Mac and Linux?** Bloom, `node.exe` and `tools/bloom/bloom.mjs` are for Windows today. Some of the package's other scripts
   allow for the other systems, but they have been run only on Windows.
-- **Which scenario skills meet the bar?** None is chosen. We need to learn which requests real users make often.
+- **Do the four scenario skills meet the bar?** We need to learn which requests real users make often. The analytics of the AI Helper will
+  help with that.
 
 ## Before any of this merges
 
@@ -228,9 +239,8 @@ This work targets Bloom 6.7. **Nothing merges to `master` until John says that `
 - Make an installer with the package, Node and Git, and see how much they add to it.
 - Build the remaining abilities that the first version needs.
 - Answer the questions above about installer size and the API key.
-- Test every new behavior in Bloom. The unit tests so far cover how `processBook` finds and refuses books, the form of the text report and
-  the 404 reply. Have CI run the package's own Node tests too.
-- Write e2e tests for the AI Helper tab, and for finishing a book both with Bloom open and with Bloom closed.
+- Write e2e tests for the AI Helper tab, and for finishing a book both with Bloom open and with Bloom closed. So far there are only unit and
+  component tests in Bloom. The nightly run has the package's own Node tests.
 - Localize what the AI Helper tab shows.
 - Try the whole path on a computer with an installed Bloom, a Claude app and no developer tools.
 

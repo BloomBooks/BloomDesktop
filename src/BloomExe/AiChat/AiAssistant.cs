@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Bloom.Utils;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.Reporting;
@@ -219,7 +220,7 @@ namespace Bloom.AiChat
         protected abstract void HandleOutput(JObject line);
 
         /// <summary>Send the program one line, unless we have been disposed.</summary>
-        protected void Write(JObject message)
+        protected virtual void Write(JObject message)
         {
             if (_disposed)
                 return;
@@ -247,9 +248,8 @@ namespace Bloom.AiChat
                 }
                 catch (Exception e)
                 {
-                    // One line that we could not make sense of must not end the conversation. It can hold
-                    // what the person or the AI said, which must not get into the log.
-                    Logger.WriteError($"AI chat could not handle a line: {DescribeLine(line)}", e);
+                    // One line that we could not make sense of must not end the conversation.
+                    Logger.WriteEvent(DescribeFailure(line, e));
                 }
             }
             if (_disposed)
@@ -258,16 +258,22 @@ namespace Bloom.AiChat
             string errors;
             lock (_errorOutput)
                 errors = _errorOutput.ToString().Trim();
-            Logger.WriteEvent("AI chat: the AI program stopped. {0}", errors);
+            Logger.WriteEvent(
+                "AI chat: the AI program stopped. {0}",
+                PersonalDetails.Remove(errors)
+            );
             Listener.OnExited(this, errors);
         }
 
-        /// <summary>Say what kind of line this is, without anything that it says.</summary>
-        private static string DescribeLine(string line)
+        /// <summary>
+        /// Say for the log which line we could not handle, and where that went wrong. The line can hold what
+        /// the person or the AI said, and so can the message of the exception, so neither is in it.
+        /// </summary>
+        internal static string DescribeFailure(string line, Exception e)
         {
             var match = Regex.Match(line, @"""(type|method)"":\s*""([\w/]+)""");
             var kind = match.Success ? match.Groups[2].Value : "unknown kind";
-            return $"{kind}, {line.Length} characters";
+            return $"AI chat could not handle a line: {kind}, {line.Length} characters: {e.GetType()}\n{e.StackTrace}";
         }
 
         /// <summary>Stop the program, or keep it from starting. Nothing can be sent to it any more.</summary>

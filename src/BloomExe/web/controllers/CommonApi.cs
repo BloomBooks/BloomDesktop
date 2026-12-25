@@ -298,7 +298,8 @@ namespace Bloom.web.controllers
                 ? activeVitePort
                 : null;
             // Read each of these once: this is not the UI thread, so they can change as we go.
-            var collectionFolder = CurrentCollectionSettings?.FolderPath;
+            var collection = CurrentCollectionSettings;
+            var whatBloomShows = AiChat.WhatBloomShows.Current;
             var activeTab = CurrentTabSelection?.ActiveTab;
             var selectedBookFolder = _bookSelection.CurrentSelection?.FolderPath;
             request.ReplyWithJson(
@@ -313,7 +314,7 @@ namespace Bloom.web.controllers
                     ),
                     activeTab = activeTab?.ToString(),
                     isTeamCollection = TeamCollectionManager.IsTeamCollectionFolder(
-                        collectionFolder
+                        collection?.FolderPath
                     ),
                     selectedBookFolder,
                     // While this is true, Bloom has its own copy of that book's pages and will save it
@@ -322,8 +323,8 @@ namespace Bloom.web.controllers
                         && selectedBookFolder != null,
                     // The id of the page that is open in the Edit tab, and the tool that the Publish
                     // tab is showing; null when that tab is not active.
-                    openPageId = AiChat.WhatBloomShows.Current?.PageId,
-                    publishTool = AiChat.WhatBloomShows.Current?.PublishTool,
+                    openPageId = whatBloomShows?.PageId,
+                    publishTool = whatBloomShows?.PublishTool,
                     processId = Process.GetCurrentProcess().Id,
                     executablePath,
                     executableDirectory = Path.GetDirectoryName(executablePath),
@@ -332,8 +333,8 @@ namespace Bloom.web.controllers
                     // The folder of the editable collection this instance has open. An external tool that
                     // has written/updated a book folder can find the right Bloom (when several are running)
                     // by matching the parent of its book folder against this path.
-                    editableCollectionFolder = collectionFolder,
-                    collectionName = CurrentCollectionSettings?.CollectionName,
+                    editableCollectionFolder = collection?.FolderPath,
+                    collectionName = collection?.CollectionName,
                     serverUrl = BloomServer.ServerUrl,
                     serverUrlWithBloomPrefix = BloomServer.ServerUrlWithBloomPrefixEndingInSlash,
                     workspaceTabsUrl = BloomServer.ServerUrlWithBloomPrefixEndingInSlash

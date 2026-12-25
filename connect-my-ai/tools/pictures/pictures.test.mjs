@@ -377,6 +377,27 @@ test("a page that is not there is refused, with the pages that are", (t) => {
     assert.match(err, /no page 7\. The pages are: 1, 2/);
 });
 
+test("a book that Bloom would not find, and a snapshot that is not there, are named without a stack trace", (t) => {
+    const { root, folder, makeBook } = makeCollection(t);
+    makeBook("Cat", { pages: kTwoPages, head: kStyle() });
+    const broken = makeBook("Dog", { pages: kTwoPages });
+    fs.renameSync(path.join(broken, "Dog.htm"), path.join(broken, "a.htm"));
+    fs.writeFileSync(path.join(broken, "b.htm"), "");
+    for (const args of [
+        ["list-pictures", folder, "--estimate"],
+        ["page-pictures", folder, "--out", path.join(root, "out")],
+        ["check-fit", folder],
+    ]) {
+        const { code, err } = run(...args);
+        assert.equal(code, 1);
+        assert.match(err, /^Bloom would find no book in .*Dog: it has 2 HTML/);
+    }
+    const cat = path.join(folder, "Cat");
+    const { code, err } = run("check-fit", cat, "--before", `${folder}@9`);
+    assert.equal(code, 1);
+    assert.match(err, /^There are no snapshots of /);
+});
+
 // ---- credits ----
 
 const pictureBook = (name, bytes) => ({
@@ -414,6 +435,16 @@ test("list-pictures uses printed page numbers, and lists places without a pictur
     const { out } = run("list-pictures", folder, "--estimate");
     assert.match(out, / page 2: cat\.png/);
     assert.match(out, / page 3: NO PICTURE YET: 1 empty picture box\n/);
+});
+
+test("list-pictures --below keeps the coarser pictures, and refuses what is not a number", (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    makeBook("Cat", pictureBook("cat.png", fakePng(600, 400)));
+    const below = (n) =>
+        run("list-pictures", folder, "--estimate", "--below", n);
+    assert.match(below("1000").out, /^1 picture in 1 book/m);
+    assert.match(below("10").out, /^0 pictures in 1 book/m);
+    assert.match(below("a lot").err, /--below needs a number/);
 });
 
 for (const { name, credit, code, message } of [

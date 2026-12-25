@@ -5,12 +5,12 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Bloom.Api;
 using Bloom.ImageProcessing;
 using Bloom.Utils;
 using BloomTemp;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using SIL.Code;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.Windows.Forms.ImageToolbox;
@@ -121,18 +121,8 @@ namespace Bloom.AiChat
             var records = new List<JObject>();
             var picturesOfAi = new List<JObject>();
             var picturesOfPerson = new List<JObject>();
-            // robustfile-hook: allow FileStream
-            // Claude Code may still have it open to write, so we must share it, which RobustFile cannot.
-            using (
-                var stream = RetryUtility.Retry(() =>
-                    new FileStream(
-                        sessionFile,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.ReadWrite | FileShare.Delete
-                    )
-                )
-            )
+            // Claude Code may still have it open to write.
+            using (var stream = RequestInfo.OpenSharedReadStreamWithRetry(sessionFile))
             using (var reader = new StreamReader(stream, Encoding.UTF8))
             {
                 string line;

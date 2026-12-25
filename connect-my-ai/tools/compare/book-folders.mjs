@@ -2,9 +2,15 @@
 
 import crypto from "node:crypto";
 import { unitOf } from "../lib/collection-files.mjs";
+import { ToolError } from "../lib/command.mjs";
+import { chooseBookHtml } from "../validate/lib/check-book.mjs";
 
-/** A problem with what the caller asked for, to be shown without a stack trace. */
-export class CompareError extends Error {}
+/** The files of a book that hold its settings, and are compared value by value. */
+export const kSettingsFiles = [
+    "meta.json",
+    "appearance.json",
+    "publish-settings.json",
+];
 
 /** The hash that Git gives a file, so that a file on disk can be compared with a stored one. */
 const gitHash = (content) =>
@@ -14,21 +20,36 @@ const gitHash = (content) =>
         .update(content)
         .digest("hex");
 
-/** A file of a book. `sha` is known at once for a stored file and worked out on demand on disk. */
+/**
+ * A file of a book. Its size is known at once on disk, and its `sha` when it is stored. The other of the two is
+ * worked out when it is asked for, because that takes long for many files.
+ */
 export class BookFile {
-    constructor(size, sha, readContent) {
-        this.size = size;
+    constructor({ size, findSize, sha, readContent }) {
+        this.knownSize = size;
+        this.findSize = findSize;
         this.knownSha = sha;
         this.readContent = readContent;
     }
+    get size() {
+        return (this.knownSize ??= this.findSize());
+    }
     read() {
         return this.readContent();
+    }
+    /** The content of a text file, without the byte-order mark that Bloom puts before some. */
+    readText() {
+        return this.read()
+            .toString("utf8")
+            .replace(/^\uFEFF/, "");
     }
     get sha() {
         return (this.knownSha ??= gitHash(this.read()));
     }
     isSameAs(other) {
-        return this.size === other.size && this.sha === other.sha;
+        const sizes = [this.knownSize, other.knownSize];
+        if (!sizes.includes(undefined) && sizes[0] !== sizes[1]) return false;
+        return this.sha === other.sha;
     }
 }
 
@@ -41,34 +62,31 @@ export class BookFolder {
         this.byLooseName = new Map(
             [...files.keys()].map((k) => [looseName(k), k]),
         );
+        /** The path of the book's page file, or undefined when Bloom would find none. */
+        this.pageFile = chooseBookHtml(name, this.topFiles()).file;
     }
     find(relative) {
         return this.files.get(this.byLooseName.get(looseName(relative)));
     }
-    /** The path of the book's page file: the one named after the folder, or the only one. */
-    get pageFile() {
-        const pages = [...this.files.keys()].filter((f) =>
-            /^[^/.][^/]*\.html?$/i.test(f),
-        );
-        const named = pages.find(
-            (f) =>
-                looseName(f.replace(/\.html?$/i, "")) === looseName(this.name),
-        );
-        return named ?? (pages.length === 1 ? pages[0] : undefined);
+    /** The names of the files that are not in a subfolder. */
+    topFiles() {
+        return [...this.files.keys()].filter((f) => !f.includes("/"));
     }
     get id() {
-        return this.find("meta.json")
-            ?.read()
-            .toString("utf8")
-            .match(/"bookInstanceId"\s*:\s*"([^"]+)"/)?.[1];
+        const meta = this.find("meta.json");
+        return meta && readInstanceId(meta.readText());
     }
 }
 
 export const looseName = (name) => name.normalize("NFC").toLowerCase();
 
-export const looksLikeBook = (book) =>
-    book.files.has("meta.json") ||
-    [...book.files.keys()].some((f) => /^[^/]+\.html?$/i.test(f));
+/** Whether a folder with these files in it is a book. */
+export const looksLikeBook = (fileNames) =>
+    fileNames.some((name) => name === "meta.json" || /\.html?$/i.test(name));
+
+/** The bookInstanceId in the text of a meta.json, which may be damaged. */
+export const readInstanceId = (metaJson) =>
+    metaJson.match(/"bookInstanceId"\s*:\s*"([^"]+)"/)?.[1];
 
 /** The books in a stored state (the id of a tree) of the snapshots of a collection. */
 export function storedSide(snapshots, tree, description) {
@@ -79,20 +97,30 @@ export function storedSide(snapshots, tree, description) {
         ))
             contents.set(sha, content);
     };
+    const stored = snapshots.filesIn(tree);
+    let sizes;
+    const findSize = (sha) => {
+        sizes ??= snapshots.sizesOf([...stored.values()].map((f) => f.sha));
+        return sizes.get(sha);
+    };
     const folders = new Map();
-    for (const [p, { sha, size }] of snapshots.filesIn(tree)) {
+    for (const [p, { sha }] of stored) {
         if (!p.includes("/")) continue;
         const folder = unitOf(p);
         if (!folders.has(folder)) folders.set(folder, new Map());
-        const file = new BookFile(size, sha, () => {
-            fetch([sha]);
-            return contents.get(sha);
+        const file = new BookFile({
+            sha,
+            findSize: () => findSize(sha),
+            readContent: () => {
+                fetch([sha]);
+                return contents.get(sha);
+            },
         });
         folders.get(folder).set(p.slice(folder.length + 1), file);
     }
     const books = [...folders]
         .map(([name, files]) => new BookFolder(name, files))
-        .filter(looksLikeBook);
+        .filter((book) => looksLikeBook(book.topFiles()));
     const prefetch = (files) => fetch(files.map((f) => f.sha));
     prefetch(books.map((b) => b.files.get("meta.json")).filter(Boolean));
     return { description, isSingleBook: false, books, prefetch };
@@ -104,7 +132,7 @@ export function storedSide(snapshots, tree, description) {
  */
 export function pairBooks(before, after) {
     if (before.isSingleBook !== after.isSingleBook)
-        throw new CompareError(
+        throw new ToolError(
             "Compare a book with a book, or a collection with a collection",
         );
     if (before.isSingleBook)
@@ -132,4 +160,23 @@ export function pairBooks(before, after) {
     pair((b, a) => ids.get(b) && ids.get(b) === ids.get(a));
     pair((b, a) => looseName(b.name) === looseName(a.name));
     return { pairs, removed: [...left], added: [...right] };
+}
+
+/**
+ * Reads the files that comparing these pairs of books will need. A snapshot gives many files in one run of Git
+ * hundreds of times faster than one by one.
+ */
+export function prefetchForComparing(before, after, pairs) {
+    const wanted = { before: [], after: [] };
+    for (const [b, a] of pairs)
+        for (const [old, now] of [
+            [b.files.get(b.pageFile), a.files.get(a.pageFile)],
+            ...kSettingsFiles.map((name) => [b.find(name), a.find(name)]),
+        ])
+            if (old && now && !old.isSameAs(now)) {
+                wanted.before.push(old);
+                wanted.after.push(now);
+            }
+    before.prefetch(wanted.before);
+    after.prefetch(wanted.after);
 }

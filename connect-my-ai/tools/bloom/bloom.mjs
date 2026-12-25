@@ -8,8 +8,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { parse } from "../compare/vendor/parse5.mjs";
-import { plural } from "../lib/command.mjs";
+import {
+    all,
+    attr,
+    bookFile,
+    has,
+    parseBook,
+    rawText,
+    readText,
+} from "../lib/books.mjs";
+import { isMainProgram, plural, ToolError } from "../lib/command.mjs";
 
 const kUsage = `Asks Bloom about itself, and has it finish or check books and redraw their pictures.
 
@@ -55,9 +63,6 @@ Redrawing or cleaning pictures with Bloom's AI Image Editor, without its window:
 
 Exit code: 0 done, 1 something failed, 2 the person has to do something first (it says what).`;
 
-/** Something went wrong that the message explains. */
-class BloomError extends Error {}
-
 /** We can go no further until the person does what the message says. */
 class PersonMustAct extends Error {}
 
@@ -82,7 +87,7 @@ function versionOfExe(exe) {
 function describeExe(exe) {
     const full = path.resolve(exe);
     if (!fs.existsSync(full))
-        throw new BloomError(`There is no Bloom at ${full}`);
+        throw new ToolError(`There is no Bloom at ${full}`);
     const dll = path.join(path.dirname(full), "Bloom.dll");
     const code = fs.readFileSync(fs.existsSync(dll) ? dll : full); // before 6.3, it was all in the .exe
     const names = (text) => code.includes(Buffer.from(text));
@@ -102,32 +107,35 @@ function describeExe(exe) {
     };
 }
 
-/** The Blooms installed for this user, releases first. */
+/**
+ * The Blooms installed for this user, releases first. Bloom's older installer leaves earlier versions of a product
+ * beside the new one, in folders such as app-6.2.7111. Only the newest of each product counts.
+ */
 function installedBlooms() {
     const root = process.env.LOCALAPPDATA;
-    const found = [];
-    for (const product of fs
+    const newestOf = (product) =>
+        fs
+            .readdirSync(path.join(root, product))
+            .filter((name) => name === "current" || name.startsWith("app-"))
+            .map((name) => path.join(root, product, name, product + ".exe"))
+            .filter((exe) => fs.existsSync(exe))
+            .map((exe) => ({ exe, version: versionOfExe(exe) ?? "" }))
+            .sort((a, b) =>
+                b.version.localeCompare(a.version, "en", { numeric: true }),
+            )[0];
+    return fs
         .readdirSync(root)
-        .filter((d) => /^bloom/i.test(d))) {
-        const versionFolders = fs
-            .readdirSync(path.join(root, product), { withFileTypes: true })
-            .filter(
-                (d) =>
-                    d.isDirectory() &&
-                    (d.name === "current" || d.name.startsWith("app-")),
-            );
-        for (const { name } of versionFolders) {
-            const exe = path.join(root, product, name, product + ".exe");
-            if (fs.existsSync(exe)) found.push(describeExe(exe));
-        }
-    }
-    return found.sort((a, b) => b.isRelease - a.isRelease);
+        .filter((d) => /^bloom/i.test(d))
+        .map(newestOf)
+        .filter(Boolean)
+        .map(({ exe }) => describeExe(exe))
+        .sort((a, b) => b.isRelease - a.isRelease);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Running Blooms
 
-/** Ask a running Bloom something. Throws a BloomError with Bloom's own words if it refuses. */
+/** Ask a running Bloom something. Throws a ToolError with Bloom's own words if it refuses. */
 async function ask(httpPort, endpoint, body, timeout = 20000) {
     const response = await fetch(
         `http://localhost:${httpPort}/bloom/api/${endpoint}`,
@@ -142,12 +150,23 @@ async function ask(httpPort, endpoint, body, timeout = 20000) {
         },
     );
     const text = await response.text();
-    if (!response.ok) throw new BloomError(text || response.statusText);
+    if (!response.ok) throw new ToolError(text || response.statusText);
     try {
         return JSON.parse(text);
     } catch {
         return text;
     }
+}
+
+/** Run a script of PowerShell that prints JSON, and return that. */
+function runPowerShellForJson(script) {
+    const utf8 = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ";
+    const out = execFileSync(
+        "powershell",
+        ["-NoProfile", "-Command", utf8 + script],
+        { encoding: "utf8", windowsHide: true, maxBuffer: 50 * 1024 * 1024 },
+    );
+    return JSON.parse(out || "[]");
 }
 
 /**
@@ -156,19 +175,14 @@ async function ask(httpPort, endpoint, body, timeout = 20000) {
  * what identifies a Bloom is the second, its web socket.
  */
 function bloomProcesses() {
-    const script = `
-        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    const processes = runPowerShellForJson(`
         $ports = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
             Where-Object { $_.LocalPort -ge 8089 -and $_.LocalPort -lt 8149 })
         ConvertTo-Json -Compress @(Get-Process Bloom* -ErrorAction SilentlyContinue | Where-Object { $_.Path } | ForEach-Object {
             $id = $_.Id
             @{ id = $id; path = $_.Path; ports = @($ports | Where-Object OwningProcess -eq $id | ForEach-Object { [int]$_.LocalPort }) }
-        })`;
-    const out = execFileSync("powershell", ["-NoProfile", "-Command", script], {
-        encoding: "utf8",
-        windowsHide: true,
-    });
-    return JSON.parse(out || "[]").filter(({ path: exe }) => {
+        })`);
+    return processes.filter(({ path: exe }) => {
         const name = path.basename(exe).toLowerCase();
         // Not Bloom's helper programs, nor other products whose names start the same way.
         return (
@@ -262,28 +276,17 @@ const isBook = (folder) =>
     fs.readdirSync(folder).some((f) => /\.html?$/i.test(f));
 
 const bookId = (folder) =>
-    JSON.parse(
-        fs
-            .readFileSync(path.join(folder, "meta.json"), "utf8")
-            .replace(/^\ufeff/, ""),
-    ).bookInstanceId;
-
-/** The .htm file that Bloom takes as the book's own. */
-function bookHtm(folder) {
-    const files = fs.readdirSync(folder).filter((f) => /\.html?$/i.test(f));
-    const own = files.find((f) => path.parse(f).name === path.basename(folder));
-    return path.join(folder, own ?? files[0]);
-}
+    JSON.parse(readText(path.join(folder, "meta.json"))).bookInstanceId;
 
 /** Turn the folders that somebody gave us into book folders. */
 function findBooks(folders) {
     return folders.flatMap((given) => {
         const folder = path.resolve(given);
         if (!fs.existsSync(folder))
-            throw new BloomError(`There is no such folder as ${folder}`);
+            throw new ToolError(`There is no such folder as ${folder}`);
         if (isBook(folder)) {
             if (!settingsFile(path.dirname(folder)))
-                throw new BloomError(`${folder} is not in a collection`);
+                throw new ToolError(`${folder} is not in a collection`);
             return [folder];
         }
         const books = fs
@@ -292,7 +295,7 @@ function findBooks(folders) {
             .map((d) => path.join(folder, d.name))
             .filter(isBook);
         if (!settingsFile(folder) || !books.length)
-            throw new BloomError(
+            throw new ToolError(
                 `${folder} is neither a book nor a collection with books in it`,
             );
         return books;
@@ -322,7 +325,7 @@ function bloomWeCameWith() {
 }
 
 /** The Bloom program to run commands with. `openIn` is the running Bloom that has the collection open. */
-function chooseBloom(option, openIn) {
+export function chooseBloom(option, openIn) {
     const named = option ?? process.env.BLOOM_EXE;
     if (named) return describeExe(named);
     if (openIn) return openIn;
@@ -372,7 +375,7 @@ async function runBloomForJson(bloom, args, onStderr) {
     try {
         return JSON.parse(run.stdout);
     } catch {
-        throw new BloomError(
+        throw new ToolError(
             `Bloom's ${args[0]} stopped with exit code ${run.code} and no answer. ${run.stderr.slice(-1000)}`,
         );
     }
@@ -568,19 +571,11 @@ async function finishCollection(
         const results = [];
         for (let i = 0; i < books.length; i += kBatch) {
             const batch = books.slice(i, i + kBatch);
-            const run = await runBloom(bloom, [
+            const summary = await runBloomForJson(bloom, [
                 "processBook",
                 "--json",
                 ...batch,
             ]);
-            let summary;
-            try {
-                summary = JSON.parse(run.stdout);
-            } catch {
-                throw new BloomError(
-                    `Bloom's processBook stopped with exit code ${run.code} and no summary. ${run.stderr.slice(-1000)}`,
-                );
-            }
             for (const book of summary.books) report(finishedLines(book));
             results.push(...summary.books);
         }
@@ -626,9 +621,10 @@ async function finish(folders, options) {
             messages.push(e.message);
         }
     }
-    const allOk = results.every((r) => r.ok);
+    let exitCode = messages.length ? 2 : 0;
+    if (results.some((r) => !r.ok)) exitCode = 1;
     return {
-        exitCode: !allOk ? 1 : messages.length ? 2 : 0,
+        exitCode,
         result: { books: results, personMustDo: messages },
         lines: messages.map((m) => "Not done: " + m),
     };
@@ -649,15 +645,10 @@ function groupByCollection(books) {
  * ends without doing so. Undefined if we do not know it: then only the person can take their books back.
  */
 function aiProgramId() {
-    const script = `
-        [Console]::OutputEncoding = [Text.Encoding]::UTF8
-        ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine)`;
-    const out = execFileSync("powershell", ["-NoProfile", "-Command", script], {
-        encoding: "utf8",
-        windowsHide: true,
-        maxBuffer: 50 * 1024 * 1024,
-    });
-    const processes = new Map(JSON.parse(out).map((p) => [p.ProcessId, p]));
+    const list = runPowerShellForJson(
+        "ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine)",
+    );
+    const processes = new Map(list.map((p) => [p.ProcessId, p]));
     const seen = new Set();
     for (
         let p = processes.get(process.pid);
@@ -699,17 +690,16 @@ async function lock(folders) {
     for (const [collection, books] of groupByCollection(findBooks(folders))) {
         const names = books.map((b) => `"${path.basename(b)}"`).join(", ");
         const bloom = bloomWithCollection(running, collection);
-        const isLocked = Boolean(
-            bloom?.externalEndpoints?.includes("external/lock-book"),
-        );
-        if (!isLocked) {
+        if (!bloom?.externalEndpoints?.includes("external/lock-book")) {
             // Nothing is wrong with that, so the job goes on.
             lines.push(
                 bloom
                     ? `Bloom ${bloom.version} has this collection open and cannot lock books. Before you change ${names}, ask the person not to work on it in Bloom until you are done.`
                     : `No running Bloom that can tell us so has the collection of ${names} open, so there is nothing to lock.`,
             );
-            result.push(...books.map((b) => ({ bookFolder: b, isLocked })));
+            result.push(
+                ...books.map((b) => ({ bookFolder: b, isLocked: false })),
+            );
             continue;
         }
         const reply = await askWhenFree(bloom.httpPort, "external/lock-book", {
@@ -725,7 +715,7 @@ async function lock(folders) {
                 lines.push(
                     `    Saving it renamed the folder. It is now ${newBookFolder}`,
                 );
-            result.push({ bookFolder, newBookFolder, isLocked });
+            result.push({ bookFolder, newBookFolder, isLocked: true });
         }
     }
     return { exitCode: 0, result, lines };
@@ -776,49 +766,30 @@ async function refresh(folders) {
 // ---------------------------------------------------------------------------------------------
 // check
 
-/** Every element under `node`, in order. */
-function* elements(node) {
-    for (const child of node.childNodes ?? []) {
-        if (child.tagName) yield child;
-        yield* elements(child);
-    }
-}
-const attr = (element, name) =>
-    element.attrs.find((a) => a.name === name)?.value ?? "";
-const hasClass = (element, name) =>
-    attr(element, "class").split(/\s+/).includes(name);
-const textOf = (node) =>
-    node.nodeName === "#text"
-        ? node.value
-        : (node.childNodes ?? []).map(textOf).join("");
-
 /** What each page of a book's HTML holds, as [{ id, number, isFrontOrBackMatter, shown, all }], where
  * `shown` and `all` are the languages that have text there, visible or at all. */
 function readPages(htmFile) {
-    const document = parse(fs.readFileSync(htmFile, "utf8"));
-    return [...elements(document)]
-        .filter((e) => hasClass(e, "bloom-page"))
-        .map((page) => {
-            const boxes = [...elements(page)].filter(
-                (e) =>
-                    hasClass(e, "bloom-editable") &&
-                    /^[a-z]{2,}(-|$)/i.test(attr(e, "lang")) &&
-                    textOf(e).trim(),
-            );
-            const languages = (some) =>
-                [...new Set(some.map((b) => attr(b, "lang")))].sort();
-            return {
-                id: attr(page, "id"),
-                number: attr(page, "data-page-number"),
-                isFrontOrBackMatter: Boolean(attr(page, "data-xmatter-page")),
-                shown: languages(
-                    boxes.filter((b) =>
-                        hasClass(b, "bloom-visibility-code-on"),
-                    ),
-                ),
-                all: languages(boxes.filter((b) => attr(b, "lang") !== "z")),
-            };
-        });
+    const document = parseBook(readText(htmFile));
+    return all(document, (e) => has(e, "bloom-page")).map((page) => {
+        const boxes = all(
+            page,
+            (e) =>
+                has(e, "bloom-editable") &&
+                /^[a-z]{2,}(-|$)/i.test(attr(e, "lang") ?? "") &&
+                rawText(e).trim(),
+        );
+        const languages = (some) =>
+            [...new Set(some.map((b) => attr(b, "lang")))].sort();
+        return {
+            id: attr(page, "id") ?? "",
+            number: attr(page, "data-page-number") ?? "",
+            isFrontOrBackMatter: Boolean(attr(page, "data-xmatter-page")),
+            shown: languages(
+                boxes.filter((b) => has(b, "bloom-visibility-code-on")),
+            ),
+            all: languages(boxes),
+        };
+    });
 }
 
 /** Compare the pages of a book with what Bloom published from it. */
@@ -855,17 +826,17 @@ async function checkInBloom(bloom, book) {
             { path: book },
             180000,
         ).then((result) => {
-            if (result.error) throw new BloomError(result.error);
+            if (result.error) throw new ToolError(result.error);
             return result;
         });
     const result = await runBloomForJson(bloom, ["checkBook", book]);
-    if (result.error) throw new BloomError(result.error);
+    if (result.error) throw new ToolError(result.error);
     return result;
 }
 
 async function check(folders, options) {
     const [book, ...others] = findBooks(folders);
-    if (others.length) throw new BloomError("Check one book at a time.");
+    if (others.length) throw new ToolError("Check one book at a time.");
     const collection = path.dirname(book);
     const running =
         options.bloom || process.env.BLOOM_EXE ? [] : await runningBlooms();
@@ -913,7 +884,7 @@ async function check(folders, options) {
         ]);
         const publishedHtm = path.join(output, "index.htm");
         if (!fs.existsSync(publishedHtm))
-            throw new BloomError(
+            throw new ToolError(
                 `Bloom ${bloom.version} could not publish the book (exit code ${run.code}). ${(run.stdout + run.stderr).trim().slice(0, 1500)}`,
             );
         const result = {
@@ -921,7 +892,7 @@ async function check(folders, options) {
             bloomVersion: bloom.version,
             exitCode: run.code,
             ...comparePublished(
-                readPages(bookHtm(book)),
+                readPages(bookFile(book)),
                 readPages(publishedHtm),
             ),
             fontProblems: fs.existsSync(fontProblems)
@@ -987,14 +958,14 @@ const kWhyFirst = {
 /** What the options of estimate-pictures and make-pictures ask of Bloom. */
 export function picturesRequest(action, bookFolder, options) {
     if (!options.tool)
-        throw new BloomError(
+        throw new ToolError(
             'Say which tool with --tool. "picture-tools" lists them.',
         );
     const params = {};
     for (const setting of options.set ?? []) {
         const at = setting.indexOf("=");
         if (at < 1)
-            throw new BloomError(`Write --set ${setting} as name=value.`);
+            throw new ToolError(`Write --set ${setting} as name=value.`);
         params[setting.slice(0, at)] = setting.slice(at + 1);
     }
     const maxCostUsd =
@@ -1002,7 +973,7 @@ export function picturesRequest(action, bookFolder, options) {
             ? undefined
             : Number(options["max-cost"]);
     if (Number.isNaN(maxCostUsd))
-        throw new BloomError(
+        throw new ToolError(
             `--max-cost ${options["max-cost"]} is not a number of US dollars.`,
         );
     return {
@@ -1028,7 +999,7 @@ async function askRunningBloomAboutPictures(bloom, request, onProgress) {
         if (job.progress) onProgress(job.progress);
         if (job.state === "done") return job.reply;
         if (job.state === "unknown")
-            throw new BloomError(
+            throw new ToolError(
                 "Bloom was closed, or lost track of this job. Pictures that were finished are in the book's .ai-image-editor/history folder.",
             );
     }
@@ -1094,7 +1065,7 @@ async function askAboutPictures(request, options, again) {
     if (reply.error && !reply.editor && !reply.applied) {
         const message = refusalMessage(reply, again);
         if (reply.personMustAct) throw new PersonMustAct(message);
-        throw new BloomError(message);
+        throw new ToolError(message);
     }
     return reply;
 }
@@ -1103,7 +1074,7 @@ async function askAboutPictures(request, options, again) {
 function oneBook(folder) {
     const books = findBooks([folder]);
     if (books.length > 1 || !isBook(path.resolve(folder)))
-        throw new BloomError("Name one book at a time.");
+        throw new ToolError("Name one book at a time.");
     return books[0];
 }
 
@@ -1268,7 +1239,7 @@ async function makePictures([folder], options) {
 
 async function usePictures([folder, ...results], options) {
     if (!results.length)
-        throw new BloomError("Name the results, as make-pictures gave them.");
+        throw new ToolError("Name the results, as make-pictures gave them.");
     const { reply, lines } = await applyPictures(
         oneBook(folder),
         results,
@@ -1357,15 +1328,12 @@ async function main(args) {
         else if (lines.length) console.log(lines.join("\n"));
         return exitCode;
     } catch (e) {
-        if (!(e instanceof BloomError || e instanceof PersonMustAct)) throw e;
+        if (!(e instanceof ToolError || e instanceof PersonMustAct)) throw e;
         if (options.json) console.log(JSON.stringify({ error: e.message }));
         else console.error(e.message);
         return e instanceof PersonMustAct ? 2 : 1;
     }
 }
 
-if (
-    process.argv[1] &&
-    path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-)
+if (isMainProgram(import.meta.url))
     process.exitCode = await main(process.argv.slice(2));

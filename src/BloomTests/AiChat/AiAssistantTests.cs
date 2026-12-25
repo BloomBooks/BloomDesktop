@@ -65,6 +65,11 @@ namespace BloomTests.AiChat
             public CodexForTest(IAiAssistantListener listener)
                 : base(listener) { }
 
+            // What it would write to the program.
+            public readonly List<JObject> Written = new List<JObject>();
+
+            protected override void Write(JObject message) => Written.Add(message);
+
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
         }
 
@@ -247,6 +252,48 @@ namespace BloomTests.AiChat
         {
             _codex.Receive("{method:'turn/completed',params:{turn:" + turn + "}}");
             Assert.That(_listener.Problems, Is.EqualTo(new[] { expectedProblem }));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Codex_StoppedBeforeItsTurnHasAnId_StopsThatTurnButNotTheNext(bool threadIsOpen)
+        {
+            const string kThreadIsOpen = "{id:1,result:{thread:{id:'t'}}}";
+            if (threadIsOpen)
+                _codex.Receive(kThreadIsOpen);
+            _codex.Send("do it", new string[0]);
+            _codex.Interrupt();
+            if (!threadIsOpen)
+                _codex.Receive(kThreadIsOpen);
+            Assert.That(
+                _codex.Written.Select(w => (string)w["method"]),
+                Is.EqualTo(new[] { "turn/start" }),
+                "sanity check"
+            );
+
+            _codex.Receive("{method:'turn/started',params:{turn:{id:'one'}}}");
+
+            var interrupt = _codex.Written.Last();
+            Assert.That((string)interrupt["method"], Is.EqualTo("turn/interrupt"));
+            Assert.That((string)interrupt["params"]["turnId"], Is.EqualTo("one"));
+
+            _codex.Receive("{method:'turn/completed',params:{turn:{status:'interrupted'}}}");
+            // The person can press Stop when nothing is going on, too.
+            _codex.Interrupt();
+            _codex.Send("something else", new string[0]);
+            _codex.Receive("{method:'turn/started',params:{turn:{id:'two'}}}");
+            Assert.That((string)_codex.Written.Last()["method"], Is.EqualTo("turn/start"));
+        }
+
+        [Test]
+        public void DescribeFailure_TellsTheKindOfLineAndOfError_ButNothingThatWasSaid()
+        {
+            var description = AiAssistant.DescribeFailure(
+                "{\"type\":\"assistant\",\"text\":\"secret words\"}",
+                new System.FormatException("Could not convert string to double: secret words")
+            );
+            Assert.That(description, Does.Contain("assistant").And.Contain("FormatException"));
+            Assert.That(description, Does.Not.Contain("secret"));
         }
 
         [Test]

@@ -1,7 +1,7 @@
 # Connect my AI
 
 For the Bloom team; the person's Claude does not need this page. The folder teaches a Bloom user's own Claude to work on
-their books. It will ship inside Bloom, so that it matches that version of Bloom. The plan is in
+their books. It ships inside Bloom, so that it matches that version of Bloom. The plan is in
 [docs/connect-my-ai/PLAN.md](../docs/connect-my-ai/PLAN.md), and the measurements behind it in
 [WAYS-TO-ACT.md](../docs/connect-my-ai/WAYS-TO-ACT.md).
 
@@ -64,8 +64,8 @@ has. Notes for us belong in this file or in a comment in the code.
 1. Copy a collection to a place outside your real ones, and use only the copy.
 2. Start Claude Code, or the Code tab of Claude Desktop, in a folder that is **not** the BloomDesktop repo, where it
    would read our developer instructions too.
-3. Paste the words that Bloom's button for this gives a person. If your Bloom does not have the button yet, write them
-   yourself: the path of `SKILL.md`, the folder of the collection, and the path of a Node.
+3. Paste the words that "Copy prompt" gives, behind the gear in Bloom's AI Helper tab. (`bloom.mjs connect` prints them.) To
+   try it as most people will use it, talk in the AI Helper tab instead of steps 2 and 3.
 4. Ask in a user's words: "I have all these blank strips between the pictures and the text in my books. Take them out."
 5. Notice where it was wrong or slow, or talked like a programmer. Fix the page that should have told it, and try again
    in a new conversation.

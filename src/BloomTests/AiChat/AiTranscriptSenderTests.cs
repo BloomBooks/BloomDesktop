@@ -183,6 +183,51 @@ namespace BloomTests.AiChat
             Assert.That(WaitingCount, Is.EqualTo(0));
         }
 
+        [TestCase("{\"conversationId\":\"cut sho", TestName = "SendWaiting_SpoiledFile")]
+        [TestCase("null", TestName = "SendWaiting_EmptyFile")]
+        [TestCase(
+            "{\"conversationId\":\"0\",\"messages\":null}",
+            TestName = "SendWaiting_FileWithoutTheMessages"
+        )]
+        public async Task SendWaiting_OneFileCannotBeSent_SendsTheOthers(string content)
+        {
+            Directory.CreateDirectory(WaitingFolder);
+            // The folder is read in the order of the names, so this comes first.
+            var spoiled = Path.Combine(WaitingFolder, "0.json");
+            File.WriteAllText(spoiled, content);
+            var good = MakeConversation();
+
+            await _sender.Send(good);
+
+            Assert.That(_received.Single().path, Does.EndWith(good.conversationId));
+            // Another Bloom could be writing it just now.
+            Assert.That(
+                Directory.GetFiles(WaitingFolder),
+                Is.EqualTo(new[] { spoiled }),
+                "it is kept for a while"
+            );
+
+            File.SetLastWriteTimeUtc(spoiled, DateTime.UtcNow.AddDays(-31));
+            await _sender.SendWaiting();
+            Assert.That(WaitingCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task SendWaiting_AnotherProgramHoldsAnOldFile_SendsTheOthers()
+        {
+            Directory.CreateDirectory(WaitingFolder);
+            // The folder is read in the order of the names, so this comes first.
+            var held = Path.Combine(WaitingFolder, "0.json");
+            File.WriteAllText(held, "{}");
+            File.SetLastWriteTimeUtc(held, DateTime.UtcNow.AddDays(-31));
+            var good = MakeConversation();
+            using (File.Open(held, FileMode.Open, FileAccess.Read, FileShare.None))
+                await _sender.Send(good);
+
+            Assert.That(_received.Single().path, Does.EndWith(good.conversationId));
+            Assert.That(Directory.GetFiles(WaitingFolder), Is.EqualTo(new[] { held }));
+        }
+
         [Test]
         public async Task SendWaiting_TurnedOffSince_SendsNothing_AndForgetsOnlyWhatIsOld()
         {

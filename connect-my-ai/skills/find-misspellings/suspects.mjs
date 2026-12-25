@@ -21,7 +21,7 @@ const isSwap = (x, y) =>
     x.length === 2 && y.length === 2 && x[0] === y[1] && x[1] === y[0];
 
 /** What differs between two words once the same beginning and the same end are taken away. */
-export function difference(a, b) {
+function difference(a, b) {
     const [A, B] = [letters(a), letters(b)];
     let start = 0;
     while (start < A.length && start < B.length && A[start] === B[start])
@@ -287,19 +287,12 @@ export function findSuspects(texts, options) {
         if (removed && d.place === "end") return;
         pairs.set(key, { a, b, d, removed, byStem: removed > 0 });
     };
-    const whole = ({ word, index, stem }) => ({
-        word,
-        index,
-        stem,
-        text: word,
-    });
+    const whole = (word) => ({ ...words[indexOf.get(word)], text: word });
     const variants = words.flatMap((w) =>
         endings.stemsOfWord(w.word).map((text) => ({ ...w, text })),
     );
     for (const [p, q] of closePairs(variants)) addPair(p, q);
-    addPhrasePairs(paragraphs, count, (...pair) =>
-        addPair(...pair.map((w) => whole(words[indexOf.get(w)]))),
-    );
+    addPhrasePairs(paragraphs, count, (...pair) => addPair(...pair.map(whole)));
 
     // The same difference between many pairs is how the language works, or chance between short words.
     const differenceName = ({ d }) =>
@@ -379,7 +372,6 @@ export function findSuspects(texts, options) {
     }
 
     const suspects = [];
-    const add = (suspect) => suspects.push(suspect);
     const describeUse = (use, length = use.form.length) => ({
         book: use.source.book,
         page: placeOf(use.source),
@@ -399,7 +391,7 @@ export function findSuspects(texts, options) {
 
     for (const p of oneForEachWord(found)) {
         const near = [p.context.b, ...p.usesB.filter((u) => u !== p.context.b)];
-        add({
+        suspects.push({
             kind: "near-twin",
             score: p.score,
             word: p.a.word,
@@ -426,7 +418,7 @@ export function findSuspects(texts, options) {
         );
     for (const [word, uses] of vocabulary) {
         const single = (kind, score, why) =>
-            add({
+            suspects.push({
                 kind,
                 score,
                 word,
@@ -539,7 +531,7 @@ export function findSuspects(texts, options) {
     const joined = new Map();
     for (const s of spaces) if (s.element) groupInto(joined, s.element, s.word);
     for (const s of spaces)
-        add({
+        suspects.push({
             kind: s.kind,
             score:
                 s.score -
@@ -579,7 +571,7 @@ export function findSuspects(texts, options) {
             continue;
         const uses = vocabulary.get(whole.word);
         const [one] = two.uses;
-        add({
+        suspects.push({
             kind: "joined-or-apart",
             score: 3.5,
             word: whole.word,
@@ -595,19 +587,18 @@ export function findSuspects(texts, options) {
     // ---- the same word twice ----
 
     const doubled = paragraphs.flat().filter((u) => u.next?.word === u.word);
-    const doubledWords = Map.groupBy
-        ? Map.groupBy(doubled, (u) => u.word)
-        : groupUses(doubled);
+    const doubledWords = new Map();
+    for (const use of doubled) groupInto(doubledWords, use.word, use);
     for (const [word, uses] of doubledWords)
-        if (uses.length <= 2)
-            add({
+        if (uses.size <= 2)
+            suspects.push({
                 kind: "word-twice",
                 // Many languages double words on purpose ("little little"), and then it happens often.
                 score: 3 - Math.log2(doubledWords.size) * 0.8,
                 word: `${word} ${word}`,
-                times: uses.length,
+                times: uses.size,
                 why: "The word is there twice. Is that meant?",
-                here: distinctPlaces(uses, 2).map(describePair),
+                here: distinctPlaces([...uses], 2).map(describePair),
                 there: [],
             });
 
@@ -698,12 +689,6 @@ function splitUnseen(word, count, endings, stemPairs, size, total) {
         if (!best || option.score > best.score) best = option;
     }
     return best;
-}
-
-function groupUses(uses) {
-    const map = new Map();
-    for (const u of uses) map.set(u.word, [...(map.get(u.word) ?? []), u]);
-    return map;
 }
 
 function explainPair({

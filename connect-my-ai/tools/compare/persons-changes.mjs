@@ -3,7 +3,12 @@
 // markup, writes meta.json, and names the folder after the title.
 
 import { compareBooks } from "./book-diff.mjs";
-import { pairBooks, storedSide } from "./book-folders.mjs";
+import { unitOf } from "../lib/collection-files.mjs";
+import {
+    pairBooks,
+    prefetchForComparing,
+    storedSide,
+} from "./book-folders.mjs";
 
 // What the person can choose that is only in meta.json. The rest of that file repeats what is in the
 // book, or is Bloom's own.
@@ -114,13 +119,7 @@ export function whatIsReal(found) {
 function isNamedAfterTitle(book) {
     let title;
     try {
-        title = JSON.parse(
-            book
-                .find("meta.json")
-                .read()
-                .toString("utf8")
-                .replace(/^\uFEFF/, ""),
-        ).title;
+        title = JSON.parse(book.find("meta.json").readText()).title;
     } catch {
         return false;
     }
@@ -156,9 +155,9 @@ export function whatPersonChanged(
     const result = new Map();
     const names = new Set();
     for (const { path } of changes) {
-        const [name, inBook] = [path.split("/")[0], path.includes("/")];
+        const name = unitOf(path);
         if (!isOfInterest(name)) continue;
-        if (inBook) names.add(name);
+        if (path.includes("/")) names.add(name);
         else result.set(name, ["a file beside the books"]);
     }
     if (!names.size) return result;
@@ -170,8 +169,11 @@ export function whatPersonChanged(
         if (names.has(book.name)) result.set(book.name, ["the book is gone"]);
     for (const book of added)
         if (names.has(book.name)) result.set(book.name, ["a new book"]);
-    for (const [b, a] of pairs) {
-        if (!names.has(b.name) && !names.has(a.name)) continue;
+    const changedPairs = pairs.filter(
+        ([b, a]) => names.has(b.name) || names.has(a.name),
+    );
+    prefetchForComparing(before, after, changedPairs);
+    for (const [b, a] of changedPairs) {
         const real = whatIsReal(compareBooks(b, a));
         if (b.name !== a.name && !isNamedAfterTitle(a))
             real.push("the folder's name");

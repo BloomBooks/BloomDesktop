@@ -103,23 +103,13 @@ namespace Bloom.Book
             out string pageContent
         )
         {
-            var endHtml = captured.IndexOf(kDelimiter, StringComparison.Ordinal);
-            var endCss =
-                endHtml < 0
-                    ? -1
-                    : captured.IndexOf(
-                        kDelimiter,
-                        endHtml + kDelimiter.Length,
-                        StringComparison.Ordinal
-                    );
-            if (endCss < 0)
+            var parts = captured.Split(kDelimiter, 3);
+            if (parts.Length < 3)
                 throw new ApplicationException(
                     "the captured page did not have the three parts that we expect"
                 );
-            pageContent = captured.Substring(0, endCss);
-            var result = JsonConvert.DeserializeObject<PageTextFit>(
-                captured.Substring(endCss + kDelimiter.Length)
-            );
+            pageContent = parts[0] + kDelimiter + parts[1];
+            var result = JsonConvert.DeserializeObject<PageTextFit>(parts[2]);
             result.Page = page;
             // A page where everything fits has no overflow mark either, but "can scroll" says nothing
             // useful about it.

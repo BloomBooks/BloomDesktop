@@ -5,9 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { readBook as readBookModel } from "../compare/book-model.mjs";
-import { attr, attrEdit, closest, has } from "./books.mjs";
-import { escapeHtml } from "./command.mjs";
-import { findBookHtml } from "../validate/lib/check-book.mjs";
+import { attr, attrEdit, bookFile, closest, has, readText } from "./books.mjs";
+import { escapeHtml, unescapeXml } from "./command.mjs";
+import { crc32 } from "./crc32.mjs";
 
 // ---- the parts of a file ----
 
@@ -97,16 +97,6 @@ export function readXmp(bytes) {
     return "";
 }
 
-const unescapeXml = (text) =>
-    text
-        .replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) =>
-            String.fromCodePoint(parseInt(n, x ? 16 : 10)),
-        )
-        .replace(
-            /&(lt|gt|quot|apos|amp);/g,
-            (_, n) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[n],
-        );
-
 /** The credit inside a picture file: { artist, copyright, license }, each "" when it is not there. */
 export function readCredit(bytes) {
     const xmp = readXmp(bytes);
@@ -161,14 +151,6 @@ const makeXmpChunk = (xmp) => {
     chunk.writeUInt32BE(crc32(data), chunk.length - 4);
     return chunk;
 };
-function crc32(bytes) {
-    let crc = -1;
-    for (const byte of bytes) {
-        crc ^= byte;
-        for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
-    }
-    return ~crc >>> 0;
-}
 
 /**
  * The picture `made`, carrying the credit of the picture `original` and none of its own. Between two
@@ -176,16 +158,15 @@ function crc32(bytes) {
  * way up of the picture, and IPTC). Between two types, the XMP is, which is what Bloom reads.
  */
 export function withCreditOf(original, made) {
-    const xmp = readXmp(original);
+    // For a file of the other type.
+    const xmpAs = (make) => [readXmp(original)].filter(Boolean).map(make);
     if (isPng(made)) {
         const isText = (c) => /^(iTXt|tEXt|zTXt|eXIf)$/.test(c.type);
         const credit = isPng(original)
             ? pngChunks(original)
                   .filter(isText)
                   .map((c) => c.bytes)
-            : xmp
-              ? [makeXmpChunk(xmp)]
-              : [];
+            : xmpAs(makeXmpChunk);
         const [header, ...others] = pngChunks(made)
             .filter((c) => !isText(c))
             .map((c) => c.bytes);
@@ -198,9 +179,7 @@ export function withCreditOf(original, made) {
             ? jpegSegments(original)
                   .segments.filter(isAbout)
                   .map((s) => s.bytes)
-            : xmp
-              ? [makeXmpSegment(xmp)]
-              : [];
+            : xmpAs(makeXmpSegment);
         const { segments, rest } = jpegSegments(made);
         const isJfif = (s) => s.marker === 0xe0;
         return Buffer.concat([
@@ -273,8 +252,9 @@ export const withoutPngColorNotes = (bytes) =>
 
 // ---- pictures on the page ----
 
+const kInch = 25.4; // mm
 const mm = (w, h) => ({ width: w, height: h });
-const inch = (w, h) => mm(w * 25.4, h * 25.4);
+const inch = (w, h) => mm(w * kInch, h * kInch);
 // Upright sizes, from Bloom's paperDimensions.less.
 const kPageSizes = {
     A3: mm(297, 420),
@@ -304,14 +284,14 @@ export function pageMillimeters(sizeClass) {
     return way === "Landscape" ? mm(size.height, size.width) : size;
 }
 
-const kInch = 25.4;
 /**
- * The pictures between the front and back matter, and the cover's, from the HTML alone:
- * [{ page, name, exists, bytes, size, credit, estimate }]. `credit` is what the page says, and
- * `estimate` is the dots per inch worked out from the share of the page that the picture's pane has.
+ * The places for pictures between the front and back matter, and on the cover, from the HTML alone: { pictures, empty }.
+ * `pictures` is [{ page, pageId, name, exists, bytes, size, credit, estimate }], where `credit` is what the page says,
+ * and `estimate` is the dots per inch worked out from the share of the page that the picture's pane has.
+ * `empty` has the pages where a place still waits for a picture, and shows Bloom's placeHolder.png: [{ page, pageId, count }].
  */
-export function readPictures(folder) {
-    const model = readModel(folder);
+export function readPicturePlaces(folder) {
+    const { pages } = readBookModel(readText(bookFile(folder)));
     const files = new Map();
     const read = (name) => {
         if (!files.has(name)) {
@@ -323,7 +303,7 @@ export function readPictures(folder) {
         }
         return files.get(name);
     };
-    return model.pages.flatMap((page) =>
+    const pictures = pages.flatMap((page) =>
         page.pictures
             .filter((p) => !page.matter || /^cover/i.test(p.key))
             .map((p) => {
@@ -341,20 +321,19 @@ export function readPictures(folder) {
                 };
             }),
     );
-}
-
-const readModel = (folder) => readBookModel(fs.readFileSync(findBookHtml(folder).file, "utf8"));
-const pageName = (page) => (page.matter === "frontCover" ? "front cover" : page.name);
-
-/** The places that wait for a picture, where Bloom shows its placeHolder.png: [{ page, pageId, count }]. */
-export const readEmptyPictures = (folder) =>
-    readModel(folder)
-        .pages.filter((page) => page.placeholders && (!page.matter || page.matter === "frontCover"))
+    const empty = pages
+        .filter((page) => page.placeholders && (!page.matter || page.matter === "frontCover"))
         .map((page) => ({
             page: pageName(page),
             pageId: page.id,
             count: page.placeholders,
         }));
+    return { pictures, empty };
+}
+/** The pictures of a book, as readPicturePlaces gives them. */
+export const readPictures = (folder) => readPicturePlaces(folder).pictures;
+
+const pageName = (page) => (page.matter === "frontCover" ? "front cover" : page.name);
 
 function estimateResolution(pageSize, picture, size) {
     const page = pageMillimeters(pageSize);

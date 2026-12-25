@@ -6,17 +6,19 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isNeverSaved } from "../lib/collection-files.mjs";
 import { escapeHtml, runTool, ToolError } from "../lib/command.mjs";
 import {
     all,
+    applyEdits,
     attr,
+    bookFile,
     has,
     parseBook,
     readBook,
     readCollection,
     readJson,
 } from "../lib/books.mjs";
-import { findBookHtml } from "../validate/lib/check-book.mjs";
 
 const kUsage = `Makes a new book from an existing one, beside it in the collection. A dry run unless you say --write.
 
@@ -39,11 +41,12 @@ you do not know the language.
 
 Exit code: 0 done, 1 refused or failed.`;
 
-// What a new book must not take over. Bloom's own copy leaves out .bak, .pdf, .map and .BloomBookOrder files
-// and those of a Team Collection. A book made from another also leaves out history.db and book.userPrefs
-// (BookStarter.cs). .lastUploadInfo says "this has been uploaded already", so that an upload would skip the copy.
+// What a new book must not take over, beside what describes the original on this computer (isNeverSaved: its
+// history, its state in a Team Collection, Bloom's backups). Bloom's own copy leaves out .pdf, .map and
+// .BloomBookOrder files too. .lastUploadInfo says "this has been uploaded already", so that an upload would
+// skip the copy.
 const kLeftOut =
-    /\.(bak|pdf|map|bloombookorder|tmp)$|^(\.lastUploadInfo|TeamCollection\.status|book\.status|TeamCollectionLink\.txt|lastCollectionFileSyncData\.txt|log\.txt|impersonate\.txt|book\.userPrefs|\.DS_Store|Thumbs\.db)$|^history\.db|^_broken_/i;
+    /\.(pdf|map|bloombookorder)$|^(\.lastUploadInfo|impersonate\.txt)$|^history\.db|^_broken_/i;
 
 // What bloomlibrary.org wrote about its own copy of the original. Bloom does not read these, and drops them
 // from meta.json the next time that it saves the book.
@@ -134,10 +137,7 @@ function changeHtml(html, id, titles) {
             });
         }
     }
-    let changed = html;
-    for (const { start, end, text } of edits.sort((a, b) => b.start - a.start))
-        changed = changed.slice(0, start) + text + changed.slice(end);
-    return { html: changed, notes };
+    return { html: applyEdits(html, edits), notes };
 }
 
 /** Plans the copy, or makes it when `write` is set. */
@@ -155,8 +155,7 @@ export function copyBook(
     );
     if (readCollection(from))
         throw new ToolError(`${from} is a collection. Name one book in it.`);
-    const { file } = findBookHtml(from);
-    if (!file) throw new ToolError(`Bloom would find no book in ${from}`);
+    const file = bookFile(from);
     if (name !== bloomFolderName(name))
         throw new ToolError(
             `Bloom would not keep the name "${name}". This one is all right: "${bloomFolderName(name)}"`,
@@ -194,7 +193,7 @@ export function copyBook(
 
     const to = path.join(collection, name);
     const names = fs.readdirSync(from);
-    const leftOut = names.filter((n) => kLeftOut.test(n));
+    const leftOut = names.filter((n) => kLeftOut.test(n) || isNeverSaved(n));
     if (write) {
         fs.mkdirSync(to);
         for (const n of names.filter(

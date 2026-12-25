@@ -3,8 +3,8 @@
 // stylesheet decides it. It needs Node 20 or later, and Microsoft Edge or Google Chrome. It only reads.
 
 import path from "node:path";
-import { plural, runTool, ToolError } from "../lib/command.mjs";
-import { cautions, openBook, withBrowser } from "./browser.mjs";
+import { listOption, plural, runTool, ToolError } from "../lib/command.mjs";
+import { measureBook, withBrowser } from "./browser.mjs";
 import { openBooks } from "./sources.mjs";
 
 const kUsage = `Says how large text is on the pages, for each named style and language. It only reads.
@@ -26,12 +26,9 @@ function measureSizes(withMatter) {
     /* global document, getComputedStyle, CSSStyleRule */
     const kUser = "the book's own rule";
     const rules = [...document.styleSheets].flatMap((sheet) => {
-        const name = sheet.href
-            ? decodeURIComponent(sheet.href.split("/").at(-1))
-            : sheet.title === "userModifiedStyles" ||
-                sheet.ownerNode.title === "userModifiedStyles"
-              ? kUser
-              : "a style block in the page";
+        let name = "a style block in the page";
+        if (sheet.href) name = decodeURIComponent(sheet.href.split("/").at(-1));
+        else if (sheet.ownerNode.title === "userModifiedStyles") name = kUser;
         let list = [];
         try {
             list = [...sheet.cssRules];
@@ -48,6 +45,11 @@ function measureSizes(withMatter) {
             }));
     });
     const points = (pixels) => Math.round(pixels * 7.5) / 10;
+    const inPoints = ({ size }) => {
+        if (size.endsWith("pt")) return parseFloat(size);
+        if (size.endsWith("px")) return points(parseFloat(size));
+        return undefined;
+    };
     return [...document.querySelectorAll(".bloom-page")]
         .filter(
             (p) =>
@@ -75,12 +77,6 @@ function measureSizes(withMatter) {
                     );
                     const own = matching.filter((r) => r.name === kUser);
                     const seen = parseFloat(getComputedStyle(p).fontSize);
-                    const inPoints = (r) =>
-                        r.size.endsWith("pt")
-                            ? parseFloat(r.size)
-                            : r.size.endsWith("px")
-                              ? points(parseFloat(r.size))
-                              : undefined;
                     const lang = box.getAttribute("lang");
                     // Of the book's own rules, the one for the language is the stronger.
                     const ownRule =
@@ -116,22 +112,25 @@ function measureSizes(withMatter) {
 }
 
 async function readSizes(browser, folder, options) {
-    const book = await openBook(browser, folder, options);
-    const texts = await book.tab.run(measureSizes, !!options.matter);
-    await book.close();
-    const names = new Map(book.pages.map((p) => [p.id, p.name]));
-    const found = new Map();
-    for (const { pageId, words, ...rest } of texts) {
+    const { found, nameOf, notes } = await measureBook(
+        browser,
+        folder,
+        options,
+        measureSizes,
+        !!options.matter,
+    );
+    const sizes = new Map();
+    for (const { pageId, words, ...rest } of found) {
         const key = JSON.stringify(rest);
-        if (!found.has(key)) found.set(key, { ...rest, words: 0, pages: [] });
-        const entry = found.get(key);
+        if (!sizes.has(key)) sizes.set(key, { ...rest, words: 0, pages: [] });
+        const entry = sizes.get(key);
         entry.words += words;
-        if (!entry.pages.includes(names.get(pageId)))
-            entry.pages.push(names.get(pageId));
+        if (!entry.pages.includes(nameOf(pageId)))
+            entry.pages.push(nameOf(pageId));
     }
     return {
-        sizes: [...found.values()].sort((a, b) => b.words - a.words),
-        notes: cautions(book),
+        sizes: [...sizes.values()].sort((a, b) => b.words - a.words),
+        notes,
     };
 }
 
@@ -151,10 +150,9 @@ function describe(s) {
 async function main([given, ...others], options) {
     if (others.length)
         throw new ToolError(`Name one book or collection.\n\n${kUsage}`);
-    const list = (text) => text?.split(",").map((s) => s.trim());
     const choice = {
-        show: list(options.show),
-        hide: list(options.hide),
+        show: listOption(options, "show"),
+        hide: listOption(options, "hide"),
         matter: options.matter,
     };
     const books = await withBrowser(async (browser) => {

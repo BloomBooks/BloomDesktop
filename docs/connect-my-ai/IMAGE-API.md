@@ -4,7 +4,7 @@ How a person's own AI changes the pictures of a book with Bloom's AI Image Edito
 it on 24 December 2026, after a practice session in which an AI drove the editor's window: "We would rather be able to have
 the agent drive an API off of that editor to make image changes, without showing the UI."
 
-Statements here are true of the Bloom branch `BL-17639-image-api` with bloom-ai-image-tools 0.2.21, unless they say otherwise.
+Statements here are true of this branch (BL-17639) with bloom-ai-image-tools 0.2.21, unless they say otherwise.
 
 ## What it does
 

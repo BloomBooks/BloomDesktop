@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+using Newtonsoft.Json;
+
+namespace Bloom.AiChat
+{
+    /// <summary>One thing in the chat, in the form that the sidebar shows (see aiChatConversation.ts).</summary>
+    public class AiChatMessage
+    {
+        public string id;
+
+        /// <summary>"person", "assistant", "permission" or "problem"</summary>
+        public string kind;
+        public string text;
+
+        /// <summary>The files of the pictures that the person pasted.</summary>
+        public List<string> images = new List<string>();
+
+        /// <summary>
+        /// For a report of finished work that the person can undo: "available", "undoing", "undone", or
+        /// "changedSince" when they changed one of the same books afterwards, so that we must ask.
+        /// Null if there is nothing to undo.
+        /// </summary>
+        public string undo;
+
+        /// <summary>
+        /// For the answer to a request: "happy" or "sad" when the person has said so, "offered" when they
+        /// can. Otherwise null.
+        /// </summary>
+        public string feedback;
+
+        /// <summary>For kind "permission": what exactly it would do, such as a command.</summary>
+        public string details;
+
+        /// <summary>For kind "permission": "asking", "allowed" or "refused".</summary>
+        public string answer;
+
+        /// <summary>The snapshot that was the latest one before the work that this reports.</summary>
+        [JsonIgnore]
+        public int SnapshotBefore;
+
+        /// <summary>The request that this answers, if there is feedback or undo.</summary>
+        [JsonIgnore]
+        public AiWork Work;
+    }
+}

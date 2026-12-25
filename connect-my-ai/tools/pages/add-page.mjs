@@ -12,16 +12,19 @@ import {
     applyEdits,
     attr,
     attrEdit,
+    bookFile,
     classes,
     has,
+    isMatterPage,
     kids,
     parseBook,
+    rawText,
     readCollection,
 } from "../lib/books.mjs";
 import { runTool, ToolError } from "../lib/command.mjs";
 import { installedBlooms } from "../lib/installed-bloom.mjs";
 import { pageMillimeters } from "../lib/pictures.mjs";
-import { findBookHtml } from "../validate/lib/check-book.mjs";
+import { isUserStyles } from "../lib/styles.mjs";
 
 const kUsage = `Adds a page from one of Bloom's template books, such as a game, a quiz or a page for a video.
 
@@ -49,13 +52,9 @@ function findBrowserFolder() {
     return found;
 }
 
-const textOf = (node) =>
-    node.nodeName === "#text"
-        ? node.value
-        : (node.childNodes ?? []).map(textOf).join("");
 const labelOf = (page) => {
     const label = all(page, (n) => has(n, "pageLabel"))[0];
-    return label ? textOf(label).replace(/\s+/g, " ").trim() : "";
+    return label ? rawText(label).replace(/\s+/g, " ").trim() : "";
 };
 const isPage = (n) => has(n, "bloom-page");
 const orientationOf = (sizeClass) =>
@@ -85,8 +84,6 @@ export function readTemplatePages(browser = findBrowserFolder()) {
     });
 }
 
-const isUserStyles = (n) =>
-    n.tagName === "style" && attr(n, "title") === "userModifiedStyles";
 const rulesOf = (css) =>
     [
         ...css
@@ -218,7 +215,7 @@ function headEdits(source, document, html) {
         .join("");
 
     const used = new Set(all(source.page, () => true).flatMap(classes));
-    const cssOf = (doc) => all(doc, isUserStyles).map(textOf).join("\n");
+    const cssOf = (doc) => all(doc, isUserStyles).map(rawText).join("\n");
     const known = new Set(rulesOf(cssOf(document)).map((r) => r.selector));
     const rules = rulesOf(cssOf(source.document))
         .filter(
@@ -298,14 +295,11 @@ export function addPage(folder, name, options = {}) {
         write = false,
         browser = findBrowserFolder(),
     } = options;
-    const { file } = findBookHtml(folder);
-    if (!file) throw new ToolError(`Bloom would find no book in ${folder}`);
+    const file = bookFile(folder);
     const html = fs.readFileSync(file, "utf8");
     const document = parseBook(html, true);
     const pages = all(document, isPage);
-    const isMatter = (p) =>
-        has(p, "bloom-frontMatter") || has(p, "bloom-backMatter");
-    const content = pages.filter((p) => !isMatter(p));
+    const content = pages.filter((p) => !isMatterPage(p));
     const previous = after
         ? content.find((p) => attr(p, "data-page-number") === String(after))
         : (content.at(-1) ??

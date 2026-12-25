@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const textBox = (lang, text, { id, isShown = true, key, style = "normal-style" } = {}) =>
     `<div class="bloom-editable ${style} ${id ? "audio-sentence" : ""} ${isShown ? "bloom-visibility-code-on" : ""}" lang="${lang}"${id ? ` id="${id}"` : ""}${key ? ` data-book="${key}"` : ""}>${text.startsWith("<") ? text : `<p>${text}</p>`}</div>`;
@@ -82,6 +82,18 @@ export function runCli(importMetaUrl, tool, args, env = {}) {
         err: result.stderr,
         json: () => JSON.parse(result.stdout),
     };
+}
+
+/** The package under another path: a link to its folder, as a person or a program may have made one. */
+export function linkToPackage(t) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-link-"));
+    const link = path.join(root, "guide");
+    fs.symlinkSync(fileURLToPath(new URL("../..", import.meta.url)), link, "junction");
+    t.after(() => {
+        fs.unlinkSync(link); // first, so that nothing behind it is deleted
+        fs.rmdirSync(root);
+    });
+    return pathToFileURL(link + path.sep);
 }
 
 /** Every tool answers --help, and refuses an unknown option with its usage. */

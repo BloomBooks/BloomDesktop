@@ -1,16 +1,13 @@
 // The panes of a page that is divided with Change Layout: where each one is, what it holds, and how to
 // take one out. See format/origami.md.
 
-import { all, attr, has, kids } from "./books.mjs";
+import { all, attr, attrEdit, has, kids, pictureUrl, rawText } from "./books.mjs";
 import { readableText } from "../compare/book-model.mjs";
 
 const isEditorPart = (n) =>
     has(n, "origami-ui") || has(n, "bloom-ui") || has(n, "origami-controls");
 const content = (n) => kids(n).filter((k) => !isEditorPart(k));
-const rawText = (n) =>
-    n.nodeName === "#text"
-        ? n.value
-        : (n.childNodes ?? []).map(rawText).join(" ");
+const marginBoxOf = (page) => all(page, (n) => has(n, "marginBox"))[0];
 
 /**
  * What a margin box or a pane holds: { split, wrapper } when it is divided further, where `wrapper` is
@@ -53,12 +50,7 @@ const isPicture = (src) => src && !/placeHolder|license\.png/i.test(src);
 /** What an area holds, as { kind, detail }. Only "nothing" and "switched-off text box" are bare spacers. */
 export function describeArea(area) {
     const everything = all(area, (n) => !isEditorPart(n));
-    const sources = everything.flatMap((n) => [
-        n.tagName === "img" ? attr(n, "src") : undefined,
-        attr(n, "style")?.match(
-            /background-image:\s*url\(\s*['"]?([^'")]+)/,
-        )?.[1],
-    ]);
+    const sources = everything.map(pictureUrl);
     const boxes = everything.filter(
         (n) => has(n, "bloom-editable") || n.tagName === "textarea",
     );
@@ -134,7 +126,7 @@ export const isBare = (area) => kBare.includes(area.kind);
  * It is empty for a page that is not divided.
  */
 export function readAreas(page) {
-    const box = all(page, (n) => has(n, "marginBox"))[0];
+    const box = marginBoxOf(page);
     const areas = [];
     const visit = (holder, path, r, isUpAndDown) => {
         const { split, area } = inside(holder);
@@ -189,7 +181,7 @@ export function readAreas(page) {
  */
 export function shareEdits(page, path, second, html) {
     if (!(second > 0 && second < 100)) throw new Error(`A pane cannot have ${second}% of the page`);
-    let holder = all(page, (n) => has(n, "marginBox"))[0];
+    let holder = marginBoxOf(page);
     for (const letter of path) {
         const parts = splitOf(holder);
         const index = parts && (parts.isUpAndDown ? "TB" : "LR").indexOf(letter);
@@ -205,12 +197,8 @@ export function shareEdits(page, path, second, html) {
         [divider, first],
         [parts.panes[1], last],
     ].flatMap(([node, name]) => {
-        const { startTag } = node.sourceCodeLocation;
-        const style = startTag.attrs?.style;
-        if (!style) {
-            const at = startTag.startOffset + 1 + node.tagName.length;
-            return [{ start: at, end: at, text: ` style="${name}: ${second}%;"` }];
-        }
+        const style = node.sourceCodeLocation.startTag.attrs?.style;
+        if (!style) return [attrEdit(node, "style", `${name}: ${second}%;`)];
         const old = html.slice(style.startOffset, style.endOffset);
         const declaration = new RegExp(`((?:^|[;\\s"'])${name}\\s*:\\s*)[^;"']+`);
         const text = declaration.test(old)
@@ -306,7 +294,7 @@ export function withoutPanes(page, paths, html) {
         });
         return text + html.slice(at, place(wrapper).endOffset);
     };
-    const box = all(page, (n) => has(n, "marginBox"))[0];
+    const box = marginBoxOf(page);
     const text = rewrite(box, "");
     if (typeof text !== "string") return undefined;
     const { wrapper } = inside(box);

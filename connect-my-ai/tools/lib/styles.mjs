@@ -1,8 +1,9 @@
 // The sizes in a book's named styles, in the block userModifiedStyles. See format/styles.md.
 
-import { all, attr } from "./books.mjs";
+import { all, attr, rawText } from "./books.mjs";
 
-const isBlock = (n) => n.tagName === "style" && attr(n, "title") === "userModifiedStyles";
+/** Whether a node is the <style> element that holds what the Format dialog shows and changes. */
+export const isUserStyles = (n) => n.tagName === "style" && attr(n, "title") === "userModifiedStyles";
 const withoutComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, (c) => " ".repeat(c.length));
 const selectorOf = (style, lang) => `.${style}${lang ? `[lang="${lang}"]` : ""}`;
 const loose = (selector) => selector.replace(/\s+/g, "").replace(/'/g, '"');
@@ -25,12 +26,12 @@ const kSize = /(font-size\s*:\s*)([\d.]+)(\s*)(pt)/i;
  * undefined. Undefined when it gives none. What a reader sees may differ: pictures/text-sizes.mjs measures that.
  */
 export function styleSize(document, style, lang) {
-    const css = blockText(all(document, isBlock)[0]);
+    const block = all(document, isUserStyles)[0];
+    const css = block ? rawText(block) : "";
     const rule = findRule(css, selectorOf(style, lang));
     const size = rule && css.slice(rule.start, rule.end).match(kSize)?.[2];
     return size === undefined ? undefined : Number(size);
 }
-const blockText = (block) => (block?.childNodes ?? []).map((n) => n.value ?? "").join("");
 
 /**
  * The change that gives named styles a size: { start, end, text } for `applyEdits`, or undefined when all of
@@ -39,7 +40,7 @@ const blockText = (block) => (block?.childNodes ?? []).map((n) => n.value ?? "")
  * parseBook(html, true). Give all the sizes of a book in one call, because it is one change.
  */
 export function styleSizeEdit(document, html, sizes) {
-    const block = all(document, isBlock)[0];
+    const block = all(document, isUserStyles)[0];
     const place = block?.sourceCodeLocation;
     const [start, end] = place ? [place.startTag.endOffset, place.endTag.startOffset] : [0, 0];
     const before = html.slice(start, end);

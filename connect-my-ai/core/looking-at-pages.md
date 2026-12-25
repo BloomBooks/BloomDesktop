@@ -75,8 +75,8 @@ page, with the other ways: smaller text there, or two pages.
 ## The look that Bloom will give
 
 An old book can get another theme, other margins and other stylesheets when Bloom updates it, so text that fits today may
-not fit then. `bloom.mjs finish` on a scratch copy shows it. **When the installed Bloom cannot do that** (6.4, or 6.5 while
-it is closed), Bloom's command `hydrate` brings a scratch copy nearly there (all on one line):
+not fit then. `bloom.mjs finish` on a scratch copy shows it. **When the installed Bloom cannot do that** (6.4, or 6.5 and
+6.6 while it is closed), Bloom's command `hydrate` brings a scratch copy nearly there (all on one line):
 
 ```
 "<Bloom's folder>/Bloom.exe" hydrate --bookpath "<scratch copy of the book>" --sizeandorientation A5Portrait

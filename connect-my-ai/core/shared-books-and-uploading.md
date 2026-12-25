@@ -65,8 +65,7 @@ there with the same `bookInstanceId`, for all readers.
 and upload them" at the start does not count as having seen them. Before that you can look for what a reader would trip
 over: [what-a-reader-misses.md](what-a-reader-misses.md).
 
-When they ask, they can press the button in the Publish tab ("Web"), or you do it without a window. Use
-`tools/bloom/bloom.mjs upload` if its `--help` lists that. Otherwise run Bloom's own command:
+When they ask, they can press the button in the Publish tab ("Web"), or you do it without a window, with Bloom's own command:
 
 ```
 Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run

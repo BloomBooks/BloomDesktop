@@ -336,43 +336,38 @@ function main(given, options) {
         throw new ToolError(
             "--pages is for one book. Name a book folder, not a collection.",
         );
-    const { books, problems } = readBooks(given);
     if (options.pages) {
-        const read = books.map((b) => readPageTexts(b, options.lang));
+        // One book, so when it cannot be read, readBooks says why.
+        const [book] = readBooks(given).books;
+        const read = readPageTexts(book, options.lang);
         console.log(
-            options.json
-                ? JSON.stringify(read[0], null, 1)
-                : describePages(read[0]),
+            options.json ? JSON.stringify(read, null, 1) : describePages(read),
         );
-    } else {
-        const surveyed = books
-            .map(surveyBook)
-            .filter((b) => !options.lang || b.words[options.lang]);
-        const collections = [
-            ...new Map(
-                books
-                    .filter((b) => b.collection)
-                    .map((b) => [b.collection.folder, b.collection]),
-            ).values(),
-        ];
-        if (options.json)
+        return 0;
+    }
+    const collectionsByFolder = new Map();
+    const { books, problems } = readBooks(given, (book) => {
+        const { collection } = book;
+        if (collection) collectionsByFolder.set(collection.folder, collection);
+        return surveyBook(book);
+    });
+    const collections = [...collectionsByFolder.values()];
+    const surveyed = books.filter(
+        (b) => !options.lang || b.words[options.lang],
+    );
+    if (options.json)
+        console.log(
+            JSON.stringify({ collections, books: surveyed, problems }, null, 1),
+        );
+    else {
+        for (const c of collections)
             console.log(
-                JSON.stringify(
-                    { collections, books: surveyed, problems },
-                    null,
-                    1,
-                ),
+                `Collection ${c.name}: ${languageNames(c)}; front/back pages ${c.xmatter}; branding ${c.branding}${c.isTeamCollection ? "; a TEAM COLLECTION" : ""}`,
             );
-        else {
-            for (const c of collections)
-                console.log(
-                    `Collection ${c.name}: ${languageNames(c)}; front/back pages ${c.xmatter}; branding ${c.branding}${c.isTeamCollection ? "; a TEAM COLLECTION" : ""}`,
-                );
-            for (const b of surveyed) console.log(describeBook(b));
-            console.log(
-                `${plural(surveyed.length, "book")}${options.lang ? ` of ${books.length} with words in ${options.lang}` : ""}.`,
-            );
-        }
+        for (const b of surveyed) console.log(describeBook(b));
+        console.log(
+            `${plural(surveyed.length, "book")}${options.lang ? ` of ${books.length} with words in ${options.lang}` : ""}.`,
+        );
     }
     for (const problem of problems) console.error(`Not read: ${problem}`);
     return problems.length ? 1 : 0;

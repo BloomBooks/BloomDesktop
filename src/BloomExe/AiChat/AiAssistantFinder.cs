@@ -22,6 +22,9 @@ namespace Bloom.AiChat
     /// </summary>
     public static class AiAssistantFinder
     {
+        /// <summary>The ids of the AIs that the chat can use.</summary>
+        public static readonly IReadOnlyList<string> Ids = new[] { "claude", "codex" };
+
         /// <summary>Look for a program, and ask it whether somebody is signed in.</summary>
         /// <param name="id">"claude" or "codex"</param>
         public static AiAssistantInfo Find(string id)
@@ -131,7 +134,10 @@ namespace Bloom.AiChat
             // It must be read, or the program could wait for room to write.
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            return process.WaitForExit(15000) && process.ExitCode == 0;
+            if (process.WaitForExit(15000))
+                return process.ExitCode == 0;
+            process.Kill(entireProcessTree: true);
+            return false;
         }
     }
 }

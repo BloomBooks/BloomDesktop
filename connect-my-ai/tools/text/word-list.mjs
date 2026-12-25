@@ -2,10 +2,9 @@
 // Makes a word list of one language across books, with counts and places.
 // It only reads the books. It needs Node 20 or later and no installation.
 
-import { plural, runTool, writeOutput } from "../lib/command.mjs";
+import { plural, runTool } from "../lib/command.mjs";
 import { kKinds } from "../lib/books.mjs";
 import { sentenceAround, sortOrder } from "../lib/words.mjs";
-import { makeXlsx } from "../lib/xlsx.mjs";
 import {
     describeMarks,
     kTextHelp,
@@ -14,6 +13,7 @@ import {
     placeOf,
     readTexts,
     wordsOf,
+    writeList,
 } from "./words-of-books.mjs";
 
 const kUsage = `Makes a word list of one language across books. It only reads them.
@@ -119,16 +119,13 @@ function main(given, options) {
             1,
         );
     if (options.out) {
-        const content = /\.json$/i.test(options.out)
-            ? json()
-            : makeXlsx([
-                  {
-                      name: `Words ${options.lang}`,
-                      columns: kColumns,
-                      rows: list.map((w) => kColumns.map((c) => c.value(w))),
-                  },
-              ]);
-        console.error(`Wrote ${writeOutput(options.out, content)}`);
+        const file = writeList(options.out, {
+            json: json(),
+            name: `Words ${options.lang}`,
+            columns: kColumns,
+            items: list,
+        });
+        console.error(`Wrote ${file}`);
     }
     if (options.json) console.log(json());
     else {

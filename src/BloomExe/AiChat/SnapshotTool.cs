@@ -84,25 +84,21 @@ namespace Bloom.AiChat
             Func<string, bool> isOfAi
         )
         {
-            var (code, output, errors) = RunTool(
+            var output = RunToolOrThrow(
                 "snapshot/snapshot.mjs",
                 "changed",
                 collectionFolder,
                 "--json"
             );
-            if (code != 0)
-                throw new ApplicationException(errors);
             var books = FindWorkOfAi(JObject.Parse(output), isOfAi);
             if (!books.Any())
                 return books;
-            (code, _, errors) = RunTool(
+            RunToolOrThrow(
                 "snapshot/snapshot.mjs",
                 new[] { "done", collectionFolder, "Not finished" }
                     .Concat(books.SelectMany(b => new[] { "--only", b }))
                     .ToArray()
             );
-            if (code != 0)
-                throw new ApplicationException(errors);
             return books;
         }
 
@@ -127,12 +123,14 @@ namespace Bloom.AiChat
             // The tool takes that for a mistake, but undoing the making of a book leaves none.
             if (bookFolders.Count == 0)
                 return;
-            var (code, _, errors) = RunTool(
-                "bloom/bloom.mjs",
-                new[] { "refresh" }.Concat(bookFolders).ToArray()
-            );
-            if (code != 0)
-                throw new ApplicationException(errors);
+            RunToolOrThrow("bloom/bloom.mjs", new[] { "refresh" }.Concat(bookFolders).ToArray());
+        }
+
+        /// <summary>Run a tool, and return what it wrote. Throws what it says if it fails.</summary>
+        private static string RunToolOrThrow(string tool, params string[] arguments)
+        {
+            var (code, output, errors) = RunTool(tool, arguments);
+            return code == 0 ? output : throw new ApplicationException(errors);
         }
 
         private static (int code, string output, string errors) RunTool(

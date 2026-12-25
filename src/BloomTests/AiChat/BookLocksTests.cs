@@ -47,6 +47,22 @@ namespace BloomTests.AiChat
             _locks.Lock(new[] { (id, @"C:\books\" + id) }, chatId, processId);
 
         [Test]
+        public void IsNewsAbout_OnlyWhenTheLockOfThatBookBeganOrEnded()
+        {
+            using var api = new BookLockApi(_locks, null, null, null, null, null);
+            Assert.That(api.IsNewsAbout("cat"), Is.False, "nothing is locked");
+            Lock("dog");
+            Assert.That(api.IsNewsAbout("cat"), Is.False, "another book was locked");
+            Lock("cat");
+            Assert.That(api.IsNewsAbout("cat"), Is.True, "locked");
+            Assert.That(api.IsNewsAbout("cat"), Is.False, "still locked");
+            Assert.That(api.IsNewsAbout(null), Is.False, "no book is selected");
+            // The person has selected the dog, which has been locked all the time.
+            _locks.TakeBack("dog");
+            Assert.That(api.IsNewsAbout("dog"), Is.True, "its lock ended");
+        }
+
+        [Test]
         public void Lock_LocksOnlyThoseBooks()
         {
             Assert.That(_locks.IsLocked(@"C:\books\cat"), Is.False, "sanity check");

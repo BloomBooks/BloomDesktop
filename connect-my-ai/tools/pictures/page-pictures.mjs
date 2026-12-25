@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import {
     checkOutputPlace,
     escapeHtml,
+    listOption,
     numberOption,
     plural,
     runTool,
@@ -216,15 +217,10 @@ async function main([given, ...others], options) {
         throw new ToolError(
             "Say with --out in which folder to put the pictures",
         );
-    const list = (text) =>
-        text
-            ?.split(",")
-            .map((x) => x.trim())
-            .filter(Boolean);
     const wanted = {
-        show: list(options.show),
-        hide: list(options.hide),
-        pages: list(options.pages),
+        show: listOption(options, "show"),
+        hide: listOption(options, "hide"),
+        pages: listOption(options, "pages"),
         most: numberOption(options, "most", 8),
     };
     const out = checkOutputPlace(path.join(options.out, "x.png")).slice(0, -6);

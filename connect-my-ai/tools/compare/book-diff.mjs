@@ -1,6 +1,7 @@
 // Says what differs between two states of one book, as lists of plain facts.
 
 import { describeLayout, readBook, readableText } from "./book-model.mjs";
+import { kSettingsFiles } from "./book-folders.mjs";
 import { isWrittenByBloom } from "../lib/collection-files.mjs";
 
 const kBookData = "book data";
@@ -183,7 +184,7 @@ export function compareBooks(before, after) {
     const files = pageFiles.map((f, i) => [before, after][i].files.get(f));
     if (files[0].isSameAs(files[1]) && noFileChanged) return found;
 
-    const [old, now] = files.map((f) => readBook(f.read().toString("utf8")));
+    const [old, now] = files.map((f) => readBook(f.readText()));
     if (!old.pages.length || !now.pages.length) found.pagesNotCompared = true;
     if (!now.pages.length)
         found.problems.push("The book has no pages after the change");
@@ -1002,25 +1003,12 @@ function flatten(value, prefix = "", into = new Map()) {
 }
 
 function compareSettings(before, after, found) {
-    for (const name of [
-        "meta.json",
-        "appearance.json",
-        "publish-settings.json",
-    ]) {
+    for (const name of kSettingsFiles) {
         const files = [before.find(name), after.find(name)];
         if (!files[0] || !files[1] || files[0].isSameAs(files[1])) continue;
         let values;
         try {
-            values = files.map((f) =>
-                flatten(
-                    JSON.parse(
-                        f
-                            .read()
-                            .toString("utf8")
-                            .replace(/^\uFEFF/, ""),
-                    ),
-                ),
-            );
+            values = files.map((f) => flatten(JSON.parse(f.readText())));
         } catch (error) {
             found.problems.push(`${name} is not valid JSON: ${error.message}`);
             continue;

@@ -1,5 +1,6 @@
 // Writes ../../format/validation.md from lib/rules.mjs. Run it after you change a rule.
 import fs from "node:fs";
+import { isMainProgram } from "../lib/command.mjs";
 import { RULES } from "./lib/rules.mjs";
 
 const SECTIONS = [
@@ -63,11 +64,7 @@ ${sections.join("\n")}`;
 };
 
 const target = new URL("../../format/validation.md", import.meta.url);
-if (
-    process.argv[1] &&
-    import.meta.url.endsWith("/write-rule-docs.mjs") &&
-    /write-rule-docs\.mjs$/.test(process.argv[1])
-) {
+if (isMainProgram(import.meta.url)) {
     fs.writeFileSync(target, ruleDocs());
     console.log(`Wrote ${RULES.length} rules to format/validation.md`);
 }

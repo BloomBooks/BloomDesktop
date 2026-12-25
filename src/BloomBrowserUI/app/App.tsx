@@ -16,9 +16,7 @@ import { kPanelBackground } from "../bloomMaterialUITheme";
 import { EditTabPane } from "./EditTabPane";
 import { ToastHost } from "../toast/ToastHost";
 import { AiChatSidebar } from "../react_components/aiChat/AiChatSidebar";
-import { BookLockBar } from "../react_components/aiChat/BookLockBar";
-import { useLockOfSelectedBook } from "../react_components/aiChat/lockedBooks";
-import { editingDisabledProps } from "../bookEdit/workspaceRoot";
+import { LockedBookPane } from "../react_components/aiChat/LockedBookPane";
 import { E2eStepCaption } from "./e2eCaption/E2eStepCaption";
 import { CollectionSettingsDialog } from "../collection/CollectionSettingsDialog";
 import {
@@ -44,21 +42,6 @@ export const App: React.FunctionComponent = () => {
     const activeTab = React.useMemo((): WorkspaceTabId => {
         return getActiveWorkspaceTab(tabStates);
     }, [tabStates]);
-
-    // While an AI is changing the selected book, the Edit and Publish tabs show it but do nothing. The
-    // Collection tab works, so that the person can go on with another book.
-    const bookLock = useLockOfSelectedBook();
-    const isTabInert = !!bookLock && activeTab !== "collection";
-
-    // `inert` does not take the keyboard away from a frame inside, such as the page that the person is
-    // typing on. An effect, because it can only be done once the pane is inert.
-    const mainPane = React.useRef<HTMLDivElement>(null);
-    React.useEffect(() => {
-        const focused = document.activeElement;
-        const isTypingElsewhere =
-            focused !== document.body && !mainPane.current!.contains(focused);
-        if (isTabInert && !isTypingElsewhere) mainPane.current!.focus();
-    }, [isTabInert]);
 
     const renderActiveTab = () => {
         if (activeTab === "collection") {
@@ -90,33 +73,11 @@ export const App: React.FunctionComponent = () => {
                     display: flex;
                 `}
             >
-                <div
-                    ref={mainPane}
-                    tabIndex={-1}
-                    css={css`
-                        flex: 1;
-                        min-width: 0;
-                        display: flex;
-                        flex-direction: column;
-                        outline: none;
-                    `}
-                >
-                    {bookLock && (
-                        <BookLockBar key={bookLock.id} lock={bookLock} />
-                    )}
-                    <div
-                        {...editingDisabledProps(isTabInert)}
-                        css={css`
-                            flex: 1;
-                            min-height: 0;
-                            position: relative;
-                            // Still bright enough to read the page.
-                            opacity: ${isTabInert ? 0.65 : 1};
-                        `}
-                    >
-                        {renderActiveTab()}
-                    </div>
-                </div>
+                {/* While an AI is changing the selected book, the Edit and Publish tabs do nothing. The
+                    Collection tab works, so that the person can go on with another book. */}
+                <LockedBookPane inertUnderLock={activeTab !== "collection"}>
+                    {renderActiveTab()}
+                </LockedBookPane>
                 <AiChatSidebar />
             </div>
             <div id="modal-dialog-container" />

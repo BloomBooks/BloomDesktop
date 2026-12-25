@@ -2,20 +2,20 @@
 // same way on every computer, while a .csv depends on the computer's list separator and code page.
 
 import zlib from "node:zlib";
+import { escapeHtml } from "./command.mjs";
+import { crc32 } from "./crc32.mjs";
 
 const kXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const kSchemas = "http://schemas.openxmlformats.org";
 const kLongestCell = 32767; // Excel's own limit
 
 const escapeXml = (text) =>
-    String(text)
-        // Characters that XML does not allow at all.
-        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
-        .toWellFormed()
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+    escapeHtml(
+        String(text)
+            // Characters that XML does not allow at all.
+            .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+            .toWellFormed(),
+    );
 
 const columnName = (index) =>
     (index >= 26 ? columnName(Math.floor(index / 26) - 1) : "") +
@@ -68,17 +68,6 @@ export function makeXlsx(sheets) {
         ),
     });
 }
-
-// The CRC-32 that a zip file needs. (zlib.crc32 came only in Node 20.15.)
-const kCrcTable = Int32Array.from({ length: 256 }, (_, n) => {
-    for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
-    return n;
-});
-const crc32 = (bytes) => {
-    let crc = -1;
-    for (const byte of bytes) crc = (crc >>> 8) ^ kCrcTable[(crc ^ byte) & 0xff];
-    return (crc ^ -1) >>> 0;
-};
 
 function zip(files) {
     const parts = [];

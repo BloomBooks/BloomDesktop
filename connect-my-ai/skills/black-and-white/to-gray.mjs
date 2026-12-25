@@ -8,7 +8,14 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { fileNameFromUrl } from "../../tools/compare/book-model.mjs";
-import { all, applyEdits, attr, parseBook } from "../../tools/lib/books.mjs";
+import {
+    all,
+    applyEdits,
+    attr,
+    attrEdit,
+    bookFile,
+    parseBook,
+} from "../../tools/lib/books.mjs";
 import {
     escapeHtml,
     numberOption,
@@ -24,7 +31,6 @@ import {
     withCreditOf,
     withoutPngColorNotes,
 } from "../../tools/lib/pictures.mjs";
-import { findBookHtml } from "../../tools/validate/lib/check-book.mjs";
 
 const kUsage = `Turns the pictures of a book into shades of gray that print well.
 
@@ -122,16 +128,7 @@ function makeGray(gm, original, extension, { mix, level }) {
 export function renamePictures(html, names) {
     const document = parseBook(html, true);
     const edits = [];
-    const setAttribute = (node, name, value) => {
-        const place = node.sourceCodeLocation;
-        const { startOffset, endOffset } = (place.startTag?.attrs ??
-            place.attrs)[name];
-        edits.push({
-            start: startOffset,
-            end: endOffset,
-            text: `${name}="${escapeHtml(value)}"`,
-        });
-    };
+    const setAttribute = (...change) => edits.push(attrEdit(...change));
     for (const node of all(document, () => true)) {
         const src = attr(node, "src");
         const newSrc = src && names.get(fileNameFromUrl(src));
@@ -157,7 +154,7 @@ export function renamePictures(html, names) {
                 "alt",
                 alt.replace(inAlt, () => names.get(inAlt)),
             );
-        if (/^coverImage$/.test(attr(node, "data-book") ?? ""))
+        if (attr(node, "data-book") === "coverImage")
             for (const child of node.childNodes ?? []) {
                 const name =
                     child.nodeName === "#text" && names.get(child.value.trim());
@@ -195,8 +192,7 @@ function main([folder, ...others], options) {
         throw new ToolError(
             `--level needs three numbers such as "14%,1.5,88%", not "${level}"`,
         );
-    const { file } = findBookHtml(folder);
-    if (!file) throw new ToolError(`${folder} is not a book folder`);
+    const file = bookFile(folder);
     const gm = findGm();
     if (!gm)
         throw new ToolError(

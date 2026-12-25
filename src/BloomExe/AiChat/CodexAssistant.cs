@@ -19,6 +19,9 @@ namespace Bloom.AiChat
 
         private string _threadId;
         private string _turnId;
+
+        // Whether the person pressed Stop before Codex had told us the id of the turn, which stopping needs.
+        private bool _mustInterruptAtStart;
         private string _collectionFolder;
         private string _workFolder;
         private readonly object _lock = new object();
@@ -74,6 +77,7 @@ namespace Bloom.AiChat
         {
             lock (_lock)
             {
+                _mustInterruptAtStart = false;
                 if (_threadId == null)
                     _sendWhenThreadIsOpen = () => StartTurn(text, imagePaths);
                 else
@@ -114,13 +118,17 @@ namespace Bloom.AiChat
         /// <inheritdoc />
         public override void Interrupt()
         {
-            if (_turnId == null)
-                return;
-            Request(
-                ++_lastRequestId,
-                "turn/interrupt",
-                new JObject { ["threadId"] = _threadId, ["turnId"] = _turnId }
-            );
+            lock (_lock)
+            {
+                _mustInterruptAtStart = _turnId == null;
+                if (_mustInterruptAtStart)
+                    return;
+                Request(
+                    ++_lastRequestId,
+                    "turn/interrupt",
+                    new JObject { ["threadId"] = _threadId, ["turnId"] = _turnId }
+                );
+            }
         }
 
         /// <inheritdoc />
@@ -284,7 +292,12 @@ namespace Bloom.AiChat
             switch (method)
             {
                 case "turn/started":
-                    _turnId = (string)parameters["turn"]["id"];
+                    lock (_lock)
+                    {
+                        _turnId = (string)parameters["turn"]["id"];
+                        if (_mustInterruptAtStart)
+                            Interrupt();
+                    }
                     break;
                 case "item/agentMessage/delta":
                     var textId = (string)parameters["itemId"];

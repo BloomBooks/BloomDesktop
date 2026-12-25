@@ -3,16 +3,15 @@
 // It only reads the books. It needs Node 20 or later, and Microsoft Edge or Google Chrome to measure.
 
 import path from "node:path";
-import { plural, runTool } from "../lib/command.mjs";
+import { numberOption, plural, runTool } from "../lib/command.mjs";
 import { findBooks } from "../lib/books.mjs";
 import {
     hasCredit,
     licenseName,
     readCredit,
-    readEmptyPictures,
-    readPictures,
+    readPicturePlaces,
 } from "../lib/pictures.mjs";
-import { openBook, withBrowser } from "./browser.mjs";
+import { measureBook, withBrowser } from "./browser.mjs";
 
 const kUsage = `Lists the pictures of a book or a collection. It only reads.
 
@@ -72,14 +71,11 @@ function measurePictures() {
     });
 }
 
-async function readBook(folder, browser) {
-    const pictures = readPictures(folder);
-    let drawn = [];
-    if (browser) {
-        const book = await openBook(browser, folder);
-        drawn = await book.tab.run(measurePictures);
-        await book.close();
-    }
+/** What to say about a book's pictures. Their size on the page is measured in `browser`, or estimated without one. */
+async function describePictures(pictures, folder, browser) {
+    const drawn = browser
+        ? (await measureBook(browser, folder, {}, measurePictures)).found
+        : [];
     return pictures.map(
         ({ page, pageId, name, exists, bytes, size, credit, estimate }) => {
             const same = drawn.filter(
@@ -142,23 +138,28 @@ function describe(p) {
 }
 
 async function main(given, options) {
+    const below = numberOption(options, "below", Infinity);
+    const isWanted = (p) =>
+        below === Infinity || (p.dotsPerInch && p.dotsPerInch < below);
     const folders = findBooks(given).map((b) => b.folder);
     const read = async (browser) => {
         const list = [];
-        for (const folder of folders)
+        for (const folder of folders) {
+            const places = readPicturePlaces(folder);
+            const pictures = await describePictures(
+                places.pictures,
+                folder,
+                browser,
+            );
             list.push({
                 book: path.basename(folder),
-                pictures: await readBook(folder, browser),
-                emptyPictures: options.below ? [] : readEmptyPictures(folder),
+                pictures: pictures.filter(isWanted),
+                emptyPictures: below === Infinity ? places.empty : [],
             });
+        }
         return list;
     };
     const books = options.estimate ? await read() : await withBrowser(read);
-    if (options.below)
-        for (const book of books)
-            book.pictures = book.pictures.filter(
-                (p) => p.dotsPerInch && p.dotsPerInch < Number(options.below),
-            );
     if (options.json) console.log(JSON.stringify(books, null, 1));
     else {
         for (const { book, pictures, emptyPictures } of books) {

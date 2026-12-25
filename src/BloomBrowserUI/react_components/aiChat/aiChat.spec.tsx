@@ -4,6 +4,7 @@ import * as ReactDOM from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as bloomApi from "../../utils/bloomApi";
+import * as webSockets from "../../utils/WebSocketManager";
 import * as featureStatus from "../featureStatus";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
 import { AiChatComposer } from "./AiChatComposer";
@@ -18,7 +19,7 @@ import {
     AiChatStatus,
     IAiChatMessage,
     splitIntoParts,
-    urlOfLocalFile,
+    useAiChatConversation,
 } from "./aiChatConversation";
 
 let root: ReactDOM.Root | undefined;
@@ -64,8 +65,8 @@ describe("splitIntoParts", () => {
     });
 });
 
-it("urlOfLocalFile encodes what a URL cannot hold", () => {
-    expect(urlOfLocalFile("C:\\my work\\a#1.png")).toBe(
+it("getBloomLocalFileUrl encodes what a URL cannot hold", () => {
+    expect(bloomApi.getBloomLocalFileUrl("C:\\my work\\a#1.png")).toBe(
         "/bloom/C%3A/my%20work/a%231.png",
     );
 });
@@ -331,6 +332,35 @@ describe("AiChatSettings", () => {
     );
 });
 
+it("shows the AI that Bloom starts a new conversation with", () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
+        (_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        },
+    );
+    const old = {
+        assistant: "claude",
+        status: "idle",
+        messages: [{ id: "a" }],
+    };
+    vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+        callback({ data: old } as never),
+    );
+    const Shower: React.FunctionComponent = () => {
+        const conversation = useAiChatConversation();
+        return (
+            <>
+                {conversation?.assistant} {conversation?.messages.length}
+            </>
+        );
+    };
+    const page = show(<Shower />);
+    expect(page.textContent).toBe("claude 1");
+    act(() => listeners["conversationStarted"]({ assistant: "codex" }));
+    expect(page.textContent).toBe("codex 0");
+});
+
 describe("AiChatComposer", () => {
     it.each<[AiChatStatus, boolean, boolean, string]>([
         ["idle", true, true, ""],
@@ -344,18 +374,7 @@ describe("AiChatComposer", () => {
             const post = vi
                 .spyOn(bloomApi, "postJson")
                 .mockResolvedValue({ data: taken } as never);
-            const page = show(
-                <AiChatComposer
-                    conversation={{
-                        assistant: "claude",
-                        status,
-                        messages: [],
-                        usage: [],
-                        models: { models: [], model: "", thinking: "" },
-                        inTeamCollection: false,
-                    }}
-                />,
-            );
+            const page = show(<AiChatComposer status={status} />);
             const input = page.querySelector("textarea")!;
             act(() => {
                 // React notices a change only through the element's own setter.
