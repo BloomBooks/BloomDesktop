@@ -5,11 +5,7 @@ import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
 import { AiChatMessage } from "./AiChatMessage";
 import { kChatBubble, kChatQuietText } from "./aiChatTheme";
-import {
-    IAiChatConversation,
-    IAiChatMessage,
-    kAssistantNames,
-} from "./aiChatConversation";
+import { IAiChatConversation, IAiChatMessage } from "./aiChatConversation";
 
 // The room at the left for the avatar, with the gap after it.
 const kAvatarColumn = kClaudeAvatarSize + 8;
@@ -140,7 +136,7 @@ export const AiChatMessages: React.FunctionComponent<{
                                 label={
                                     status === "starting" &&
                                     messages.every((m) => m.kind === "note")
-                                        ? `${kAssistantNames[props.conversation.assistant || "claude"]} is getting ready`
+                                        ? `${props.conversation.assistantName} is getting ready`
                                         : undefined
                                 }
                             />

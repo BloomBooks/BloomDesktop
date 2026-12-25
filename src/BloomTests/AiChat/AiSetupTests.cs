@@ -35,6 +35,8 @@ namespace BloomTests.AiChat
             public override string Id => "claude";
             public override string Name => "Acme AI";
             public override string Maker => "Acme";
+            public override string AnalyticsName => "acme";
+            public override bool ShutsCommandsIn => false;
             protected override string ExeName => "no such program.exe";
 
             protected override IEnumerable<string> GetPlaces() => new[] { Place };

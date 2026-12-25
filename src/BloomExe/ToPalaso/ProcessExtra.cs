@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using SIL.IO;
 using SIL.PlatformUtilities;
 using SIL.Reporting;
@@ -13,6 +14,64 @@ namespace Bloom.ToPalaso
 {
     public class ProcessExtra
     {
+        /// <summary>
+        /// How to run a program without a window, so that we can read what it prints, in UTF-8.
+        /// </summary>
+        public static ProcessStartInfo GetHiddenStartInfo(string exePath) =>
+            new ProcessStartInfo
+            {
+                FileName = exePath,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+
+        /// <summary>
+        /// Run a program to its end, and return its exit code and what it printed. If it is cancelled, the program and
+        /// those that it started are stopped.
+        /// </summary>
+        /// <param name="start">from GetHiddenStartInfo</param>
+        /// <param name="closeInput">Whether a program that asks something gets no answer, and does not wait for one.
+        /// The start info must redirect the input.</param>
+        public static async Task<(int exitCode, string output, string errors)> RunHidden(
+            ProcessStartInfo start,
+            CancellationToken cancel,
+            bool closeInput = false
+        )
+        {
+            using var process = Process.Start(start);
+            try
+            {
+                if (closeInput)
+                    process.StandardInput.Close();
+                // Both must be read, or the program could wait for room to write.
+                var output = process.StandardOutput.ReadToEndAsync();
+                var errors = process.StandardError.ReadToEndAsync();
+                await process.WaitForExitAsync(cancel);
+                return (process.ExitCode, await output, await errors);
+            }
+            finally
+            {
+                KillIfRunning(process);
+            }
+        }
+
+        /// <summary>Stop a program and those that it started, unless it has ended by itself.</summary>
+        public static void KillIfRunning(Process process)
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It ended by itself in the meantime.
+            }
+        }
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder strText, int maxCount);
 

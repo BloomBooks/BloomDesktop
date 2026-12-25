@@ -1,15 +1,12 @@
 // Says what differs between two states of one book, as lists of plain facts.
 
-import fs from "node:fs";
-import path from "node:path";
 import { describeLayout, readBook, readableText } from "./book-model.mjs";
 import { kSettingsFiles } from "./book-folders.mjs";
 import { isWrittenByBloom } from "../lib/collection-files.mjs";
 import {
     findLocalizationFolder,
-    kXlfFiles,
     languagesIn,
-    readXlf,
+    readFolder,
 } from "../features/translations.mjs";
 
 const kBookData = "book data";
@@ -440,23 +437,20 @@ function aroundDifference(b, a, around = 40, max = 160) {
     return { before: cut(b), after: cut(a) };
 }
 
-const translations = new Map();
-/** Bloom's own translation of one of its strings, or undefined when it has none or its files are not found. */
-function bloomsTranslation(id, lang) {
-    const key = `${lang} ${id}`;
-    if (!translations.has(key)) {
-        const folder = findLocalizationFolder();
-        const unit =
-            folder &&
-            languagesIn(folder).includes(lang) &&
-            kXlfFiles
-                .map((name) => path.join(folder, lang, name))
-                .filter((file) => fs.existsSync(file))
-                .flatMap((file) => readXlf(fs.readFileSync(file, "utf8")))
-                .find((u) => u.id === id);
-        translations.set(key, (unit && unit.target) || undefined);
-    }
-    return translations.get(key);
+/**
+ * Whether a text is Bloom's own translation of the string with this id. A translation that is not approved does not
+ * count: Bloom writes those only for a person who turned on "Show translations which have not been approved yet",
+ * and we cannot tell whether they did.
+ */
+function isBloomsTranslation({ lang, text }, id) {
+    const folder = findLocalizationFolder();
+    return (
+        !!folder &&
+        languagesIn(folder).includes(lang) &&
+        readFolder(folder, lang).some(
+            (u) => u.id === id && u.isApproved && u.target === text,
+        )
+    );
 }
 
 function compareText(old, now, pairs, removedPages, addedPages, found) {
@@ -532,14 +526,20 @@ function compareText(old, now, pairs, removedPages, addedPages, found) {
         for (const [x, y] of [...same, ...changed])
             compareOneText(b.name, x, y, found);
         for (const text of left) lost.push({ page: b, text });
+        // The groups in which Bloom writes translations, such as that of the line at the top of a quiz, with the id of
+        // the string.
+        const awaited = new Map(
+            [...same, ...changed]
+                .filter(([x]) => x.awaitsTranslationsOf)
+                .map(([x, y]) => [y.group, x.awaitsTranslationsOf]),
+        );
         for (const text of right)
             gained.push({
                 page: a,
                 text,
-                // Such as the translations of the line at the top of a quiz.
-                isByBloom: b.awaitedTranslations.some(
-                    (id) => bloomsTranslation(id, text.lang) === text.text,
-                ),
+                isByBloom:
+                    awaited.has(text.group) &&
+                    isBloomsTranslation(text, awaited.get(text.group)),
             });
         compareCoverWithBookData(old, now, b, a, found);
         if (!b.matter && b.looseText !== a.looseText)

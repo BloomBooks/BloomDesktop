@@ -437,8 +437,17 @@ function findShrunk(page, earlier, usualShare) {
             });
     }
     if (page.pictures.length === earlier.pictures.length) {
+        // The copies of one file are told apart by their size: the largest was the largest before.
+        const largerCopies = ({ pictures }, p, i) =>
+            pictures.filter(
+                (q, j) =>
+                    q.file === p.file &&
+                    (q.height > p.height || (q.height === p.height && j < i)),
+            ).length;
         const [now, before] = [page, earlier].map((x) =>
-            x.pictures.map((p) => ({ words: [p.file] })),
+            x.pictures.map((p, i) => ({
+                words: [p.file, `${p.file} ${largerCopies(x, p, i)}`],
+            })),
         );
         const partners = pairUp(now, before);
         page.pictures.forEach((p, i) => {

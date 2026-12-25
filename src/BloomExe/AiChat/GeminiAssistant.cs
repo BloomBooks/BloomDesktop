@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using Bloom.Api;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Reporting;
@@ -16,9 +15,8 @@ namespace Bloom.AiChat
     /// https://antigravity.google/docs/cli/acp for what it supports, and https://agentclientprotocol.com for the
     /// messages.
     /// </summary>
-    public class GeminiAssistant : AiAssistant
+    public class GeminiAssistant : JsonRpcAssistant
     {
-        private const int kInitializeRequest = 0;
         private const int kNewSessionRequest = 1;
         private const int kSettingRequest = 2;
         private int _lastPromptId = 100;
@@ -30,36 +28,26 @@ namespace Bloom.AiChat
         private const string kModelOption = "model";
         private const string kThinkingOption = "thought_level";
 
-        private string _collectionFolder;
-        private string _workFolder;
         private readonly object _lock = new object();
 
         // Null until Gemini has opened the conversation.
         private string _sessionId;
 
-        // A message that came before that.
-        private Action _sendWhenSessionIsOpen;
+        // The settings that Gemini does not have yet. It gets each when it has replied to the one before, because it
+        // may handle requests that come together in any order.
+        private readonly Queue<(string method, JObject parameters)> _settings =
+            new Queue<(string method, JObject parameters)>();
 
-        // The text so far of each thing that Gemini is saying, by its id.
-        private readonly Dictionary<string, string> _texts = new Dictionary<string, string>();
+        // A message that came before Gemini had opened the conversation, or before it had all settings.
+        private Action _sendWhenReady;
 
-        public GeminiAssistant(IAiAssistantListener listener)
-            : base(listener) { }
+        public GeminiAssistant(AiProgram program, IAiAssistantListener listener)
+            : base(program, listener) { }
 
         protected override IEnumerable<string> GetArguments(string workFolder) =>
             GeminiProgram.GetArguments();
 
-        protected override void AdjustEnvironment(IDictionary<string, string> environment) =>
-            // Gemini shuts its commands in, so the guide's tools that cannot work there have us run them.
-            // See GuideToolJobs.
-            environment["CONNECT_MY_AI_BLOOM"] = BloomServer.ServerUrl;
-
-        protected override void OnStarted(string collectionFolder, string workFolder)
-        {
-            _collectionFolder = collectionFolder;
-            _workFolder = workFolder;
-            Request(kInitializeRequest, "initialize", IntroduceBloom());
-        }
+        protected override JObject Introduction => IntroduceBloom();
 
         /// <summary>The parameters of the first request to the program.</summary>
         internal static JObject IntroduceBloom() =>
@@ -67,12 +55,7 @@ namespace Bloom.AiChat
             {
                 ["protocolVersion"] = 1,
                 ["clientCapabilities"] = new JObject(),
-                ["clientInfo"] = new JObject
-                {
-                    ["name"] = "bloom",
-                    ["title"] = "Bloom",
-                    ["version"] = Shell.GetShortVersionInfo(),
-                },
+                ["clientInfo"] = JsonRpc.ClientInfo,
             };
 
         /// <summary>The parameters of session/new, for a conversation that works in these folders.</summary>
@@ -84,26 +67,13 @@ namespace Bloom.AiChat
                 ["mcpServers"] = new JArray(),
             };
 
-        private void Request(int id, string method, JObject parameters)
-        {
-            Write(
-                new JObject
-                {
-                    ["jsonrpc"] = "2.0",
-                    ["id"] = id,
-                    ["method"] = method,
-                    ["params"] = parameters,
-                }
-            );
-        }
-
         /// <inheritdoc />
         public override void Send(string text, IReadOnlyList<string> imagePaths)
         {
             lock (_lock)
             {
-                if (_sessionId == null)
-                    _sendWhenSessionIsOpen = () => Prompt(text, imagePaths);
+                if (_sessionId == null || _settings.Any())
+                    _sendWhenReady = () => Prompt(text, imagePaths);
                 else
                     Prompt(text, imagePaths);
             }
@@ -111,7 +81,7 @@ namespace Bloom.AiChat
 
         private void Prompt(string text, IReadOnlyList<string> imagePaths)
         {
-            _texts.Clear();
+            ForgetTexts();
             var prompt = new JArray(
                 imagePaths.Select(path => new JObject
                 {
@@ -136,45 +106,63 @@ namespace Bloom.AiChat
             {
                 if (_sessionId == null)
                     return; // HandleNewSession will do it.
-                // The model first, because it decides which levels there are.
-                Set(kModelOption, model);
-                Set(kThinkingOption, thinking);
+                Set(SettingsOfModel);
             }
         }
 
-        private void Set(string option, string value) =>
-            Request(
-                kSettingRequest,
-                "session/set_config_option",
-                new JObject
+        // The model first, because it decides which levels there are.
+        private (string method, JObject parameters)[] SettingsOfModel =>
+            new[] { MakeOption(kModelOption, Model), MakeOption(kThinkingOption, Thinking) };
+
+        private static (string method, JObject parameters) MakeOption(string id, string value) =>
+            ("session/set_config_option", new JObject { ["configId"] = id, ["value"] = value });
+
+        /// <summary>Change these settings, in this order. Call it inside the lock.</summary>
+        private void Set(IEnumerable<(string method, JObject parameters)> settings)
+        {
+            var isWaitingForReply = _settings.Any();
+            foreach (var setting in settings)
+                _settings.Enqueue(setting);
+            if (!isWaitingForReply)
+                RequestFirstSetting();
+        }
+
+        private void RequestFirstSetting()
+        {
+            var (method, parameters) = _settings.Peek();
+            parameters["sessionId"] = _sessionId;
+            Request(kSettingRequest, method, parameters);
+        }
+
+        /// <summary>Gemini has replied to the first of the settings, so go on with what waits for that.</summary>
+        private void HandleReplyToSetting()
+        {
+            lock (_lock)
+            {
+                _settings.TryDequeue(out _);
+                if (_settings.Any())
                 {
-                    ["sessionId"] = _sessionId,
-                    ["configId"] = option,
-                    ["value"] = value,
+                    RequestFirstSetting();
+                    return;
                 }
-            );
+                _sendWhenReady?.Invoke();
+                _sendWhenReady = null;
+            }
+        }
 
         /// <inheritdoc />
         public override void Interrupt()
         {
             lock (_lock)
             {
-                if (_sessionId != null)
+                if (_sendWhenReady == null)
                 {
                     // It then replies to the prompt as usual.
-                    Write(
-                        new JObject
-                        {
-                            ["jsonrpc"] = "2.0",
-                            ["method"] = "session/cancel",
-                            ["params"] = new JObject { ["sessionId"] = _sessionId },
-                        }
-                    );
+                    if (_sessionId != null)
+                        Notify("session/cancel", new JObject { ["sessionId"] = _sessionId });
                     return;
                 }
-                if (_sendWhenSessionIsOpen == null)
-                    return;
-                _sendWhenSessionIsOpen = null;
+                _sendWhenReady = null;
             }
             Listener.OnTurnEnded(this, null);
         }
@@ -185,7 +173,7 @@ namespace Bloom.AiChat
             {
                 try
                 {
-                    var usage = await ((GeminiProgram)AiProgram.Get("gemini")).AskForUsage();
+                    var usage = await ((GeminiProgram)Program).AskForUsage();
                     Listener.OnUsage(this, ReadUsage(usage));
                 }
                 catch (Exception e)
@@ -232,59 +220,46 @@ namespace Bloom.AiChat
         public override void AnswerPermission(string permissionId, bool allow)
         {
             PermissionRequests.TryRemove(permissionId, out var request);
-            Write(
+            Reply(
+                request["id"],
                 new JObject
                 {
-                    ["jsonrpc"] = "2.0",
-                    ["id"] = request["id"],
-                    ["result"] = new JObject
+                    ["outcome"] = new JObject
                     {
-                        ["outcome"] = new JObject
-                        {
-                            ["outcome"] = "selected",
-                            ["optionId"] = request[allow ? "allow" : "refuse"],
-                        },
+                        ["outcome"] = "selected",
+                        ["optionId"] = request[allow ? "allow" : "refuse"],
                     },
                 }
             );
         }
 
-        protected override void HandleOutput(JObject line)
+        protected override void HandleError(int id, JObject error)
         {
-            var method = (string)line["method"];
-            if (method == null)
-                HandleReply(line);
-            else if (line["id"] != null)
-                HandleRequestFromGemini(line["id"], method, (JObject)line["params"]);
-            else if (method == "session/update")
-                HandleUpdate((JObject)line["params"]["update"]);
+            if (id == kSettingRequest)
+            {
+                // The conversation goes on with the one that it has.
+                Logger.WriteEvent("AI chat: Gemini refused a setting: {0}", error["code"]);
+                HandleReplyToSetting();
+            }
+            else if (id is kInitializeRequest or kNewSessionRequest)
+                EndBecauseItCannotStart((string)error["message"]);
+            else
+                Listener.OnTurnEnded(this, (string)error["message"]);
         }
 
-        /// <summary>Handle Gemini's reply to one of our requests.</summary>
-        private void HandleReply(JObject reply)
+        protected override void HandleResult(int id, JObject result)
         {
-            var id = (int)reply["id"];
-            if (reply["error"] is JObject error)
-            {
-                // The conversation goes on with the model that it has.
-                if (id == kSettingRequest)
-                    Logger.WriteEvent("AI chat: Gemini refused a setting: {0}", error["code"]);
-                else if (id is kInitializeRequest or kNewSessionRequest)
-                    EndBecauseItCannotStart((string)error["message"]);
-                else
-                    Listener.OnTurnEnded(this, (string)error["message"]);
-                return;
-            }
-            var result = (JObject)reply["result"];
             if (id == kInitializeRequest)
                 Request(
                     kNewSessionRequest,
                     "session/new",
-                    DescribeSession(_collectionFolder, _workFolder)
+                    DescribeSession(CollectionFolder, WorkFolder)
                 );
             else if (id == kNewSessionRequest)
                 HandleNewSession(result);
-            else if (id != kSettingRequest)
+            else if (id == kSettingRequest)
+                HandleReplyToSetting();
+            else
                 Listener.OnTurnEnded(this, DescribeProblem((string)result["stopReason"]));
         }
 
@@ -307,7 +282,6 @@ namespace Bloom.AiChat
             Plan = GetPlan(session);
             if (
                 !UseGoodModel(
-                    "gemini",
                     GetModels(session),
                     (string)FindOption(session, kModelOption)["currentValue"]
                 )
@@ -316,18 +290,10 @@ namespace Bloom.AiChat
             lock (_lock)
             {
                 _sessionId = (string)session["sessionId"];
-                Request(
-                    kSettingRequest,
-                    "session/set_mode",
-                    new JObject
-                    {
-                        ["sessionId"] = _sessionId,
-                        ["modeId"] = CanJudgeSteps(session) ? kModeThatJudges : kModeThatAsks,
-                    }
+                var mode = CanJudgeSteps(session) ? kModeThatJudges : kModeThatAsks;
+                Set(
+                    SettingsOfModel.Prepend(("session/set_mode", new JObject { ["modeId"] = mode }))
                 );
-                Use(Model, Thinking);
-                _sendWhenSessionIsOpen?.Invoke();
-                _sendWhenSessionIsOpen = null;
             }
         }
 
@@ -380,25 +346,10 @@ namespace Bloom.AiChat
                 .ToList();
         }
 
-        /// <summary>Handle a question that Gemini waits for us to answer.</summary>
-        private void HandleRequestFromGemini(JToken id, string method, JObject parameters)
+        protected override bool HandleRequest(JToken id, string method, JObject parameters)
         {
             if (method != "session/request_permission")
-            {
-                Write(
-                    new JObject
-                    {
-                        ["jsonrpc"] = "2.0",
-                        ["id"] = id,
-                        ["error"] = new JObject
-                        {
-                            ["code"] = -32601,
-                            ["message"] = "Bloom does not support " + method,
-                        },
-                    }
-                );
-                return;
-            }
+                return false;
             // Never one of the options that also allow or refuse whatever comes later.
             JToken FindAnswer(string kind) =>
                 parameters["options"].First(o => (string)o["kind"] == kind)["optionId"];
@@ -417,21 +368,21 @@ namespace Bloom.AiChat
                 (string)input?["toolSummary"] ?? "Do something outside this collection",
                 (string)input?["CommandLine"] ?? (string)toolCall["title"] ?? ""
             );
+            return true;
         }
 
-        /// <summary>Handle news of what Gemini is doing. We only show what it says.</summary>
-        private void HandleUpdate(JObject update)
+        protected override void HandleNotification(string method, JObject parameters)
         {
+            // We only show what it says.
             if (
-                (string)update["sessionUpdate"] != "agent_message_chunk"
-                || (string)update["content"]["type"] != "text"
+                method != "session/update"
+                || (string)parameters["update"]["sessionUpdate"] != "agent_message_chunk"
+                || (string)parameters["update"]["content"]["type"] != "text"
             )
                 return;
+            var update = parameters["update"];
             // The ids of a later prompt could be the same.
-            var textId = $"{_lastPromptId}-{update["messageId"]}";
-            _texts[textId] =
-                _texts.GetValueOrDefault(textId, "") + (string)update["content"]["text"];
-            Listener.OnText(this, textId, _texts[textId]);
+            AddToText($"{_lastPromptId}-{update["messageId"]}", (string)update["content"]["text"]);
         }
     }
 }

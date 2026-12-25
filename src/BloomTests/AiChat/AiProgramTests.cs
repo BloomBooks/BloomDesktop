@@ -112,6 +112,25 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public void ChosenAccount_ItsFolderIsGone_IsNotAnotherAccount()
+        {
+            var original = Settings.Default.AiChatAccounts;
+            try
+            {
+                var codex = AiProgram.Get("codex");
+                codex.ChosenAccount = _folder.Combine("gone");
+                Assert.That(codex.ChosenAccount, Is.Null);
+
+                codex.ChosenAccount = codex.GetAccountFolders()[0].ToUpperInvariant();
+                Assert.That(codex.ChosenAccount, Is.Not.Null, "Windows ignores the case");
+            }
+            finally
+            {
+                Settings.Default.AiChatAccounts = original;
+            }
+        }
+
+        [Test]
         public void Claude_ReadStatus()
         {
             var account = ClaudeProgram.ReadStatus(
@@ -149,7 +168,7 @@ namespace BloomTests.AiChat
         [TestCase("accept-edits", true)]
         public void Gemini_ReadAccount(string mode, bool asksBeforeEachStep)
         {
-            var account = GeminiProgram.ReadAccount(
+            var account = new GeminiProgram().ReadAccount(
                 "Signed in as ann@example.com (Google OAuth).",
                 JObject.Parse(
                     $"{{modes:{{availableModes:[{{id:'default'}},{{id:'{mode}'}}]}},"
@@ -168,13 +187,12 @@ namespace BloomTests.AiChat
         // What is weak for one maker says nothing about another's models.
         [TestCase("gemini", "gpt-6-luna", true)]
         [TestCase("claude", "haiku", false)]
-        public void WeakModels_HasGoodOne(string program, string models, bool expected)
+        public void HasGoodModel(string program, string models, bool expected)
         {
             Assert.That(
-                WeakModels.HasGoodOne(
-                    program,
-                    models.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                ),
+                AiProgram
+                    .Get(program)
+                    .HasGoodModel(models.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
                 Is.EqualTo(expected)
             );
         }
@@ -193,20 +211,25 @@ namespace BloomTests.AiChat
         [TestCase("{ result: { data: [{ id: 'gpt-6-luna' }, { id: 'gpt-6-sol' }] } }", true)]
         // We could not find out, so the person can try.
         [TestCase("{ error: { code: 1, message: 'offline' } }", true)]
-        public void Codex_OffersGoodModel(string answer, bool expected)
+        public async Task Codex_Describe_TellsWhetherTheAccountHasAGoodModel(
+            string answer,
+            bool expected
+        )
         {
             var codex = new CodexForTest
             {
                 Folder = _folder.FolderPath,
                 Exe = MakeProgram(
-                    @"(m) => write(m.method === ""model/list"" ? { id: m.id, ...ANSWER } : { id: m.id, result: {} })".Replace(
+                    @"(m) => write({ id: m.id, ...(m.method === ""model/list"" ? ANSWER
+                        : { result: { account: { email: ""ann@example.com"" } } }) })".Replace(
                         "ANSWER",
                         answer
                     )
                 ),
             };
-            Assert.That(codex.OffersGoodModel(codex.Folder), Is.EqualTo(expected));
-            Assert.Throws<ArgumentException>(() => codex.OffersGoodModel(@"C:\elsewhere"));
+            var account = (await codex.Describe()).accounts.Single();
+            Assert.That(account.email, Is.EqualTo("ann@example.com"));
+            Assert.That(account.offersGoodModel, Is.EqualTo(expected));
         }
 
         [Test]
@@ -349,6 +372,28 @@ readline.createInterface({{ input: process.stdin }}).on(""line"", (line) => repl
                     timeout.Token
                 )
             );
+        }
+
+        private class GeminiForTest : GeminiProgram
+        {
+            public string Place;
+            protected override string UsualPlace => Place;
+        }
+
+        [Test]
+        public async Task Gemini_AskForUsage_StartsTheProgramOnlyWhenSomeTimeHasPassed()
+        {
+            var gemini = new GeminiForTest
+            {
+                Place = MakeProgram(
+                    @"process.stdout.write(JSON.stringify({ run: process.pid }), () => process.exit())"
+                ),
+            };
+            var first = await gemini.AskForUsage();
+            Assert.That(first["run"], Is.Not.Null, "sanity check");
+            Assert.That(await gemini.AskForUsage(), Is.SameAs(first));
+            gemini.TimeBetweenUsage = TimeSpan.Zero;
+            Assert.That(await gemini.AskForUsage(), Is.Not.SameAs(first));
         }
 
         [TestCase("{ result: {} }", true)]

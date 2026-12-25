@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Bloom.AiChat;
+using Bloom.ToPalaso;
 
 namespace Bloom.CLI
 {
@@ -34,19 +34,11 @@ namespace Bloom.CLI
             CancellationToken stop = default
         )
         {
-            using var process = Process.Start(
-                new ProcessStartInfo
-                {
-                    FileName = Environment.ProcessPath,
-                    Arguments =
-                        $"{verb} {Program.QuoteArgument(path)} {BloomSettingsProvider.CommandLineArgumentsForChildBloom}",
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8,
-                }
-            );
-            using var stopping = stop.Register(() => AiProgram.KillIfRunning(process));
+            var start = ProcessExtra.GetHiddenStartInfo(Environment.ProcessPath);
+            start.Arguments =
+                $"{verb} {Program.QuoteArgument(path)} {BloomSettingsProvider.CommandLineArgumentsForChildBloom}";
+            using var process = Process.Start(start);
+            using var stopping = stop.Register(() => ProcessExtra.KillIfRunning(process));
             // Both must be read, or Bloom would wait for room to write.
             var readingOutput = process.StandardOutput.ReadToEndAsync();
             var errors = new StringBuilder();

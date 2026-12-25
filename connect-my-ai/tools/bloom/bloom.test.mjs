@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { linkToPackage, makeCollection, runCli } from "../lib/testing.mjs";
+import { linkToPackage, runCli } from "../lib/testing.mjs";
 import {
     checkLines,
     chooseBloom,
     estimateLines,
     madeLines,
     picturesRequest,
-    refreshIn,
     refusalMessage,
 } from "./bloom.mjs";
 
@@ -199,31 +197,4 @@ test("the report on a book says first that Bloom would not publish it", () => {
         checkLines("C:/Cat", result)[2],
         /NOT PUBLISHABLE: Page 3 uses Table/,
     );
-});
-
-test("only the Bloom that has the collection open is told to read its books again", async (t) => {
-    const { folder, makeBook } = makeCollection(t);
-    const book = makeBook("Cat", { pages: [] });
-    const told = [];
-    const server = http.createServer(async (request, response) => {
-        let body = "";
-        for await (const part of request) body += part;
-        told.push([request.url, JSON.parse(body).keepPlace]);
-        response.end("{}");
-    });
-    await new Promise((resolve) => server.listen(0, "localhost", resolve));
-    t.after(() => server.close());
-    const bloom = {
-        version: "6.7",
-        httpPort: server.address().port,
-        collectionFolder: folder,
-    };
-
-    const elsewhere = { ...bloom, collectionFolder: os.tmpdir() };
-    assert.equal((await refreshIn([elsewhere], [book])).exitCode, 0);
-    assert.deepEqual(told, []);
-
-    const { lines } = await refreshIn([elsewhere, bloom], [book]);
-    assert.deepEqual(told, [["/bloom/api/external/update-book", true]]);
-    assert.match(lines[0], /read "Cat" again/);
 });

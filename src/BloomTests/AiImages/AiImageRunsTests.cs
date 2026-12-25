@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Bloom.AiChat;
 using Bloom.AiImages;
 using Bloom.CLI;
 using Bloom.SafeXml;
@@ -304,6 +305,27 @@ namespace BloomTests.AiImages
             job.StopIfFor("chat1");
             Assert.That(SpinWait.SpinUntil(() => !job.IsRunning, 20000), Is.True);
             Assert.That(JsonConvert.SerializeObject(job.Status), Does.Contain("stopped you"));
+        }
+
+        [TestCase("chat1", false)]
+        [TestCase("an earlier chat", true)]
+        [TestCase(null, false)]
+        public void IsOfStoppedAi_OnlyTheAiOfTheChatAtWorkMayGoOn(string chat, bool expected)
+        {
+            var before = BookLocks.Current;
+            using var locks = new BookLocks { WorkingChatId = "chat1" };
+            try
+            {
+                BookLocks.Current = locks;
+                Assert.That(
+                    ExternalApi.IsOfStoppedAi(new AiImagesRequest { Chat = chat }),
+                    Is.EqualTo(expected)
+                );
+            }
+            finally
+            {
+                BookLocks.Current = before;
+            }
         }
 
         [Test]

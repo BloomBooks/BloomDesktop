@@ -7,6 +7,8 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Bloom.Api;
+using Bloom.ToPalaso;
 using Bloom.Utils;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -80,7 +82,7 @@ namespace Bloom.AiChat
         void OnModels(AiAssistant from, List<AiModel> models);
 
         /// <summary>
-        /// The person's account only offers models that are not good enough (see WeakModels), so the assistant will
+        /// The person's account only offers models that are not good enough (see AiProgram.IsWeak), so the assistant will
         /// not do anything.
         /// </summary>
         void OnNoGoodModel(AiAssistant from);
@@ -98,6 +100,8 @@ namespace Bloom.AiChat
     /// </summary>
     public abstract class AiAssistant : IDisposable
     {
+        /// <summary>The program that has this conversation.</summary>
+        public readonly AiProgram Program;
         protected readonly IAiAssistantListener Listener;
 
         // What the answer to each request for permission must repeat, by the id that we gave the request.
@@ -144,10 +148,11 @@ namespace Bloom.AiChat
         /// </summary>
         public virtual string FindSessionFile() => null;
 
-        protected bool IsStarted => _process != null;
+        protected virtual bool IsStarted => _process != null;
 
-        protected AiAssistant(IAiAssistantListener listener)
+        protected AiAssistant(AiProgram program, IAiAssistantListener listener)
         {
+            Program = program;
             Listener = listener;
         }
 
@@ -157,19 +162,10 @@ namespace Bloom.AiChat
         /// </summary>
         public void Start(string exePath, string collectionFolder, string workFolder)
         {
-            var start = new ProcessStartInfo
-            {
-                FileName = exePath,
-                WorkingDirectory = collectionFolder,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardInputEncoding = new UTF8Encoding(false),
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
+            var start = ProcessExtra.GetHiddenStartInfo(exePath);
+            start.WorkingDirectory = collectionFolder;
+            start.RedirectStandardInput = true;
+            start.StandardInputEncoding = new UTF8Encoding(false);
             foreach (var argument in GetArguments(workFolder))
                 start.ArgumentList.Add(argument);
             // The snapshot tool finds this folder by itself, except where Codex shuts it in, because there
@@ -201,7 +197,14 @@ namespace Bloom.AiChat
         /// <summary>
         /// Change the environment variables that the program gets from Bloom, such as to use Account.
         /// </summary>
-        protected virtual void AdjustEnvironment(IDictionary<string, string> environment) { }
+        protected virtual void AdjustEnvironment(IDictionary<string, string> environment)
+        {
+            Program.UseAccount(environment, Account);
+            // The guide's tools that cannot work where the program shuts its commands in have us run them. See
+            // GuideToolJobs.
+            if (Program.ShutsCommandsIn)
+                environment["CONNECT_MY_AI_BLOOM"] = BloomServer.ServerUrl;
+        }
 
         /// <summary>For a program that needs some conversation before the first message.</summary>
         protected virtual void OnStarted(string collectionFolder, string workFolder) { }
@@ -227,12 +230,11 @@ namespace Bloom.AiChat
         /// good enough, the first that is. Tells the listener which models there are. If none is good enough, tells the
         /// listener that, and returns false: then the program must not get any message.
         /// </summary>
-        /// <param name="programId">see AiProgram.Id</param>
         /// <param name="offered">all that the account offers, the strongest first</param>
         /// <param name="usualModel">the id of the one that the program uses by itself</param>
-        protected bool UseGoodModel(string programId, List<AiModel> offered, string usualModel)
+        protected bool UseGoodModel(List<AiModel> offered, string usualModel)
         {
-            var good = offered.Where(m => !WeakModels.IsWeak(programId, m.id)).ToList();
+            var good = offered.Where(m => !Program.IsWeak(m.id)).ToList();
             if (!good.Any())
             {
                 Listener.OnNoGoodModel(this);
@@ -343,15 +345,8 @@ namespace Bloom.AiChat
                     return;
                 _disposed = true;
             }
-            try
-            {
-                if (_process != null && !_process.HasExited)
-                    _process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException)
-            {
-                // It ended by itself in the meantime.
-            }
+            if (_process != null)
+                ProcessExtra.KillIfRunning(_process);
         }
     }
 }

@@ -1,6 +1,6 @@
-// What is different when the app that runs us shuts us in (a "sandbox"), as Codex does. We then cannot see
-// which other programs are running, and a browser that we start sometimes hangs. The Bloom whose AI Helper
-// started Codex gives us its address, so that it can run such a tool for us.
+// What is different when the app that runs us shuts us in (a "sandbox"), as Codex and Gemini do. We then cannot see
+// which other programs are running, a browser that we start sometimes hangs, and we may not write where the
+// snapshots are. The Bloom whose AI Helper started that app gives us its address, so that it can run such a tool for us.
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";

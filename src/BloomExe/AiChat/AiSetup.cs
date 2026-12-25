@@ -107,12 +107,9 @@ namespace Bloom.AiChat
                         {
                             // The download calls this for each piece, but nobody can see so small a step.
                             if (
-                                progress != null
-                                && lastReported != null
-                                && Math.Abs(progress.Value - lastReported.Value) < 0.005
+                                progress == lastReported
+                                || Math.Abs(progress - lastReported ?? 1) < 0.005
                             )
-                                return;
-                            if (progress == null && lastReported == null)
                                 return;
                             lastReported = progress;
                             SetState(
@@ -143,7 +140,7 @@ namespace Bloom.AiChat
                 "signingIn",
                 async (program, cancel) =>
                 {
-                    account ??= program.ChosenAccount;
+                    account ??= program.ChosenAccount ?? program.GetAccountFolders()[0];
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                     timeout.CancelAfter(LongestSignIn);
                     if (

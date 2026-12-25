@@ -7,9 +7,9 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Bloom.ToPalaso;
 using Bloom.Utils;
 using SIL.IO;
 using SIL.Reporting;
@@ -85,10 +85,37 @@ namespace Bloom.AiChat
                 : throw new ApplicationException("Not a safe address to download from");
 
         /// <summary>
+        /// Download a file, and return its path. Throws unless the file is its maker's.
+        /// </summary>
+        /// <param name="signer">who must have signed it</param>
+        /// <param name="getHash">Such as SHA256.HashData, if the maker publishes a hash. Then the name must tell the
+        /// version, because we go on with what an earlier attempt left under this name.</param>
+        /// <param name="hash">the one that the maker publishes</param>
+        public async Task<string> DownloadAndCheck(
+            string url,
+            string fileName,
+            string signer,
+            CancellationToken cancel,
+            Func<Stream, byte[]> getHash = null,
+            string hash = null
+        )
+        {
+            var earlier = Path.Combine(Folder, fileName);
+            if (getHash == null && RobustFile.Exists(earlier))
+                RobustFile.Delete(earlier);
+            var path = await Download(url, fileName, cancel);
+            ReportProgress(null);
+            if (getHash != null)
+                CheckHash(path, getHash, hash);
+            CheckSigner(path, signer);
+            return path;
+        }
+
+        /// <summary>
         /// Download a file, and return its path. When the connection breaks, we go on where it stopped. That also
         /// goes for what an earlier attempt left in the folder, so the name must tell the version.
         /// </summary>
-        public async Task<string> Download(string url, string fileName, CancellationToken cancel)
+        internal async Task<string> Download(string url, string fileName, CancellationToken cancel)
         {
             Directory.CreateDirectory(Folder);
             var path = Path.Combine(Folder, fileName);
@@ -174,29 +201,28 @@ namespace Bloom.AiChat
         {
             while (!stop.IsCancellationRequested)
             {
-                var size = Directory
-                    .EnumerateFiles(Folder, "*", SearchOption.AllDirectories)
-                    .Sum(GetSize);
-                // From then on it unpacks.
-                ReportProgress(size < usualSize * 0.98 ? (double)size / usualSize : null);
+                try
+                {
+                    var size = Directory
+                        .EnumerateFiles(Folder, "*", SearchOption.AllDirectories)
+                        .Sum(GetSize);
+                    // From then on it unpacks.
+                    ReportProgress(size < usualSize * 0.98 ? (double)size / usualSize : null);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // The program deletes files while we look at them. The next time will do.
+                }
                 await Task.WhenAny(Task.Delay(500, stop));
             }
         }
 
         /// <summary>Throw unless a file has the hash that its maker published. Then the file is gone.</summary>
-        public void CheckHash(string path, HashAlgorithmName algorithm, string expected)
+        private void CheckHash(string path, Func<Stream, byte[]> getHash, string expected)
         {
-            ReportProgress(null);
             string actual;
             using (var stream = RobustFile.OpenRead(path))
-            using (var hash = IncrementalHash.CreateHash(algorithm))
-            {
-                var buffer = new byte[1024 * 1024];
-                int count;
-                while ((count = stream.Read(buffer, 0, buffer.Length)) > 0)
-                    hash.AppendData(buffer, 0, count);
-                actual = Convert.ToHexString(hash.GetHashAndReset());
-            }
+                actual = Convert.ToHexString(getHash(stream));
             if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
                 ThrowNotFromMaker(path);
         }
@@ -204,9 +230,8 @@ namespace Bloom.AiChat
         /// <summary>
         /// Throw unless Windows finds a file's signature good and it is by this signer. Then the file is gone.
         /// </summary>
-        public void CheckSigner(string path, string expected)
+        private void CheckSigner(string path, string expected)
         {
-            ReportProgress(null);
             if (GetSigner(path) != expected)
                 ThrowNotFromMaker(path);
         }
@@ -221,7 +246,7 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Run a program without a window, and throw if it fails. Use it only for what CheckSigner has passed, and for
+        /// Run a program without a window, and throw if it fails. Use it only for what DownloadAndCheck returns, and for
         /// what comes with Windows.
         /// </summary>
         public async Task Run(
@@ -232,15 +257,9 @@ namespace Bloom.AiChat
         )
         {
             ReportProgress(null);
-            var start = new ProcessStartInfo
-            {
-                FileName = exePath,
-                WorkingDirectory = Folder,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
+            var start = ProcessExtra.GetHiddenStartInfo(exePath);
+            start.WorkingDirectory = Folder;
+            start.RedirectStandardInput = true;
             foreach (var argument in arguments)
                 start.ArgumentList.Add(argument);
             foreach (var (name, value) in environment ?? new Dictionary<string, string>())
@@ -262,20 +281,12 @@ namespace Bloom.AiChat
             CancellationToken cancel
         )
         {
-            using var process = Process.Start(start);
-            try
-            {
-                // Then a program that asks something gets no answer, and does not wait for one.
-                process.StandardInput.Close();
-                var output = process.StandardOutput.ReadToEndAsync();
-                var errors = process.StandardError.ReadToEndAsync();
-                await process.WaitForExitAsync(cancel);
-                return (process.ExitCode, await output + await errors);
-            }
-            finally
-            {
-                AiProgram.KillIfRunning(process);
-            }
+            var (exitCode, output, errors) = await ProcessExtra.RunHidden(
+                start,
+                cancel,
+                closeInput: true
+            );
+            return (exitCode, output + errors);
         }
 
         // Windows' numbers for: access is denied, the file has a virus or something unwanted, and a rule of the

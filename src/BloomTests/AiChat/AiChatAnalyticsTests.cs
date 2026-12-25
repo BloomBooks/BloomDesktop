@@ -87,13 +87,13 @@ namespace BloomTests.AiChat
         [TestCase("gemini", "gemini")]
         public void App_IsAFixedValue(string id, string expected)
         {
-            Assert.That(AiChatAnalytics.GetAppName(id), Is.EqualTo(expected));
+            Assert.That(AiProgram.Get(id).AnalyticsName, Is.EqualTo(expected));
         }
 
         private class AssistantWithPlan : ClaudeAssistant
         {
             public AssistantWithPlan(string plan)
-                : base(null)
+                : base(AiProgram.Get("claude"), null)
             {
                 Plan = plan;
             }
@@ -199,7 +199,8 @@ namespace BloomTests.AiChat
                     status,
                     chosen,
                     id => installed.Split(' ').Contains(id),
-                    signedOut.Split(' ')
+                    signedOut.Split(' '),
+                    new string[0]
                 );
             Assert.That(Describe(false, true), Is.EqualTo(expected));
             Assert.That(Describe(false, false), Is.EqualTo("no-subscription"));

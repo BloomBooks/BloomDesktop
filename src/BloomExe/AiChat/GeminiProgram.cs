@@ -40,6 +40,12 @@ namespace Bloom.AiChat
         public override string Maker => "Google";
 
         /// <inheritdoc />
+        public override string AnalyticsName => "gemini";
+
+        /// <inheritdoc />
+        public override bool ShutsCommandsIn => true;
+
+        /// <inheritdoc />
         protected override string ExeName => "agy.exe";
 
         /// <summary>Where Google's installer puts the program. Tests replace it.</summary>
@@ -50,7 +56,7 @@ namespace Bloom.AiChat
 
         /// <inheritdoc />
         public override AiAssistant CreateAssistant(IAiAssistantListener listener) =>
-            new GeminiAssistant(listener);
+            new GeminiAssistant(this, listener);
 
         /// <summary>
         /// The arguments that start it as a server for a conversation. It gets a folder of ours for its
@@ -65,8 +71,7 @@ namespace Bloom.AiChat
                 {
                     // The guide's tools talk to this Bloom.
                     "read_url(localhost)",
-                    // Copies of the collection, and the folders of the conversations.
-                    $"write_file({SnapshotTool.StoresFolder})",
+                    // The folders of the conversations.
                     $"write_file({AiChatApi.WorkFolders})",
                     $"read_file({Path.GetDirectoryName(ConnectMyAi.GuidePath)})",
                 }.Concat(
@@ -81,16 +86,13 @@ namespace Bloom.AiChat
         private static string Folder =>
             Path.Combine(ProjectContext.AppDataPath, "Gemini for the AI Helper");
 
-        /// <summary>
-        /// Delete the conversations that Gemini has kept for longer than this, with their pictures. (Claude Code
-        /// does that with its own.)
-        /// </summary>
-        public static void DeleteOldConversations(TimeSpan age) =>
+        /// <inheritdoc />
+        public override void DeleteOldConversations(TimeSpan age) =>
             DeleteOldConversations(Folder, age);
 
         /// <summary>
-        /// The conversation with the id X has conversations/X.db (and X.db-wal, X.db-shm), brain/X and
-        /// annotations/X.pbtxt. Everything else in the folder stays.
+        /// Delete old conversations with their pictures. The conversation with the id X has conversations/X.db (and
+        /// X.db-wal, X.db-shm), brain/X and annotations/X.pbtxt. Everything else in the folder stays.
         /// "agy conversations clean" cannot do this, because it only knows agy's usual folder.
         /// </summary>
         internal static void DeleteOldConversations(string folder, TimeSpan age)
@@ -142,25 +144,19 @@ namespace Bloom.AiChat
                 RobustFile.WriteAllText(path, settings);
         }
 
-        private static async Task<JsonRpcProgram> Connect(string exePath, CancellationToken cancel)
-        {
-            var agy = new JsonRpcProgram(exePath, GetArguments());
-            try
-            {
-                await agy.Request("initialize", GeminiAssistant.IntroduceBloom(), cancel);
-                return agy;
-            }
-            catch
-            {
-                agy.Dispose();
-                throw;
-            }
-        }
+        private static Task<JsonRpcProgram> Connect(string exePath, CancellationToken cancel) =>
+            JsonRpcProgram.Connect(
+                exePath,
+                GetArguments(),
+                _ => { },
+                GeminiAssistant.IntroduceBloom(),
+                cancel
+            );
 
         /// <inheritdoc />
-        public override AiAssistantInfo Describe()
+        public override async Task<AiAssistantInfo> Describe()
         {
-            var info = base.Describe();
+            var info = await base.Describe();
             info.asksBeforeEachStep = info.accounts.Any()
                 ? info.accounts[0].AsksBeforeEachStep
                 : Environment.OSVersion.Version.Build < kFirstWindowsWithSandbox;
@@ -192,7 +188,7 @@ namespace Bloom.AiChat
 
         /// <param name="status">what "agy login --status" prints</param>
         /// <param name="session">the result of session/new</param>
-        internal static AiAccount ReadAccount(string status, JObject session)
+        internal AiAccount ReadAccount(string status, JObject session)
         {
             var email = Regex.Match(status, @"[^\s()<>]+@[^\s()<>]+");
             return new AiAccount
@@ -200,8 +196,7 @@ namespace Bloom.AiChat
                 id = "",
                 email = email.Success ? email.Value : null,
                 plan = GeminiAssistant.GetPlan(session),
-                offersGoodModel = WeakModels.HasGoodOne(
-                    "gemini",
+                offersGoodModel = HasGoodModel(
                     session
                         .SelectTokens("models.availableModels[*].modelId")
                         .Select(id => (string)id)
@@ -211,10 +206,30 @@ namespace Bloom.AiChat
             };
         }
 
+        // To ask for the usage starts the program, so we do that only when this time has passed since the last time.
+        internal TimeSpan TimeBetweenUsage = TimeSpan.FromMinutes(5);
+        private readonly object _usageLock = new object();
+        private Task<JObject> _usage;
+        private DateTime _askedForUsageAt;
+
         /// <summary>
-        /// Ask how much of the person's plan is used. See GeminiAssistant.ReadUsage for the answer.
+        /// Ask how much of the person's plan is used, or return what we got a short time ago. See
+        /// GeminiAssistant.ReadUsage for the answer.
         /// </summary>
-        internal async Task<JObject> AskForUsage()
+        internal Task<JObject> AskForUsage()
+        {
+            lock (_usageLock)
+            {
+                if (_usage == null || DateTime.UtcNow - _askedForUsageAt >= TimeBetweenUsage)
+                {
+                    _askedForUsageAt = DateTime.UtcNow;
+                    _usage = GetUsage();
+                }
+                return _usage;
+            }
+        }
+
+        private async Task<JObject> GetUsage()
         {
             using var timeout = new CancellationTokenSource(TimeToAnswer);
             var (_, output) = await Run(FindExe(), "usage --json", "", timeout.Token);
@@ -236,6 +251,8 @@ namespace Bloom.AiChat
                 new JObject { ["methodId"] = "oauth-personal" },
                 cancel
             );
+            lock (_usageLock)
+                _usage = null; // It can be that of another account.
             return true;
         }
 
@@ -246,17 +263,18 @@ namespace Bloom.AiChat
             var release = JObject.Parse(
                 await installer.GetText($"{kReleases}/{platform}.json", cancel)
             );
-            var path = await installer.Download(
+            var path = await installer.DownloadAndCheck(
                 (string)release["url"],
                 $"agy-{Regex.Replace((string)release["version"], @"[^\w.-]", "")}.exe",
-                cancel
+                "Google LLC",
+                cancel,
+                SHA512.HashData,
+                (string)release["sha512"]
             );
-            installer.CheckHash(path, HashAlgorithmName.SHA512, (string)release["sha512"]);
-            installer.CheckSigner(path, "Google LLC");
             cancel.ThrowIfCancellationRequested();
             // Google's script also puts it there itself, and then has it set up the rest.
             Directory.CreateDirectory(Path.GetDirectoryName(UsualPlace));
-            RobustFile.Copy(path, UsualPlace);
+            RobustFile.Move(path, UsualPlace);
             try
             {
                 await installer.Run(UsualPlace, new[] { "install" }, null, cancel);

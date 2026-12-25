@@ -28,7 +28,7 @@ namespace Bloom.AiChat
 
         private readonly AiAssistant _assistant;
 
-        /// <summary>From AiChatAnalytics.GetAppName.</summary>
+        /// <summary>See AiProgram.AnalyticsName.</summary>
         public readonly string App;
         public readonly string Model;
 

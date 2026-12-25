@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using SIL.Reporting;
 
 namespace Bloom.AiChat
 {
@@ -32,6 +34,20 @@ namespace Bloom.AiChat
         public override string Maker => "OpenAI";
 
         /// <inheritdoc />
+        public override string AnalyticsName => "chatgpt";
+
+        /// <inheritdoc />
+        public override bool ShutsCommandsIn => true;
+
+        // The small models of OpenAI. In December 2026 we had Codex do six requests about books, such as Bloom's
+        // users make. GPT-6.3-Astra did all of them, and GPT-6.2-Sol and GPT-6-Sol nearly all. GPT-6.1-Terra did
+        // half. GPT-6-Luna and GPT-5.6-Luna failed many, and GPT-5.6-Luna said that it was done when it was not.
+        private static readonly Regex kWeakModels = MakeWeakModels("luna|terra");
+
+        /// <inheritdoc />
+        protected override Regex WeakModels => kWeakModels;
+
+        /// <inheritdoc />
         protected override string ExeName => "codex.exe";
 
         /// <inheritdoc />
@@ -52,7 +68,7 @@ namespace Bloom.AiChat
 
         /// <inheritdoc />
         public override AiAssistant CreateAssistant(IAiAssistantListener listener) =>
-            new CodexAssistant(listener);
+            new CodexAssistant(this, listener);
 
         /// <inheritdoc />
         public override IReadOnlyList<string> GetAccountFolders() =>
@@ -62,29 +78,21 @@ namespace Bloom.AiChat
         public override void UseAccount(IDictionary<string, string> environment, string folder) =>
             SetAccountFolder(environment, kFolderVariable, UsualFolder, folder);
 
-        /// <summary>Start Codex, and say who we are, which it wants first.</summary>
         private async Task<JsonRpcProgram> Connect(
             string exePath,
             string folder,
             CancellationToken cancel
         )
         {
-            var codex = new JsonRpcProgram(
+            var codex = await JsonRpcProgram.Connect(
                 exePath,
                 new[] { "app-server" },
-                environment => UseAccount(environment, folder)
+                environment => UseAccount(environment, folder),
+                CodexAssistant.IntroduceBloom(),
+                cancel
             );
-            try
-            {
-                await codex.Request("initialize", CodexAssistant.IntroduceBloom(), cancel);
-                codex.Notify("initialized");
-                return codex;
-            }
-            catch
-            {
-                codex.Dispose();
-                throw;
-            }
+            codex.Notify("initialized");
+            return codex;
         }
 
         /// <inheritdoc />
@@ -95,19 +103,28 @@ namespace Bloom.AiChat
                 return null;
             using var timeout = new CancellationTokenSource(TimeToAnswer);
             using var codex = await Connect(exePath, folder, timeout.Token);
-            return ReadAccount(
+            var account = ReadAccount(
                 await codex.Request("account/read", new JObject(), timeout.Token),
                 folder
             );
+            if (account != null)
+                account.offersGoodModel = await OffersGoodModel(codex, timeout.Token);
+            return account;
         }
 
-        /// <inheritdoc />
-        protected override async Task<List<string>> AskForModels(string exePath, string folder)
+        private async Task<bool> OffersGoodModel(JsonRpcProgram codex, CancellationToken cancel)
         {
-            using var timeout = new CancellationTokenSource(TimeToAnswer);
-            using var codex = await Connect(exePath, folder, timeout.Token);
-            var result = await codex.Request("model/list", new JObject(), timeout.Token);
-            return result["data"].Select(m => (string)m["id"]).ToList();
+            try
+            {
+                var result = await codex.Request("model/list", new JObject(), cancel);
+                return HasGoodModel(result["data"].Select(m => (string)m["id"]).ToList());
+            }
+            catch (Exception e)
+            {
+                // Such as no internet. The person still has the account.
+                Logger.WriteEvent("AI chat could not ask Codex for its models: {0}", e.GetType());
+                return true;
+            }
         }
 
         /// <summary>Read the result of account/read.</summary>
@@ -157,8 +174,12 @@ namespace Bloom.AiChat
         {
             // The files of Codex have a layout that only OpenAI's own script knows. It checks the hash of what it
             // downloads, and we check that the script is OpenAI's.
-            var script = await installer.Download(kInstaller, "install-codex.ps1", cancel);
-            installer.CheckSigner(script, "OpenAI OpCo, LLC");
+            var script = await installer.DownloadAndCheck(
+                kInstaller,
+                "install-codex.ps1",
+                "OpenAI OpCo, LLC",
+                cancel
+            );
             using var stopWatching = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             var watching = installer.WatchSize(kUsualSizeOfDownload, stopWatching.Token);
             try

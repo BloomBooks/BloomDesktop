@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Bloom.ToPalaso;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -24,28 +25,44 @@ namespace Bloom.AiChat
         private readonly ConcurrentDictionary<string, TaskCompletionSource<JObject>> _waiting =
             new ConcurrentDictionary<string, TaskCompletionSource<JObject>>();
 
-        public JsonRpcProgram(
+        private JsonRpcProgram(
             string exePath,
             IEnumerable<string> arguments,
-            Action<IDictionary<string, string>> adjustEnvironment = null
+            Action<IDictionary<string, string>> adjustEnvironment
         )
         {
-            var start = new ProcessStartInfo
-            {
-                FileName = exePath,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardInputEncoding = new UTF8Encoding(false),
-                StandardOutputEncoding = Encoding.UTF8,
-            };
+            var start = ProcessExtra.GetHiddenStartInfo(exePath);
+            start.RedirectStandardInput = true;
+            start.StandardInputEncoding = new UTF8Encoding(false);
             foreach (var argument in arguments)
                 start.ArgumentList.Add(argument);
-            adjustEnvironment?.Invoke(start.Environment);
+            adjustEnvironment(start.Environment);
             _process = Process.Start(start);
             _process.BeginErrorReadLine();
             Task.Run(ReadOutput);
+        }
+
+        /// <summary>Start a program, and say who we are, which it wants first.</summary>
+        /// <param name="introduction">the parameters of the request for that</param>
+        public static async Task<JsonRpcProgram> Connect(
+            string exePath,
+            IEnumerable<string> arguments,
+            Action<IDictionary<string, string>> adjustEnvironment,
+            JObject introduction,
+            CancellationToken cancel
+        )
+        {
+            var program = new JsonRpcProgram(exePath, arguments, adjustEnvironment);
+            try
+            {
+                await program.Request("initialize", introduction, cancel);
+                return program;
+            }
+            catch
+            {
+                program.Dispose();
+                throw;
+            }
         }
 
         private async Task ReadOutput()
@@ -80,14 +97,7 @@ namespace Bloom.AiChat
         {
             var id = ++_lastRequestId;
             var reply = Wait(id.ToString(), cancel);
-            Write(
-                new JObject
-                {
-                    ["id"] = id,
-                    ["method"] = method,
-                    ["params"] = parameters,
-                }
-            );
+            Write(JsonRpc.MakeRequest(id, method, parameters));
             var message = await reply;
             if (message["error"] is JObject error)
                 throw new JsonRpcException((int)error["code"], (string)error["message"]);
@@ -95,7 +105,7 @@ namespace Bloom.AiChat
         }
 
         /// <summary>Tell the program something that it does not reply to.</summary>
-        public void Notify(string method) => Write(new JObject { ["method"] = method });
+        public void Notify(string method) => Write(JsonRpc.MakeNotification(method));
 
         /// <summary>
         /// Return the parameters of the next notification of this kind. Call it before whatever causes that.
@@ -117,7 +127,6 @@ namespace Bloom.AiChat
 
         private void Write(JObject message)
         {
-            message["jsonrpc"] = "2.0";
             _process.StandardInput.WriteLine(message.ToString(Formatting.None));
             _process.StandardInput.Flush();
         }
@@ -125,7 +134,7 @@ namespace Bloom.AiChat
         /// <summary>Stop the program.</summary>
         public void Dispose()
         {
-            AiProgram.KillIfRunning(_process);
+            ProcessExtra.KillIfRunning(_process);
             _process.Dispose();
         }
     }

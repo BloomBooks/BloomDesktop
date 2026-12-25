@@ -14,13 +14,11 @@ import {
     IAiAccount,
     IAiAssistantInfo,
     IAiModels,
-    kAssistantNames,
 } from "./aiChatConversation";
 import { AiChatModelChooser } from "./AiChatModelChooser";
 import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
 
 interface IDescription {
-    name: string;
     maker: string;
     // For somebody who has no account yet. What the makers say of one without a paid plan, no more than that:
     // https://learn.chatgpt.com/docs/pricing, https://antigravity.google/docs/plans and
@@ -44,7 +42,6 @@ const kLeftOfText = 42;
 
 const kDescriptions: Record<AiAssistantId, IDescription> = {
     claude: {
-        name: "Claude Code",
         maker: "Anthropic",
         cost: "Needs a paid Claude plan.",
         paidPlan: "a paid Claude plan",
@@ -55,9 +52,8 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         website: "https://claude.com/claude-code",
     },
     codex: {
-        name: kAssistantNames.codex,
         maker: "OpenAI",
-        // There is a free plan too, but not with models that are good enough (see WeakModels.cs).
+        // There is a free plan too, but not with models that are good enough (see CodexProgram.cs).
         cost: "Needs a paid ChatGPT plan.",
         paidPlan: "a paid ChatGPT plan",
         programName: "Codex",
@@ -67,7 +63,6 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         website: "https://openai.com/codex",
     },
     gemini: {
-        name: kAssistantNames.gemini,
         maker: "Google",
         cost: "Free to try, with a weekly limit.",
         paidPlan: "a paid Google AI plan",
@@ -87,20 +82,15 @@ export const AiAssistantCard: React.FunctionComponent<{
     assistant: IAiAssistantInfo;
     account?: IAiAccount;
     chosen: boolean;
-    // Whether Bloom uses it now. Then we do not need to find out first whether it can.
-    inUse: boolean;
     choose: () => void;
     // Whether to show the choice of its models, and those that there are. Undefined until we know them.
     showModels: boolean;
     models?: IAiModels;
 }> = (props) => {
     const lessMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-    const { id } = props.assistant;
+    const { id, name } = props.assistant;
     const description = kDescriptions[id];
-    const offersGoodModel = props.account?.offersGoodModel;
-    const selectable =
-        !!props.account &&
-        (offersGoodModel || (offersGoodModel !== false && props.inUse));
+    const selectable = !!props.account?.offersGoodModel;
     return (
         <div
             data-testid={`ai-chat-card-${id}`}
@@ -144,7 +134,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                             font-weight: 600;
                         `}
                     >
-                        {description.name}
+                        {name}
                     </div>
                     {props.account && (
                         <div>{describeAccount(props.account)}</div>
@@ -172,10 +162,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                         padding: 6px 14px 14px ${kLeftOfText}px;
                     `}
                 >
-                    <AiChatModelChooser
-                        models={props.models}
-                        name={description.name}
-                    />
+                    <AiChatModelChooser models={props.models} name={name} />
                 </div>
             </Collapse>
             {!selectable && (
@@ -188,19 +175,11 @@ export const AiAssistantCard: React.FunctionComponent<{
                         padding: 0 14px 14px ${kLeftOfText}px;
                     `}
                 >
-                    {props.account && offersGoodModel !== false ? (
-                        <Quiet>
-                            <span role="status">
-                                Checking whether its models are good enough…
-                            </span>
-                        </Quiet>
-                    ) : (
-                        <NextStep
-                            assistant={props.assistant}
-                            account={props.account}
-                            description={description}
-                        />
-                    )}
+                    <NextStep
+                        assistant={props.assistant}
+                        account={props.account}
+                        description={description}
+                    />
                 </div>
             )}
         </div>

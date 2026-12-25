@@ -324,6 +324,41 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task Codex_Install_DoesNotGoOnWithTheScriptOfAnEarlierAttempt()
+        {
+            const string kScript = "https://chatgpt.com/codex/install.ps1";
+            _server.Add(kScript, "the new script");
+            _signer = "OpenAI OpCo, LLC";
+            Directory.CreateDirectory(_installer.Folder);
+            File.WriteAllText(Path.Combine(_installer.Folder, "install-codex.ps1"), "the old");
+
+            await new CodexProgram().Install(_installer, CancellationToken.None);
+
+            Assert.That(_server.Requests, Is.EqualTo(new[] { kScript }));
+            Assert.That(
+                File.ReadAllText(_started.Single().ArgumentList.Last()),
+                Is.EqualTo("the new script")
+            );
+        }
+
+        [Test]
+        public async Task WatchSize_CannotLookAtAFile_TriesAgain()
+        {
+            Assert.That(Directory.Exists(_installer.Folder), Is.False, "sanity check");
+            using var stop = new CancellationTokenSource();
+            var watching = Task.Run(() => _installer.WatchSize(10, stop.Token));
+            Directory.CreateDirectory(_installer.Folder);
+            File.WriteAllText(Path.Combine(_installer.Folder, "download"), "12345");
+            SpinWait.SpinUntil(
+                () => watching.IsFaulted || _progress.LastOrDefault() == 0.5,
+                TimeSpan.FromSeconds(20)
+            );
+            stop.Cancel();
+            await watching;
+            Assert.That(_progress.Last(), Is.EqualTo(0.5));
+        }
+
+        [Test]
         public void DescribeProblem_TellsWhatThePersonCanDoAboutIt()
         {
             string Describe(Exception e) => AiInstaller.DescribeProblem(e, "Acme");

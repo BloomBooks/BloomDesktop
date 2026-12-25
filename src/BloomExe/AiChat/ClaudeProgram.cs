@@ -29,6 +29,18 @@ namespace Bloom.AiChat
         public override string Maker => "Anthropic";
 
         /// <inheritdoc />
+        public override string AnalyticsName => "claude";
+
+        /// <inheritdoc />
+        public override bool ShutsCommandsIn => false;
+
+        // It says that it did things that it did not do, and spoils the record that Undo needs.
+        private static readonly Regex kWeakModels = MakeWeakModels("haiku");
+
+        /// <inheritdoc />
+        protected override Regex WeakModels => kWeakModels;
+
+        /// <inheritdoc />
         protected override string ExeName => "claude.exe";
 
         /// <inheritdoc />
@@ -41,7 +53,7 @@ namespace Bloom.AiChat
 
         /// <inheritdoc />
         public override AiAssistant CreateAssistant(IAiAssistantListener listener) =>
-            new ClaudeAssistant(listener);
+            new ClaudeAssistant(this, listener);
 
         /// <inheritdoc />
         public override IReadOnlyList<string> GetAccountFolders() =>
@@ -67,9 +79,8 @@ namespace Bloom.AiChat
             {
                 id = folder,
                 email = (string)status?["email"],
+                // Every plan that has Claude Code has good models.
                 plan = (string)status?["subscriptionType"],
-                // Every plan that has Claude Code has good ones.
-                offersGoodModel = true,
             };
         }
 
@@ -97,17 +108,14 @@ namespace Bloom.AiChat
             var manifest = JObject.Parse(
                 await installer.GetText(release + "/manifest.json", cancel)
             );
-            var path = await installer.Download(
+            var path = await installer.DownloadAndCheck(
                 $"{release}/{platform}/claude.exe",
                 $"claude-{version}.exe",
-                cancel
-            );
-            installer.CheckHash(
-                path,
-                HashAlgorithmName.SHA256,
+                "Anthropic, PBC",
+                cancel,
+                SHA256.HashData,
                 (string)manifest["platforms"][platform]["checksum"]
             );
-            installer.CheckSigner(path, "Anthropic, PBC");
             await installer.Run(path, new[] { "install", "latest" }, null, cancel);
         }
     }

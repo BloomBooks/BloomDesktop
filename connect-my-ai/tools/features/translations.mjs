@@ -44,11 +44,20 @@ export function readXlf(xml) {
     });
 }
 
-const readFolder = (folder, lang) =>
-    kXlfFiles
-        .map((name) => path.join(folder, lang, name))
-        .filter((file) => fs.existsSync(file))
-        .flatMap((file) => readXlf(fs.readFileSync(file, "utf8")));
+const alreadyRead = new Map();
+/** The strings of one language, from all its files, as readXlf gives them. It reads the files only once. */
+export function readFolder(folder, lang) {
+    const key = path.join(folder, lang);
+    if (!alreadyRead.has(key))
+        alreadyRead.set(
+            key,
+            kXlfFiles
+                .map((name) => path.join(key, name))
+                .filter((file) => fs.existsSync(file))
+                .flatMap((file) => readXlf(fs.readFileSync(file, "utf8"))),
+        );
+    return alreadyRead.get(key);
+}
 
 export const languagesIn = (folder) =>
     fs

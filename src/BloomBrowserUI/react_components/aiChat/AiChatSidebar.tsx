@@ -181,6 +181,7 @@ const OpenSidebar: React.FunctionComponent = () => {
                 <AiChatMessages conversation={conversation} />
                 <AiChatComposer
                     status={conversation.status}
+                    unsent={conversation.unsent}
                     focusAtOnce={isWanted}
                     onUse={() => setIsWanted(true)}
                 />

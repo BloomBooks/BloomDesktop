@@ -122,6 +122,10 @@ namespace Bloom.AiChat
                 );
         }
 
+        /// <summary>What an AI hears that the person has stopped.</summary>
+        internal const string kStopped =
+            "The person has stopped you. Do not change any books until they ask for something again.";
+
         /// <summary>
         /// Lock some books, after saving what the person typed. Call it on the UI thread. Returns null, or
         /// why we did not, in words for an AI.
@@ -137,8 +141,6 @@ namespace Bloom.AiChat
         )
         {
             locked = new List<(string id, string asked, string folder)>();
-            const string kStopped =
-                "The person has stopped you. Do not change any books until they ask for something again.";
             if (!_bookLocks.MayLock(chatId))
                 return kStopped;
             if (_collectionModel.IsEditableCollectionATeamCollection)

@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Properties;
+using Bloom.ToPalaso;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
@@ -33,10 +34,10 @@ namespace Bloom.AiChat
         public string plan;
 
         /// <summary>
-        /// Whether it offers a model that is good enough for working on books (see WeakModels). Null as long as we have
-        /// not asked. See AiProgram.OffersGoodModel.
+        /// Whether it offers a model that is good enough for working on books (see AiProgram.IsWeak). Also true if we do
+        /// not know, so that the person can try. When they start a chat, we look at the models again.
         /// </summary>
-        public bool? offersGoodModel;
+        public bool offersGoodModel = true;
 
         /// <summary>See AiAssistantInfo.asksBeforeEachStep.</summary>
         [JsonIgnore]
@@ -48,6 +49,9 @@ namespace Bloom.AiChat
     {
         /// <summary>See AiProgram.Id.</summary>
         public string id;
+
+        /// <summary>See AiProgram.Name.</summary>
+        public string name;
         public bool installed;
 
         /// <summary>Those that somebody is signed in to. No two are the same account.</summary>
@@ -58,6 +62,11 @@ namespace Bloom.AiChat
         /// the person before each.
         /// </summary>
         public bool asksBeforeEachStep;
+
+        /// <summary>
+        /// How far Bloom is with something that the person started on the card of this program, or null.
+        /// </summary>
+        public AiSetupState setup;
     }
 
     /// <summary>
@@ -86,6 +95,41 @@ namespace Bloom.AiChat
         /// <summary>Who makes it, as the person knows them.</summary>
         public abstract string Maker { get; }
 
+        /// <summary>
+        /// What analytics calls it. The events that we have already use these names, so they must not change.
+        /// </summary>
+        public abstract string AnalyticsName { get; }
+
+        /// <summary>
+        /// Whether the program shuts the commands of the AI in (a "sandbox"), so that some of the guide's tools cannot
+        /// work there. See GuideToolJobs.
+        /// </summary>
+        public abstract bool ShutsCommandsIn { get; }
+
+        /// <summary>
+        /// What the id of a model looks like that is not good enough for working on books, or null if we know of none.
+        /// Check these again when there are new models.
+        /// </summary>
+        protected virtual Regex WeakModels => null;
+
+        /// <summary>For WeakModels: matches an id with one of these words, which have | between them.</summary>
+        protected static Regex MakeWeakModels(string words) =>
+            new Regex($@"\b({words})\b", RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Whether a model is not good enough for working on books. Bloom does not offer such a model, and never starts
+        /// a chat with one. One that we do not know counts as good enough, because the makers add new ones all the time.
+        /// </summary>
+        public bool IsWeak(string modelId) =>
+            modelId != null && WeakModels?.IsMatch(modelId) == true;
+
+        /// <summary>
+        /// Whether an account that offers these models can be used. If it does not say what it offers, we do not
+        /// keep the person from trying.
+        /// </summary>
+        public bool HasGoodModel(IReadOnlyCollection<string> modelIds) =>
+            !modelIds.Any() || modelIds.Any(id => !IsWeak(id));
+
         /// <summary>The name of the program's file.</summary>
         protected abstract string ExeName { get; }
 
@@ -99,43 +143,16 @@ namespace Bloom.AiChat
         public abstract AiAssistant CreateAssistant(IAiAssistantListener listener);
 
         /// <summary>
-        /// Ask the program who is signed in. Returns null if nobody is.
+        /// Delete the conversations that the program has kept for longer than this for Bloom, if it does not do that by
+        /// itself.
+        /// </summary>
+        public virtual void DeleteOldConversations(TimeSpan age) { }
+
+        /// <summary>
+        /// Ask the program who is signed in, and whether that account has a good model. Returns null if nobody is.
         /// </summary>
         /// <param name="folder">see AiAccount.id</param>
         protected abstract Task<AiAccount> AskForAccount(string exePath, string folder);
-
-        /// <summary>
-        /// Ask the program for the ids of the models that an account offers. For a program that answers that together
-        /// with AskForAccount, or for which it is no question, this is not called.
-        /// </summary>
-        /// <param name="folder">see AiAccount.id</param>
-        protected virtual Task<List<string>> AskForModels(string exePath, string folder) =>
-            throw new NotSupportedException();
-
-        /// <summary>
-        /// Find out whether an account offers a model that is good enough for working on books. This runs the program,
-        /// which takes a second or two.
-        /// </summary>
-        /// <param name="folder">see AiAccount.id</param>
-        public bool OffersGoodModel(string folder)
-        {
-            // It comes from the sidebar, and we run a program with it.
-            if (!GetAccountFolders().Contains(folder))
-                throw new ArgumentException("not an account that we know");
-            try
-            {
-                return WeakModels.HasGoodOne(
-                    Id,
-                    AskForModels(FindExe(), folder).GetAwaiter().GetResult()
-                );
-            }
-            catch (Exception e)
-            {
-                // Such as no internet. When the person starts a chat, we look at the models again.
-                Logger.WriteEvent("AI chat could not ask {0} for its models: {1}", Id, e.GetType());
-                return true;
-            }
-        }
 
         /// <summary>
         /// Let the person sign in on the maker's web page. Returns when they have done that, or when the
@@ -177,26 +194,30 @@ namespace Bloom.AiChat
         /// <summary>
         /// Look for the program and its accounts. This runs the program, which takes a second or two.
         /// </summary>
-        public virtual AiAssistantInfo Describe()
+        public virtual async Task<AiAssistantInfo> Describe()
         {
             var exePath = FindExe();
-            var info = new AiAssistantInfo { id = Id, installed = exePath != null };
+            var info = new AiAssistantInfo
+            {
+                id = Id,
+                name = Name,
+                installed = exePath != null,
+            };
             if (exePath == null)
                 return info;
-            var accounts = GetAccountFolders()
-                .AsParallel()
-                .AsOrdered()
-                .Select(folder => AskForAccountOrLog(exePath, folder))
-                .ToList();
+            var accounts = await Task.WhenAll(
+                GetAccountFolders()
+                    .Select(folder => Task.Run(() => AskForAccountOrLog(exePath, folder)))
+            );
             info.accounts = LeaveOutRepeated(accounts.Where(a => a != null), ChosenAccount);
             return info;
         }
 
-        private AiAccount AskForAccountOrLog(string exePath, string folder)
+        private async Task<AiAccount> AskForAccountOrLog(string exePath, string folder)
         {
             try
             {
-                return AskForAccount(exePath, folder).GetAwaiter().GetResult();
+                return await AskForAccount(exePath, folder);
             }
             catch (Exception e)
             {
@@ -228,7 +249,8 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// The account that the person chose for this program, or if they did not, the one that the program uses by
-        /// itself. See AiAccount.id.
+        /// itself. See AiAccount.id. Null if the folder of the one that they chose is gone: then they must choose again,
+        /// because another account can be somebody else's.
         /// </summary>
         public string ChosenAccount
         {
@@ -236,7 +258,11 @@ namespace Bloom.AiChat
             {
                 var saved = SavedAccount;
                 var folders = GetAccountFolders();
-                return folders.Contains(saved) ? saved : folders[0];
+                return saved == null
+                    ? folders[0]
+                    : folders.FirstOrDefault(f =>
+                        f.Equals(saved, StringComparison.OrdinalIgnoreCase)
+                    );
             }
             set
             {
@@ -333,43 +359,12 @@ namespace Bloom.AiChat
             CancellationToken cancel
         )
         {
-            var start = new ProcessStartInfo
-            {
-                FileName = exePath,
-                Arguments = arguments,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
+            var start = ProcessExtra.GetHiddenStartInfo(exePath);
+            start.Arguments = arguments;
+            start.RedirectStandardInput = true;
             UseAccount(start.Environment, folder);
-            using var process = Process.Start(start);
-            try
-            {
-                // Both must be read, or the program could wait for room to write.
-                var output = process.StandardOutput.ReadToEndAsync();
-                process.BeginErrorReadLine();
-                await process.WaitForExitAsync(cancel);
-                return (process.ExitCode, await output);
-            }
-            finally
-            {
-                KillIfRunning(process);
-            }
-        }
-
-        /// <summary>Stop a program and those that it started, unless it has ended by itself.</summary>
-        internal static void KillIfRunning(Process process)
-        {
-            try
-            {
-                if (!process.HasExited)
-                    process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException)
-            {
-                // It ended by itself in the meantime.
-            }
+            var (exitCode, output, _) = await ProcessExtra.RunHidden(start, cancel);
+            return (exitCode, output);
         }
     }
 }

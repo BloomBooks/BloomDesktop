@@ -860,6 +860,81 @@ for (const [what, lang, heading, id, isReal] of [
         assert.deepEqual(whatIsReal(outcome.books[0]), isReal ? ["text"] : []);
     });
 
+test("Bloom's translation of a quiz's heading, in another group of the page, is the person's work", () => {
+    const box = (lang, text, attributes = "") =>
+        `<div class="bloom-editable" lang="${lang}" ${attributes}>${text}</div>`;
+    const quiz = (heading, other) =>
+        page(
+            "p1",
+            [heading, other]
+                .map(
+                    (boxes) =>
+                        `<div class="bloom-translationGroup">${boxes}</div>`,
+                )
+                .join(""),
+        );
+    const english = (attributes) =>
+        box("en", "Check Your Understanding", attributes);
+    const spanish = box("es", "Compruebe su comprensión");
+    const waiting = quiz(
+        english(
+            'data-generate-translations="true" data-i18n="Quiz.CheckYourUnderstanding"',
+        ),
+        box("en", "Who?"),
+    );
+    const real = (now) =>
+        whatIsReal(
+            changeBook({ pages: [now] }, { pages: [waiting] }).outcome.books[0],
+        );
+    assert.deepEqual(real(quiz(english() + spanish, box("en", "Who?"))), []);
+    assert.deepEqual(real(quiz(english(), box("en", "Who?") + spanish)), [
+        "text",
+    ]);
+});
+
+test("a translation of a quiz's heading that is not approved is the person's work", (t) => {
+    // Another Bloom, whose French translation nobody has approved.
+    const bloom = path.join(temp, "Bloom");
+    for (const [lang, id, approved] of [
+        ["en", "Test.Approved", ""],
+        ["fr", "Test.Approved", 'approved="yes"'],
+        ["fr", "Test.NotApproved", ""],
+    ]) {
+        const file = path.join(bloom, "localization", lang, "Bloom.xlf");
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.appendFileSync(
+            file,
+            `<trans-unit id="${id}" ${approved}><source>Check Your Understanding</source><target>Compris ?</target></trans-unit>`,
+        );
+    }
+    const usual = process.env.BLOOM_FOLDER;
+    process.env.BLOOM_FOLDER = bloom;
+    t.after(() => {
+        if (usual === undefined) delete process.env.BLOOM_FOLDER;
+        else process.env.BLOOM_FOLDER = usual;
+    });
+    const quiz = (attributes, more = "") => ({
+        pages: [
+            page(
+                "p1",
+                `<div class="bloom-translationGroup"><div class="bloom-editable" lang="en" ${attributes}>Check Your Understanding</div>${more}</div>`,
+            ),
+        ],
+    });
+    const real = (id) =>
+        whatIsReal(
+            changeBook(
+                quiz(
+                    "",
+                    '<div class="bloom-editable" lang="fr">Compris ?</div>',
+                ),
+                quiz(`data-generate-translations="true" data-i18n="${id}"`),
+            ).outcome.books[0],
+        );
+    assert.deepEqual(real("Test.Approved"), []);
+    assert.deepEqual(real("Test.NotApproved"), ["text"]);
+});
+
 test("the description of the cover's picture is text and not a picture", () => {
     const described = (words) => ({
         data: `<div data-book="coverImageDescription" lang="en"><p>${words}</p></div>`,

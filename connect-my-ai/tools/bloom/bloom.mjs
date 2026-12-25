@@ -635,14 +635,29 @@ async function finishCollection(
             for (const book of summary.books) report(finishedLines(book));
             results.push(...summary.books);
         }
-        // Somebody can have opened the collection meanwhile, and that Bloom can have read a book before it was finished.
         const now = await runningBlooms();
+        const isFinished = (r) => r.ok;
         const finished = results
-            .filter((r) => r.ok)
+            .filter(isFinished)
             .map((r) => r.newBookFolder ?? r.bookFolder);
-        if (finished.length && bloomWithCollection(now, collection))
-            report((await refreshIn(now, finished)).lines);
-        return results;
+        if (!finished.length || !bloomWithCollection(now, collection))
+            return results;
+        // Somebody has opened the collection meanwhile. That Bloom can have read a book before it was finished, and
+        // the person can have changed it since. It finishes the books again itself, or says what they must do first.
+        report([
+            "Bloom has opened this collection meanwhile, so it finishes the books again.",
+        ]);
+        return [
+            ...results.filter((r) => !isFinished(r)),
+            ...(await finishCollection(
+                collection,
+                finished,
+                now,
+                options,
+                report,
+                messages,
+            )),
+        ];
     }
     // From here on nothing can be done without the person.
     const unknown = running.find(
@@ -786,13 +801,11 @@ async function lock(folders) {
     return { exitCode: 0, result, lines };
 }
 
-const refresh = async (folders) => refreshIn(await runningBlooms(), folders);
-
-/** Has these books read again by the one of the running Blooms that has their collection open. */
-export async function refreshIn(running, folders) {
+async function refresh(folders) {
     const lines = [];
     const result = [];
     let exitCode = 0;
+    const running = await runningBlooms();
     for (const book of findBooks(folders)) {
         const bloom = bloomWithCollection(running, path.dirname(book));
         const silent = running.filter((b) => !b.collectionFolder);

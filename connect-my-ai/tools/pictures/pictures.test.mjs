@@ -251,6 +251,41 @@ test("check-fit --before leaves out what was so already, and reads a snapshot", 
     assert.deepEqual(faultsOf(json()), ["page 2: near the edge"]);
 });
 
+test("check-fit --before pairs two copies of one picture by size and not by order", (t) => {
+    const withHeights = (...heights) => ({
+        pages: [
+            page(
+                1,
+                heights
+                    .map((h) =>
+                        kSquare.replace(
+                            "block",
+                            `block;height:${h}px;width:${h}px`,
+                        ),
+                    )
+                    .join(""),
+            ),
+        ],
+    });
+    for (const [after, expected] of [
+        [[30, 90], []],
+        [[30, 40], ["page 1: picture smaller"]],
+    ]) {
+        const { old, now } = makePair(t, {
+            before: withHeights(90, 30),
+            after: withHeights(...after),
+        });
+        const { json } = run(
+            "check-fit",
+            now.folder,
+            "--before",
+            old.folder,
+            "--json",
+        );
+        assert.deepEqual(faultsOf(json()), expected);
+    }
+});
+
 test("a book in a snapshot shows the languages of its collection", (t) => {
     const { folder, makeBook } = makeCollection(t, {
         settings: "<Language2Iso639Code>fr</Language2Iso639Code>",

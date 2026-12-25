@@ -46,6 +46,9 @@ namespace Bloom.AiChat
         private readonly object _lock = new object();
         private AiAssistant _assistant;
 
+        // That of the conversation, also when _assistant is gone already.
+        private AiProgram _program;
+
         // Has a lock of its own.
         private readonly AiSetup _setup = new AiSetup();
 
@@ -53,8 +56,18 @@ namespace Bloom.AiChat
 
         internal AiAssistant AssistantForTests
         {
-            set => _assistant = value;
+            set
+            {
+                _assistant = value;
+                _program = value.Program;
+            }
         }
+
+        internal string WorkFolderForTests
+        {
+            set => _workFolder = value;
+        }
+
         private readonly List<AiChatMessage> _messages = new List<AiChatMessage>();
 
         // "off" before the conversation, "starting" until the AI has read the guide and greeted the
@@ -91,16 +104,16 @@ namespace Bloom.AiChat
         // The ids of the AIs that nobody was signed in to when we last heard.
         private readonly HashSet<string> _signedOut = new HashSet<string>();
 
-        // Whether an account offers a good model, for those that we have asked. By the id of the AI and that of the
-        // account. "who" is the email address and the plan, since another account can take its place.
-        private readonly Dictionary<
-            (string id, string account),
-            (string who, bool? hasGoodModel)
-        > _checkedAccounts =
-            new Dictionary<(string id, string account), (string who, bool? hasGoodModel)>();
+        // What each AI program has told us about itself, or is about to, by its id. Protected by itself and not by _lock.
+        private readonly Dictionary<string, Task<AiAssistantInfo>> _descriptions =
+            new Dictionary<string, Task<AiAssistantInfo>>();
 
         // Why the person must choose an AI again, or null.
         private string _notice;
+
+        // What the person said and no AI got, because they had to choose again: { id, text, images }, or null. The
+        // sidebar puts it back into the box for messages, once for each id.
+        private JObject _unsent;
 
         // The model that the person chose some time ago, and that we do not offer anymore. Null when they know that.
         private string _replacedModel;
@@ -110,6 +123,7 @@ namespace Bloom.AiChat
             BloomAnalytics.Track(name, properties, AiChatAnalytics.RequestTextProperties);
         internal Action<string, string, JObject> Send;
         internal Func<bool> SaveOpenPage;
+        internal Func<AiProgram, Task<AiAssistantInfo>> Describe = program => program.Describe();
 
         /// <summary>Takes the id of the conversation. See ExternalApi.StopAiImagesFor.</summary>
         internal Action<string> StopPictures;
@@ -151,20 +165,29 @@ namespace Bloom.AiChat
             Send = webSocketServer.SendBundle;
             SaveOpenPage = () => _editingModel.SaveCurrentPageAndBook();
             StopPictures = chatId => bookLockApi.StopAiImagesFor(chatId);
-            _setup.Changed = (id, state) =>
-                // Not through SendToSidebar, since this has nothing to do with the conversation.
-                Send(
-                    kWebsocketContext,
-                    "setup",
-                    new JObject
-                    {
-                        ["id"] = id,
-                        ["setup"] = state == null ? null : JObject.FromObject(state),
-                    }
-                );
+            _setup.Changed = HandleSetupChanged;
             _setup.SignedIn = UseAfterSigningIn;
             PutBooksBack = (message, overwriteLaterEdits) =>
                 _bookChanges.PutBack(message.ChatId, message.SnapshotBefore, overwriteLaterEdits);
+        }
+
+        /// <summary>Tell the sidebar how far we are with what the person started on the card of an AI.</summary>
+        /// <param name="state">null when it has ended</param>
+        internal void HandleSetupChanged(string id, AiSetupState state)
+        {
+            // Now it can have a program or an account that it did not have.
+            if (state == null)
+                ForgetDescriptions(new[] { id });
+            // Not through SendToSidebar, since this has nothing to do with the conversation.
+            Send(
+                kWebsocketContext,
+                "setup",
+                new JObject
+                {
+                    ["id"] = id,
+                    ["setup"] = state == null ? null : JObject.FromObject(state),
+                }
+            );
         }
 
         /// <summary>Register the endpoints that the sidebar uses.</summary>
@@ -215,50 +238,23 @@ namespace Bloom.AiChat
             Register("conversation", HandleConversation);
             // POST when the person opens the sidebar, but not when it appears by itself.
             Register("opened", HandleOpened);
-            // GET which AI programs are on this computer. This takes a second or two.
+            // GET ?again=... which AI programs are on this computer. To find out takes a second or two, so we remember it,
+            // unless "again" is true.
             Register(
                 "assistants",
                 request =>
                 {
-                    var programs = AiProgram
-                        .All.AsParallel()
-                        .AsOrdered()
-                        .Select(p => p.Describe())
-                        .ToArray();
+                    if (request.GetParamOrNull("again") == "true")
+                        ForgetDescriptions(AiProgram.All.Select(p => p.Id));
+                    var programs = Task.WhenAll(AiProgram.All.Select(GetDescription))
+                        .GetAwaiter()
+                        .GetResult();
                     lock (_lock)
                         foreach (var program in programs)
-                        {
                             NoteSignedIn(program.id, program.accounts.Any());
-                            NoteAccounts(program);
-                        }
-                    // Each with how far Bloom is with something that the person started on its card, if anything.
-                    request.ReplyWithJson(
-                        programs.Select(p =>
-                        {
-                            var description = JObject.FromObject(p);
-                            var setup = _setup.GetState(p.id);
-                            if (setup != null)
-                                description["setup"] = JObject.FromObject(setup);
-                            return description;
-                        })
-                    );
-                }
-            );
-            // GET ?assistant=...&account=... whether an account has a model that is good enough. The sidebar asks
-            // this when it already shows the account, because it takes a second or two.
-            Register(
-                "accountModels",
-                request =>
-                {
-                    var id = request.RequiredParam("assistant");
-                    var account = request.RequiredParam("account");
-                    var hasGoodModel = AiProgram.Get(id).OffersGoodModel(account);
-                    lock (_lock)
-                    {
-                        var who = _checkedAccounts.GetValueOrDefault((id, account)).who;
-                        _checkedAccounts[(id, account)] = (who, hasGoodModel);
-                    }
-                    request.ReplyWithBoolean(hasGoodModel);
+                    foreach (var program in programs)
+                        program.setup = _setup.GetState(program.id);
+                    request.ReplyWithJson(programs);
                 }
             );
             // POST the id of an AI to install its program, or {assistant, account} to have the person sign in, in
@@ -432,8 +428,10 @@ namespace Bloom.AiChat
                     new
                     {
                         assistant = Settings.Default.AiChatAssistant,
-                        account = ChosenAccount,
+                        assistantName = ChosenProgram?.Name,
+                        account = ChosenProgram?.ChosenAccount,
                         notice = _notice,
+                        unsent = _unsent,
                         status = _status,
                         messages = _messages,
                         usage = _usage,
@@ -515,30 +513,56 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Remember which accounts an AI has, and add what we already know about their models. Call it inside the
-        /// lock.
+        /// An AI says that nobody is signed in to it, whatever we knew. Call it inside the lock.
         /// </summary>
-        private void NoteAccounts(AiAssistantInfo program)
+        private void NoteNotSignedIn(AiProgram program)
         {
-            foreach (var key in _checkedAccounts.Keys.Where(k => k.id == program.id).ToList())
-                if (program.accounts.All(a => a.id != key.account))
-                    _checkedAccounts.Remove(key);
-            foreach (var account in program.accounts)
+            NoteSignedIn(program.Id, false);
+            ForgetDescriptions(new[] { program.Id });
+        }
+
+        /// <summary>
+        /// What we know about an AI program and its accounts. Asks the program if we do not know it yet.
+        /// </summary>
+        private Task<AiAssistantInfo> GetDescription(AiProgram program)
+        {
+            lock (_descriptions)
             {
-                var who = $"{account.email} {account.plan}";
-                var known = _checkedAccounts.GetValueOrDefault((program.id, account.id));
-                if (known.who == who)
-                    account.offersGoodModel ??= known.hasGoodModel;
-                _checkedAccounts[(program.id, account.id)] = (who, account.offersGoodModel);
+                if (
+                    !_descriptions.TryGetValue(program.Id, out var description)
+                    || description.IsFaulted
+                )
+                    _descriptions[program.Id] = description = Task.Run(() => Describe(program));
+                return description;
             }
         }
 
-        /// <summary>The AIs of which we know that no account has a good model. Call it inside the lock.</summary>
+        /// <summary>Something can have changed about these AIs, so ask their programs the next time.</summary>
+        private void ForgetDescriptions(IEnumerable<string> ids)
+        {
+            lock (_descriptions)
+                foreach (var id in ids)
+                    _descriptions.Remove(id);
+        }
+
+        /// <summary>What we know now about the AI programs, without asking them.</summary>
+        private List<AiAssistantInfo> KnownDescriptions
+        {
+            get
+            {
+                lock (_descriptions)
+                    return _descriptions
+                        .Values.Where(d => d.IsCompletedSuccessfully)
+                        .Select(d => d.Result)
+                        .ToList();
+            }
+        }
+
+        /// <summary>The AIs of which we know that no account has a good model.</summary>
         private HashSet<string> FindAisWithoutGoodModel() =>
-            _checkedAccounts
-                .GroupBy(a => a.Key.id)
-                .Where(accounts => accounts.All(a => a.Value.hasGoodModel == false))
-                .Select(accounts => accounts.Key)
+            KnownDescriptions
+                .Where(d => d.accounts.Any() && d.accounts.All(a => !a.offersGoodModel))
+                .Select(d => d.id)
                 .ToHashSet();
 
         /// <summary>
@@ -547,7 +571,7 @@ namespace Bloom.AiChat
         private AiWork DescribeRequest(string typed = "", int pictureCount = 0) =>
             new AiWork(
                 _assistant,
-                AiChatAnalytics.GetAppName(Settings.Default.AiChatAssistant),
+                _program.AnalyticsName,
                 _models.FirstOrDefault(m => m.id == _assistant?.Model)?.exactId
                     ?? _assistant?.Model,
                 _requests.ConversationId,
@@ -572,11 +596,11 @@ namespace Bloom.AiChat
                 Track(AiChatAnalytics.kRequestEvent, properties);
         }
 
-        /// <summary>The account in use of the AI in use (see AiAccount.id), or null before the person has chosen one.</summary>
-        private static string ChosenAccount =>
+        /// <summary>The program of the AI in use, or null before the person has chosen one.</summary>
+        private static AiProgram ChosenProgram =>
             string.IsNullOrEmpty(Settings.Default.AiChatAssistant)
                 ? null
-                : AiProgram.Get(Settings.Default.AiChatAssistant).ChosenAccount;
+                : AiProgram.Get(Settings.Default.AiChatAssistant);
 
         /// <summary>The models that the person can choose from, and the one in use.</summary>
         private JObject DescribeModels() =>
@@ -604,7 +628,7 @@ namespace Bloom.AiChat
             if (GetModelChoices()[id] is not JObject choice)
                 return;
             var model = (string)choice["model"];
-            if (WeakModels.IsWeak(id, model))
+            if (AiProgram.Get(id).IsWeak(model))
             {
                 _replacedModel = model;
                 // So that we say it only once.
@@ -629,7 +653,7 @@ namespace Bloom.AiChat
         }
 
         /// <summary>Start the AI that the person chose, and send it the words that name the guide.</summary>
-        private void StartConversation()
+        internal void StartConversation()
         {
             // The sidebar offers this only with a subscription that includes it.
             if (!SubscriptionIncludesAiChat)
@@ -658,27 +682,38 @@ namespace Bloom.AiChat
             lock (_lock)
             {
                 _isChangingConversation = false;
+                var id = Settings.Default.AiChatAssistant;
+                var program = AiProgram.Get(id);
+                var account = program.ChosenAccount;
+                if (account == null)
+                {
+                    HavePersonChooseAgain(
+                        $"Bloom cannot find the {program.Name} account that you chose anymore. Please choose again.",
+                        snapshots,
+                        unfinished
+                    );
+                    return;
+                }
                 LeaveConversation(snapshots, unfinished);
                 Task.Run(() =>
                 {
                     DeleteOldWorkFolders(WorkFolders, AiTranscriptSender.kLongestWait);
-                    GeminiProgram.DeleteOldConversations(AiTranscriptSender.kLongestWait);
+                    foreach (var one in AiProgram.All)
+                        one.DeleteOldConversations(AiTranscriptSender.kLongestWait);
                 });
                 _workFolder = Path.Combine(
                     WorkFolders,
                     Guid.NewGuid().ToString("N").Substring(0, 8)
                 );
                 Directory.CreateDirectory(_workFolder);
-                Directory.CreateDirectory(SnapshotTool.StoresFolder);
                 // It looks around before the person asks for anything.
-                _guideTools.Allow(_workFolder);
+                _guideTools.Allow(_workFolder, _collectionSettings.FolderPath);
 
-                var id = Settings.Default.AiChatAssistant;
-                var program = AiProgram.Get(id);
                 var assistant = program.CreateAssistant(this);
-                assistant.Account = program.ChosenAccount;
+                assistant.Account = account;
                 UseSavedModel(id, assistant);
                 _assistant = assistant;
+                _program = program;
                 SetModels(new List<AiModel>());
                 var workFolder = _workFolder;
                 var chatId = ChatId;
@@ -755,8 +790,10 @@ namespace Bloom.AiChat
                 new JObject
                 {
                     ["assistant"] = Settings.Default.AiChatAssistant,
-                    ["account"] = ChosenAccount,
+                    ["assistantName"] = ChosenProgram?.Name,
+                    ["account"] = ChosenProgram?.ChosenAccount,
                     ["notice"] = _notice,
+                    ["unsent"] = _unsent,
                 }
             );
             _wasStopped = true;
@@ -802,6 +839,7 @@ namespace Bloom.AiChat
                     }
                 );
                 _waiting.Enqueue((showing + "\n\n" + text, text, images));
+                _unsent = null;
                 if (_status == "idle")
                     SendNextWaiting();
             }
@@ -819,6 +857,11 @@ namespace Bloom.AiChat
             return path;
         }
 
+        /// <summary>The reverse of SavePastedImage.</summary>
+        private static string ReadPastedImage(string path) =>
+            $"data:image/{Path.GetExtension(path).TrimStart('.')};base64,"
+            + Convert.ToBase64String(RobustFile.ReadAllBytes(path));
+
         /// <summary>Give the AI the next thing that the person said. Call it inside the lock.</summary>
         private void SendNextWaiting()
         {
@@ -828,7 +871,7 @@ namespace Bloom.AiChat
             _wasStopped = false;
             _bookChanges.NoteStartOfWork();
             _bookLocks.WorkingChatId = ChatId;
-            _guideTools.Allow(_workFolder);
+            _guideTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
             _requests.Begin(DescribeRequest(next.typed, next.images.Count));
             _assistant.Send(_noteForAi + next.text, next.images);
@@ -1141,7 +1184,10 @@ namespace Bloom.AiChat
                         ShowProblem(problem);
                     var category =
                         problem == null ? null : AiChatAnalytics.CategorizeProblem(problem);
-                    NoteSignedIn(Settings.Default.AiChatAssistant, category != "not-signed-in");
+                    if (category == "not-signed-in")
+                        NoteNotSignedIn(from.Program);
+                    else
+                        NoteSignedIn(from.Program.Id, true);
                     if (
                         _requests.IsRequestUnderway
                         && problem == null
@@ -1248,20 +1294,52 @@ namespace Bloom.AiChat
                 {
                     from.Dispose();
                     _assistant = null;
-                    var id = Settings.Default.AiChatAssistant;
-                    var account = ChosenAccount;
-                    if (_checkedAccounts.TryGetValue((id, account), out var known))
-                        _checkedAccounts[(id, account)] = (known.who, false);
-                    // Then the sidebar shows the choice of AIs, with this.
-                    _notice =
-                        $"Bloom cannot use the {AiProgram.Get(id).Name} account that you chose, because its models are not good enough for working on books. Please choose another.";
-                    Settings.Default.AiChatAssistant = "";
-                    Settings.Default.Save();
-                    LeaveConversation(new List<JObject>(), new List<string>());
-                    SetModels(new List<AiModel>());
-                    SetStatus("off");
+                    var program = ChosenProgram;
+                    // Then the settings show the account as one that cannot be used.
+                    foreach (
+                        var account in KnownDescriptions
+                            .Where(d => d.id == program.Id)
+                            .SelectMany(d => d.accounts)
+                            .Where(a => a.id == from.Account)
+                    )
+                        account.offersGoodModel = false;
+                    HavePersonChooseAgain(
+                        $"Bloom cannot use the {program.Name} account that you chose, because its models are not good enough for working on books. Please choose another.",
+                        new List<JObject>(),
+                        new List<string>()
+                    );
                 }
             );
+
+        /// <summary>
+        /// End the conversation, and have the sidebar show the choice of AIs, because we cannot use the account that the
+        /// person chose. They get back what no AI has got. Call it inside the lock.
+        /// </summary>
+        /// <param name="why">for the person</param>
+        /// <param name="snapshots">see LeaveConversation</param>
+        /// <param name="unfinished">see LeaveConversation</param>
+        private void HavePersonChooseAgain(
+            string why,
+            List<JObject> snapshots,
+            List<string> unfinished
+        )
+        {
+            _notice = why;
+            if (_waiting.Any())
+                _unsent = new JObject
+                {
+                    ["id"] = Guid.NewGuid().ToString(),
+                    ["text"] = string.Join("\n\n", _waiting.Select(w => w.typed)),
+                    ["images"] = new JArray(
+                        _waiting.SelectMany(w => w.images).Select(ReadPastedImage)
+                    ),
+                };
+            Settings.Default.AiChatAssistant = "";
+            Settings.Default.Save();
+            LeaveConversation(snapshots, unfinished);
+            SetModels(new List<AiModel>());
+            SetStatus("off");
+        }
 
         private void SetModels(List<AiModel> models)
         {
@@ -1305,7 +1383,7 @@ namespace Bloom.AiChat
                 {
                     ShowProblem(problem);
                     if (AiChatAnalytics.CategorizeProblem(problem) == "not-signed-in")
-                        NoteSignedIn(Settings.Default.AiChatAssistant, false);
+                        NoteNotSignedIn(from.Program);
                     ReportEndOfRequest("failed", "program-ended");
                     // What it did say reports something else, such as what it was about to do.
                     _latestReply = null;

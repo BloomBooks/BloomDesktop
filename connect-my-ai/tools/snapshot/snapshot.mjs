@@ -29,7 +29,11 @@ import {
     realFolderOf,
     ToolError,
 } from "../lib/command.mjs";
-import { isShutInByWindows, kAskToBeLetOut } from "../lib/sandbox.mjs";
+import {
+    isShutInByWindows,
+    kAskToBeLetOut,
+    runThroughBloom,
+} from "../lib/sandbox.mjs";
 
 const kUsage = `Keeps copies of a Bloom collection so that changes can be undone.
 
@@ -121,6 +125,12 @@ export function findCollection(given) {
             `There is no folder at ${folder}.${hintOnQuotes(folder)}`,
         );
     folder = fs.realpathSync.native(folder);
+    // Set when Bloom runs us for an AI in a sandbox, since we can write where that AI cannot.
+    const only = process.env.CONNECT_MY_AI_ONLY_COLLECTION;
+    if (only && !samePath(folder, fs.realpathSync.native(only)))
+        throw new ToolError(
+            `You may only keep copies of the collection that Bloom has open, ${only}, and not of ${folder}.`,
+        );
     if (!collectionFile(folder)) {
         const parent = path.dirname(folder);
         const hint = collectionFile(parent)
@@ -1273,11 +1283,13 @@ function parseArguments(argv) {
     return { positional, options };
 }
 
-function main(argv) {
+async function main(argv) {
     if (argv.includes("--help") || argv.includes("-h")) {
         console.log(kUsage);
         return 0;
     }
+    const code = await runThroughBloom(import.meta.url);
+    if (code !== undefined) return code;
     const { positional, options } = parseArguments(argv);
     const [command, collection, ...rest] = positional;
     const need = (value, what) => {
@@ -1330,7 +1342,7 @@ function main(argv) {
 
 if (isMainProgram(import.meta.url)) {
     try {
-        process.exitCode = main(process.argv.slice(2));
+        process.exitCode = await main(process.argv.slice(2));
     } catch (error) {
         if (!(error instanceof ToolError)) throw error;
         console.error(error.message);

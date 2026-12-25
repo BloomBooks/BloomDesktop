@@ -61,6 +61,7 @@ for (const [tool, args] of [
     ["pictures/page-pictures.mjs", ["x", "--out", "y"]],
     ["pictures/text-sizes.mjs", ["x"]],
     ["pictures/list-pictures.mjs", ["x"]],
+    ["snapshot/snapshot.mjs", ["take", "x", "Before"]],
 ])
     test(`Bloom runs ${tool} for an AI that is shut in`, async (t) => {
         const asked = [];

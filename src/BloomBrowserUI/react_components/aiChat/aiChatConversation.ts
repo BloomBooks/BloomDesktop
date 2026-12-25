@@ -5,19 +5,12 @@ import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
 
 export type AiAssistantId = "claude" | "codex" | "gemini";
 
-export const kAssistantNames: Record<AiAssistantId, string> = {
-    claude: "Claude",
-    codex: "ChatGPT/Codex",
-    gemini: "Gemini",
-};
-
 // See AiAccount in AiProgram.cs, which explains the fields.
 export interface IAiAccount {
     id: string;
     email?: string;
     plan?: string;
-    // Null or missing until Bloom has found out.
-    offersGoodModel?: boolean | null;
+    offersGoodModel: boolean;
 }
 
 // See AiSetupState in AiSetup.cs, which explains the fields.
@@ -30,11 +23,12 @@ export interface IAiSetup {
 // See AiAssistantInfo in AiProgram.cs, which explains the fields.
 export interface IAiAssistantInfo {
     id: AiAssistantId;
+    name: string;
     installed: boolean;
     accounts: IAiAccount[];
     asksBeforeEachStep: boolean;
     // What Bloom is doing, or failed to do, because the person clicked something on the card.
-    setup?: IAiSetup;
+    setup?: IAiSetup | null;
 }
 
 // See AiChatMessage in AiChatApi.cs, which explains the fields.
@@ -75,13 +69,24 @@ export interface IAiUsageLimit {
 // See _status in AiChatApi.cs.
 export type AiChatStatus = "off" | "starting" | "working" | "undoing" | "idle";
 
+// What the person said and no AI got, because they had to choose another one.
+export interface IUnsent {
+    id: string;
+    text: string;
+    // As data URLs.
+    images: string[];
+}
+
 export interface IAiChatConversation {
     // Empty until the person has chosen one.
     assistant: AiAssistantId | "";
-    // The id of the account in use, or null until the person has chosen an assistant.
+    // Null until then.
+    assistantName: string | null;
+    // The id of the account in use, or null until the person has chosen an assistant, or if it is gone.
     account: string | null;
     // Why the person must choose an assistant again, if so.
     notice?: string | null;
+    unsent?: IUnsent | null;
     status: AiChatStatus;
     messages: IAiChatMessage[];
     // Empty until we know it, and for an account that has no limits.
@@ -123,15 +128,19 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
     };
 
     useSubscribeToWebSocketForObject<{
-        assistant: AiAssistantId;
-        account: string;
+        assistant: AiAssistantId | "";
+        assistantName: string | null;
+        account: string | null;
         notice?: string | null;
+        unsent?: IUnsent | null;
     }>(kWebSocketContext, "conversationStarted", (data) =>
         apply((old) => ({
             ...old,
             assistant: data.assistant,
+            assistantName: data.assistantName,
             account: data.account,
             notice: data.notice,
+            unsent: data.unsent,
             // Those that we have are of the other one. Bloom sends the new ones when it knows them.
             models: { models: [], model: "", thinking: "" },
             messages: [],

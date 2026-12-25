@@ -176,7 +176,9 @@ namespace Bloom.AiChat
         ) =>
             new Dictionary<string, string>
             {
-                ["aiApp"] = string.IsNullOrEmpty(chosenApp) ? "none" : GetAppName(chosenApp),
+                ["aiApp"] = string.IsNullOrEmpty(chosenApp)
+                    ? "none"
+                    : AiProgram.Get(chosenApp).AnalyticsName,
                 ["readiness"] = readiness,
                 ["subscriptionTier"] = GetTier(subscription),
             };
@@ -190,7 +192,7 @@ namespace Bloom.AiChat
         /// <param name="isInstalled">tells whether the AI with this id is on this computer</param>
         /// <param name="signedOut">the ids of the AIs that we know nobody to be signed in to</param>
         /// <param name="withoutGoodModel">the ids of the AIs of which we know that no account has a model
-        /// that is good enough (see WeakModels)</param>
+        /// that is good enough (see AiProgram.IsWeak)</param>
         public static string DescribeReadiness(
             bool inTeamCollection,
             bool subscriptionIncludesIt,
@@ -198,7 +200,7 @@ namespace Bloom.AiChat
             string chosenApp,
             Func<string, bool> isInstalled,
             ICollection<string> signedOut,
-            ICollection<string> withoutGoodModel = null
+            ICollection<string> withoutGoodModel
         )
         {
             if (inTeamCollection)
@@ -213,10 +215,7 @@ namespace Bloom.AiChat
                 return "not-installed";
             if (installed.All(signedOut.Contains))
                 return "not-signed-in";
-            if (
-                withoutGoodModel != null
-                && installed.All(id => signedOut.Contains(id) || withoutGoodModel.Contains(id))
-            )
+            if (installed.All(id => signedOut.Contains(id) || withoutGoodModel.Contains(id)))
                 return "no-good-model";
             if (!hasChosen)
                 return "not-chosen";
@@ -241,23 +240,6 @@ namespace Bloom.AiChat
             if (Has(@"\bconnect|\bnetwork\b|\boffline\b|\btimed? ?out\b|ENOTFOUND|ECONN"))
                 return "no-connection";
             return kOther;
-        }
-
-        /// <summary>
-        /// The name for an AI in an event. Everything but "codex" and "gemini" means Claude.
-        /// </summary>
-        /// <param name="id">see AiProgram.Id</param>
-        public static string GetAppName(string id)
-        {
-            switch (id)
-            {
-                case "codex":
-                    return "chatgpt";
-                case "gemini":
-                    return "gemini";
-                default:
-                    return "claude";
-            }
         }
 
         private static string GetTier(Subscription subscription) => subscription.Tier.ToString();

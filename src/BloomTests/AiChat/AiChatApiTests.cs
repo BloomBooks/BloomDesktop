@@ -12,6 +12,7 @@ using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.Properties;
+using Bloom.SubscriptionAndFeatures;
 using Bloom.TeamCollection;
 using Bloom.Workspace;
 using BloomTemp;
@@ -50,7 +51,7 @@ namespace BloomTests.AiChat
             public readonly List<string> Asked = new List<string>();
 
             public FakeAssistant()
-                : base(null) { }
+                : base(AiProgram.Get("claude"), null) { }
 
             public void HasPlan(string plan) => Plan = plan;
 
@@ -84,7 +85,10 @@ namespace BloomTests.AiChat
         /// <summary>
         /// Make the API anew, for a collection that is a Team Collection if tcManager says so.
         /// </summary>
-        private void UseCollection(TeamCollectionManager tcManager)
+        private void UseCollection(
+            TeamCollectionManager tcManager,
+            SubscriptionTier tier = SubscriptionTier.Basic
+        )
         {
             _api?.Dispose();
             _bookLocks?.Dispose();
@@ -107,7 +111,10 @@ namespace BloomTests.AiChat
                 null
             );
             _api = new AiChatApi(
-                new CollectionSettings(),
+                new CollectionSettings
+                {
+                    Subscription = Subscription.CreateTempSubscriptionForTier(tier),
+                },
                 collectionModel,
                 null,
                 new WhatBloomShows(
@@ -149,7 +156,7 @@ namespace BloomTests.AiChat
                 method,
                 headers: headers
             );
-            await _handler.ProcessRequestAsync(request, "api/aiChat/" + name);
+            await _handler.ProcessRequestAsync(request, "api/aiChat/" + name.Split('?')[0]);
             return request;
         }
 
@@ -627,6 +634,106 @@ namespace BloomTests.AiChat
                 Settings.Default.AiChatAssistant = original;
                 Settings.Default.Save();
             }
+        }
+
+        [Test]
+        public async Task AccountHasNoGoodModel_ThePersonGetsBackWhatTheySaid()
+        {
+            var original = Settings.Default.AiChatAssistant;
+            using var folder = new TemporaryFolder("AiChatApiTests_Unsent");
+            try
+            {
+                Settings.Default.AiChatAssistant = "codex";
+                _api.WorkFolderForTests = folder.FolderPath;
+                const string kPicture = "data:image/png;base64,AAEC";
+                await Post("send", new { text = "Make it blue", images = new[] { kPicture } });
+                await Post("send", new { text = "And bigger", images = new string[0] });
+                Assert.That(_assistant.Asked, Is.Empty, "sanity check: it is not ready");
+                var got = CatchWhatTheSidebarGets();
+
+                _api.OnNoGoodModel(_assistant);
+
+                var unsent = got.Single(g => g.eventId == "conversationStarted").data["unsent"];
+                Assert.That((string)unsent["text"], Is.EqualTo("Make it blue\n\nAnd bigger"));
+                Assert.That(unsent["images"].Values<string>(), Is.EqualTo(new[] { kPicture }));
+                // A sidebar that appears later, until the person has said something again.
+                async Task<string> GetId() =>
+                    (string)
+                        JObject
+                            .Parse(await Request("conversation", HttpMethods.Get))
+                            .SelectToken("unsent.id");
+                Assert.That(await GetId(), Is.Not.Null.And.EqualTo((string)unsent["id"]));
+                await Post("send", new { text = "Make it blue", images = new string[0] });
+                Assert.That(await GetId(), Is.Null);
+            }
+            finally
+            {
+                Settings.Default.AiChatAssistant = original;
+                Settings.Default.Save();
+            }
+        }
+
+        [Test]
+        public async Task Start_FolderOfTheChosenAccountIsGone_ThePersonMustChooseAgain()
+        {
+            var originalAssistant = Settings.Default.AiChatAssistant;
+            var originalAccounts = Settings.Default.AiChatAccounts;
+            var originalHome = Environment.GetEnvironmentVariable("CODEX_HOME");
+            using var folder = new TemporaryFolder("AiChatApiTests_AccountGone");
+            try
+            {
+                UseCollection(null, SubscriptionTier.Pro);
+                Settings.Default.AiChatAssistant = "codex";
+                AiProgram.Get("codex").ChosenAccount = Path.Combine(folder.FolderPath, "gone");
+                // Nobody is signed in here, so if this test fails, it does not use the account of a developer.
+                Environment.SetEnvironmentVariable("CODEX_HOME", folder.FolderPath);
+
+                await Request("start", HttpMethods.Post);
+
+                Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo(""));
+                var conversation = JObject.Parse(await Request("conversation", HttpMethods.Get));
+                Assert.That((string)conversation["status"], Is.EqualTo("off"));
+                Assert.That((string)conversation["notice"], Does.Contain("ChatGPT/Codex"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("CODEX_HOME", originalHome);
+                Settings.Default.AiChatAssistant = originalAssistant;
+                Settings.Default.AiChatAccounts = originalAccounts;
+                Settings.Default.Save();
+            }
+        }
+
+        [Test]
+        public async Task Assistants_AsksEachProgramOnce_UntilSomethingMayHaveChanged()
+        {
+            var asked = new List<string>();
+            _api.Describe = program =>
+            {
+                lock (asked)
+                    asked.Add(program.Id);
+                return Task.FromResult(new AiAssistantInfo { id = program.Id });
+            };
+            async Task<string> GetAsked(string name)
+            {
+                asked.Clear();
+                var reply = JArray.Parse(await Request(name, HttpMethods.Get));
+                Assert.That(
+                    reply.Select(a => (string)a["id"]),
+                    Is.EqualTo(new[] { "claude", "codex", "gemini" })
+                );
+                return string.Join(" ", asked.OrderBy(id => id));
+            }
+
+            Assert.That(await GetAsked("assistants"), Is.EqualTo("claude codex gemini"));
+            Assert.That(await GetAsked("assistants"), Is.EqualTo(""));
+            _api.HandleSetupChanged("codex", new AiSetupState { step = "installing" });
+            Assert.That(await GetAsked("assistants"), Is.EqualTo(""));
+            _api.HandleSetupChanged("codex", null);
+            Assert.That(await GetAsked("assistants"), Is.EqualTo("codex"));
+            _api.EndTurn(_assistant, "Not logged in", kNoSnapshots, kNoBooks);
+            Assert.That(await GetAsked("assistants"), Is.EqualTo("claude"));
+            Assert.That(await GetAsked("assistants?again=true"), Is.EqualTo("claude codex gemini"));
         }
 
         [Test]

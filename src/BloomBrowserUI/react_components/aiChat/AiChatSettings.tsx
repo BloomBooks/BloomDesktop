@@ -42,41 +42,18 @@ export const AiChatSettings: React.FunctionComponent<{
     const [assistants, setAssistants] = React.useState<IAiAssistantInfo[]>();
     const [looking, setLooking] = React.useState(false);
 
-    const look = () => {
+    // Bloom remembers what it has found, and looks again if askAgain is true.
+    const look = (askAgain?: boolean) => {
         setLooking(true);
-        get("aiChat/assistants", (result) => {
-            setAssistants(result.data);
-            setLooking(false);
-            // This takes a second or two for each, so we show the accounts first.
-            for (const { id, accounts } of result.data as IAiAssistantInfo[])
-                for (const account of accounts)
-                    if (typeof account.offersGoodModel !== "boolean")
-                        checkModels(id, account.id);
-        });
-    };
-    const checkModels = (id: AiAssistantId, account: string) =>
         get(
-            `aiChat/accountModels?assistant=${id}&account=${encodeURIComponent(account)}`,
-            (result) =>
-                setAssistants((old) =>
-                    old?.map((assistant) =>
-                        assistant.id !== id
-                            ? assistant
-                            : {
-                                  ...assistant,
-                                  accounts: assistant.accounts.map((a) =>
-                                      a.id === account
-                                          ? {
-                                                ...a,
-                                                offersGoodModel: result.data,
-                                            }
-                                          : a,
-                                  ),
-                              },
-                    ),
-                ),
+            askAgain ? "aiChat/assistants?again=true" : "aiChat/assistants",
+            (result) => {
+                setAssistants(result.data);
+                setLooking(false);
+            },
         );
-    useMountEffect(look);
+    };
+    useMountEffect(() => look());
 
     useSubscribeToWebSocketForObject<{
         id: AiAssistantId;
@@ -157,8 +134,7 @@ export const AiChatSettings: React.FunctionComponent<{
                             ).map((account) => {
                                 const key = getKey(assistant.id, account?.id);
                                 const chosen =
-                                    !!account &&
-                                    account.offersGoodModel !== false &&
+                                    !!account?.offersGoodModel &&
                                     key === selected;
                                 return (
                                     <AiAssistantCard
@@ -166,7 +142,6 @@ export const AiChatSettings: React.FunctionComponent<{
                                         assistant={assistant}
                                         account={account}
                                         chosen={chosen}
-                                        inUse={key === inUse}
                                         showModels={
                                             chosen &&
                                             (key !== inUse || willTellModels)
@@ -187,7 +162,7 @@ export const AiChatSettings: React.FunctionComponent<{
                     <Button
                         size="small"
                         disabled={looking}
-                        onClick={look}
+                        onClick={() => look(true)}
                         css={css`
                             align-self: flex-start;
                         `}

@@ -21,7 +21,6 @@ namespace Bloom.AiChat
 
         // Claude Code's name for the latest model of a family.
         private const string kDefaultModel = "opus";
-        private const string kDefaultThinking = "medium";
         private string _currentTextId;
         private string _currentText;
         private int _requestCount;
@@ -30,10 +29,18 @@ namespace Bloom.AiChat
         // Claude Code's name for this conversation.
         private volatile string _sessionId;
 
-        public ClaudeAssistant(IAiAssistantListener listener)
-            : base(listener)
+        private readonly object _lock = new object();
+
+        // Whether Claude Code has told us its models, so that it has one that it can use.
+        private bool _isReady;
+
+        // A message that came before that.
+        private JObject _messageThatWaits;
+
+        public ClaudeAssistant(AiProgram program, IAiAssistantListener listener)
+            : base(program, listener)
         {
-            Use(kDefaultModel, kDefaultThinking);
+            Use(kDefaultModel, kUsualThinking);
         }
 
         protected override IEnumerable<string> GetArguments(string workFolder)
@@ -81,7 +88,7 @@ namespace Bloom.AiChat
             )
                 environment.Remove(name);
             environment["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1";
-            new ClaudeProgram().UseAccount(environment, Account);
+            base.AdjustEnvironment(environment);
         }
 
         protected override void OnStarted(string collectionFolder, string workFolder) =>
@@ -90,9 +97,10 @@ namespace Bloom.AiChat
         /// <inheritdoc />
         public override void Use(string model, string thinking)
         {
+            var isSame = model == Model && thinking == Thinking;
             base.Use(model, thinking);
-            if (!IsStarted)
-                return; // GetArguments will pass them.
+            if (isSame || !IsStarted)
+                return; // GetArguments passes them.
             Request("set_model", new JObject { ["model"] = model });
             Request(
                 "apply_flag_settings",
@@ -117,21 +125,35 @@ namespace Bloom.AiChat
                 })
             );
             content.Add(new JObject { ["type"] = "text", ["text"] = text });
-            Write(
-                new JObject
-                {
-                    ["type"] = "user",
-                    ["message"] = new JObject { ["role"] = "user", ["content"] = content },
-                    ["parent_tool_use_id"] = null,
-                }
-            );
+            var message = new JObject
+            {
+                ["type"] = "user",
+                ["message"] = new JObject { ["role"] = "user", ["content"] = content },
+                ["parent_tool_use_id"] = null,
+            };
+            lock (_lock)
+            {
+                if (_isReady)
+                    Write(message);
+                else
+                    _messageThatWaits = message;
+            }
         }
 
         /// <inheritdoc />
         public override void Interrupt()
         {
             _interrupted = true;
-            Request("interrupt");
+            lock (_lock)
+            {
+                if (_messageThatWaits == null)
+                {
+                    Request("interrupt");
+                    return;
+                }
+                _messageThatWaits = null;
+            }
+            Listener.OnTurnEnded(this, null);
         }
 
         /// <inheritdoc />
@@ -249,6 +271,7 @@ namespace Bloom.AiChat
         private void HandleReply(JObject reply)
         {
             var requestId = (string)reply["request_id"];
+            var isAboutStart = requestId.StartsWith(kInitializeRequest, StringComparison.Ordinal);
             if ((string)reply["subtype"] != "success")
                 Logger.WriteEvent(
                     "AI chat: {0} failed: {1}",
@@ -257,18 +280,34 @@ namespace Bloom.AiChat
                 );
             else if (requestId.StartsWith(kUsageRequest, StringComparison.Ordinal))
                 Listener.OnUsage(this, GetUsage(reply["response"]["rate_limits"]));
-            else if (requestId.StartsWith(kInitializeRequest, StringComparison.Ordinal))
+            else if (isAboutStart && !HandleModels(reply["response"]))
+                return;
+            if (!isAboutStart)
+                return;
+            lock (_lock)
             {
-                Plan = (string)reply.SelectToken("response.account.subscriptionType");
-                Listener.OnModels(
-                    this,
-                    reply["response"]
-                        ["models"]
+                _isReady = true;
+                if (_messageThatWaits != null)
+                    Write(_messageThatWaits);
+                _messageThatWaits = null;
+            }
+        }
+
+        /// <summary>
+        /// Handle what Claude Code tells about itself as it starts. Returns false if the person's account has no
+        /// model that is good enough.
+        /// </summary>
+        private bool HandleModels(JToken response)
+        {
+            Plan = (string)response.SelectToken("account.subscriptionType");
+            // Without a list, we do not keep the person from trying.
+            return response["models"] is not JArray models
+                || UseGoodModel(
+                    models
                         .Where(m =>
                             // "default" is one of the others, and "overflow" marks the older ones.
                             (string)m["value"] != "default"
                             && (bool?)m["overflow"] != true
-                            && !WeakModels.IsWeak("claude", (string)m["value"])
                         )
                         .Select(m => new AiModel
                         {
@@ -282,9 +321,9 @@ namespace Bloom.AiChat
                                 )
                                 .ToList(),
                         })
-                        .ToList()
+                        .ToList(),
+                    kDefaultModel
                 );
-            }
         }
 
         /// <summary>Handle a question that Claude Code waits for us to answer.</summary>

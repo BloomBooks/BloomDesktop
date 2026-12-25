@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using Bloom.AiChat;
 using Bloom.AiImages;
@@ -391,6 +392,12 @@ namespace Bloom.web.controllers
         internal void StopAiImagesFor(string chatId) => _aiImagesJob?.StopIfFor(chatId);
 
         /// <summary>
+        /// Whether a request comes from an AI that the person has stopped. It can have been on its way then.
+        /// </summary>
+        internal static bool IsOfStoppedAi(AiImagesRequest request) =>
+            BookLocks.Current?.MayLock(request.Chat) == false;
+
+        /// <summary>
         /// Answer external/ai-images. See AiImageRuns for why "apply" happens in this Bloom and the
         /// other actions do not.
         /// </summary>
@@ -406,6 +413,11 @@ namespace Bloom.web.controllers
             var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
                 request.RequiredPostJson()
             );
+            if (IsOfStoppedAi(aiRequest))
+            {
+                request.Failed(HttpStatusCode.Forbidden, BookLockApi.kStopped);
+                return;
+            }
             var job = new AiImagesJob(aiRequest.Chat);
             _aiImagesJob = job;
             if (aiRequest.Action != "apply")

@@ -98,6 +98,7 @@ describe("AiChatMessages", () => {
             <AiChatMessages
                 conversation={{
                     assistant,
+                    assistantName: "Some AI",
                     account: "",
                     status,
                     messages,
@@ -463,6 +464,11 @@ describe("AiChatSettings", () => {
             more?: Partial<IAiAssistantInfo>,
         ): IAiAssistantInfo => ({
             id,
+            name: {
+                claude: "Claude Code",
+                codex: "ChatGPT/Codex",
+                gemini: "Gemini",
+            }[id],
             installed: true,
             accounts: [],
             asksBeforeEachStep: false,
@@ -484,8 +490,6 @@ describe("AiChatSettings", () => {
         // What Bloom finds, which a test can change before Bloom looks again.
         let found: IAiAssistantInfo[];
         let tellSetup: (data: unknown) => void;
-        // Set when the sidebar asks whether an account has a good model.
-        let answerCheck: ((hasGoodModel: boolean) => void) | undefined;
 
         const kNoModels = { models: [], model: "", thinking: "" };
         const kModels: IAiModels = {
@@ -507,7 +511,6 @@ describe("AiChatSettings", () => {
             status: AiChatStatus = "idle",
         ) => {
             found = assistants;
-            answerCheck = undefined;
             vi.useFakeTimers();
             vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([
                 false,
@@ -516,9 +519,6 @@ describe("AiChatSettings", () => {
             vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
                 if (url === "aiChat/assistants")
                     callback({ data: found } as never);
-                else if (url.startsWith("aiChat/accountModels"))
-                    answerCheck = (data) =>
-                        act(() => callback({ data } as never));
             });
             vi.spyOn(
                 webSockets,
@@ -716,22 +716,16 @@ describe("AiChatSettings", () => {
         });
 
         it.each([true, false])(
-            "of an account can be chosen when Bloom has found out that its models are good enough: %s",
+            "of an account can be chosen only if its models are good enough: %s",
             (isGood) => {
                 const { page, radios, find } = showSettings([
                     assistant("codex", {
                         accounts: [
                             kWork,
-                            { ...kHome, offersGoodModel: undefined },
+                            { ...kHome, offersGoodModel: isGood },
                         ],
                     }),
                 ]);
-                expect(radios()[1].disabled).toBe(true);
-                expect(page.textContent).toContain("Checking whether");
-
-                answerCheck!(isGood);
-
-                expect(page.textContent).not.toContain("Checking whether");
                 expect(radios()[1].disabled).toBe(!isGood);
                 const other = find("ai-chat-other-account-codex");
                 expect(!!other).toBe(!isGood);
@@ -792,17 +786,37 @@ describe("AiChatSettings", () => {
             );
         });
 
-        it("of the account in use stays chosen while Bloom checks its models, but not if they are weak", () => {
-            const { page, radios } = showSettings([
-                assistant("codex", {
-                    accounts: [{ ...kWork, offersGoodModel: undefined }],
-                }),
+        it.each([true, false])(
+            "of the account in use is chosen only if its models are good enough: %s",
+            (isGood) => {
+                const { radios } = showSettings([
+                    assistant("codex", {
+                        accounts: [{ ...kWork, offersGoodModel: isGood }],
+                    }),
+                ]);
+                expect([radios()[0].checked, radios()[0].disabled]).toEqual([
+                    isGood,
+                    !isGood,
+                ]);
+            },
+        );
+
+        it("lets Bloom use what it remembers, until the person clicks Look again", () => {
+            const { page } = showSettings([assistant("codex")]);
+            const urls = () =>
+                vi
+                    .mocked(bloomApi.get)
+                    .mock.calls.map((call) => call[0])
+                    .filter((url) => url.startsWith("aiChat/assistants"));
+            expect(urls()).toEqual(["aiChat/assistants"]);
+            const button = Array.from(page.querySelectorAll("button")).find(
+                (b) => b.textContent === "Look again",
+            )!;
+            act(() => button.click());
+            expect(urls()).toEqual([
+                "aiChat/assistants",
+                "aiChat/assistants?again=true",
             ]);
-            const state = () => [radios()[0].checked, radios()[0].disabled];
-            expect(state()).toEqual([true, false]);
-            expect(page.textContent).not.toContain("Checking whether");
-            answerCheck!(false);
-            expect(state()).toEqual([false, true]);
         });
 
         it("goes from Install to Sign in to a card that can be chosen, as Bloom tells how far it is", () => {
@@ -1013,6 +1027,46 @@ describe("what the person has typed and not sent", () => {
         const page = show(<Composer status="idle" />);
         expect(page.querySelector("textarea")!.value).toBe("not yet");
         type(page, "");
+    });
+
+    it("has what no AI got before it, once", () => {
+        const showWithUnsent = (id: string) => {
+            const page = show(
+                <AiChatComposer
+                    status="idle"
+                    unsent={{
+                        id,
+                        text: "Make it blue",
+                        images: ["data:image/png;base64,AAEC"],
+                    }}
+                    focusAtOnce={true}
+                    onUse={() => {}}
+                />,
+            );
+            return {
+                page,
+                text: page.querySelector("textarea")!.value,
+                pictures: page.querySelectorAll("img").length,
+            };
+        };
+        type(show(<Composer status="idle" />), "and bigger");
+        act(() => root!.unmount());
+        const first = showWithUnsent("a");
+        expect(first.text).toBe("Make it blue\n\nand bigger");
+        expect(first.pictures).toBe(1);
+
+        type(first.page, "something else");
+        act(() => root!.unmount());
+        const second = showWithUnsent("a");
+        expect(second.text).toBe("something else");
+        expect(second.pictures).toBe(1);
+
+        type(second.page, "");
+        act(() =>
+            second.page
+                .querySelector<HTMLElement>('[aria-label="Remove picture"]')!
+                .click(),
+        );
     });
 
     it("does not take Stop away while the AI works", () => {

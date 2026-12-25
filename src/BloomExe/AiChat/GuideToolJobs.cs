@@ -6,18 +6,22 @@ using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using Bloom.Api;
+using Bloom.ToPalaso;
 using Newtonsoft.Json.Linq;
+using SIL.IO;
+using SIL.Reporting;
 
 namespace Bloom.AiChat
 {
     /// <summary>
-    /// Runs some of the guide's tools (connect-my-ai/tools) for an AI that cannot run them itself. Codex
-    /// shuts its commands in (a "sandbox"). There they cannot see which other programs are running, such as
-    /// this Bloom, and a browser that they start sometimes hangs. So we give Codex our address, and those
-    /// tools hand themselves over to us (see sandbox.mjs).
+    /// Runs some of the guide's tools (connect-my-ai/tools) for an AI that cannot run them itself. Codex and
+    /// Gemini shut their commands in (a "sandbox"). There they cannot see which other programs are running, such as
+    /// this Bloom, and a browser that they start sometimes hangs. They also must not write where the copies for
+    /// Undo are. So we give them our address, and those tools hand themselves over to us (see sandbox.mjs).
     ///
     /// What we run is not shut in, so we only run tools of our own, for the sidebar's AI until it is
-    /// stopped. They change no book, except by asking Bloom, and write only in the folder of the chat.
+    /// stopped. Node lets them write only in the folder of the chat and in one of their own. The one for snapshots
+    /// may also write in the collection and where its copies are.
     /// </summary>
     public class GuideToolJobs : IDisposable
     {
@@ -28,17 +32,25 @@ namespace Bloom.AiChat
             "pictures/list-pictures.mjs",
             "pictures/page-pictures.mjs",
             "pictures/text-sizes.mjs",
+            kSnapshotTool,
         };
+        private const string kSnapshotTool = "snapshot/snapshot.mjs";
 
         private class Job
         {
             public Process Process;
             public Task<string> Output;
             public Task<string> Errors;
+
+            // For what the tool only needs while it runs.
+            public string TemporaryFolder;
         }
 
         // The folder in which the AI may write, or null when it may not have tools run.
         private string _workFolder;
+
+        // The one that is open.
+        private string _collectionFolder;
 
         // By id. Locking it also keeps a job from starting while StopAll runs.
         private readonly Dictionary<string, Job> _jobs = new Dictionary<string, Job>();
@@ -47,10 +59,15 @@ namespace Bloom.AiChat
         /// Let the AI of a conversation have tools run, until StopAll. <paramref name="workFolder"/> is the
         /// folder in which it may write, whose name is that of the conversation.
         /// </summary>
-        public void Allow(string workFolder)
+        /// <param name="collectionFolder">The only collection of which it may keep copies, or put them back. If
+        /// null, there is none.</param>
+        public void Allow(string workFolder, string collectionFolder = null)
         {
             lock (_jobs)
+            {
                 _workFolder = workFolder;
+                _collectionFolder = collectionFolder;
+            }
         }
 
         /// <summary>Register the endpoints.</summary>
@@ -110,10 +127,24 @@ namespace Bloom.AiChat
             {
                 if (_workFolder == null || Path.GetFileName(_workFolder) != chatId)
                     return "The person has stopped you. Do nothing more until they ask for something again.";
-                var process = Process.Start(GetStartInfo(_workFolder, tool, arguments, folder));
+                if (tool == kSnapshotTool && _collectionFolder == null)
+                    return "There is no open collection to keep copies of";
                 jobId = Guid.NewGuid().ToString("N");
+                var temporaryFolder = Path.Combine(Path.GetTempPath(), "BloomGuideTool-" + jobId);
+                Directory.CreateDirectory(temporaryFolder);
+                var process = Process.Start(
+                    GetStartInfo(
+                        _workFolder,
+                        _collectionFolder,
+                        temporaryFolder,
+                        tool,
+                        arguments,
+                        folder
+                    )
+                );
                 _jobs[jobId] = new Job
                 {
+                    TemporaryFolder = temporaryFolder,
                     Process = process,
                     Output = process.StandardOutput.ReadToEndAsync(),
                     Errors = process.StandardError.ReadToEndAsync(),
@@ -128,12 +159,35 @@ namespace Bloom.AiChat
         /// </summary>
         internal static ProcessStartInfo GetStartInfo(
             string workFolder,
+            string collectionFolder,
+            string temporaryFolder,
             string tool,
             string[] arguments,
             string folder
         )
         {
             var start = SnapshotTool.GetStartInfo(tool, arguments);
+            var mayWriteIn = new List<string> { workFolder, temporaryFolder };
+            if (tool == kSnapshotTool)
+            {
+                mayWriteIn.Add(collectionFolder);
+                mayWriteIn.Add(SnapshotTool.StoresFolder);
+                start.Environment["CONNECT_MY_AI_ONLY_COLLECTION"] = collectionFolder;
+            }
+            // Node follows links out of these folders, so the tools look for those themselves. And it does not limit
+            // the programs that they start.
+            var limits = new[]
+            {
+                "--permission",
+                "--allow-fs-read=*",
+                "--allow-child-process",
+                // That would be about the line above.
+                "--disable-warning=SecurityWarning",
+            }.Concat(mayWriteIn.Select(f => "--allow-fs-write=" + f));
+            foreach (var limit in limits.Reverse())
+                start.ArgumentList.Insert(0, limit);
+            start.Environment["TEMP"] = temporaryFolder;
+            start.Environment["TMP"] = temporaryFolder;
             start.WorkingDirectory = folder;
             start.Environment["CONNECT_MY_AI_CHAT"] = Path.GetFileName(workFolder);
             start.Environment["CONNECT_MY_AI_OUTPUT"] = workFolder;
@@ -159,6 +213,7 @@ namespace Bloom.AiChat
                 if (!job.Process.HasExited || !job.Output.IsCompleted || !job.Errors.IsCompleted)
                     return new { isDone = false };
                 _jobs.Remove(jobId);
+                DeleteSoon(job.TemporaryFolder);
                 using (job.Process)
                     return new
                     {
@@ -170,6 +225,22 @@ namespace Bloom.AiChat
             }
         }
 
+        /// <summary>
+        /// Delete a folder on another thread, because a browser that has just been stopped can still hold on to it.
+        /// </summary>
+        private static void DeleteSoon(string folder) =>
+            Task.Run(() =>
+            {
+                try
+                {
+                    RobustIO.DeleteDirectoryAndContents(folder);
+                }
+                catch (Exception e)
+                {
+                    Logger.WriteError("AI chat could not delete the files of a tool", e);
+                }
+            });
+
         /// <summary>Stop all tools, and start no more, because the AI is not at work anymore.</summary>
         public void StopAll()
         {
@@ -178,14 +249,8 @@ namespace Bloom.AiChat
                 _workFolder = null;
                 foreach (var job in _jobs.Values)
                 {
-                    try
-                    {
-                        job.Process.Kill(entireProcessTree: true);
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        // It ended by itself.
-                    }
+                    ProcessExtra.KillIfRunning(job.Process);
+                    DeleteSoon(job.TemporaryFolder);
                 }
                 _jobs.Clear();
             }

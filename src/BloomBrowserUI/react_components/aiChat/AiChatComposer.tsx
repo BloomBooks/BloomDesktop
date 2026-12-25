@@ -11,7 +11,7 @@ import {
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
 import { post } from "../../utils/bloomApi";
-import { AiChatStatus, sendToAi } from "./aiChatConversation";
+import { AiChatStatus, IUnsent, sendToAi } from "./aiChatConversation";
 import { kChatBorder, kChatQuietText } from "./aiChatTheme";
 
 // The kinds of picture that both AIs can read.
@@ -21,15 +21,33 @@ const kPictureTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 // while the settings show, and with the sidebar.
 let unsent: { text: string; images: string[] } = { text: "", images: [] };
 
+// The id of what Bloom has given back and we have put into unsent.
+let idOfTakenBack: string | undefined;
+
+// Put what no AI got before anything that the person has typed since. Does so only once.
+function takeBack(givenBack: IUnsent | null | undefined) {
+    if (!givenBack || givenBack.id === idOfTakenBack) return;
+    idOfTakenBack = givenBack.id;
+    unsent = {
+        text: [givenBack.text, unsent.text].filter((t) => t).join("\n\n"),
+        images: [...givenBack.images, ...unsent.images],
+    };
+}
+
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
     status: AiChatStatus;
+    // Bloom gives this back only while the choice of AIs shows, so it is there when this appears.
+    unsent?: IUnsent | null;
     // Whether to take the keyboard when this appears.
     focusAtOnce: boolean;
     // Called when the person begins to do something here.
     onUse: () => void;
 }> = (props) => {
-    const [text, setText] = React.useState(unsent.text);
+    const [text, setText] = React.useState(() => {
+        takeBack(props.unsent);
+        return unsent.text;
+    });
     // The pictures to send with the text, as data URLs.
     const [images, setImages] = React.useState<string[]>(unsent.images);
     unsent = { text, images };

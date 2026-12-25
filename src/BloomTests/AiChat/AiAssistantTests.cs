@@ -63,7 +63,17 @@ namespace BloomTests.AiChat
         private class ClaudeForTest : ClaudeAssistant
         {
             public ClaudeForTest(IAiAssistantListener listener)
-                : base(listener) { }
+                : base(AiProgram.Get("claude"), listener) { }
+
+            // What it would write to the program.
+            public readonly List<JObject> Written = new List<JObject>();
+
+            protected override void Write(JObject message) => Written.Add(message);
+
+            // Whether to behave as if the program ran.
+            public bool Runs;
+
+            protected override bool IsStarted => Runs;
 
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
 
@@ -83,7 +93,7 @@ namespace BloomTests.AiChat
         private class CodexForTest : CodexAssistant
         {
             public CodexForTest(IAiAssistantListener listener)
-                : base(listener) { }
+                : base(AiProgram.Get("codex"), listener) { }
 
             // What it would write to the program.
             public readonly List<JObject> Written = new List<JObject>();
@@ -106,12 +116,28 @@ namespace BloomTests.AiChat
         private class GeminiForTest : GeminiAssistant
         {
             public GeminiForTest(IAiAssistantListener listener)
-                : base(listener) { }
+                : base(AiProgram.Get("gemini"), listener) { }
 
             // What it would write to the program.
             public readonly List<JObject> Written = new List<JObject>();
 
-            protected override void Write(JObject message) => Written.Add(message);
+            // Whether the program replies at once when we change a setting.
+            public bool RepliesToSettings = true;
+
+            protected override void Write(JObject message)
+            {
+                Written.Add(message);
+                if (
+                    RepliesToSettings
+                    && (string)message["method"]
+                        is "session/set_config_option"
+                            or "session/set_mode"
+                )
+                    ReplyToLatest("result:{}");
+            }
+
+            public void ReplyToLatest(string reply) =>
+                Receive($"{{id:{Written.Last()["id"]},{reply}}}");
 
             public void Receive(string line) => HandleOutput(JObject.Parse(line));
 
@@ -216,6 +242,63 @@ namespace BloomTests.AiChat
             Assert.That(_listener.Models.Select(m => m.id), Is.EqualTo(new[] { "opus", "sonnet" }));
             Assert.That(_listener.Models[0].name, Is.EqualTo("opus!"));
             Assert.That(_listener.Models[0].thinkingLevels, Is.EqualTo(new[] { "low", "max" }));
+        }
+
+        private void ReceiveModelsOfClaude(params string[] ids) =>
+            _claude.Receive(
+                "{type:'control_response',response:{subtype:'success',request_id:'initialize1',"
+                    + "response:{models:["
+                    + string.Join(
+                        ",",
+                        ids.Select(id => $"{{value:'{id}',supportedEffortLevels:['low','medium']}}")
+                    )
+                    + "]}}}"
+            );
+
+        [Test]
+        public void Claude_NoLongerOffersTheChosenModel_UsesTheUsualOne_FromTheFirstMessageOn()
+        {
+            _claude.Use("claude-opus-3", "low");
+            _claude.Runs = true;
+            _claude.Send("hello", new string[0]);
+            Assert.That(_claude.Written, Is.Empty, "it does not know the models yet");
+
+            ReceiveModelsOfClaude("sonnet", "opus");
+
+            Assert.That($"{_claude.Model} {_claude.Thinking}", Is.EqualTo("opus low"));
+            Assert.That((string)_claude.Written[0]["request"]["model"], Is.EqualTo("opus"));
+            Assert.That((string)_claude.Written.Last()["type"], Is.EqualTo("user"));
+        }
+
+        [Test]
+        public void Claude_OffersOnlyWeakModels_SaysSo_AndSendsNothing()
+        {
+            _claude.Send("hello", new string[0]);
+            ReceiveModelsOfClaude("default", "haiku");
+            Assert.That(_listener.NoGoodModelCount, Is.EqualTo(1));
+            Assert.That(_listener.Models, Is.Null);
+            Assert.That(_claude.Written, Is.Empty);
+        }
+
+        [TestCase("subtype:'error',error:'unknown request'")]
+        [TestCase("subtype:'success',response:{}")]
+        public void Claude_DoesNotTellItsModels_GetsTheMessageAllTheSame(string reply)
+        {
+            _claude.Send("hello", new string[0]);
+            _claude.Receive(
+                $"{{type:'control_response',response:{{request_id:'initialize1',{reply}}}}}"
+            );
+            Assert.That((string)_claude.Written.Single()["type"], Is.EqualTo("user"));
+        }
+
+        [Test]
+        public void Claude_StoppedBeforeItIsReady_DropsTheMessage()
+        {
+            _claude.Send("do it", new string[0]);
+            _claude.Interrupt();
+            Assert.That(_listener.Problems, Is.EqualTo(new string[] { null }));
+            ReceiveModelsOfClaude("opus");
+            Assert.That(_claude.Written, Is.Empty);
         }
 
         [Test]
@@ -534,6 +617,42 @@ namespace BloomTests.AiChat
                 (string)_gemini.GetWritten("session/set_mode").Single()["modeId"],
                 Is.EqualTo(expected)
             );
+        }
+
+        [TestCase("result:{}")]
+        // Then the conversation goes on with the setting that it has.
+        [TestCase("error:{code:-32602,message:'no such model'}")]
+        public void Gemini_GetsEachSetting_AndTheMessage_OnlyWhenItHasRepliedToTheOneBefore(
+            string reply
+        )
+        {
+            _gemini.RepliesToSettings = false;
+            _gemini.Send("hello", new string[0]);
+            OpenGemini("auto");
+            void ExpectNext(string expected)
+            {
+                var parameters = _gemini.Written.Last()["params"];
+                Assert.That(
+                    _gemini.Written.Last()["method"] + " " + parameters["configId"],
+                    Is.EqualTo(expected)
+                );
+            }
+
+            ExpectNext("session/set_mode ");
+            _gemini.ReplyToLatest(reply);
+            ExpectNext("session/set_config_option model");
+            _gemini.ReplyToLatest(reply);
+            ExpectNext("session/set_config_option thought_level");
+            _gemini.ReplyToLatest(reply);
+            ExpectNext("session/prompt ");
+            Assert.That(_gemini.Written.Count, Is.EqualTo(4));
+
+            // The person changes both while it works.
+            _gemini.Use("small", "high");
+            ExpectNext("session/set_config_option model");
+            _gemini.ReplyToLatest(reply);
+            ExpectNext("session/set_config_option thought_level");
+            Assert.That(_gemini.Written.Count, Is.EqualTo(6));
         }
 
         private void GeminiSays(string id, string text, string kind = "agent_message_chunk") =>

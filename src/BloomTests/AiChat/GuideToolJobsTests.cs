@@ -85,11 +85,84 @@ namespace BloomTests.AiChat
             Assert.That(Directory.Exists(outside), Is.False);
         }
 
+        private string MakeCollection(string name)
+        {
+            var folder = Path.Combine(_folder.FolderPath, name);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(
+                Path.Combine(folder, name + ".bloomCollection"),
+                "<Collection><CollectionId>x</CollectionId></Collection>"
+            );
+            return folder;
+        }
+
+        [Test]
+        public void Start_SnapshotsOnlyOfTheOpenCollection()
+        {
+            var open = MakeCollection("open");
+            var other = MakeCollection("other");
+            _jobs.Allow(Path.Combine(_folder.FolderPath, kChat), open);
+
+            Assert.That(
+                Start(out var jobId, kChat, "snapshot/snapshot.mjs", "list", other),
+                Is.Null
+            );
+            Assert.That((string)WaitFor(jobId)["errors"], Does.Contain("that Bloom has open"));
+
+            // It has none yet, and this makes none.
+            Assert.That(Start(out jobId, kChat, "snapshot/snapshot.mjs", "list", open), Is.Null);
+            Assert.That(
+                (string)WaitFor(jobId)["errors"],
+                Does.Contain("There are no snapshots of")
+            );
+        }
+
+        /// <summary>
+        /// Run a program with the limits of the picture tools: it writes the files that it is given, or says why not.
+        /// </summary>
+        [Test]
+        public void GetStartInfo_NodeWritesOnlyInTheFoldersOfTheChatAndTheTool()
+        {
+            string Make(string name) =>
+                Directory.CreateDirectory(Path.Combine(_folder.FolderPath, name)).FullName;
+            var (work, temporary, elsewhere) = (Make("work"), Make("temporary"), Make("elsewhere"));
+            var start = GuideToolJobs.GetStartInfo(
+                work,
+                elsewhere,
+                temporary,
+                "pictures/page-pictures.mjs",
+                new string[0],
+                work
+            );
+            // In place of the tool.
+            start.ArgumentList.RemoveAt(start.ArgumentList.Count - 1);
+            start.ArgumentList.Add("-e");
+            start.ArgumentList.Add(
+                "for (const f of process.argv.slice(1)) try { require('fs').writeFileSync(f + '/x', ''); } catch (e) { console.log(e.code); }"
+            );
+            foreach (var folder in new[] { work, temporary, elsewhere })
+                start.ArgumentList.Add(folder);
+            using var process = System.Diagnostics.Process.Start(start);
+            var output = process.StandardOutput.ReadToEnd();
+
+            Assert.That(output.Trim(), Is.EqualTo("ERR_ACCESS_DENIED"));
+            Assert.That(File.Exists(Path.Combine(work, "x")), Is.True);
+            Assert.That(File.Exists(Path.Combine(temporary, "x")), Is.True);
+            Assert.That(File.Exists(Path.Combine(elsewhere, "x")), Is.False);
+        }
+
         [Test]
         public void GetStartInfo_TellsTheToolItsLimits()
         {
             var environment = GuideToolJobs
-                .GetStartInfo(@"C:\work\" + kChat, "bloom/bloom.mjs", new string[0], @"C:\")
+                .GetStartInfo(
+                    @"C:\work\" + kChat,
+                    null,
+                    @"C:\temp",
+                    "bloom/bloom.mjs",
+                    new string[0],
+                    @"C:\"
+                )
                 .Environment;
             Assert.That(environment["CONNECT_MY_AI_CHAT"], Is.EqualTo(kChat));
             Assert.That(environment["CONNECT_MY_AI_OUTPUT"], Is.EqualTo(@"C:\work\" + kChat));
