@@ -93,6 +93,11 @@ install it. The reasons are:
 .NET is the right home only for what needs Bloom's own code. We considered running the scripts in WebView2 and set it aside: a web page
 cannot touch files, so Bloom would need a custom runner, which Claude has never seen.
 
+**Git, decided and built.** Bloom brings its own small Git, since most users have none. `build/get-ai-helper-programs.mjs` takes `git.exe`
+and the four libraries that it loads from the official MinGit, 7.7 MB of its 120 (3.8 MB zipped). That is enough for `snapshot.mjs`, whose
+commands all work on local files. **Measured:** all its tests pass with only this Git, and the copies of a 414 MB collection take as long
+as with a full Git, about 1.2 seconds after the first.
+
 **Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. Compressed by itself, it is 34.7 MB with gzip and 23.6 MB with xz. **Not
 verified:** how much it adds to Bloom's installer, because nobody has built an installer with it.
 
@@ -100,8 +105,8 @@ verified:** how much it adds to Bloom's installer, because nobody has built an i
 
 **Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The AI Helper
 tab gives the guide to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
-paste into the app. Both say where the guide (`SKILL.md`), the open collection and Node are. The tab and "Copy prompt" are built; putting
-the package and Node in the installer is not.
+paste into the app. Both say where the guide (`SKILL.md`), the open collection and Node are. The tab and "Copy prompt" are built, and
+the installer build now includes the package, Node and Git. No installer has been made with them yet.
 
 **Decided.** This version has no one-time code and no choice of permissions, because Claude works on files and Bloom is not guarding a
 connection. Bloom cannot know that the person pasted the words, so it shows no "connected" indicator.
@@ -155,9 +160,7 @@ below.
   and beta builds show a dialog.
 - `external/process-book` now refuses a book folder in any Team Collection. On master it looks only at the collection that is open.
 
-**Decided but not built:** shipping the package and Node inside Bloom, a report from Bloom itself of
-what it would show and publish, and an endpoint for uploading. As committed in a7be89ccb7, `SKILL.md` tells Claude to install Node with
-`winget`, and the package's `README.md` calls the delivery undecided, so both pages must change.
+**Decided but not built:** a report from Bloom itself of what it would show and publish, and an endpoint for uploading.
 
 ## What the trials showed
 
@@ -207,9 +210,6 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 - **How much does Node add to Bloom's installer?** Compressed by itself it is 24 to 35 MB. Building an installer with it will settle this.
   We should also see what a Bloom update does while the person's Claude is running that `node.exe`, since Windows locks a running program's
   file.
-- **How does Git get to the user?** The snapshots need Git, most users do not have it, and Claude Code on Windows no longer requires it.
-  Shipping Node does not answer this. The choices are to ship a small Git too, to have Claude install it, or to keep the copies some other
-  way.
 - **Should the local API require a key?** The pasted words could carry it. BloomBridge and Bloom's own pages call the same API, so a key
   affects them too.
 - **Can `external/process-book` run from any tab?** Today it refuses unless the Collection tab is showing, so that it never writes a
@@ -225,10 +225,9 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 
 This work targets Bloom 6.7. **Nothing merges to `master` until John says that `master` is open for 6.7.** Before a merge, these must happen:
 
-- Build what is decided and unbuilt: the package and Node in the installer, and the remaining abilities that the
-  first version needs.
-- Bring `SKILL.md` and the package's `README.md` in line with the decisions here.
-- Answer the questions above about installer size, Git and the API key.
+- Make an installer with the package, Node and Git, and see how much they add to it.
+- Build the remaining abilities that the first version needs.
+- Answer the questions above about installer size and the API key.
 - Test every new behavior in Bloom. The unit tests so far cover how `processBook` finds and refuses books, the form of the text report and
   the 404 reply. Have CI run the package's own Node tests too.
 - Write e2e tests for the AI Helper tab, and for finishing a book both with Bloom open and with Bloom closed.

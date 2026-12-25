@@ -2,7 +2,7 @@
 // Keeps copies of a Bloom collection as it was at each stage of a job, so that a job can be undone.
 // It uses Git, with Git's own folder kept outside the collection. Run it without arguments for help.
 //
-// It needs Node 20 or later and Git. It has no other dependencies.
+// It needs Node 20 or later, and Git, which comes with Bloom. It has no other dependencies.
 //
 // How it decides what is safe to undo: each snapshot records who made the changes that it holds.
 // `done` says "the AI made these changes"; whatever `take` finds was changed by the person or by
@@ -322,6 +322,15 @@ function createStore(collection) {
 // Git
 // ---------------------------------------------------------------------------------------------
 
+/** The Git that came with Bloom, which stands beside this package, or else the one on this computer. */
+const kGit =
+    process.env.CONNECT_MY_AI_GIT ??
+    // An installed Bloom, and a developer's.
+    ["../../../git/git.exe", "../../../DistFiles/git/git.exe"]
+        .map((relative) => fileURLToPath(new URL(relative, import.meta.url)))
+        .find((file) => fs.existsSync(file)) ??
+    "git";
+
 const kNoGit =
     "Git, the free program that keeps the copies, is not installed on this computer. Nothing was " +
     'saved, so do not change any books yet. Say to the person: "Before I change your books I want ' +
@@ -347,7 +356,7 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
     if (gitDir) env.GIT_DIR = gitDir;
     if (workTree) env.GIT_WORK_TREE = workTree;
     if (indexFile) env.GIT_INDEX_FILE = indexFile;
-    const result = spawnSync(process.env.CONNECT_MY_AI_GIT ?? "git", args, {
+    const result = spawnSync(kGit, args, {
         env,
         input,
         cwd: workTree ?? os.tmpdir(),

@@ -22,10 +22,10 @@ namespace Bloom
 
         /// <summary>
         /// The Node that came with this Bloom to run the guide's tools, or null if none did (as when a
-        /// developer runs Bloom).
+        /// developer has not run init.sh).
         /// </summary>
         public static string NodePath =>
-            FileLocationUtilities.GetFileDistributedWithApplication(true, "node.exe");
+            FileLocationUtilities.GetFileDistributedWithApplication(true, "node", "node.exe");
 
         /// <summary>
         /// The words to paste into the AI, about the collection in <paramref name="collectionFolder"/>.
