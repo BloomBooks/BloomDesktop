@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+namespace Bloom.AiChat
+{
+    /// <summary>Anthropic's Claude Code. See https://code.claude.com/docs/en/setup.</summary>
+    public class ClaudeProgram : AiProgram
+    {
+        private const string kFolderVariable = "CLAUDE_CONFIG_DIR";
+
+        // The addresses that Anthropic's own installer uses: https://claude.ai/install.ps1
+        private const string kReleases = "https://downloads.claude.ai/claude-code-releases";
+
+        private static string UsualFolder => Path.Combine(UserProfile, ".claude");
+
+        /// <inheritdoc />
+        public override string Id => "claude";
+
+        /// <inheritdoc />
+        public override string Name => "Claude Code";
+
+        /// <inheritdoc />
+        public override string Maker => "Anthropic";
+
+        /// <inheritdoc />
+        protected override string ExeName => "claude.exe";
+
+        /// <inheritdoc />
+        protected override IEnumerable<string> GetPlaces() =>
+            new[]
+            {
+                Path.Combine(UserProfile, ".local", "bin", ExeName),
+                Path.Combine(NpmPackages, "@anthropic-ai", "claude-code", "bin", ExeName),
+            };
+
+        /// <inheritdoc />
+        public override AiAssistant CreateAssistant(IAiAssistantListener listener) =>
+            new ClaudeAssistant(listener);
+
+        /// <inheritdoc />
+        public override IReadOnlyList<string> GetAccountFolders() =>
+            GetAccountFolders(kFolderVariable, UsualFolder);
+
+        /// <inheritdoc />
+        public override void UseAccount(IDictionary<string, string> environment, string folder) =>
+            SetAccountFolder(environment, kFolderVariable, UsualFolder, folder);
+
+        /// <inheritdoc />
+        protected override async Task<AiAccount> AskForAccount(string exePath, string folder)
+        {
+            using var timeout = new CancellationTokenSource(TimeToAnswer);
+            var (exitCode, output) = await Run(exePath, "auth status", folder, timeout.Token);
+            return exitCode == 0 ? ReadStatus(output, folder) : null;
+        }
+
+        /// <summary>Read what "claude auth status" prints for somebody who is signed in.</summary>
+        internal static AiAccount ReadStatus(string output, string folder)
+        {
+            var status = output.TrimStart().StartsWith('{') ? JObject.Parse(output) : null;
+            return new AiAccount
+            {
+                id = folder,
+                email = (string)status?["email"],
+                plan = (string)status?["subscriptionType"],
+                // Every plan that has Claude Code has good ones.
+                offersGoodModel = true,
+            };
+        }
+
+        /// <inheritdoc />
+        public override async Task<bool> SignIn(
+            string exePath,
+            string folder,
+            Action<string> openInBrowser,
+            CancellationToken cancel
+        ) =>
+            // It opens the browser itself.
+            (await Run(exePath, "auth login", folder, cancel)).exitCode == 0;
+
+        /// <inheritdoc />
+        public override async Task Install(AiInstaller installer, CancellationToken cancel)
+        {
+            var version = (await installer.GetText(kReleases + "/latest", cancel)).Trim();
+            // Where Anthropic does not offer Claude, this is a web page that says so.
+            if (!Regex.IsMatch(version, @"^\d+\.\d+\.\d+[\w.-]*$"))
+                throw new AiInstallException(
+                    $"{Maker} does not seem to offer Claude Code where you are."
+                );
+            var release = $"{kReleases}/{version}";
+            var platform = IsArm64 ? "win32-arm64" : "win32-x64";
+            var manifest = JObject.Parse(
+                await installer.GetText(release + "/manifest.json", cancel)
+            );
+            var path = await installer.Download(
+                $"{release}/{platform}/claude.exe",
+                $"claude-{version}.exe",
+                cancel
+            );
+            installer.CheckHash(
+                path,
+                HashAlgorithmName.SHA256,
+                (string)manifest["platforms"][platform]["checksum"]
+            );
+            installer.CheckSigner(path, "Anthropic, PBC");
+            await installer.Run(path, new[] { "install", "latest" }, null, cancel);
+        }
+    }
+}

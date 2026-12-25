@@ -8,7 +8,7 @@ namespace Bloom.AiChat
     {
         public string id;
 
-        /// <summary>"person", "assistant", "permission" or "problem"</summary>
+        /// <summary>"person", "assistant", "permission", "problem", or "note" for news from Bloom</summary>
         public string kind;
         public string text;
 

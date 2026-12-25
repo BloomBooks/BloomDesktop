@@ -721,7 +721,9 @@ function aiProgramId() {
         seen.add(p);
         // Not just any program above us, since that can be a script that ends long before the AI does.
         if (
-            /^(claude|codex|gemini|cursor|copilot|opencode)/i.test(p.Name) ||
+            /^(claude|codex|gemini|agy\b|cursor|copilot|opencode)/i.test(
+                p.Name,
+            ) ||
             (/^node/i.test(p.Name) &&
                 /claude-code|codex|gemini-cli/i.test(p.CommandLine ?? ""))
         )

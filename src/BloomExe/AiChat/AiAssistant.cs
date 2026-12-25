@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -78,6 +79,12 @@ namespace Bloom.AiChat
         /// </summary>
         void OnModels(AiAssistant from, List<AiModel> models);
 
+        /// <summary>
+        /// The person's account only offers models that are not good enough (see WeakModels), so the assistant will
+        /// not do anything.
+        /// </summary>
+        void OnNoGoodModel(AiAssistant from);
+
         /// <summary>The answer to AskForUsage. Empty for an account that has no such limits.</summary>
         void OnUsage(AiAssistant from, List<AiUsageLimit> limits);
 
@@ -125,6 +132,11 @@ namespace Bloom.AiChat
         /// and for an account that pays by use.
         /// </summary>
         public string Plan { get; protected set; }
+
+        /// <summary>
+        /// The account that the program is to use. See AiAccount.id. Null means the one that it uses by itself.
+        /// </summary>
+        public string Account { get; set; }
 
         /// <summary>
         /// The file in which the AI program keeps this conversation, or null if there is none that we can
@@ -186,7 +198,9 @@ namespace Bloom.AiChat
         /// <summary>The arguments of the command line that starts the program.</summary>
         protected abstract IEnumerable<string> GetArguments(string workFolder);
 
-        /// <summary>Change the environment variables that the program gets from Bloom.</summary>
+        /// <summary>
+        /// Change the environment variables that the program gets from Bloom, such as to use Account.
+        /// </summary>
         protected virtual void AdjustEnvironment(IDictionary<string, string> environment) { }
 
         /// <summary>For a program that needs some conversation before the first message.</summary>
@@ -202,6 +216,40 @@ namespace Bloom.AiChat
         {
             Model = model;
             Thinking = thinking;
+        }
+
+        // For somebody who has not chosen how much the model thinks. A program's own default can be "low", with which
+        // it does worse on books.
+        protected const string kUsualThinking = "medium";
+
+        /// <summary>
+        /// Use the model that the person chose, or if there is no such model, the usual one, or if that is not
+        /// good enough, the first that is. Tells the listener which models there are. If none is good enough, tells the
+        /// listener that, and returns false: then the program must not get any message.
+        /// </summary>
+        /// <param name="programId">see AiProgram.Id</param>
+        /// <param name="offered">all that the account offers, the strongest first</param>
+        /// <param name="usualModel">the id of the one that the program uses by itself</param>
+        protected bool UseGoodModel(string programId, List<AiModel> offered, string usualModel)
+        {
+            var good = offered.Where(m => !WeakModels.IsWeak(programId, m.id)).ToList();
+            if (!good.Any())
+            {
+                Listener.OnNoGoodModel(this);
+                return false;
+            }
+            var model =
+                good.FirstOrDefault(m => m.id == Model)
+                ?? good.FirstOrDefault(m => m.id == usualModel)
+                ?? good[0];
+            var levels = model.thinkingLevels;
+            Use(
+                model.id,
+                new[] { Thinking, kUsualThinking }.FirstOrDefault(levels.Contains)
+                    ?? levels.FirstOrDefault()
+            );
+            Listener.OnModels(this, good);
+            return true;
         }
 
         /// <summary>Stop working on the last message, but keep the conversation.</summary>
