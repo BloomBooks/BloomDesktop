@@ -107,7 +107,8 @@ export const AiAssistantCard: React.FunctionComponent<{
             css={css`
                 border-radius: 14px;
                 border: 1.5px solid ${props.chosen ? kBloomBlue : kChatBorder};
-                &:focus-within {
+                // Not for a button in a card that cannot be chosen, or it would look chosen.
+                &:has(input:focus-visible) {
                     border-color: ${kBloomBlue};
                 }
             `}
