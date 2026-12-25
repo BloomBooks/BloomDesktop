@@ -17,7 +17,8 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// Which conversation of the sidebar (see AiChatApi) the AI belongs to, or null for an AI that
-        /// runs somewhere else, such as in a terminal. We can stop only the first kind.
+        /// runs somewhere else, such as in a terminal. We can stop only the first kind. It is
+        /// BookLocks.kUndo while Bloom itself undoes an AI's work.
         /// </summary>
         public string ChatId;
 
@@ -36,6 +37,9 @@ namespace Bloom.AiChat
     /// </summary>
     public class BookLocks : IDisposable
     {
+        /// <summary>See BookLock.ChatId.</summary>
+        public const string kUndo = "undo";
+
         private readonly object _syncRoot = new object();
         private readonly List<BookLock> _locks = new List<BookLock>();
 
@@ -56,6 +60,25 @@ namespace Bloom.AiChat
         /// that somebody has to do that. It can come on any thread.
         /// </summary>
         public event Action<IReadOnlyList<string>> MustReadAgain;
+
+        /// <summary>
+        /// Raised with BookLock.ChatId when the person wants a book back from the sidebar's AI, which then
+        /// has to stop.
+        /// </summary>
+        public event Action<string> MustStop;
+
+        /// <summary>Give a book back to the person, who asked for it, or have its AI stop first.</summary>
+        public void EndLock(string id)
+        {
+            var bookLock = All.FirstOrDefault(l => l.Id == id);
+            // It can have ended just now, and undoing takes only a moment.
+            if (bookLock == null || bookLock.ChatId == kUndo)
+                return;
+            if (bookLock.ChatId == null)
+                TakeBack(id);
+            else
+                MustStop?.Invoke(bookLock.ChatId);
+        }
 
         /// <summary>The books that are locked now.</summary>
         public IReadOnlyList<BookLock> All

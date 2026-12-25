@@ -35,9 +35,10 @@ const kUsage = `Keeps copies of a Bloom collection so that changes can be undone
   node snapshot.mjs take <collection> "<what is about to happen>"
       Before you change anything. Whatever changed since the last snapshot is recorded as not
       yours: it is the person's own work, or Bloom's.
-  node snapshot.mjs done <collection> "<what you did>" [--except <book>]...
+  node snapshot.mjs done <collection> "<what you did>" [--except <book>]... [--only <book>]...
       After each stage of your work. Whatever changed since the last snapshot is recorded as your
-      work, so that restore may undo it. Name with --except a book that the person changed meanwhile.
+      work, so that restore may undo it. Name with --except a book that the person changed meanwhile,
+      or with --only those that you changed. Saves nothing when none of those has changed.
   node snapshot.mjs list <collection>
   node snapshot.mjs changed <collection> [<snapshot>]
       Which books and files differ now from that snapshot (the latest one if you name none).
@@ -680,7 +681,16 @@ export function done(given, description, options = {}) {
     const previous = snapshots.find("latest");
     let tree = snapshots.storeCurrentState();
     let books = groupByBook(snapshots.diff(previous.tree, tree));
-    const except = (options.except ?? []).map((b) => b.replace(/[\\/]+$/, ""));
+    const bare = (names) => (names ?? []).map((b) => b.replace(/[\\/]+$/, ""));
+    const only = bare(options.only);
+    if (only.length && !books.some((b) => only.includes(b.book)))
+        return result(snapshots, {
+            snapshot: previous.number,
+            changedByYou: [],
+        });
+    const except = only.length
+        ? books.map((b) => b.book).filter((name) => !only.includes(name))
+        : bare(options.except);
     for (const name of except)
         if (!books.some((b) => b.book === name))
             throw new SnapshotError(
@@ -1151,7 +1161,7 @@ const describe = {
 };
 
 function parseArguments(argv) {
-    const options = { except: [] };
+    const options = { except: [], only: [] };
     const positional = [];
     const args = [...argv];
     const valueOf = (flag) => {
@@ -1165,6 +1175,7 @@ function parseArguments(argv) {
         else if (arg === "--overwrite-later-edits")
             options.overwriteLaterEdits = true;
         else if (arg === "--except") options.except.push(valueOf(arg));
+        else if (arg === "--only") options.only.push(valueOf(arg));
         else if (arg === "--moved-from") options.movedFrom = valueOf(arg);
         else if (arg.startsWith("--"))
             throw new SnapshotError(`Unknown option ${arg}\n\n${kUsage}`);

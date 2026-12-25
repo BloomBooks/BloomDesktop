@@ -20,7 +20,6 @@ namespace Bloom.AiChat
     public class BookLockApi : IDisposable
     {
         private readonly BookLocks _bookLocks;
-        private readonly AiChatApi _aiChatApi;
         private readonly ExternalApi _externalApi;
         private readonly CollectionModel _collectionModel;
         private readonly EditingModel _editingModel;
@@ -30,7 +29,6 @@ namespace Bloom.AiChat
         // Called by autofac, which creates the one instance and registers it with the server.
         public BookLockApi(
             BookLocks bookLocks,
-            AiChatApi aiChatApi,
             ExternalApi externalApi,
             CollectionModel collectionModel,
             EditingModel editingModel,
@@ -39,7 +37,6 @@ namespace Bloom.AiChat
         )
         {
             _bookLocks = bookLocks;
-            _aiChatApi = aiChatApi;
             _externalApi = externalApi;
             _collectionModel = collectionModel;
             _editingModel = editingModel;
@@ -61,7 +58,7 @@ namespace Bloom.AiChat
                 handleOnUiThread: true,
                 requiresSync: false
             );
-            // GET the locked books: [{id, canStop}].
+            // GET the locked books: [{id, by}]. See ILockedBook in lockedBooks.ts.
             apiHandler.RegisterEndpointHandler(
                 "aiChat/lockedBooks",
                 request => request.ReplyWithJson(DescribeLocks()),
@@ -86,7 +83,7 @@ namespace Bloom.AiChat
                         );
                         return;
                     }
-                    EndLock(request.RequiredPostString());
+                    _bookLocks.EndLock(request.RequiredPostString());
                     request.PostSucceeded();
                 },
                 handleOnUiThread: false,
@@ -94,46 +91,65 @@ namespace Bloom.AiChat
             );
         }
 
-        /// <summary>Give a book back to the person, who asked for it.</summary>
-        internal void EndLock(string id)
-        {
-            var bookLock = _bookLocks.All.FirstOrDefault(l => l.Id == id);
-            // It can have ended just now.
-            if (bookLock == null)
-                return;
-            if (bookLock.ChatId != null)
-                _aiChatApi.Stop();
-            else
-                _bookLocks.TakeBack(id);
-        }
-
         private string DescribeLocks() =>
             JsonConvert.SerializeObject(
-                _bookLocks.All.Select(l => new { id = l.Id, canStop = l.ChatId != null })
+                _bookLocks.All.Select(l => new { id = l.Id, by = DescribeWho(l.ChatId) })
             );
+
+        private static string DescribeWho(string chatId)
+        {
+            if (chatId == null)
+                return "otherAi";
+            return chatId == BookLocks.kUndo ? "undo" : "sidebar";
+        }
 
         private void HandleLockBooks(ApiRequest request)
         {
             var data = JObject.Parse(request.RequiredPostJson());
-            var folders = data["paths"].Values<string>().ToList();
-            var chatId = (string)data["chat"];
+            var whyNot = LockBooks(
+                data["paths"].Values<string>(),
+                (string)data["chat"],
+                (int?)data["processId"],
+                out var books
+            );
+            if (whyNot != null)
+                request.Failed(whyNot);
+            else
+                request.ReplyWithJson(
+                    new
+                    {
+                        books = books.Select(b => new
+                        {
+                            bookFolder = b.asked,
+                            newBookFolder = b.folder,
+                        }),
+                    }
+                );
+        }
+
+        /// <summary>
+        /// Lock some books, after saving what the person typed. Call it on the UI thread. Returns null, or
+        /// why we did not, in words for an AI.
+        /// </summary>
+        /// <param name="chatId">see BookLock.ChatId</param>
+        /// <param name="processId">see BookLocks.Lock</param>
+        /// <param name="locked">the folders that we were asked for, and what they are called now</param>
+        internal string LockBooks(
+            IEnumerable<string> folders,
+            string chatId,
+            int? processId,
+            out List<(string id, string asked, string folder)> locked
+        )
+        {
+            locked = new List<(string id, string asked, string folder)>();
             const string kStopped =
                 "The person has stopped you. Do not change any books until they ask for something again.";
             if (!_bookLocks.MayLock(chatId))
-            {
-                request.Failed(kStopped);
-                return;
-            }
+                return kStopped;
             if (_collectionModel.IsEditableCollectionATeamCollection)
-            {
-                request.Failed(
-                    "Using an AI to change the books of a Team Collection does not work yet."
-                );
-                return;
-            }
+                return "Using an AI to change the books of a Team Collection does not work yet.";
             var books = _collectionModel.TheOneEditableCollection.GetBookInfos().ToList();
             var selected = _collectionModel.GetSelectedBookOrNull();
-            var result = new List<(string id, string asked, string folder)>();
             foreach (var asked in folders)
             {
                 var folder = Path.GetFullPath(asked).TrimEnd('\\', '/');
@@ -142,19 +158,11 @@ namespace Bloom.AiChat
                 {
                     var whyNot = WhyNotLockSelectedBook(selected);
                     if (whyNot != null)
-                    {
-                        request.Failed(whyNot);
-                        return;
-                    }
+                        return whyNot;
                     // What the person typed must be in the file, where the AI will find it.
                     if (!_editingModel.SaveCurrentPageAndBook())
-                    {
-                        request.Failed(
-                            "Bloom could not save the page that the person has open, so the book is not locked. Do not change it. Bloom has told the person what is wrong."
-                        );
-                        return;
-                    }
-                    result.Add((selected.ID, asked, selected.FolderPath));
+                        return "Bloom could not save the page that the person has open, so the book is not locked. Do not change it. Bloom has told the person what is wrong.";
+                    locked.Add((selected.ID, asked, selected.FolderPath));
                     continue;
                 }
                 // The AI may have made the book, or have given it this name, since Bloom read the collection.
@@ -162,33 +170,12 @@ namespace Bloom.AiChat
                     books.FirstOrDefault(b => IsIt(b.FolderPath))?.Id
                     ?? BookMetaData.FromFolder(folder)?.Id;
                 if (id == null)
-                {
-                    request.Failed("There is no book at " + folder);
-                    return;
-                }
-                result.Add((id, asked, folder));
+                    return "There is no book at " + folder;
+                locked.Add((id, asked, folder));
             }
-            if (
-                !_bookLocks.Lock(
-                    result.Select(b => (b.id, b.folder)),
-                    chatId,
-                    (int?)data["processId"]
-                )
-            )
-            {
-                request.Failed(kStopped);
-                return;
-            }
-            request.ReplyWithJson(
-                new
-                {
-                    books = result.Select(b => new
-                    {
-                        bookFolder = b.asked,
-                        newBookFolder = b.folder,
-                    }),
-                }
-            );
+            return _bookLocks.Lock(locked.Select(b => (b.id, b.folder)), chatId, processId)
+                ? null
+                : kStopped;
         }
 
         /// <summary>
@@ -205,7 +192,7 @@ namespace Bloom.AiChat
             )
                 return "Bloom is busy showing or laying out a page of this book. Try again in a moment.";
             if (Shell.GetShellOrNull()?.NavigationLocked == true)
-                return "Bloom is busy with something that must finish first, such as an upload, or a dialog that is waiting for the person. Try again when it has finished.";
+                return "Bloom is busy with something that must finish first, such as a dialog that the person has open, or an upload. The book is not locked, so do not change it. Ask the person to finish that, then try again.";
             return null;
         }
 

@@ -169,6 +169,23 @@ test("done --except records the person's simultaneous edit as theirs", () => {
     );
 });
 
+test("done --only records the other books as the person's, and nothing when none was changed", () => {
+    take(collection, "before");
+    write("Emu/Emu.htm", "by the person");
+    assert.deepEqual(
+        done(collection, "stage", { only: ["Cat"] }).changedByYou,
+        [],
+    );
+    assert.equal(list(collection).snapshots.length, 1);
+
+    write("Cat/Cat.htm", "by AI");
+    const outcome = done(collection, "stage", { only: ["Cat"] });
+    assert.deepEqual(outcome.changedByYou, ["Cat"]);
+    restore(collection, 1);
+    assert.match(read("Cat/Cat.htm"), /original/);
+    assert.equal(read("Emu/Emu.htm"), "by the person");
+});
+
 test("changes with no done after them are not assumed to be the AI's", () => {
     take(collection, "before");
     write("Cat/Cat.htm", "who did this?");

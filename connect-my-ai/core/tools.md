@@ -33,7 +33,8 @@ All the tools with a "before" accept that.
 | Have pictures redrawn, cleaned up or changed by Bloom's AI Image Editor | `bloom/bloom.mjs estimate-pictures`, `make-pictures`, then `use-pictures`: [pictures-and-sound.md](pictures-and-sound.md). **Costs money, and the last one writes** |
 | Change a book's words, pages, panes, styles, pictures | your own program: [writing-a-program.md](writing-a-program.md) |
 | Have Bloom lay out the pages and bring the books up to date | `bloom/bloom.mjs finish "<book>"`. **Writes** |
-| Have an open Bloom read a book again | `bloom/bloom.mjs refresh "<book>"` |
+| Keep the person and Bloom from changing a book while you do | `bloom/bloom.mjs lock "<book>"`, until `refresh` |
+| Have an open Bloom read a book again, and unlock it | `bloom/bloom.mjs refresh "<book>"` |
 
 ## Checking
 

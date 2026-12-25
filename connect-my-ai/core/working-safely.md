@@ -35,7 +35,7 @@ books until `take` works.
    `done` tells the snapshots that these changes were yours and not the person's. Undoing depends on it. Run it before
    anything else touches the books, and again after Bloom has finished them.
 6. **Show the person, and wait for the answer.** Pictures of before and after are quickest. If they want to look in
-   Bloom instead, they open the book there, and must leave it again (Collection tab, another book) before you go on.
+   Bloom instead, they can once you have run `refresh`. Lock the book again before you go on.
 7. **Do the rest, and repeat step 5** for each stage, so that you can undo the last stage and keep the ones before it.
 
 A scratch copy is a copy of the whole collection folder, or of a few books with the `.bloomCollection` file, somewhere
@@ -77,7 +77,7 @@ node <package>/tools/snapshot/snapshot.mjs restore "<collection>" <number> ["<bo
 - If the person worked on a book while you worked on others, name it in `done` with `--except "<book>"`, so that their
   work is never undone as if it were yours.
 - It saves the present state first, so an undo can itself be undone.
-- Bloom must not hold the book. If Bloom is open, run `bloom.mjs refresh "<book>"` for each book that you put back.
+- Run `bloom.mjs lock` for the books before you put them back, and `bloom.mjs refresh` afterwards.
 - The copies are on this computer only, so they are no backup against a lost or broken computer. `snapshot.mjs where
   "<collection>"` gives the folder and its size. They stay until somebody deletes that folder.
 
