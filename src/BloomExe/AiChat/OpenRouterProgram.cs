@@ -85,7 +85,11 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        protected override async Task<AiAccount> AskForAccount(string exePath, string folder)
+        protected override async Task<AiAccount> AskForAccount(
+            string exePath,
+            string folder,
+            CancellationToken cancel
+        )
         {
             var key = Key;
             return key == null
