@@ -7,19 +7,17 @@ import * as selectedBook from "../../app/selectedBook";
 import * as bloomApi from "../../utils/bloomApi";
 import * as webSockets from "../../utils/WebSocketManager";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
-import { BookLockBar } from "./BookLockBar";
-import { ILockedBook, useLockOfSelectedBook } from "./lockedBooks";
+import { LockedBookPane } from "./LockedBookPane";
+import { ILockedBook } from "./lockedBooks";
 
 let root: ReactDOM.Root | undefined;
 let sendLockedBooks: (books: ILockedBook[]) => void;
 
-// Shows the bar as App.tsx does.
-const Bar: React.FunctionComponent = () => {
-    const lock = useLockOfSelectedBook();
-    return lock ? <BookLockBar key={lock.id} lock={lock} /> : null;
-};
-
-function show(lockedAtFirst: ILockedBook[]): HTMLElement {
+function show(
+    lockedAtFirst: ILockedBook[],
+    inertUnderLock = true,
+    children?: React.ReactNode,
+): HTMLElement {
     vi.spyOn(selectedBook, "useMonitorBookSelection").mockReturnValue({
         ...selectedBook.DefaultSelectedBookInfo,
         id: "cat",
@@ -35,7 +33,13 @@ function show(lockedAtFirst: ILockedBook[]): HTMLElement {
         sendLockedBooks = listener as typeof sendLockedBooks;
     });
     root = ReactDOM.createRoot(getTestRoot());
-    act(() => root!.render(<Bar />));
+    act(() =>
+        root!.render(
+            <LockedBookPane inertUnderLock={inertUnderLock}>
+                {children}
+            </LockedBookPane>,
+        ),
+    );
     return getTestRoot();
 }
 
@@ -84,6 +88,33 @@ describe("the bar over a book that an AI is changing", () => {
 
         expect(post.mock.calls).toEqual([["aiChat/endLock", "cat"]]);
         expect(button.disabled).toBe(true);
+    });
+
+    it.each([true, false])(
+        "makes the tab inert only if it must be: %s",
+        (inertUnderLock) => {
+            const tab = () => page.querySelector("#tab")!;
+            const page = show([], inertUnderLock, <div id="tab" />);
+            expect(tab().closest("[inert]")).toBeNull();
+
+            act(() => sendLockedBooks([{ id: "cat", by: "sidebar" }]));
+            expect(!!tab().closest("[inert]")).toBe(inertUnderLock);
+            // So that the page no longer gets what the person types.
+            expect(page.contains(document.activeElement)).toBe(inertUnderLock);
+
+            act(() => sendLockedBooks([]));
+            expect(tab().closest("[inert]")).toBeNull();
+        },
+    );
+
+    it("leaves the keyboard where the person is typing outside of the tab", () => {
+        const message = document.createElement("textarea");
+        document.body.appendChild(message);
+        show([]);
+        message.focus();
+        act(() => sendLockedBooks([{ id: "cat", by: "sidebar" }]));
+        expect(document.activeElement).toBe(message);
+        message.remove();
     });
 
     it("offers nothing while Bloom undoes the change", () => {

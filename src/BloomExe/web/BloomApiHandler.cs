@@ -226,6 +226,13 @@ namespace Bloom.Api
             return registration; // return it so the caller can say  RegisterEndpointHandler().Measurable();
         }
 
+        /// <param name="pattern">in lower case, without slashes at the ends</param>
+        internal BaseEndpointRegistration GetRegistrationForTests(string pattern)
+        {
+            lock (_endpointRegistrationsLock)
+                return _exactEndpointRegistrations[pattern];
+        }
+
         /// <summary>
         /// Handle simple boolean reads/writes where the 'pattern' is exactly equal to the localPath of the URI to be handled
         /// (after removing the initial /bloom/api/, which should be in the URI but not in the pattern here).

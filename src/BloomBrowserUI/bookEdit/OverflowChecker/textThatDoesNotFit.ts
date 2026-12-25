@@ -1,4 +1,7 @@
-import OverflowChecker, { kMaxBoxesToCheck } from "./OverflowChecker";
+import OverflowChecker, {
+    getElementsThatCanOverflowOrNeedToBeResized,
+    kMaxBoxesToCheck,
+} from "./OverflowChecker";
 
 // One text box whose text does not fit. C# reads these as OverflowingBox (PageTextFit.cs).
 interface ITextBoxThatDoesNotFit {
@@ -27,11 +30,7 @@ export interface IPageTextFit {
 // An empty box can be marked too, when its pane is lower than a line of text. We leave that out,
 // since no words are lost.
 export function findTextThatDoesNotFit(page: HTMLElement): IPageTextFit {
-    const boxes = Array.from(
-        page.querySelectorAll<HTMLElement>(
-            ".bloom-editable.bloom-visibility-code-on",
-        ),
-    );
+    const boxes = getElementsThatCanOverflowOrNeedToBeResized(page);
     if (boxes.length > kMaxBoxesToCheck) {
         return {
             boxes: [],

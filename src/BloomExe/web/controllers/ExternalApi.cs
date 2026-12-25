@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -75,26 +75,24 @@ namespace Bloom.web.controllers
         {
             public string JobId;
             public string State; // "running" | "done" | "failed"
-            public int Processed;
-            public string BookFolderPath;
-            public string HtmPath;
             public string Error;
 
             // The page that the job failed on, or null if it did not fail or not on a page.
             public PageIdentity FailedPage;
 
-            // Errors in the book that kept Bloom from processing its pages, or null.
-            public string BookErrors;
-            public List<PageTextFit> TextFitProblems = new List<PageTextFit>();
+            // Empty until the job is done.
+            public ProcessBookResult Result = new ProcessBookResult();
         }
 
-        private struct ProcessBookResult
+        private class ProcessBookResult
         {
             public int Processed;
             public string BookFolderPath;
             public string HtmPath;
+
+            // Errors in the book that kept Bloom from processing its pages, or null.
             public string BookErrors;
-            public List<PageTextFit> TextFitProblems;
+            public List<PageTextFit> TextFitProblems = new List<PageTextFit>();
         }
 
         // Called by autofac, which creates the one instance and registers it with the server.
@@ -587,7 +585,7 @@ namespace Bloom.web.controllers
             if (_processBookInProgress)
             {
                 request.Failed(
-                    "external/process-book is already processing a book; try again later"
+                    "Bloom is busy finishing another book. Try again when it has finished."
                 );
                 return;
             }
@@ -753,26 +751,19 @@ namespace Bloom.web.controllers
         {
             try
             {
-                BehindProgressDialog(progress =>
-                {
-                    var result = !string.IsNullOrEmpty(folderPath)
+                var result = BehindProgressDialog(progress =>
+                    !string.IsNullOrEmpty(folderPath)
                         ? ProcessBookByPath(folderPath, fitImageTextSplits, progress)
-                        : ProcessBookById(id, fitImageTextSplits, progress);
-
-                    lock (_processBookJobLock)
+                        : ProcessBookById(id, fitImageTextSplits, progress)
+                );
+                lock (_processBookJobLock)
+                {
+                    if (_processBookJob?.JobId == jobId)
                     {
-                        if (_processBookJob?.JobId == jobId)
-                        {
-                            _processBookJob.State = "done";
-                            _processBookJob.Processed = result.Processed;
-                            _processBookJob.BookFolderPath = result.BookFolderPath;
-                            _processBookJob.HtmPath = result.HtmPath;
-                            _processBookJob.BookErrors = result.BookErrors;
-                            _processBookJob.TextFitProblems = result.TextFitProblems;
-                        }
+                        _processBookJob.State = "done";
+                        _processBookJob.Result = result;
                     }
-                    return true;
-                });
+                }
             }
             catch (Exception e)
             {
@@ -797,9 +788,9 @@ namespace Bloom.web.controllers
         /// Do some work on a book for another program while a dialog keeps the user from touching the
         /// books: the same dialog, with its percent bar, as Update Book. The work only ever tells the
         /// dialog things and never waits for it, so what the caller gets does not depend on it. In
-        /// particular this does not go through BrowserProgressDialog, which waits for
-        /// the dialog to say it is ready, and on a failure keeps it open until someone clicks
-        /// Close; nobody may be watching a BloomBridge run.
+        /// particular this does not go through BrowserProgressDialog, which waits for the dialog to say
+        /// it is ready, and on a failure keeps it open until someone clicks Close; nobody may be
+        /// watching a BloomBridge run.
         /// </summary>
         /// <param name="work">gets the dialog's progress, or null if there is no dialog</param>
         private static T BehindProgressDialog<T>(Func<IProgress, T> work)
@@ -807,9 +798,9 @@ namespace Bloom.web.controllers
             var socketServer = BloomWebSocketServer.Instance;
             if (socketServer == null)
                 return work(null);
-            // Opening the dialog is inside this try so that an exception
-            // anywhere after we open it still runs the finally and closes it. (Closing it when the
-            // open never arrived is a harmless no-op.)
+            // Opening the dialog is inside this try so that an exception anywhere after we open it still
+            // runs the finally and closes it. (Closing it when the open never arrived is a harmless
+            // no-op.)
             try
             {
                 var props = BookProcessor.MakeUpdateBookProgressProps();
@@ -879,21 +870,22 @@ namespace Bloom.web.controllers
                     request.ReplyWithJson(new { state = "unknown" });
                     return;
                 }
+                var result = _processBookJob.Result;
                 request.ReplyWithJson(
                     new
                     {
                         jobId = _processBookJob.JobId,
                         state = _processBookJob.State,
-                        processed = _processBookJob.Processed,
-                        bookFolderPath = _processBookJob.BookFolderPath,
-                        htmPath = _processBookJob.HtmPath,
+                        processed = result.Processed,
+                        bookFolderPath = result.BookFolderPath,
+                        htmPath = result.HtmPath,
                         error = _processBookJob.Error,
                         failedPage = _processBookJob.FailedPage,
-                        bookErrors = _processBookJob.BookErrors,
+                        bookErrors = result.BookErrors,
                         pagesWhereTextDoesNotFit = PageTextFit.WhereTextDoesNotFit(
-                            _processBookJob.TextFitProblems
+                            result.TextFitProblems
                         ),
-                        pagesNotChecked = PageTextFit.NotChecked(_processBookJob.TextFitProblems),
+                        pagesNotChecked = PageTextFit.NotChecked(result.TextFitProblems),
                     }
                 );
             }
@@ -1018,7 +1010,7 @@ namespace Bloom.web.controllers
         /// case ignored — Windows file systems are case-insensitive). Used to tell whether a path-based
         /// process-book is targeting the book currently open in the Edit tab.
         /// </summary>
-        private static bool AreSameFolder(string a, string b)
+        internal static bool AreSameFolder(string a, string b)
         {
             if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
                 return false;

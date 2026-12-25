@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using Bloom.Book;
 using Bloom.Collection;
@@ -113,19 +112,7 @@ namespace Bloom.CLI
         /// </summary>
         public static async Task<int> Handle(ProcessBookParameters options)
         {
-            // Processing a book writes a line for every page to standard output, for the developers'
-            // terminal. Keep our own output free of those; they are also in Bloom's log.
-            var output = Console.Out;
-            if (Console.IsOutputRedirected)
-            {
-                // Otherwise it would be in the computer's old "OEM" code page, which has no way to
-                // write most of the world's book titles.
-                output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false))
-                {
-                    AutoFlush = true,
-                };
-            }
-            Console.SetOut(TextWriter.Null);
+            var output = CommandOutput.TakeStandardOutput();
             // With --json, standard output holds nothing but the JSON.
             var lines = options.Json ? Console.Error : output;
 
@@ -208,9 +195,9 @@ namespace Bloom.CLI
                 }
                 var isCollection = CollectionSettings.GetSettingsFilePath(folder) != null;
                 var books = isCollection
-                    ? Directory.EnumerateDirectories(folder).Where(IsBookFolder).ToList()
+                    ? Directory.EnumerateDirectories(folder).Where(BookInfo.IsBookFolder).ToList()
                     : new List<string> { folder };
-                if (!isCollection && !IsBookFolder(folder))
+                if (!isCollection && !BookInfo.IsBookFolder(folder))
                 {
                     Fail("this is not the folder of a book or of a collection");
                     continue;
@@ -252,13 +239,6 @@ namespace Bloom.CLI
             }
             return result;
         }
-
-        /// <summary>
-        /// Whether this is the folder of a book, judged by the two files that every book has.
-        /// </summary>
-        internal static bool IsBookFolder(string folder) =>
-            RobustFile.Exists(Path.Combine(folder, "meta.json"))
-            && Directory.EnumerateFiles(folder, "*.htm").Any(); // This also finds *.html.
 
         /// <summary>
         /// Open one collection, without a window, and process some books with its settings.

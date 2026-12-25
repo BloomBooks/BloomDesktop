@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Bloom.Utils;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Reporting;
@@ -247,7 +248,11 @@ namespace Bloom.AiChat
         {
             var requestId = (string)reply["request_id"];
             if ((string)reply["subtype"] != "success")
-                Logger.WriteEvent("AI chat: {0} failed: {1}", requestId, reply["error"]);
+                Logger.WriteEvent(
+                    "AI chat: {0} failed: {1}",
+                    requestId,
+                    PersonalDetails.Remove(reply["error"]?.ToString() ?? "")
+                );
             else if (requestId.StartsWith(kUsageRequest, StringComparison.Ordinal))
                 Listener.OnUsage(this, GetUsage(reply["response"]["rate_limits"]));
             else if (requestId.StartsWith(kInitializeRequest, StringComparison.Ordinal))

@@ -11,7 +11,7 @@ import {
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
 import { post } from "../../utils/bloomApi";
-import { IAiChatConversation, sendToAi } from "./aiChatConversation";
+import { AiChatStatus, sendToAi } from "./aiChatConversation";
 import { kChatBorder, kChatQuietText } from "./aiChatTheme";
 
 // The kinds of picture that both AIs can read.
@@ -19,7 +19,7 @@ const kPictureTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
-    conversation: IAiChatConversation;
+    status: AiChatStatus;
 }> = (props) => {
     const [text, setText] = React.useState("");
     // The pictures to send with the text, as data URLs.
@@ -28,9 +28,8 @@ export const AiChatComposer: React.FunctionComponent<{
 
     // While no AI is running, there is nobody to send it to; what the person typed stays here.
     const canSend =
-        props.conversation.status !== "off" &&
-        (text.trim() !== "" || images.length > 0);
-    const working = props.conversation.status === "working";
+        props.status !== "off" && (text.trim() !== "" || images.length > 0);
+    const working = props.status === "working";
 
     const send = async () => {
         if (!canSend) return;

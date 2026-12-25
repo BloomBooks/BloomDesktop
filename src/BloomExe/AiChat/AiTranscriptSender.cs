@@ -52,7 +52,7 @@ namespace Bloom.AiChat
         private const int kMaxBytesOfZip = 10 * 1024 * 1024;
 
         // After this, Claude Code has usually deleted its file.
-        private static readonly TimeSpan kLongestWait = TimeSpan.FromDays(30);
+        internal static readonly TimeSpan kLongestWait = TimeSpan.FromDays(30);
 
         /// <summary>The one that Bloom uses.</summary>
         public static readonly AiTranscriptSender Default = new AiTranscriptSender(
@@ -60,7 +60,7 @@ namespace Bloom.AiChat
             () =>
                 BookUpload.UseSandbox
                     ? "https://staging-api.bloomlibrary.org"
-                    : "https://api.bloomlibrary.org",
+                    : BloomLibraryBookApiClient.kHost,
             () => Settings.Default.SendAiTranscripts
         );
 
@@ -127,18 +127,7 @@ namespace Bloom.AiChat
                     if (!Directory.Exists(_getFolder()))
                         return;
                     foreach (var path in Directory.GetFiles(_getFolder(), "*.json"))
-                    {
-                        var conversation = JsonConvert.DeserializeObject<EndedConversation>(
-                            RobustFile.ReadAllText(path)
-                        );
-                        // If the person turned this off since, it is only forgotten when it is old. All
-                        // the Blooms on this computer share the folder, and another can have other settings.
-                        if (
-                            DateTime.UtcNow - conversation.endedAt > kLongestWait
-                            || (IsWanted && await Upload(conversation))
-                        )
-                            RobustFile.Delete(path);
-                    }
+                        await SendOne(path);
                 }
                 catch (Exception e)
                 {
@@ -152,7 +141,56 @@ namespace Bloom.AiChat
             });
 
         /// <summary>
-        /// Send one conversation. Returns whether we are done with it, which is also so when there is no
+        /// Send the conversation in a file that waits, and delete the file if we are done with it. Throws
+        /// only when there is no connection to the server. Any other trouble is about this one
+        /// conversation, and must not keep the others from being sent.
+        /// </summary>
+        private async Task SendOne(string path)
+        {
+            try
+            {
+                var conversation = JsonConvert.DeserializeObject<EndedConversation>(
+                    RobustFile.ReadAllText(path)
+                );
+                // If the person turned this off since, it is only forgotten when it is old. All the Blooms
+                // on this computer share the folder, and another can have other settings.
+                if (
+                    DateTime.UtcNow - conversation.endedAt > kLongestWait
+                    || (IsWanted && await Upload(conversation))
+                )
+                    RobustFile.Delete(path);
+            }
+            catch (Exception e) when (e is not (HttpRequestException or TaskCanceledException))
+            {
+                // Not its message, which can quote what the person said.
+                Logger.WriteEvent(
+                    "Could not send one AI Helper transcript: {0}\n{1}",
+                    e.GetType(),
+                    e.StackTrace
+                );
+                // Another Bloom can be writing the file just now, so only an old one is hopeless.
+                if (DateTime.UtcNow - RobustFile.GetLastWriteTimeUtc(path) > kLongestWait)
+                    DeleteIfPossible(path);
+            }
+        }
+
+        /// <summary>
+        /// Delete a file that waits, or leave it for the next time if another program has it open.
+        /// </summary>
+        private static void DeleteIfPossible(string path)
+        {
+            try
+            {
+                RobustFile.Delete(path);
+            }
+            catch (Exception e)
+            {
+                Logger.WriteError("Could not delete an old AI Helper transcript", e);
+            }
+        }
+
+        /// <summary>
+        /// Send a conversation to the server. Returns whether we are done with it, which is also so when there is no
         /// hope.
         /// </summary>
         private async Task<bool> Upload(EndedConversation conversation)

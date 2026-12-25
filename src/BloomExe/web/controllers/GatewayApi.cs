@@ -89,12 +89,7 @@ namespace Bloom.web.controllers
         /// </summary>
         internal async Task PassOnToGateway(ApiRequest request, string service)
         {
-            if (
-                !IsFromBloomsOwnPage(
-                    request.GetHeader("Origin"),
-                    request.GetHeader("Sec-Fetch-Site")
-                )
-            )
+            if (!IsFromBloomsOwnPage(request))
             {
                 request.Failed(
                     HttpStatusCode.Forbidden,
@@ -130,6 +125,12 @@ namespace Bloom.web.controllers
                     request.FailedWithJson(response.StatusCode, body);
             }
         }
+
+        /// <summary>
+        /// Whether a request comes from one of Bloom's own pages, and not from another web page.
+        /// </summary>
+        internal static bool IsFromBloomsOwnPage(ApiRequest request) =>
+            IsFromBloomsOwnPage(request.GetHeader("Origin"), request.GetHeader("Sec-Fetch-Site"));
 
         /// <summary>
         /// Whether a request with these Origin and Sec-Fetch-Site headers came from one of Bloom's

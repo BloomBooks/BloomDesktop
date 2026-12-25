@@ -260,8 +260,10 @@ namespace BloomTests.AiChat
         public void IsChangeOfAi_NotForABookThatThePersonOpened_UnlessItIsLocked()
         {
             LockBooks();
-            Assert.That(_api.IsChangeOfAi("cat"), Is.True, "locked by this AI");
-            Assert.That(_api.IsChangeOfAi("emu"), Is.True, "nobody opened it");
+            bool IsChangeOfAi(string name) => _api.BookChangesForTests.IsChangeOfAi("none", name);
+            Assert.That(IsChangeOfAi("cat"), Is.True, "locked by this AI");
+            Assert.That(IsChangeOfAi("emu"), Is.True, "nobody opened it");
+            Assert.That(IsChangeOfAi("dog"), Is.False, "locked by another AI");
 
             foreach (var name in new[] { "cat", "emu" })
             {
@@ -270,8 +272,8 @@ namespace BloomTests.AiChat
                 _bookSelection.SelectBook(book.Object);
             }
 
-            Assert.That(_api.IsChangeOfAi("cat"), Is.True, "the person cannot have changed it");
-            Assert.That(_api.IsChangeOfAi("emu"), Is.False);
+            Assert.That(IsChangeOfAi("cat"), Is.True, "the person cannot have changed it");
+            Assert.That(IsChangeOfAi("emu"), Is.False);
         }
 
         [Test]
@@ -782,6 +784,144 @@ namespace BloomTests.AiChat
             Assert.That(name, Is.EqualTo("AI Helper Undo"));
             Assert.That(TakeIds(properties), Is.EqualTo(request));
             Assert.That(properties, Is.EquivalentTo(PropertiesOfWork));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task Undo_TellsTheAiThatDidTheWork_ButNotTheAiOfANewChat(bool newChat)
+        {
+            await AskForSomething();
+            _api.OnText(_assistant, "a", "Done");
+            if (newChat)
+                _api.LeaveConversation(Snapshots("before", "done"), kNoBooks);
+            _api.EndTurn(
+                _assistant,
+                null,
+                newChat ? kNoSnapshots : Snapshots("before", "done"),
+                kNoBooks
+            );
+            _api.PutBooksBack = (message, overwrite) => true;
+            Assert.That(await PressUndo(), Is.EqualTo("undone"));
+
+            // It can still be putting the status back.
+            await Post("send", new { text = "more", images = new string[0] });
+            Assert.That(
+                SpinWait.SpinUntil(
+                    () => _assistant.Asked.Last().EndsWith("more", StringComparison.Ordinal),
+                    TimeSpan.FromSeconds(20)
+                ),
+                Is.True
+            );
+
+            Assert.That(_assistant.Asked.Last().Contains("pressed Undo"), Is.EqualTo(!newChat));
+        }
+
+        /// <summary>Note what the sidebar gets, in place of sending it.</summary>
+        private List<(string eventId, JObject data)> CatchWhatTheSidebarGets()
+        {
+            var got = new List<(string eventId, JObject data)>();
+            _api.Send = (context, eventId, data) =>
+            {
+                lock (got)
+                    got.Add((eventId, data));
+            };
+            return got;
+        }
+
+        [Test]
+        public void AnswerInManyPieces_SidebarGetsTheLatestTextOnce_AndInOrder()
+        {
+            var got = CatchWhatTheSidebarGets();
+            foreach (var text in new[] { "H", "He", "Hello" })
+                _api.OnText(_assistant, "a", text);
+            _api.OnPermissionNeeded(_assistant, "p", "Delete x", "del x");
+
+            Assert.That(
+                got.Select(g => (string)g.data["message"]["text"]),
+                Is.EqualTo(new[] { "Hello", "Delete x" })
+            );
+        }
+
+        [Test]
+        public void PieceOfAnAnswer_ReachesTheSidebarWithoutAnythingAfterIt()
+        {
+            var got = CatchWhatTheSidebarGets();
+            _api.OnText(_assistant, "a", "Hello");
+            Assert.That(
+                SpinWait.SpinUntil(
+                    () =>
+                    {
+                        lock (got)
+                            return got.Count == 1;
+                    },
+                    TimeSpan.FromSeconds(20)
+                ),
+                Is.True
+            );
+        }
+
+        [Test]
+        public void NewConversation_TellsTheSidebarWhichAiItIsWith()
+        {
+            var original = Settings.Default.AiChatAssistant;
+            try
+            {
+                Settings.Default.AiChatAssistant = "codex";
+                var got = CatchWhatTheSidebarGets();
+                _api.LeaveConversation(kNoSnapshots, kNoBooks);
+                Assert.That(
+                    (string)got.Single(g => g.eventId == "conversationStarted").data["assistant"],
+                    Is.EqualTo("codex")
+                );
+            }
+            finally
+            {
+                Settings.Default.AiChatAssistant = original;
+            }
+        }
+
+        [Test]
+        public void DeleteOldWorkFolders_KeepsThoseOfRecentConversations()
+        {
+            using var folder = new TemporaryFolder("AiChatApiTests_WorkFolders");
+            var old = Path.Combine(folder.FolderPath, "old");
+            var recent = Path.Combine(folder.FolderPath, "recent");
+            foreach (var path in new[] { old, recent })
+            {
+                Directory.CreateDirectory(path);
+                File.WriteAllText(Path.Combine(path, "pasted.png"), "x");
+            }
+            Directory.SetCreationTimeUtc(old, DateTime.UtcNow.AddDays(-31));
+
+            AiChatApi.DeleteOldWorkFolders(folder.FolderPath, TimeSpan.FromDays(30));
+
+            Assert.That(Directory.GetDirectories(folder.FolderPath), Is.EqualTo(new[] { recent }));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ProblemReportAboutARequest_LeavesOutWhatWasPostedToTheChat(bool toChat)
+        {
+            var registration = toChat
+                ? _handler.GetRegistrationForTests("aichat/send")
+                : new EndpointRegistration();
+            var info = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/aiChat/send",
+                HttpMethods.Post
+            )
+            {
+                RequestContentType = "application/json",
+            };
+            info.SetPostJson("{\"text\":\"secret words\"}");
+            var exception = new ApplicationException("disk full");
+
+            ApiRequest.AddDetails(exception, registration, new ApiRequest(info, null, null));
+
+            Assert.That(exception.Data.Contains("Raw Url"), Is.True, "sanity check");
+            Assert.That(
+                exception.Data.Values.Cast<object>().Any(v => v.ToString().Contains("secret")),
+                Is.EqualTo(!toChat)
+            );
         }
 
         [TestCase(true, "available")]

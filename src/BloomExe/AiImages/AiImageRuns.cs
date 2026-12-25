@@ -86,8 +86,7 @@ namespace Bloom.AiImages
             var folder = request.BookFolder;
             if (
                 string.IsNullOrEmpty(folder)
-                || !Directory.Exists(folder)
-                || !CLI.ProcessBookCommand.IsBookFolder(folder)
+                || !BookInfo.IsBookFolder(folder)
                 || GetCollectionSettingsPath(folder) == null
             )
                 throw new RefusedException(
@@ -206,14 +205,9 @@ namespace Bloom.AiImages
         /// </summary>
         internal static string FollowRenamedBook(string bookFolder, string bookId)
         {
-            if (CLI.ProcessBookCommand.IsBookFolder(bookFolder))
+            if (BookInfo.IsBookFolder(bookFolder))
                 return null;
-            var newFolder = Directory
-                .EnumerateDirectories(Path.GetDirectoryName(bookFolder))
-                .FirstOrDefault(folder =>
-                    CLI.ProcessBookCommand.IsBookFolder(folder)
-                    && BookMetaData.FromFolder(folder)?.Id == bookId
-                );
+            var newFolder = BookInfo.FindRenamedFolder(bookFolder, bookId);
             if (newFolder == null)
                 throw new RefusedException(
                     $"The book is no longer in {bookFolder}. The pictures that were made are in the folder {AiImageEditorApi.kWorkingFolderName} there."

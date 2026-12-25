@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using Bloom.Book;
 using Bloom.Collection;
@@ -70,7 +69,8 @@ namespace Bloom.CLI
             public List<PageReport> Dropped = new List<PageReport>();
 
             [JsonProperty("languagesInBook")]
-            public string[] LanguagesInBook => LanguagesOf(Pages.Concat(Dropped));
+            public string[] LanguagesInBook =>
+                Sorted(Pages.Concat(Dropped).SelectMany(p => p.LanguagesWithText));
 
             /// <summary>The languages that a reader can choose.</summary>
             [JsonProperty("languagesPublished")]
@@ -78,26 +78,18 @@ namespace Bloom.CLI
 
             [JsonProperty("fontProblems", NullValueHandling = NullValueHandling.Ignore)]
             public string FontProblems;
-
-            private static string[] LanguagesOf(IEnumerable<PageReport> pages) =>
-                pages
-                    .SelectMany(p => p.LanguagesWithText)
-                    .Distinct()
-                    .OrderBy(tag => tag, StringComparer.Ordinal)
-                    .ToArray();
         }
+
+        /// <summary>Each of these language tags once, in order.</summary>
+        private static string[] Sorted(IEnumerable<string> tags) =>
+            tags.Distinct().OrderBy(tag => tag, StringComparer.Ordinal).ToArray();
 
         /// <summary>
         /// Check the book and print the report. Returns 0 if Bloom could publish the book, otherwise 1.
         /// </summary>
         public static Task<int> Handle(CheckBookParameters options)
         {
-            // Not the computer's old "OEM" code page, and none of what publishing writes there.
-            var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false))
-            {
-                AutoFlush = true,
-            };
-            Console.SetOut(TextWriter.Null);
+            var output = CommandOutput.TakeStandardOutput();
             Report report;
             try
             {
@@ -118,10 +110,9 @@ namespace Bloom.CLI
         private static Report CheckBook(string bookFolder)
         {
             var collectionFolder = Path.GetDirectoryName(bookFolder);
-            var settingsPath =
-                Directory.Exists(bookFolder) && ProcessBookCommand.IsBookFolder(bookFolder)
-                    ? CollectionSettings.GetSettingsFilePath(collectionFolder)
-                    : null;
+            var settingsPath = BookInfo.IsBookFolder(bookFolder)
+                ? CollectionSettings.GetSettingsFilePath(collectionFolder)
+                : null;
             if (settingsPath == null)
                 throw new ApplicationException(
                     $"{bookFolder} is not the folder of a book in a collection"
@@ -186,12 +177,11 @@ namespace Bloom.CLI
                 .ToDictionary(page => page.GetAttribute("id"));
             var report = new Report
             {
-                LanguagesPublished = publishedPages
-                    .Values.Where(page => !page.HasAttribute("data-xmatter-page"))
-                    .SelectMany(page => LanguagesWithText(page))
-                    .Distinct()
-                    .OrderBy(tag => tag, StringComparer.Ordinal)
-                    .ToArray(),
+                LanguagesPublished = Sorted(
+                    publishedPages
+                        .Values.Where(page => !page.HasAttribute("data-xmatter-page"))
+                        .SelectMany(page => LanguagesWithText(page))
+                ),
             };
             foreach (var page in source.GetPageElements())
             {
@@ -261,16 +251,15 @@ namespace Bloom.CLI
         /// The languages of the text boxes on <paramref name="page"/> that have text, sorted.
         /// </summary>
         private static string[] LanguagesWithText(SafeXmlElement page, bool onlyVisible = false) =>
-            page.SafeSelectNodes(".//div[contains(@class, 'bloom-editable') and @lang]")
-                .Cast<SafeXmlElement>()
-                .Where(box => !onlyVisible || box.HasClass("bloom-visibility-code-on"))
-                .Where(box => !string.IsNullOrWhiteSpace(box.InnerText))
-                .Select(box => box.GetAttribute("lang"))
-                // "z" is the empty box that new languages are copied from, and "*" is no language.
-                .Where(tag => tag.Length > 1)
-                .Distinct()
-                .OrderBy(tag => tag, StringComparer.Ordinal)
-                .ToArray();
+            Sorted(
+                page.SafeSelectNodes(".//div[contains(@class, 'bloom-editable') and @lang]")
+                    .Cast<SafeXmlElement>()
+                    .Where(box => !onlyVisible || box.HasClass("bloom-visibility-code-on"))
+                    .Where(box => !string.IsNullOrWhiteSpace(box.InnerText))
+                    .Select(box => box.GetAttribute("lang"))
+                    // "z" is the empty box that new languages are copied from, and "*" is no language.
+                    .Where(tag => tag.Length > 1)
+            );
     }
 }
 

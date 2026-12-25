@@ -70,12 +70,7 @@ namespace Bloom.AiChat
                 "aiChat/endLock",
                 request =>
                 {
-                    if (
-                        !GatewayApi.IsFromBloomsOwnPage(
-                            request.GetHeader("Origin"),
-                            request.GetHeader("Sec-Fetch-Site")
-                        )
-                    )
+                    if (!GatewayApi.IsFromBloomsOwnPage(request))
                     {
                         request.Failed(
                             HttpStatusCode.Forbidden,
@@ -153,7 +148,7 @@ namespace Bloom.AiChat
             foreach (var asked in folders)
             {
                 var folder = Path.GetFullPath(asked).TrimEnd('\\', '/');
-                bool IsIt(string f) => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase);
+                bool IsIt(string f) => ExternalApi.AreSameFolder(f, asked);
                 if (selected != null && IsIt(selected.FolderPath))
                 {
                     var whyNot = WhyNotLockSelectedBook(selected);
@@ -215,9 +210,27 @@ namespace Bloom.AiChat
             {
                 _webSocketServer.SendString("aiChat", "lockedBooks", DescribeLocks());
                 // This is how a change of whether the book can be saved reaches the tabs, menus and buttons.
-                if (_bookSelection.CurrentSelection != null)
+                // It makes the selected book's thumbnail again, among other things, so other books must
+                // not cause it.
+                if (IsNewsAbout(_bookSelection.CurrentSelection?.ID))
                     _bookSelection.InvokeSelectionChanged(false);
             });
+
+        // The ids of the books that were locked when we last told Bloom's tabs about a change.
+        private HashSet<string> _lockedBefore = new HashSet<string>();
+
+        /// <summary>
+        /// Whether the book with this id (null for none) has been locked, or its lock has ended, since the
+        /// last call.
+        /// </summary>
+        internal bool IsNewsAbout(string bookId)
+        {
+            var locked = _bookLocks.All.Select(l => l.Id).ToHashSet();
+            var isNews =
+                bookId != null && locked.Contains(bookId) != _lockedBefore.Contains(bookId);
+            _lockedBefore = locked;
+            return isNews;
+        }
 
         /// <summary>
         /// The AI stopped without having Bloom read these books again, and may have changed them.

@@ -107,7 +107,7 @@ const NotInTeamCollections: React.FunctionComponent = () => (
 );
 
 const OpenSidebar: React.FunctionComponent = () => {
-    const { conversation, reload } = useAiChatConversation();
+    const conversation = useAiChatConversation();
     const [settingsOpen, setSettingsOpen] = React.useState(false);
     const featureStatus = useGetFeatureStatus(kFeatureName);
     const canUseAi =
@@ -133,7 +133,7 @@ const OpenSidebar: React.FunctionComponent = () => {
         setSettingsOpen(false);
         // Choosing the one that we are using must not lose the conversation.
         if (assistant !== conversation.assistant)
-            postString("aiChat/choose", assistant).then(reload);
+            postString("aiChat/choose", assistant);
     };
     const showSettings = settingsOpen || !conversation.assistant;
 
@@ -167,7 +167,7 @@ const OpenSidebar: React.FunctionComponent = () => {
         content = (
             <>
                 <AiChatMessages conversation={conversation} />
-                <AiChatComposer conversation={conversation} />
+                <AiChatComposer status={conversation.status} />
                 <AiChatUsage usage={conversation.usage} />
             </>
         );

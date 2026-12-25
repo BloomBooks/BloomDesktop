@@ -1,5 +1,6 @@
 import * as React from "react";
 import { get, postJson } from "../../utils/bloomApi";
+import { useMountEffect } from "../../utils/useMountEffect";
 import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
 
 export type AiAssistantId = "claude" | "codex";
@@ -71,20 +72,17 @@ const kWebSocketContext = "aiChat";
 type Change = (old: IAiChatConversation) => IAiChatConversation;
 
 // The conversation as Bloom's C# side has it (AiChatApi.cs), kept up to date as it goes on. Undefined
-// until we have got it. Call `reload` after choosing another assistant.
-export function useAiChatConversation(): {
-    conversation: IAiChatConversation | undefined;
-    reload: () => void;
-} {
+// until we have got it.
+export function useAiChatConversation(): IAiChatConversation | undefined {
     const [conversation, setConversation] =
         React.useState<IAiChatConversation>();
 
     // The changes that have come since we asked for the conversation, which it may not have yet. Null
     // when we are not waiting for it.
-    const changesWhileLoading = React.useRef<Change[] | null>(null);
+    const changesWhileLoading = React.useRef<Change[] | null>([]);
 
-    const reload = React.useCallback(() => {
-        changesWhileLoading.current = [];
+    // An effect, because this gets the initial state from outside of React.
+    useMountEffect(() => {
         get("aiChat/conversation", (result) => {
             const changes = changesWhileLoading.current ?? [];
             changesWhileLoading.current = null;
@@ -93,20 +91,22 @@ export function useAiChatConversation(): {
                 changes.reduce((c, change) => change(c), result.data),
             );
         });
-    }, []);
+    });
 
     const apply = (change: Change) => {
         changesWhileLoading.current?.push(change);
         setConversation((old) => old && change(old));
     };
 
-    // An effect, because this gets the initial state from outside of React.
-    React.useEffect(reload, [reload]);
-
-    useSubscribeToWebSocketForObject(
+    useSubscribeToWebSocketForObject<{ assistant: AiAssistantId }>(
         kWebSocketContext,
         "conversationStarted",
-        () => apply((old) => ({ ...old, messages: [] })),
+        (data) =>
+            apply((old) => ({
+                ...old,
+                assistant: data.assistant,
+                messages: [],
+            })),
     );
     useSubscribeToWebSocketForObject<{ status: AiChatStatus }>(
         kWebSocketContext,
@@ -132,7 +132,7 @@ export function useAiChatConversation(): {
         "models",
         (data) => apply((old) => ({ ...old, models: data })),
     );
-    return { conversation, reload };
+    return conversation;
 }
 
 function addOrReplace(
@@ -151,14 +151,6 @@ export async function sendToAi(
 ): Promise<boolean> {
     const result = await postJson("aiChat/send", { text, images });
     return !!result && result.data;
-}
-
-// The URL by which Bloom's server gives us a file on this computer.
-export function urlOfLocalFile(path: string): string {
-    return (
-        "/bloom/" +
-        path.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/")
-    );
 }
 
 // Something that an assistant said, in the order in which to show it.

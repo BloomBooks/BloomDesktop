@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text;
 using System.Threading.Tasks;
 using Bloom.AiImages;
 using Bloom.Book;
@@ -34,12 +33,7 @@ namespace Bloom.CLI
         /// </summary>
         public static async Task<int> Handle(AiImagesParameters options)
         {
-            // As in CheckBookCommand: not the "OEM" code page, and nothing of what the work itself writes.
-            var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false))
-            {
-                AutoFlush = true,
-            };
-            Console.SetOut(TextWriter.Null);
+            var output = CommandOutput.TakeStandardOutput();
             var reply = await GetReply(options);
             output.WriteLine(JsonConvert.SerializeObject(reply, Formatting.Indented));
             if (reply.PersonMustAct)

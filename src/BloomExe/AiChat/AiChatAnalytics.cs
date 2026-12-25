@@ -10,58 +10,6 @@ using Bloom.Utils;
 namespace Bloom.AiChat
 {
     /// <summary>
-    /// One request of the person, and which AI is doing, or did, what they asked for. For analytics.
-    /// </summary>
-    public class AiWork
-    {
-        /// <summary>
-        /// Random, so it says nothing about the person. It connects the events about one request.
-        /// </summary>
-        public readonly string RequestId = Guid.NewGuid().ToString();
-
-        /// <summary>Also random. It connects the requests of one conversation.</summary>
-        public readonly string ConversationId;
-
-        /// <summary>What the person typed, without what Bloom added for the AI.</summary>
-        public readonly string Typed;
-        public readonly int PictureCount;
-
-        /// <summary>"happy" or "sad" if the person said so about the answer, or null.</summary>
-        public string Feeling;
-
-        private readonly AiAssistant _assistant;
-
-        /// <summary>From AiChatAnalytics.GetAppName.</summary>
-        public readonly string App;
-        public readonly string Model;
-
-        /// <summary>
-        /// Null until the AI program has told us, which for Codex can be after the work began.
-        /// </summary>
-        public string Plan => _assistant?.Plan;
-
-        /// <summary>See AiAssistant.FindSessionFile.</summary>
-        public string FindSessionFile() => _assistant?.FindSessionFile();
-
-        public AiWork(
-            AiAssistant assistant,
-            string app,
-            string model,
-            string conversationId,
-            string typed = "",
-            int pictureCount = 0
-        )
-        {
-            ConversationId = conversationId;
-            Typed = typed;
-            PictureCount = pictureCount;
-            _assistant = assistant;
-            App = app;
-            Model = model;
-        }
-    }
-
-    /// <summary>
     /// Decides what analytics may say about the AI Helper. What the AI
     /// says, error messages, and what is in the book must never get into an event. So everything here that
     /// comes from outside of Bloom is turned into one of a few fixed values, except what the person
@@ -208,15 +156,13 @@ namespace Bloom.AiChat
             };
 
         /// <summary>The properties of the event for the person saying how they like an answer.</summary>
-        /// <param name="feeling">"happy" or "sad"</param>
         public static Dictionary<string, string> GetFeedbackProperties(
-            string feeling,
             AiWork work,
             Subscription subscription
         )
         {
             var properties = GetPropertiesOfWork(work, subscription);
-            properties["feeling"] = feeling;
+            properties["feeling"] = work.Feeling;
             return properties;
         }
 
@@ -257,7 +203,7 @@ namespace Bloom.AiChat
             if (!subscriptionIncludesIt)
                 return "no-subscription";
             var hasChosen = !string.IsNullOrEmpty(chosenApp);
-            var installed = (hasChosen ? new[] { chosenApp } : new[] { "claude", "codex" })
+            var installed = (hasChosen ? new[] { chosenApp } : AiAssistantFinder.Ids)
                 .Where(isInstalled)
                 .ToList();
             if (!installed.Any())
