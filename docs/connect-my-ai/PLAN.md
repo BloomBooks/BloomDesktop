@@ -98,15 +98,22 @@ and the four libraries that it loads from the official MinGit, 7.7 MB of its 120
 commands all work on local files. **Measured:** all its tests pass with only this Git, and the copies of a 414 MB collection take as long
 as with a full Git, about 1.2 seconds after the first.
 
-**Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. Compressed by itself, it is 34.7 MB with gzip and 23.6 MB with xz. **Not
-verified:** how much it adds to Bloom's installer, because nobody has built an installer with it.
+**An update of Bloom while that Node or Git is running (tried).** Bloom's updater stops every program that runs from Bloom's folder, and then replaces
+the folder. So an AI that works in its own window loses the command that it was running, and can run it again. The copies for Undo are
+in another place, and work after the update.
+
+**Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. An unsigned installer of
+this branch, built on 25 December 2026, is 152.5 MB. That of the alpha 6.6.1944 is 113.1 MB. In the package, Node takes 36.0 MB of the
+difference, Git 4.0 and the guide 0.4. The delta package from one build of
+this branch to the next, with the same Node, is 2.1 MB.
 
 ### How it reaches the person's Claude
 
 **Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The AI Helper
 tab, at the right edge of Bloom's window, gives the guide to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
 paste into the app. Both say where the guide (`SKILL.md`), the open collection and Node are. The tab and "Copy prompt" are built, and
-the installer build now includes the package, Node and Git. No installer has been made with them yet.
+the installer includes the package, Node and Git. **Tried:** a Bloom unpacked from that installer uses its own Node and Git, on a PATH that has
+neither.
 
 **Decided.** This version has no one-time code and no choice of permissions, because Claude works on files and Bloom is not guarding a
 connection. Bloom cannot know that the person pasted the words, so it shows no "connected" indicator.
@@ -221,9 +228,6 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 
 ## Open questions
 
-- **How much does Node add to Bloom's installer?** Compressed by itself it is 24 to 35 MB. Building an installer with it will settle this.
-  We should also see what a Bloom update does while the person's Claude is running that `node.exe`, since Windows locks a running program's
-  file.
 - **Should the local API require a key?** The pasted words could carry it. BloomBridge and Bloom's own pages call the same API, so a key
   affects them too.
 - **What do we do about Team Collections?** Today the AI Helper is off in them, both the command and the `external/` endpoints refuse to
@@ -244,9 +248,8 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 
 This work targets Bloom 6.7. **Nothing merges to `master` until John says that `master` is open for 6.7.** Before a merge, these must happen:
 
-- Make an installer with the package, Node and Git, and see how much they add to it.
 - Build the remaining abilities that the first version needs.
-- Answer the questions above about installer size and the API key.
+- Answer the question above about the API key.
 - Write e2e tests for the AI Helper tab, and for finishing a book both with Bloom open and with Bloom closed. So far there are only unit and
   component tests in Bloom. The nightly run has the package's own Node tests.
 - Localize what the AI Helper tab shows.
