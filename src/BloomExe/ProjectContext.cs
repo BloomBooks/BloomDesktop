@@ -496,6 +496,16 @@ namespace Bloom
             web.controllers.CommonApi.CurrentCollectionSettings = collectionSettings;
             server.EnsureListening();
 
+            // The page of the collection that is closing can still send requests while we register,
+            // so requests must see this project's endpoints only once they are all there.
+            server.ApiHandler.RegisterProjectHandlers(() => RegisterProjectEndpoints(server));
+        }
+
+        /// <summary>
+        /// Register this project's API endpoints on the application-level server.
+        /// </summary>
+        private void RegisterProjectEndpoints(BloomServer server)
+        {
             // A few APIs are now registered in the constructor of ApplicationContainer
             _scope.Resolve<AudioRecording>().RegisterWithApiHandler(server.ApiHandler);
 

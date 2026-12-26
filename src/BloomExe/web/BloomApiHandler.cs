@@ -32,6 +32,11 @@ namespace Bloom.Api
         // and so should not get cleared when we switch project context
         private HashSet<string> _applicationLevelRegistrationKeys = new HashSet<string>();
 
+        // While RegisterProjectHandlers runs, the project's endpoints collect here instead of in
+        // _exactEndpointRegistrations, so that requests see none of them until they are all there.
+        // Null at any other time. Guarded by _endpointRegistrationsLock.
+        private Dictionary<string, BaseEndpointRegistration> _pendingProjectRegistrations;
+
         // Special lock for making thumbnails. See discussion at the one point of usage.
         private readonly SemaphoreSlim ThumbnailsAndPreviewsSyncObj = new SemaphoreSlim(1, 1);
 
@@ -114,6 +119,75 @@ namespace Bloom.Api
         }
 
         /// <summary>
+        /// Run <paramref name="registerThem"/>, which registers a project's endpoints, and make them
+        /// all available to requests at once when it has finished. If it throws, none of them are.
+        /// </summary>
+        /// <remarks>
+        /// The page of the collection that is closing can still send requests while the next project
+        /// registers its endpoints. Published one by one, some of the project's endpoints would exist
+        /// and others not yet, and a request for one of the others would be reported as a missing
+        /// endpoint. Until they are published, requests see only the application-level endpoints, and
+        /// ProcessRequestAsync answers a request for any other with a quiet 404. (BL-17569)
+        /// </remarks>
+        public void RegisterProjectHandlers(Action registerThem)
+        {
+            var pending = new Dictionary<string, BaseEndpointRegistration>();
+            lock (_endpointRegistrationsLock)
+            {
+                _pendingProjectRegistrations = pending;
+            }
+            try
+            {
+                registerThem();
+                lock (_endpointRegistrationsLock)
+                {
+                    foreach (var registration in pending)
+                        _exactEndpointRegistrations[registration.Key] = registration.Value;
+                }
+            }
+            finally
+            {
+                lock (_endpointRegistrationsLock)
+                {
+                    _pendingProjectRegistrations = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Add a registration for <paramref name="pattern"/>, to the project's pending registrations
+        /// while RegisterProjectHandlers runs, and otherwise to the ones requests use. A pattern that
+        /// is already registered throws, unless <paramref name="replace"/> is true.
+        /// </summary>
+        private void AddRegistration(
+            string pattern,
+            BaseEndpointRegistration registration,
+            bool replace = false
+        )
+        {
+            var key = pattern.ToLowerInvariant().Trim(new char[] { '/' });
+            lock (_endpointRegistrationsLock)
+            {
+                var target = _pendingProjectRegistrations ?? _exactEndpointRegistrations;
+                if (replace)
+                {
+                    target[key] = registration;
+                    return;
+                }
+                if (
+                    target != _exactEndpointRegistrations
+                    && _exactEndpointRegistrations.ContainsKey(key)
+                )
+                {
+                    throw new ArgumentException(
+                        $"An item with the same key has already been added. Key: {key}"
+                    );
+                }
+                target.Add(key, registration);
+            }
+        }
+
+        /// <summary>
         /// Clear all handlers that were not marked as application level handlers
         /// </summary>
         public void ClearProjectLevelHandlers()
@@ -177,13 +251,7 @@ namespace Bloom.Api
                 RequiresSync = requiresSync,
                 MeasurementLabel = pattern, // can be overridden... this is just a default
             };
-            lock (_endpointRegistrationsLock)
-            {
-                _exactEndpointRegistrations.Add(
-                    pattern.ToLowerInvariant().Trim(new char[] { '/' }),
-                    registration
-                );
-            }
+            AddRegistration(pattern, registration);
             return registration; // return it so the caller can say  RegisterEndpointHandler().Measurable();
         }
 
@@ -201,13 +269,7 @@ namespace Bloom.Api
                 RequiresSync = requiresSync,
                 MeasurementLabel = pattern, // can be overridden... this is just a default
             };
-            lock (_endpointRegistrationsLock)
-            {
-                _exactEndpointRegistrations.Add(
-                    pattern.ToLowerInvariant().Trim(new char[] { '/' }),
-                    registration
-                );
-            }
+            AddRegistration(pattern, registration);
             return registration; // return it so the caller can say  RegisterEndpointHandler().Measurable();
         }
 
@@ -261,16 +323,16 @@ namespace Bloom.Api
             bool handleOnUiThread
         )
         {
-            lock (_endpointRegistrationsLock)
-            {
-                _exactEndpointRegistrations[pattern.ToLowerInvariant().Trim(new char[] { '/' })] =
-                    new EndpointRegistration()
-                    {
-                        Handler = handler,
-                        HandleOnUIThread = handleOnUiThread,
-                        RequiresSync = false,
-                    };
-            }
+            AddRegistration(
+                pattern,
+                new EndpointRegistration()
+                {
+                    Handler = handler,
+                    HandleOnUIThread = handleOnUiThread,
+                    RequiresSync = false,
+                },
+                replace: true
+            );
         }
 
         /// <summary>
@@ -345,6 +407,10 @@ namespace Bloom.Api
                 }
                 if (exactCount <= appLevelCount)
                 {
+                    // The page of the collection that is closing can still ask for things while the
+                    // next project registers its endpoints, which RegisterProjectHandlers makes
+                    // available only once they are all registered. (BL-17569)
+                    //
                     // There is some history (BL-15716) of a request...specifically api/edit/pageControls/cleanup... (now removed in BL-15934)
                     // being sent during shutdown or while restarting, and not being found.
                     // We hope to have made this unlikely or impossible, but just in case,
