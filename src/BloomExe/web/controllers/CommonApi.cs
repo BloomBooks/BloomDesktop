@@ -294,8 +294,8 @@ namespace Bloom.web.controllers
                 : null;
             // Read each of these once: this is not the UI thread, so they can change as we go.
             var collection = CurrentCollectionSettings;
-            var whatBloomShows = ExternalPrograms.WhatBloomShows.Current;
-            var activeTab = whatBloomShows?.ActiveTab;
+            var whatUserSees = ExternalPrograms.WhatUserSees.Current;
+            var activeTab = whatUserSees?.ActiveTab;
             var selectedBookFolder = _bookSelection.CurrentSelection?.FolderPath;
             request.ReplyWithJson(
                 new
@@ -315,8 +315,8 @@ namespace Bloom.web.controllers
                         && selectedBookFolder != null,
                     // The id of the page that is open in the Edit tab, and the tool that the Publish
                     // tab is showing; null when that tab is not active.
-                    openPageId = whatBloomShows?.PageId,
-                    publishTool = whatBloomShows?.PublishTool,
+                    openPageId = whatUserSees?.PageId,
+                    publishTool = whatUserSees?.PublishTool,
                     processId = Process.GetCurrentProcess().Id,
                     executablePath,
                     executableDirectory = Path.GetDirectoryName(executablePath),

@@ -6,7 +6,7 @@ namespace Bloom.ExternalPrograms
     /// <summary>
     /// What the person has in front of them in Bloom. common/instanceInfo gives it to any program that asks.
     /// </summary>
-    public class WhatBloomShows
+    public class WhatUserSees
     {
         private readonly WorkspaceTabSelection _tabSelection;
         private readonly PageSelection _pageSelection;
@@ -15,9 +15,9 @@ namespace Bloom.ExternalPrograms
         /// The one for the collection that is open, for the application-level common/instanceInfo.
         /// Null when none is open.
         /// </summary>
-        public static WhatBloomShows Current { get; set; }
+        public static WhatUserSees Current { get; set; }
 
-        public WhatBloomShows(WorkspaceTabSelection tabSelection, PageSelection pageSelection)
+        public WhatUserSees(WorkspaceTabSelection tabSelection, PageSelection pageSelection)
         {
             _tabSelection = tabSelection;
             _pageSelection = pageSelection;
