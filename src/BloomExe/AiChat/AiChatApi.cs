@@ -125,16 +125,6 @@ namespace Bloom.AiChat
         private readonly Dictionary<string, Task<AiAssistantInfo>> _descriptions =
             new Dictionary<string, Task<AiAssistantInfo>>();
 
-        // Finds what an AI was doing when Bloom closed. A conversation must wait for this, or its own snapshots would be
-        // mixed up with those.
-        private Task _lookingForInterruptedWork = Task.CompletedTask;
-
-        // The message that offers to undo that, until the first conversation begins with it. Then null.
-        private AiChatMessage _interruptedWork;
-
-        // Whether the sidebar has asked for the conversation, so that it shows what we add to that.
-        private bool _isShown;
-
         // Why the person must choose an AI again, or null.
         private string _notice;
 
@@ -486,45 +476,6 @@ namespace Bloom.AiChat
                 });
         }
 
-        /// <summary>
-        /// If Bloom closed, or crashed, while an AI was changing books of this collection, let the person undo what it did.
-        /// They see that when the sidebar is open. It starts no AI. Call it once, when the collection opens.
-        /// </summary>
-        /// <returns>only for tests</returns>
-        internal Task OfferInterruptedWork() =>
-            _lookingForInterruptedWork = Task.Run(() =>
-            {
-                try
-                {
-                    // Where the AI Helper does not work, it waits for a time when it does.
-                    if (!WorksInThisCollection)
-                        return;
-                    var work = _bookChanges.RecordInterruptedWork(out var snapshots);
-                    if (work == null)
-                        return;
-                    lock (_lock)
-                    {
-                        _workFolder = Path.Combine(WorkFolders, work.chatId);
-                        _program = AiProgram.Get(work.assistant);
-                        OfferUndo(
-                            snapshots,
-                            new List<string>(),
-                            work.books.Any()
-                                ? $"Bloom closed before I was done, so {NameBooks(work.books)} may have only part of the change."
-                                : "Bloom closed before I could tell you that I had changed something."
-                        );
-                        _interruptedWork = _messages.LastOrDefault();
-                        // Otherwise we offer it again the next time, because nobody has seen it.
-                        if (_isShown || _interruptedWork == null)
-                            _bookChanges.NoteEndOfWork();
-                    }
-                }
-                catch (Exception e)
-                {
-                    Logger.WriteError("AI chat could not offer to undo interrupted work", e);
-                }
-            });
-
         /// <summary>Stop the AI, if it is the one of this conversation.</summary>
         private void StopIfCurrent(string chatId)
         {
@@ -550,10 +501,6 @@ namespace Bloom.AiChat
         private void HandleConversation(ApiRequest request)
         {
             lock (_lock)
-            {
-                _isShown = true;
-                if (_interruptedWork != null)
-                    _bookChanges.NoteEndOfWork();
                 request.ReplyWithJson(
                     new
                     {
@@ -573,7 +520,6 @@ namespace Bloom.AiChat
                         inTeamCollection = _collectionModel.IsEditableCollectionATeamCollection,
                     }
                 );
-            }
         }
 
         /// <summary>Tell analytics that the person opened the sidebar.</summary>
@@ -854,7 +800,6 @@ namespace Bloom.AiChat
             // The sidebar offers this only with a subscription that includes it.
             if (!SubscriptionIncludesAiChat)
                 throw new ApplicationException("The AI chat requires a subscription.");
-            _lookingForInterruptedWork.Wait();
             bool wasWorking;
             lock (_lock)
             {
@@ -1000,9 +945,6 @@ namespace Bloom.AiChat
                     ["unsent"] = _unsent,
                 }
             );
-            if (_interruptedWork?.undo is "available" or "changedSince")
-                AddOrUpdate(_interruptedWork);
-            _interruptedWork = null;
             _wasStopped = true;
             ReportEndOfRequest("stopped");
             OfferUndo(snapshots, unfinished);
@@ -1083,7 +1025,7 @@ namespace Bloom.AiChat
                 return;
             SetStatus("working");
             _wasStopped = false;
-            _bookChanges.NoteStartOfWork(ChatId, _program.Id);
+            _bookChanges.NoteStartOfWork();
             _bookLocks.WorkingChatId = ChatId;
             _guideTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
@@ -1447,13 +1389,7 @@ namespace Bloom.AiChat
         /// change, because the snapshot tool knows.
         /// </summary>
         /// <param name="unfinished">the books that the AI changed without recording it</param>
-        /// <param name="whyItStopped">what to say when the AI has not said anything itself, or null for the usual words
-        /// </param>
-        internal void OfferUndo(
-            List<JObject> snapshots,
-            List<string> unfinished,
-            string whyItStopped = null
-        )
+        internal void OfferUndo(List<JObject> snapshots, List<string> unfinished)
         {
             if (!snapshots.Any())
                 return;
@@ -1485,13 +1421,9 @@ namespace Bloom.AiChat
             {
                 id = Guid.NewGuid().ToString(),
                 kind = "assistant",
-                text =
-                    whyItStopped
-                    ?? (
-                        unfinished.Any()
-                            ? $"I stopped before I was done, so {NameBooks(unfinished)} {(unfinished.Count == 1 ? "has" : "have")} only part of the change."
-                            : "I stopped, but I had already changed something."
-                    ),
+                text = unfinished.Any()
+                    ? $"I stopped before I was done, so {NameBooks(unfinished)} {(unfinished.Count == 1 ? "has" : "have")} only part of the change."
+                    : "I stopped, but I had already changed something.",
             };
             report.SnapshotBefore = (int)firstDone["snapshot"] - 1;
             report.ChatId = ChatId;

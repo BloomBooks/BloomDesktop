@@ -83,6 +83,9 @@ node <package>/tools/snapshot/snapshot.mjs restore "<collection>" <number> ["<bo
 - In Bloom's AI Helper, "yours" means the work of this chat. When the person wants the work of an earlier chat undone,
   `list` shows which chat did it: add `--chat <id>` to `restore`. An AI outside of Bloom does the same to undo the work of
   a chat.
+- If Bloom was closed while an AI was in the middle of a job, `list` shows a copy from "before a job" and no work done after it,
+  and `restore` takes the half-done change for the person's. Compare the book with that copy, tell the person what differs, and
+  once they agree, name the book: `restore "<collection>" <number> "<book>" --overwrite-later-edits`.
 - It saves the present state first, so an undo can itself be undone.
 - Run `bloom.mjs lock` for the books before you put them back, and `bloom.mjs refresh` afterwards.
 - The copies are on this computer only, so they are no backup against a lost or broken computer. `snapshot.mjs where

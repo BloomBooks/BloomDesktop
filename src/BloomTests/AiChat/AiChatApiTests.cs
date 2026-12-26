@@ -93,8 +93,7 @@ namespace BloomTests.AiChat
         /// </summary>
         private void UseCollection(
             TeamCollectionManager tcManager,
-            SubscriptionTier tier = SubscriptionTier.Basic,
-            string settingsFilePath = null
+            SubscriptionTier tier = SubscriptionTier.Basic
         )
         {
             _api?.Dispose();
@@ -121,7 +120,6 @@ namespace BloomTests.AiChat
                 new CollectionSettings
                 {
                     Subscription = Subscription.CreateTempSubscriptionForTier(tier),
-                    SettingsFilePath = settingsFilePath,
                 },
                 collectionModel,
                 null,
@@ -175,18 +173,6 @@ namespace BloomTests.AiChat
             Assert.That(request.StatusCode, Is.EqualTo(403));
             Assert.That(_events, Is.Empty);
             Assert.That(_assistant.Asked, Is.Empty);
-        }
-
-        [Test]
-        public async Task TurnedOff_WhatAnAiWasDoingWhenBloomClosed_IsOfferedWhenItIsOnAgain()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            TurnOn(false);
-            await Reopen(work);
-            TurnOn(true);
-            await Reopen(work);
-            Assert.That((string)(await GetMessages()).Single()["undo"], Is.EqualTo("available"));
         }
 
         [TestCase(true, 1)]
@@ -369,226 +355,6 @@ namespace BloomTests.AiChat
 
             var withUndo = (await GetMessages()).Where(m => (string)m["undo"] == "available");
             Assert.That((string)withUndo.Single()["text"], Does.Contain("already changed"));
-        }
-
-        /// <summary>
-        /// A collection with one book, "cat", and the real snapshot tool, for tests of what an AI was doing when Bloom closed.
-        /// </summary>
-        private class InterruptedWork : IDisposable
-        {
-            public const string kChat = "c0de0002";
-            private const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
-            private readonly TemporaryFolder _folder = new TemporaryFolder("AiChatApiTests_Work");
-            private readonly string _storesBefore = Environment.GetEnvironmentVariable(kStores);
-            private string Book => Path.Combine(Collection, "cat", "cat.htm");
-            public string Collection => _folder.Combine("animals");
-            public string SettingsFile => Path.Combine(Collection, "animals.bloomCollection");
-
-            public InterruptedWork()
-            {
-                Environment.SetEnvironmentVariable(kStores, _folder.Combine("stores"));
-                Directory.CreateDirectory(Path.GetDirectoryName(Book));
-                File.WriteAllText(SettingsFile, "<Collection/>");
-                File.WriteAllText(
-                    Path.Combine(Collection, "cat", "meta.json"),
-                    "{\"bookInstanceId\":\"cat\"}"
-                );
-                Write("before");
-            }
-
-            public void Write(string text) =>
-                File.WriteAllText(
-                    Book,
-                    $"<html><body><div class='bloom-page' id='p'><div class='bloom-translationGroup'><div class='bloom-editable' lang='en'><p>{text}</p></div></div></div></body></html>"
-                );
-
-            public bool Has(string text) => File.ReadAllText(Book).Contains($"<p>{text}</p>");
-
-            /// <summary>Run the snapshot tool as the AI of a conversation does.</summary>
-            public void Snapshot(string command, string chat = kChat)
-            {
-                var start = SnapshotTool.GetStartInfo(
-                    "snapshot/snapshot.mjs",
-                    new[] { command, Collection, "a job" }
-                );
-                start.Environment["CONNECT_MY_AI_CHAT"] = chat;
-                using var process = Process.Start(start);
-                var errors = process.StandardError.ReadToEnd();
-                process.WaitForExit();
-                Assert.That(process.ExitCode, Is.EqualTo(0), errors);
-            }
-
-            public void Dispose()
-            {
-                Environment.SetEnvironmentVariable(kStores, _storesBefore);
-                _folder.Dispose();
-            }
-        }
-
-        /// <summary>Have an AI take a snapshot, lock the book, and change it.</summary>
-        private void BeginWork(InterruptedWork work)
-        {
-            UseCollection(null, SubscriptionTier.Pro, work.SettingsFile);
-            _api.WorkFolderForTests = InterruptedWork.kChat;
-            _api.BookChangesForTests.NoteStartOfWork(InterruptedWork.kChat, "codex");
-            _bookLocks.WorkingChatId = InterruptedWork.kChat;
-            _bookLocks.Lock(
-                new[] { ("cat", Path.Combine(work.Collection, "cat")) },
-                InterruptedWork.kChat
-            );
-            work.Snapshot("take");
-            work.Write("half");
-        }
-
-        /// <summary>Close the collection and open it again.</summary>
-        private async Task Reopen(
-            InterruptedWork work,
-            SubscriptionTier tier = SubscriptionTier.Pro
-        )
-        {
-            UseCollection(null, tier, work.SettingsFile);
-            await _api.OfferInterruptedWork();
-        }
-
-        [Test]
-        public async Task ClosedWhileTheAiWasChangingABook_OffersToUndoThat_UntilThePersonHasSeenIt()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            await Reopen(work, SubscriptionTier.Basic);
-            Assert.That(await GetMessages(), Is.Empty, "the AI Helper does not work here");
-            await Reopen(work);
-            // Nobody opened the sidebar.
-            await Reopen(work);
-
-            var message = (await GetMessages()).Single();
-            Assert.That((string)message["undo"], Is.EqualTo("available"));
-            Assert.That(
-                (string)message["text"],
-                Does.Contain("Bloom closed").And.Contain("\"cat\"")
-            );
-            Assert.That(_assistant.Asked, Is.Empty, "it starts no AI");
-            Assert.That(work.Has("half"), Is.True, "only the person decides to undo it");
-
-            AiChatMessage toUndo = null;
-            _api.PutBooksBack = (m, overwrite) =>
-            {
-                toUndo = m;
-                return true;
-            };
-            _api.LeaveConversation(kNoSnapshots, kNoBooks);
-            Assert.That(
-                (string)(await GetMessages()).Single()["id"],
-                Is.EqualTo((string)message["id"])
-            );
-            await Post(
-                "undo",
-                new JObject { ["id"] = message["id"], ["overwriteLaterEdits"] = false }
-            );
-            Assert.That(() => toUndo, Is.Not.Null.After(10000, 20));
-
-            JObject PutBack() =>
-                SnapshotTool.Restore(work.Collection, toUndo.ChatId, toUndo.SnapshotBefore, false);
-            work.Write("the person's");
-            Assert.That((bool)PutBack()["refused"], Is.True, "the person has edited it since");
-            work.Write("half");
-            PutBack();
-            Assert.That(work.Has("before"), Is.True);
-
-            await Reopen(work);
-            Assert.That(await GetMessages(), Is.Empty, "the person has seen it");
-        }
-
-        [Test]
-        public async Task ClosedAfterTheAiRecordedItsWork_ButBeforeItSaidSo_OffersToUndoThat()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            work.Snapshot("done");
-            _bookLocks.ReleaseAllOf(InterruptedWork.kChat);
-            // This is the person's, since the AI had given the book back.
-            work.Write("the person's");
-            await Reopen(work);
-
-            var message = (await GetMessages()).Single();
-            Assert.That((string)message["undo"], Is.EqualTo("available"));
-            Assert.That(
-                (bool)
-                    SnapshotTool.Restore(work.Collection, InterruptedWork.kChat, 1, false)[
-                        "refused"
-                    ],
-                Is.True
-            );
-        }
-
-        [Test]
-        public async Task ClosedWhileTheAiWasChangingABook_WhatThePersonEditsAfterOpeningAgain_IsNotTheAis()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            await Reopen(work);
-            // Without having seen the offer, the person edits the book, and closes and opens the collection once more.
-            work.Write("the person's");
-            await Reopen(work);
-
-            Assert.That((string)(await GetMessages()).Single()["undo"], Is.EqualTo("available"));
-            Assert.That(
-                (bool)
-                    SnapshotTool.Restore(work.Collection, InterruptedWork.kChat, 1, false)[
-                        "refused"
-                    ],
-                Is.True
-            );
-            Assert.That(work.Has("the person's"), Is.True);
-        }
-
-        [Test]
-        public async Task ClosedWhileTheAiWasChangingABook_AnotherAiHasBegunSince_ItsWorkIsLeftAlone()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            work.Snapshot("take", "another");
-            work.Write("of the other");
-            await Reopen(work);
-            Assert.That(await GetMessages(), Is.Empty);
-            Assert.That(
-                SnapshotTool.List(work.Collection, "another").Count,
-                Is.EqualTo(2),
-                "nothing was recorded"
-            );
-        }
-
-        [TestCase(true)]
-        [TestCase(false)]
-        public async Task WorkOfTheAiOfAnotherBloom_IsInterruptedOnlyIfThatBloomHasEnded(
-            bool isRunning
-        )
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            var file = Directory.GetFiles(SnapshotTool.StoresFolder, "at work*.json").Single();
-            var underway = JObject.Parse(File.ReadAllText(file));
-            // Windows gives no program an odd number.
-            underway["processId"] = 12345;
-            UseCollection(null, SubscriptionTier.Pro, work.SettingsFile);
-            File.WriteAllText(file, underway.ToString());
-            _api.BookChangesForTests.IsRunningBloom = id => id == 12345 && isRunning;
-
-            await _api.OfferInterruptedWork();
-
-            Assert.That((await GetMessages()).Any(), Is.EqualTo(!isRunning));
-            Assert.That(File.Exists(file), Is.EqualTo(isRunning), "the other Bloom needs it");
-        }
-
-        [Test]
-        public async Task ClosedAfterTheAiHadFinished_OffersNothing()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            work.Snapshot("done");
-            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
-            await Reopen(work);
-            Assert.That(await GetMessages(), Is.Empty);
         }
 
         [Test]
@@ -868,12 +634,9 @@ namespace BloomTests.AiChat
         [TestCase(false, TestName = "OfferUndo_AnotherAiLockedABookMeanwhile_IsNotOffered")]
         public async Task OfferUndo_AnotherAiWorkedAtTheSameTime_IsNotOffered(bool atTheStart)
         {
-            using var work = new InterruptedWork();
-            UseCollection(null, SubscriptionTier.Pro, work.SettingsFile);
-            void LockForAnother() =>
-                _bookLocks.Lock(new[] { ("dog", Path.Combine(work.Collection, "dog")) }, null);
+            void LockForAnother() => _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null);
             var changes = _api.BookChangesForTests;
-            changes.NoteStartOfWork("chat", "codex");
+            changes.NoteStartOfWork();
             _api.OnText(_assistant, "a", "Done");
             _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
             async Task<string[]> GetUndos() =>
@@ -882,7 +645,7 @@ namespace BloomTests.AiChat
 
             if (atTheStart)
                 LockForAnother();
-            changes.NoteStartOfWork("chat", "codex");
+            changes.NoteStartOfWork();
             if (!atTheStart)
                 LockForAnother();
             _bookLocks.ReleaseToReadAgain("dog");
@@ -894,23 +657,13 @@ namespace BloomTests.AiChat
                 "the earlier one would put back the later work too"
             );
 
-            changes.NoteStartOfWork("chat", "codex");
+            changes.NoteStartOfWork();
             _api.OnText(_assistant, "c", "Done alone");
             _api.OfferUndo(
                 Snapshots("before", "done", "before", "done", "before", "done"),
                 kNoBooks
             );
             Assert.That((await GetUndos()).Last(), Is.EqualTo("available"));
-        }
-
-        [Test]
-        public async Task ClosedWhileTwoAisWereChangingBooks_OffersNothing()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            _bookLocks.Lock(new[] { ("dog", Path.Combine(work.Collection, "dog")) }, null);
-            await Reopen(work);
-            Assert.That(await GetMessages(), Is.Empty);
         }
 
         [Test]
