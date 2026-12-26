@@ -1,5 +1,5 @@
-// Run Bloom.exe's command-line verbs ("upload", "login"), as a person or a script does from a
-// terminal, and read what they print and the exit code they end with.
+// Run Bloom.exe's command-line verbs ("upload", "login", "processBook"), as a person or a script
+// does from a terminal, and read what they print and the exit code they end with.
 //
 // Such a run has no window and opens no collection for a page to attach to, so a test of one imports
 // `test` from @playwright/test rather than using the bloomTest fixture. Like every Bloom a test
@@ -24,6 +24,8 @@ export interface ICommandLineResult {
     exitCode: number | null;
     /** Everything it printed, standard output and standard error together. */
     output: string;
+    /** What it printed on standard output alone, for a command that prints JSON there. */
+    standardOutput: string;
 }
 
 /** A command-line Bloom that is running. */
@@ -35,6 +37,22 @@ interface IRunningCommand {
     finished: Promise<ICommandLineResult>;
 }
 
+/** How to run a command, where that differs from the usual. */
+interface ICommandOptions {
+    timeoutMs?: number;
+    /**
+     * Start Bloom from a program that has no console, as is usual for a program that has windows of
+     * its own.
+     */
+    withoutConsole?: boolean;
+}
+
+// A program for Node that runs the command in its arguments, and passes on what it prints and its exit code.
+const kRunCommand = `const [exe, ...args] = process.argv.slice(1);
+require("node:child_process")
+    .spawn(exe, args, { stdio: "inherit" })
+    .on("close", (code) => process.exit(code));`;
+
 /**
  * Start Bloom.exe with these arguments. `workFolder` is a folder of the test's own: Bloom keeps its
  * user settings and its temporary files in it, so commands that are given the same one share a login.
@@ -42,25 +60,35 @@ interface IRunningCommand {
 function startBloomCommand(
     workFolder: string,
     args: string[],
-    timeoutMs = slowed(90000),
+    { timeoutMs = slowed(90000), withoutConsole = false }: ICommandOptions = {},
 ): IRunningCommand {
     const exe = findBloomExe();
     assertBuildIsNotStale(exe);
     const tempDir = Path.join(workFolder, "temp");
     fs.mkdirSync(tempDir, { recursive: true });
-    const child = spawn(
+    const command = [
         exe,
-        [
-            ...args,
-            "--e2e",
-            "--dont-disturb",
-            "--user-settings-folder",
-            Path.join(workFolder, "settings"),
-        ],
-        { env: { ...environmentForBloom(), TEMP: tempDir, TMP: tempDir } },
-    );
+        ...args,
+        "--e2e",
+        "--dont-disturb",
+        "--user-settings-folder",
+        Path.join(workFolder, "settings"),
+    ];
+    // Bloom uses the console of the program that starts it, if that has one. On Windows, a program that is
+    // started "detached" has none.
+    if (withoutConsole) command.unshift(process.execPath, "-e", kRunCommand);
+    const child = spawn(command[0], command.slice(1), {
+        env: { ...environmentForBloom(), TEMP: tempDir, TMP: tempDir },
+        detached: withoutConsole,
+    });
     let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
+    let standardOutput = "";
+    // So that a character whose bytes arrive in two chunks is read right.
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+        output += chunk;
+        standardOutput += chunk;
+    });
     child.stderr.on("data", (chunk) => (output += chunk));
     const finished = new Promise<ICommandLineResult>((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -77,7 +105,7 @@ function startBloomCommand(
         });
         child.on("close", (exitCode) => {
             clearTimeout(timer);
-            resolve({ exitCode, output });
+            resolve({ exitCode, output, standardOutput });
         });
     });
     return { process: child, output: () => output, finished };
@@ -87,9 +115,9 @@ function startBloomCommand(
 export async function runBloomCommand(
     workFolder: string,
     args: string[],
-    timeoutMs?: number,
+    options?: ICommandOptions,
 ): Promise<ICommandLineResult> {
-    return startBloomCommand(workFolder, args, timeoutMs).finished;
+    return startBloomCommand(workFolder, args, options).finished;
 }
 
 /**

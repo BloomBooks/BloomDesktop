@@ -199,7 +199,7 @@ namespace Bloom.web.controllers
         /// Returns true if the collection folder is a team collection, indicated by
         /// the presence of a TeamCollectionLink.txt file.
         /// </summary>
-        private static bool IsTeamCollectionFolder(string collectionFolderPath) =>
+        internal static bool IsTeamCollectionFolder(string collectionFolderPath) =>
             RobustFile.Exists(TeamCollectionManager.GetTcLinkPathFromLcPath(collectionFolderPath));
 
         /// <summary>

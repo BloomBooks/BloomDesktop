@@ -284,6 +284,7 @@ namespace Bloom
                     "getfonts",
                     "changeLayout",
                     "createArtifacts",
+                    "processBook",
                     "spreadsheetExport",
                     // The spreadsheetImport verb is commented out; see SpreadsheetImportCommand.cs.
                     // "spreadsheetImport",
@@ -1373,6 +1374,7 @@ namespace Bloom
                         typeof(GetUsedFontsParameters),
                         typeof(ChangeLayoutParameters),
                         typeof(CreateArtifactsParameters),
+                        typeof(ProcessBookParameters),
                         typeof(SendFontAnalyticsParameters),
                         typeof(SpreadsheetExportParameters),
                         // typeof(SpreadsheetImportParameters),
@@ -1386,6 +1388,7 @@ namespace Bloom
                     (GetUsedFontsParameters opts) => GetUsedFontsCommand.Handle(opts),
                     (ChangeLayoutParameters opts) => ChangeLayoutCommand.Handle(opts),
                     (CreateArtifactsParameters opts) => CreateArtifactsCommand.Handle(opts),
+                    (ProcessBookParameters opts) => ProcessBookCommand.Handle(opts),
                     (SendFontAnalyticsParameters opts) => SendFontAnalyticsCommand.Handle(opts),
                     (SpreadsheetExportParameters opts) => SpreadsheetExportCommand.Handle(opts),
                     // We don't have a way to get the CollectionSettings object for the Import process.
