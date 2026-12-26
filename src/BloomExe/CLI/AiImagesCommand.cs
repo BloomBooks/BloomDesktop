@@ -91,15 +91,9 @@ namespace Bloom.CLI
                         );
                 }
             }
-            catch (AiImageRuns.RefusedException e)
-            {
-                return e.ToReply();
-            }
             catch (Exception e)
             {
-                SIL.Reporting.Logger.WriteError("aiImages failed", e);
-                Console.Error.WriteLine(e);
-                return new AiImagesReply { Error = e.Message };
+                return AiImageRuns.MakeErrorReply(e);
             }
         }
 

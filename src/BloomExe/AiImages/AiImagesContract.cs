@@ -68,14 +68,12 @@ namespace Bloom.AiImages
         public List<string> Where;
 
         /// <summary>Those places. Their files can be several with the same content.</summary>
-        [JsonIgnore]
         internal List<AiImageEditorApi.BookImage> Slots;
 
         /// <summary>
         /// What each of those places shows; see AiImageRuns.GetFingerprint.
         /// </summary>
-        [JsonIgnore]
-        public string Fingerprint;
+        internal string Fingerprint;
     }
 
     /// <summary>

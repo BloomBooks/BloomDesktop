@@ -98,16 +98,14 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// The other folder beside <paramref name="oldFolder"/> that now holds the book with this id, for
-        /// when the book is no longer in that one. Null if there is none.
+        /// The folder beside <paramref name="oldFolder"/> that now holds the book with this id, for when
+        /// the book is no longer in that folder. Null if there is none.
         /// </summary>
         internal static string FindRenamedFolder(string oldFolder, string bookId) =>
             Directory
                 .EnumerateDirectories(Path.GetDirectoryName(oldFolder))
                 .FirstOrDefault(folder =>
-                    !Path.GetFileName(folder)
-                        .Equals(Path.GetFileName(oldFolder), StringComparison.OrdinalIgnoreCase)
-                    && CommandLineBookUploader.IsBookFolder(folder)
+                    CommandLineBookUploader.IsBookFolder(folder)
                     && BookMetaData.FromFolder(folder)?.Id == bookId
                 );
 

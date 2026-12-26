@@ -89,7 +89,6 @@ namespace BloomTests.Book
 
             Assert.That(BookInfo.FindRenamedFolder(oldFolder, "the-id"), Is.EqualTo(renamed));
             Assert.That(BookInfo.FindRenamedFolder(oldFolder, "no-such-id"), Is.Null);
-            Assert.That(BookInfo.FindRenamedFolder(renamed, "the-id"), Is.Null, "not itself");
         }
 
         [Test]

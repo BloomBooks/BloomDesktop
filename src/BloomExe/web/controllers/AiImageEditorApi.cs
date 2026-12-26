@@ -115,7 +115,7 @@ namespace Bloom.web.controllers
         private string _sessionBookFolderPath;
 
         // Where the files of the session are; see StartSession.
-        private string _sessionWorkingFolder;
+        private Func<string> _getSessionWorkingFolder;
 
         // The image formats the AI image editor can actually work with — the ones it can load
         // as input, and the raster formats it stores/serves/commits as results. Deliberately a
@@ -482,9 +482,13 @@ namespace Bloom.web.controllers
         /// selected book. Mints a session for it, and ends any earlier one. Returns what the AI image
         /// editor needs to start, whether in its window or without one (see AiImageRuns).
         /// </summary>
-        /// <param name="workingFolder">where the AI image editor's files go, if not in the selected
-        /// book: the working folder of the book that <paramref name="book"/> is a copy of</param>
-        internal LaunchReply StartSession(Bloom.Book.Book book, string workingFolder = null)
+        /// <param name="getWorkingFolder">where the AI image editor's files go, if not in the selected
+        /// book: the working folder of the book that <paramref name="book"/> is a copy of. Asked each
+        /// time, because the person can rename that book meanwhile.</param>
+        internal LaunchReply StartSession(
+            Bloom.Book.Book book,
+            Func<string> getWorkingFolder = null
+        )
         {
             _bookSelection.SelectBook(book);
             // Tear down any previous session.
@@ -492,8 +496,9 @@ namespace Bloom.web.controllers
 
             _sessionToken = Guid.NewGuid().ToString("N");
             _sessionBookFolderPath = book.FolderPath;
-            _sessionWorkingFolder =
-                workingFolder ?? Path.Combine(book.FolderPath, kWorkingFolderName);
+            _getSessionWorkingFolder =
+                getWorkingFolder
+                ?? (() => Path.Combine(_sessionBookFolderPath, kWorkingFolderName));
 
             // Unlike history, which is the source of truth and outlives every session, a
             // cropped rendering is good only for the launch that made it: the user can re-crop
@@ -541,7 +546,7 @@ namespace Bloom.web.controllers
                 },
                 // The history folder is the source of truth; enumerate it so images
                 // (and their sidecars) appear even when state.json doesn't list them.
-                history = EnumerateHistoryImages(_sessionWorkingFolder),
+                history = EnumerateHistoryImages(_getSessionWorkingFolder()),
                 references = Array.Empty<object>(),
                 // Bloom owns the OpenRouter key: supply the per-user stored key so the AI
                 // image editor doesn't have to ask for it again. It hands any newly
@@ -617,7 +622,7 @@ namespace Bloom.web.controllers
         {
             _sessionToken = null;
             _sessionBookFolderPath = null;
-            _sessionWorkingFolder = null;
+            _getSessionWorkingFolder = null;
         }
 
         /// <summary>
@@ -680,7 +685,7 @@ namespace Bloom.web.controllers
             }
 
             var relativePath = name.Replace('/', Path.DirectorySeparatorChar);
-            var fullPath = Path.Combine(_sessionWorkingFolder, relativePath);
+            var fullPath = Path.Combine(_getSessionWorkingFolder(), relativePath);
 
             switch (request.HttpMethod)
             {
@@ -864,7 +869,7 @@ namespace Bloom.web.controllers
             RegexOptions.Compiled
         );
 
-        private static bool IsImageFileName(string name) =>
+        internal static bool IsImageFileName(string name) =>
             AllowedImageExtensions.Contains(Path.GetExtension(name));
 
         /// <summary>

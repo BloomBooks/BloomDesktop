@@ -5,6 +5,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using Bloom.AiImages;
+using Bloom.Api;
 using Bloom.Book;
 using Bloom.CLI;
 using Bloom.SafeXml;
@@ -175,7 +176,7 @@ namespace BloomTests.AiImages
         // Make the folder of a book in a collection, as another program would find it.
         private string MakeBookFolder(string name, string id)
         {
-            var folder = Path.Combine(_testFolder.Path, "Renamed", name);
+            var folder = Path.Combine(_testFolder.Path, "Books", name);
             Directory.CreateDirectory(folder);
             RobustFile.WriteAllText(
                 Path.Combine(folder, "meta.json"),
@@ -199,54 +200,51 @@ namespace BloomTests.AiImages
         }
 
         [Test]
-        public void FollowRenamedBook_BringsTheHistoryToTheBook()
+        public void FindBook_FollowsTheBookToItsNewName()
         {
-            var started = DateTime.UtcNow;
-            var newFolder = MakeBookFolder("Our Story", "the-id");
-            var oldFolder = Path.Combine(Path.GetDirectoryName(newFolder), "My Story");
-            SaveInHistory(oldFolder, "abc", started.AddSeconds(5));
+            var sun = MakeBookFolder("Sun", "the-id");
+            var oldFolder = Path.Combine(Path.GetDirectoryName(sun), "Moon");
 
+            Assert.That(AiImageRuns.FindBook(sun, "the-id"), Is.EqualTo(sun));
+            Assert.That(AiImageRuns.FindBook(oldFolder, "the-id"), Is.EqualTo(sun));
+            Assert.That(AiImageRuns.FindBook(oldFolder, "no-such-id"), Is.EqualTo(oldFolder));
+            MakeBookFolder("Moon", "other-id");
             Assert.That(
-                AiImageRuns.FollowRenamedBook(newFolder, "the-id", started),
-                Is.Null,
-                "it is where it was"
+                AiImageRuns.FindBook(oldFolder, "the-id"),
+                Is.EqualTo(sun),
+                "another book has the old name now"
             );
-            Assert.That(
-                AiImageRuns.FollowRenamedBook(oldFolder, "the-id", started),
-                Is.EqualTo(newFolder)
-            );
-            Assert.That(
-                RobustFile.Exists(
-                    Path.Combine(newFolder, ".ai-image-editor", "history", "abc.png")
-                ),
-                Is.True
-            );
-            Assert.That(Directory.Exists(oldFolder), Is.False);
         }
 
         [Test]
-        public void FollowRenamedBook_AnotherBookHasTheOldName_KeepsThatBookAndItsHistory()
+        public void StartSession_BookIsRenamedMeanwhile_SavesInItsNewFolder()
         {
-            var started = DateTime.UtcNow;
-            var newFolder = MakeBookFolder("Sun", "the-id");
-            var other = MakeBookFolder("Moon", "other-id");
-            var ofOther = SaveInHistory(other, "old", started.AddDays(-1));
-            var ofRun = SaveInHistory(other, "new", started.AddSeconds(5));
+            var bookFolder = Path.Combine(_testFolder.Path, "Moon");
+            var selection = new BookSelection();
+            var api = new AiImageEditorApi(selection);
+            var server = new BloomServer(selection);
+            try
+            {
+                api.RegisterWithApiHandler(server.ApiHandler);
+                var session = api.StartSession(MakeBookWithPictures(), () => bookFolder);
+                bookFolder = Path.Combine(_testFolder.Path, "Sun");
+                ApiTest.PostString(
+                    server,
+                    $"aiImageEditor/file?session={session.sessionToken}&name=history/abc.json",
+                    "{}",
+                    ApiTest.ContentType.JSON
+                );
+            }
+            finally
+            {
+                RetiredTestServers.Retire(server);
+            }
 
             Assert.That(
-                AiImageRuns.FollowRenamedBook(other, "the-id", started),
-                Is.EqualTo(newFolder)
-            );
-
-            Assert.That(RobustFile.Exists(Path.Combine(other, "Moon.htm")), Is.True);
-            Assert.That(RobustFile.Exists(ofOther), Is.True);
-            Assert.That(RobustFile.Exists(ofRun), Is.False);
-            Assert.That(
-                RobustFile.Exists(
-                    Path.Combine(newFolder, ".ai-image-editor", "history", "new.png")
-                ),
+                RobustFile.Exists(Path.Combine(bookFolder, "history", "abc.json")),
                 Is.True
             );
+            Assert.That(Directory.Exists(Path.Combine(_testFolder.Path, "Moon")), Is.False);
         }
 
         [Test]
@@ -256,6 +254,8 @@ namespace BloomTests.AiImages
             var book = MakeBookFolder("Moon", "the-id");
             SaveInHistory(book, "old", started.AddDays(-1));
             var finished = SaveInHistory(book, "new", started.AddSeconds(5));
+            // What is left of a picture that could not be saved.
+            RobustFile.WriteAllText(Path.ChangeExtension(finished, "png.tmp"), "x");
 
             var reply = AiImageRuns.MakeReplyToBrokenRun(
                 new ApplicationException("It stopped."),
@@ -346,11 +346,8 @@ namespace BloomTests.AiImages
         [Test]
         public void CheckBookFolder_TeamCollection_RefusesOnlyWhatWritesInTheBook()
         {
-            var collection = Path.Combine(_testFolder.Path, "Team Books");
-            var book = Path.Combine(collection, "Cat");
-            Directory.CreateDirectory(book);
-            RobustFile.WriteAllText(Path.Combine(book, "meta.json"), "{}");
-            RobustFile.WriteAllText(Path.Combine(book, "Cat.htm"), "<html/>");
+            var book = MakeBookFolder("Cat", "the-id");
+            var collection = Path.GetDirectoryName(book);
             var request = new AiImagesRequest { Action = "run", BookFolder = book + "\\" };
             Assert.Throws<AiImageRuns.RefusedException>(
                 () => AiImageRuns.CheckBookFolder(request),
@@ -534,7 +531,7 @@ namespace BloomTests.AiImages
             const string kCrop = "width: 400px; left: -100px; top: -20px;";
             ImgOf(book, kPage1).SetAttribute("style", kCrop);
             var cropped = Shown(book, kPage1 + ":0");
-            Assert.That(cropped, Does.Contain(" -0.250 -0.050 0.500 0.250"));
+            Assert.That(cropped, Does.Contain(" -250 -50 500 250"));
 
             AssertRefusedAsChanged(book, "whole");
 
