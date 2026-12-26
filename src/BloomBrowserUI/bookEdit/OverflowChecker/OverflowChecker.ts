@@ -61,7 +61,7 @@ const editorsBeingWaitedFor = new WeakSet<ILoadingCkEditor>();
 
 // logically a function of OverflowChecker, but it doesn't need any member variables, and with the
 // way the old JQuery code here is messing with 'this', it's easier to just call it as an independent function
-function getElementsThatCanOverflowOrNeedToBeResized(
+export function getElementsThatCanOverflowOrNeedToBeResized(
     container: HTMLElement,
 ): HTMLElement[] {
     //NB: for some historical reason in March 2014 the calendar still uses textareas
@@ -87,7 +87,7 @@ function getElementsThatCanOverflowOrNeedToBeResized(
 }
 
 // BL-1260: a page with more boxes than this is not checked for overflow at all, and shows no marks.
-const kMaxBoxesToCheck = 30;
+export const kMaxBoxesToCheck = 30;
 
 // Whether the page was cleared because it had more than kMaxBoxesToCheck boxes, when it loaded or
 // since, so that, once it is back under the limit, all of its boxes are checked again. One flag is

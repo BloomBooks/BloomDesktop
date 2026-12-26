@@ -142,11 +142,18 @@ namespace Bloom.Book
         /// the dialog's log (BL-16893). A caller that wants the dialog to say what is happening
         /// writes that itself before calling (see UpdatePageLayoutIfNeededThen). It may be called on
         /// whatever thread this runs on; the progress objects we use marshal for themselves.
+        ///
+        /// <paramref name="textFitProblems"/>, if given, receives an entry for each page that has text
+        /// that does not fit, or that could not be checked for it. (The marks that show this in the
+        /// Edit tab are not saved in the book by this pass.)
+        ///
+        /// A page that fails throws a PageProcessingException, which says which page.
         /// </summary>
         public static int ProcessBook(
             Book book,
             bool fitImageTextSplits = false,
-            IProgress progress = null
+            IProgress progress = null,
+            List<PageTextFit> textFitProblems = null
         )
         {
             // Drop the status lines (see the summary); the percent, warnings and errors still get
@@ -246,7 +253,24 @@ namespace Bloom.Book
                     foreach (var page in pages)
                     {
                         pageIndex++;
-                        ProcessOnePage(book, browser, page, fitImageTextSplits);
+                        var pageIdentity = PageIdentity.Of(page, pageIndex);
+                        PageTextFit textFit;
+                        try
+                        {
+                            textFit = ProcessOnePage(
+                                book,
+                                browser,
+                                page,
+                                pageIdentity,
+                                fitImageTextSplits
+                            );
+                        }
+                        catch (Exception e)
+                        {
+                            throw new PageProcessingException(pageIdentity, e);
+                        }
+                        if (textFit.IsWorthReporting)
+                            textFitProblems?.Add(textFit);
 
                         // We deliberately do NOT write a per-page status message here. The progress
                         // dialog is determinate, so the percent bar already shows how far we are; a
@@ -674,10 +698,15 @@ namespace Bloom.Book
             SIL.Reporting.Logger.WriteEvent(line);
         }
 
-        private static void ProcessOnePage(
+        /// <summary>
+        /// Load one page off-screen, let its own code lay it out, and put the result in the book.
+        /// Returns whether its text fits.
+        /// </summary>
+        private static PageTextFit ProcessOnePage(
             Book book,
             OffScreenBrowser browser,
             IPage page,
+            PageIdentity pageIdentity,
             bool fitImageTextSplits
         )
         {
@@ -738,20 +767,25 @@ namespace Bloom.Book
                 $"window.editablePageBundle.captureContentForExternalProcessing({(fitImageTextSplits ? "true" : "false")})"
             );
 
-            var pageContent = WaitForJavascriptResult(
+            var captured = WaitForJavascriptResult(
                 browser,
                 "window.__bloomExternalPageContent || ''",
                 "the page content to be captured",
                 page.Id
             );
 
-            if (pageContent.StartsWith("ERROR:", StringComparison.Ordinal))
+            if (captured.StartsWith("ERROR:", StringComparison.Ordinal))
             {
                 throw new ApplicationException(
-                    $"process-book: failed to capture page {page.Id}: {pageContent}"
+                    $"process-book: failed to capture page {page.Id}: {captured}"
                 );
             }
 
+            var textFit = PageTextFit.FromCapturedContent(
+                pageIdentity,
+                captured,
+                out var pageContent
+            );
             var editedDom = EditingModel.GetEditedPageDomFromBrowserContent(pageContent);
             // Force a full update so shared/derived data (titles, metadata) is sucked in, matching
             // what the live editor does when leaving a page that changed such data. We delay the
@@ -762,6 +796,7 @@ namespace Bloom.Book
                 needToDoFullSave: true,
                 anythingChanged: out _
             );
+            return textFit;
         }
 
         /// <summary>

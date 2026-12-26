@@ -96,6 +96,20 @@ namespace Bloom.Book
             FixDefaultsIfAppropriate();
         }
 
+        /// <summary>Whether this book was made from the Playground book.</summary>
+        public bool IsPlayground =>
+            BookLineage?.Contains("aeb176bc-76fa-44e2-bb9d-6350698fce47") ?? false;
+
+        /// <summary>
+        /// Whether this is the folder of a book, judged by the two files that every book has.
+        /// (CommandLineBookUploader.IsBookFolder also takes a book that has lost its meta.json.)
+        /// </summary>
+        internal static bool IsBookFolder(string folder) =>
+            RobustFile.Exists(Path.Combine(folder, MetaDataFileName))
+            && !string.IsNullOrEmpty(
+                BookStorage.FindBookHtmlInFolder(folder, notifyIfFolderMissing: false)
+            );
+
         public void UpdateFromDisk()
         {
             _metadata = BookMetaData.FromFolder(FolderPath);
