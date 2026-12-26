@@ -23,11 +23,7 @@ import { AiChatUsage } from "./AiChatUsage";
 import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
-import {
-    setAiChatOpen,
-    useAiChatOpen,
-    wasAiChatOpenedByPerson,
-} from "./aiChatOpen";
+import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
 
@@ -43,11 +39,9 @@ export const AiChatSidebar: React.FunctionComponent = () => {
 };
 
 const TabOrSidebar: React.FunctionComponent = () => {
-    const open = useAiChatOpen();
-    if (open === undefined) return null;
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
     // the chat.
-    return open ? <OpenSidebar /> : <OpenerTab />;
+    return useAiChatOpen() ? <OpenSidebar /> : <OpenerTab />;
 };
 
 // The tab that opens the sidebar. It lies over the right edge of whatever Bloom is showing, so that it
@@ -59,8 +53,7 @@ const OpenerTab: React.FunctionComponent = () => (
         data-testid="ai-helper-tab"
         onClick={() => {
             setAiChatOpen(true);
-            // For analytics. Not when the sidebar mounts, since it also does that by itself when
-            // Bloom has remembered that it was open.
+            // For analytics.
             post("aiChat/opened");
         }}
         css={css`
@@ -129,16 +122,12 @@ const OpenSidebar: React.FunctionComponent = () => {
         !conversation.inTeamCollection;
 
     // Start the AI when the person opens the sidebar, so that it can read the guide while they are still
-    // thinking about what to say. That uses some of their plan, so when the sidebar only appears because it
-    // was open the last time, we wait until they go to the box for messages. This is an effect because it reacts
-    // to the state that we get from C#. After a problem, the person has to start it again.
-    const [isWanted, setIsWanted] = React.useState(wasAiChatOpenedByPerson);
+    // thinking about what to say. This is an effect because it reacts to the state that we get from C#. After a
+    // problem, the person has to start it again.
     const shouldStart =
-        isWanted &&
         canUseAi &&
         !!conversation.assistant &&
         conversation.status === "off" &&
-        // There can be an offer to undo what an AI was doing when Bloom closed.
         !conversation.messages.some((m) => m.kind === "problem");
     React.useEffect(() => {
         if (shouldStart) post("aiChat/start");
@@ -191,8 +180,6 @@ const OpenSidebar: React.FunctionComponent = () => {
                 <AiChatComposer
                     status={conversation.status}
                     unsent={conversation.unsent}
-                    focusAtOnce={isWanted}
-                    onUse={() => setIsWanted(true)}
                 />
                 <AiChatUsage usage={conversation.usage} />
                 {conversation.credit && (

@@ -157,7 +157,6 @@ namespace BloomTests.AiChat
             ExperimentalFeatures.SetValue(ExperimentalFeatures.kAiHelper, isOn);
 
         [TestCase("conversation", HttpMethods.Get)]
-        [TestCase("isOpen", HttpMethods.Get)]
         [TestCase("assistants", HttpMethods.Get)]
         [TestCase("opened", HttpMethods.Post)]
         [TestCase("start", HttpMethods.Post)]
@@ -760,41 +759,6 @@ namespace BloomTests.AiChat
             finally
             {
                 Settings.Default.SendAiTranscripts = original;
-                Settings.Default.Save();
-            }
-        }
-
-        [Test]
-        public async Task IsOpen_IsSavedForTheUser_ButIsFalseWhereTheAiHelperDoesNotWork()
-        {
-            var original = Settings.Default.AiChatOpen;
-            try
-            {
-                UseCollection(null, SubscriptionTier.Pro);
-                foreach (var wanted in new[] { false, true })
-                {
-                    await Post("isOpen", wanted);
-
-                    // Forget what was not saved.
-                    Settings.Default.Reload();
-                    Assert.That(Settings.Default.AiChatOpen, Is.EqualTo(wanted));
-                    Assert.That(
-                        await Request("isOpen", HttpMethods.Get),
-                        Is.EqualTo(wanted ? "true" : "false")
-                    );
-                }
-
-                UseCollection(null, SubscriptionTier.Basic);
-                Assert.That(await Request("isOpen", HttpMethods.Get), Is.EqualTo("false"));
-                using var folder = new TemporaryFolder("AiChatApiTests_IsOpen");
-                UseTeamCollection(folder.FolderPath, SubscriptionTier.Pro);
-                Assert.That(await Request("isOpen", HttpMethods.Get), Is.EqualTo("false"));
-                Assert.That(Settings.Default.AiChatOpen, Is.True, "for the next collection");
-                Assert.That(_events, Is.Empty, "only a person who opens it counts");
-            }
-            finally
-            {
-                Settings.Default.AiChatOpen = original;
                 Settings.Default.Save();
             }
         }
@@ -1807,7 +1771,7 @@ namespace BloomTests.AiChat
         public async Task Opened_SendsAnEvent()
         {
             await Request("conversation", HttpMethods.Get);
-            Assert.That(_events, Is.Empty, "the sidebar can appear by itself");
+            Assert.That(_events, Is.Empty, "only a person who opens it counts");
 
             await Request("opened", HttpMethods.Post);
 

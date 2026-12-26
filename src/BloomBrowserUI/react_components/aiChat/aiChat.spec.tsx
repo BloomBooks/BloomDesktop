@@ -35,16 +35,11 @@ function show(element: React.ReactElement): HTMLElement {
     return getTestRoot();
 }
 
-beforeEach(() => {
-    vi.spyOn(bloomApi, "postBoolean").mockImplementation(
-        () => undefined as never,
-    );
-});
-
 afterEach(() => {
     act(() => root?.unmount());
     root = undefined;
     removeTestRoot();
+    setAiChatOpen(false);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
@@ -284,7 +279,7 @@ describe("AiChatMessages", () => {
 });
 
 describe("AiChatSidebar", () => {
-    it("tells Bloom that it was opened when the person clicks the tab, not when it appears by itself", () => {
+    it("starts closed, and tells Bloom when the person opens it", () => {
         const post = vi
             .spyOn(bloomApi, "post")
             .mockImplementation(() => undefined as never);
@@ -292,12 +287,6 @@ describe("AiChatSidebar", () => {
         vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
             visible: true,
         } as featureStatus.FeatureStatus);
-        setAiChatOpen(true);
-        show(<AiChatSidebar />);
-        expect(post).not.toHaveBeenCalled();
-        act(() => root!.unmount());
-
-        setAiChatOpen(false);
         const page = show(<AiChatSidebar />);
         act(() =>
             page
@@ -305,6 +294,7 @@ describe("AiChatSidebar", () => {
                 .click(),
         );
         expect(post.mock.calls).toEqual([["aiChat/opened"]]);
+        expect(page.querySelector('[data-testid="ai-helper-tab"]')).toBeNull();
     });
 
     it.each([
@@ -397,93 +387,6 @@ describe("AiChatSidebar as an experimental feature", () => {
         ).toContain("Subscription.RequiredTierForFeatureSentence");
         expect(page.querySelector("textarea")).toBeNull();
         expect(post).not.toHaveBeenCalled();
-    });
-});
-
-describe("AiChatSidebar that was left open", () => {
-    // Bloom remembers this, and shows the sidebar by itself the next time.
-    const showLeft = async (
-        isOpen: boolean,
-        messages: IAiChatMessage[] = [],
-    ): Promise<[HTMLElement, () => unknown[]]> => {
-        vi.resetModules();
-        const { AiChatSidebar: FreshSidebar } = await import("./AiChatSidebar");
-        const api = await import("../../utils/bloomApi");
-        const status = await import("../featureStatus");
-        const post = vi
-            .spyOn(api, "post")
-            .mockImplementation(() => undefined as never);
-        vi.spyOn(api, "get").mockImplementation((url, callback) =>
-            callback({
-                data:
-                    url === "aiChat/isOpen"
-                        ? isOpen
-                        : {
-                              assistant: "claude",
-                              status: "off",
-                              messages,
-                              usage: [],
-                              models: { models: [], model: "", thinking: "" },
-                              inTeamCollection: false,
-                          },
-            } as never),
-        );
-        vi.spyOn(status, "useGetFeatureStatus").mockReturnValue({
-            visible: true,
-            enabled: true,
-        } as featureStatus.FeatureStatus);
-        return [
-            show(<FreshSidebar />),
-            () => post.mock.calls.map((call) => call[0]),
-        ];
-    };
-
-    it("starts no AI until the person goes to the box for messages", async () => {
-        const [page, posted] = await showLeft(true);
-        const input = page.querySelector("textarea")!;
-        expect(document.activeElement).not.toBe(input);
-        expect(posted()).toEqual([]);
-
-        act(() => input.focus());
-        expect(posted()).toEqual(["aiChat/start"]);
-    });
-
-    it("offers to undo what an AI was doing when Bloom closed, and starts no AI for that", async () => {
-        const [page, posted] = await showLeft(true, [
-            {
-                id: "a",
-                kind: "assistant",
-                text: "Bloom closed before I was done",
-                images: [],
-                undo: "available",
-            },
-        ]);
-        expect(
-            page.querySelector('[data-testid="ai-chat-undo"]'),
-        ).not.toBeNull();
-        expect(posted()).toEqual([]);
-
-        act(() => page.querySelector("textarea")!.focus());
-        expect(posted()).toEqual(["aiChat/start"]);
-    });
-
-    it("stays closed if Bloom says so", async () => {
-        const [page] = await showLeft(false);
-        expect(
-            page.querySelector('[data-testid="ai-chat-sidebar"]'),
-        ).toBeNull();
-        expect(
-            page.querySelector('[data-testid="ai-helper-tab"]'),
-        ).not.toBeNull();
-    });
-
-    it("tells Bloom when the person opens or closes it", () => {
-        setAiChatOpen(true);
-        setAiChatOpen(false);
-        expect(vi.mocked(bloomApi.postBoolean).mock.calls).toEqual([
-            ["aiChat/isOpen", true],
-            ["aiChat/isOpen", false],
-        ]);
     });
 });
 
@@ -1286,13 +1189,7 @@ describe("AiChatComposer", () => {
             const post = vi
                 .spyOn(bloomApi, "postJson")
                 .mockResolvedValue({ data: taken } as never);
-            const page = show(
-                <AiChatComposer
-                    status={status}
-                    focusAtOnce={true}
-                    onUse={() => {}}
-                />,
-            );
+            const page = show(<AiChatComposer status={status} />);
             const input = page.querySelector("textarea")!;
             act(() => {
                 // React notices a change only through the element's own setter.
@@ -1329,7 +1226,7 @@ function type(page: HTMLElement, text: string) {
 }
 
 const Composer: React.FunctionComponent<{ status: AiChatStatus }> = (props) => (
-    <AiChatComposer status={props.status} focusAtOnce={true} onUse={() => {}} />
+    <AiChatComposer status={props.status} />
 );
 
 describe("what the person has typed and not sent", () => {
@@ -1351,8 +1248,6 @@ describe("what the person has typed and not sent", () => {
                         text: "Make it blue",
                         images: ["data:image/png;base64,AAEC"],
                     }}
-                    focusAtOnce={true}
-                    onUse={() => {}}
                 />,
             );
             return {

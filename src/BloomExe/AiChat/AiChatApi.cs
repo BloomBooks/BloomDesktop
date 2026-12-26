@@ -260,25 +260,7 @@ namespace Bloom.AiChat
 
             // GET the whole conversation, for a sidebar that has just appeared.
             Register("conversation", HandleConversation);
-            // GET or POST whether the sidebar is open. We remember that for the person, but it stays closed in a collection in
-            // which it does not work.
-            Register(
-                "isOpen",
-                request =>
-                {
-                    if (request.HttpMethod == HttpMethods.Get)
-                    {
-                        request.ReplyWithBoolean(
-                            Settings.Default.AiChatOpen && WorksInThisCollection
-                        );
-                        return;
-                    }
-                    Settings.Default.AiChatOpen = request.RequiredPostBooleanAsJson();
-                    Settings.Default.Save();
-                    request.PostSucceeded();
-                }
-            );
-            // POST when the person opens the sidebar, but not when it appears by itself.
+            // POST when the person opens the sidebar.
             Register("opened", HandleOpened);
             // GET ?again=... which AI programs are on this computer. To find out takes a second or two, so we remember it,
             // unless "again" is true. If one of them takes longer, we reply without it (see AiAssistantInfo.whyUnknown), and
@@ -585,11 +567,6 @@ namespace Bloom.AiChat
         /// <summary>Whether the person has turned on this experimental feature.</summary>
         internal static bool IsTurnedOn =>
             ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kAiHelper);
-
-        private bool WorksInThisCollection =>
-            IsTurnedOn
-            && SubscriptionIncludesAiChat
-            && !_collectionModel.IsEditableCollectionATeamCollection;
 
         /// <summary>Remember whether somebody is signed in to an AI. Call it inside the lock.</summary>
         private void NoteSignedIn(string id, bool signedIn)
