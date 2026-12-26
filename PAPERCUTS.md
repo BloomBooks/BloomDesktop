@@ -19,6 +19,18 @@ House rules:
 
 ---
 
+## 2026-12-25 — A passing vitest run ends with jsdom errors in its log
+
+- **Cut:** `vitest related --run` over the canvas element manager's files passes (84 files, 1341 tests, exit 0) and its log ends with several `Error: Uncaught [ReferenceError: Element is not defined]` from jsdom's `mutation-observers.js`, thrown as the environment is torn down. An agent that searches the log for "Error" reads a green run as a failed one, and a real error would hide among them.
+- **Idea:** Find the mutation observer that is still connected at teardown (the stack names none) and disconnect it in `vitest.setup.ts`'s cleanup.
+- **Context:** BL-17003, PR 8451. Claude Fable 5.2 following a prompt from John Thomson.
+
+## 2026-12-25 — Nothing lints an e2e spec
+
+- **Cut:** `src/BloomE2E` has no ESLint of its own (its `typecheck` script is its only check). Run from `src/BloomBrowserUI`, `pnpm exec prettier --check ../BloomE2E/tests/x.spec.ts` works, but `pnpm exec eslint` on the same path answers "File ignored because outside of base path". So no command lints an e2e spec.
+- **Idea:** Give `src/BloomE2E` a `lint` script that uses the front end's ESLint configuration, and run it from lint-staged for `src/BloomE2E/**/*.ts`.
+- **Context:** BL-17003, PR 8451. Claude Fable 5.2 following a prompt from John Thomson.
+
 ## 2026-12-18 — `pnpm typecheck` in `src/BloomE2E` fails on `master`
 
 - **Cut:** `pnpm --dir src/BloomE2E typecheck` exits 1 on `master` (`e612295d6b`): `scripts/checkTimeouts.mjs` lists 19 deadlines written as bare numbers, in 2 helpers and 9 specs. So a branch cannot use that command to check its own e2e changes, and has to read the list to see that none of the 19 is its own.

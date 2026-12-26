@@ -17,31 +17,43 @@ Stages 0 and 1 are on `master`, and so is the undo work that followed them: tabl
 images as entries on the one stack, and the undo keys routed to it. Stage 2b is in review.
 **Stage 3, the replacement of CKEditor itself, is next and has not started.** John answered the
 plan's questions on 2026-12-25 (PLAN.md §10, decisions 11 to 15): typing is recorded on the stack
-that is on `master`, and each slice merges to `master` switched off after his review. PLAN.md §0
-is the summary.
+that is on `master`, and each slice merges to `master` switched off after his review. The two
+experiments that an agent can run were done the same day (PLAN.md §12.3 and §12.4), and the plan
+now holds their results. The experiment that needs a person (PLAN.md §12.5) waits for John.
+PLAN.md §0 is the summary.
 
 | Branch | What | State |
 | --- | --- | --- |
-| `BL-6681-plan-update` | The plan update of 2026-12-18 and the decisions of 2026-12-25 (docs only). Draft PR 9325 | For John's review |
+| `BL-6681-plan-update` | The plan update of 2026-12-18, the decisions of 2026-12-25, and the results of the experiments of 2026-12-25 (docs only). Draft PR 9325 | For John's review |
 | `BL-17003-undo-delete-canvas-element` | Stage 2b: undo deleting a canvas element. Draft PR 8451, card BL-17003 | Rebased onto `master`, pushed 2026-12-25, PR retargeted to `master`. A draft for John's review; worktree `C:\wt\BL-17003` |
-| `BL-6681-spike-no-ckeditor` | The experiments of PLAN.md §12: a flag that starts the Edit tab without CKEditor, the fixture's suite-wide switch, a probe spec, and the throwaway slice of §12.3 | Throwaway, no PR. Never merge it; slice 3.0 redoes its real edits properly. On GitHub only while the run of §12.4 needs it |
+| `BL-6681-spike-no-ckeditor` | The experiments of PLAN.md §12: a flag that starts the Edit tab without CKEditor, the fixture's suite-wide switch, a probe spec, and the throwaway slice of §12.3 | Throwaway, no PR. Never merge it; slice 3.0 redoes its real edits properly. Local only: its copy on GitHub was deleted on 2026-12-25, after the CI run of §12.4. Kept for the hour at the keyboard of §12.5 |
 | `BL-6681-bug-repros` | The scripts that reproduce four bugs found in September 2026 (table in the 2026-10-01 entry) | Kept for whenever those bugs are filed |
 | `BL-17020-*` (Hatton's) | The page history, a different undo engine (PLAN.md §4.15) | Draft PRs, untouched since 2026-10-31. Not ours. This project redoes the changes of its preparation PR 8521 (PLAN.md §6) |
 
 ## Next actions
 
-1. **John reviews** the plan PR (9325) and PR 8451, and says when Stage 3 may start.
-2. **Slice 3.0** (PLAN.md §6): the flag done properly, the guards, the fixture's variable, the
-   nightly's second pass, and `FLAG-ON-BASELINE.md` for the whole suite, starting from the list
-   that the run of §12.4 produced. It gets its own card under BL-6681 and a branch named for that
-   card.
+1. **John reviews the updated plan** (PR 9325) before any full-scale implementation starts, and
+   says when Stage 3 may start. The plan changed on 2026-12-25 with the results of the
+   experiments of PLAN.md §12.3 and §12.4, and it asks him two questions (PLAN.md §10, "Still
+   open on 2026-12-25"): when the next release goes to beta, and how many undo steps the stack
+   keeps once typing is on it. PR 8451 waits for his review too.
+2. **Slice 3.0** (PLAN.md §6), after that review: the flag done properly, the guards, the
+   fixture's variable, the nightly's second pass, and `FLAG-ON-BASELINE.md` for the whole suite.
+   The run of §12.4 gives the list to start from, and the baseline itself is a second whole-suite
+   run that is made when the guards are in. Slice 3.0 also has to find the cause of the two
+   failures of §12.4 that have no known cause (a Choose Word button that takes no typing, and a
+   visit to a page that writes the page). It gets its own card under BL-6681 and a branch named for that card.
 3. **The first preparation PR from Hatton's PR 8521** (the reader tools stop rewriting text boxes;
-   PLAN.md §6, "Preparation from PR 8521"), which slice 3.2 needs. It is independent of slices 3.0
-   and 3.1 and can be done beside them.
+   PLAN.md §6, "Preparation from PR 8521"). It is best done before slice 3.2, but the experiment
+   of §12.3 showed that slice 3.2 does not depend on it. It is independent of slices 3.0 and 3.1
+   and can be done beside them.
 4. **Slice 3.1**: the pure engines, one new file each, which several agents can write at once.
 5. Then slices 3.2 to 3.6 in order, each lowering the count of e2e specs that fail with the flag on.
-6. **A person spends an hour at the keyboard** on the checklist of PLAN.md §12.5 (Keyman, an IME,
-   voice typing), on a build of the spike branch or of slice 3.2.
+6. **John spends an hour at the keyboard** on the checklist of PLAN.md §12.5 (Keyman, an IME,
+   voice typing, the physical undo keys), on a build of the spike branch. Before that hour an
+   agent adds the `BLOOM_NEW_TEXT_EDITOR` variable to the spike branch and builds it, because the
+   spike has no switch that a person can use. The hour blocks nothing before slice 3.2, which
+   uses what it finds.
 
 Standing chores while a branch is open (PLAN.md §5.3, §5.5): merge `origin/master` in if it lives
 longer than a few days; run the nightly on it if it changes editing and lives more than a week.
@@ -1187,3 +1199,61 @@ PR 8451 still shows the October commits and still targets the merged branch
 **Branches.** The table at the top of this file is current. `BL-6681-spike-no-ckeditor` is local
 and holds the experiments' code; it is pushed only if John wants the whole suite run on CI
 (question 4 in §10).
+
+### 2026-12-25 — experiments 12.3 and 12.4 run; the plan updated with their results
+
+John answered the plan's questions on this day. His answers are decisions 11 to 15 in PLAN.md
+§10 and are not repeated here. Decision 14 started the two experiments that an agent can run,
+and both were finished the same day.
+
+**Experiment 12.3, a throwaway slice of typing and undo (PLAN.md §12.3).** On the spike branch,
+about 830 lines of throwaway code recorded typing as box snapshots on the stack and kept the
+caret through the markup pass with offset anchors. Both design decisions that slice 3.2 rests on
+held. Of BL-17020's two undo specs, run against the stack as they are, 11 of 12 tests and 4 of 5
+passed, and the two tests that failed assert things that are not behaviour of typing undo.
+Typing, picture changes and table rows undid in one order. A snapshot took 0.1 ms and a restore
+2.1 ms at the 95th percentile, against targets of 5 ms and 50 ms. Of the 49 text-editing spec
+files, 30 failed in the one run of all 49 (35 on 2026-12-18), and 29 once `tables-extended`
+passed after a later fix; four of those fail because of what they assert. The success criterion
+that was written before the run, that twelve named files pass, was not met: six pass, five fail
+at a behaviour that a later slice owns, and one fails one test that reads CKEditor's private
+state. The experiment found three things that the plan did not have: the new editor must split
+the text node at the caret before a Backspace or Delete, as CKEditor does, or the Devanagari
+edit of BL-17288 goes wrong; the undo keys that are pressed in the toolbox or in the top bar
+have to be sent to the page's stack; and every text box needs `tabindex="0"`, which CKEditor
+sets, or no box has the focus when a page loads. No whole-suite run was made with the slice in.
+
+**Experiment 12.4, the whole e2e suite on CI with CKEditor not loaded (PLAN.md §12.4).** 138 of
+624 spec files failed only without CKEditor: 35 of the 49 text-editing files, which are the
+same 35 as on 2026-12-18, and 103 files outside the 49. 101 of the 138 stand behind the guards
+of slice 3.0. Two failures have no known cause: typing into a Choose Word button's text box
+leaves it empty, and a visit to a page of a reference book writes the page. Slice 3.0 has to
+find the cause of both. Every other failure has a cause that the plan already names. The run was made at the spike branch's first commit, `f97dc54e48`, before the slice of
+§12.3 existed.
+
+**What changed in the plan.** §12.3 and §12.4 hold the results, and §12.5 holds the checklist
+for the hour at the keyboard. From experiment 12.3: §2.1 (the Devanagari split is ported, and
+the order of undo across typing and pictures changes for the user), §4.1 (the limit of 50
+entries is an open question for typing), §4.3 (the anchor counts characters and "atoms"; the
+split at the caret; no anchor when nothing can rewrite the box), §4.4 (the listeners that
+closing a typing transaction takes), §4.6 (a word boundary does not close a transaction; find
+the case that needs islands before building them), §4.11 (the measured cost), §4.12 (notes for
+slice 3.0), §4.14 (item 26, `tabindex`), §4.15 (which parts of BL-17020's specs come over), and
+§6 (slice 3.2's undo keys in the other frames, its four spec files with new expectations, its
+exit, and where the progress measure stood).
+
+**Two questions wait for John** in PLAN.md §10, "Still open on 2026-12-25": when the next
+release goes to beta, and how many undo steps the stack keeps once typing is on it. PLAN.md §4.6
+holds a third, conditional one: if no case can be found in which a picture needs an island,
+whether islands wait for tables in the text, which §10 decision 9 does not allow as it stands.
+
+**The spike branch is local only.** Its copy on GitHub was deleted on 2026-12-25, after the CI
+run of §12.4. Locally, in the main worktree, it holds the commits `f97dc54e48`, `32b5139867`,
+`2c2c60703e` and `ab48efe16c` (the `tabindex` change).
+
+**Experiment 12.5 waits for John.** It needs a person at the keyboard for about an hour. Its
+checklist is in PLAN.md §12.5, and an agent has to add the `BLOOM_NEW_TEXT_EDITOR` variable to
+the spike branch and build it first.
+
+**Next.** John reviews the updated plan (PR 9325) before any full-scale implementation starts.
+Slice 3.0 follows that review ("Next actions", above).

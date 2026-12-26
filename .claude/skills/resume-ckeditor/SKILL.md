@@ -25,8 +25,8 @@ moving `master`. Its state lives in `docs/retire-ckeditor/`, not in any session'
    flight; that is the normal resting state between stages, not a sign something was lost.
 
 3. **Check for drift.** Other work lands on `master` continuously. Before continuing a stage,
-   confirm the files it touches still look the way the plan assumes — the plan cites specific
-   `file:line` locations, and those move. If a citation has gone stale, fix the plan text as part
+   confirm the files it touches still look the way the plan assumes — the plan cites files and
+   functions, and those get renamed and moved. If a citation has gone stale, fix the plan text as part
    of the work; a plan nobody trusts is worse than no plan.
 
 4. **Continue from the next unchecked item** in PROGRESS.md's "Next actions". Confirm with the
