@@ -22,6 +22,10 @@ import {
 } from "../helpers/bookMaking";
 import { readBookId, selectBook } from "../helpers/collection";
 import { typeWithKeys } from "../helpers/keys";
+import {
+    publishDestinationTab,
+    selectPublishDestination,
+} from "../helpers/publish";
 import { getTabs, switchTab, waitForActiveTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
@@ -238,4 +242,23 @@ test("while a program changes a book, the person can go on with another one", as
     await switchTab(page, "collection");
     expect(readHtml(locked)).toContain("After the program");
     expect(readSummary(locked)).toBe("Renamed Meanwhile");
+});
+
+test("a program changes a book in the Publish tab, which then no longer offers what it made before", async ({
+    page,
+}) => {
+    const folder = await makeBasicBookWithText(page, "Published Before");
+    const bookId = readBookId(folder);
+    await selectPublishDestination(page, "PDF & Print");
+    const pdfTool = publishDestinationTab(page, "PDF & Print");
+    await expect(pdfTool).toHaveAttribute("aria-selected", "true");
+
+    const locked = await lockBook(page, folder);
+    await expect(lockBar(page)).toBeVisible();
+    changeFiles(locked, "Published Before.", "Corrected.");
+    await sayBookIsChanged(page, bookId);
+
+    await waitForActiveTab(page, "publish");
+    await expect(lockBar(page)).toBeHidden();
+    await expect(pdfTool).toHaveAttribute("aria-selected", "false");
 });

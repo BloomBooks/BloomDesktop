@@ -1241,6 +1241,12 @@ namespace Bloom.web.controllers
 
             if (pageToReturnTo != null)
                 _editingModel.ReturnToPageAfterReload(pageToReturnTo);
+            else if (
+                keepPlace
+                && selected?.ID == id
+                && _tabSelection.ActiveTab == WorkspaceTab.publish
+            )
+                _editingModel.OpenPublishTabAgain();
         }
 
         private void HandleUpdateBook(ApiRequest request)

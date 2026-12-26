@@ -1300,6 +1300,16 @@ namespace Bloom.Edit
         }
 
         /// <summary>
+        /// Leave the Publish tab and come back to it, so that it no longer offers what it made from the
+        /// book before the book was reloaded.
+        /// </summary>
+        public void OpenPublishTabAgain()
+        {
+            _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.collection);
+            _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.publish);
+        }
+
+        /// <summary>
         /// The code invoked by the state machine to actually start the editable page browser navigating
         /// to a particular page. Anything that needs saving on the current page should already have been saved.
         /// </summary>

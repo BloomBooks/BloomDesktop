@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useMonitorBookSelection } from "../../app/selectedBook";
 import { get, postString } from "../../utils/bloomApi";
+import { useMountEffect } from "../../utils/useMountEffect";
 import { useSubscribeToWebSocketForObjectInMessageParam } from "../../utils/WebSocketManager";
 
 // A book that an AI is changing. See BookLocks.cs, which keeps the list, and BookLockApi.cs.
@@ -24,11 +25,11 @@ export function useLockOfSelectedBook(): ILockedBook | undefined {
     );
     // An effect, because this gets the initial state from outside of React. Bloom's window can load again
     // while an AI is at work.
-    React.useEffect(() => {
+    useMountEffect(() => {
         get("bookLock/lockedBooks", (result) => {
             if (!hasNews.current) setLockedBooks(result.data);
         });
-    }, []);
+    });
     return lockedBooks.find((book) => book.id === bookId);
 }
 

@@ -119,8 +119,9 @@ namespace Bloom.ExternalPrograms
                     return;
                 _takenBack.Add(id);
             }
-            Changed?.Invoke();
+            // In this order, so that the person can type on the page only when it shows the book as the AI left it.
             MustReadAgain?.Invoke(id);
+            Changed?.Invoke();
         }
 
         /// <summary>

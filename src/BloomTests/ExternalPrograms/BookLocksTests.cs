@@ -96,9 +96,16 @@ namespace BloomTests.ExternalPrograms
         public void TakeBack_EndsTheLockAndHasTheBookReadAgain_AndIsRememberedUntilTheNextLock()
         {
             Lock("cat");
+            var hadToReadWhenTold = false;
+            _locks.Changed += () => hadToReadWhenTold = _toReadAgain.Contains("cat");
 
             _locks.TakeBack("cat");
 
+            Assert.That(
+                hadToReadWhenTold,
+                Is.True,
+                "the page must not be given back before the book is read again"
+            );
             Assert.That(_locks.All, Is.Empty);
             Assert.That(_toReadAgain, Is.EqualTo(new[] { "cat" }));
             Assert.That(_locks.WasTakenBack("cat"), Is.True);
