@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Bloom.AiImages;
 using Bloom.Book;
@@ -51,11 +52,14 @@ namespace Bloom.CLI
         {
             try
             {
-                var request = JsonConvert.DeserializeObject<AiImagesRequest>(
-                    RobustFile.ReadAllText(options.RequestFile)
-                );
+                var request =
+                    JsonConvert.DeserializeObject<AiImagesRequest>(
+                        RobustFile.ReadAllText(options.RequestFile)
+                    ) ?? throw new AiImageRuns.RefusedException("The request file is empty.");
                 AiImageRuns.CheckBookFolder(request);
-                var settingsPath = AiImageRuns.GetCollectionSettingsPath(request.BookFolder);
+                var settingsPath = CollectionSettings.GetSettingsFilePath(
+                    Path.GetDirectoryName(request.BookFolder)
+                );
                 switch (request.Action)
                 {
                     case "tools":
@@ -63,24 +67,26 @@ namespace Bloom.CLI
                     case "run":
                         return await AskEditorAboutCopy(request, settingsPath);
                     case "apply":
-                        if (new CollectionLock(settingsPath).IsOpenInAnotherBloom())
-                            throw new AiImageRuns.RefusedException(
-                                "Bloom has this collection open. Have that Bloom do this (external/ai-images)."
-                            );
+                        RefuseIfOpen(new CollectionLock(settingsPath).IsOpenInAnotherBloom());
                         return await InCollection(
                             settingsPath,
                             context =>
-                                AiImageRuns.Apply(
-                                    context.BookServer.GetBookFromBookInfo(
-                                        new BookInfo(
-                                            request.BookFolder,
-                                            true,
-                                            new AlwaysEditSaveContext()
-                                        )
-                                    ),
+                            {
+                                var book = context.BookServer.GetBookFromBookInfo(
+                                    new BookInfo(
+                                        request.BookFolder,
+                                        true,
+                                        new AlwaysEditSaveContext()
+                                    )
+                                );
+                                // Somebody can have opened it since, and that Bloom does not know of us.
+                                RefuseIfOpen(context.IsCollectionOpenInAnotherBloom);
+                                return AiImageRuns.Apply(
+                                    book,
                                     request.Results,
                                     request.ReplaceChanged
-                                )
+                                );
+                            }
                         );
                     default:
                         throw new AiImageRuns.RefusedException(
@@ -88,16 +94,21 @@ namespace Bloom.CLI
                         );
                 }
             }
-            catch (AiImageRuns.RefusedException e)
-            {
-                return e.ToReply();
-            }
             catch (Exception e)
             {
-                SIL.Reporting.Logger.WriteError("aiImages failed", e);
-                Console.Error.WriteLine(e);
-                return new AiImagesReply { Error = e.Message };
+                return AiImageRuns.MakeErrorReply(e);
             }
+        }
+
+        /// <summary>
+        /// Refuse to change a book that another Bloom could save its own older copy over.
+        /// </summary>
+        private static void RefuseIfOpen(bool isOpenInAnotherBloom)
+        {
+            if (isOpenInAnotherBloom)
+                throw new AiImageRuns.RefusedException(
+                    "Bloom has this collection open. Have that Bloom do this (external/ai-images)."
+                );
         }
 
         /// <summary>
@@ -110,15 +121,11 @@ namespace Bloom.CLI
         )
         {
             using var temp = new TemporaryFolder("BloomAiImages-" + Environment.ProcessId);
-            var bookCopy = BookCopy.WithItsCollection(
+            var bookCopy = CopyWithItsCollection(
                 request.BookFolder,
                 settingsPath,
                 temp.FolderPath,
-                out var settingsCopy,
-                // Large, and of no use here. The editor works in the history of the real book.
-                "audio",
-                "video",
-                AiImageEditorApi.kWorkingFolderName
+                out var settingsCopy
             );
             return await InCollection(
                 settingsCopy,
@@ -130,6 +137,43 @@ namespace Bloom.CLI
                         (done, total) => Console.Error.WriteLine($"progress {done}/{total}")
                     )
             );
+        }
+
+        /// <summary>
+        /// Copy a book into <paramref name="destination"/>, in a copy of its collection's own files: its
+        /// settings, and any style sheet that all its books use. (Without TeamCollectionLink.txt, so the
+        /// copy is not in a Team Collection.) Returns the folder of the copy.
+        /// </summary>
+        internal static string CopyWithItsCollection(
+            string bookFolder,
+            string settingsPath,
+            string destination,
+            out string settingsCopy
+        )
+        {
+            var collectionCopy = Path.Combine(destination, "collection");
+            Directory.CreateDirectory(collectionCopy);
+            foreach (
+                var file in Directory.EnumerateFiles(Path.GetDirectoryName(settingsPath), "*.css")
+            )
+                RobustFile.Copy(file, Path.Combine(collectionCopy, Path.GetFileName(file)));
+            settingsCopy = Path.Combine(collectionCopy, Path.GetFileName(settingsPath));
+            RobustFile.Copy(settingsPath, settingsCopy);
+
+            var bookCopy = Path.Combine(collectionCopy, Path.GetFileName(bookFolder));
+            Directory.CreateDirectory(bookCopy);
+            // Not with BookStorage.CopyDirectory, which would keep a file read-only.
+            foreach (var file in Directory.EnumerateFiles(bookFolder))
+                RobustFile.Copy(file, Path.Combine(bookCopy, Path.GetFileName(file)));
+            // Large, and of no use here. The editor works in the history of the real book.
+            var foldersToSkip = new[] { "audio", "video", AiImageEditorApi.kWorkingFolderName };
+            foreach (var folder in Directory.EnumerateDirectories(bookFolder))
+            {
+                var name = Path.GetFileName(folder);
+                if (!foldersToSkip.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    BookStorage.CopyDirectory(folder, Path.Combine(bookCopy, name));
+            }
+            return bookCopy;
         }
 
         /// <summary>

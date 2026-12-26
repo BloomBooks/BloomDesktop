@@ -9,10 +9,17 @@ import {
     IPageMetrics,
 } from "../js/imageTargetResolution";
 
-// The part of a book image that has to do with its size: how much of its page the slot covers,
-// which C# reads out of the book, and what size its picture should be, which we work out.
+// The part of a book image that has to do with its size.
 export interface IAiImageEditorSizedImage {
+    // How much of its page this slot covers, as C# read it out of the book's HTML. Normally
+    // always present, because the book goes through the per-page pass first when it needs it
+    // (BL-16852); null only if that pass did not run or failed, and the slot then gets no "Auto"
+    // size.
     fractionOfPage?: { width: number; height: number } | null;
+    // What size this slot would like its image to be, worked out below from fractionOfPage, how
+    // big the pages of this book are, and the book's digitalScreen limit. C# does no arithmetic
+    // here, because only a laid-out browser page knows the page size. (fractionOfPage itself
+    // rides along to the editor, which ignores fields it does not know.)
     suggestedTarget?: { width: number; height: number; memo: string };
 }
 

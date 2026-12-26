@@ -188,6 +188,16 @@ test("a refusal to use pictures says how to go on", () => {
     assert.equal(refusalMessage({ error: "No such book." }), "No such book.");
 });
 
+test("a run that broke off names the pictures that were finished", () => {
+    assert.match(
+        refusalMessage({
+            error: "It stopped.",
+            resultFiles: { abc: "D:/x/abc.png" },
+        }),
+        /^It stopped\.\n.*finished before that.*\n  abc  D:\/x\/abc\.png$/,
+    );
+});
+
 test("the report of a run gives the file of each picture and names the failures", () => {
     const lines = madeLines({
         editor: {

@@ -1,5 +1,5 @@
-// Run Bloom.exe's command-line verbs ("upload", "login", "processBook"), as a person or a script
-// does from a terminal, and read what they print and the exit code they end with.
+// Run Bloom.exe's command-line verbs ("upload", "login", "processBook", "aiImages"), as a person
+// or a script does from a terminal, and read what they print and the exit code they end with.
 //
 // Such a run has no window and opens no collection for a page to attach to, so a test of one imports
 // `test` from @playwright/test rather than using the bloomTest fixture. Like every Bloom a test
@@ -7,6 +7,7 @@
 // gives it, so it never sees or changes the developer's own.
 
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import {
@@ -14,6 +15,7 @@ import {
     environmentForBloom,
     findBloomExe,
     killProcessTree,
+    writeNewCollection,
 } from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 import type { IBloomLibraryLogin } from "./bloomLibraryServer";
@@ -37,6 +39,18 @@ interface IRunningCommand {
     finished: Promise<ICommandLineResult>;
 }
 
+/** How to run a command, where that differs from the usual. */
+interface ICommandOptions {
+    timeoutMs?: number;
+    /**
+     * Start Bloom from a program that has no console, as is usual for a program that has windows of
+     * its own.
+     */
+    withoutConsole?: boolean;
+    /** Environment variables for this command alone. */
+    environment?: Record<string, string>;
+}
+
 // A program for Node that runs the command in its arguments, and passes on what it prints and its exit code.
 const kRunCommand = `const [exe, ...args] = process.argv.slice(1);
 require("node:child_process")
@@ -46,15 +60,15 @@ require("node:child_process")
 /**
  * Start Bloom.exe with these arguments. `workFolder` is a folder of the test's own: Bloom keeps its
  * user settings and its temporary files in it, so commands that are given the same one share a login.
- *
- * With `withoutConsole`, the program that starts Bloom has no console, as when a Bloom that a person
- * uses starts another one for a command.
  */
 function startBloomCommand(
     workFolder: string,
     args: string[],
-    timeoutMs = slowed(90000),
-    withoutConsole = false,
+    {
+        timeoutMs = slowed(90000),
+        withoutConsole = false,
+        environment = {},
+    }: ICommandOptions = {},
 ): IRunningCommand {
     const exe = findBloomExe();
     assertBuildIsNotStale(exe);
@@ -72,7 +86,12 @@ function startBloomCommand(
     // started "detached" has none.
     if (withoutConsole) command.unshift(process.execPath, "-e", kRunCommand);
     const child = spawn(command[0], command.slice(1), {
-        env: { ...environmentForBloom(), TEMP: tempDir, TMP: tempDir },
+        env: {
+            ...environmentForBloom(),
+            ...environment,
+            TEMP: tempDir,
+            TMP: tempDir,
+        },
         detached: withoutConsole,
     });
     let output = "";
@@ -109,14 +128,9 @@ function startBloomCommand(
 export async function runBloomCommand(
     workFolder: string,
     args: string[],
-    options?: { timeoutMs?: number; withoutConsole?: boolean },
+    options?: ICommandOptions,
 ): Promise<ICommandLineResult> {
-    return startBloomCommand(
-        workFolder,
-        args,
-        options?.timeoutMs,
-        options?.withoutConsole,
-    ).finished;
+    return startBloomCommand(workFolder, args, options).finished;
 }
 
 /**
@@ -164,4 +178,36 @@ export async function runLoginCommand(
             `Bloom answered ${response.status} to the login: ${await response.text()}`,
         );
     return command.finished;
+}
+
+/**
+ * Make a collection holding a book of one page, as an AI would write it: straight to disk, with no
+ * front or back matter. `pageContent` goes into the page's margin box. Returns the two folders.
+ */
+export function makeCollectionWithBook(
+    workFolder: string,
+    title: string,
+    pageContent = "",
+    subscriptionCode?: string,
+): { collection: string; book: string } {
+    const collection = writeNewCollection(workFolder, {
+        name: "command-line",
+        languages: ["en"],
+        subscriptionCode,
+    });
+    const book = Path.join(collection, title);
+    fs.mkdirSync(book);
+    fs.writeFileSync(
+        Path.join(book, `${title}.htm`),
+        `<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="Generator" content="Bloom"/><meta name="BloomFormatVersion" content="2.1"/><title>${title}</title></head><body>
+<div id="bloomDataDiv"><div data-book="contentLanguage1" lang="*">en</div><div data-book="bookTitle" lang="en"><p>${title}</p></div></div>
+<div class="bloom-page numberedPage customPage A5Portrait" id="${randomUUID()}"><div class="marginBox">${pageContent}</div></div>
+</body></html>`,
+        "utf8",
+    );
+    fs.writeFileSync(
+        Path.join(book, "meta.json"),
+        JSON.stringify({ bookInstanceId: randomUUID(), title }),
+    );
+    return { collection, book };
 }
