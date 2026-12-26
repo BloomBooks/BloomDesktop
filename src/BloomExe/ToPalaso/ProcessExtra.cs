@@ -13,6 +13,34 @@ namespace Bloom.ToPalaso
 {
     public class ProcessExtra
     {
+        /// <summary>
+        /// How to run a program without a window, so that we can read what it prints, in UTF-8.
+        /// </summary>
+        public static ProcessStartInfo GetHiddenStartInfo(string exePath) =>
+            new ProcessStartInfo
+            {
+                FileName = exePath,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+
+        /// <summary>Stop a program and those that it started, unless it has ended by itself.</summary>
+        public static void KillIfRunning(Process process)
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It ended by itself in the meantime.
+            }
+        }
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder strText, int maxCount);
 

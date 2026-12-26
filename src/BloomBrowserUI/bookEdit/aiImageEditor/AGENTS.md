@@ -62,6 +62,16 @@ The one Bloom event here is `Change Picture` with source `ai-editor`, one per pi
 reached the book. It is Bloom's event about the book, shared with the other ways a picture gets
 in, and only Bloom knows whether a swap on the page being edited landed.
 
+## Making images with the person's own plan
+
+The AI Image Editor can make images with a ChatGPT or Google plan that the person already has.
+That takes a program of OpenAI or Google on their computer, which only C# can start. So the AI
+Image Editor sends its requests straight to `src/BloomExe/web/controllers/AiImagePlansApi.cs`, at
+the address in the launch reply (`subscriptionsUrl`), and `src/BloomExe/AiImagePlans/` runs the
+programs. This folder has two small parts in it: it opens the web pages that the AI Image Editor
+names (`open-external`, which the sign-in needs), and it tells C# when the overlay is gone
+(`aiImageEditor/closed`), so that an image nobody waits for does not go on using the plan.
+
 ## Localization
 
 The editor's own strings are translated by Bloom, not by the editor. On startup the iframe POSTs

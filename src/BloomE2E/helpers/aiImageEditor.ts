@@ -114,6 +114,59 @@ export async function declineOpenRouterWelcome(page: Page): Promise<void> {
 }
 
 /**
+ * Press the button of the welcome that leads to the settings, where a person chooses what makes the
+ * images, and wait until the settings show.
+ */
+export async function openSettingsFromAiImageEditorWelcome(
+    page: Page,
+): Promise<void> {
+    const label = await getUiString(
+        page,
+        "AiImageEditor.Welcome.Connect",
+        "Connect to AI Image Generators",
+    );
+    // The page behind the welcome has a button of the same name.
+    await aiImageEditorFrame(page)
+        .getByRole("dialog")
+        .getByRole("button", { name: label })
+        .click({ timeout: slowed(30000) });
+    await expect(aiImagePlanCard(page, "openrouter")).toBeVisible({
+        timeout: slowed(30000),
+    });
+}
+
+/** Open the settings of the editor with the button at its top, when something is connected already. */
+export async function openAiImageEditorSettings(page: Page): Promise<void> {
+    await aiImageEditorFrame(page)
+        .getByRole("button", { name: /^Settings •/ })
+        .click({ timeout: slowed(30000) });
+    await expect(aiImagePlanCard(page, "openrouter")).toBeVisible({
+        timeout: slowed(30000),
+    });
+}
+
+/**
+ * The card in the settings for one way to make images. Its data-state says how a plan stands, such as
+ * "signed-out" or "ready". There are cards only when Bloom offers plans.
+ */
+export function aiImagePlanCard(
+    page: Page,
+    connection: "chatgpt" | "google" | "openrouter",
+): Locator {
+    return aiImageEditorFrame(page).getByTestId(`plan-card-${connection}`);
+}
+
+/** Close the settings of the editor, and wait until they have gone. */
+export async function closeAiImageEditorSettings(page: Page): Promise<void> {
+    await aiImageEditorFrame(page)
+        .getByRole("button", { name: "Close settings dialog" })
+        .click();
+    await expect(aiImagePlanCard(page, "openrouter")).toBeHidden({
+        timeout: slowed(30000),
+    });
+}
+
+/**
  * The dialog the editor puts up as it opens in "look-around" mode, which says that nothing can be
  * made or changed here.
  */
@@ -488,6 +541,17 @@ export async function bootAiImageEditorInIframe(
         },
         { editorUrl, timeoutMs },
     );
+}
+
+/**
+ * Close the editor with the X that Bloom draws over it, and wait until it has gone. It is the only
+ * way out while the editor makes an image, because its own Cancel button cannot be pressed then.
+ */
+export async function closeAiImageEditorWithX(page: Page): Promise<void> {
+    await page.locator("#ai-image-editor-overlay > button").click();
+    await expect(page.locator("#ai-image-editor-overlay")).toHaveCount(0, {
+        timeout: slowed(30000),
+    });
 }
 
 /** Close the editor with its own Cancel button, and wait until Bloom has taken its overlay down. */

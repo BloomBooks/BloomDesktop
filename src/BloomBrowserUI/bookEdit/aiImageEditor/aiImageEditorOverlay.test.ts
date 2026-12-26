@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const post = vi.fn();
 const postJson = vi.fn();
+const postString = vi.fn();
 const postThatMightNavigate = vi.fn();
 const trackEvent = vi.fn();
 const trackChangePicture = vi.fn();
@@ -26,6 +27,7 @@ const getEditablePageBundleExports = vi.fn();
 vi.mock("../../utils/bloomApi", () => ({
     post: (...args: unknown[]) => post(...args),
     postJson: (...args: unknown[]) => postJson(...args),
+    postString: (...args: unknown[]) => postString(...args),
     postThatMightNavigate: (...args: unknown[]) =>
         postThatMightNavigate(...args),
     trackEvent: (...args: unknown[]) => trackEvent(...args),
@@ -159,6 +161,7 @@ const commitAndReplyFromHost = (
 beforeEach(() => {
     post.mockClear();
     postJson.mockClear();
+    postString.mockClear();
     postThatMightNavigate.mockClear();
     trackEvent.mockClear();
     trackChangePicture.mockClear();
@@ -813,5 +816,53 @@ describe("aiImageEditorOverlay: the size each slot wants", () => {
 
         expect(bookImages.length).toBe(3);
         expect(bookImages[0].suggestedTarget).toBeUndefined();
+    });
+});
+
+describe("aiImageEditorOverlay: what plans need", () => {
+    const openExternal = (url: string) => ({
+        channel: "bloom-ai-image-tools",
+        type: "open-external",
+        payload: { url },
+    });
+
+    test("a web page that the AI Image Editor names is opened as it is", () => {
+        const { postFromEditor } = openAgainstABookWithOneImage();
+        const url =
+            "https://auth.openai.com/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455&scope=openid%20email&x=a+b";
+
+        postFromEditor(openExternal(url));
+
+        expect(postString).toHaveBeenCalledTimes(1);
+        const [endpoint, body] = postString.mock.calls[0] as [string, string];
+        expect(endpoint).toBe("link");
+        // As C# decodes the body of a post (RequestInfo.UnescapeString).
+        expect(decodeURIComponent(body.replace(/\+/g, " "))).toBe(url);
+    });
+
+    test.each([
+        "file:///C:/Windows/System32/calc.exe",
+        "C:\\Windows\\System32\\calc.exe",
+        "http://example.com/",
+        "",
+    ])("nothing but a secure web page is opened: %s", (url) => {
+        const { postFromEditor } = openAgainstABookWithOneImage();
+        postFromEditor(openExternal(url));
+        expect(postString).not.toHaveBeenCalled();
+    });
+
+    test("C# hears once that the overlay is gone, however often it is closed", () => {
+        const { answerCloseRequest } = openAgainstABookWithOneImage();
+        const cleanup = (
+            window as Window & { __bloomAiImageEditorCleanup?: () => void }
+        ).__bloomAiImageEditorCleanup;
+        expect(postString).not.toHaveBeenCalled();
+
+        answerCloseRequest();
+        cleanup?.();
+
+        expect(postString.mock.calls).toEqual([
+            ["aiImageEditor/closed?session=token123", ""],
+        ]);
     });
 });

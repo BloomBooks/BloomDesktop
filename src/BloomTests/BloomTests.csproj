@@ -150,6 +150,9 @@
 		<ProjectReference Include="..\BloomExe\BloomExe.csproj" />
 	</ItemGroup>
 	<ItemGroup>
+		<None Update="AiImagePlans\stand-ins\*.mjs" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+	<ItemGroup>
 		<None Remove="**/*.orig" />
 	</ItemGroup>
 </Project>

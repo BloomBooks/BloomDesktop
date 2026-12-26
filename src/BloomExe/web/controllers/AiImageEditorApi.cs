@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
+using Bloom.AiImagePlans;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Edit;
@@ -65,6 +66,9 @@ namespace Bloom.web.controllers
     ///                                    images + history, return the launch payload.
     ///        aiImageEditor/file          GET/POST/DELETE files under .ai-image-editor/.
     ///        aiImageEditor/commit        apply the chosen replacements to the book.
+    ///        aiImageEditor/closed        the overlay is gone, so stop what still runs for it.
+    ///        aiImageEditor/plans/...     make images with the person's own ChatGPT or Google plan.
+    ///                                    These are in AiImagePlansApi.
     ///   2. window.postMessage on channel "bloom-ai-image-tools", between the overlay JS
     ///      (aiImageEditorOverlay.ts, in the TOP window) and the AI image editor's iframe: ready /
     ///      init / commit / cancel / log / ack. The overlay JS — NOT this class — sends
@@ -77,7 +81,8 @@ namespace Bloom.web.controllers
     ///   source of truth.
     ///
     /// SECURITY
-    ///   A per-launch session token (query param) gates /file and /commit.
+    ///   A per-launch session token (query param) gates /file and /commit. The calls about plans
+    ///   ask for more than that; see AiImagePlansApi.FindReasonToRefuse.
     ///   File names are allow-listed; page/result ids are charset-restricted; reused
     ///   source URLs must resolve inside the book folder (no path traversal).
     ///
@@ -160,6 +165,12 @@ namespace Bloom.web.controllers
         );
 
         /// <summary>
+        /// Raised when nobody is left who waits for what the AI image editor asked for: its
+        /// overlay is gone, or a new session takes its place.
+        /// </summary>
+        internal event Action Closed;
+
+        /// <summary>
         /// Created per project (see ProjectContext); the selected book is resolved from
         /// <paramref name="bookSelection"/> at request time, not stored.
         /// </summary>
@@ -197,6 +208,12 @@ namespace Bloom.web.controllers
                 HandleCommit,
                 handleOnUiThread: true,
                 requiresSync: true
+            );
+            apiHandler.RegisterEndpointHandler(
+                "aiImageEditor/closed",
+                HandleClosed,
+                handleOnUiThread: false,
+                requiresSync: false
             );
         }
 
@@ -483,6 +500,12 @@ namespace Bloom.web.controllers
                     editorUrl = GetAiImageEditorUrl(),
                     httpBase,
                     sessionToken = _sessionToken,
+                    // Where the editor can ask Bloom to make images with the person's own ChatGPT
+                    // or Google plan. The editor offers only OpenRouter when this is null. The name
+                    // must be the one that the editor reads.
+                    subscriptionsUrl = playgroundMode || !PlanProviders.AreAvailable
+                        ? null
+                        : AiImagePlansApi.Url,
                     // Which language Bloom's own UI is in. The editor needs it for text it
                     // never translates (the art style descriptions), which it hides rather
                     // than showing in English inside a translated Bloom. We tell it rather
@@ -584,6 +607,34 @@ namespace Bloom.web.controllers
         {
             _sessionToken = null;
             _sessionBookFolderPath = null;
+            Closed?.Invoke();
+        }
+
+        /// <summary>
+        /// The overlay tells us that it is gone. The session itself stays valid until the next
+        /// launch, because a commit of the same overlay can still be on its way to us.
+        /// </summary>
+        private void HandleClosed(ApiRequest request)
+        {
+            // By the time this arrives, a new session can have begun, whose images must go on.
+            if (IsCurrentSession(request.GetParamOrNull("session")))
+                Closed?.Invoke();
+            request.PostSucceeded();
+        }
+
+        private bool IsCurrentSession(string token) =>
+            _sessionToken != null && token == _sessionToken;
+
+        /// <summary>
+        /// Whether this is the token of the current session, for the book that it was launched
+        /// for, and that book is one with which the AI image editor may make images.
+        /// </summary>
+        internal bool MayUsePlans(string sessionToken)
+        {
+            var book = _bookSelection.CurrentSelection;
+            return IsCurrentSession(sessionToken)
+                && book?.FolderPath == _sessionBookFolderPath
+                && !book.IsPlayground;
         }
 
         /// <summary>
@@ -594,8 +645,7 @@ namespace Bloom.web.controllers
         /// </summary>
         private bool HasValidSession(ApiRequest request)
         {
-            var session = request.GetParamOrNull("session");
-            if (_sessionToken == null || session != _sessionToken)
+            if (!IsCurrentSession(request.GetParamOrNull("session")))
             {
                 request.Failed(HttpStatusCode.Unauthorized, "Invalid or expired session");
                 return false;

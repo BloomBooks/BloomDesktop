@@ -26,7 +26,7 @@
 //   4. On `commit` we POST aiImageEditor/commit; C# applies replacements to all
 //      non-current pages and returns {oldSrc,newSrc,copyright,creator,license} for any on
 //      the live page, which the page frame applies for us. `cancel`/close just tear the
-//      overlay down. (There is intentionally no C#->iframe message channel; init flows from
+//      overlay down, and tell C#, which stops what still runs for it. (There is intentionally no C#->iframe message channel; init flows from
 //      here, because only the browser can postMessage to the iframe.)
 
 import {
@@ -186,6 +186,10 @@ export function openAiImageEditor(target: IAiImageEditorTarget): void {
             // below into the AI Image Editor's init payload, so the name must match
             // what the editor reads.
             playgroundMode?: boolean;
+            // Where the AI Image Editor can ask Bloom to make images with the person's own
+            // ChatGPT or Google plan (AiImagePlansApi.cs), or null when it cannot. Rides through
+            // the `...launchData` spread too.
+            subscriptionsUrl?: string | null;
         };
         const hostWindow = window as Window & {
             __bloomAiImageEditorCleanup?: () => void;
@@ -258,6 +262,13 @@ export function openAiImageEditor(target: IAiImageEditorTarget): void {
             hostWindow.removeEventListener("message", handleMessage);
             hostDocument.getElementById("ai-image-editor-overlay")?.remove();
             delete hostWindow.__bloomAiImageEditorCleanup;
+            // An image that the AI Image Editor was still making would go on using the person's
+            // ChatGPT or Google plan, and its page is gone and cannot cancel it.
+            postString(
+                "aiImageEditor/closed?session=" +
+                    encodeURIComponent(launchData.sessionToken),
+                "",
+            );
         };
 
         const overlay = hostDocument.createElement("div");
@@ -378,6 +389,9 @@ export function openAiImageEditor(target: IAiImageEditorTarget): void {
                           // For the "modal-open" message: whether the AI Image Editor
                           // now has a dialog of its own open.
                           open?: boolean;
+                          // For the "open-external" message: the page to open in the
+                          // person's own browser.
+                          url?: string;
                       };
                   }
                 | undefined;
@@ -590,6 +604,15 @@ export function openAiImageEditor(target: IAiImageEditorTarget): void {
                         ? "none"
                         : "auto";
                     break;
+                case "open-external": {
+                    // Bloom would hand anything to Windows, which also starts programs and opens
+                    // files that way. The AI Image Editor only needs web pages.
+                    const url = data.payload?.url ?? "";
+                    if (!/^https:\/\//i.test(url)) break;
+                    // C# decodes the body, and an address can hold codes of its own.
+                    postString("link", encodeURIComponent(url));
+                    break;
+                }
                 case "log":
                     console.log(
                         "[AI Image Editor:" +

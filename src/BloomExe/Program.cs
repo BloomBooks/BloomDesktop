@@ -13,6 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Bloom.AiImagePlans;
 using Bloom.Api;
 using Bloom.CLI;
 using Bloom.Collection;
@@ -169,6 +170,13 @@ namespace Bloom
             // First, before anything can capture the culture: the process runs invariant, and the
             // user's regional format is kept in UserCulture.Current (BL-16981).
             UserCulture.UseInvariantCulture();
+            // Google's Antigravity starts this Bloom.exe to ask about each step of making an image.
+            if (args1.Length == 2 && args1[0] == OneImageHook.kVerb)
+                return OneImageHook.Run(
+                    args1[1],
+                    Console.OpenStandardInput(),
+                    Console.OpenStandardOutput()
+                );
             // AttachConsole(-1);	// Enable this to allow Console.Out.WriteLine to be viewable (must run Bloom from terminal, AFAIK)
             _ownsSingleInstanceToken = false;
             _uiThreadId = Thread.CurrentThread.ManagedThreadId;
