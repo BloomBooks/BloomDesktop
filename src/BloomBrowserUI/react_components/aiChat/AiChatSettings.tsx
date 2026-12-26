@@ -39,22 +39,18 @@ export const AiChatSettings: React.FunctionComponent<{
     choose: (assistant: AiAssistantId, account: string) => void;
 }> = (props) => {
     const [assistants, setAssistants] = React.useState<IAiAssistantInfo[]>();
-    const [looking, setLooking] = React.useState(false);
 
-    // Bloom remembers what it has found, and looks again if askAgain is true.
-    const look = (askAgain?: boolean) => {
-        setLooking(true);
+    // Bloom replies at once with what it remembers. If askAgain is true, it also asks the programs anew, and sends
+    // "described" as they answer.
+    const look = (askAgain?: boolean) =>
         get(
             askAgain ? "aiChat/assistants?again=true" : "aiChat/assistants",
-            (result) => {
-                setAssistants(result.data);
-                setLooking(false);
-            },
+            (result) => setAssistants(result.data),
         );
-    };
-    useMountEffect(() => look());
+    // The person can have installed a program or signed in without Bloom.
+    useMountEffect(() => look(true));
 
-    // A program that was slow has told Bloom who is signed in.
+    // A program that Bloom did not wait for has told it who is signed in.
     useSubscribeToWebSocketForObject(kWebSocketContext, "described", () =>
         look(),
     );
@@ -72,9 +68,6 @@ export const AiChatSettings: React.FunctionComponent<{
                 ),
             );
     });
-
-    const stillLooking =
-        looking || !!assistants?.some((a) => a.whyUnknown === "checking");
 
     const inUse = getKey(props.chosen, props.chosenAccount);
     const { selected, select } = useChoiceThatSettles(inUse, props.choose);
@@ -165,16 +158,6 @@ export const AiChatSettings: React.FunctionComponent<{
                         )}
                     </div>
                     <OutsideBloomCard />
-                    <Button
-                        size="small"
-                        disabled={stillLooking}
-                        onClick={() => look(true)}
-                        css={css`
-                            align-self: flex-start;
-                        `}
-                    >
-                        {stillLooking ? "Looking…" : "Look again"}
-                    </Button>
                 </>
             )}
             {props.chosen && <SendTranscripts />}

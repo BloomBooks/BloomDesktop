@@ -431,7 +431,7 @@ describe("AiChatSidebar's settings", () => {
                         inTeamCollection: false,
                     },
                 } as never);
-            if (url === "aiChat/assistants")
+            if (url.startsWith("aiChat/assistants"))
                 callback({
                     data: ["claude", "gemini"].map((id) => ({
                         id,
@@ -523,7 +523,8 @@ describe("AiChatSettings", () => {
 
     it("copies the prompt for an AI outside Bloom, from a card that nobody can choose", () => {
         vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
-            if (url === "aiChat/assistants") callback({ data: [] } as never);
+            if (url.startsWith("aiChat/assistants"))
+                callback({ data: [] } as never);
             if (url === "external/connect-my-ai")
                 callback({ data: { words: "Please help" } } as never);
         });
@@ -694,7 +695,7 @@ describe("AiChatSettings", () => {
                 vi.fn(),
             ]);
             vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
-                if (url === "aiChat/assistants")
+                if (url.startsWith("aiChat/assistants"))
                     callback({ data: found } as never);
             });
             vi.spyOn(
@@ -1152,22 +1153,14 @@ describe("AiChatSettings", () => {
             });
         });
 
-        it("lets Bloom use what it remembers, until the person clicks Look again", () => {
-            const { page } = showSettings([assistant("codex")]);
-            const urls = () =>
+        it("has Bloom ask the programs anew when the settings open", () => {
+            showSettings([assistant("codex")]);
+            expect(
                 vi
                     .mocked(bloomApi.get)
                     .mock.calls.map((call) => call[0])
-                    .filter((url) => url.startsWith("aiChat/assistants"));
-            expect(urls()).toEqual(["aiChat/assistants"]);
-            const button = Array.from(page.querySelectorAll("button")).find(
-                (b) => b.textContent === "Look again",
-            )!;
-            act(() => button.click());
-            expect(urls()).toEqual([
-                "aiChat/assistants",
-                "aiChat/assistants?again=true",
-            ]);
+                    .filter((url) => url.startsWith("aiChat/assistants")),
+            ).toEqual(["aiChat/assistants?again=true"]);
         });
 
         it("goes from Install to Sign in to a card that can be chosen, as Bloom tells how far it is", () => {

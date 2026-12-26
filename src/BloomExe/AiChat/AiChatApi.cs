@@ -282,14 +282,15 @@ namespace Bloom.AiChat
             // POST when the person opens the sidebar.
             Register("opened", HandleOpened);
             // GET ?again=... which AI programs are on this computer. To find out takes a second or two, so we remember it,
-            // unless "again" is true. If one of them takes longer, we reply without it (see AiAssistantInfo.whyUnknown), and
-            // send the event "described" when it has answered, so that the sidebar can ask again.
+            // and reply with that. If "again" is true, we also ask anew about those that we remember. If a program that we
+            // know nothing about takes longer, we reply without it (see AiAssistantInfo.whyUnknown). We send the event
+            // "described" when a program that we did not wait for has answered, so that the sidebar can ask again.
             Register(
                 "assistants",
                 request =>
                 {
                     if (request.GetParamOrNull("again") == "true")
-                        ForgetDescriptions(AiProgram.All.Select(p => p.Id));
+                        AskProgramsAgain();
                     var programs = DescribePrograms();
                     lock (_lock)
                         foreach (var program in programs.Where(p => p.whyUnknown == null))
@@ -638,6 +639,38 @@ namespace Bloom.AiChat
                 }
                 return description;
             }
+        }
+
+        /// <summary>
+        /// Ask anew about the AI programs that have told us about themselves, because the person can have installed one or
+        /// signed in without Bloom. What we know stays in place until the new answer comes, and then we send the event
+        /// "described".
+        /// </summary>
+        private void AskProgramsAgain()
+        {
+            lock (_descriptions)
+                foreach (var program in AiProgram.All)
+                {
+                    // One that has not answered yet is being asked already.
+                    if (
+                        !_descriptions.TryGetValue(program.Id, out var known)
+                        || !known.IsCompletedSuccessfully
+                    )
+                        continue;
+                    var answer = Task.Run(() => Describe(program));
+                    TellSidebarWhenDescribed(
+                        answer.ContinueWith(_ =>
+                        {
+                            lock (_descriptions)
+                                // Unless something else has changed what we know in the meantime.
+                                if (
+                                    answer.IsCompletedSuccessfully
+                                    && _descriptions.GetValueOrDefault(program.Id) == known
+                                )
+                                    _descriptions[program.Id] = answer;
+                        })
+                    );
+                }
         }
 
         // The descriptions that the sidebar waits for the event about. Also protected by _descriptions.

@@ -1076,9 +1076,43 @@ namespace BloomTests.AiChat
             Assert.That(await GetAsked("assistants"), Is.EqualTo("codex openrouter"));
             _api.EndTurn(_assistant, "Not logged in", kNoSnapshots, kNoBooks);
             Assert.That(await GetAsked("assistants"), Is.EqualTo("claude"));
+        }
+
+        [Test]
+        public async Task Assistants_Again_RepliesWithWhatIsKnown_AndThenWithWhatTheProgramsSayNow()
+        {
+            var described = new SemaphoreSlim(0);
+            _api.Send = (context, eventId, data) =>
+            {
+                if (eventId == "described")
+                    described.Release();
+            };
+            _api.Describe = program =>
+                Task.FromResult(new AiAssistantInfo { id = program.Id, installed = false });
+            async Task<bool[]> GetInstalled(string name) =>
+                JArray
+                    .Parse(await Request(name, HttpMethods.Get))
+                    .Select(a => (bool)a["installed"])
+                    .ToArray();
+            var none = new[] { false, false, false, false };
+            Assert.That(await GetInstalled("assistants"), Is.EqualTo(none));
+            var answer = new TaskCompletionSource<bool>();
+            _api.Describe = async program => new AiAssistantInfo
+            {
+                id = program.Id,
+                installed = await answer.Task,
+            };
+
+            // The programs have not answered yet.
+            Assert.That(await GetInstalled("assistants?again=true"), Is.EqualTo(none));
+            Assert.That(described.CurrentCount, Is.EqualTo(0));
+            answer.SetResult(true);
+            for (var i = 0; i < none.Length; i++)
+                Assert.That(await described.WaitAsync(TimeSpan.FromSeconds(30)), Is.True);
+
             Assert.That(
-                await GetAsked("assistants?again=true"),
-                Is.EqualTo("claude codex gemini openrouter")
+                await GetInstalled("assistants"),
+                Is.EqualTo(new[] { true, true, true, true })
             );
         }
 
