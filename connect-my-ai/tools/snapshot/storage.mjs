@@ -106,7 +106,9 @@ export function finishDeleting() {
 
 if (isMainProgram(import.meta.url)) {
     const [what, which, collection] = process.argv.slice(2);
-    if (what === "size") console.log(sizeOfSnapshots(which, collection));
+    // As a string, because Node writes a number in color when FORCE_COLOR is set.
+    if (what === "size")
+        console.log(String(sizeOfSnapshots(which, collection)));
     else if (what === "delete") await deleteSnapshots(which, collection);
     else if (what === "finish") finishDeleting();
 }
