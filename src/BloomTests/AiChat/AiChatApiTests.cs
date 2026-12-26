@@ -2396,7 +2396,8 @@ namespace BloomTests.AiChat
                     // This chat, unlike that of WithSnapshot, is one that is saved.
                     var folder = Environment.GetEnvironmentVariable("CONNECT_MY_AI_SNAPSHOTS");
                     var collection = Path.Combine(Path.GetDirectoryName(folder), "animals");
-                    await RestartBloom(collection);
+                    // Until it has started, Bloom can still take the snapshot that we make below for an old one.
+                    await RestartAndWaitForStart(collection);
                     await Ask("Make it blue");
                     var chat = (string)(await GetChats()).Single()["id"];
                     File.WriteAllText(Path.Combine(collection, "cat", "cat.htm"), "<html>b</html>");
