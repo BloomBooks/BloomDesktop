@@ -1,30 +1,32 @@
 # `bloom.mjs`: have Bloom do its part
 
 Bloom works out some things that you should not: where a picture sits in its frame, the front and back pages, what
-a reader would get. This script asks Bloom to do that, whichever version is installed, and tells you when only the person can.
+a reader would get. This script asks Bloom to do that, and tells you when only the person can.
 
     node tools/bloom/bloom.mjs find
     node tools/bloom/bloom.mjs finish <book folder...>
     node tools/bloom/bloom.mjs lock <book folder...>
     node tools/bloom/bloom.mjs refresh <book folder...>
     node tools/bloom/bloom.mjs check <book folder>
-    node tools/bloom/bloom.mjs connect [collection folder]
     node tools/bloom/bloom.mjs picture-tools <book folder>
     node tools/bloom/bloom.mjs estimate-pictures <book folder> --tool <id> [--set <name>=<value>]...
-    node tools/bloom/bloom.mjs make-pictures <book folder> --tool <id> [--set <name>=<value>]... [--use]
+    node tools/bloom/bloom.mjs make-pictures <book folder> --tool <id> [--set <name>=<value>]...
     node tools/bloom/bloom.mjs use-pictures <book folder> <result id>...
 
 Add `--json` for everything in a form that a program can read. **Exit code 0** means done, **1** means that something
 failed, and **2** means that the person has to do something first: tell them what the message says, then run it again.
 
+**It needs a Bloom at least as new as the one that brought this package**, and finds that out by what a Bloom can do, without
+going by its number. `find` marks any other TOO OLD. While such a Bloom has the collection open, or does not say what it has open, the
+commands that change or refresh a book exit with 2. Ask the person to close it, and to update Bloom.
+
 | Command | Use it | What it needs from Bloom |
 | --- | --- | --- |
-| `find` | At the start of a job | Any version. Bloom 6.4 does not say which collection is open. 6.5 says that, but not the tab or the selected book. A Bloom built with `processBook` says all of it |
-| `finish` | After you changed panes, the page size, or the shape of a picture | Bloom closed: a Bloom that has the `processBook` command, **which no release has yet**. Bloom open on this collection: any tab, but not a book that is open in the Edit or Publish tab; 6.5 needs the Collection tab. 6.4: not possible, and it says what the person can do |
-| `lock` | Before `snapshot.mjs take` and before you change a book's files, each time | The Bloom that brought this package. With an older one or none, it says so, and you go on |
-| `refresh` | Right after you change a book's files while Bloom is running | 6.5 or later. In 6.4, Bloom must be closed before you change files |
-| `check` | Before you call a job done, above all if you added a page or a language | Any version that can publish without a window; tried with 6.4.5. |
-| `connect` | To see the words that Bloom gives a person to paste into their AI | A running Bloom that has the "AI Helper" tab, with a collection that is not a Team Collection. If Bloom refuses, the script prints Bloom's reason |
+| `find` | At the start of a job | Nothing |
+| `finish` | After you changed panes, the page size, or the shape of a picture | Closed, or open on this collection in any tab, but not with this book open in the Edit or Publish tab |
+| `lock` | Before `snapshot.mjs take` and before you change a book's files, each time | Nothing: when no Bloom has the collection open it says so, and you go on |
+| `refresh` | Right after you change a book's files while Bloom is running | Nothing |
+| `check` | Before you call a job done, above all if you added a page or a language | Closed or open |
 
 ## `finish`
 
@@ -53,8 +55,7 @@ it. (`finish` does it too.) Unlock before you wait for an answer from the person
 If a dialog is open in Bloom, or Bloom is publishing, `lock` waits ten seconds and then says so.
 
 Bloom keeps the selected book in memory, and saves its own copy over your change without a word. `refresh` makes it read the book
-again. If the book is open in the Edit tab, the Bloom that brought this package shows the same page again, and Bloom 6.5 and 6.6 go
-to the Collection tab. Do it before the person leaves the page or the tab. If you did not `lock` the book, anything that they typed on that page and that is not
+again. If the book is open in the Edit tab, Bloom shows the same page again. Do it before the person leaves the page or the tab. If you did not `lock` the book, anything that they typed on that page and that is not
 yet saved is lost.
 
 ## `check`
@@ -73,8 +74,7 @@ person can go on working in Bloom, in any tab.
 ## Pictures
 
 `picture-tools`, `estimate-pictures`, `make-pictures` and `use-pictures` run Bloom's AI Image Editor without its window. It
-is the same editor: the same tools, prices and account. No Bloom that is released can do this yet. An older one says so, and
-the person then uses the editor's window.
+is the same editor: the same tools, prices and account.
 
 - **`estimate-pictures`** gives the total for the whole job, what the person can still spend, and whether the editor is
   connected to their account. It spends nothing. The bill can differ a little from it.
@@ -85,7 +85,6 @@ the person then uses the editor's window.
   - It refuses a job above 1 US dollar unless `--max-cost <dollars>` says what the person agreed to. If the pictures turn
     out to cost more than estimated, it stops at that amount.
   - A picture that failed is listed, and the others are kept. Run it again for the ones that are missing.
-  - `--use` puts the pictures into the book at once.
 - **`use-pictures`** puts results into the book, each on every page that shows that picture, with the artist, copyright and
   license of the old one. `lock` the book before and `refresh` it after, as for any change. The person
   must not have it open in the Publish tab.
@@ -103,5 +102,4 @@ the person then uses the editor's window.
 with none (a developer's copy), they use the installed release, and never a beta or alpha unless there is only one Bloom. To choose, give `--bloom <path of Bloom.exe>` or set `BLOOM_EXE`. Changing a book with a newer Bloom
 than the person uses can leave them unable to open it.
 
-`BLOOM_USER_SETTINGS_FOLDER` is for developers: Bloom then keeps its settings in that folder. A Bloom that lacks that option (6.4.5 does) uses
-its normal settings.
+`BLOOM_USER_SETTINGS_FOLDER` is for developers: Bloom then keeps its settings in that folder.

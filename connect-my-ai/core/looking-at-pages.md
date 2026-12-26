@@ -22,7 +22,7 @@ Say what the person should look for: "The gap above the text is smaller. Is that
 - **It shows the file as it is now, and Bloom may show it differently.** An old book may get a new theme, and a picture
   on a page whose layout changed is put about where Bloom will put it. For the real look, let Bloom finish a scratch
   copy (`bloom.mjs finish`) and photograph that. Compare your result with a copy of the old book that Bloom has finished
-  too. When the installed Bloom cannot finish books, see "The look that Bloom will give" below.
+  too.
 - **A page that you added in a language that the book does not show is blank**, although it is right. Bloom turns the
   language on when it brings the book up to date. `--show fr` turns it on in the picture. To know what Bloom will
   show, use `bloom.mjs check`.
@@ -75,23 +75,5 @@ page, with the other ways: smaller text there, or two pages.
 ## The look that Bloom will give
 
 An old book can get another theme, other margins and other stylesheets when Bloom updates it, so text that fits today may
-not fit then. Run `bloom.mjs finish` on a scratch copy, and then `check-fit`. **When the installed Bloom cannot do that** (6.4, or 6.5 and
-6.6 while it is closed), Bloom's command `hydrate` brings a scratch copy nearly there (all on one line):
-
-```
-"<Bloom's folder>/Bloom.exe" hydrate --bookpath "<scratch copy of the book>" --sizeandorientation A5Portrait
-    --xmatter Traditional --vernacularisocode snk [--nationallanguage1isocode fr]
-```
-
-1. **Only on a scratch copy**, which has the collection's `customCollectionStyles.css` beside it if there is one.
-2. Give the size that the book has (the class on its pages; without it the book becomes 16x9 landscape), the collection's
-   front and back matter set (`XMatterPack`), and the languages that the book shows, first language first.
-3. It does not know the collection's fonts, and writes `font-family: ''` for them in the book's `defaultLangStyles.css`.
-   Put the collection's font there. The page tools say NO FONT NAME until you do.
-4. Put the note for a new layout into the copy (`layoutAgainEdit` in `tools/lib/books.mjs`). `hydrate` does not lay out
-   the pictures again, and with the note the page tools place them about where Bloom will.
-5. Then run `check-fit` and `page-pictures` on the copy. Do the same to a copy of the old book, and compare the two.
-
-It gives the theme, the margins and the stylesheets of the new look. In a trial, all 11 themes came out as the survey had
-forecast. **It is not proof**: the front and back pages have no logos and may differ in other ways, and the place of the
-pictures is an estimate. Tell the person that you worked from an estimate.
+not fit then. Run `bloom.mjs finish` on a scratch copy, and then `check-fit` and `page-pictures` on that. Do the same to a
+copy of the old book, and compare the two.

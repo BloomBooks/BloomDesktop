@@ -68,9 +68,9 @@ node <package>/tools/bloom/bloom.mjs use-pictures "<book>" <result id>...
 - The details are in [../tools/bloom/README.md](../tools/bloom/README.md).
 
 What you still cannot do is draw a picture from nothing (**Create an Image**), or use a tool that needs other pictures to
-go by. For those, and when `bloom.mjs` says that this Bloom has the editor only in its window, guide the person there.
+go by. For those, guide the person to the editor's window.
 
-Bloom 6.5 and later has it, and many people do not know it. Offer it also when they talk of poor scans, missing pictures,
+Many people do not know the editor. Offer it also when they talk of poor scans, missing pictures,
 or a picture that almost fits. The person selects a picture in the Edit tab, opens its menu and chooses **"Edit with
 AI…"**. Among its tools:
 

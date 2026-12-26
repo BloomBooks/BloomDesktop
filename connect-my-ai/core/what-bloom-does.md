@@ -15,9 +15,9 @@ boxes show, where a picture sits in its frame, `meta.json`, and the CSS files. W
 | Moment | What Bloom does |
 | --- | --- |
 | The person clicks a book in the Collection tab | Brings the book up to date, and saves it. The next section says what that includes |
-| The person opens the book in the Edit tab, or publishes it | Lays out all the pages first if the book says that its layout changed (`pageLayoutUpdateLevel` below 1; Bloom 6.5 and later) |
+| The person opens the book in the Edit tab, or publishes it | Lays out all the pages first if the book says that its layout changed (`pageLayoutUpdateLevel` below 1) |
 | The person opens a page in the Edit tab and leaves it | Lays out that page and saves the whole book from memory, over whatever is on the disk |
-| "More > Update Book", or `bloom.mjs finish` | Brings the book up to date and lays out every page (6.5 and later) |
+| "More > Update Book", or `bloom.mjs finish` | Brings the book up to date and lays out every page |
 | Publishing or uploading | Works on a copy: leaves out languages that are not chosen, and pages with nothing left on them |
 
 ## Bringing a book up to date
@@ -94,9 +94,8 @@ have changed it. The person can stay where they are, look at that book, and work
 the same page and see the result at once. In a job on many books, lock and refresh each stage by itself, so that no book
 is locked for long. A progress window covers Bloom while it finishes a book.
 
-**Bloom is open, and `lock` says that this Bloom is too old for it.** For a small change to the book that the person is
-looking at, make the change in one go, and run `refresh` at once. For a longer job, ask them to go to the Collection tab
-and click some other book, and run `refresh` right after you change a book that is or may be selected.
+**A Bloom that is older than the one that brought this package** cannot work with you. While it has the collection open,
+`bloom.mjs` changes nothing and says so: ask the person to close it and to update Bloom.
 
 **Bloom is closed.** This is simplest for a long job. Ask the person not to open that collection until you are done. New
 books and new titles show the next time that they open it. If the person is away and Bloom is open on another book,
@@ -104,24 +103,13 @@ making new books is still safe, since Bloom holds none of them.
 
 **What only an open Bloom can do** is read again a book that it holds, and say which book and tab are open.
 
-**By version:**
-
-| | 6.4 and earlier | 6.5 and 6.6 | the Bloom that brought this package |
-| --- | --- | --- | --- |
-| Finish a book | no: the person opens every page in the Edit tab. For many books, say so before you begin | only while Bloom is open on that collection | open or closed |
-| Read a changed book again | no: Bloom must be closed | yes | yes |
-| Lock a book while you change it | no | no | yes |
-| AI Image Editor | no | only in its window | in its window, or run by you |
-
 ## Calling Bloom.exe yourself
 
 `bloom.mjs` covers what most jobs need. If you do call `Bloom.exe`, use only a command that `Bloom.exe --help` lists.
 **Any other word opens the program's window**, even `help`. These have traps:
 
 - `hydrate` serves converters. It knows nothing of the collection's fonts and branding, and without
-  `--sizeandorientation` it turns the book into 16x9 landscape. Never use it on the person's own books. On a scratch copy
-  it is a way to see the coming look when no Bloom here can finish books: "The look that Bloom will give" in
-  [looking-at-pages.md](looking-at-pages.md).
+  `--sizeandorientation` it turns the book into 16x9 landscape. Never use it on the person's books.
 - `createArtifacts` publishes from a temporary copy, and leaves the folder that it is given as it was. So it does not
   bring a book up to date. And **it gives a book that Bloom 6 has never updated the old look** (`legacy-5-6`), whatever
   theme Bloom itself would choose. `bloom.mjs check` uses it, so that check says which pages and languages are published,

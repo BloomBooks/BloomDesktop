@@ -53,13 +53,12 @@ panes marked `ask`.
   page. Look at the page with the smallest gap, at one ordinary page of each theme, and at every page that is MUCH CLOSER.
 - **Does Bloom have to finish the books?** Not when each strip lay in the text's half of the page: no picture frame
   changed. The comparison then says "pictures given more or less room in 0 books", and the note that the tool leaves for
-  Bloom is enough. When a picture got more room, have Bloom finish the scratch copy, or, when the installed Bloom cannot,
-  say that the place of the pictures is an estimate.
+  Bloom is enough. When a picture got more room, have Bloom finish the scratch copy.
 - **Finishing does more than lay out pages.** It takes the sponsors' logos off a book whose branding is not the
   collection's (the survey says CAREFUL). Opening the book in Bloom does the same. So the person decides about that
   first.
 - **A book without a theme (FORECAST) will look different once Bloom has it.** Rehearse on a copy in the look that Bloom
-  will give: [../../core/looking-at-pages.md](../../core/looking-at-pages.md) says how, also when Bloom cannot finish.
+  will give: [../../core/looking-at-pages.md](../../core/looking-at-pages.md) says how.
 - **A strip between text and the edge of the page is a margin.** In six of 63 books, text came within 2 mm of the edge
   of the paper without it. Keep it unless you measured.
 - **Text can lose room.** A text box that comes against a page edge or a picture gets padding from the theme, and in one

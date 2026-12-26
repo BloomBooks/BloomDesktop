@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Has Bloom do the parts of a job that only Bloom can do, whichever version of Bloom is here. Run it
+// Has Bloom do the parts of a job that only Bloom can do, with its window or without. Run it
 // without arguments for help. It needs Node 20 or later on Windows, and no installation.
 
 import { execFileSync, spawn } from "node:child_process";
@@ -44,9 +44,6 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books and re
                                            change. The person can then use the book again.
   node bloom.mjs check <book folder>       Have Bloom publish a temporary copy, and say which pages and
                                            languages a reader would get. Changes nothing.
-  node bloom.mjs connect [collection folder]
-                                           Print the words that a person pastes into their AI, as
-                                           "Copy prompt" in Bloom's AI Helper tab gives them. Bloom must be running.
 
 Redrawing or cleaning pictures with Bloom's AI Image Editor, without its window:
   node bloom.mjs picture-tools <book folder>
@@ -61,9 +58,8 @@ Redrawing or cleaning pictures with Bloom's AI Image Editor, without its window:
   Options for these:
     --picture <file>     Only this picture of the book, by its file name. Repeat it for more.
     --max-cost <dollars> The person agreed that the job may cost this much. Needed above 1 US dollar.
-    --replace-changed    use-pictures, or make-pictures with --use: the person said that you may replace a
-                         picture that somebody has changed since the new one was made from it.
-    --use                make-pictures: put the pictures into the book at once.
+    --replace-changed    use-pictures: the person said that you may replace a picture that somebody has
+                         changed since the new one was made from it.
     --model <id>         Another of the tool's models than the one that the person uses in the editor.
 
   --bloom <Bloom.exe>    Use this Bloom to finish or check. The environment variable BLOOM_EXE does the
@@ -106,13 +102,12 @@ function describeExe(exe) {
         exe: full,
         version: versionOfExe(full),
         isRelease: path.basename(full).toLowerCase() === "bloom.exe",
-        canProcessBookFromCommandLine: names("ProcessBookCommand"),
-        canProcessBookWhenRunning: says("external/process-book"),
-        canBeToldOfChanges: says("external/update-book"),
-        canCheck: names("CreateArtifactsCommand") && names("NoAnalytics"),
-        canMakePictures: names("AiImagesCommand"),
         answersInstanceInfo: says("common/instanceInfo"),
-        acceptsSettingsFolder: says("--user-settings-folder"),
+        // Whether it has everything that this script asks of a Bloom.
+        isNewEnough:
+            names("ProcessBookCommand") &&
+            names("AiImagesCommand") &&
+            says("external/lock-book"),
     };
 }
 
@@ -228,7 +223,7 @@ export function bloomsAmong({ seesOthers, processes }) {
     });
 }
 
-/** What is known about each running Bloom. A fact that this Bloom can't tell us is undefined. */
+/** What is known about each running Bloom. One that is not new enough tells us less, or nothing. */
 async function runningBlooms() {
     return Promise.all(
         bloomProcesses().map(async ({ id, path: exe, ports }) => {
@@ -262,14 +257,10 @@ async function runningBlooms() {
                     info.selectedBookIsOpenInEditTab;
                 bloom.openPageId = info.openPageId;
                 bloom.publishTool = info.publishTool;
-                bloom.externalEndpoints = info.externalEndpoints;
-                // Older ones don't say, but we can see it in the files.
-                if (
-                    bloom.isTeamCollection === undefined &&
-                    bloom.collectionFolder
-                )
-                    bloom.isTeamCollection = isTeamCollection(
-                        bloom.collectionFolder,
+                // Its own word counts for more than the file, which can have been updated since it started.
+                if (bloom.collectionFolder)
+                    bloom.isNewEnough = Boolean(
+                        info.externalEndpoints?.includes("external/lock-book"),
                     );
             } catch (e) {
                 bloom.problem = `It does not answer, perhaps because it is showing a message that somebody must close. (${e.message})`;
@@ -277,18 +268,6 @@ async function runningBlooms() {
             return bloom;
         }),
     );
-}
-
-/** The facts about a running Bloom that it could not give, in the words of the report. */
-function missingFacts(bloom) {
-    const facts = {
-        collectionFolder: "which collection is open",
-        activeTab: "which tab is showing",
-        selectedBookFolder: "which book is selected",
-    };
-    return Object.keys(facts)
-        .filter((key) => bloom[key] === undefined)
-        .map((key) => facts[key]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -349,6 +328,25 @@ const bloomWithCollection = (running, collection) =>
         (b) => b.collectionFolder && sameFolder(b.collectionFolder, collection),
     );
 
+const kUpdate =
+    "This Bloom needs updating: ask the person to install the newest version.";
+
+/**
+ * The running Bloom that has this collection open, if any. Throws while a Bloom that is not new enough has it open,
+ * or can have, because that Bloom would save its older copy of a book over a change and we cannot stop it.
+ */
+export function newBloomWithCollection(running, collection) {
+    const openIn = bloomWithCollection(running, collection);
+    const old = openIn
+        ? !openIn.isNewEnough && openIn
+        : running.find((b) => !b.isNewEnough && !b.collectionFolder);
+    if (old)
+        throw new PersonMustAct(
+            `Bloom ${old.version} ${openIn ? `has "${path.basename(collection)}" open` : "is running and does not say which collection it has open"}, and it is too old to work with you. Change no books yet. Ask the person to close it, without going to another tab or page first if you have changed a book already, since it can save its older copy over the change. ${kUpdate}`,
+        );
+    return openIn;
+}
+
 /** The Bloom that this tool came with: the one whose program folder holds the connect-my-ai folder, if any. */
 function bloomWeCameWith() {
     const programFolder = path.resolve(
@@ -360,6 +358,16 @@ function bloomWeCameWith() {
         .readdirSync(programFolder)
         .find((f) => /^bloom.*\.exe$/i.test(f) && !/pdfmaker|doctor/i.test(f));
     return name && describeExe(path.join(programFolder, name));
+}
+
+/** As chooseBloom, but throws if that Bloom cannot do what we ask. */
+function chooseNewBloom(option, openIn) {
+    const bloom = chooseBloom(option, openIn);
+    if (!bloom.isNewEnough)
+        throw new PersonMustAct(
+            `Bloom ${bloom.version} is too old to do this. ${kUpdate}`,
+        );
+    return bloom;
 }
 
 /** The Bloom program to run commands with. `openIn` is the running Bloom that has the collection open. */
@@ -385,7 +393,7 @@ export function chooseBloom(option, openIn) {
 
 /** Run a Bloom (from describeExe) with a command. Resolves to { code, stdout, stderr }. `onStderr` gets
  * standard error as it comes. */
-export function runBloom({ exe, acceptsSettingsFolder }, args, onStderr) {
+export function runBloom({ exe }, args, onStderr) {
     // Then we run outside of the sandbox of the AI that asked, which can start a program that passes for a Bloom.
     const only = process.env.CONNECT_MY_AI_ONLY_BLOOM;
     if (only && !sameFolder(exe, only))
@@ -394,8 +402,7 @@ export function runBloom({ exe, acceptsSettingsFolder }, args, onStderr) {
         );
     // For trying this out without touching the settings of the Bloom that the person uses.
     const settings = process.env.BLOOM_USER_SETTINGS_FOLDER;
-    if (settings && acceptsSettingsFolder)
-        args = [...args, "--user-settings-folder", settings];
+    if (settings) args = [...args, "--user-settings-folder", settings];
     return new Promise((resolve, reject) => {
         const child = spawn(exe, args, {
             windowsHide: true,
@@ -439,25 +446,15 @@ async function find() {
         notKnown = e.message;
     }
     const lines = ["Installed:"];
-    const abilities = (b) =>
-        [
-            b.canProcessBookFromCommandLine && "can finish books while closed",
-            b.canProcessBookWhenRunning && "can finish books while running",
-            b.canCheck && "can check books",
-            b.canMakePictures && "can redraw pictures",
-        ]
-            .filter(Boolean)
-            .join(", ") || "can do none of what this tool asks for";
+    const describe = (b) =>
+        `${b.version}${b.isRelease ? "" : " (test version)"}${b.isNewEnough ? "" : "  TOO OLD to work with this tool"}`;
     for (const b of installed)
-        lines.push(
-            `  ${b.version}${b.isRelease ? "" : " (test version)"}  ${path.dirname(b.exe)}`,
-            `      ${abilities(b)}`,
-        );
+        lines.push(`  ${describe(b)}  ${path.dirname(b.exe)}`);
     if (!installed.length) lines.push("  none");
     lines.push("Running:");
     for (const b of running) {
         lines.push(
-            `  ${b.version}  process ${b.processId}, port ${b.httpPort ?? "none"}  ${b.exe}`,
+            `  ${describe(b)}  process ${b.processId}, port ${b.httpPort ?? "none"}  ${b.exe}`,
         );
         if (b.problem) {
             lines.push(`      ${b.problem}`);
@@ -479,13 +476,12 @@ async function find() {
             lines.push(
                 `      open page: the one whose id in the book's file is ${b.openPageId}`,
             );
-        const missing = missingFacts(b);
-        if (missing.length)
-            lines.push(
-                `      This version of Bloom does not say ${missing.join(", or ")}.`,
-            );
     }
     if (!running.length) lines.push(`  ${notKnown ?? "none"}`);
+    if ([...installed, ...running].some((b) => !b.isNewEnough))
+        lines.push(
+            "One that is too old must not have a collection open whose books you change, and cannot finish or check them. The person can install the newest version.",
+        );
     return {
         exitCode: notKnown ? 2 : 0,
         result: { installed, running, notKnown },
@@ -542,9 +538,6 @@ async function finishInRunningBloom(bloom, folder) {
  */
 function whatPersonMustDo(refusal, book) {
     const name = path.basename(book);
-    // Bloom 6.5 finishes books only while the Collection tab is showing.
-    if (/only allowed while the Collection tab/.test(refusal))
-        return `"${name}": ask the person to click Bloom's Collection tab, and leave it there while Bloom works. If "${name}" is open in the Edit tab and you have changed its files, run "refresh" first, or Bloom will save its older copy over your change.`;
     if (/open in Bloom's Edit tab/.test(refusal))
         return `"${name}" is open in Bloom's Edit tab, and Bloom would save its own copy over your change. If you locked the book before you changed it, run "refresh" for it now. Bloom shows it again, and lays out its pages by itself if you left it the note pageLayoutUpdateLevel -1, so it needs no "finish". If you did not lock it, first ask the person whether they have typed something on that page that they want to keep. If not, run "refresh". If they have, ask them to click the Collection tab, then make your change again.`;
     if (/open in Bloom's Publish tab|^Bloom is busy/.test(refusal))
@@ -568,12 +561,8 @@ async function finishCollection(
         throw new PersonMustAct(
             `"${path.basename(collection)}" is a Team Collection. Ask the person to check out the book in Bloom, right-click it, and choose More > Update Book.`,
         );
-    const openIn = bloomWithCollection(running, collection);
+    const openIn = newBloomWithCollection(running, collection);
     if (openIn) {
-        if (!openIn.canProcessBookWhenRunning)
-            throw new PersonMustAct(
-                `Bloom ${openIn.version} has this collection open and cannot lay out a whole book. Ask the person to open every page of the book in the Edit tab, or to install Bloom 6.5 or later.`,
-            );
         const results = [];
         for (const book of books) {
             try {
@@ -591,60 +580,40 @@ async function finishCollection(
         return results;
     }
 
-    const bloom = chooseBloom(options.bloom);
-    if (bloom.canProcessBookFromCommandLine) {
-        // A few at a time, so that we can report as we go. (Windows limits the length of a command line,
-        // too.) Opening the collection again for each batch costs about two seconds.
-        const kBatch = 10;
-        const results = [];
-        for (let i = 0; i < books.length; i += kBatch) {
-            const batch = books.slice(i, i + kBatch);
-            const summary = await runBloomForJson(bloom, [
-                "processBook",
-                ...batch,
-            ]);
-            for (const book of summary.books) report(finishedLines(book));
-            results.push(...summary.books);
-        }
-        const now = await runningBlooms();
-        const isFinished = (r) => r.ok;
-        const finished = results
-            .filter(isFinished)
-            .map((r) => r.newBookFolder ?? r.bookFolder);
-        if (!finished.length || !bloomWithCollection(now, collection))
-            return results;
-        // Somebody has opened the collection meanwhile. That Bloom can have read a book before it was finished, and
-        // the person can have changed it since. It finishes the books again itself, or says what they must do first.
-        report([
-            "Bloom has opened this collection meanwhile, so it finishes the books again.",
-        ]);
-        return [
-            ...results.filter((r) => !isFinished(r)),
-            ...(await finishCollection(
-                collection,
-                finished,
-                now,
-                options,
-                report,
-                messages,
-            )),
-        ];
+    const bloom = chooseNewBloom(options.bloom);
+    // A few at a time, so that we can report as we go. (Windows limits the length of a command line,
+    // too.) Opening the collection again for each batch costs about two seconds.
+    const kBatch = 10;
+    const results = [];
+    for (let i = 0; i < books.length; i += kBatch) {
+        const batch = books.slice(i, i + kBatch);
+        const summary = await runBloomForJson(bloom, ["processBook", ...batch]);
+        for (const book of summary.books) report(finishedLines(book));
+        results.push(...summary.books);
     }
-    // From here on nothing can be done without the person.
-    const unknown = running.find(
-        (b) => !b.collectionFolder && b.canProcessBookWhenRunning,
-    );
-    if (unknown)
-        throw new PersonMustAct(
-            `Bloom is running, but we can't tell what it has open. ${unknown.problem ?? ""} Ask the person to look at it.`,
-        );
-    if (bloom.canProcessBookWhenRunning)
-        throw new PersonMustAct(
-            `Ask the person to open the collection "${path.basename(collection)}" in Bloom and stay on the Collection tab, then run this again.`,
-        );
-    throw new PersonMustAct(
-        `Bloom ${bloom.version} cannot lay out a whole book. Ask the person to open every page of each changed book in the Edit tab, or to install Bloom 6.5 or later.`,
-    );
+    const now = await runningBlooms();
+    const isFinished = (r) => r.ok;
+    const finished = results
+        .filter(isFinished)
+        .map((r) => r.newBookFolder ?? r.bookFolder);
+    if (!finished.length || !bloomWithCollection(now, collection))
+        return results;
+    // Somebody has opened the collection meanwhile. That Bloom can have read a book before it was finished, and
+    // the person can have changed it since. It finishes the books again itself, or says what they must do first.
+    report([
+        "Bloom has opened this collection meanwhile, so it finishes the books again.",
+    ]);
+    return [
+        ...results.filter((r) => !isFinished(r)),
+        ...(await finishCollection(
+            collection,
+            finished,
+            now,
+            options,
+            report,
+            messages,
+        )),
+    ];
 }
 
 const kCheckFitNext =
@@ -696,8 +665,8 @@ function groupByCollection(books) {
 }
 
 /**
- * The id of the AI program that runs us from a terminal, so that Bloom can unlock the person's books if it
- * ends without doing so. Undefined if we do not know it: then only the person can take their books back.
+ * The id of the AI program that runs us from a terminal, so that Bloom can refuse a second AI a book that the first
+ * has locked. Undefined if we do not know it.
  */
 function aiProgramId() {
     const list = runPowerShellForJson(
@@ -746,13 +715,11 @@ async function lock(folders) {
     const chat = process.env.CONNECT_MY_AI_CHAT;
     for (const [collection, books] of groupByCollection(findBooks(folders))) {
         const names = books.map((b) => `"${path.basename(b)}"`).join(", ");
-        const bloom = bloomWithCollection(running, collection);
-        if (!bloom?.externalEndpoints?.includes("external/lock-book")) {
+        const bloom = newBloomWithCollection(running, collection);
+        if (!bloom) {
             // Nothing is wrong with that, so the job goes on.
             lines.push(
-                bloom
-                    ? `Bloom ${bloom.version} has this collection open and cannot lock books. Before you change ${names}, ask the person not to work on it in Bloom until you are done.`
-                    : `No running Bloom that can tell us so has the collection of ${names} open, so there is nothing to lock.`,
+                `No running Bloom that can tell us so has the collection of ${names} open, so there is nothing to lock.`,
             );
             result.push(
                 ...books.map((b) => ({ bookFolder: b, isLocked: false })),
@@ -784,7 +751,7 @@ async function refresh(folders) {
     let exitCode = 0;
     const running = await runningBlooms();
     for (const book of findBooks(folders)) {
-        const bloom = bloomWithCollection(running, path.dirname(book));
+        const bloom = newBloomWithCollection(running, path.dirname(book));
         const silent = running.filter((b) => !b.collectionFolder);
         const name = path.basename(book);
         let message;
@@ -792,8 +759,6 @@ async function refresh(folders) {
         if (!bloom && silent.length) {
             exitCode = 2;
             message = `Not known whether Bloom has "${name}" open: Bloom ${silent[0].version} is running and does not say. Ask the person to close Bloom without going to another tab or page first, or Bloom may save its older copy over the change.`;
-            if (silent[0].answersInstanceInfo && !silent[0].canBeToldOfChanges)
-                message = `Bloom ${silent[0].version} is running, does not say which collection it has open, and can't be told about a change. If "${name}" is open in it, its next save undoes the change. Ask the person to close Bloom before files are changed.`;
         } else if (!bloom) {
             done = true;
             message = `No running Bloom has the collection of "${name}" open, so there is nothing to refresh.`;
@@ -880,15 +845,10 @@ async function check(folders, options) {
     const collection = path.dirname(book);
     const running =
         options.bloom || process.env.BLOOM_EXE ? [] : await runningBlooms();
-    const bloom = chooseBloom(
+    const bloom = chooseNewBloom(
         options.bloom,
         bloomWithCollection(running, collection),
     );
-    if (!bloom.canCheck)
-        throw new PersonMustAct(
-            `Bloom ${bloom.version} is too old to check a book this way.`,
-        );
-
     // Bloom brings the book up to date as it goes, so it gets a copy, in a copy of the collection's own
     // files. (Its settings, and any style sheet that it gives all its books.)
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-check-"));
@@ -1057,22 +1017,21 @@ async function askBloomCommandAboutPictures(bloom, request, onProgress) {
 }
 
 /**
- * What to tell the caller when Bloom refuses a request about pictures. `again` says how to repeat
- * the request without paying again for pictures that are made.
+ * What to tell the caller when Bloom refuses a request about pictures.
  */
-export function refusalMessage({ error, reason }, again = "run this again") {
+export function refusalMessage({ error, reason }) {
     const first = { "needs-finish": "finish", "needs-lock": "lock" }[reason];
     if (first)
-        return `${kWhyFirst[first]} Run "${first}" for it, then ${again}.`;
+        return `${kWhyFirst[first]} Run "${first}" for it, then run this again.`;
     if (reason === "changed")
-        return `${error} If it is the new one, ${again} --replace-changed`;
+        return `${error} If the person wants the new one, run this again with --replace-changed.`;
     return error;
 }
 
 /** Have Bloom answer a request about a book's pictures, in whichever way works. */
-async function askAboutPictures(request, options, again) {
+async function askAboutPictures(request, options) {
     const running = await runningBlooms();
-    const openIn = bloomWithCollection(
+    const openIn = newBloomWithCollection(
         running,
         path.dirname(request.bookFolder),
     );
@@ -1083,23 +1042,17 @@ async function askAboutPictures(request, options, again) {
         lastProgress = progress;
     };
     let reply;
-    if (openIn) {
-        if (!openIn.externalEndpoints?.includes("external/ai-images"))
-            throw new PersonMustAct(
-                `Bloom ${openIn.version} has this collection open, and can redraw pictures only in the window of its AI Image Editor. ${kUseTheWindow}`,
-            );
+    if (openIn)
         reply = await askRunningBloomAboutPictures(openIn, request, onProgress);
-    } else {
-        const bloom = chooseBloom(options.bloom);
-        if (!bloom.canMakePictures)
-            throw new PersonMustAct(
-                `Bloom ${bloom.version} can redraw pictures only in the window of its AI Image Editor. ${kUseTheWindow}`,
-            );
-        reply = await askBloomCommandAboutPictures(bloom, request, onProgress);
-    }
+    else
+        reply = await askBloomCommandAboutPictures(
+            chooseNewBloom(options.bloom),
+            request,
+            onProgress,
+        );
     // When there is something to show as well, the caller reports the error with it.
     if (reply.error && !reply.editor && !reply.applied) {
-        const message = refusalMessage(reply, again);
+        const message = refusalMessage(reply);
         if (reply.personMustAct) throw new PersonMustAct(message);
         throw new ToolError(message);
     }
@@ -1195,32 +1148,6 @@ export function madeLines({ editor, pictures, resultFiles }) {
     return lines;
 }
 
-/** How to put results that are made already into a book. */
-const usePicturesCommand = (book, results) =>
-    `run: use-pictures "${book}" ${results.join(" ")}`;
-
-/** Put results into a book. */
-async function applyPictures(book, results, options) {
-    const reply = await askAboutPictures(
-        {
-            action: "apply",
-            bookFolder: book,
-            results,
-            replaceChanged: options["replace-changed"] ?? false,
-        },
-        options,
-        usePicturesCommand(book, results),
-    );
-    const lines = reply.applied.map(
-        (a) => `  ${a.where}: ${a.newFile} in place of ${a.oldFile}`,
-    );
-    lines.unshift(`Now in the book: ${reply.applied.length}`);
-    if (reply.error) lines.push(`FAILED: ${reply.error}`);
-    if (!sameFolder(reply.newBookFolder, book))
-        lines.push(`Bloom renamed the folder: ${reply.newBookFolder}`);
-    return { reply, lines };
-}
-
 async function pictureTools([folder], options) {
     const reply = await askAboutPictures(
         { action: "tools", bookFolder: oneBook(folder) },
@@ -1238,73 +1165,41 @@ async function estimatePictures([folder], options) {
 }
 
 async function makePictures([folder], options) {
-    const book = oneBook(folder);
     const reply = await askAboutPictures(
-        picturesRequest("run", book, options),
+        picturesRequest("run", oneBook(folder), options),
         options,
     );
     const lines = madeLines(reply);
-    const ids = reply.editor.results.map((r) => r.resultId);
-    if (!options.use || !ids.length) {
-        if (ids.length)
-            lines.push(
-                "The book does not show them yet. Look at them, then: use-pictures <book folder> <result id>...",
-            );
-        return { exitCode: reply.error ? 1 : 0, result: reply, lines };
-    }
-    // They are paid for, so say what was made even if putting them in the book fails.
-    if (!options.json) console.log(lines.join("\n"));
-    const bookNow = reply.newBookFolder ?? book;
-    let applied;
-    try {
-        applied = await applyPictures(bookNow, ids, options);
-    } catch (e) {
-        // The reason stays the same, so keep its kind. JSON has no other place for the ids.
-        const again = usePicturesCommand(bookNow, ids);
-        e.message = e.message.includes(again)
-            ? `The pictures are kept. ${e.message}`
-            : `${e.message} The pictures are kept. When that is settled, ${again}`;
-        throw e;
-    }
-    return {
-        exitCode: reply.error || applied.reply.error ? 1 : 0,
-        result: { ...reply, applied: applied.reply },
-        lines: applied.lines,
-    };
+    if (reply.editor.results.length)
+        lines.push(
+            "The book does not show them yet. Look at them, then: use-pictures <book folder> <result id>...",
+        );
+    return { exitCode: reply.error ? 1 : 0, result: reply, lines };
 }
 
 async function usePictures([folder, ...results], options) {
     if (!results.length)
         throw new ToolError("Name the results, as make-pictures gave them.");
-    const { reply, lines } = await applyPictures(
-        oneBook(folder),
-        results,
+    const book = oneBook(folder);
+    const reply = await askAboutPictures(
+        {
+            action: "apply",
+            bookFolder: book,
+            results,
+            replaceChanged: options["replace-changed"] ?? false,
+        },
         options,
     );
+    const lines = [
+        `Now in the book: ${reply.applied.length}`,
+        ...reply.applied.map(
+            (a) => `  ${a.where}: ${a.newFile} in place of ${a.oldFile}`,
+        ),
+    ];
+    if (reply.error) lines.push(`FAILED: ${reply.error}`);
+    if (!sameFolder(reply.newBookFolder, book))
+        lines.push(`Bloom renamed the folder: ${reply.newBookFolder}`);
     return { exitCode: reply.error ? 1 : 0, result: reply, lines };
-}
-
-// ---------------------------------------------------------------------------------------------
-// connect
-
-/** Print what "Copy prompt" in Bloom's AI Helper tab gives the person to paste. The words are Bloom's own. */
-async function connect([collection]) {
-    const running = (await runningBlooms()).filter((b) =>
-        b.externalEndpoints?.includes("external/connect-my-ai"),
-    );
-    const matches = collection
-        ? running.filter((b) => bloomWithCollection([b], collection))
-        : running;
-    if (!matches.length)
-        throw new PersonMustAct(
-            `Ask the person to open ${collection ? `"${collection}"` : "their collection"} in a Bloom that has the "AI Helper" tab, then run this again.`,
-        );
-    if (matches.length > 1)
-        throw new PersonMustAct(
-            `More than one Bloom is running. Name one of their collections: ${matches.map((b) => b.collectionFolder).join(", ")}`,
-        );
-    const result = await ask(matches[0].httpPort, "external/connect-my-ai");
-    return { exitCode: 0, result, lines: [result.words] };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1321,7 +1216,6 @@ async function main(args) {
             options: {
                 json: flag,
                 help: flag,
-                use: flag,
                 "replace-changed": flag,
                 bloom: text,
                 tool: text,
@@ -1347,13 +1241,12 @@ async function main(args) {
         lock,
         refresh,
         check,
-        connect,
         "picture-tools": pictureTools,
         "estimate-pictures": estimatePictures,
         "make-pictures": makePictures,
         "use-pictures": usePictures,
     }[command];
-    if (!run || (run !== find && run !== connect && !folders.length)) {
+    if (!run || (run !== find && !folders.length)) {
         console.log(kUsage);
         return command === undefined ? 0 : 1;
     }

@@ -100,7 +100,7 @@ Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
 
 - `--dry-run` uploads nothing and says what would happen. For a collection it still brings the books on this computer up
   to date, so save a copy first.
-- One book needs Bloom 6.6 or later, a subscription, and `--accept-agreements`, which states that the person accepts the
+- One book needs a subscription, and `--accept-agreements`, which states that the person accepts the
   site's terms. Without it the command prints the terms: only the person can say yes to them. `--help` has the option
   that replaces a book that is already on the site.
 - A whole collection needs an Enterprise subscription. It skips books that `.lastUploadInfo` calls unchanged.

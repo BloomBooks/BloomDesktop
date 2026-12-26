@@ -9,6 +9,7 @@ import {
     chooseBloom,
     estimateLines,
     madeLines,
+    newBloomWithCollection,
     picturesRequest,
     refusalMessage,
 } from "./bloom.mjs";
@@ -81,6 +82,30 @@ test("with two test versions and no release, the person chooses", (t) => {
     assert.throws(() => chooseBloom(), /Ask the person which one they use/);
 });
 
+test("while a Bloom that is too old can have the collection open, the person has to close it", () => {
+    const old = { version: "6.6.1", isNewEnough: false };
+    const ours = { version: "6.6.9", isNewEnough: true };
+    const cats = { collectionFolder: "C:/books/Cats" };
+    const dogs = { collectionFolder: "C:/books/Dogs" };
+    const find = (...running) =>
+        newBloomWithCollection(running, "C:\\books\\cats");
+
+    assert.throws(
+        () => find({ ...old, ...cats }),
+        /has "cats" open.* close it.* needs updating/,
+    );
+    assert.throws(() => find(old), /does not say which collection/);
+
+    const openIn = { ...ours, ...cats };
+    assert.equal(find({ ...old, ...dogs }, openIn), openIn);
+    assert.equal(
+        find(old, openIn),
+        openIn,
+        "only one Bloom opens a collection",
+    );
+    assert.equal(find({ ...old, ...dogs }, ours), undefined);
+});
+
 test("the tool runs when it is started through a link to its folder", (t) => {
     const { out } = runCli(linkToPackage(t), "./tools/bloom/bloom.mjs", [
         "--help",
@@ -150,21 +175,17 @@ test("an estimate says what to do when make-pictures would refuse the job", () =
     assert.match(report({ reason: "new", message: "Because." }), /Because\./);
 });
 
-test("a refusal to use pictures says how to go on without making them again", () => {
-    const again = 'run: use-pictures "D:/books/cat" abc';
+test("a refusal to use pictures says how to go on", () => {
     assert.equal(
-        refusalMessage({ error: "It changed.", reason: "changed" }, again),
-        `It changed. If it is the new one, ${again} --replace-changed`,
+        refusalMessage({ error: "It changed.", reason: "changed" }),
+        "It changed. If the person wants the new one, run this again with --replace-changed.",
     );
     assert.ok(
-        refusalMessage({ error: "x", reason: "needs-lock" }, again).endsWith(
-            `Run "lock" for it, then ${again}.`,
+        refusalMessage({ error: "x", reason: "needs-lock" }).endsWith(
+            'Run "lock" for it, then run this again.',
         ),
     );
-    assert.equal(
-        refusalMessage({ error: "No such book." }, again),
-        "No such book.",
-    );
+    assert.equal(refusalMessage({ error: "No such book." }), "No such book.");
 });
 
 test("the report of a run gives the file of each picture and names the failures", () => {
@@ -186,7 +207,7 @@ test("the report of a run gives the file of each picture and names the failures"
 test("the report on a book says where the reasons for leaving out a page are, only when one is left out", () => {
     const report = (dropped) =>
         checkLines("C:/Cat", {
-            bloomVersion: "6.7.1",
+            bloomVersion: "6.6.1",
             pages: [],
             dropped,
             languagesInBook: [],

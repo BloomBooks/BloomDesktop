@@ -39,9 +39,8 @@ Do this once in a conversation, before you promise anything.
    those in the usual place, with their languages. If several could be meant, ask.
    **In PowerShell, write each path in double quotes: `"D:\My Books\Zakadam can’t dance"`.** The curly ’ of a title ends a
    text in single quotes, and then the command stops with exit code 1 and no message, or gets the wrong names.
-2. **See which Bloom is here and whether it is open:** `node <package>/tools/bloom/bloom.mjs find`. The version matters,
-   because an older Bloom cannot finish a book for you. [core/what-bloom-does.md](core/what-bloom-does.md) says what
-   differs.
+2. **See which Bloom is here and whether it is open:** `node <package>/tools/bloom/bloom.mjs find`. If it calls a
+   running Bloom TOO OLD, that one cannot work with you: ask the person to close it, and to update Bloom.
 3. **Survey the collection:** `node <package>/tools/survey/survey.mjs "<collection>"`. It gives each book's languages,
    size, look, recordings and pictures, and warns with CAREFUL. If it says TEAM COLLECTION, read
    [core/shared-books-and-uploading.md](core/shared-books-and-uploading.md) before you change a book.
