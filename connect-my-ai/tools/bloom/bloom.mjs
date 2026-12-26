@@ -33,9 +33,9 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books and re
 
   node bloom.mjs find                      Which Blooms are installed and running, and what each can do.
   node bloom.mjs finish <book folder...>   After you changed a book's files: have Bloom bring it up to
-                                           date and lay out every page again. Says which text does not
-                                           fit. A folder may get a new name, which is printed. A
-                                           collection folder means all its books.
+                                           date and lay out every page again. A folder may get a new
+                                           name, which is printed. A collection folder means all its
+                                           books. Then run pictures/check-fit.mjs.
   node bloom.mjs lock <book folder...>     Before you change a book's files, and before "snapshot.mjs take":
                                            have a running Bloom save what the person typed, and keep the
                                            person from changing the book until "refresh".
@@ -493,38 +493,13 @@ async function find() {
     };
 }
 
-/** What to call a page: its number, or what kind of front or back matter it is. */
-const pageName = (page) => page.name || `(number ${page.position} in the file)`;
-
-/** The lines that report one finished book. `book` is an entry of processBook's --json summary. */
+/** The lines that report one finished book. `book` is an entry of what processBook prints. */
 function finishedLines(book) {
-    if (!book.ok) {
-        const where = book.failedPage
-            ? ` on page ${pageName(book.failedPage)}`
-            : "";
-        return [`FAILED${where}: ${book.bookFolder}`, `    ${book.error}`];
-    }
+    if (!book.ok) return [`FAILED: ${book.bookFolder}`, `    ${book.error}`];
     const lines = [`Finished: ${book.newBookFolder} (${book.pages} pages)`];
     if (!sameFolder(book.newBookFolder, book.bookFolder))
         lines.push(
             `    Bloom renamed the folder, which was ${book.bookFolder}`,
-        );
-    for (const page of book.pagesWhereTextDoesNotFit ?? []) {
-        const problem = page.readerCanScroll
-            ? "needs scrolling"
-            : "DOES NOT FIT";
-        for (const box of page.boxes)
-            lines.push(
-                `    Page ${pageName(page.page)}: text ${problem} [${box.lang}] ${box.textStart}`,
-            );
-    }
-    for (const page of book.pagesNotChecked ?? [])
-        lines.push(
-            `    Page ${pageName(page.page)}: ${page.notCheckedBecause}`,
-        );
-    if (!book.pagesWhereTextDoesNotFit)
-        lines.push(
-            "    This version of Bloom does not say whether the text fits. Look at pictures of the pages.",
         );
     return lines;
 }
@@ -552,13 +527,10 @@ async function finishInRunningBloom(bloom, folder) {
                 ? null
                 : (job.error ?? job.bookErrors) ||
                   "Bloom processed no pages, which means that it found errors in the book.",
-            failedPage: job.failedPage ?? null,
             newBookFolder:
                 job.bookFolderPath && path.resolve(job.bookFolderPath),
             htmPath: job.htmPath,
             pages: job.processed,
-            pagesWhereTextDoesNotFit: job.pagesWhereTextDoesNotFit,
-            pagesNotChecked: job.pagesNotChecked,
         };
     }
 }
@@ -628,7 +600,6 @@ async function finishCollection(
             const batch = books.slice(i, i + kBatch);
             const summary = await runBloomForJson(bloom, [
                 "processBook",
-                "--json",
                 ...batch,
             ]);
             for (const book of summary.books) report(finishedLines(book));
@@ -675,6 +646,9 @@ async function finishCollection(
     );
 }
 
+const kCheckFitNext =
+    "Bloom does not say whether the text fits. Now run tools/pictures/check-fit.mjs for these books, by the folders that are named here.";
+
 async function finish(folders, options) {
     const books = findBooks(folders);
     const running = await runningBlooms();
@@ -703,7 +677,10 @@ async function finish(folders, options) {
     return {
         exitCode,
         result: { books: results, personMustDo: messages },
-        lines: messages.map((m) => "Not done: " + m),
+        lines: [
+            ...messages.map((m) => "Not done: " + m),
+            ...(results.some((r) => r.ok) ? [kCheckFitNext] : []),
+        ],
     };
 }
 

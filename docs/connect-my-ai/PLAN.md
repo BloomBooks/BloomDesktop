@@ -131,7 +131,6 @@ changes in Bloom is outside this effort.
 **Decided and built.** The AI locks a book in Bloom before it changes the files (`external/lock-book`). Until the AI has Bloom read the
 book again, neither the person nor Bloom can change it, and the person can take it back.
 
-**A known risk, not addressed.** Any program or web page on the computer can call Bloom's local API. As more abilities go behind that API,
 **Decided: no Undo for work that two AIs do at once.** `snapshot.mjs` keeps the state of the whole collection. When an AI in a
 terminal saves one while the AI Helper's AI is in the middle of a book, that half of the work is recorded as the other AI's, or as the
 person's, and the AI Helper offers no Undo for it. Nothing is lost: the earlier snapshot can still be put back by its number. We built a
@@ -139,6 +138,7 @@ way for each AI's snapshots to leave out the books that another AI has locked, a
 it cost several hundred lines. Two snapshot commands on one collection do wait for each other, and an AI in a terminal must
 name the chat whose work it wants to undo.
 
+**A known risk, not addressed.** Any program or web page on the computer can call Bloom's local API. As more abilities go behind that API,
 this matters more. One answer is a key that travels in the words that the person pastes. It is not built, and it is an open question
 below.
 
@@ -199,7 +199,7 @@ below.
 - `Bloom.exe aiImages` and `external/ai-images`, also new, run the AI Image Editor's tools on a book.
 - `external/process-book` now works from any tab, except on a book that is open in the Edit or Publish tab. On master it needs the
   Collection tab.
-- `processBook` and `external/process-book` now report the pages where text does not fit. On master, `external/process-book` replies with only a page count.
+- Neither `processBook` nor `external/process-book` says whether the text fits. The package's `check-fit.mjs` measures that.
 - `common/instanceInfo` now also gives Bloom's version, its `external/` endpoints, the active tab, the selected book, and whether the
   collection is a Team Collection.
 - A call to an `external/` endpoint that does not exist now gets a 404 reply and shows the person nothing. On master, developer, alpha

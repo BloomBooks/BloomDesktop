@@ -73,7 +73,6 @@ namespace BloomTests.CLI
 
             var found = ProcessBookCommand.FindBooks(
                 new[] { Path.Combine(collection, "Two") + "\\", collection },
-                null,
                 failures
             );
 
@@ -97,7 +96,6 @@ namespace BloomTests.CLI
 
             var found = ProcessBookCommand.FindBooks(
                 new[] { Path.Combine(team, "Shared"), Path.Combine(mine, "One") },
-                null,
                 failures
             );
 
@@ -107,20 +105,17 @@ namespace BloomTests.CLI
         }
 
         [Test]
-        public void FindBooks_BookOutsideAnyCollection_NeedsCollectionPath()
+        public void FindBooks_BookOutsideAnyCollection_Refuses()
         {
-            var staging = MakeBook(_root.FolderPath, "Staging");
-            var mine = MakeCollection("Mine", false);
-            var settings = Path.Combine(mine, "Mine.bloomCollection");
             var failures = new List<ProcessBookCommand.BookResult>();
 
-            Assert.That(ProcessBookCommand.FindBooks(new[] { staging }, null, failures), Is.Empty);
-            Assert.That(failures.Single().Error, Does.Contain("--collectionPath"));
+            var found = ProcessBookCommand.FindBooks(
+                new[] { MakeBook(_root.FolderPath, "Staging") },
+                failures
+            );
 
-            failures.Clear();
-            var found = ProcessBookCommand.FindBooks(new[] { staging }, settings, failures);
-            Assert.That(failures, Is.Empty);
-            Assert.That(found[settings], Is.EqualTo(new[] { staging }));
+            Assert.That(found, Is.Empty);
+            Assert.That(failures.Single().Error, Does.Contain("no .bloomCollection file"));
         }
 
         [Test]
@@ -164,39 +159,6 @@ namespace BloomTests.CLI
                 theirs.Unlock();
                 ours.Unlock();
             }
-        }
-
-        [Test]
-        public void PageTextFit_FromCapturedContent_ReportsOnlyPagesWithSomethingToSay()
-        {
-            var page = new PageIdentity { Name = "3", Position = 5 };
-            var fits = PageTextFit.FromCapturedContent(
-                page,
-                "<div/><SPLIT-DATA>.a{}<SPLIT-DATA>{\"readerCanScroll\":true,\"boxes\":[]}",
-                out var content
-            );
-            Assert.That(content, Is.EqualTo("<div/><SPLIT-DATA>.a{}"));
-            Assert.That(fits.IsWorthReporting, Is.False);
-            Assert.That(fits.ReaderCanScroll, Is.False);
-
-            var tooLong = PageTextFit.FromCapturedContent(
-                page,
-                "<div/><SPLIT-DATA><SPLIT-DATA>{\"readerCanScroll\":true,\"boxes\":[{\"lang\":\"fr\",\"textStart\":\"Il\"}]}",
-                out content
-            );
-            Assert.That(content, Is.EqualTo("<div/><SPLIT-DATA>"), "a page with no user styles");
-            Assert.That(tooLong.IsWorthReporting, Is.True);
-            Assert.That(tooLong.ReaderCanScroll, Is.True);
-            Assert.That(tooLong.Boxes.Single().Lang, Is.EqualTo("fr"));
-            Assert.That(tooLong.Page, Is.SameAs(page));
-        }
-
-        [Test]
-        public void PageTextFit_FromCapturedContent_WithoutTextFit_Throws()
-        {
-            Assert.Throws<System.ApplicationException>(() =>
-                PageTextFit.FromCapturedContent(new PageIdentity(), "<div/><SPLIT-DATA>", out _)
-            );
         }
 
         [TestCase(WorkspaceTab.edit, true, null, false, "Edit tab")]

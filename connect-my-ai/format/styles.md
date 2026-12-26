@@ -71,7 +71,7 @@ grow with the page. When you make a big book from a small one, change the `font-
 the forms above, and add rules for the styles that the book uses and does not define: `normal-style`, the styles of the
 cover and the title page (`Title-On-Cover-style`, `Title-On-Title-Page-style`), and those of text over pictures (often
 `Bubble-style`). Credits are read by one adult from near by and can stay small. Then have Bloom finish the book, and
-look at the pages where it says that text does not fit.
+run `check-fit.mjs`.
 
 ## The other stylesheets
 

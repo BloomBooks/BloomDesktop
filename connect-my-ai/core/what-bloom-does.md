@@ -79,7 +79,7 @@ out. So:
 - **A new picture of another shape needs a new frame.** Bloom keeps the old frame, with the old shape. Replace
   everything in the `bloom-canvas` that belongs to the main picture with a plain `<img src="new.jpg">`, and Bloom makes
   the right frame. Taking out only the numbers does not work.
-- **Text that no longer fits is not marked in the book.** `finish` lists the pages, and `check-fit.mjs` measures them.
+- **Text that no longer fits is not marked in the book.** `finish` does not say so either. Run `check-fit.mjs` after it.
 
 ## Two ways into Bloom, and one script that chooses
 
@@ -109,7 +109,6 @@ making new books is still safe, since Bloom holds none of them.
 | | 6.4 and earlier | 6.5 and 6.6 | the Bloom that brought this package |
 | --- | --- | --- | --- |
 | Finish a book | no: the person opens every page in the Edit tab. For many books, say so before you begin | only while Bloom is open on that collection | open or closed |
-| Say where text does not fit | no | no | yes |
 | Read a changed book again | no: Bloom must be closed | yes | yes |
 | Lock a book while you change it | no | no | yes |
 | AI Image Editor | no | only in its window | in its window, or run by you |

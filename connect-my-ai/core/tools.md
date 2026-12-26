@@ -69,8 +69,7 @@ All the tools with a "before" accept that.
 ## Fonts and the browser
 
 The page tools use Microsoft Edge or Google Chrome, without a window, and Bloom's own fonts. When they print MISSING
-FONTS or NO FONT NAME, the text breaks into lines elsewhere than on the person's page, so "it fits" is not certain. In that case say so,
-or let Bloom finish the book and report what does not fit.
+FONTS or NO FONT NAME, the text breaks into lines elsewhere than on the person's page, so "it fits" is not certain. In that case say so.
 
 ## For your own program
 

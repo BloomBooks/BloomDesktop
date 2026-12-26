@@ -487,7 +487,7 @@
             "stores": "the classes overflow and pageOverflows, which Bloom sets",
             "see": "core/looking-at-pages.md",
             "agent": "command",
-            "how": "tools/pictures/check-fit.mjs, or the list that tools/bloom/bloom.mjs finish prints"
+            "how": "tools/pictures/check-fit.mjs"
         },
         {
             "id": "keyboard",

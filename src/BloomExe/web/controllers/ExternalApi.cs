@@ -77,9 +77,6 @@ namespace Bloom.web.controllers
             public string State; // "running" | "done" | "failed"
             public string Error;
 
-            // The page that the job failed on, or null if it did not fail or not on a page.
-            public PageIdentity FailedPage;
-
             // Empty until the job is done.
             public ProcessBookResult Result = new ProcessBookResult();
         }
@@ -92,7 +89,6 @@ namespace Bloom.web.controllers
 
             // Errors in the book that kept Bloom from processing its pages, or null.
             public string BookErrors;
-            public List<PageTextFit> TextFitProblems = new List<PageTextFit>();
         }
 
         // Called by autofac, which creates the one instance and registers it with the server.
@@ -757,7 +753,6 @@ namespace Bloom.web.controllers
                     {
                         _processBookJob.State = "failed";
                         _processBookJob.Error = e.Message;
-                        _processBookJob.FailedPage = (e as PageProcessingException)?.Page;
                     }
                 }
             }
@@ -863,12 +858,7 @@ namespace Bloom.web.controllers
                         bookFolderPath = result.BookFolderPath,
                         htmPath = result.HtmPath,
                         error = _processBookJob.Error,
-                        failedPage = _processBookJob.FailedPage,
                         bookErrors = result.BookErrors,
-                        pagesWhereTextDoesNotFit = PageTextFit.WhereTextDoesNotFit(
-                            result.TextFitProblems
-                        ),
-                        pagesNotChecked = PageTextFit.NotChecked(result.TextFitProblems),
                     }
                 );
             }
@@ -968,13 +958,7 @@ namespace Bloom.web.controllers
                 BloomFileLocator.sTheMostRecentBloomFileLocator
             );
             var book = _bookServer.GetBookFromBookInfo(bookInfo);
-            var textFitProblems = new List<PageTextFit>();
-            var pageCount = BookProcessor.ProcessBook(
-                book,
-                fitImageTextSplits,
-                progress,
-                textFitProblems
-            );
+            var pageCount = BookProcessor.ProcessBook(book, fitImageTextSplits, progress);
             return new ProcessBookResult
             {
                 Processed = pageCount,
@@ -984,7 +968,6 @@ namespace Bloom.web.controllers
                 HtmPath = book.GetPathHtmlFile(),
                 // ProcessBook processes no pages when the book has errors, and does not throw.
                 BookErrors = pageCount == 0 ? book.CheckForErrors() : null,
-                TextFitProblems = textFitProblems,
             };
         }
 

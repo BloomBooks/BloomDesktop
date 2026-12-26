@@ -77,10 +77,9 @@ changes size, so a new picture of another shape stays in the old frame. We repla
 the window had produced (108.072 px from the left, 252.513 px wide). Deleting only the frame's size, or only
 `data-imgsizebasedon`, did not work.
 
-**On master, process-book does not say when text no longer fits.** The window marks the box `overflow` and the page `pageOverflows`.
-Process-book measures the page in the same way but leaves those marks out on purpose, and on master its reply holds only a page count. On
-this branch, the reply and the new `processBook` command list the pages where text does not fit, with the language and the first words. An
-AI that adds a page of questions or makes a big book should still look at pictures of the pages, because text can fit and look bad.
+**Process-book does not say when text no longer fits.** The window marks the box `overflow` and the page `pageOverflows`.
+Process-book leaves those marks out on purpose. So the AI runs `check-fit.mjs` afterwards. If it adds a page of questions or makes
+a big book, it should still look at pictures of the pages, because text can fit and look bad.
 
 **A book can carry a note that asks Bloom to finish it.** Bloom already has one:
 `<meta name="pageLayoutUpdateLevel" content="-1">`. With it, Bloom laid out the whole book as soon as the book was opened in
@@ -158,7 +157,7 @@ release. **On 6.4 they are the only way for a program to have Bloom work on a bo
 subscription.
 
 **`processBook` is new on this branch.** It does with no window what `external/process-book` does in a running Bloom: it brings each book up to
-date with its own collection's settings, lays out every page, and reports the new folder and the pages where text does not fit. It refuses a
+date with its own collection's settings, lays out every page, and reports the new folder. It refuses a
 Team Collection. It also refuses a collection that a running Bloom has open, because that Bloom could save its older copy over the result.
 
 **An unknown command starts Bloom's window.** In one trial an agent ran `BloomBeta.exe help` to see the list, and Bloom started as a normal
@@ -334,8 +333,7 @@ which page failed, and output that a program can read. The next estimates may be
 **The first version ships inside Bloom 6.7 (decided), so it can count on everything that this branch adds to Bloom.** The version of Bloom matters
 only to somebody who tries the package by hand with an older one. The installed release today is 6.4. There, no program can have Bloom finish
 a layout change, "Update Book" does not lay pages out, and there is no AI image editor. So on 6.4 the package can offer only reading and
-changes to text, checked with `createArtifacts` on a copy. Bloom 6.5 can finish a book while it is open, and cannot say where text does not
-fit.
+changes to text, checked with `createArtifacts` on a copy. Bloom 6.5 can finish a book while it is open.
 
 ## What we did not verify
 
