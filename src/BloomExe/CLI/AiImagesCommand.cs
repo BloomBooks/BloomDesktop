@@ -22,7 +22,10 @@ namespace Bloom.CLI
     /// The file holds an AiImagesRequest. The reply on standard output is an AiImagesReply. Standard
     /// error gets a line "progress 3/12" after each picture.
     /// </summary>
-    /// <remarks>See AiImageRuns for how it works.</remarks>
+    /// <remarks>
+    /// See AiImageRuns for how it works. The API of a running Bloom (external/ai-images) runs this
+    /// command for everything but "apply".
+    /// </remarks>
     static class AiImagesCommand
     {
         /// <summary>
@@ -104,8 +107,7 @@ namespace Bloom.CLI
         {
             if (isOpenInAnotherBloom)
                 throw new AiImageRuns.RefusedException(
-                    "Bloom has this collection open. Ask the person to close Bloom first.",
-                    personMustAct: true
+                    "Bloom has this collection open. Have that Bloom do this (external/ai-images)."
                 );
         }
 

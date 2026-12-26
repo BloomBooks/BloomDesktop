@@ -97,6 +97,7 @@ namespace Bloom.web.controllers
                 {
                     // Abort any work we're doing to prepare a preview (at least stop it interfering with other navigation)
                     PublishHelper.Cancel();
+                    _tabSelection.PathInTab = request.RequiredParam("tool");
                     // Every tool publishes the book's pages, so a book that needs its page layout
                     // update must have it before a tool opens. If it does, the update runs behind
                     // its dialog and we tell the tab to hold the tool back; when the dialog closes

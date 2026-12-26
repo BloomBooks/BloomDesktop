@@ -7,7 +7,7 @@ namespace Bloom.AiImages
 {
     /// <summary>
     /// What a program, usually a person's own AI, asks of the AI Image Editor without its window.
-    /// This is the JSON in the file that the aiImages command reads.
+    /// It is the same JSON for the aiImages command and for external/ai-images.
     /// </summary>
     [JsonObject(NamingStrategyType = typeof(CamelCaseNamingStrategy))]
     public class AiImagesRequest
@@ -91,7 +91,7 @@ namespace Bloom.AiImages
 
         /// <summary>
         /// A word for the program that asked, when it can do something about the error:
-        /// "needs-finish" (have Bloom finish the book first),
+        /// "needs-finish" (have Bloom finish the book first), "needs-lock" (lock the book first),
         /// "changed" (somebody has changed the picture since; see <see cref="AiImagesRequest.ReplaceChanged"/>) or,
         /// from the AI Image Editor,
         /// "not-connected", "over-limit", "playground" or "no-price".

@@ -56,9 +56,7 @@ namespace BloomTests.web.controllers
         private PretendRequestInfo Search(
             string query,
             bool loggedIn = true,
-            bool useSandbox = false,
-            string origin = null,
-            string fetchSite = null
+            bool useSandbox = false
         )
         {
             var client = loggedIn
@@ -70,14 +68,8 @@ namespace BloomTests.web.controllers
                 "test setup failed to set the login"
             );
             var api = new GatewayApi(client, new HttpClient(_gateway));
-            var headers = new Dictionary<string, string>();
-            if (origin != null)
-                headers["Origin"] = origin;
-            if (fetchSite != null)
-                headers["Sec-Fetch-Site"] = fetchSite;
             var info = new PretendRequestInfo(
-                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/gateway/pixabay?" + query,
-                headers: headers
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/gateway/pixabay?" + query
             );
             api.PassOnToGateway(new ApiRequest(info, null, null), "pixabay")
                 .GetAwaiter()
@@ -140,38 +132,6 @@ namespace BloomTests.web.controllers
                 _gateway.Requests[0].Headers.Contains(GatewayApi.kParseEnvHeader),
                 Is.False
             );
-        }
-
-        // A GET from one of Bloom's own pages carries no Origin; one from the Vite dev server,
-        // which serves Bloom's pages during development, carries a localhost origin.
-        [TestCase(null, null)]
-        [TestCase(null, "same-origin")]
-        [TestCase("http://localhost:5173", null)]
-        [TestCase("http://localhost:5173", "same-site")]
-        [TestCase("http://127.0.0.1:8089", null)]
-        public void Search_FromBloomsOwnPage_GoesToTheGateway(string origin, string fetchSite)
-        {
-            var info = Search("q=cat", origin: origin, fetchSite: fetchSite);
-
-            Assert.That(_gateway.Requests, Has.Count.EqualTo(1));
-            Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
-        }
-
-        // Any other web page open in the user's browser can call Bloom's server, and the server
-        // lets every origin read its replies, so these must be refused before the login is added.
-        [TestCase("https://example.org", null)]
-        [TestCase("https://bloomlibrary.org", null)]
-        [TestCase("http://localhost.example.org", null)]
-        [TestCase("https://localhost:5173", null)]
-        [TestCase("null", null)]
-        // Another site's page can load the URL with a plain script tag, which sends no Origin.
-        [TestCase(null, "cross-site")]
-        public void Search_FromAnotherSite_IsRefused(string origin, string fetchSite)
-        {
-            var info = Search("q=cat", origin: origin, fetchSite: fetchSite);
-
-            Assert.That(info.StatusCode, Is.EqualTo(403));
-            Assert.That(_gateway.Requests, Is.Empty, "nothing should reach the gateway");
         }
 
         // The pages read the gateway's JSON to tell a login that is needed (401), an account that

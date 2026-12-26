@@ -143,6 +143,8 @@ namespace Bloom.Book
         /// the dialog's log (BL-16893). A caller that wants the dialog to say what is happening
         /// writes that itself before calling (see UpdatePageLayoutIfNeededThen). It may be called on
         /// whatever thread this runs on; the progress objects we use marshal for themselves.
+        ///
+        /// The message of what this throws when a page fails has the page's id.
         /// </summary>
         public static int ProcessBook(
             Book book,
@@ -164,7 +166,7 @@ namespace Bloom.Book
             //    be missing. See BookStorage.EnsureHasLinksToStylesheets.
             // Log the book's identity so a developer can replay this exact run without BloomBridge,
             // e.g.  POST http://localhost:<port>/bloom/api/external/process-book  {"id":"<id>"}
-            // (Bloom must be on the Collection tab.) The id is the book's bookInstanceId.
+            // (The book must not be open in the Edit or Publish tab.) The id is the book's bookInstanceId.
             Log(
                 $"book id={book.ID} folder=\"{book.FolderPath}\" title=\"{book.NameBestForUserDisplay}\""
             );

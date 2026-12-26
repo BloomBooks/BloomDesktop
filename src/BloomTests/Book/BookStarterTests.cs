@@ -5,6 +5,7 @@ using System.Xml;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.ExternalPrograms;
 using Bloom.SafeXml;
 using Newtonsoft.Json;
 using NUnit.Framework;
@@ -205,6 +206,28 @@ namespace BloomTests.Book
                     "//div[@id='bloomDataDiv']/div[@data-book='bookTitle' and @lang='bo']/p[text()='ཟླ་དཀར་དང་ཞྭ་མོ།།']",
                     1
                 );
+        }
+
+        [Test]
+        public void CreateFromSourceBook_NewBookCannotBeSavedWhileAnAiHasItLocked()
+        {
+            var book = CreateBookServer()
+                .CreateFromSourceBook(
+                    Path.Combine(BloomFileLocator.SampleShellsDirectory, "The Moon and the Cap"),
+                    _projectFolder.Path
+                );
+            Assert.That(book.IsSaveable, Is.True, "sanity check");
+            using var locks = new BookLocks();
+            BookLocks.Current = locks;
+            try
+            {
+                locks.Lock(new[] { book.ID });
+                Assert.That(book.IsSaveable, Is.False);
+            }
+            finally
+            {
+                BookLocks.Current = null;
+            }
         }
 
         private BookServer CreateBookServer()

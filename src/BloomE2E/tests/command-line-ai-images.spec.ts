@@ -115,8 +115,10 @@ test("aiImages makes a picture without changing the book, and puts it there when
     const apply = { action: "apply", bookFolder: book, results: [resultId] };
     const refused = await askAiImages(apply);
     fs.closeSync(settings);
-    expect(refused.exitCode).toBe(2);
-    expect(refused.reply.error).toContain("Bloom has this collection open");
+    // The program can go on by itself, by asking the running Bloom, so this is not the 2 that says that
+    // the person must do something.
+    expect(refused.exitCode).toBe(1);
+    expect(refused.reply.error).toContain("external/ai-images");
 
     const applied = await askAiImages(apply);
     expect(applied.exitCode, JSON.stringify(applied.reply)).toBe(0);

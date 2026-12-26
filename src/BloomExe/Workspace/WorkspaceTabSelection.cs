@@ -20,6 +20,31 @@ namespace Bloom.Workspace
     /// </summary>
     public class WorkspaceTabSelection
     {
-        public WorkspaceTab ActiveTab;
+        private WorkspaceTab _activeTab;
+
+        /// <summary>
+        /// The tab that is showing. Setting it clears PathInTab, which was about the tab we are leaving.
+        /// </summary>
+        public WorkspaceTab ActiveTab
+        {
+            get => _activeTab;
+            set
+            {
+                _activeTab = value;
+                PathInTab = null;
+            }
+        }
+
+        /// <summary>
+        /// Where the user is within the active tab, or null if they are just on the tab. So far only
+        /// the Publish tab sets this, to the tool that is open, as the front end names it ("pdf",
+        /// "web", "bloompub", "apps", "epub", "video").
+        /// </summary>
+        public string PathInTab { get; set; }
+
+        /// <summary>
+        /// Where in Bloom the user is, such as "collection", "edit" or "publish/epub".
+        /// </summary>
+        public string Path => PathInTab == null ? ActiveTab.ToString() : $"{ActiveTab}/{PathInTab}";
     }
 }

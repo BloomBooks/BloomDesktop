@@ -1,9 +1,15 @@
 using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Bloom.AiImages;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
+using Bloom.ExternalPrograms;
+using Bloom.FreezeDoctor;
+using Bloom.Publish.Video;
 using Bloom.web;
 using Bloom.WebLibraryIntegration;
 using Bloom.Workspace;
@@ -24,6 +30,7 @@ namespace Bloom.web.controllers
         private readonly BookServer _bookServer;
         private readonly CollectionSettings _collectionSettings;
         private readonly AvatarCache _avatarCache;
+        private readonly BookLocks _bookLocks;
 
         // Re-entrancy guard for process-book. A process-book request is validated and dispatched on
         // the UI thread (HandleProcessBook), which sets this flag true, kicks off the heavy work on a
@@ -41,6 +48,8 @@ namespace Bloom.web.controllers
         // volatile so the UI thread reliably sees the cleared value rather than caching a stale 'true'
         // (which would wrongly reject every later process-book). A full lock isn't needed because the
         // only cross-thread write is that release to false.
+        //
+        // An "apply" of external/ai-images sets and clears it in the same way.
         private volatile bool _processBookInProgress;
 
         // The progress dialog that shows process-book runs, and the websocket context it listens on.
@@ -65,17 +74,20 @@ namespace Bloom.web.controllers
         {
             public string JobId;
             public string State; // "running" | "done" | "failed"
-            public int Processed;
-            public string BookFolderPath;
-            public string HtmPath;
             public string Error;
+
+            // Empty until the job is done.
+            public ProcessBookResult Result = new ProcessBookResult();
         }
 
-        private struct ProcessBookResult
+        private class ProcessBookResult
         {
             public int Processed;
             public string BookFolderPath;
             public string HtmPath;
+
+            // Errors in the book that kept Bloom from processing its pages, or null.
+            public string BookErrors;
         }
 
         // Called by autofac, which creates the one instance and registers it with the server.
@@ -86,9 +98,11 @@ namespace Bloom.web.controllers
             WorkspaceTabSelection tabSelection,
             BookServer bookServer,
             CollectionSettings collectionSettings,
-            AvatarCache avatarCache
+            AvatarCache avatarCache,
+            BookLocks bookLocks
         )
         {
+            _bookLocks = bookLocks;
             _bloomLibraryBookApiClient = bloomLibraryBookApiClient;
             _collectionModel = collectionModel;
             _editingModel = editingModel;
@@ -218,6 +232,9 @@ namespace Bloom.web.controllers
             // current state of that book: a brand-new book is added to the collection list; a re-imported
             // existing book has its display refreshed. If the re-imported book happens to be the one open
             // in the Edit tab, we throw away any unsaved edits and reload it from disk.
+            // With keepPlace: true, for a small change to a book that the user is working on, we then
+            // go back to the page that was open, and show no toast. This also ends the lock that an AI
+            // put on the book with external/lock-book (see BookLocks).
             //
             // This must run on the UI thread because it can reload the Edit tab's view.
             apiHandler.RegisterEndpointHandler(
@@ -309,6 +326,146 @@ namespace Bloom.web.controllers
                 HandleCollectionLanguages,
                 handleOnUiThread: false
             );
+
+            // POST an AiImagesRequest to have the AI Image Editor's tools work on a book's pictures
+            // without its window. Answers with a jobId. external/ai-images-status then gives
+            // {state: "running" | "done" | "unknown", progress: "3/12", reply}, where the reply is an
+            // AiImagesReply. On the UI thread, because "apply" depends on what the UI has open.
+            apiHandler.RegisterEndpointHandler(
+                "external/ai-images",
+                HandleAiImages,
+                handleOnUiThread: true,
+                requiresSync: false
+            );
+            apiHandler.RegisterEndpointHandler(
+                "external/ai-images-status",
+                request =>
+                {
+                    var job = _aiImagesJob;
+                    request.ReplyWithJson(
+                        job != null && job.Id == request.GetParamOrNull("jobId")
+                            ? job.Status
+                            : new { state = "unknown" }
+                    );
+                },
+                handleOnUiThread: false,
+                requiresSync: false
+            );
+        }
+
+        // The latest job of external/ai-images, or null. Only the UI thread sets it.
+        private volatile AiImagesJob _aiImagesJob;
+
+        /// <summary>
+        /// Answer external/ai-images. See AiImageRuns for why "apply" happens in this Bloom and the
+        /// other actions do not.
+        /// </summary>
+        private void HandleAiImages(ApiRequest request)
+        {
+            if (_aiImagesJob?.IsRunning == true)
+            {
+                request.Failed(
+                    "external/ai-images is still working on an earlier request. Try again when that is done."
+                );
+                return;
+            }
+            var job = new AiImagesJob();
+            Func<Task<AiImagesReply>> work;
+            try
+            {
+                var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
+                    request.RequiredPostJson()
+                );
+                if (aiRequest.Action == "apply")
+                {
+                    CheckMayApplyAiImagesNow(aiRequest);
+                    work = () => Task.FromResult(ApplyAiImages(aiRequest));
+                    // Holds off external/process-book, as our progress dialog holds off the user.
+                    _processBookInProgress = true;
+                }
+                else
+                    work = () => job.RunCommand(aiRequest);
+            }
+            catch (AiImageRuns.RefusedException e)
+            {
+                work = () => Task.FromResult(e.ToReply());
+            }
+            catch (Exception e)
+            {
+                Logger.WriteError("external/ai-images failed to start", e);
+                request.Failed("external/ai-images failed: " + e.Message);
+                return;
+            }
+            _aiImagesJob = job;
+            job.Start(work);
+            request.ReplyWithJson(job.Status);
+        }
+
+        /// <summary>
+        /// Throw a RefusedException if we must not put pictures into this book now. Call this on the UI thread.
+        /// </summary>
+        private void CheckMayApplyAiImagesNow(AiImagesRequest aiRequest)
+        {
+            AiImageRuns.CheckBookFolder(aiRequest);
+            var folderPath = aiRequest.BookFolder;
+            if (_processBookInProgress)
+                throw new AiImageRuns.RefusedException(
+                    "Bloom is busy finishing a book. Try again when it has finished."
+                );
+            var selected = _collectionModel.GetSelectedBookOrNull();
+            var isOpenForEditing =
+                _tabSelection.ActiveTab == WorkspaceTab.edit
+                && AreSameFolder(selected?.FolderPath, folderPath);
+            if (isOpenForEditing && !_bookLocks.IsLocked(selected.ID))
+                throw new AiImageRuns.RefusedException(
+                    "This book is open in Bloom's Edit tab, and Bloom would save its older copy over the pictures. Lock the book first (external/lock-book), then try again.",
+                    reason: "needs-lock"
+                );
+            // Bloom saves nothing to a locked book, so it does not matter that the Edit tab has it open.
+            var whyNot = WhyNotProcessBookNow(isOpenForEditing ? null : folderPath, null);
+            if (whyNot != null)
+                throw new AiImageRuns.RefusedException(whyNot, personMustAct: true);
+        }
+
+        /// <summary>
+        /// Put results into a book, and have the UI show the book as it now is. Runs on a background
+        /// thread, like RunProcessBookJob.
+        /// </summary>
+        private AiImagesReply ApplyAiImages(AiImagesRequest aiRequest)
+        {
+            try
+            {
+                return BehindProgressDialog(_ =>
+                {
+                    AiImagesReply reply;
+                    string bookId;
+                    // As in ProcessFreshBook.
+                    using (
+                        BloomFileLocator.OverrideForScope(
+                            BloomFileLocator.sTheMostRecentBloomFileLocator
+                        )
+                    )
+                    {
+                        var book = _bookServer.GetBookFromBookInfo(
+                            new BookInfo(aiRequest.BookFolder, true, new AlwaysEditSaveContext())
+                        );
+                        bookId = book.ID;
+                        reply = AiImageRuns.Apply(
+                            book,
+                            aiRequest.Results,
+                            aiRequest.ReplaceChanged
+                        );
+                    }
+                    // The AI that locked a book has us read it again when it has finished with it.
+                    if (!_bookLocks.IsLocked(bookId))
+                        InvokeOnUiThread(() => ReadBookAgain(bookId, keepPlace: true));
+                    return reply;
+                });
+            }
+            finally
+            {
+                _processBookInProgress = false;
+            }
         }
 
         private void HandleCollectionLanguages(ApiRequest request)
@@ -353,7 +510,7 @@ namespace Bloom.web.controllers
             if (_processBookInProgress)
             {
                 request.Failed(
-                    "external/process-book is already processing a book; try again later"
+                    "Bloom is busy finishing another book. Try again when it has finished."
                 );
                 return;
             }
@@ -378,19 +535,25 @@ namespace Bloom.web.controllers
                     return;
                 }
 
-                // Processing rewrites the book on disk. Only do it from the Collection tab, so we
-                // never write a book out from under the live editor or fight its save/navigate state
-                // machine.
-                if (_tabSelection.ActiveTab != WorkspaceTab.collection)
+                var whyNot = WhyNotProcessBookNow(folderPath, id);
+                if (whyNot != null)
                 {
-                    request.Failed(
-                        "external/process-book is only allowed while the Collection tab is active"
-                    );
+                    request.Failed(whyNot);
                     return;
                 }
 
                 if (RefuseIfTeamCollection(request, "external/process-book"))
                     return;
+                if (
+                    !string.IsNullOrEmpty(folderPath)
+                    && CollectionChooserApi.IsBookInTeamCollection(folderPath)
+                )
+                {
+                    request.Failed(
+                        "external/process-book cannot change this book, because its folder is in a Team Collection"
+                    );
+                    return;
+                }
             }
             catch (Exception e)
             {
@@ -435,6 +598,86 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
+        /// Why process-book must not process this book now, in words that an AI can pass on to the
+        /// person, or null if it may. Call this on the UI thread. See the other WhyNotProcessBookNow.
+        /// </summary>
+        private string WhyNotProcessBookNow(string folderPath, string id)
+        {
+            var selected = _collectionModel.GetSelectedBookOrNull();
+            var isSelectedBook =
+                selected != null
+                && (
+                    string.IsNullOrEmpty(folderPath)
+                        ? selected.ID == id
+                        : AreSameFolder(selected.FolderPath, folderPath)
+                );
+            return WhyNotProcessBookNow(
+                _tabSelection.ActiveTab,
+                isSelectedBook,
+                OtherWork,
+                Shell.GetShellOrNull()?.NavigationLocked == true
+                    || BookProcessor.IsPageLayoutUpdateUnderway(selected)
+            );
+        }
+
+        /// <summary>Whether we are changing the files of some book for another program.</summary>
+        internal bool IsFinishingABook => _processBookInProgress;
+
+        /// <summary>
+        /// What Bloom is publishing, uploading or downloading (e.g. "making an ePUB"), or null if nothing.
+        /// </summary>
+        /// <remarks>Recording a video is not a LongOperation (see RecordVideoWindow).</remarks>
+        internal static string OtherWork
+        {
+            get
+            {
+                var activity = FreezeDoctorSupport.StatedActivity;
+                return
+                    FreezeDoctorSupport.LongOperationDepth > 0
+                    || activity == RecordVideoWindow.RecordingActivity
+                    ? activity
+                    : null;
+            }
+        }
+
+        /// <summary>
+        /// Processing rewrites a book's files, so it must not touch a book that another part of Bloom
+        /// holds in memory:
+        ///
+        /// - The Edit tab saves its own copy of the selected book as the user leaves a page.
+        /// - The Publish tab has read the selected book, and saves its publish settings.
+        /// - On the Collection tab, nothing is waiting to be saved, and afterward we have Bloom read the
+        ///   selected book again.
+        ///
+        /// Any other book is safe from any tab, unless Bloom is publishing. A BloomPUB or an ePUB is
+        /// made with BloomFileLocator.sTheMostRecentBloomFileLocator pointing at a temporary copy of the
+        /// book. Reading another book moves that, and then BloomServer looks for each book's files in the
+        /// folder of the other. The progress dialog keeps the user from starting any of this, or from
+        /// opening the book, while we work.
+        /// </summary>
+        /// <param name="otherWork">what Bloom is publishing, uploading or downloading (e.g. "making an
+        /// ePUB"), or null if nothing</param>
+        /// <param name="busy">whether something else has made Bloom wait for it</param>
+        internal static string WhyNotProcessBookNow(
+            WorkspaceTab tab,
+            bool isSelectedBook,
+            string otherWork,
+            bool busy
+        )
+        {
+            if (isSelectedBook && tab == WorkspaceTab.edit)
+                return "This book is open in Bloom's Edit tab. Ask the person to click Bloom's Collection tab, then try again. "
+                    + "If you have already changed the book's files, first use external/update-book, or Bloom will save its older copy over your changes when the person leaves the Edit tab.";
+            if (isSelectedBook && tab == WorkspaceTab.publish)
+                return "This book is open in Bloom's Publish tab. Ask the person to click Bloom's Collection tab, then try again.";
+            if (otherWork != null)
+                return $"Bloom is busy {otherWork}. Try again when it has finished.";
+            if (busy)
+                return "Bloom is busy with something that must finish first, such as an upload, or a dialog that is waiting for the person. Try again when it has finished.";
+            return null;
+        }
+
+        /// <summary>
         /// Runs the heavy process-book work on a background thread (dispatched from HandleProcessBook after
         /// that request's reply has already been sent), then records the outcome on _processBookJob for the
         /// client to poll via external/process-book-status. Never throws to the caller (it is a fire-and-forget
@@ -449,51 +692,18 @@ namespace Bloom.web.controllers
         {
             try
             {
-                // Opening the dialog and the processing both run inside this try so that an exception
-                // anywhere after we open it still runs the finally and closes it. (Closing it when the
-                // open never arrived is a harmless no-op.)
-                var socketServer = BloomWebSocketServer.Instance;
-                try
-                {
-                    // Show the user what Bloom is busy with: the same dialog, with its percent bar, as
-                    // Update Book. This job only ever tells the dialog things and never waits for it, so
-                    // what the caller sees from process-book and process-book-status does not depend on
-                    // it. In particular this does not go through BrowserProgressDialog, which waits for
-                    // the dialog to say it is ready, and on a failure keeps it open until someone clicks
-                    // Close; nobody may be watching a BloomBridge run.
-                    IProgress progress = null;
-                    if (socketServer != null)
-                    {
-                        var props = BookProcessor.MakeUpdateBookProgressProps();
-                        dynamic props1 = props;
-                        props1.which = kProgressDialogId;
-                        // Intentionally NOT localized, like the add-book/update-book toasts: this is an
-                        // operator-facing message shown only during a BloomBridge-driven processing run.
-                        props1.message = "Bloom is processing a book for BloomBridge, please wait…";
-                        socketServer.SendBundle(kProgressContext, "open-progress", props);
-                        progress = new WebProgressAdapter(
-                            new WebSocketProgress(socketServer, kProgressContext)
-                        );
-                    }
-
-                    var result = !string.IsNullOrEmpty(folderPath)
+                var result = BehindProgressDialog(progress =>
+                    !string.IsNullOrEmpty(folderPath)
                         ? ProcessBookByPath(folderPath, fitImageTextSplits, progress)
-                        : ProcessBookById(id, fitImageTextSplits, progress);
-
-                    lock (_processBookJobLock)
-                    {
-                        if (_processBookJob?.JobId == jobId)
-                        {
-                            _processBookJob.State = "done";
-                            _processBookJob.Processed = result.Processed;
-                            _processBookJob.BookFolderPath = result.BookFolderPath;
-                            _processBookJob.HtmPath = result.HtmPath;
-                        }
-                    }
-                }
-                finally
+                        : ProcessBookById(id, fitImageTextSplits, progress)
+                );
+                lock (_processBookJobLock)
                 {
-                    socketServer?.SendBundle(kProgressContext, "close-progress", new DynamicJson());
+                    if (_processBookJob?.JobId == jobId)
+                    {
+                        _processBookJob.State = "done";
+                        _processBookJob.Result = result;
+                    }
                 }
             }
             catch (Exception e)
@@ -515,6 +725,43 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
+        /// Do some work on a book for another program while a dialog keeps the user from touching the
+        /// books: the same dialog, with its percent bar, as Update Book. The work only ever tells the
+        /// dialog things and never waits for it, so what the caller gets does not depend on it. In
+        /// particular this does not go through BrowserProgressDialog, which waits for the dialog to say
+        /// it is ready, and on a failure keeps it open until someone clicks Close; nobody may be
+        /// watching a BloomBridge run.
+        /// </summary>
+        /// <param name="work">gets the dialog's progress, or null if there is no dialog</param>
+        private static T BehindProgressDialog<T>(Func<IProgress, T> work)
+        {
+            var socketServer = BloomWebSocketServer.Instance;
+            if (socketServer == null)
+                return work(null);
+            // Opening the dialog is inside this try so that an exception anywhere after we open it still
+            // runs the finally and closes it. (Closing it when the open never arrived is a harmless
+            // no-op.)
+            try
+            {
+                var props = BookProcessor.MakeUpdateBookProgressProps();
+                dynamic props1 = props;
+                props1.which = kProgressDialogId;
+                // Intentionally NOT localized, like the add-book/update-book toasts: this is an
+                // operator-facing message shown only while another program (BloomBridge, or a
+                // person's AI) has Bloom process a book.
+                props1.message = "Bloom is finishing a book for another program. Please wait…";
+                socketServer.SendBundle(kProgressContext, "open-progress", props);
+                return work(
+                    new WebProgressAdapter(new WebSocketProgress(socketServer, kProgressContext))
+                );
+            }
+            finally
+            {
+                socketServer.SendBundle(kProgressContext, "close-progress", new DynamicJson());
+            }
+        }
+
+        /// <summary>
         /// Run <paramref name="action"/> on the UI thread and wait for it to finish. The process-book
         /// job runs on a background thread (see the Task.Run in HandleProcessBook) so the heavy
         /// BookProcessor.ProcessBook() work doesn't freeze the UI, but the surrounding reconciliation
@@ -528,7 +775,7 @@ namespace Bloom.web.controllers
             var shell = Shell.GetShellOrNull();
             if (shell == null || shell.IsDisposed)
                 throw new InvalidOperationException(
-                    "external/process-book: cannot refresh the UI because Bloom's main window is gone."
+                    "Bloom cannot show the change to the book, because its main window is gone."
                 );
             if (shell.InvokeRequired)
                 shell.Invoke(action);
@@ -563,15 +810,17 @@ namespace Bloom.web.controllers
                     request.ReplyWithJson(new { state = "unknown" });
                     return;
                 }
+                var result = _processBookJob.Result;
                 request.ReplyWithJson(
                     new
                     {
                         jobId = _processBookJob.JobId,
                         state = _processBookJob.State,
-                        processed = _processBookJob.Processed,
-                        bookFolderPath = _processBookJob.BookFolderPath,
-                        htmPath = _processBookJob.HtmPath,
+                        processed = result.Processed,
+                        bookFolderPath = result.BookFolderPath,
+                        htmPath = result.HtmPath,
                         error = _processBookJob.Error,
+                        bookErrors = result.BookErrors,
                     }
                 );
             }
@@ -612,18 +861,16 @@ namespace Bloom.web.controllers
             // _collectionModel/_bookSelection state on the UI thread that owns it; this job otherwise
             // runs on a background thread (only the heavy BookProcessor.ProcessBook() call below runs
             // off the UI thread).
-            var processingSelectedBook = false;
+            string idIfSelected = null;
             InvokeOnUiThread(() =>
             {
                 var selectedBeforeProcessing = _collectionModel.GetSelectedBookOrNull();
-                processingSelectedBook =
-                    selectedBeforeProcessing != null
-                    && AreSameFolder(selectedBeforeProcessing.FolderPath, folderPath);
+                if (AreSameFolder(selectedBeforeProcessing?.FolderPath, folderPath))
+                    idIfSelected = selectedBeforeProcessing.ID;
             });
 
             var bookInfo = new BookInfo(folderPath, true, new AlwaysEditSaveContext());
-            var book = _bookServer.GetBookFromBookInfo(bookInfo);
-            var pageCount = BookProcessor.ProcessBook(book, fitImageTextSplits, progress);
+            var result = ProcessFreshBook(bookInfo, fitImageTextSplits, progress);
 
             // If the folder we just rewrote is the book currently open in the Edit tab, the live
             // EditingModel still holds the pre-processed in-memory DOM; the next time the user leaves the
@@ -631,17 +878,13 @@ namespace Bloom.web.controllers
             // Discard those in-memory edits and reload from disk, then refresh the collection's view of
             // it. This mirrors ProcessBookById. It only reconciles in-memory UI state, so a failure
             // here is logged but does NOT turn the job into a failure (the disk output is already correct).
-            if (processingSelectedBook)
+            if (idIfSelected != null)
             {
                 try
                 {
                     // These reconcile live editor/collection state and touch WinForms, so they must
                     // run on the UI thread even though this job runs on a background thread.
-                    InvokeOnUiThread(() =>
-                    {
-                        _editingModel.ReloadCurrentBookDiscardingEdits();
-                        _collectionModel.ReloadEditableCollection();
-                    });
+                    InvokeOnUiThread(() => ReadBookAgain(idIfSelected, keepPlace: false));
                 }
                 catch (Exception e)
                 {
@@ -654,13 +897,34 @@ namespace Bloom.web.controllers
                 }
             }
 
-            // Saving may have renamed the folder to match the book's title, so report the final
-            // location the client should read its output from.
+            return result;
+        }
+
+        /// <summary>
+        /// Read a book from disk, process it, and say what happened.
+        /// </summary>
+        private ProcessBookResult ProcessFreshBook(
+            BookInfo bookInfo,
+            bool fitImageTextSplits,
+            IProgress progress
+        )
+        {
+            // Reading a book has BloomServer look for files in that book's folder from then on. When we
+            // finish, have it look again in the folder of the book that the user has open.
+            using var _ = BloomFileLocator.OverrideForScope(
+                BloomFileLocator.sTheMostRecentBloomFileLocator
+            );
+            var book = _bookServer.GetBookFromBookInfo(bookInfo);
+            var pageCount = BookProcessor.ProcessBook(book, fitImageTextSplits, progress);
             return new ProcessBookResult
             {
                 Processed = pageCount,
+                // Saving may have renamed the folder to match the book's title, so report the final
+                // location the client should read its output from.
                 BookFolderPath = book.FolderPath,
                 HtmPath = book.GetPathHtmlFile(),
+                // ProcessBook processes no pages when the book has errors, and does not throw.
+                BookErrors = pageCount == 0 ? book.CheckForErrors() : null,
             };
         }
 
@@ -669,7 +933,7 @@ namespace Bloom.web.controllers
         /// case ignored — Windows file systems are case-insensitive). Used to tell whether a path-based
         /// process-book is targeting the book currently open in the Edit tab.
         /// </summary>
-        private static bool AreSameFolder(string a, string b)
+        internal static bool AreSameFolder(string a, string b)
         {
             if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
                 return false;
@@ -730,10 +994,14 @@ namespace Bloom.web.controllers
                 );
             }
 
+            // The collection's BookInfo refuses to save a locked book, but the AI that locked it may have
+            // us process it, as it may by path.
+            if (_bookLocks.IsLocked(id))
+                bookInfo = new BookInfo(bookInfo.FolderPath, true, new AlwaysEditSaveContext());
+
             // Process a fresh Book read from disk rather than any in-memory selection, so we
             // don't disturb the state of the currently-selected book object.
-            var book = _bookServer.GetBookFromBookInfo(bookInfo);
-            var pageCount = BookProcessor.ProcessBook(book, fitImageTextSplits, progress);
+            var result = ProcessFreshBook(bookInfo, fitImageTextSplits, progress);
 
             // The book is now processed and saved on disk: the operation the caller asked for has
             // succeeded. Everything below only reconciles in-memory UI state, so wrap it so a refresh
@@ -750,20 +1018,8 @@ namespace Bloom.web.controllers
                 // run on the UI thread even though this job runs on a background thread.
                 InvokeOnUiThread(() =>
                 {
-                    var selected = _collectionModel.GetSelectedBookOrNull();
-                    if (selected != null && selected.ID == id)
-                    {
-                        _editingModel.ReloadCurrentBookDiscardingEdits();
-                        _collectionModel.ReloadEditableCollection();
-                        var refreshedInfo = _collectionModel.BookInfoFromCollectionAndId(
-                            collectionPath,
-                            id
-                        );
-                        if (refreshedInfo != null)
-                            _collectionModel.UpdateThumbnailAsync(
-                                _collectionModel.GetBookFromBookInfo(refreshedInfo)
-                            );
-                    }
+                    if (_collectionModel.GetSelectedBookOrNull()?.ID == id)
+                        ReadBookAgain(id, keepPlace: false);
                 });
             }
             catch (Exception e)
@@ -776,12 +1032,7 @@ namespace Bloom.web.controllers
                 );
             }
 
-            return new ProcessBookResult
-            {
-                Processed = pageCount,
-                BookFolderPath = book.FolderPath,
-                HtmPath = book.GetPathHtmlFile(),
-            };
+            return result;
         }
 
         private void HandleAddBook(ApiRequest request)
@@ -813,7 +1064,7 @@ namespace Bloom.web.controllers
 
                 // Adding a book reloads the collection and changes the current selection, which would
                 // discard the user's unsaved edits if they were mid-edit. Only do it from the Collection
-                // tab, matching external/select-book and external/process-book.
+                // tab, matching external/select-book.
                 if (_tabSelection.ActiveTab != WorkspaceTab.collection)
                 {
                     request.Failed(
@@ -921,6 +1172,57 @@ namespace Bloom.web.controllers
             }
         }
 
+        private const string kTakenBackMessage =
+            "The person took this book back while you were working on it, and may have changed it since. Bloom did not read it again, and it will save its own copy over your change. Ask the person whether you should go on with this book. If they say yes, lock it again, look at the book as it is then, and make your change again.";
+
+        private const string kNotLockedMessage =
+            "The person has this book open in Bloom's Edit tab, and it is not locked, so they may have typed something that Bloom has not saved. Bloom did not read the book again. Lock it (external/lock-book), look at the book as it is then, and make your change again.";
+
+        /// <summary>
+        /// Have Bloom show the present state on the disk of a book in the open collection. Call it on
+        /// the UI thread.
+        /// </summary>
+        /// <param name="keepPlace">whether to go back to the page that is open in the Edit tab, if it is of
+        /// this book</param>
+        /// <returns>what the collection now knows about the book, or null if it is not there</returns>
+        internal BookInfo ReadBookAgain(string id, bool keepPlace)
+        {
+            string pageToReturnTo = null;
+            // Look at the selected book even if the collection does not know the book: when the
+            // folder of the selected book has been renamed, the collection may have lost it.
+            var isSelected = _collectionModel.GetSelectedBookOrNull()?.ID == id;
+            if (isSelected)
+            {
+                // It's the book currently open in the Edit tab. Discard any unsaved edits to it
+                // and reload it from disk. We do NOT touch the editor for any other book, so a
+                // user editing an unrelated book never loses work.
+                // When the Edit tab is live, this leaves it for the Collection tab.
+                if (keepPlace && _tabSelection.ActiveTab == WorkspaceTab.edit)
+                    pageToReturnTo = _editingModel.CurrentPage?.Id;
+                _editingModel.ReloadCurrentBookDiscardingEdits();
+            }
+            // Re-read the collection so the list (titles, sort order) reflects the new content, and
+            // a new book shows up in it.
+            _collectionModel.ReloadEditableCollection();
+            var bookInfo = _collectionModel.BookInfoFromCollectionAndId(
+                _collectionModel.TheOneEditableCollection.PathToDirectory,
+                id
+            );
+            // GetBookFromBookInfo returns the current selection (already reloaded above) when this
+            // is the selected book, otherwise a fresh Book read from disk; either way the thumbnail
+            // reflects the new content.
+            if (bookInfo != null)
+                _collectionModel.UpdateThumbnailAsync(
+                    _collectionModel.GetBookFromBookInfo(bookInfo)
+                );
+
+            if (pageToReturnTo != null)
+                _editingModel.ReturnToPageAfterReload(pageToReturnTo);
+            else if (keepPlace && isSelected && _tabSelection.ActiveTab == WorkspaceTab.publish)
+                _editingModel.OpenPublishTabAgain();
+            return bookInfo;
+        }
+
         private void HandleUpdateBook(ApiRequest request)
         {
             if (request.HttpMethod == HttpMethods.Options)
@@ -952,39 +1254,34 @@ namespace Bloom.web.controllers
                 if (RefuseIfTeamCollection(request, "external/update-book"))
                     return;
 
-                var editableCollection = _collectionModel.TheOneEditableCollection;
-                var collectionPath = editableCollection.PathToDirectory;
-                var bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
+                var keepPlace = (bool?)data["keepPlace"] ?? false;
+                var added =
+                    _collectionModel.BookInfoFromCollectionAndId(
+                        _collectionModel.TheOneEditableCollection.PathToDirectory,
+                        id
+                    ) == null;
 
-                bool added = bookInfo == null;
-
-                if (added)
+                // Only an AI asks for keepPlace. BloomBridge means to replace the book.
+                if (keepPlace && _bookLocks.WasTakenBack(id))
                 {
-                    // A new book appeared on disk. Rescan the collection so it shows up in the list,
-                    // then locate it so we can name it in the toast and build its thumbnail.
-                    _collectionModel.ReloadEditableCollection();
-                    bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
+                    request.Failed(kTakenBackMessage);
+                    return;
                 }
-                else
+                // The lock had Bloom save what the person typed. Without one, we would throw that away. The lock can
+                // have gone because the person opened the collection again meanwhile.
+                if (
+                    keepPlace
+                    && _tabSelection.ActiveTab == WorkspaceTab.edit
+                    && _collectionModel.GetSelectedBookOrNull()?.ID == id
+                    && !_bookLocks.IsLocked(id)
+                )
                 {
-                    // The book already existed and has been re-imported/overwritten on disk.
-                    var selected = _collectionModel.GetSelectedBookOrNull();
-                    if (selected != null && selected.ID == id)
-                    {
-                        // It's the book currently open in the Edit tab. Discard any unsaved edits to it
-                        // and reload it from disk. We do NOT touch the editor for any other book, so a
-                        // user editing an unrelated book never loses work.
-                        // Note: when the Edit tab is live this schedules an async tab-switch (the actual
-                        // switch completes via CompleteTheChange after the browser returns page content). The
-                        // collection reload below is safe to run immediately only because it doesn't read
-                        // tab/selection state.
-                        _editingModel.ReloadCurrentBookDiscardingEdits();
-                    }
-                    // Re-read the collection so the list (titles, sort order) reflects the new content,
-                    // then refresh the thumbnail below.
-                    _collectionModel.ReloadEditableCollection();
-                    bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
+                    request.Failed(kNotLockedMessage);
+                    return;
                 }
+                // Before we read the book, because a locked book is not brought up to date.
+                _bookLocks.ReleaseToReadAgain(id);
+                var bookInfo = ReadBookAgain(id, keepPlace);
 
                 if (bookInfo == null)
                 {
@@ -995,14 +1292,13 @@ namespace Bloom.web.controllers
                     return;
                 }
 
-                string title = bookInfo.Title ?? bookInfo.QuickTitleUserDisplay ?? "";
-                // GetBookFromBookInfo returns the current selection (already reloaded above) when this
-                // is the selected book, otherwise a fresh Book read from disk; either way the thumbnail
-                // reflects the new content.
-                _collectionModel.UpdateThumbnailAsync(
-                    _collectionModel.GetBookFromBookInfo(bookInfo)
-                );
+                if (keepPlace)
+                {
+                    request.PostSucceeded();
+                    return;
+                }
 
+                string title = bookInfo.Title ?? bookInfo.QuickTitleUserDisplay ?? "";
                 // Intentionally NOT localized: this is a developer/operator-facing notification driven by
                 // an external automation tool. We include a timestamp and keep the toast up for a few
                 // minutes so the user can see, after the fact, that (and when) an external update landed.
