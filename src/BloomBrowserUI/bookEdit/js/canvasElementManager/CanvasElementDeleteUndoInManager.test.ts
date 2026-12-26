@@ -149,6 +149,8 @@ describe("undoing a canvas element deletion through CanvasElementManager", () =>
     });
     beforeEach(() => {
         theOneUndoStack.clear();
+        // As it is on a page being edited, except while the Image Description tool is open.
+        manager.isCanvasElementEditingOn = true;
     });
 
     test("one delete is one undo step, and undo and redo keep the page's overflow mark right (BL-17375)", () => {
@@ -337,6 +339,19 @@ describe("undoing a canvas element deletion through CanvasElementManager", () =>
         expect(canUndoImageOperation()).toBe(true);
         expect(undoImageOperation()).toBe(true);
         expect(getCanvasElementRotation(el("text"))).toBe(0);
+    });
+
+    test("undoing a delete selects nothing while canvas element editing is off", () => {
+        setUpCanvas([{ id: "text", content: textBox("") }, { id: "other" }]);
+        manager.deleteCanvasElement(el("text"));
+        // The Image Description tool turns canvas element editing off while it is open.
+        manager.isCanvasElementEditingOn = false;
+
+        void theOneUndoStack.undo();
+
+        // sanity check: it is back
+        expect(stackingOrder()).toEqual(["text", "other"]);
+        expect(document.querySelectorAll("[data-bloom-active]").length).toBe(0);
     });
 
     test("in a drag game, a fixed piece restored after a draggable was added goes below the draggable", () => {

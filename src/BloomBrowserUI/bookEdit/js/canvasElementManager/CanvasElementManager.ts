@@ -3196,8 +3196,11 @@ export class CanvasElementManager {
         // SetupElements selects the element only after a delay, when it has made the source
         // bubbles. Which element is selected decides what the next Undo takes back (a turn or a
         // changed picture is offered only for the selected one), and that Undo can come before
-        // the delay is over. So select the element now.
-        this.setActiveElement(canvasElement);
+        // the delay is over. So select the element now, unless canvas element editing is off (as
+        // it is while the Image Description tool is open), when SetupElements selects nothing.
+        if (this.isCanvasElementEditingOn) {
+            this.setActiveElement(canvasElement);
+        }
         this.updatePageAfterCanvasElementChange(
             bloomCanvas,
             canvasElement,

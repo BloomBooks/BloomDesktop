@@ -92,48 +92,74 @@ test("after Undo brings back a text block, its source bubble shows again, once",
         },
     );
     // Bloom puts the insertion point in the speech bubble, so its source bubble is the one shown.
-    await expectSourceBubbleStates(
-        page,
-        ["full", "none"],
-        "The page did not start with the speech bubble's source bubble showing.",
+    await expectOneSourceBubbleOnTheSpeechBubble(page, "When the page opens");
+
+    await step("Delete the speech bubble", () => deleteSpeechBubble(page));
+    await step("Undo", () => undoTheDelete(page));
+    // Bloom puts the insertion point in the bubble it brought back, a moment after the Undo.
+    await expectOneSourceBubbleOnTheSpeechBubble(page, "After Undo");
+
+    await step(
+        "Delete it again, Undo, and click into the speech bubble at once",
+        async () => {
+            await deleteSpeechBubble(page);
+            await undoTheDelete(page);
+            // This click can arrive before Bloom has made the source bubble, and then no
+            // focus is still to come that would show it.
+            await clickIntoGroup(page, 0, kVernacular);
+        },
     );
-    expect(await getShownSourceBubbleCount(page)).toBe(1);
+    await expectOneSourceBubbleOnTheSpeechBubble(
+        page,
+        "After Undo and a click in the speech bubble",
+    );
+});
 
-    await step("Delete the speech bubble", async () => {
-        await expect(textCanvasElements(page)).toHaveCount(1);
-        const sourceBubbleId = await textCanvasElements(page)
-            .locator(".bloom-translationGroup")
-            .getAttribute("aria-describedby");
-        if (!sourceBubbleId)
-            throw new Error("The speech bubble names no source bubble.");
-        await selectCanvasElementAt(
-            textCanvasElements(page).first(),
-            "the speech bubble",
-        );
-        await deleteCanvasElement(page);
-        await expect(textCanvasElements(page)).toHaveCount(0);
-        // sanity check: the delete took the speech bubble's source bubble with it
-        await expect(
-            editablePageFrame(page).locator(`[id="${sourceBubbleId}"]`),
-            "The deleted speech bubble's source bubble is still on the page.",
-        ).toHaveCount(0, { timeout: slowed(15000) });
-    });
+/** Deletes the page's speech bubble, and checks that its source bubble went with it. */
+async function deleteSpeechBubble(page: Page): Promise<void> {
+    await expect(textCanvasElements(page)).toHaveCount(1);
+    const sourceBubbleId = await textCanvasElements(page)
+        .locator(".bloom-translationGroup")
+        .getAttribute("aria-describedby");
+    if (!sourceBubbleId)
+        throw new Error("The speech bubble names no source bubble.");
+    await selectCanvasElementAt(
+        textCanvasElements(page).first(),
+        "the speech bubble",
+    );
+    await deleteCanvasElement(page);
+    await expect(textCanvasElements(page)).toHaveCount(0);
+    // sanity check: the delete took the speech bubble's source bubble with it
+    await expect(
+        editablePageFrame(page).locator(`[id="${sourceBubbleId}"]`),
+        "The deleted speech bubble's source bubble is still on the page.",
+    ).toHaveCount(0, { timeout: slowed(15000) });
+}
 
-    await step("Undo, and click into the speech bubble", async () => {
-        await clickUndoButton(page);
-        await expect(
-            textCanvasElements(page),
-            "Undo did not put the speech bubble back.",
-        ).toHaveCount(1, { timeout: slowed(30000) });
-        await clickIntoGroup(page, 0, kVernacular);
-    });
+/** Clicks Undo, and waits for the speech bubble to be back on the page. */
+async function undoTheDelete(page: Page): Promise<void> {
+    await clickUndoButton(page);
+    await expect(
+        textCanvasElements(page),
+        "Undo did not put the speech bubble back.",
+    ).toHaveCount(1, { timeout: slowed(30000) });
+}
+
+/**
+ * Waits for the page to show the speech bubble's source bubble in full, and no other source
+ * bubble. `when` starts the message of a failure.
+ */
+async function expectOneSourceBubbleOnTheSpeechBubble(
+    page: Page,
+    when: string,
+): Promise<void> {
     await expectSourceBubbleStates(
         page,
         ["full", "none"],
-        "After Undo, the speech bubble's source bubble does not show as it did before the delete.",
+        `${when}, the speech bubble's source bubble is not the one showing in full.`,
     );
     expect(
         await getShownSourceBubbleCount(page),
-        "After Undo, the page does not show exactly one source bubble.",
+        `${when}, the page does not show exactly one source bubble.`,
     ).toBe(1);
-});
+}
