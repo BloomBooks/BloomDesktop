@@ -250,6 +250,25 @@ describe("which CKEditor an undo of typing goes to", () => {
         expect(getCkeditorToUndo()).toBe(typedEarlier);
     });
 
+    // "Type in one box, type in a canvas element, delete that element, Undo": the Undo puts the
+    // same element back, and its typing is still the most recent.
+    it("gives a box that comes back to the page its place in the order again", () => {
+        const deletedBox = makeEditor();
+        const typedEarlier = makeEditor();
+        typedEarlier.typed();
+        deletedBox.typed();
+        const typedAt = getCkeditorUndoOrder();
+        deletedBox.box.remove();
+        // Looking for the box to undo in while this one is away passes over it, and must not
+        // forget it.
+        expect(getCkeditorToUndo()).toBe(typedEarlier);
+
+        document.body.appendChild(deletedBox.box);
+
+        expect(getCkeditorToUndo()).toBe(deletedBox);
+        expect(getCkeditorUndoOrder()).toBe(typedAt);
+    });
+
     it("finds nothing when no box has anything to undo", () => {
         focus(makeEditor());
 

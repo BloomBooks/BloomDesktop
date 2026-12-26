@@ -277,6 +277,12 @@ export async function expectSourceBubbleLanguageReadable(
 export type SourceBubbleState = "none" | "full" | "truncated" | "passive";
 
 /**
+ * What to ask checkVisibility, so that a source bubble hidden by its opacity or its visibility
+ * counts as not shown.
+ */
+const kShownBubbleCheck = { opacityProperty: true, visibilityProperty: true };
+
+/**
  * The state of the source bubble of each translation group on the page being shown, in document
  * order (the order of `.bloom-translationGroup`, the groupIndex that typeInGroup takes). A group
  * whose bubble Bloom has not made yet counts as showing none.
@@ -284,20 +290,16 @@ export type SourceBubbleState = "none" | "full" | "truncated" | "passive";
 export async function getSourceBubbleStates(
     page: Page,
 ): Promise<SourceBubbleState[]> {
-    return editablePageFrame(page).evaluate(() =>
-        Array.from(document.querySelectorAll(".bloom-translationGroup")).map(
-            (group): SourceBubbleState => {
+    return editablePageFrame(page).evaluate(
+        (shownBubbleCheck) =>
+            Array.from(
+                document.querySelectorAll(".bloom-translationGroup"),
+            ).map((group): SourceBubbleState => {
                 const bubbleId = group.getAttribute("aria-describedby");
                 const bubble = bubbleId
                     ? document.getElementById(bubbleId)
                     : null;
-                if (
-                    !bubble ||
-                    !bubble.checkVisibility({
-                        opacityProperty: true,
-                        visibilityProperty: true,
-                    })
-                )
+                if (!bubble || !bubble.checkVisibility(shownBubbleCheck))
                     return "none";
                 if (!bubble.classList.contains("passive-bubble")) return "full";
                 // A passive bubble hides whatever of its text runs past its height limit
@@ -307,8 +309,26 @@ export async function getSourceBubbleStates(
                     content.scrollHeight > content.clientHeight + 1
                     ? "truncated"
                     : "passive";
-            },
-        ),
+            }),
+        kShownBubbleCheck,
+    );
+}
+
+/**
+ * How many source bubbles the page being shown is showing, counting every one on the page, not
+ * only the one that each translation group names. So it also counts a bubble that was made a
+ * second time for a group that already had one.
+ */
+export async function getShownSourceBubbleCount(page: Page): Promise<number> {
+    return editablePageFrame(page).evaluate(
+        (shownBubbleCheck) =>
+            Array.from(
+                document.querySelectorAll<HTMLElement>(
+                    ".qtip.uibloomSourceTextsBubble",
+                ),
+            ).filter((bubble) => bubble.checkVisibility(shownBubbleCheck))
+                .length,
+        kShownBubbleCheck,
     );
 }
 
