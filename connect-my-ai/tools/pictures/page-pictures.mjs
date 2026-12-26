@@ -27,7 +27,7 @@ const kUsage = `Makes pictures of pages, for you and for the person to look at. 
   node page-pictures.mjs <collection> --out <folder>                each book's cover and two pages, on sheets
   node page-pictures.mjs <book> --out <folder> --bubbles 4          for placing speech bubbles on this page: its
                                                                     canvas, enlarged, under a grid that counts as
-                                                                    left, top and tipX do, and the end of each tail
+                                                                    left, top and tipX do, and where each tail points
 
 <earlier> is another copy of the book, or "<collection>@<snapshot number>" of tools/snapshot. In a pair both
 pages have the same scale, and a picture always holds the whole page.

@@ -1,5 +1,5 @@
 // Pictures for placing speech bubbles: the canvas of a page, enlarged, with a grid in the pixels that the numbers of a
-// bubble count in, and a closer picture around the end of each tail.
+// bubble count in, and a closer picture around the end of each tail and what it points at.
 
 // So wide and high is the picture of a canvas without tails, and with their ends beside it. Not larger, because an AI
 // is given a larger picture at a reduced size.
@@ -11,9 +11,10 @@ const layoutOfEnds = (count) =>
 
 // These stand in the picture, because an AI may see only the picture and not what the tool prints.
 const kAskBeforeBubbles =
-    "Which way does each speaker look? The balloon goes on that side, and its tail comes to the mouth from there, not across the head.";
+    "Which way does each speaker look? The balloon goes on that side, and its tail points at the mouth from there, not across the head.";
 const kAskAboutBalloons = "Is each balloon whole, and off everybody's face?";
-const kAskAboutTail = "Beside the mouth, and not across the face?";
+const kAskAboutTail =
+    "Does the dashed line go to the speaker's mouth? Does the tail itself stop clear of the face?";
 
 /**
  * The pictures of each canvas of `page` in the open `book`: [{ canvas, ends, rows }], where `ends` are those of its tails,
@@ -48,12 +49,16 @@ export async function photographBubbles(book, page) {
         );
         const { rows, size } = layoutOfEnds(tails.length);
         const part = Math.min(
-            Math.max(100, Math.max(box.width, box.height) * 0.3),
+            Math.max(100, Math.max(box.width, box.height) * 0.35),
             box.width,
             box.height,
         );
-        const start = (tip, length) =>
-            Math.min(Math.max(0, tip - part / 2), length - part);
+        // The tip stands near the edge, so that there is room for the face that it points at.
+        const start = (tip, toward, length) =>
+            Math.min(
+                Math.max(0, tip + toward * part * 0.3 - part / 2),
+                length - part,
+            );
         const ends = [];
         for (const tail of tails) {
             const isOutside =
@@ -63,8 +68,8 @@ export async function photographBubbles(book, page) {
                 tail.y > box.height;
             const picture = await photograph(
                 {
-                    x: start(tail.x, box.width),
-                    y: start(tail.y, box.height),
+                    x: start(tail.x, tail.towardX, box.width),
+                    y: start(tail.y, tail.towardY, box.height),
                     width: part,
                     height: part,
                 },
@@ -79,7 +84,7 @@ export async function photographBubbles(book, page) {
     return pictures;
 }
 
-/** What to say below ordinary pictures of `pages`: a tail that misses the mouth is easily overlooked in them. */
+/** What to say below ordinary pictures of `pages`: a tail that does not point at the mouth is easily overlooked in them. */
 export async function noteAboutTails(book, pages) {
     const ids = await book.tab.run(
         (all) =>
@@ -105,7 +110,9 @@ export async function noteAboutTails(book, pages) {
 }
 
 /**
- * Runs in the page: draws the bubbles of each canvas, and returns the canvases: { box, hasBubbles, tails: [{ words, x, y }] }.
+ * Runs in the page: draws the bubbles of each canvas, and returns the canvases: { box, hasBubbles, tails: [{ words, x, y,
+ * towardX, towardY }] }, where the last two are the direction in which the tip points, as a vector of length 1. A dashed line
+ * carries each tail on in that direction.
  * The shapes are those of makeSpeechBubble and ArcTail in comicaljs; every other kind of bubble gets a simpler one.
  */
 function drawBubbles(pageId) {
@@ -153,8 +160,11 @@ function drawBubbles(pageId) {
         );
         return path;
     };
-    /** A tail from the middle of a box of text to its tip. A joiner has the same width all along. */
-    const tailPath = (e, { tipX, tipY, midpointX, midpointY, joiner }) => {
+    /**
+     * A tail from the middle of a box of text to its tip: the outline, and the direction in which the tip points. A joiner
+     * has the same width all along.
+     */
+    const shapeOfTail = (e, { tipX, tipY, midpointX, midpointY, joiner }) => {
         const from = { x: e.x + e.width / 2, y: e.y + e.height / 2 };
         const [mid, tip] = [
             { x: midpointX, y: midpointY },
@@ -188,7 +198,17 @@ function drawBubbles(pageId) {
         };
         const [a, b] = [curve(1), curve(-1)];
         const s = (...points) => points.map((p) => `${p.x} ${p.y}`).join(" ");
-        return `M${s(a.start)}C${s(a.start, a.before, a.m)}C${s(a.after, a.end, a.end)}L${s(b.end)}C${s(b.end, b.after, b.m)}C${s(b.before, b.start, b.start)}Z`;
+        // Halfway between the two points from which the sides bend to the tip.
+        const last = {
+            x: mid.x + along.x * h2,
+            y: mid.y + along.y * h2,
+        };
+        const toEnd = Math.hypot(tip.x - last.x, tip.y - last.y) || 1;
+        return {
+            d: `M${s(a.start)}C${s(a.start, a.before, a.m)}C${s(a.after, a.end, a.end)}L${s(b.end)}C${s(b.end, b.after, b.m)}C${s(b.before, b.start, b.start)}Z`,
+            towardX: (tip.x - last.x) / toEnd,
+            towardY: (tip.y - last.y) / toEnd,
+        };
     };
     const hasFill = ({ style, backgroundColors: colors }) =>
         colors ? colors.join() !== "transparent" : style !== "none";
@@ -224,7 +244,7 @@ function drawBubbles(pageId) {
     const drawFamily = (svg, family) => {
         const shapes = family.flatMap((e) => {
             const tails = (e.spec.tails ?? []).map((tail) =>
-                add(svg, "path", { d: tailPath(e, tail) }),
+                add(svg, "path", { d: shapeOfTail(e, tail).d }),
             );
             for (const tail of tails) tail.setAttribute("stroke", "black");
             if (e.spec.style === "none" && !hasFill(e.spec)) return tails;
@@ -257,7 +277,31 @@ function drawBubbles(pageId) {
         const families = Map.groupBy(bubbles, ({ spec }) => spec.level);
         for (const [, family] of [...families].sort(([a], [b]) => a - b))
             drawFamily(svg, family);
+        const tails = bubbles.flatMap((e) =>
+            (e.spec.tails ?? [])
+                .filter((tail) => !tail.joiner)
+                .map((tail) => {
+                    const { towardX, towardY } = shapeOfTail(e, tail);
+                    const { tipX: x, tipY: y } = tail;
+                    return { words: e.words, x, y, towardX, towardY };
+                }),
+        );
         const r = canvas.getBoundingClientRect();
+        const aims = add(canvas, "svg", {
+            class: "bubble-aims",
+            style: "position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;z-index:99998",
+        });
+        for (const { x, y, towardX, towardY } of tails) {
+            const length = Math.max(r.width, r.height) * 0.3;
+            const d = `M${x} ${y}l${towardX * length} ${towardY * length}`;
+            const line = { d, fill: "none", "stroke-dasharray": "5 4" };
+            add(aims, "path", { ...line, stroke: "white", "stroke-width": 3 });
+            add(aims, "path", {
+                ...line,
+                stroke: "#0040ff",
+                "stroke-width": 1.5,
+            });
+        }
         return {
             box: {
                 x: r.left + scrollX,
@@ -266,11 +310,7 @@ function drawBubbles(pageId) {
                 height: r.height,
             },
             hasBubbles: bubbles.length > 0,
-            tails: bubbles.flatMap(({ words, spec }) =>
-                (spec.tails ?? [])
-                    .filter((tail) => !tail.joiner)
-                    .map(({ tipX, tipY }) => ({ words, x: tipX, y: tipY })),
-            ),
+            tails,
         };
     });
 }
