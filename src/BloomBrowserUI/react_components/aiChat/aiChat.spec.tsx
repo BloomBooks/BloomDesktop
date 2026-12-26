@@ -1032,9 +1032,9 @@ describe("AiChatSettings", () => {
                 ]);
                 expect(radios()[0].disabled).toBe(!canBeChosen);
                 expect(page.textContent).toContain(expectedText);
-                expect(page.textContent!.includes("Uses the key")).toBe(
-                    canBeChosen,
-                );
+                expect(
+                    page.textContent!.includes("Uses your OpenRouter key"),
+                ).toBe(canBeChosen);
                 // The box for a key is there at once only if nothing else helps.
                 expect(!!find("ai-chat-use-key")).toBe(
                     !credit || credit.problem === "wrongKey",
