@@ -619,6 +619,76 @@
         <target xml:lang="ar" state="needs-translation">Bloom is saving your book</target>
         <note>ID: Shell.SavingBeforeWindowsShutsDown</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Busy" translate="no">
+        <source xml:lang="en">You can change this when the image that is being made is done.</source>
+        <target xml:lang="ar" state="needs-translation">You can change this when the image that is being made is done.</target>
+        <note>ID: AiImageEditor.Connection.Busy</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.ChatGpt.Catch" translate="no">
+        <source xml:lang="en">It does not use OpenAI's newest and best image models. You cannot choose the image size, or make GIFs.</source>
+        <target xml:lang="ar" state="needs-translation">It does not use OpenAI's newest and best image models. You cannot choose the image size, or make GIFs.</target>
+        <note>ID: AiImageEditor.Connection.ChatGpt.Catch</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.ChatGpt.Good" translate="no">
+        <source xml:lang="en">If you already pay for ChatGPT, this makes images at no extra cost.</source>
+        <target xml:lang="ar" state="needs-translation">If you already pay for ChatGPT, this makes images at no extra cost.</target>
+        <note>ID: AiImageEditor.Connection.ChatGpt.Good</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Checking" translate="no">
+        <source xml:lang="en">Checking your {0} plan…</source>
+        <target xml:lang="ar" state="needs-translation">Checking your {0} plan…</target>
+        <note>ID: AiImageEditor.Connection.Checking</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Google.Catch" translate="no">
+        <source xml:lang="en">Google's plans do not include the high-quality, full-size images that you will probably want for a finished book. Images are only about 1000 pixels wide, and a few tools do not work well.</source>
+        <target xml:lang="ar" state="needs-translation">Google's plans do not include the high-quality, full-size images that you will probably want for a finished book. Images are only about 1000 pixels wide, and a few tools do not work well.</target>
+        <note>ID: AiImageEditor.Connection.Google.Catch</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Google.Good" translate="no">
+        <source xml:lang="en">This is a good way to try out the tools at no extra cost.</source>
+        <target xml:lang="ar" state="needs-translation">This is a good way to try out the tools at no extra cost.</target>
+        <note>ID: AiImageEditor.Connection.Google.Good</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Introduction" translate="no">
+        <source xml:lang="en">Choose what the tools make images with. You can set up more than one. Only the one that you choose here is used, and you can change it whenever you like.</source>
+        <target xml:lang="ar" state="needs-translation">Choose what the tools make images with. You can set up more than one. Only the one that you choose here is used, and you can change it whenever you like.</target>
+        <note>ID: AiImageEditor.Connection.Introduction</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.InUse" translate="no">
+        <source xml:lang="en">In use</source>
+        <target xml:lang="ar" state="needs-translation">In use</target>
+        <note>ID: AiImageEditor.Connection.InUse</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.NoEngine" translate="no">
+        <source xml:lang="en">This tool needs an engine that your {0} plan does not have. To run it, choose another connection.</source>
+        <target xml:lang="ar" state="needs-translation">This tool needs an engine that your {0} plan does not have. To run it, choose another connection.</target>
+        <note>ID: AiImageEditor.Connection.NoEngine</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.NotReady" translate="no">
+        <source xml:lang="en">{0} is not ready to use. Set it up, or choose another connection.</source>
+        <target xml:lang="ar" state="needs-translation">{0} is not ready to use. Set it up, or choose another connection.</target>
+        <note>ID: AiImageEditor.Connection.NotReady</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.OpenRouter.Catch" translate="no">
+        <source xml:lang="en">You pay for each image, usually 1 to 4 US cents.</source>
+        <target xml:lang="ar" state="needs-translation">You pay for each image, usually 1 to 4 US cents.</target>
+        <note>ID: AiImageEditor.Connection.OpenRouter.Catch</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.OpenRouter.Good" translate="no">
+        <source xml:lang="en">This lets you use the newest and best image models from both OpenAI and Google, with every tool.</source>
+        <target xml:lang="ar" state="needs-translation">This lets you use the newest and best image models from both OpenAI and Google, with every tool.</target>
+        <note>ID: AiImageEditor.Connection.OpenRouter.Good</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.OpenSettings" translate="no">
+        <source xml:lang="en">Open settings</source>
+        <target xml:lang="ar" state="needs-translation">Open settings</target>
+        <note>ID: AiImageEditor.Connection.OpenSettings</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.WeakAtTool" translate="no">
+        <source xml:lang="en">{0} is not good at this task. For better results, use another connection.</source>
+        <target xml:lang="ar" state="needs-translation">{0} is not good at this task. For better results, use another connection.</target>
+        <note>ID: AiImageEditor.Connection.WeakAtTool</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AccountCreditsUsed">
         <source xml:lang="en">{0} used of {1} account credits</source>
         <target xml:lang="ar" state="needs-translation">{0} used of {1} account credits</target>
@@ -714,6 +784,16 @@
         <target xml:lang="ar" state="needs-translation">recommended for this tool</target>
         <note>ID: AiImageEditor.Model.RecommendedChip</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Model.subscription-chatgpt.Description" translate="no">
+        <source xml:lang="en">Made by ChatGPT through the Codex program on this computer. You cannot choose the size or the quality.</source>
+        <target xml:lang="ar" state="needs-translation">Made by ChatGPT through the Codex program on this computer. You cannot choose the size or the quality.</target>
+        <note>ID: AiImageEditor.Model.subscription-chatgpt.Description</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Model.subscription-google.Description" translate="no">
+        <source xml:lang="en">Made by Google through the Antigravity program on this computer. Images are about 1000 pixels wide, and cannot have a transparent background.</source>
+        <target xml:lang="ar" state="needs-translation">Made by Google through the Antigravity program on this computer. Images are about 1000 pixels wide, and cannot have a transparent background.</target>
+        <note>ID: AiImageEditor.Model.subscription-google.Description</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.ForgetKey">
         <source xml:lang="en">Forget Key</source>
         <target xml:lang="ar" state="needs-translation">Forget Key</target>
@@ -738,6 +818,241 @@
         <source xml:lang="en">Original Comic</source>
         <target xml:lang="ar" state="needs-translation">Original Comic</target>
         <note>ID: AiImageEditor.Panel.OriginalComic</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.Instructions" translate="no">
+        <source xml:lang="en">How to install Codex</source>
+        <target xml:lang="ar" state="needs-translation">How to install Codex</target>
+        <note>ID: AiImageEditor.Plan.ChatGpt.Instructions</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.NotIncluded" translate="no">
+        <source xml:lang="en">OpenAI does not include making images in Codex on the free plan.</source>
+        <target xml:lang="ar" state="needs-translation">OpenAI does not include making images in Codex on the free plan.</target>
+        <note>ID: AiImageEditor.Plan.ChatGpt.NotIncluded</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.SignIn" translate="no">
+        <source xml:lang="en">Sign in with ChatGPT</source>
+        <target xml:lang="ar" state="needs-translation">Sign in with ChatGPT</target>
+        <note>ID: AiImageEditor.Plan.ChatGpt.SignIn</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.SigningIn" translate="no">
+        <source xml:lang="en">Finish signing in, in your browser. Then come back here.</source>
+        <target xml:lang="ar" state="needs-translation">Finish signing in, in your browser. Then come back here.</target>
+        <note>ID: AiImageEditor.Plan.ChatGpt.SigningIn</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.SignInNote" translate="no">
+        <source xml:lang="en">Codex is installed. Making images needs a paid ChatGPT plan.</source>
+        <target xml:lang="ar" state="needs-translation">Codex is installed. Making images needs a paid ChatGPT plan.</target>
+        <note>ID: AiImageEditor.Plan.ChatGpt.SignInNote</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.WhatItIs" translate="no">
+        <source xml:lang="en">This needs Codex, a program that OpenAI supplies, and a paid ChatGPT plan. Install Codex, then check again.</source>
+        <target xml:lang="ar" state="needs-translation">This needs Codex, a program that OpenAI supplies, and a paid ChatGPT plan. Install Codex, then check again.</target>
+        <note>ID: AiImageEditor.Plan.ChatGpt.WhatItIs</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.CheckAgain" translate="no">
+        <source xml:lang="en">Check again</source>
+        <target xml:lang="ar" state="needs-translation">Check again</target>
+        <note>ID: AiImageEditor.Plan.CheckAgain</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Checking" translate="no">
+        <source xml:lang="en">Checking…</source>
+        <target xml:lang="ar" state="needs-translation">Checking…</target>
+        <note>ID: AiImageEditor.Plan.Checking</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChoosesSize" translate="no">
+        <source xml:lang="en">{0} decides how large the image is, usually 1000 to 1700 pixels on the long side.</source>
+        <target xml:lang="ar" state="needs-translation">{0} decides how large the image is, usually 1000 to 1700 pixels on the long side.</target>
+        <note>ID: AiImageEditor.Plan.ChoosesSize</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Details" translate="no">
+        <source xml:lang="en">Details</source>
+        <target xml:lang="ar" state="needs-translation">Details</target>
+        <note>ID: AiImageEditor.Plan.Details</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.DownloadAndInstall" translate="no">
+        <source xml:lang="en">Download and install</source>
+        <target xml:lang="ar" state="needs-translation">Download and install</target>
+        <note>ID: AiImageEditor.Plan.DownloadAndInstall</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Downloaded" translate="no">
+        <source xml:lang="en">Installing Antigravity… {0} MB downloaded</source>
+        <target xml:lang="ar" state="needs-translation">Installing Antigravity… {0} MB downloaded</target>
+        <note>ID: AiImageEditor.Plan.Downloaded</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.Busy" translate="no">
+        <source xml:lang="en">{0} is still making another image. Wait until it is done.</source>
+        <target xml:lang="ar" state="needs-translation">{0} is still making another image. Wait until it is done.</target>
+        <note>ID: AiImageEditor.Plan.Error.Busy</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.LimitReached" translate="no">
+        <source xml:lang="en">You have used all that your {0} plan allows for now. Try again later.</source>
+        <target xml:lang="ar" state="needs-translation">You have used all that your {0} plan allows for now. Try again later.</target>
+        <note>ID: AiImageEditor.Plan.Error.LimitReached</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.LimitReachedUntil" translate="no">
+        <source xml:lang="en">You have used all that your {0} plan allows for now. You can make images again at {1}.</source>
+        <target xml:lang="ar" state="needs-translation">You have used all that your {0} plan allows for now. You can make images again at {1}.</target>
+        <note>ID: AiImageEditor.Plan.Error.LimitReachedUntil</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.NoImage" translate="no">
+        <source xml:lang="en">{0} answered without an image.</source>
+        <target xml:lang="ar" state="needs-translation">{0} answered without an image.</target>
+        <note>ID: AiImageEditor.Plan.Error.NoImage</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.NotIncluded" translate="no">
+        <source xml:lang="en">Your {0} plan does not include making images.</source>
+        <target xml:lang="ar" state="needs-translation">Your {0} plan does not include making images.</target>
+        <note>ID: AiImageEditor.Plan.Error.NotIncluded</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.NotSignedIn" translate="no">
+        <source xml:lang="en">You are not signed in to {0}. Sign in again in the settings.</source>
+        <target xml:lang="ar" state="needs-translation">You are not signed in to {0}. Sign in again in the settings.</target>
+        <note>ID: AiImageEditor.Plan.Error.NotSignedIn</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.Timeout" translate="no">
+        <source xml:lang="en">{0} took too long to answer.</source>
+        <target xml:lang="ar" state="needs-translation">{0} took too long to answer.</target>
+        <note>ID: AiImageEditor.Plan.Error.Timeout</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.DataUse" translate="no">
+        <source xml:lang="en">Google may use what you send, pictures included, to improve its products, unless you turn that off in Antigravity's own settings.</source>
+        <target xml:lang="ar" state="needs-translation">Google may use what you send, pictures included, to improve its products, unless you turn that off in Antigravity's own settings.</target>
+        <note>ID: AiImageEditor.Plan.Google.DataUse</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.Instructions" translate="no">
+        <source xml:lang="en">Google's own instructions</source>
+        <target xml:lang="ar" state="needs-translation">Google's own instructions</target>
+        <note>ID: AiImageEditor.Plan.Google.Instructions</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.Quota" translate="no">
+        <source xml:lang="en">Antigravity quota: {0}</source>
+        <target xml:lang="ar" state="needs-translation">Antigravity quota: {0}</target>
+        <note>ID: AiImageEditor.Plan.Google.Quota</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.SignedInWithStarterQuota" translate="no">
+        <source xml:lang="en">Signed in as {0}, Starter quota (free or AI Plus)</source>
+        <target xml:lang="ar" state="needs-translation">Signed in as {0}, Starter quota (free or AI Plus)</target>
+        <note>ID: AiImageEditor.Plan.Google.SignedInWithStarterQuota</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.SignIn" translate="no">
+        <source xml:lang="en">Sign in with Google</source>
+        <target xml:lang="ar" state="needs-translation">Sign in with Google</target>
+        <note>ID: AiImageEditor.Plan.Google.SignIn</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.SigningIn" translate="no">
+        <source xml:lang="en">First, choose your Google account in your browser. Then go to the window named “Antigravity sign-in”, which may be behind this one. Type the number of your plan there and press Enter.</source>
+        <target xml:lang="ar" state="needs-translation">First, choose your Google account in your browser. Then go to the window named “Antigravity sign-in”, which may be behind this one. Type the number of your plan there and press Enter.</target>
+        <note>ID: AiImageEditor.Plan.Google.SigningIn</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.SignInNote" translate="no">
+        <source xml:lang="en">Antigravity is installed. Sign in with the Google account whose plan you want to use.</source>
+        <target xml:lang="ar" state="needs-translation">Antigravity is installed. Sign in with the Google account whose plan you want to use.</target>
+        <note>ID: AiImageEditor.Plan.Google.SignInNote</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.Terms" translate="no">
+        <source xml:lang="en">Google's terms</source>
+        <target xml:lang="ar" state="needs-translation">Google's terms</target>
+        <note>ID: AiImageEditor.Plan.Google.Terms</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.WhatItIs" translate="no">
+        <source xml:lang="en">This needs Antigravity, a program that Google supplies. You sign in to it with your own Google account, free or paid, and Google's terms apply: you must be 18 or older and in a country where Google offers it.</source>
+        <target xml:lang="ar" state="needs-translation">This needs Antigravity, a program that Google supplies. You sign in to it with your own Google account, free or paid, and Google's terms apply: you must be 18 or older and in a country where Google offers it.</target>
+        <note>ID: AiImageEditor.Plan.Google.WhatItIs</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.HasReset" translate="no">
+        <source xml:lang="en">Has started again since the last look</source>
+        <target xml:lang="ar" state="needs-translation">Has started again since the last look</target>
+        <note>ID: AiImageEditor.Plan.HasReset</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Installing" translate="no">
+        <source xml:lang="en">Installing Antigravity…</source>
+        <target xml:lang="ar" state="needs-translation">Installing Antigravity…</target>
+        <note>ID: AiImageEditor.Plan.Installing</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.InUse" translate="no">
+        <source xml:lang="en">Using your {0} plan</source>
+        <target xml:lang="ar" state="needs-translation">Using your {0} plan</target>
+        <note>ID: AiImageEditor.Plan.InUse</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Left" translate="no">
+        <source xml:lang="en">{0}% left</source>
+        <target xml:lang="ar" state="needs-translation">{0}% left</target>
+        <note>ID: AiImageEditor.Plan.Left</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.LeftUntil" translate="no">
+        <source xml:lang="en">{0}% left, resets {1}</source>
+        <target xml:lang="ar" state="needs-translation">{0}% left, resets {1}</target>
+        <note>ID: AiImageEditor.Plan.LeftUntil</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Limit" translate="no">
+        <source xml:lang="en">Limit</source>
+        <target xml:lang="ar" state="needs-translation">Limit</target>
+        <note>ID: AiImageEditor.Plan.Limit</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.LimitDays" translate="no">
+        <source xml:lang="en">{0}-day limit</source>
+        <target xml:lang="ar" state="needs-translation">{0}-day limit</target>
+        <note>ID: AiImageEditor.Plan.LimitDays</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.LimitHours" translate="no">
+        <source xml:lang="en">{0}-hour limit</source>
+        <target xml:lang="ar" state="needs-translation">{0}-hour limit</target>
+        <note>ID: AiImageEditor.Plan.LimitHours</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.NotReady" translate="no">
+        <source xml:lang="en">Your {0} plan is not ready</source>
+        <target xml:lang="ar" state="needs-translation">Your {0} plan is not ready</target>
+        <note>ID: AiImageEditor.Plan.NotReady</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.OpenSignInPage" translate="no">
+        <source xml:lang="en">Open the sign-in page</source>
+        <target xml:lang="ar" state="needs-translation">Open the sign-in page</target>
+        <note>ID: AiImageEditor.Plan.OpenSignInPage</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ReadyLabel" translate="no">
+        <source xml:lang="en">Ready to use</source>
+        <target xml:lang="ar" state="needs-translation">Ready to use</target>
+        <note>ID: AiImageEditor.Plan.ReadyLabel</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.SignedInAs" translate="no">
+        <source xml:lang="en">Signed in as {0}</source>
+        <target xml:lang="ar" state="needs-translation">Signed in as {0}</target>
+        <note>ID: AiImageEditor.Plan.SignedInAs</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.SignedInAsWithPlan" translate="no">
+        <source xml:lang="en">Signed in as {0}, {1} plan</source>
+        <target xml:lang="ar" state="needs-translation">Signed in as {0}, {1} plan</target>
+        <note>ID: AiImageEditor.Plan.SignedInAsWithPlan</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Title" translate="no">
+        <source xml:lang="en">Your {0} plan</source>
+        <target xml:lang="ar" state="needs-translation">Your {0} plan</target>
+        <note>ID: AiImageEditor.Plan.Title</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.TryAgain" translate="no">
+        <source xml:lang="en">Try again</source>
+        <target xml:lang="ar" state="needs-translation">Try again</target>
+        <note>ID: AiImageEditor.Plan.TryAgain</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.UsedUp" translate="no">
+        <source xml:lang="en">Used up</source>
+        <target xml:lang="ar" state="needs-translation">Used up</target>
+        <note>ID: AiImageEditor.Plan.UsedUp</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.UsedUpUntil" translate="no">
+        <source xml:lang="en">Used up until {0}</source>
+        <target xml:lang="ar" state="needs-translation">Used up until {0}</target>
+        <note>ID: AiImageEditor.Plan.UsedUpUntil</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Uses" translate="no">
+        <source xml:lang="en">Uses your {0} plan{1}</source>
+        <target xml:lang="ar" state="needs-translation">Uses your {0} plan{1}</target>
+        <note>ID: AiImageEditor.Plan.Uses</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Workspace" translate="no">
+        <source xml:lang="en">Workspace: {0}</source>
+        <target xml:lang="ar" state="needs-translation">Workspace: {0}</target>
+        <note>ID: AiImageEditor.Plan.Workspace</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Preview.ResetZoom">
         <source xml:lang="en">Reset zoom</source>
@@ -918,6 +1233,11 @@
         <source xml:lang="en">Remove Object</source>
         <target xml:lang="ar" state="needs-translation">Remove Object</target>
         <note>ID: AiImageEditor.Tool.remove_object.Title</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Welcome.Plans" translate="no">
+        <source xml:lang="en">You can make images with a ChatGPT or Google plan that you already have, or pay for each image through OpenRouter.</source>
+        <target xml:lang="ar" state="needs-translation">You can make images with a ChatGPT or Google plan that you already have, or pay for each image through OpenRouter.</target>
+        <note>ID: AiImageEditor.Welcome.Plans</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.ABC Reader.Description" sil:dynamic="true">
         <source xml:lang="en">Used by SIL LEAD in the ABC+ Philippines Project, 2020.</source>
