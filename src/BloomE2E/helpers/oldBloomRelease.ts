@@ -13,7 +13,7 @@
 // run anywhere but on CI (README.md, "Testing an installed Bloom").
 
 import { expect } from "@playwright/test";
-import { execFile, spawn } from "node:child_process";
+import { ChildProcess, execFile, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
@@ -116,9 +116,14 @@ export async function installOldRelease(version: string): Promise<string> {
 
 /**
  * Start `exe` as a person's double-click on a .bloomCollection does, with no --e2e (a release
- * before 6.5 has none). Returns its process id.
+ * before 6.5 has none). Returns its process: while the test holds it, its `exitCode` says whether
+ * this Bloom has ended, which its id cannot, since Windows gives the id of a process that has
+ * ended to a process that starts later.
  */
-export function startBloomOn(exe: string, collectionFile: string): number {
+export function startBloomOn(
+    exe: string,
+    collectionFile: string,
+): ChildProcess {
     const child = spawn(exe, [collectionFile], {
         cwd: Path.dirname(exe),
         detached: true,
@@ -126,7 +131,7 @@ export function startBloomOn(exe: string, collectionFile: string): number {
     });
     child.unref();
     expect(child.pid, `${exe} should have started`).toBeDefined();
-    return child.pid!;
+    return child;
 }
 
 /**

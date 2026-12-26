@@ -103,12 +103,15 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
     fs.writeFileSync(collectionFile, makeCollectionXml(["en"]));
 
     const oldExe = squirrelBloomExe(kOldRelease);
-    const oldPid =
+    const oldBloom =
         await test.step(`Start Bloom ${kOldRelease} on a collection and accept its license`, async () => {
-            const pid = startBloomOn(oldExe, collectionFile);
-            const title = await acceptOldLicenseDialog(pid, slowed(180000));
+            const child = startBloomOn(oldExe, collectionFile);
+            const title = await acceptOldLicenseDialog(
+                child.pid!,
+                slowed(180000),
+            );
             expect(title).toBe(`Bloom ${kOldRelease}.0`);
-            return pid;
+            return child;
         });
 
     await test.step(`Bloom ${kOldRelease} opens the collection`, async () => {
@@ -132,12 +135,23 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
             // Bloom 6.2.8 starts Velopack's Update.exe and then calls Environment.Exit, which
             // can take a few seconds to end the process; Update.exe may meanwhile start the
             // newest release, whose window can therefore show before the old process is gone.
+            // Once it has ended, Windows may give its id to another process, so the test asks
+            // the process that it started whether it has exited, and not whether its id is in use.
             await expect
-                .poll(() => isRunning(oldPid), {
-                    timeout: slowed(60000),
-                    message: `Bloom ${kOldRelease} should have quit for the update`,
-                })
-                .toBe(false);
+                .poll(
+                    () =>
+                        oldBloom.exitCode !== null ||
+                        oldBloom.signalCode !== null,
+                    {
+                        timeout: slowed(60000),
+                        message: `Bloom ${kOldRelease} should have quit for the update`,
+                    },
+                )
+                .toBe(true);
+            if (isRunning(oldBloom.pid!))
+                console.log(
+                    `Bloom ${kOldRelease} has exited, and its process id ${oldBloom.pid} now belongs to another process.`,
+                );
             return newBloom;
         });
 
