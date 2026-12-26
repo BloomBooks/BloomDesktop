@@ -689,11 +689,22 @@ export function environmentForBloom(): NodeJS.ProcessEnv {
         FEEDBACK: "off",
         BLOOM_E2E_REPORT_STARTUP_PROBLEM: "",
     };
-    const asked = process.env.BLOOM_AUTOMATION_MONITOR?.trim().toLowerCase();
-    if (process.env.PWDEBUG && (asked === "headless" || asked === "0")) {
+    if (
+        process.env.PWDEBUG &&
+        isOffEveryMonitor(env.BLOOM_AUTOMATION_MONITOR)
+    ) {
         env.BLOOM_AUTOMATION_MONITOR = "";
     }
     return env;
+}
+
+/**
+ * True when this value of BLOOM_AUTOMATION_MONITOR puts Bloom's windows off every monitor:
+ * "headless", or "0", which says the same (AutomationWindowPlacement.Parse).
+ */
+export function isOffEveryMonitor(setting: string | undefined): boolean {
+    const value = setting?.trim().toLowerCase();
+    return value === "headless" || value === "0";
 }
 
 /**
