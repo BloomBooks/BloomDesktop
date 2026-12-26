@@ -127,6 +127,8 @@ do" in [canvas.md](canvas.md).
 - **Swap two panes**: exchange what the panes hold, and leave the panes, their classes and their sizes.
 - **Turn side by side into top and bottom**: change all the classes and the names of the three sizes, as in the table.
   On a tall page, a picture above text suits better than a picture beside it.
+- **Turn top and bottom into side by side**, for a landscape page: the same table, the other way. Give the picture about
+  half of the width or more, and add `layoutAgainEdit`.
 - **Center text up and down in its pane**: the class `bloom-vertical-align-center` on the text group (or
   `bloom-vertical-align-bottom`).
 

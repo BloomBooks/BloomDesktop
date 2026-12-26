@@ -9,7 +9,8 @@ text: [adding-a-page.md](adding-a-page.md).
 "Comprehension Quiz" --count 3 --write`. The tool fits the game to the size of the book's pages. Then fill the page as below, run the
 validator, whose `game/…` rules find what would make it impossible to win, and have Bloom finish the book. Tell the person
 to play each once, right and wrong: a game with things to drag under **Play** above its page in the Edit tab, and the others in the preview of the
-Publish tab (BloomPUB), because their pages have no such tabs.
+Publish tab (BloomPUB), because their pages have no such tabs. **Never send the person to the Edit tab to try a quiz**: there, a click on
+an answer changes which answers are right, and Bloom does not say so.
 
 **Words**: the page has only boxes with `lang="z"`. Put beside each one a box in the book's language with the same `-style`
 class: `<div class="bloom-editable ButtonText-style" lang="tpi" contenteditable="true"><p>Dok</p></div>`. **Pictures**: change the `src`

@@ -69,6 +69,8 @@ book with a size that this Bloom does not know becomes `A5Portrait`.**
 To change the size, replace the class on **every** page, the front and back matter too. That is only the start:
 
 - Panes have their sizes in percent, so they stretch with the page.
+- **From portrait to landscape, put the picture and the text side by side.** If they stay one above the other, the picture becomes
+  a small stamp above the text. [origami.md](origami.md), "Changing the layout", says how to turn the panes.
 - Text does not change size. From a phone page to A4, it is far too small; from A4 to a phone page, it overflows. Font
   sizes are in [styles](styles.md).
 - A canvas and what lies on it have positions in pixels, measured on the old page. Only Bloom can work them out again.
@@ -79,6 +81,8 @@ To change the size, replace the class on **every** page, the front and back matt
 - Pictures made for a phone may be too coarse for paper: `tools/pictures/list-pictures.mjs`.
 - Quizzes, videos, music and buttons do nothing on paper.
 - A panes-side-by-side layout that suits a landscape page is too narrow on a portrait one. See [origami.md](origami.md).
+
+Have Bloom `finish` the book, and then look at its pages: [../core/looking-at-pages.md](../core/looking-at-pages.md).
 
 The class `layout-style-Default` or `layout-style-SplitAcrossPages` can stand next to the size. Older books have the
 first; it means nothing special.

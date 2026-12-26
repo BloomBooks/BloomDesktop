@@ -28,7 +28,8 @@ program cannot find out by looking at the files.
 
 ## First, look around
 
-Do this once in a conversation, before you promise anything.
+Do this once in a conversation, before you promise anything. For a question that changes nothing, this page and the tool that
+answers it ([core/tools.md](core/tools.md)) are enough: do not search the books' files yourself, unless the tool leaves the question open.
 
 1. **Settle three paths.** The first message, which Bloom wrote for the person, names this file, the folder of the collection that was open
    in Bloom, and the Node program that came with Bloom. In these pages, `<package>` is the folder that holds this file

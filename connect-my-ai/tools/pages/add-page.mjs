@@ -145,6 +145,13 @@ function fitEdits(page, sizeClass) {
 const pixels = (style, name) =>
     Number(style?.match(new RegExp(`\\b${name}\\s*:\\s*([\\d.]+)px`))?.[1]);
 
+/** The colors of a game whose template page names none, as in Bloom. Without them its buttons cannot be seen. See ThemeChooser.tsx. */
+const themeFor = (page) =>
+    attr(page, "data-tool-id") === "game" &&
+    !classes(page).some((c) => c.startsWith("game-theme-"))
+        ? ["game-theme-blue-on-white"]
+        : [];
+
 /** The template page as it goes into the book: { id, html }. */
 function makePage({ page, html }, sizeClass) {
     const start = page.sourceCodeLocation.startOffset;
@@ -158,6 +165,7 @@ function makePage({ page, html }, sizeClass) {
             [
                 ...classes(page).filter((c) => !kSizeClass.test(c)),
                 sizeClass,
+                ...themeFor(page),
             ].join(" "),
         ),
         attrEdit(
