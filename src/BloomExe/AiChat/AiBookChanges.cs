@@ -269,6 +269,10 @@ namespace Bloom.AiChat
                     );
                 if (whyNot == null)
                     return;
+                if (whyNot.Contains(BookLockApi.kIsCopyOfSelected))
+                    throw new ApplicationException(
+                        "Nothing was undone, because one of the books is a copy of the book that is selected in Bloom. Select another book, then try again."
+                    );
                 if (DateTime.Now > giveUpAt)
                     throw new ApplicationException(
                         "Nothing was undone, because Bloom is busy with something else, such as a dialog that is open, or another AI is changing one of the books. Try again when that is finished."

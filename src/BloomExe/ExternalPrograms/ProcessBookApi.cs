@@ -348,7 +348,8 @@ namespace Bloom.ExternalPrograms
         {
             if (isSelectedBook && tab == WorkspaceTab.edit)
                 return "This book is open in Bloom's Edit tab. Ask the person to click Bloom's Collection tab, then try again. "
-                    + "If you have already changed the book's files, first use external/update-book, or Bloom will save its older copy over your changes when the person leaves the Edit tab.";
+                    + "But if you have already changed the book's files, Bloom would save its older copy over your changes when the person leaves the Edit tab. "
+                    + "If you locked the book (external/lock-book) before you changed it, use external/update-book now. If you did not, lock it first, make your changes again in the files as they are then, and use external/update-book.";
             if (isSelectedBook && tab == WorkspaceTab.publish)
                 return "This book is open in Bloom's Publish tab. Ask the person to click Bloom's Collection tab, then try again.";
             if (otherWork != null)

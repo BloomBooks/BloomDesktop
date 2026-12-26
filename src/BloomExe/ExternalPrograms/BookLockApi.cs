@@ -120,6 +120,9 @@ namespace Bloom.ExternalPrograms
         internal const string kStopped =
             "The person has stopped you. Do not change any books until they ask for something again.";
 
+        /// <summary>Part of what an AI hears about a book that stays unlockable until the person selects another.</summary>
+        internal const string kIsCopyOfSelected = "is a copy of the one that is selected in Bloom";
+
         /// <summary>
         /// Lock some books, after saving what the person typed. Call it on the UI thread. Returns null, or
         /// why we did not, in words for an AI.
@@ -157,7 +160,7 @@ namespace Bloom.ExternalPrograms
                     return "There is no book at " + folder;
                 // Locks go by id, so this one would keep Bloom from saving what the person types in the original.
                 if (!isSelected && id == selected?.ID && Directory.Exists(selected.FolderPath))
-                    return $"The book in {folder} is a copy of the one that is selected in Bloom, {selected.FolderPath}, with the same id. Bloom does not have the copy open, so you can change it without a lock.";
+                    return $"The book in {folder} {kIsCopyOfSelected}, {selected.FolderPath}, with the same id. Bloom does not have the copy open, so you can change it without a lock.";
                 if (_bookLocks.IsLockedByAnother(id, processId, chatId))
                     return $"Another AI is changing the book in {folder} at this moment. Do not change it, and tell the person.";
                 if (isSelected)
