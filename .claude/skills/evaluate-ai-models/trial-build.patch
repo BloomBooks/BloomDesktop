@@ -1,0 +1,95 @@
+diff --git a/src/BloomExe/AiChat/ClaudeProgram.cs b/src/BloomExe/AiChat/ClaudeProgram.cs
+index 3335ed3411..405c505890 100644
+--- a/src/BloomExe/AiChat/ClaudeProgram.cs
++++ b/src/BloomExe/AiChat/ClaudeProgram.cs
+@@ -37,7 +37,7 @@ public class ClaudeProgram : AiProgram
+         // This rests on trials with Haiku 5.5 in December 2026. It got 5 of 9 requests for speech bubbles right, where Sonnet
+         // got all of its own right. It also said that it had done things that it had not done, and spoiled the record that
+         // Undo needs. Try it again when there is a later version.
+-        private static readonly Regex kWeakModels = MakeWeakModels("haiku");
++        private static readonly Regex kWeakModels = MakeWeakModels("no-model");
+ 
+         /// <inheritdoc />
+         protected override Regex WeakModels => kWeakModels;
+diff --git a/src/BloomExe/AiChat/CodexProgram.cs b/src/BloomExe/AiChat/CodexProgram.cs
+index 20310df8db..f924358c02 100644
+--- a/src/BloomExe/AiChat/CodexProgram.cs
++++ b/src/BloomExe/AiChat/CodexProgram.cs
+@@ -46,7 +46,7 @@ public class CodexProgram : AiProgram
+         // The small models of OpenAI. In December 2026 we had Codex do six requests about books, such as Bloom's
+         // users make. GPT-6.3-Astra did all of them, and GPT-6.2-Sol and GPT-6-Sol nearly all. GPT-6.1-Terra did
+         // half. GPT-6-Luna and GPT-5.6-Luna failed many, and GPT-5.6-Luna said that it was done when it was not.
+-        private static readonly Regex kWeakModels = MakeWeakModels("luna|terra");
++        private static readonly Regex kWeakModels = MakeWeakModels("no-model");
+ 
+         /// <inheritdoc />
+         protected override Regex WeakModels => kWeakModels;
+@@ -103,7 +103,7 @@ internal static string[] GetPermissions(string workFolder)
+                 kTable + ".extends=':workspace'",
+                 // The guide's tools talk to this Bloom.
+                 kTable + ".network.enabled=true",
+-                $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny'}}",
++                $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny',{Quote(Environment.GetEnvironmentVariable("BLOOM_EVALS_HIDDEN"))}='deny'}}",
+                 $"default_permissions='{kName}'",
+             };
+         }
+diff --git a/src/BloomExe/AiChat/GeminiProgram.cs b/src/BloomExe/AiChat/GeminiProgram.cs
+index 770d2fc9e2..463c5f4405 100644
+--- a/src/BloomExe/AiChat/GeminiProgram.cs
++++ b/src/BloomExe/AiChat/GeminiProgram.cs
+@@ -92,7 +92,7 @@ internal static string[] GetArguments()
+         }
+ 
+         private static string Folder =>
+-            Path.Combine(ProjectContext.AppDataPath, "Gemini for the AI Helper");
++            Path.Combine(Environment.GetEnvironmentVariable("BLOOM_EVALS_FOLDER"), "gemini");
+ 
+         /// <inheritdoc />
+         public override void DeleteOldConversations(TimeSpan age) =>
+diff --git a/src/BloomExe/AiChat/OpenRouterProgram.cs b/src/BloomExe/AiChat/OpenRouterProgram.cs
+index 05fc016203..4d7a4d2672 100644
+--- a/src/BloomExe/AiChat/OpenRouterProgram.cs
++++ b/src/BloomExe/AiChat/OpenRouterProgram.cs
+@@ -50,6 +50,22 @@ public class OpenRouterProgram : CodexProgram
+                 description = "Google’s fast model, which does well with books.",
+                 thinkingLevels = new List<string> { "medium", "high" },
+             },
++            new AiModel
++            {
++                id = "openai/gpt-6.2-sol",
++                exactId = "gpt-6.2-sol",
++                name = "GPT-6.2 Sol",
++                description = "",
++                thinkingLevels = new List<string> { "medium", "high" },
++            },
++            new AiModel
++            {
++                id = "moonshotai/kimi-k3.2-flash",
++                exactId = "kimi-k3.2-flash",
++                name = "Kimi K3.2 Flash",
++                description = "",
++                thinkingLevels = new List<string> { "medium", "high" },
++            },
+         };
+ 
+         /// <inheritdoc />
+@@ -77,13 +93,17 @@ public class OpenRouterProgram : CodexProgram
+         /// </summary>
+         internal static string Key
+         {
+-            get => ServiceKeyStore.Get(ServiceKeyStore.kOpenRouterName);
++            get =>
++                Environment.GetEnvironmentVariable(
++                    Environment.GetEnvironmentVariable("BLOOM_EVALS_KEY_NAME") ?? "none",
++                    EnvironmentVariableTarget.User
++                );
+             set => ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, value);
+         }
+ 
+         // One of our own, so that the person's sign-in and settings for Codex stay as they are, and have no effect here.
+         private static string Folder =>
+-            Path.Combine(ProjectContext.AppDataPath, "OpenRouter for the AI Helper");
++            Path.Combine(Environment.GetEnvironmentVariable("BLOOM_EVALS_FOLDER"), "openrouter");
+ 
+         /// <inheritdoc />
+         public override IReadOnlyList<string> GetAccountFolders() => new[] { "" };

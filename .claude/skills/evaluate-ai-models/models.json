@@ -1,0 +1,44 @@
+{
+    "sonnet": {
+        "assistant": "claude",
+        "model": "sonnet",
+        "thinking": "medium",
+        "onOpenRouter": "anthropic/claude-sonnet-5.6"
+    },
+    "helium": {
+        "assistant": "gemini",
+        "model": "gemini-helium",
+        "thinking": "medium",
+        "onOpenRouter": "google/gemini-helium"
+    },
+    "sol": {
+        "assistant": "codex",
+        "model": "gpt-6.2-sol",
+        "thinking": "medium",
+        "onOpenRouter": "openai/gpt-6.2-sol"
+    },
+    "terra": {
+        "assistant": "codex",
+        "model": "gpt-6.1-terra",
+        "thinking": "medium",
+        "onOpenRouter": "openai/gpt-6.1-terra"
+    },
+    "kimi": {
+        "assistant": "openrouter",
+        "model": "moonshotai/kimi-k3.2-flash",
+        "thinking": "medium",
+        "onOpenRouter": "moonshotai/kimi-k3.2-flash"
+    },
+    "sol-openrouter": {
+        "assistant": "openrouter",
+        "model": "openai/gpt-6.2-sol",
+        "thinking": "medium",
+        "onOpenRouter": "openai/gpt-6.2-sol"
+    },
+    "helium-openrouter": {
+        "assistant": "openrouter",
+        "model": "google/gemini-helium",
+        "thinking": "medium",
+        "onOpenRouter": "google/gemini-helium"
+    }
+}
