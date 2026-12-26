@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Bloom.Book;
 using Bloom.CLI;
 using Bloom.Collection;
 using BloomTemp;
@@ -67,7 +66,6 @@ namespace BloomTests.CLI
 
             var found = ProcessBookCommand.FindBooks(
                 new[] { Path.Combine(collection, "Two") + "\\", collection },
-                null,
                 failures
             );
 
@@ -91,7 +89,6 @@ namespace BloomTests.CLI
 
             var found = ProcessBookCommand.FindBooks(
                 new[] { Path.Combine(team, "Shared"), Path.Combine(mine, "One") },
-                null,
                 failures
             );
 
@@ -101,20 +98,32 @@ namespace BloomTests.CLI
         }
 
         [Test]
-        public void FindBooks_BookOutsideAnyCollection_NeedsCollectionPath()
+        public void FindBooks_NoBookOrNoCollection_SaysSo()
         {
-            var staging = MakeBook(_root.FolderPath, "Staging");
-            var mine = MakeCollection("Mine", false);
-            var settings = Path.Combine(mine, "Mine.bloomCollection");
             var failures = new List<ProcessBookCommand.BookResult>();
 
-            Assert.That(ProcessBookCommand.FindBooks(new[] { staging }, null, failures), Is.Empty);
-            Assert.That(failures.Single().Error, Does.Contain("--collectionPath"));
+            var found = ProcessBookCommand.FindBooks(
+                new[]
+                {
+                    Path.Combine(_root.FolderPath, "Missing"),
+                    MakeCollection("Empty", false),
+                    MakeBook(_root.FolderPath, "Staging"),
+                },
+                failures
+            );
 
-            failures.Clear();
-            var found = ProcessBookCommand.FindBooks(new[] { staging }, settings, failures);
-            Assert.That(failures, Is.Empty);
-            Assert.That(found[settings], Is.EqualTo(new[] { staging }));
+            Assert.That(found, Is.Empty);
+            Assert.That(
+                failures.Select(f => f.Error),
+                Is.EqualTo(
+                    new[]
+                    {
+                        "there is no book here, and no collection with books",
+                        "there is no book here, and no collection with books",
+                        "there is no .bloomCollection file beside this book's folder",
+                    }
+                )
+            );
         }
 
         [Test]
@@ -158,115 +167,6 @@ namespace BloomTests.CLI
                 theirs.Unlock();
                 ours.Unlock();
             }
-        }
-
-        [Test]
-        public void IsOwnCollectionOpenInBloom_LooksAtTheCollectionThatTheBookIsIn()
-        {
-            var mine = MakeCollection("Mine", false, "One");
-            var book = Path.Combine(mine, "One");
-            var mySettings = Path.Combine(mine, "Mine.bloomCollection");
-            var otherSettings = Path.Combine(
-                MakeCollection("Other", false),
-                "Other.bloomCollection"
-            );
-            Assert.That(
-                ProcessBookCommand.IsOwnCollectionOpenInBloom(book, otherSettings),
-                Is.False,
-                "no Bloom has it open yet"
-            );
-            var bloom = new CollectionLock(mySettings);
-            bloom.Lock();
-            try
-            {
-                Assert.That(
-                    ProcessBookCommand.IsOwnCollectionOpenInBloom(book, otherSettings),
-                    Is.True
-                );
-                Assert.That(
-                    ProcessBookCommand.IsOwnCollectionOpenInBloom(book, mySettings),
-                    Is.False,
-                    "the lock can be our own"
-                );
-            }
-            finally
-            {
-                bloom.Unlock();
-            }
-        }
-
-        [Test]
-        public void ToLine_SaysOnWhichPagesTheAiMustLook()
-        {
-            PageTextFit Page(string name, bool canScroll, string notChecked = null) =>
-                new PageTextFit
-                {
-                    Page = new PageIdentity { Name = name, Position = 7 },
-                    ReaderCanScroll = canScroll,
-                    NotCheckedBecause = notChecked,
-                    Boxes =
-                        notChecked == null
-                            ? new List<OverflowingBox> { new OverflowingBox() }
-                            : new List<OverflowingBox>(),
-                };
-            var done = new ProcessBookCommand.BookResult
-            {
-                Ok = true,
-                NewBookFolder = "Moon",
-                TextFitProblems = new List<PageTextFit>
-                {
-                    Page("3", false),
-                    Page("5", false),
-                    Page("6", true),
-                    Page("", false, "too many boxes"),
-                },
-            };
-            var line = done.ToLine();
-            Assert.That(line, Does.StartWith("OK: Moon"));
-            Assert.That(line, Does.Contain("; text does not fit on page 3, 5;"));
-            Assert.That(line, Does.Contain("must scroll to see all the text on page 6;"));
-            Assert.That(line, Does.EndWith("whether text fits on page (number 7 in the file)"));
-
-            var failed = new ProcessBookCommand.BookResult
-            {
-                BookFolder = "Moon",
-                Error = "It broke.",
-                FailedPage = new PageIdentity { Name = "4" },
-            };
-            Assert.That(failed.ToLine(), Is.EqualTo("FAILED on page 4: Moon: It broke."));
-        }
-
-        [Test]
-        public void PageTextFit_FromCapturedContent_ReportsOnlyPagesWithSomethingToSay()
-        {
-            var page = new PageIdentity { Name = "3", Position = 5 };
-            var fits = PageTextFit.FromCapturedContent(
-                page,
-                "<div/><SPLIT-DATA>.a{}<SPLIT-DATA>{\"readerCanScroll\":true,\"boxes\":[]}",
-                out var content
-            );
-            Assert.That(content, Is.EqualTo("<div/><SPLIT-DATA>.a{}"));
-            Assert.That(fits.IsWorthReporting, Is.False);
-            Assert.That(fits.ReaderCanScroll, Is.False);
-
-            var tooLong = PageTextFit.FromCapturedContent(
-                page,
-                "<div/><SPLIT-DATA><SPLIT-DATA>{\"readerCanScroll\":true,\"boxes\":[{\"lang\":\"fr\",\"textStart\":\"Il\"}]}",
-                out content
-            );
-            Assert.That(content, Is.EqualTo("<div/><SPLIT-DATA>"), "a page with no user styles");
-            Assert.That(tooLong.IsWorthReporting, Is.True);
-            Assert.That(tooLong.ReaderCanScroll, Is.True);
-            Assert.That(tooLong.Boxes.Single().Lang, Is.EqualTo("fr"));
-            Assert.That(tooLong.Page, Is.SameAs(page));
-        }
-
-        [Test]
-        public void PageTextFit_FromCapturedContent_WithoutTextFit_Throws()
-        {
-            Assert.Throws<System.ApplicationException>(() =>
-                PageTextFit.FromCapturedContent(new PageIdentity(), "<div/><SPLIT-DATA>", out _)
-            );
         }
     }
 }

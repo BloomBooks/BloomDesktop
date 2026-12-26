@@ -1,5 +1,5 @@
-// Run Bloom.exe's command-line verbs ("upload", "login", "processBook"), as a person or a script does from a
-// terminal, and read what they print and the exit code they end with.
+// Run Bloom.exe's command-line verbs ("upload", "login", "processBook"), as a person or a script
+// does from a terminal, and read what they print and the exit code they end with.
 //
 // Such a run has no window and opens no collection for a page to attach to, so a test of one imports
 // `test` from @playwright/test rather than using the bloomTest fixture. Like every Bloom a test

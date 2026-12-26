@@ -1,11 +1,15 @@
 using System;
+using System.IO;
+using System.Linq;
 using Bloom;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.ImageProcessing;
 using Bloom.Publish;
+using Moq;
 using NUnit.Framework;
+using SIL.IO;
 using TemporaryFolder = SIL.TestUtilities.TemporaryFolder;
 
 namespace BloomTests.Book
@@ -27,14 +31,20 @@ namespace BloomTests.Book
         private TemporaryFolder _folder;
         private BloomServer _server;
         private OffScreenBrowser _browser;
+        private CollectionSettings _collectionSettings;
+        private BloomFileLocator _fileLocator;
 
         [SetUp]
         public void SetUp()
         {
             _folder = new TemporaryFolder("BookProcessorTests");
-            var collectionSettings = new CollectionSettings();
-            var fileLocator = new BloomFileLocator(
-                collectionSettings,
+            _collectionSettings = new CollectionSettings
+            {
+                Language1Tag = "en",
+                Language2Tag = "en",
+            };
+            _fileLocator = new BloomFileLocator(
+                _collectionSettings,
                 new XMatterPackFinder(new[] { BloomFileLocator.GetFactoryXMatterDirectory() }),
                 ProjectContext.GetFactoryFileLocations(),
                 ProjectContext.GetFoundFileLocations(),
@@ -44,7 +54,7 @@ namespace BloomTests.Book
             _server = new BloomServer(
                 new RuntimeImageProcessor(new BookRenamedEvent()),
                 new BookSelection(),
-                fileLocator
+                _fileLocator
             );
             _server.EnsureListening();
 
@@ -168,6 +178,48 @@ namespace BloomTests.Book
                 )
             );
             Assert.That(ex.Message, Does.Contain("the value that never appears"));
+        }
+
+        [Test]
+        public void ProcessBook_PageFailsWithoutNamingIt_ErrorNamesThePage()
+        {
+            var bookFolder = Path.Combine(_folder.Path, "Moon");
+            Directory.CreateDirectory(bookFolder);
+            RobustFile.WriteAllText(
+                Path.Combine(bookFolder, "Moon.htm"),
+                "<html><head></head><body><div id='bloomDataDiv'></div>"
+                    + "<div class='bloom-page A5Portrait'><div class='marginBox'></div></div></body></html>"
+            );
+            var info = new BookInfo(bookFolder, true);
+            var storage = new BookStorage(
+                bookFolder,
+                _fileLocator,
+                new BookRenamedEvent(),
+                _collectionSettings
+            );
+            var book = new Mock<Bloom.Book.Book>(
+                info,
+                storage,
+                null,
+                _collectionSettings,
+                new PageListChangedEvent(),
+                new BookRefreshEvent(),
+                null,
+                null
+            )
+            {
+                CallBase = true,
+            };
+            book.Setup(b => b.GetEditableHtmlDomForPage(It.Is<IPage>(p => !p.IsXMatter)))
+                .Throws(new InvalidOperationException("It broke."));
+
+            var ex = Assert.Throws<ApplicationException>(() =>
+                BookProcessor.ProcessBook(book.Object)
+            );
+
+            var pageId = book.Object.GetPages().Single(p => !p.IsXMatter).Id;
+            Assert.That(ex.Message, Does.Contain(pageId).And.Contain("It broke."));
+            Assert.That(ex.InnerException, Is.TypeOf<InvalidOperationException>());
         }
     }
 }

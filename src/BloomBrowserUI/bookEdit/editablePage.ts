@@ -675,8 +675,7 @@ declare global {
         //
         // Step 1's flag: set in $(document).ready below; read in BookProcessor.ProcessOnePage.
         __bloomEditablePageReady?: boolean;
-        // Step 2/3's mailbox: "page<SPLIT-DATA>userCss<SPLIT-DATA>textFit" (textFit is an
-        // IPageTextFit in JSON), or "ERROR: <message>".
+        // Step 2/3's mailbox: the combined "page<SPLIT-DATA>userCss" string, or "ERROR: <message>".
         __bloomExternalPageContent?: string;
     }
 }

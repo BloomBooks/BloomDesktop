@@ -18,7 +18,6 @@ import { fingerprintFolder } from "../helpers/files";
 
 // With letters that Windows' old code pages lack, which must get through the command's output.
 const BOOK_TITLE = "Moon Луна เดือน";
-const LONG_TEXT = "This text is much too long for its page. ".repeat(200);
 
 let workFolder: string;
 
@@ -31,28 +30,21 @@ test.afterEach(async () => {
 });
 
 /**
- * Make a collection holding one book with these pages, the text of each by its id, as an AI would
- * write it: straight to disk, with no front or back matter. Returns the two folders.
+ * Make a collection holding a book of one page, as an AI would write it: straight to disk, with no
+ * front or back matter. Returns the two folders.
  */
-function makeCollectionWithBook(pageTexts: Record<string, string>): {
-    collection: string;
-    book: string;
-} {
+function makeCollectionWithBook(): { collection: string; book: string } {
     const collection = writeNewCollection(workFolder, {
         name: "command-line",
         languages: ["en"],
     });
     const book = Path.join(collection, BOOK_TITLE);
-    const pages = Object.entries(pageTexts).map(
-        ([id, text], index) =>
-            `<div class="bloom-page numberedPage customPage A5Portrait bloom-monolingual" id="${id}" data-page-number="${index + 1}" lang=""><div class="marginBox"><div class="split-pane-component-inner"><div class="bloom-translationGroup bloom-trailingElement"><div class="bloom-editable normal-style" lang="en" contenteditable="true"><p>${text}</p></div></div></div></div></div>`,
-    );
     fs.mkdirSync(book);
     fs.writeFileSync(
         Path.join(book, `${BOOK_TITLE}.htm`),
         `<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="Generator" content="Bloom"/><meta name="BloomFormatVersion" content="2.1"/><title>${BOOK_TITLE}</title></head><body>
 <div id="bloomDataDiv"><div data-book="contentLanguage1" lang="*">en</div><div data-book="bookTitle" lang="en"><p>${BOOK_TITLE}</p></div></div>
-${pages.join("\n")}
+<div class="bloom-page numberedPage customPage A5Portrait bloom-monolingual" id="${randomUUID()}" data-page-number="1" lang=""><div class="marginBox"><div class="split-pane-component-inner"><div class="bloom-translationGroup bloom-trailingElement"><div class="bloom-editable normal-style" lang="en" contenteditable="true"><p>Hello.</p></div></div></div></div></div>
 </body></html>`,
         "utf8",
     );
@@ -64,16 +56,12 @@ ${pages.join("\n")}
     return { collection, book };
 }
 
-test("processBook finishes a book and says where text does not fit, but not while its collection is open", async () => {
+test("processBook finishes a book, but not while its collection is open", async () => {
     test.setTimeout(slowed(240000));
-    const longPageId = randomUUID();
-    const { collection, book } = makeCollectionWithBook({
-        [randomUUID()]: "Hello.",
-        [longPageId]: LONG_TEXT,
-    });
+    const { collection, book } = makeCollectionWithBook();
     const htm = Path.join(book, `${BOOK_TITLE}.htm`);
     const processCollection = () =>
-        runBloomCommand(workFolder, ["processBook", "--json", collection]);
+        runBloomCommand(workFolder, ["processBook", collection]);
 
     // Every running Bloom holds this file open for as long as it has the collection open.
     const settings = fs.openSync(
@@ -93,19 +81,9 @@ test("processBook finishes a book and says where text does not fit, but not whil
     expect(result.exitCode, result.output).toBe(0);
     const [report] = JSON.parse(result.standardOutput).books;
     expect(report).toMatchObject({ ok: true, htmPath: htm });
-    expect(report.pagesWhereTextDoesNotFit).toMatchObject([
-        { page: { pageId: longPageId }, boxes: [{ lang: "en" }] },
-    ]);
-    expect(LONG_TEXT).toContain(
-        report.pagesWhereTextDoesNotFit[0].boxes[0].textStart,
-    );
 
     const html = fs.readFileSync(htm, "utf8");
     // Bloom added the front matter, and recorded that it has laid out the pages.
     expect(html).toContain('data-xmatter-page="frontCover"');
     expect(html).toContain('name="pageLayoutUpdateLevel"');
-    // The Edit tab's marks for text that does not fit are not part of the book.
-    expect(html).not.toMatch(
-        /[" ](overflow|thisOverflowingParent|childOverflowingThis|pageOverflows)[" ]/,
-    );
 });
