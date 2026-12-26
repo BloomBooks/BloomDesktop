@@ -163,7 +163,10 @@ function collectionId(folder) {
 // Where the copies are kept
 // ---------------------------------------------------------------------------------------------
 
-/** The folder that holds every collection's copies. It must never be in a synchronized folder. */
+/**
+ * The folder that holds every collection's copies, among the rest of what Bloom keeps for this person
+ * (ProjectContext.AppDataPath). It must never be in a synchronized folder.
+ */
 export function storesRoot() {
     if (process.env.CONNECT_MY_AI_SNAPSHOTS)
         return path.resolve(process.env.CONNECT_MY_AI_SNAPSHOTS);
@@ -177,7 +180,7 @@ export function storesRoot() {
               ? path.join(os.homedir(), "Library", "Application Support")
               : (process.env.XDG_DATA_HOME ??
                 path.join(os.homedir(), ".local", "share"));
-    return path.join(parent, "BloomConnectMyAI", "snapshots");
+    return path.join(parent, "SIL", "Bloom", "snapshots");
 }
 
 // Windows and Mac folder names ignore case.

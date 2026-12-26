@@ -19,11 +19,7 @@ namespace Bloom.AiChat
         /// </summary>
         public static string StoresFolder =>
             Environment.GetEnvironmentVariable("CONNECT_MY_AI_SNAPSHOTS")
-            ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "BloomConnectMyAI",
-                "snapshots"
-            );
+            ?? Path.Combine(ProjectContext.AppDataPath, "snapshots");
 
         /// <summary>
         /// Every snapshot of the collection, oldest first: { snapshot, kind, description, booksChanged,
