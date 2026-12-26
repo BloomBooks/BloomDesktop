@@ -256,16 +256,37 @@ describe("EditableDivUtils Tests", () => {
 
     // copyCkEditorDataToClone runs on every save gather of a page with a text box. These give the
     // live box a stand-in editor; without one the function returns early and none of it runs.
-    const pageWithEditor = (liveHtml: string, editorData: string) => {
+    // `instanceReady` is the flag CKEditor sets when the editor is ready.
+    const pageWithEditor = (
+        liveHtml: string,
+        editorData: string,
+        instanceReady = true,
+    ) => {
         const live = document.createElement("div");
         live.innerHTML = `<div class="bloom-editable">${liveHtml}</div>`;
         const liveBox = live.querySelector("div.bloom-editable")!;
         (liveBox as HTMLElement & { bloomCkEditor?: object }).bloomCkEditor = {
             getData: () => editorData,
+            instanceReady,
         };
         const clone = live.cloneNode(true) as HTMLElement;
         return { live, liveBox, clone };
     };
+
+    it("copyCkEditorDataToClone keeps the box's own content while its editor is still loading (BL-17560)", () => {
+        // The editor's data is the copy CKEDITOR.inline() took, before the typing.
+        const { live, clone } = pageWithEditor(
+            "<p>typed while CKEditor loads</p>",
+            "<p></p>",
+            false,
+        );
+
+        EditableDivUtils.copyCkEditorDataToClone(live, clone);
+
+        expect(clone.querySelector("div.bloom-editable")!.innerHTML).toBe(
+            "<p>typed while CKEditor loads</p>",
+        );
+    });
 
     it("copyCkEditorDataToClone writes the editor's data into the clone and leaves the live page alone", () => {
         const { live, liveBox, clone } = pageWithEditor(
