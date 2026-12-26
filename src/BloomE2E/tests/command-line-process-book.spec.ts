@@ -59,8 +59,10 @@ test("processBook finishes a book, but not while its collection is open", async 
     test.setTimeout(slowed(240000));
     const { collection, book } = makeCollectionWithBook();
     const htm = Path.join(book, `${BOOK_TITLE}.htm`);
-    const processCollection = () =>
-        runBloomCommand(workFolder, ["processBook", collection]);
+    const processCollection = (withoutConsole: boolean) =>
+        runBloomCommand(workFolder, ["processBook", collection], {
+            withoutConsole,
+        });
 
     // Every running Bloom holds this file open for as long as it has the collection open.
     const settings = fs.openSync(
@@ -68,15 +70,16 @@ test("processBook finishes a book, but not while its collection is open", async 
         "r",
     );
     const before = fingerprintFolder(book);
-    const refused = await processCollection();
+    // Bloom prints the title right whether or not the program that starts it has a console.
+    const refused = await processCollection(true);
     fs.closeSync(settings);
     expect(refused.exitCode, refused.output).toBe(1);
-    expect(JSON.parse(refused.standardOutput).books[0].error).toContain(
-        "Bloom has this collection open",
-    );
+    const [refusal] = JSON.parse(refused.standardOutput).books;
+    expect(refusal.error).toContain("Bloom has this collection open");
+    expect(refusal.bookFolder).toBe(book);
     expect(fingerprintFolder(book)).toEqual(before);
 
-    const result = await processCollection();
+    const result = await processCollection(false);
     expect(result.exitCode, result.output).toBe(0);
     const [report] = JSON.parse(result.standardOutput).books;
     expect(report).toMatchObject({ ok: true, htmPath: htm });

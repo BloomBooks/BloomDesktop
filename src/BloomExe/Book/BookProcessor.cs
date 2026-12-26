@@ -51,8 +51,9 @@ namespace Bloom.Book
     /// (PublishHelper.GetOrCreatePageChecksBrowser).
     /// </summary>
     /// <remarks>
-    /// Besides BloomBridge (via the external/process-book API), this is what the Collection tab's
-    /// "Update Book" command runs (CollectionModel.BringBookUpToDate): the whole-book migrations
+    /// Besides BloomBridge (via the external/process-book API), "Bloom.exe processBook" runs this
+    /// (ProcessBookCommand), and so does the Collection tab's "Update Book" command
+    /// (CollectionModel.BringBookUpToDate): the whole-book migrations
     /// alone leave undone everything the editing JavaScript does to a page, so users used to be told
     /// to "go to the Edit tab and click on each page" (BL-16595). Doing that here, off-screen, is
     /// also safer than driving the live editor through the pages: the capture below waits for the
