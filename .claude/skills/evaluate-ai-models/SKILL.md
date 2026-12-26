@@ -20,8 +20,9 @@ account than it will cost: OpenRouter sets money aside for each request, and has
 **Agree with the developer on the money first**, and on which of their accounts to use.
 
 Commands are for Bash at the root of the repo. `run` stands for `node .claude/skills/evaluate-ai-models/run.mjs`, which explains its options
-when you give it none. `E` stands for a new folder of about 1 GB, such as `C:/bloom-evals`, outside the folder that holds your checkouts and with
-nothing of Bloom beside it. An AI must not find Bloom's source, which a teacher's computer does not have.
+when you give it none. `E` stands for a new folder of about 1 GB, such as `C:/bloom-evals`, outside the folder that holds your checkouts and in
+no folder with books, results or source of Bloom. An AI must not find Bloom's source, which a teacher's computer does not have. Have only one
+`E` set up at a time, because `finish` puts back what was there at `setup`.
 
 ## 1. Set up, once
 
@@ -87,7 +88,7 @@ cost. They stand in `report.txt` and in `E/logs/<run>.requests.jsonl`. The level
 ## 4. Report, and clean up
 
 Add the results to `docs/connect-my-ai/model-evals.md`. For a report, use the table that `try` prints: a row for each model with its
-thinking level, a column for each job with a mark for each try, then the typical minutes and cost. Say in a sentence why each poor or failed one was so. Then recommend
+thinking level, a column for each job with a mark for each try, then the typical minutes and cost. Put ✓ (good), ~ (poor) or ✗ (failed) in place of each `?`. Say in a sentence why each poor or failed one was so. Then recommend
 whether to offer the model, which is set in `kWeakModels` of its program and in `OpenRouterProgram.Models`.
 
 `run finish E` at the end. It gives Bloom's files in Windows back. Then delete `E` when nobody needs the books and pictures in it anymore. Keep it
