@@ -187,15 +187,14 @@ namespace Bloom.CLI
                     bookFolders.Select(f => new BookResult { BookFolder = f, Error = why })
                 );
 
-            if (new CollectionLock(settingsPath).IsOpenInAnotherBloom())
-            {
-                FailAll(kOpenInBloom);
-                return;
-            }
-
             ProjectContext projectContext;
             try
             {
+                if (new CollectionLock(settingsPath).IsOpenInAnotherBloom())
+                {
+                    FailAll(kOpenInBloom);
+                    return;
+                }
                 // justEnoughForHtmlDialog leaves out the main window, which we have no use for. If we
                 // made it, it would go on to select a book and bring that up to date.
                 projectContext = applicationContainer.CreateProjectContext(
