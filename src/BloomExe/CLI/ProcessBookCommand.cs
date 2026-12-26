@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Properties;
-using Bloom.TeamCollection;
 using Bloom.web.controllers;
 using Bloom.WebLibraryIntegration;
 using CommandLine;
@@ -130,11 +129,18 @@ namespace Bloom.CLI
                 var books = (
                     settingsPath == null ? new[] { folder } : Directory.EnumerateDirectories(folder)
                 )
-                    .Where(CommandLineBookUploader.IsBookFolder)
+                    // Without the meta.json, a folder of some web page and its pictures would do, and
+                    // processing it would shrink the pictures.
+                    .Where(f =>
+                        CommandLineBookUploader.IsBookFolder(f)
+                        && RobustFile.Exists(Path.Combine(f, BookInfo.MetaDataFileName))
+                    )
                     .ToList();
                 if (books.Count == 0)
                 {
-                    Fail("there is no book here, and no collection with books");
+                    Fail(
+                        "there is no book here (a folder with an .htm file and a meta.json), and no collection with books"
+                    );
                     continue;
                 }
                 settingsPath ??= CollectionSettings.GetSettingsFilePath(
@@ -146,11 +152,7 @@ namespace Bloom.CLI
                     continue;
                 }
                 if (
-                    RobustFile.Exists(
-                        TeamCollectionManager.GetTcLinkPathFromLcPath(
-                            Path.GetDirectoryName(settingsPath)
-                        )
-                    )
+                    CollectionChooserApi.IsTeamCollectionFolder(Path.GetDirectoryName(settingsPath))
                 )
                 {
                     Fail(
@@ -180,11 +182,10 @@ namespace Bloom.CLI
             List<BookResult> results
         )
         {
-            void FailAll(string why)
-            {
-                foreach (var folder in bookFolders)
-                    results.Add(new BookResult { BookFolder = folder, Error = why });
-            }
+            void FailAll(string why) =>
+                results.AddRange(
+                    bookFolders.Select(f => new BookResult { BookFolder = f, Error = why })
+                );
 
             if (new CollectionLock(settingsPath).IsOpenInAnotherBloom())
             {
@@ -229,11 +230,16 @@ namespace Bloom.CLI
         /// <summary>
         /// Process one book, and say what happened. Never throws.
         /// </summary>
-        private static BookResult ProcessOneBook(ProjectContext projectContext, string folder)
+        internal static BookResult ProcessOneBook(ProjectContext projectContext, string folder)
         {
             var result = new BookResult { BookFolder = folder, NewBookFolder = folder };
             try
             {
+                // Every step that brings a book up to date saves it, and spends seconds on trying again.
+                if (RobustIO.IsFileLocked(BookStorage.FindBookHtmlInFolder(folder)))
+                    throw new ApplicationException(
+                        "Bloom cannot write to this book's .htm file. It is read-only, or some program has it open"
+                    );
                 // We already know that this is not a Team Collection, so there is no checkout to respect.
                 var book = projectContext.BookServer.GetBookFromBookInfo(
                     new BookInfo(folder, true, new AlwaysEditSaveContext())

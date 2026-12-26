@@ -48,6 +48,10 @@ function makeCollectionWithBook(): { collection: string; book: string } {
 </body></html>`,
         "utf8",
     );
+    fs.writeFileSync(
+        Path.join(book, "meta.json"),
+        JSON.stringify({ bookInstanceId: randomUUID(), title: BOOK_TITLE }),
+    );
     return { collection, book };
 }
 

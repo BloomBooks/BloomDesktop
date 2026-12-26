@@ -63,12 +63,25 @@ namespace Bloom.Collection
         /// </summary>
         /// <remarks>
         /// We can't tell who has it open. A virus scanner or a backup program lets go of it soon, and
-        /// IsFileLocked asks again several times before it gives up.
+        /// RobustFile.Open asks again several times before it gives up. (RobustIO.IsFileLocked would
+        /// also be true for a file that is merely read-only.)
         /// </remarks>
         public bool IsOpenInAnotherBloom()
         {
             var result = false;
-            UnlockFor(() => result = RobustIO.IsFileLocked(_filePath));
+            UnlockFor(() =>
+            {
+                try
+                {
+                    RobustFile
+                        .Open(_filePath, FileMode.Open, FileAccess.Read, FileShare.None)
+                        .Dispose();
+                }
+                catch (IOException)
+                {
+                    result = true;
+                }
+            });
             return result;
         }
 

@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using Bloom;
 using Bloom.Api;
@@ -7,9 +6,9 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.ImageProcessing;
 using Bloom.Publish;
+using BloomTests.TeamCollection;
 using Moq;
 using NUnit.Framework;
-using SIL.IO;
 using TemporaryFolder = SIL.TestUtilities.TemporaryFolder;
 
 namespace BloomTests.Book
@@ -183,12 +182,10 @@ namespace BloomTests.Book
         [Test]
         public void ProcessBook_PageFailsWithoutNamingIt_ErrorNamesThePage()
         {
-            var bookFolder = Path.Combine(_folder.Path, "Moon");
-            Directory.CreateDirectory(bookFolder);
-            RobustFile.WriteAllText(
-                Path.Combine(bookFolder, "Moon.htm"),
-                "<html><head></head><body><div id='bloomDataDiv'></div>"
-                    + "<div class='bloom-page A5Portrait'><div class='marginBox'></div></div></body></html>"
+            var bookFolder = SyncAtStartupTests.MakeFakeBook(
+                _folder.Path,
+                "Moon",
+                "<div id='bloomDataDiv'></div><div class='bloom-page A5Portrait'><div class='marginBox'></div></div>"
             );
             var info = new BookInfo(bookFolder, true);
             var storage = new BookStorage(
