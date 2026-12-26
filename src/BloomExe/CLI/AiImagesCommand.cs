@@ -33,7 +33,10 @@ namespace Bloom.CLI
         /// </summary>
         public static async Task<int> Handle(AiImagesParameters options)
         {
-            var output = CommandOutput.TakeStandardOutput();
+            UploadCommand.UseUtf8ConsoleOutput();
+            var output = Console.Out;
+            // What the rest of Bloom writes there must not get in among the JSON.
+            Console.SetOut(TextWriter.Null);
             var reply = await GetReply(options);
             output.WriteLine(JsonConvert.SerializeObject(reply, Formatting.Indented));
             if (reply.PersonMustAct)
@@ -60,7 +63,7 @@ namespace Bloom.CLI
                     case "run":
                         return await AskEditorAboutCopy(request, settingsPath);
                     case "apply":
-                        if (CollectionLock.IsOpenInAnotherBloom(settingsPath))
+                        if (new CollectionLock(settingsPath).IsOpenInAnotherBloom())
                             throw new AiImageRuns.RefusedException(
                                 "Bloom has this collection open. Have that Bloom do this (external/ai-images)."
                             );

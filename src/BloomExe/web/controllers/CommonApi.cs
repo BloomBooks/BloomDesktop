@@ -11,7 +11,6 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.MiscUI;
-using Bloom.TeamCollection;
 using Bloom.Utils;
 using Bloom.web;
 using Bloom.Workspace;
@@ -313,9 +312,8 @@ namespace Bloom.web.controllers
                         BloomApiHandler.kExternalPrefix
                     ),
                     activeTab = activeTab?.ToString(),
-                    isTeamCollection = TeamCollectionManager.IsTeamCollectionFolder(
-                        collection?.FolderPath
-                    ),
+                    isTeamCollection = collection?.FolderPath != null
+                        && CollectionChooserApi.IsTeamCollectionFolder(collection.FolderPath),
                     selectedBookFolder,
                     // While this is true, Bloom has its own copy of that book's pages and will save it
                     // over a change made to the files.

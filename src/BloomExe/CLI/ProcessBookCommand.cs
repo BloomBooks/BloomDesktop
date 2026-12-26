@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Properties;
-using Bloom.TeamCollection;
+using Bloom.web.controllers;
+using Bloom.WebLibraryIntegration;
 using CommandLine;
 using L10NSharp;
 using Newtonsoft.Json;
@@ -20,7 +20,7 @@ namespace Bloom.CLI
     /// Finishes books whose files a program has changed: brings each one up to date, lays out every
     /// page in an off-screen browser, and saves it. This is what external/process-book does in a
     /// running Bloom, and "Update Book" on the Collection tab, but with no window and no running
-    /// Bloom. Prints what happened to each book in JSON. Typical command lines:
+    /// Bloom. Prints what happened to each book, in JSON. Typical command lines:
     /// processBook "C:\Users\Me\Documents\Bloom\My Books\The Moon" "C:\Users\Me\Documents\Bloom\My Books\The Sun"
     /// processBook "C:\Users\Me\Documents\Bloom\My Books"
     /// </summary>
@@ -38,39 +38,32 @@ namespace Bloom.CLI
         internal class BookResult
         {
             /// <summary>The folder we were given.</summary>
-            [JsonProperty("bookFolder")]
             public string BookFolder;
 
-            [JsonProperty("ok")]
-            public bool Ok;
+            public bool Ok => Error == null;
 
-            /// <summary>
-            /// Why the book was not processed, or null. If one page failed, none of the pages' new layout
-            /// was saved.
-            /// </summary>
-            [JsonProperty("error")]
+            /// <summary>Why the book was not processed, or null.</summary>
             public string Error;
 
             /// <summary>Where the book is now: saving a book renames its folder to match its title.</summary>
-            [JsonProperty("newBookFolder")]
             public string NewBookFolder;
 
-            [JsonProperty("htmPath")]
             public string HtmPath;
-
-            [JsonProperty("pages")]
             public int Pages;
-
-            [JsonProperty("seconds")]
-            public double Seconds;
         }
 
         /// <summary>
-        /// Process the books, and print what happened. Returns 0 if every one was processed, otherwise 1.
+        /// Process the books, and print what happened to each. Returns 0 if every one was processed,
+        /// otherwise 1.
         /// </summary>
         public static async Task<int> Handle(ProcessBookParameters options)
         {
-            var output = CommandOutput.TakeStandardOutput();
+            UploadCommand.UseUtf8ConsoleOutput();
+            var output = Console.Out;
+            // Processing a book writes many lines for the developers' terminal. They are also in
+            // Bloom's log, and must not get in among the JSON.
+            Console.SetOut(TextWriter.Null);
+
             var results = new List<BookResult>();
             try
             {
@@ -88,7 +81,7 @@ namespace Bloom.CLI
                             applicationContainer,
                             collection.Key,
                             collection.Value,
-                            results.Add
+                            results
                         );
                     }
                 }
@@ -103,8 +96,9 @@ namespace Bloom.CLI
             var allOk = results.Count > 0 && results.All(r => r.Ok);
             output.WriteLine(
                 JsonConvert.SerializeObject(
-                    new { ok = allOk, books = results },
-                    Formatting.Indented
+                    new { Ok = allOk, Books = results },
+                    Formatting.Indented,
+                    CollectionSettingsApi.kCamelCaseSettings
                 )
             );
             return allOk ? 0 : 1;
@@ -131,33 +125,35 @@ namespace Bloom.CLI
                 void Fail(string why) =>
                     failures.Add(new BookResult { BookFolder = folder, Error = why });
 
-                if (!Directory.Exists(folder))
-                {
-                    Fail("there is no such folder");
-                    continue;
-                }
-                var isCollection = CollectionSettings.GetSettingsFilePath(folder) != null;
-                var books = isCollection
-                    ? Directory.EnumerateDirectories(folder).Where(BookInfo.IsBookFolder).ToList()
-                    : new List<string> { folder };
-                if (!isCollection && !BookInfo.IsBookFolder(folder))
-                {
-                    Fail("this is not the folder of a book or of a collection");
-                    continue;
-                }
+                var settingsPath = CollectionSettings.GetSettingsFilePath(folder);
+                var books = (
+                    settingsPath == null ? new[] { folder } : Directory.EnumerateDirectories(folder)
+                )
+                    // Without the meta.json, a folder of some web page and its pictures would do, and
+                    // processing it would shrink the pictures.
+                    .Where(f =>
+                        CommandLineBookUploader.IsBookFolder(f)
+                        && RobustFile.Exists(Path.Combine(f, BookInfo.MetaDataFileName))
+                    )
+                    .ToList();
                 if (books.Count == 0)
                 {
-                    Fail("this collection has no books");
+                    Fail(
+                        "there is no book here (a folder with an .htm file and a meta.json), and no collection with books"
+                    );
                     continue;
                 }
-                var collectionFolder = isCollection ? folder : Path.GetDirectoryName(folder);
-                var settingsPath = CollectionSettings.GetSettingsFilePath(collectionFolder);
+                settingsPath ??= CollectionSettings.GetSettingsFilePath(
+                    Path.GetDirectoryName(folder)
+                );
                 if (settingsPath == null)
                 {
                     Fail("there is no .bloomCollection file beside this book's folder");
                     continue;
                 }
-                if (TeamCollectionManager.IsTeamCollectionFolder(collectionFolder))
+                if (
+                    CollectionChooserApi.IsTeamCollectionFolder(Path.GetDirectoryName(settingsPath))
+                )
                 {
                     Fail(
                         "this is in a Team Collection. Check the book out in Bloom, and work on it there"
@@ -176,31 +172,29 @@ namespace Bloom.CLI
             "Bloom has this collection open. Close Bloom first, or have that Bloom process the book (external/process-book)";
 
         /// <summary>
-        /// Open one collection, without a window, and process some books with its settings.
+        /// Open one collection, without a window, and process some of its books. Adds what happened to
+        /// each to <paramref name="results"/>.
         /// </summary>
-        /// <param name="report">called with the result of each book</param>
         private static async Task ProcessBooksInCollection(
             ApplicationContainer applicationContainer,
             string settingsPath,
             List<string> bookFolders,
-            Action<BookResult> report
+            List<BookResult> results
         )
         {
-            void FailAll(string why)
-            {
-                foreach (var folder in bookFolders)
-                    report(new BookResult { BookFolder = folder, Error = why });
-            }
-
-            if (CollectionLock.IsOpenInAnotherBloom(settingsPath))
-            {
-                FailAll(kOpenInBloom);
-                return;
-            }
+            void FailAll(string why) =>
+                results.AddRange(
+                    bookFolders.Select(f => new BookResult { BookFolder = f, Error = why })
+                );
 
             ProjectContext projectContext;
             try
             {
+                if (new CollectionLock(settingsPath).IsOpenInAnotherBloom())
+                {
+                    FailAll(kOpenInBloom);
+                    return;
+                }
                 // justEnoughForHtmlDialog leaves out the main window, which we have no use for. If we
                 // made it, it would go on to select a book and bring that up to date.
                 projectContext = applicationContainer.CreateProjectContext(
@@ -222,12 +216,12 @@ namespace Bloom.CLI
                     // Somebody can open it while we are at work, and that Bloom does not know of us.
                     if (projectContext.IsCollectionOpenInAnotherBloom)
                     {
-                        report(new BookResult { BookFolder = folder, Error = kOpenInBloom });
+                        results.Add(new BookResult { BookFolder = folder, Error = kOpenInBloom });
                         continue;
                     }
                     // On another thread, because the pages being laid out call back into Bloom, and some
                     // of those calls may need this one.
-                    report(await Task.Run(() => ProcessOneBook(projectContext, folder)));
+                    results.Add(await Task.Run(() => ProcessOneBook(projectContext, folder)));
                 }
             }
         }
@@ -235,12 +229,16 @@ namespace Bloom.CLI
         /// <summary>
         /// Process one book, and say what happened. Never throws.
         /// </summary>
-        private static BookResult ProcessOneBook(ProjectContext projectContext, string folder)
+        internal static BookResult ProcessOneBook(ProjectContext projectContext, string folder)
         {
             var result = new BookResult { BookFolder = folder, NewBookFolder = folder };
-            var timer = Stopwatch.StartNew();
             try
             {
+                // Every step that brings a book up to date saves it, and spends seconds on trying again.
+                if (RobustIO.IsFileLocked(BookStorage.FindBookHtmlInFolder(folder)))
+                    throw new ApplicationException(
+                        "Bloom cannot write to this book's .htm file. It is read-only, or some program has it open"
+                    );
                 // We already know that this is not a Team Collection, so there is no checkout to respect.
                 var book = projectContext.BookServer.GetBookFromBookInfo(
                     new BookInfo(folder, true, new AlwaysEditSaveContext())
@@ -258,8 +256,7 @@ namespace Bloom.CLI
                 }
                 // ProcessBook does not throw when it finds that the book itself has errors.
                 var bookErrors = book.CheckForErrors();
-                result.Ok = string.IsNullOrEmpty(bookErrors);
-                if (!result.Ok)
+                if (!string.IsNullOrEmpty(bookErrors))
                     result.Error =
                         "Bloom found errors in the book, so it did not lay out the pages: "
                         + bookErrors;
@@ -269,7 +266,6 @@ namespace Bloom.CLI
                 SIL.Reporting.Logger.WriteError("processBook failed for " + folder, e);
                 result.Error = e.Message;
             }
-            result.Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1);
             return result;
         }
     }
@@ -278,7 +274,7 @@ namespace Bloom.CLI
 // Used with https://github.com/gsscoder/commandline, which we get via nuget.
 [Verb(
     "processBook",
-    HelpText = "Finish books after their files were changed: bring them up to date and lay out every page, as Update Book does. Prints what happened, in JSON."
+    HelpText = "Finish books after their files were changed: bring them up to date and lay out every page, as Update Book does."
 )]
 public class ProcessBookParameters
 {

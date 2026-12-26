@@ -41,8 +41,8 @@ failed, and **2** means that the person has to do something first: tell them wha
 - It refuses a book that another AI has locked. Leave that one alone.
 - If Bloom is publishing or uploading, it says so and does nothing. Run it again later.
 - It refuses a Team Collection. The person checks the book out and chooses More > Update Book.
-- **Ask the person not to open the collection in Bloom until it is done.** It refuses to start if they have it open, but
-  cannot stop them from opening it later.
+- **With Bloom closed, tell the person not to open the collection in Bloom until it is done**, because whichever saves a
+  book last wins. It refuses to start if they have it open, but cannot stop them from opening it later.
 
 ## `lock` and `refresh`
 

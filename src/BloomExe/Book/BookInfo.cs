@@ -12,6 +12,7 @@ using Bloom.Api;
 using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.Utils;
+using Bloom.WebLibraryIntegration;
 using L10NSharp;
 using Newtonsoft.Json;
 using SIL.Code;
@@ -109,16 +110,6 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// Whether this is the folder of a book, judged by the two files that every book has.
-        /// (CommandLineBookUploader.IsBookFolder also takes a book that has lost its meta.json.)
-        /// </summary>
-        internal static bool IsBookFolder(string folder) =>
-            RobustFile.Exists(Path.Combine(folder, MetaDataFileName))
-            && !string.IsNullOrEmpty(
-                BookStorage.FindBookHtmlInFolder(folder, notifyIfFolderMissing: false)
-            );
-
-        /// <summary>
         /// The folder beside <paramref name="oldFolder"/> that now holds the book with this id, for when
         /// the book is no longer in that folder. Null if there is none.
         /// </summary>
@@ -126,7 +117,8 @@ namespace Bloom.Book
             Directory
                 .EnumerateDirectories(Path.GetDirectoryName(oldFolder))
                 .FirstOrDefault(folder =>
-                    IsBookFolder(folder) && BookMetaData.FromFolder(folder)?.Id == bookId
+                    CommandLineBookUploader.IsBookFolder(folder)
+                    && BookMetaData.FromFolder(folder)?.Id == bookId
                 );
 
         private void UpdateFromDisk()

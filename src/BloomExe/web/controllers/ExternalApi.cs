@@ -12,7 +12,6 @@ using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.FreezeDoctor;
 using Bloom.SubscriptionAndFeatures;
-using Bloom.TeamCollection;
 using Bloom.web;
 using Bloom.WebLibraryIntegration;
 using Bloom.Workspace;
@@ -602,7 +601,13 @@ namespace Bloom.web.controllers
                     return;
                 if (
                     !string.IsNullOrEmpty(folderPath)
-                    && TeamCollectionManager.IsBookFolderInTeamCollection(folderPath)
+                    && CollectionChooserApi.IsTeamCollectionFolder(
+                        System.IO.Path.GetDirectoryName(
+                            System.IO.Path.TrimEndingDirectorySeparator(
+                                System.IO.Path.GetFullPath(folderPath)
+                            )
+                        )
+                    )
                 )
                 {
                     request.Failed(

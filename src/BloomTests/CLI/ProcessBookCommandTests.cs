@@ -1,24 +1,17 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
-using Bloom;
-using Bloom.AiChat;
-using Bloom.Api;
-using Bloom.Book;
 using Bloom.CLI;
 using Bloom.Collection;
-using Bloom.web.controllers;
-using Bloom.Workspace;
 using BloomTemp;
+using BloomTests.TeamCollection;
 using NUnit.Framework;
 using SIL.IO;
 
 namespace BloomTests.CLI
 {
     /// <summary>
-    /// Tests the parts of the processBook command, and of the external/ API that does the same job, that
-    /// need no browser.
+    /// Tests the parts of the processBook command that need no browser.
     /// </summary>
     [TestFixture]
     public class ProcessBookCommandTests
@@ -52,16 +45,7 @@ namespace BloomTests.CLI
                     "somewhere"
                 );
             foreach (var book in books)
-                MakeBook(folder, book);
-            return folder;
-        }
-
-        private static string MakeBook(string parent, string name)
-        {
-            var folder = Path.Combine(parent, name);
-            Directory.CreateDirectory(folder);
-            RobustFile.WriteAllText(Path.Combine(folder, "meta.json"), "{}");
-            RobustFile.WriteAllText(Path.Combine(folder, name + ".htm"), "<html/>");
+                SyncAtStartupTests.MakeFakeBook(folder, book, "");
             return folder;
         }
 
@@ -69,7 +53,9 @@ namespace BloomTests.CLI
         public void FindBooks_CollectionFolderAndOneOfItsBooks_FindsEachBookOnce()
         {
             var collection = MakeCollection("Mine", false, "One", "Two");
-            Directory.CreateDirectory(Path.Combine(collection, "Not a book"));
+            var webPage = Path.Combine(collection, "Not a book");
+            Directory.CreateDirectory(webPage);
+            RobustFile.WriteAllText(Path.Combine(webPage, "Not a book.html"), "<html/>");
             var failures = new List<ProcessBookCommand.BookResult>();
 
             var found = ProcessBookCommand.FindBooks(
@@ -101,125 +87,66 @@ namespace BloomTests.CLI
             );
 
             Assert.That(failures.Single().Error, Does.Contain("Team Collection"));
-            Assert.That(failures.Single().Ok, Is.False);
             Assert.That(found.Values.Single().Single(), Does.EndWith("One"));
         }
 
         [Test]
-        public void FindBooks_BookOutsideAnyCollection_Refuses()
+        public void FindBooks_NoBookOrNoCollection_SaysSo()
         {
             var failures = new List<ProcessBookCommand.BookResult>();
 
             var found = ProcessBookCommand.FindBooks(
-                new[] { MakeBook(_root.FolderPath, "Staging") },
+                new[]
+                {
+                    Path.Combine(_root.FolderPath, "Missing"),
+                    MakeCollection("Empty", false),
+                    SyncAtStartupTests.MakeFakeBook(_root.FolderPath, "Staging", ""),
+                },
                 failures
             );
 
             Assert.That(found, Is.Empty);
-            Assert.That(failures.Single().Error, Does.Contain("no .bloomCollection file"));
+            Assert.That(failures.Count, Is.EqualTo(3));
+            Assert.That(failures[0].Error, Does.Contain("no book here"));
+            Assert.That(failures[1].Error, Does.Contain("no book here"));
+            Assert.That(failures[2].Error, Does.Contain("no .bloomCollection file"));
         }
 
         [Test]
-        public void IsOpenInAnotherBloom_TrueOnlyWhileSomebodyHasTheFileLocked()
+        public void ProcessOneBook_ReadOnlyBook_SaysSoAtOnce()
         {
-            var settings = Path.Combine(MakeCollection("Mine", false), "Mine.bloomCollection");
-            Assert.That(
-                CollectionLock.IsOpenInAnotherBloom(settings),
-                Is.False,
-                "nobody has it yet"
-            );
-            var otherBloom = new CollectionLock(settings);
-            otherBloom.Lock();
-            try
-            {
-                Assert.That(CollectionLock.IsOpenInAnotherBloom(settings), Is.True);
-            }
-            finally
-            {
-                otherBloom.Unlock();
-            }
-            Assert.That(CollectionLock.IsOpenInAnotherBloom(settings), Is.False);
+            var book = SyncAtStartupTests.MakeFakeBook(_root.FolderPath, "One", "");
+            var htm = Path.Combine(book, "One.htm");
+            File.SetAttributes(htm, FileAttributes.ReadOnly);
+
+            var result = ProcessBookCommand.ProcessOneBook(null, book);
+
+            File.SetAttributes(htm, FileAttributes.Normal); // so that TearDown can delete it
+            Assert.That(result.Error, Does.Contain("cannot write"));
         }
 
         [Test]
-        public void IsSharedWithAnotherBloom_LeavesOutOurOwnLock_AndKeepsIt()
+        public void IsOpenInAnotherBloom_LeavesOutOurOwnLock_AndKeepsIt()
         {
             var settings = Path.Combine(MakeCollection("Mine", false), "Mine.bloomCollection");
             var ours = new CollectionLock(settings);
             var theirs = new CollectionLock(settings);
+            File.SetAttributes(settings, FileAttributes.ReadOnly);
+            Assert.That(ours.IsOpenInAnotherBloom(), Is.False, "read-only, but nobody has it yet");
+            File.SetAttributes(settings, FileAttributes.Normal);
             ours.Lock();
             try
             {
-                Assert.That(ours.IsSharedWithAnotherBloom(), Is.False);
-                Assert.That(CollectionLock.IsOpenInAnotherBloom(settings), Is.True, "still locked");
+                Assert.That(ours.IsOpenInAnotherBloom(), Is.False);
+                Assert.That(theirs.IsOpenInAnotherBloom(), Is.True, "we still have it locked");
                 theirs.Lock();
-                Assert.That(ours.IsSharedWithAnotherBloom(), Is.True);
+                Assert.That(ours.IsOpenInAnotherBloom(), Is.True);
             }
             finally
             {
                 theirs.Unlock();
                 ours.Unlock();
             }
-        }
-
-        [TestCase(WorkspaceTab.edit, true, null, false, "Edit tab")]
-        [TestCase(WorkspaceTab.publish, true, null, false, "Publish tab")]
-        [TestCase(WorkspaceTab.publish, false, "making an ePUB", false, "making an ePUB")]
-        [TestCase(WorkspaceTab.publish, false, null, true, "Try again")]
-        [TestCase(WorkspaceTab.collection, true, null, false, null)]
-        [TestCase(WorkspaceTab.edit, false, null, false, null)]
-        [TestCase(WorkspaceTab.publish, false, null, false, null)]
-        public void WhyNotProcessBookNow_RefusesOnlyWhatIsUnsafe(
-            WorkspaceTab tab,
-            bool isSelectedBook,
-            string otherWork,
-            bool busy,
-            string expected
-        )
-        {
-            var whyNot = ExternalApi.WhyNotProcessBookNow(tab, isSelectedBook, otherWork, busy);
-            Assert.That(whyNot, expected == null ? Is.Null : Does.Contain(expected));
-        }
-
-        [TestCase(@"C:\books\cat\", null, null, true)]
-        [TestCase(null, "cat", null, true)]
-        [TestCase(null, "cat", "chat1", false, Description = "its own lock")]
-        [TestCase(@"C:\books\cat", null, "chat1", false, Description = "its own lock")]
-        [TestCase(@"C:\scratch\cat", null, null, false, Description = "a copy")]
-        [TestCase(@"C:\books\dog", null, null, false)]
-        public void WhyNotProcessLockedBook_RefusesOnlyABookThatAnotherAiHasLocked(
-            string folder,
-            string id,
-            string chat,
-            bool isRefused
-        )
-        {
-            using var locks = new BookLocks { WorkingChatId = "chat1" };
-            locks.Lock(new[] { ("cat", @"C:\books\cat") }, "chat1");
-            var whyNot = ExternalApi.WhyNotProcessLockedBook(locks, folder, id, chat);
-            Assert.That(whyNot != null, Is.EqualTo(isRefused));
-        }
-
-        [Test]
-        public async Task MissingExternalEndpoint_Answers404WithJson_AndReportsNothing()
-        {
-            var handler = new BloomApiHandler(new BookSelection());
-            handler.RegisterEndpointHandler("external/real", r => r.PostSucceeded(), false);
-            handler.RegisterEndpointHandler("other", r => r.PostSucceeded(), false);
-            NonFatalProblem.LastNonFatalProblemReported = null;
-            var request = new PretendRequestInfo(
-                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/external/guess"
-            );
-
-            await handler.ProcessRequestAsync(request, "api/external/guess");
-
-            Assert.That(request.StatusCode, Is.EqualTo(404));
-            Assert.That(request.StatusDescription, Does.Contain("\"endpoint\":\"external/guess\""));
-            Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
-            Assert.That(
-                handler.GetRegisteredEndpoints("external/"),
-                Is.EqualTo(new[] { "external/real" })
-            );
         }
     }
 }

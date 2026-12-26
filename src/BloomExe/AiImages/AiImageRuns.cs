@@ -9,8 +9,8 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Publish;
 using Bloom.SubscriptionAndFeatures;
-using Bloom.TeamCollection;
 using Bloom.web.controllers;
+using Bloom.WebLibraryIntegration;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
@@ -86,7 +86,8 @@ namespace Bloom.AiImages
             var folder = request.BookFolder;
             if (
                 string.IsNullOrEmpty(folder)
-                || !BookInfo.IsBookFolder(folder)
+                || !CommandLineBookUploader.IsBookFolder(folder)
+                || !RobustFile.Exists(Path.Combine(folder, BookInfo.MetaDataFileName))
                 || GetCollectionSettingsPath(folder) == null
             )
                 throw new RefusedException(
@@ -94,7 +95,12 @@ namespace Bloom.AiImages
                 );
             request.BookFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
             var changesTheFolder = request.Action == "run" || request.Action == "apply";
-            if (changesTheFolder && TeamCollectionManager.IsBookFolderInTeamCollection(folder))
+            if (
+                changesTheFolder
+                && CollectionChooserApi.IsTeamCollectionFolder(
+                    Path.GetDirectoryName(request.BookFolder)
+                )
+            )
                 throw new RefusedException(
                     "This book is in a Team Collection. Ask the person to check it out and use the AI Image Editor in Bloom.",
                     personMustAct: true
@@ -205,7 +211,7 @@ namespace Bloom.AiImages
         /// </summary>
         internal static string FollowRenamedBook(string bookFolder, string bookId)
         {
-            if (BookInfo.IsBookFolder(bookFolder))
+            if (CommandLineBookUploader.IsBookFolder(bookFolder))
                 return null;
             var newFolder = BookInfo.FindRenamedFolder(bookFolder, bookId);
             if (newFolder == null)
