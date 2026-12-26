@@ -268,8 +268,8 @@ This work targets Bloom 6.7. **Nothing merges to `master` until John says that `
 
 - Build the remaining abilities that the first version needs.
 - Answer the question above about the API key.
-- Write e2e tests for the AI Helper tab, and for finishing a book both with Bloom open and with Bloom closed. So far there are only unit and
-  component tests in Bloom. The nightly run has the package's own Node tests.
+- Write e2e tests for the AI Helper tab, and for finishing a book with Bloom open. So far there are only unit and
+  component tests in Bloom, and one e2e test of `processBook`, which finishes a book with Bloom closed. The nightly run has the package's own Node tests.
 - Localize what the AI Helper tab shows.
 - Try the whole path on a computer with an installed Bloom, a Claude app and no developer tools.
 

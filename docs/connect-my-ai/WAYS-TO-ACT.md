@@ -348,7 +348,7 @@ changes to text, checked with `createArtifacts` on a copy. Bloom 6.5 can finish 
 - We did not try a Team Collection, a sign-in, an upload, an image service or a voice service.
 - We did not build an MCP server or a plugin, or try the package on a computer without developer tools.
 - The line count for Team Collections is an estimate from the file named. The counts of what is built come from commit a7be89ccb7.
-- `processBook` and the new `external/` behavior are in no released Bloom, and have no e2e test.
+- `processBook` and the new `external/` behavior are in no released Bloom. Only `processBook` has an e2e test.
 - We have not built an installer with Node in it, or run the package's scripts on Mac or Linux.
 
 The scripts, the before and after books and the timings are in `D:/connect-my-ai-poc/ways/`. `HOW-TO-START-BLOOM.md` there
