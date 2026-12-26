@@ -10,6 +10,7 @@ import {
     kDarkestBackground,
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
+import { useMonitorBookSelection } from "../../app/selectedBook";
 import { post, postJson } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { AiChatStatus, IUnsent, sendToAi } from "./aiChatConversation";
@@ -37,7 +38,16 @@ function takeBack(givenBack: IUnsent | null | undefined) {
 }
 
 // Shows what is in unsent now. Undefined while there is no composer.
-let showUnsent: (() => void) | undefined;
+let showUnsent: ((andFocus?: boolean) => void) | undefined;
+
+// Put words in the message box, after what the person has typed. They can change them before they send them.
+export function addToMessage(words: string) {
+    unsent = {
+        ...unsent,
+        text: [unsent.text, words].filter((t) => t).join("\n"),
+    };
+    showUnsent!(true);
+}
 
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
@@ -58,9 +68,11 @@ export const AiChatComposer: React.FunctionComponent<{
     // An effect, because Bloom's answer to a message can come when another composer has taken the place of the one that
     // sent it.
     useMountEffect(() => {
-        showUnsent = () => {
+        showUnsent = (andFocus) => {
             setText(unsent.text);
             setImages(unsent.images);
+            // The browser puts the cursor at the end of a new text.
+            if (andFocus) textArea.current!.focus();
         };
         return () => {
             showUnsent = undefined;
@@ -219,6 +231,29 @@ export const AiChatComposer: React.FunctionComponent<{
                     )}
                 </div>
             </div>
+        </div>
+    );
+};
+
+// Above the message box: which book the AI will take for "this book" when the person sends the next message.
+export const SelectedBook: React.FunctionComponent = () => {
+    const title = useMonitorBookSelection().title;
+    if (!title) return null;
+    return (
+        <div
+            title={title}
+            data-testid="ai-chat-selected-book"
+            css={css`
+                padding: 4px 20px 0;
+                margin-bottom: -4px;
+                color: ${kChatQuietText};
+                font-size: 12px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            `}
+        >
+            About: {title}
         </div>
     );
 };

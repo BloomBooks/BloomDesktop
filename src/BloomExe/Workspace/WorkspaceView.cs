@@ -743,6 +743,7 @@ window.showWorkspaceInitializationFailure = function(message) {
                 new
                 {
                     id = book?.ID,
+                    title = book?.NameBestForUserDisplay,
                     saveable,
                     deletable,
                     collectionKind,

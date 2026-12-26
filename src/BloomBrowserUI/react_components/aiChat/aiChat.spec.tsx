@@ -7,7 +7,7 @@ import * as bloomApi from "../../utils/bloomApi";
 import * as webSockets from "../../utils/WebSocketManager";
 import * as featureStatus from "../featureStatus";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
-import { AiChatComposer } from "./AiChatComposer";
+import { AiChatComposer, SelectedBook } from "./AiChatComposer";
 import { describeAge } from "./AiChatList";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatModelChooser } from "./AiChatModelChooser";
@@ -1476,6 +1476,114 @@ function type(page: HTMLElement, text: string) {
 const Composer: React.FunctionComponent<{ status: AiChatStatus }> = (props) => (
     <AiChatComposer status={props.status} />
 );
+
+describe("a chat about the selected book", () => {
+    const examples = (page: HTMLElement) =>
+        Array.from(
+            page.querySelectorAll<HTMLElement>(
+                '[data-testid="ai-chat-example"]',
+            ),
+        );
+    const selectedBook = (page: HTMLElement) =>
+        page.querySelector('[data-testid="ai-chat-selected-book"]')
+            ?.textContent;
+
+    const showChat = (messages: IAiChatMessage[] = []) => {
+        const postJson = vi
+            .spyOn(bloomApi, "postJson")
+            .mockResolvedValue({ data: true } as never);
+        vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+            expect(url).toBe("app/selectedBookInfo");
+            callback({ data: { id: "cat", title: "The Cat" } } as never);
+        });
+        let select: (book: { id?: string; title?: string }) => void;
+        vi.spyOn(
+            webSockets,
+            "useSubscribeToWebSocketForObjectInMessageParam",
+        ).mockImplementation((_context, _event, listener) => {
+            select = listener as typeof select;
+        });
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+        const element = (shown: IAiChatMessage[]) => (
+            <>
+                <AiChatMessages
+                    conversation={{
+                        assistant: "claude",
+                        account: "",
+                        status: "idle",
+                        messages: shown,
+                        usage: [],
+                        models: {
+                            assistant: "claude",
+                            models: [],
+                            model: "",
+                            thinking: "",
+                        },
+                        inTeamCollection: false,
+                    }}
+                />
+                <SelectedBook />
+                <AiChatComposer status="idle" />
+            </>
+        );
+        return {
+            page: show(element(messages)),
+            postJson,
+            select: (book: { id?: string; title?: string }) =>
+                act(() => select(book)),
+            showMessages: (shown: IAiChatMessage[]) =>
+                act(() => root!.render(element(shown))),
+        };
+    };
+
+    it.each([
+        ["an empty box", "", ""],
+        ["what the person has typed", "Please", "Please\n"],
+    ])(
+        "puts the example that the person clicks after %s, and does not send it",
+        (_, typed, before) => {
+            const { page, postJson } = showChat();
+            const input = page.querySelector("textarea")!;
+            type(page, typed);
+            input.blur();
+            const example = examples(page)[1];
+
+            act(() => example.click());
+
+            const expected = before + example.textContent;
+            expect(input.value).toBe(expected);
+            expect(document.activeElement).toBe(input);
+            expect(input.selectionStart).toBe(expected.length);
+            expect(postJson).not.toHaveBeenCalled();
+            type(page, "");
+        },
+    );
+
+    it("offers the examples only until it has a message", () => {
+        const { page, showMessages } = showChat();
+        expect(examples(page).length).toBeGreaterThan(0);
+        showMessages([{ id: "a", kind: "person", text: "Hello", images: [] }]);
+        expect(examples(page)).toEqual([]);
+    });
+
+    it("names the book that is selected now, also in an old chat", () => {
+        const { page, select } = showChat([
+            { id: "a", kind: "person", text: "Hello", images: [] },
+        ]);
+        expect(selectedBook(page)).toBe("About: The Cat");
+        select({ id: "dog", title: "The Dog" });
+        expect(selectedBook(page)).toBe("About: The Dog");
+        select({});
+        expect(selectedBook(page)).toBeUndefined();
+    });
+});
 
 describe("what the person has typed and not sent", () => {
     it("is still there when the composer comes back", () => {
