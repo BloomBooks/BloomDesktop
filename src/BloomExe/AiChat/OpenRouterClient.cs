@@ -58,7 +58,8 @@ namespace Bloom.AiChat
         /// <summary>Tests replace it.</summary>
         internal static string BaseUrl = "https://openrouter.ai/api/v1";
 
-        private static readonly HttpClient kHttpClient = new HttpClient
+        /// <summary>Tests replace it.</summary>
+        internal static HttpClient HttpClient = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(15),
         };
@@ -70,6 +71,8 @@ namespace Bloom.AiChat
             {
                 var keyReply = Get("key", key);
                 var accountReply = Get("credits", key);
+                // Wait for both even if one fails, so that no request goes on after we have returned.
+                await Task.WhenAll(keyReply, accountReply);
                 var (status, about) = await keyReply;
                 // It does not let every key see the credit of the account.
                 var (_, account) = await accountReply;
@@ -115,7 +118,7 @@ namespace Bloom.AiChat
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}/{what}");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-            using var response = await kHttpClient.SendAsync(request);
+            using var response = await HttpClient.SendAsync(request);
             return (
                 response.StatusCode,
                 response.IsSuccessStatusCode

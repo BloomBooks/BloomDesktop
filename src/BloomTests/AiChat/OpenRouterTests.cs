@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Bloom.AiChat;
 using BloomTemp;
@@ -139,6 +141,46 @@ namespace BloomTests.AiChat
                 (await OpenRouterClient.GetCredit("good")).problem,
                 Is.EqualTo("unreachable")
             );
+        }
+
+        /// <summary>Answers about the key at once, with something that is not JSON, and about the account when told.</summary>
+        private class SlowAboutTheAccount : HttpMessageHandler
+        {
+            public readonly TaskCompletionSource<HttpResponseMessage> Account =
+                new TaskCompletionSource<HttpResponseMessage>();
+
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request,
+                CancellationToken cancel
+            ) =>
+                request.RequestUri.AbsolutePath == "/api/v1/key"
+                    ? Task.FromResult(
+                        new HttpResponseMessage { Content = new StringContent("<html></html>") }
+                    )
+                    : Account.Task;
+        }
+
+        [Test]
+        public async Task GetCredit_AnswerAboutTheKeyIsUseless_LeavesNoRequestBehind()
+        {
+            var original = OpenRouterClient.HttpClient;
+            var openRouter = new SlowAboutTheAccount();
+            using var client = new HttpClient(openRouter);
+            OpenRouterClient.HttpClient = client;
+            try
+            {
+                // All that can happen before the answer about the account happens inside this call.
+                var credit = OpenRouterClient.GetCredit("good");
+                Assert.That(credit.IsCompleted, Is.False, "it still waits for the other answer");
+
+                openRouter.Account.SetResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+
+                Assert.That((await credit).problem, Is.EqualTo("unreachable"));
+            }
+            finally
+            {
+                OpenRouterClient.HttpClient = original;
+            }
         }
     }
 }
