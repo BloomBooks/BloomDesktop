@@ -967,6 +967,10 @@ namespace Bloom
             get { return _scope.Resolve<BookServer>(); }
         }
 
+        internal AiImageEditorApi AiImageEditorApi => _scope.Resolve<AiImageEditorApi>();
+
+        internal BookSelection BookSelection => _scope.Resolve<BookSelection>();
+
         public BookThumbNailer ThumbNailer => _scope.Resolve<BookThumbNailer>();
 
         public TeamCollectionManager TeamCollectionManager =>

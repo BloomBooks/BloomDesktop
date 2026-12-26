@@ -69,6 +69,29 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void FindRenamedFolder_FindsTheBookWithThatId()
+        {
+            string Make(string name, string id, string htmName)
+            {
+                var folder = Path.Combine(_folder.Path, name);
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(
+                    Path.Combine(folder, BookInfo.MetaDataFileName),
+                    $"{{\"bookInstanceId\":\"{id}\"}}"
+                );
+                File.WriteAllText(Path.Combine(folder, htmName), "<html/>");
+                return folder;
+            }
+            Make("Another", "other-id", "Another.htm");
+            Make("Not a book", "the-id", "Story_conflict.htm");
+            var renamed = Make("Zebra", "the-id", "Story.htm");
+            var oldFolder = Path.Combine(_folder.Path, "Story");
+
+            Assert.That(BookInfo.FindRenamedFolder(oldFolder, "the-id"), Is.EqualTo(renamed));
+            Assert.That(BookInfo.FindRenamedFolder(oldFolder, "no-such-id"), Is.Null);
+        }
+
+        [Test]
         public void Constructor_OldJson_HasDefaultPublishProps()
         {
             var jsonPath = Path.Combine(_folder.Path, BookInfo.MetaDataFileName);

@@ -12,6 +12,7 @@ using Bloom.Api;
 using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.Utils;
+using Bloom.WebLibraryIntegration;
 using L10NSharp;
 using Newtonsoft.Json;
 using SIL.Code;
@@ -95,6 +96,18 @@ namespace Bloom.Book
 
             FixDefaultsIfAppropriate();
         }
+
+        /// <summary>
+        /// The folder beside <paramref name="oldFolder"/> that now holds the book with this id, for when
+        /// the book is no longer in that folder. Null if there is none.
+        /// </summary>
+        internal static string FindRenamedFolder(string oldFolder, string bookId) =>
+            Directory
+                .EnumerateDirectories(Path.GetDirectoryName(oldFolder))
+                .FirstOrDefault(folder =>
+                    CommandLineBookUploader.IsBookFolder(folder)
+                    && BookMetaData.FromFolder(folder)?.Id == bookId
+                );
 
         public void UpdateFromDisk()
         {
