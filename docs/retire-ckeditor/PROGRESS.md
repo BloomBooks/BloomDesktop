@@ -34,15 +34,17 @@ PLAN.md §0 is the summary.
 
 1. **John reviews the updated plan** (PR 9325) before any full-scale implementation starts, and
    says when Stage 3 may start. The plan changed on 2026-12-25 with the results of the
-   experiments of PLAN.md §12.3 and §12.4, and it asks him two questions (PLAN.md §10, "Still
-   open on 2026-12-25"): when the next release goes to beta, and how many undo steps the stack
-   keeps once typing is on it. PR 8451 waits for his review too.
+   experiments of PLAN.md §12.3 and §12.4, and it asks him three questions (PLAN.md §10, "Still
+   open on 2026-12-25"): when the next release goes to beta, how many undo steps the stack
+   keeps once typing is on it, and whether the new editor goes on setting `role` and
+   `aria-label` on every text box. PR 8451 waits for his review too.
 2. **Slice 3.0** (PLAN.md §6), after that review: the flag done properly, the guards, the
    fixture's variable, the nightly's second pass, and `FLAG-ON-BASELINE.md` for the whole suite.
    The run of §12.4 gives the list to start from, and the baseline itself is a second whole-suite
-   run that is made when the guards are in. Slice 3.0 also has to find the cause of the two
-   failures of §12.4 that have no known cause (a Choose Word button that takes no typing, and a
-   visit to a page that writes the page). It gets its own card under BL-6681 and a branch named for that card.
+   run that is made when the guards are in. The two failures that the run of §12.4 did not
+   explain (a Choose Word button that takes no typing, and a visit to a page that writes the
+   page) are traced, and their cure is in slice 3.2, so slice 3.0 only lists them in the
+   baseline. It gets its own card under BL-6681 and a branch named for that card.
 3. **The first preparation PR from Hatton's PR 8521** (the reader tools stop rewriting text boxes;
    PLAN.md §6, "Preparation from PR 8521"). It is best done before slice 3.2, but the experiment
    of §12.3 showed that slice 3.2 does not depend on it. It is independent of slices 3.0 and 3.1
@@ -1226,10 +1228,23 @@ sets, or no box has the focus when a page loads. No whole-suite run was made wit
 **Experiment 12.4, the whole e2e suite on CI with CKEditor not loaded (PLAN.md §12.4).** 138 of
 624 spec files failed only without CKEditor: 35 of the 49 text-editing files, which are the
 same 35 as on 2026-12-18, and 103 files outside the 49. 101 of the 138 stand behind the guards
-of slice 3.0. Two failures have no known cause: typing into a Choose Word button's text box
-leaves it empty, and a visit to a page of a reference book writes the page. Slice 3.0 has to
-find the cause of both. Every other failure has a cause that the plan already names. The run was made at the spike branch's first commit, `f97dc54e48`, before the slice of
-§12.3 existed.
+of slice 3.0. The run left two failures without a cause: typing into a Choose Word button's text
+box leaves it empty, and a visit to a page of a reference book writes the page. Every other
+failure has a cause that the plan already names. The run was made at the spike branch's first
+commit, `f97dc54e48`, before the slice of §12.3 existed.
+
+**The follow-up to 12.4: the two unexplained failures, traced in a running Bloom (PLAN.md
+§12.4, §4.14 items 25 and 27).** Both were reproduced on this machine at the spike's head,
+`ab48efe16c`, and probed. Both come from the filler `<br>` that CKEditor keeps in every empty
+paragraph and takes out of what is saved. Without the filler, a Choose Word button's paragraph
+(laid out as a table inside a flex box) takes no caret, an empty paragraph is 16px shorter in a
+canvas element, and the empty `<p></p>` is saved. The visit that writes a page has a second
+cause: the `role`, `aria-label` and `spellcheck` attributes that CKEditor sets on every box,
+which Bloom's rebuilding of front and back matter drops and only CKEditor's attach puts back.
+The cure is in slice 3.2: the new editor sets the filler and the attributes when it attaches,
+and the save goes through `getCleanHtml`, which comes forward from slice 3.6. Only two of the
+spec's reference books were run locally. One new question for John is in §10: whether
+the new editor goes on setting `role="textbox"` and `aria-label="false"`.
 
 **What changed in the plan.** §12.3 and §12.4 hold the results, and §12.5 holds the checklist
 for the hour at the keyboard. From experiment 12.3: §2.1 (the Devanagari split is ported, and
@@ -1242,9 +1257,10 @@ slice 3.0), §4.14 (item 26, `tabindex`), §4.15 (which parts of BL-17020's spec
 §6 (slice 3.2's undo keys in the other frames, its four spec files with new expectations, its
 exit, and where the progress measure stood).
 
-**Two questions wait for John** in PLAN.md §10, "Still open on 2026-12-25": when the next
-release goes to beta, and how many undo steps the stack keeps once typing is on it. PLAN.md §4.6
-holds a third, conditional one: if no case can be found in which a picture needs an island,
+**Three questions wait for John** in PLAN.md §10, "Still open on 2026-12-25": when the next
+release goes to beta, how many undo steps the stack keeps once typing is on it, and whether the
+new editor goes on setting `role="textbox"` and `aria-label="false"` on every text box. PLAN.md §4.6
+holds a fourth, conditional one: if no case can be found in which a picture needs an island,
 whether islands wait for tables in the text, which §10 decision 9 does not allow as it stands.
 
 **The spike branch is local only.** Its copy on GitHub was deleted on 2026-12-25, after the CI

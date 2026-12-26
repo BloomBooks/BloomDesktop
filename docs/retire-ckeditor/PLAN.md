@@ -2,7 +2,7 @@
 
 **Status:** Stages 0 and 1 are on `master`. The plan was brought up to date on 2026-12-18 (§0 says
 what changed and what comes next; §12 holds the experiments that check it). John answered its
-questions on 2026-12-25, and the answers are decisions 11 to 15 in §10; two questions are still
+questions on 2026-12-25, and the answers are decisions 11 to 15 in §10; three questions are still
 open there, under "Still open on 2026-12-25". Experiments 12.1 to 12.4 are done, and their
 results are in the sections that they concern; experiment 12.5 needs a person. Live state is in
 [PROGRESS.md](PROGRESS.md).
@@ -69,8 +69,11 @@ caret through the markup pass and that box snapshots on the stack undo typing co
 found that the new editor must split the text node at the caret before a Backspace or Delete,
 as CKEditor does, because an edit inside a Devanagari conjunct goes wrong without the split. On
 the same day the whole e2e suite ran on CI with CKEditor not loaded (§12.4): 138 of 624 spec
-files failed only without CKEditor, 101 of them behind the guards of slice 3.0, and two
-failures have no known cause yet. The hour at the keyboard of §12.5 waits for John.
+files failed only without CKEditor, 101 of them behind the guards of slice 3.0. Two failures
+that the CI run did not explain were then traced on a developer's machine to one thing that
+CKEditor does without being asked: it keeps a filler `<br>` in every empty paragraph (§4.14
+item 27). One of the two has a second cause, the attributes that CKEditor sets on every box
+(§4.14 item 25). The hour at the keyboard of §12.5 waits for John.
 
 **No slice is started until John says so.** His answers of 2026-12-25 allowed the experiments of
 §12.3 and §12.4 and nothing of Stage 3 itself. The next step is his review of the plan as those
@@ -589,6 +592,12 @@ a text box, and one restore path to get right.
 Once CKEditor is gone there is no filling char, no bookmark span and no injected comment, so an
 editable's "clean HTML" is `div.innerHTML` plus a small normalizer (`getCleanHtml`). That one
 fact deletes services 4 and 5 above and most of the artifact-scrubbing list.
+
+The normalizer has one job that the follow-up to §12.4 measured: it takes out the filler `<br>`
+that the editor keeps in each empty paragraph, and it writes a box that holds one empty
+paragraph as an empty box (§4.14 item 27). Without that, a page that nobody edited is saved
+differently from how `master` saves it. So the save path uses `getCleanHtml` from slice 3.2 on,
+when the flag is on.
 
 ### 4.8 Paste and drop sanitizing is a safety guarantee — default-deny
 
@@ -1188,8 +1197,18 @@ joining blocks cannot be left to it.
 25. CKEditor sets `role="textbox"`, `aria-label` (the literal `"false"`, because Bloom sets
     `config.title = false`) and `tabindex` on every inline editable, and they get saved into books.
     `EditableDivUtils.pasteImageCredits` relies on `role=="textbox"` and `aria-label=="false"` to
-    take its Source Bubble path. Change that test to something Bloom owns rather than reproduce the
-    odd `aria-label`.
+    take its Source Bubble path. CKEditor also sets `spellcheck="false"` (BL-12205).
+    **Leaving any of these attributes out changes what Bloom saves for a page that nobody
+    edited.** Bloom builds a book's front and back matter pages again from their template when it
+    brings the book up to date (`Book.BringXmatterHtmlUpToDate`), and the save keeps whatever
+    attributes the box has. So on `master` it is CKEditor's attach that puts them back each
+    time, and the saved page comes out the same (read in the code). *Measured* in the
+    follow-up to §12.4: with CKEditor not loaded, every front and back matter page that was shown
+    and left was saved without `role`, `aria-label` and `spellcheck`.
+    `attachBloomTextEditor` therefore sets `spellcheck="false"` and `tabindex="0"` (item 26)
+    always. Whether it also sets `role="textbox"` and `aria-label="false"` is John's to decide
+    (§10, "Still open on 2026-12-25"). Until he does, it sets them, so that a page that nobody
+    edited is saved as it was, and `pasteImageCredits` keeps its test.
 26. **`tabindex="0"` on every text box is what gives a page its focus.** CKEditor's inline editor
     sets the attribute. When a page loads, Bloom gives the focus to the first box that jQuery
     UI's `:focusable` matches (`bloomEditing.ts`), and for a `div` that selector wants a
@@ -1202,10 +1221,37 @@ joining blocks cannot be left to it.
     experiment of §12.3: with the attribute set, `tables-extended` passed 28 of 28 with the flag
     on, where it had failed one test without it.
 
+**The filler in an empty paragraph** (owner: `BloomTextEditor.ts`, and `getCleanHtml` for the
+save).
+27. **CKEditor keeps a `<br>` in every empty paragraph, and takes it out of what is saved.** An
+    empty box in a page being edited holds `<p><br></p>` on `master`. With CKEditor not loaded,
+    `BloomField.EnsureParagraphsPresent` gives an empty box `<p></p>` with nothing in it. Three
+    things were *measured* to go wrong with the bare paragraph, in the follow-up to §12.4:
+    - **A box whose paragraph is laid out as a table takes no caret and no typing.** In the
+      Choose Word activities, `simple-dom-choice-activities.less` shows a button's text box as
+      `display: flex` and its paragraph as `display: table`. With the bare `<p></p>`, a click
+      gave the box the focus but the selection had no range, and neither real key presses nor
+      `insertText` raised a `beforeinput`. A `<br>` put into the paragraph made the text arrive.
+    - **An empty paragraph is shorter.** In a canvas element's box an empty `<p>` was 32px high
+      where the paragraph with CKEditor's `<br>` was 48px, so a canvas element whose visible
+      box is empty was saved 2 to 4px shorter after a visit to its page.
+    - **The bare paragraph is saved.** Each empty box that was shown gained `<p></p>` in the
+      book's file. On `master`, `copyCkEditorDataToClone` saves CKEditor's `getData()`, and
+      CKEditor is configured to return nothing for a lone empty paragraph
+      (`ignoreEmptyParagraph`); that it does so was read in `ckeditor.js` and not seen in a run.
+
+    So `attachBloomTextEditor` puts a `<br>` into each empty paragraph of its box, the editor
+    puts one back whenever an edit leaves a paragraph empty, and `getCleanHtml` (§4.7) takes the
+    fillers out and writes a box that holds one empty paragraph as an empty box. A filler is
+    recognized by its place: it is a `<br>` that is the only child of its paragraph. This design
+    is reasoning from the three measurements; no code for it has run.
+
 **Not a loss:** CKEditor 4.5.1 does nothing for IME composition, so §4.4 is an improvement there.
 Tab, tables and lists are not used by Bloom. Wrapping a caret left directly in the editable into a
 `<p>` (`fixDom`) is mostly covered by `BloomField.EnsureParagraphsPresent` and
-`ManageWhatHappensIfTheyDeleteEverything`; those keyup fix-ups must not open undo steps of their own.
+`ManageWhatHappensIfTheyDeleteEverything`; those keyup fix-ups must not open undo steps of their
+own. They do not cover the filler of item 27: the paragraph that `EnsureParagraphsPresent` adds
+is empty.
 
 **Found while reading, independent of this project:** `BloomField.reconstituteParagraphsOnPlainTextPaste`
 (BL-9961) wraps each line of a plain-text paste in `<p>` without HTML-encoding it, *after*
@@ -1530,13 +1576,13 @@ the guards are in, each of those files either passes or fails at its next missin
 that second list is what slices 3.2 to 3.6 are sized against. The run is dispatched on CI in the
 way that §12.4 describes, from this slice's branch.
 
-**Two failures of §12.4 have no known cause, and this slice finds each one before it exits.**
-With CKEditor not loaded, showing a page of a reference book and leaving it wrote the page
+**Two failures of §12.4 are not this slice's to fix, and the baseline lists them under slice
+3.2.** With CKEditor not loaded, showing a page of a reference book and leaving it wrote the page
 (`reference-books-survive-a-visit`), and typing into a Choose Word button's text box left the box
-empty (three specs). The first decides whether a user's books change merely by being opened with
-the flag on. Either may turn out to need work that a later slice has planned (§4.7's replacement
-of `getData()`, or one of §4.14's fix-ups of an empty box); if so, that work moves into this slice or
-the failure is listed in the baseline under the slice that owns it, with its cause.
+empty (three specs). The follow-up to §12.4 traced both to the filler `<br>` that CKEditor keeps
+in an empty paragraph, and the first also to the attributes that CKEditor sets on every box
+(§4.14 items 25 and 27). No guard of this slice changes either, because the cure is something
+that the new editor does when it attaches to a box.
 
 The nightly gets a second e2e pass with the variable set. It reports its failures as a count on
 its own check and never fails the night, until Stage 4 makes it the main pass. The pass is added
@@ -1569,9 +1615,8 @@ same places (typing as soon as a page shows, each undo key reaching the newest c
 spec that does not name an editor, in slice 3.2, and that spec runs both ways.
 
 Exit: flag off, everything green as before. Flag on, the Edit tab loads, takes typing and saves in
-a Basic Book, a Decodable Reader, a Talking Book and a comic page; the cause of each of the two
-unexplained failures of §12.4 is known and recorded; the baseline, from a whole-suite run with
-the guards in, is committed.
+a Basic Book, a Decodable Reader, a Talking Book and a comic page; the baseline, from a
+whole-suite run with the guards in, is committed.
 
 #### Slice 3.1: the pure engines
 
@@ -1603,15 +1648,25 @@ snapshots as undo entries. Both held in the throwaway version of this slice that
 of §12.3 built on 2026-12-25. Five items of the list below come from that experiment: the
 listeners that closing a typing transaction takes, the undo keys of the other frames, the split
 of the text node at the caret, a `tabindex` on each box, and the specs that assert a limit of
-the old undo engines.
+the old undo engines. Two more come from the follow-up to the whole-suite run of §12.4: the
+filler in an empty paragraph with the attributes that CKEditor sets, and the save of a page.
 
 - `BloomTextEditor.ts`: `attachBloomTextEditor(box)`, synchronous. `attachToCkEditor` begins with
   `if (useNewTextEditor()) return attachBloomTextEditor(element);`, so its four call sites need no
   edit. In this slice it sets `spellcheck="false"` (BL-12205) and `tabindex="0"` (§4.14 item
-  26), sets the paragraph separator to `p`, starts the typing transactions, and owns what
+  26), and `role="textbox"` and `aria-label="false"` unless John decides otherwise (§4.14 item
+  25). It puts a filler `<br>` into each empty paragraph of the box and keeps one there
+  whenever an edit leaves a paragraph empty (§4.14 item 27). It sets the paragraph separator to
+  `p`, starts the typing transactions, and owns what
   `BloomField.WireToCKEditor` hung on CKEditor's events and that does not belong to a later
   slice: the BL-13779 content-changed hook, the BL-11745 qtip order on focus and blur, and
   `EnsureCaretNotInsideLineBreakSpan` on `selectionchange`.
+- The save of a page: with the flag on, `copyCkEditorDataToClone` writes each box through
+  `getCleanHtml` (§4.7), which takes the fillers out and writes a box that holds one empty
+  paragraph as an empty box. This comes forward from slice 3.6, because without it a page that
+  nobody edited is saved differently from how `master` saves it (§12.4). A unit test gives
+  `getCleanHtml` an empty box, a box with text, and a box with an empty paragraph between two
+  paragraphs of text.
 - `typingTransactions.ts`: §4.6. `beforeinput` opens a transaction, and the composition events
   hold it open through a composition. Closing a transaction takes more listeners than
   `beforeinput`: `keydown`, `input`, `focusout` and the composition events on the box,
@@ -1680,7 +1735,9 @@ Exit: with the flag on, the typing, undo, reader-tool and Talking Book specs of 
 one test of each file rewritten, with four helpers written again for the stack (§4.15). The two
 files cannot pass as they are on BL-17020's branch, because one test of each asserts something
 that is not true of the stack on `master`. The four spec files with new expectations pass with
-the flag on and with it off. A person has typed with Keyman, a Windows IME and the long-press
+the flag on and with it off. With the flag on, `reference-books-survive-a-visit` passes for
+every one of its books, which is the check that a page that nobody edited is saved as `master`
+saves it, and the three Choose Word specs of §12.4 pass. A person has typed with Keyman, a Windows IME and the long-press
 panel, and pressed the physical undo keys (`undo-physical-keys.manual.ts`); the checklist of
 §12.5 is the model for that hour.
 
@@ -1739,8 +1796,8 @@ flag is worth a tester's time**, and the checkbox is announced to them.
 Whatever `FLAG-ON-BASELINE.md` still lists, consumer by consumer from §2.1's table. Expected:
 `StyleEditor.AttachToBox`'s wait, `PlaceholderProvider`, `inlineImageInteractions`
 (`restartTypingHistories`), `tableEditing`'s attach order, `audioRecording.cleanUpCkEditorHtml`,
-`copyCkEditorDataToClone`, the BL-16916 focus workaround, and the `role` and `aria-label` that
-`pasteImageCredits` tests for (§4.14 item 25).
+the BL-16916 focus workaround, and `pasteImageCredits`, whose test for `role` and `aria-label`
+changes only if John decides that the new editor stops setting them (§4.14 item 25).
 
 Exit, and the exit of Stage 3: **the whole e2e suite passes with the flag on wherever it passes
 with the flag off** (apart from the tests of CKEditor itself that slice 3.0 set aside);
@@ -2048,6 +2105,19 @@ minute or two of careful typing, after which the oldest typing can no longer be 
 choices that §4.1 names are to raise the limit, or to count typing entries apart from the other
 entries. No run reached the limit, so the concern is reasoning and not a measurement. Item 11 of
 the checklist of §12.5 lets John feel the limit of 50 before he answers.
+
+**Does the new editor go on setting `role="textbox"` and `aria-label="false"` on every text
+box?** A question for John, raised by the follow-up to §12.4. CKEditor sets both, and they are
+saved into every book; `aria-label="false"` is an accident of Bloom's CKEditor configuration
+(`config.title = false`). §4.14 item 25 had planned to stop setting them. The follow-up showed
+what that costs: Bloom builds a book's front and back matter pages again from their template,
+so with the attributes no longer set, each such page of every existing book is saved without
+them the first time it is shown in the Edit tab, although nobody edited it. The change to the
+file is harmless in itself, but it is a change to a book that its user did not make, the e2e
+spec that guards against exactly that (`reference-books-survive-a-visit`) would need new
+reference books, and Stage 4's soak could no longer tell a wanted change from an unwanted one.
+Until John answers, the plan keeps both attributes as they are (§4.14 item 25, slice 3.2), and
+leaves taking them out to a change of its own after Stage 5.
 
 A defect that the experiment of §12.2 found in Bloom as it is now, the styled span that typing
 over a selection across two paragraphs leaves, is card
@@ -2672,34 +2742,62 @@ to something else.
 | **Typing has no undo.** | 3 | 1 | §12.1 | Slice 3.2 |
 | **`pasteImageCredits`** knows its target box by the `role` and `aria-label` that CKEditor sets. | 1 | 1 | §4.14 item 25 | Slice 3.6 |
 | **The focused box's hint bubble is not brought to the front.** The class `active-tooltip` is added and removed only in the CKEditor `focus` and `blur` handlers of `BloomField.WireToCKEditor` (BL-11745). | 1 | 1 | §2 | Slice 3.2 |
-| **Typing into a Choose Word button's text box leaves it empty** (below). | 3 | 3 | **New, cause not determined** | To be found in slice 3.0 |
-| **A visit to a page writes the page** (below). | 1 | 1 | **New, cause not determined** | To be found in slice 3.0 |
+| **Typing into a Choose Word button's text box leaves it empty**: an empty paragraph has no filler `<br>` (below). | 3 | 3 | **New**; now §4.14 item 27 | Slice 3.2 |
+| **A visit to a page writes the page**: no filler `<br>`, and none of the attributes that CKEditor sets (below). | 1 | 1 | **New**; now §4.14 items 25 and 27 | Slice 3.2 |
 | The spike's own probe spec, which could not write its output file on the runner. | 1 | 1 | Test only | Nothing to fix |
 | **Total** | **138** | **103** | | |
 
-Each cause was traced through the code at `f97dc54e48`, except where this section says "not
-determined". A file is assigned to its cause by the error and the stack in its test result. The
+Each cause was traced through the code at `f97dc54e48`, except the two marked **New**, which the
+CI run did not explain and which were traced afterwards in a running Bloom (below). A file is
+assigned to its cause by the error and the stack in its test result. The
 run's Bloom logs and traces were not read, so for about twenty files, most of them tables and
 canvas specs in the first row, the assignment is an inference from the error text.
 
-**The two failures with no known cause.**
+**The two failures that the CI run did not explain, traced on 2026-12-25.** The CI run showed
+that they happen and not why. Both were then reproduced on a developer's machine at the spike
+branch's head, `ab48efe16c`, with the UI served by the Vite dev server: each failed with the flag
+on and passed with it off. Scratch probe specs then read the page in a running Bloom; they were
+deleted afterwards, and their logs are in `%TEMP%\e2e-runs\ck-unexplained-*` on John's machine.
+Both failures come from one thing that CKEditor does without being asked: it keeps a `<br>` in
+every empty paragraph (§4.14 item 27).
 
 - *Choose Word* (`choose-word-picture-activities`, `game-custom-sounds`,
   `spreadsheet-choice-activity`). The box loaded with the page and is `contenteditable`, the test
-  gives it the focus, presses Ctrl+A and Delete, and inserts text, and the box stays empty. The
-  same helper types into ordinary boxes in many specs that pass, and the probe of §12.2 found
-  that select all, Delete and typing leave a correct paragraph in an ordinary box. So the cause
-  is something about these boxes. One lead is the comment in `BloomField.ts` that says a text box
-  over a picture that holds no paragraph often cannot be typed into.
-- *A visit writes the page* (`reference-books-survive-a-visit`, all of its books). On `master`,
-  showing each page of a reference book and leaving it changes nothing in the book's file. With
-  CKEditor not loaded, every page was written, and most of them look the same afterwards; two
-  pages of the comic Talking Book differ by a strip three pixels high. So with no CKEditor
-  either Bloom judges an untouched page to be changed, or what it saves for an untouched page
-  differs from what CKEditor saved. §4.7 (the replacement of `getData()`) is where the plan
-  expects such a difference, but this run does not show which one it is. It matters more than
-  one file suggests, because it decides whether a user's books change merely by being opened
-  with the flag on, which Stage 4's soak could not tolerate.
+  gives it the focus, presses Ctrl+A and Delete, and inserts text, and the box stays empty.
+  *Seen in the probes:* `simple-dom-choice-activities.less` shows a button's text box as
+  `display: flex` and its paragraph as `display: table`. With CKEditor the empty box held
+  `<p><br></p>`, the caret sat in the paragraph, and the text arrived. With the flag on the box
+  held `<p></p>`, which `BloomField.EnsureParagraphsPresent` had put there. After a click the box
+  had the focus, but the selection had no range, and neither real key presses nor `insertText`
+  raised a `beforeinput`; the Ctrl+A and the Delete played no part. With the flag on, a `<br>`
+  put into that paragraph made the text arrive, and so did `display: block` on the paragraph.
+  Making the box itself a block did not help, and a caret that a script set was dropped. The
+  box of the word to match (`.word-to-match`) has the same CSS and was not probed.
+- *A visit writes the page* (`reference-books-survive-a-visit`). On `master`, showing each page
+  of a reference book and leaving it changes nothing in the book's file. Two of the spec's
+  books were run locally, the widget book and the comic Talking Book; the page ids and
+  the pixel differences matched the CI run's. Its other books were not run locally, so it is
+  not shown that their pages are written for these causes alone. *Seen in the HTML before and
+  after a visit*, three differences:
+  - **Attributes.** The boxes of every front and back matter page lost `role="textbox"`,
+    `aria-label="false"` and `spellcheck="false"`. The widget book's content pages kept them
+    and were not written. *Read in the code, not seen in a run:* CKEditor sets the attributes
+    when it attaches, the save keeps them, and Bloom builds the front and back matter again from
+    its template (`Book.BringXmatterHtmlUpToDate`), so only CKEditor's attach puts them back.
+    The spike sets `tabindex` itself (§12.3); at the CI run's commit, which had no such code,
+    `tabindex` would have gone too.
+  - **Empty boxes.** Each empty box that was shown gained `<p></p>`, on content pages too.
+    *Read in the code, not seen in a run:* `copyCkEditorDataToClone` saves CKEditor's
+    `getData()`, which returns nothing for a lone empty paragraph (`ignoreEmptyParagraph` in
+    `ckeditor.js`); with no editor, the box's `innerHTML` is saved as it is.
+  - **The pixel strips.** A canvas element whose visible box is empty was saved 2 to 4px
+    shorter (45px to 43px, 34px to 30px). A probe showed why: the empty paragraph was 32px high
+    with the flag on and 48px with CKEditor's `<br>` in it, and a `<br>` put into it with the
+    flag on brought back the 48px.
+
+  So with the flag on at that commit, a user's book changes merely by having its pages shown,
+  which Stage 4's soak could not tolerate. The cure is in slice 3.2 (§6): the new editor sets
+  the attributes and the filler when it attaches, and the save takes the filler out again.
 
 **What the run cannot say.** The 13 paste failures show that the *tests* can no longer paste. The
 e2e helper sends the box a `ClipboardEvent` that a script made, and a browser inserts nothing for
@@ -2719,9 +2817,13 @@ suite pastes, as well as how Bloom does.
 - **The progress measure of §6 is the whole suite**: 138 of 624 files failed only without
   CKEditor in the run of 2026-12-25. The 49 remain the
   list to run on a developer's machine between slices, because they finish in minutes.
-- **Slice 3.0 finds the cause of the two unexplained failures before it exits** (§6): why a visit
-  to a page of a reference book writes the page, and why a Choose Word button takes no typing.
-  Each may move work forward from a later slice.
+- **Slice 3.2 gains two jobs, from the two failures that the CI run did not explain** (§6). The
+  new editor keeps a filler `<br>` in each empty paragraph and sets the attributes that CKEditor
+  set (§4.14 items 25 and 27), and with the flag on the save goes through `getCleanHtml`, which
+  comes forward from slice 3.6 (§4.7). Slice 3.2's exit now includes
+  `reference-books-survive-a-visit` and the three Choose Word specs.
+- **One more question for John** (§10): whether the new editor goes on setting `role="textbox"`
+  and `aria-label="false"`, which §4.14 item 25 had planned to drop.
 - **A flag-on pass of the nightly costs more than a normal one while many specs fail**, because
   each failing test waits out its time limit before it fails. The control's slowest shard was a job
   of 104 minutes. The flag-on run's slowest was a job of 167 minutes, whose tests ran for 155.

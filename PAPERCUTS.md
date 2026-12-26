@@ -19,6 +19,13 @@ House rules:
 
 ---
 
+## 2026-12-25 — The e2e lock cuts a Playwright `-g` pattern at a `|`
+
+- **Cut:** `e2e-lock.mjs -- <command>` runs its command through a shell. So in `pnpm exec playwright test x.spec.ts -g "widget|comic"` the `|` is taken as a pipe, and the run dies. Two runs were lost before the cause was seen.
+- **Workaround:** Give `-g` a pattern without `|` (one run for each alternative), or put the command in a script file and have the lock run that.
+- **Idea:** Have `e2e-lock.mjs` start its command without a shell, with the arguments as it received them.
+- **Context:** BL-6681, tracing two e2e failures of the run without CKEditor. Claude Fable 5.2 following a prompt from John Thomson.
+
 ## 2026-12-25 — A passing vitest run ends with jsdom errors in its log
 
 - **Cut:** `vitest related --run` over the canvas element manager's files passes (84 files, 1341 tests, exit 0) and its log ends with several `Error: Uncaught [ReferenceError: Element is not defined]` from jsdom's `mutation-observers.js`, thrown as the environment is torn down. An agent that searches the log for "Error" reads a green run as a failed one, and a real error would hide among them.
