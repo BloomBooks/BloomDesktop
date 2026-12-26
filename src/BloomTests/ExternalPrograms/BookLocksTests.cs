@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Bloom.Book;
 using Bloom.ExternalPrograms;
 using BloomTemp;
@@ -15,17 +14,14 @@ namespace BloomTests.ExternalPrograms
     public class BookLocksTests
     {
         private BookLocks _locks;
-        private int _changes;
-        private List<string> _toReadAgain;
+        private List<string> _changes;
 
         [SetUp]
         public void Setup()
         {
             _locks = new BookLocks();
-            _changes = 0;
-            _toReadAgain = new List<string>();
-            _locks.Changed += () => _changes++;
-            _locks.MustReadAgain += _toReadAgain.Add;
+            _changes = new List<string>();
+            _locks.Changed += _changes.Add;
         }
 
         [TearDown]
@@ -38,22 +34,23 @@ namespace BloomTests.ExternalPrograms
         private void Lock(string id, int? processId = null) => _locks.Lock(new[] { id }, processId);
 
         [Test]
-        public void IsNewsAbout_OnlyWhenTheLockOfThatBookBeganOrEnded()
+        public void Changed_NamesOnlyTheBooksWhoseLockBeganOrEnded()
         {
-            using var api = new BookLockApi(_locks, null, null, null, null, null);
-            Assert.That(api.IsNewsAbout("cat"), Is.False, "nothing is locked");
-            Lock("dog");
-            Assert.That(api.IsNewsAbout("cat"), Is.False, "another book was locked");
-            Lock("cat");
-            Assert.That(api.IsNewsAbout("cat"), Is.True, "locked");
-            Assert.That(api.IsNewsAbout("cat"), Is.False, "still locked");
-            Assert.That(api.IsNewsAbout(null), Is.False, "no book is selected");
-            // The person has selected the dog, which has been locked all the time.
+            _locks.Lock(new[] { "cat", "dog" });
+            Assert.That(_changes, Is.EqualTo(new[] { "cat", "dog" }));
+
+            _changes.Clear();
+            _locks.Lock(new[] { "dog", "hen" });
+            Assert.That(_changes, Is.EqualTo(new[] { "hen" }), "the dog was locked already");
+
+            _changes.Clear();
+            _locks.ReleaseToReadAgain("cat");
             _locks.TakeBack("dog");
-            Assert.That(api.IsNewsAbout("dog"), Is.True, "its lock ended");
+            _locks.ReleaseToReadAgain("owl");
+            Assert.That(_changes, Is.EqualTo(new[] { "cat", "dog" }));
         }
 
-        // 1 and 2 stand for the programs of two AIs that run in terminals.
+        // 1 and 2 stand for the programs of two AIs.
         [TestCase(1, 1, false, TestName = "IsLockedByAnother_SameProgram")]
         [TestCase(1, 2, true, TestName = "IsLockedByAnother_AnotherProgram")]
         [TestCase(null, 2, false, TestName = "IsLockedByAnother_WeCannotTell")]
@@ -77,37 +74,29 @@ namespace BloomTests.ExternalPrograms
 
             Assert.That(_locks.IsLocked("cat"), Is.True);
             Assert.That(_locks.IsLocked("dog"), Is.False);
-            Assert.That(_changes, Is.EqualTo(1));
+            Assert.That(_changes, Is.EqualTo(new[] { "cat" }));
         }
 
         [Test]
-        public void ReleaseToReadAgain_EndsTheLock_AndLeavesTheReadingToTheCaller()
+        public void ReleaseToReadAgain_EndsTheLockOfThatBookOnly()
         {
             Lock("cat");
             Lock("dog");
 
             _locks.ReleaseToReadAgain("cat");
 
-            Assert.That(_locks.All.Select(l => l.Id), Is.EqualTo(new[] { "dog" }));
-            Assert.That(_toReadAgain, Is.Empty);
+            Assert.That(_locks.IsLocked("cat"), Is.False);
+            Assert.That(_locks.IsLocked("dog"), Is.True);
         }
 
         [Test]
-        public void TakeBack_EndsTheLockAndHasTheBookReadAgain_AndIsRememberedUntilTheNextLock()
+        public void TakeBack_EndsTheLock_AndIsRememberedUntilTheNextLock()
         {
             Lock("cat");
-            var hadToReadWhenTold = false;
-            _locks.Changed += () => hadToReadWhenTold = _toReadAgain.Contains("cat");
 
-            _locks.TakeBack("cat");
+            Assert.That(_locks.TakeBack("cat"), Is.True);
 
-            Assert.That(
-                hadToReadWhenTold,
-                Is.True,
-                "the page must not be given back before the book is read again"
-            );
-            Assert.That(_locks.All, Is.Empty);
-            Assert.That(_toReadAgain, Is.EqualTo(new[] { "cat" }));
+            Assert.That(_locks.IsLocked("cat"), Is.False);
             Assert.That(_locks.WasTakenBack("cat"), Is.True);
             Lock("cat");
             Assert.That(_locks.WasTakenBack("cat"), Is.False);
@@ -119,9 +108,8 @@ namespace BloomTests.ExternalPrograms
             Lock("cat");
             _locks.ReleaseToReadAgain("cat");
 
-            _locks.TakeBack("cat");
+            Assert.That(_locks.TakeBack("cat"), Is.False);
 
-            Assert.That(_toReadAgain, Is.Empty);
             Assert.That(_locks.WasTakenBack("cat"), Is.False);
         }
 

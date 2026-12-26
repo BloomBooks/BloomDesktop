@@ -203,6 +203,16 @@ namespace Bloom.web.controllers
             RobustFile.Exists(TeamCollectionManager.GetTcLinkPathFromLcPath(collectionFolderPath));
 
         /// <summary>
+        /// Whether the collection that has this book's folder in it is a team collection.
+        /// </summary>
+        internal static bool IsBookInTeamCollection(string bookFolderPath) =>
+            IsTeamCollectionFolder(
+                Path.GetDirectoryName(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(bookFolderPath))
+                )
+            );
+
+        /// <summary>
         /// Counts the books in a TC collection folder that are checked out to the current user.
         /// This includes books whose TeamCollection.status file has lockedBy == currentUser,
         /// and also books with no status file at all (local-only books that have never been

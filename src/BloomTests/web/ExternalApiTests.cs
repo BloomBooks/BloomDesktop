@@ -64,7 +64,7 @@ namespace BloomTests.web
                 server.ApiHandler
             );
             using var locks = new BookLocks();
-            using var lockApi = new BookLockApi(locks, null, null, null, null, null);
+            using var lockApi = new BookLockApi(locks, null, null, null, null);
             lockApi.RegisterWithApiHandler(server.ApiHandler);
             NonFatalProblem.LastNonFatalProblemReported = null;
             // The second one shows that the first did not leave an ai-images job that seems to be running.

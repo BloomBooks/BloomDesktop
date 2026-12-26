@@ -6,8 +6,6 @@
 
 import { type Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { slowed } from "../fixtures/slowMode";
-import { apiGetJson, apiPost } from "../helpers/api";
 import {
     addPageAndGetId,
     goToPage,
@@ -16,12 +14,17 @@ import {
 } from "../helpers/bookMaking";
 import { readBookId } from "../helpers/collection";
 import { kProSubscriptionCode } from "../helpers/collectionSettings";
-import { lockBook, sayBookIsChanged } from "../helpers/externalProgram";
+import {
+    lockBook,
+    runExternalJob,
+    sayBookIsChanged,
+} from "../helpers/externalProgram";
 import {
     chooseImageFile,
     fixtureImagePath,
     getImagePlacement,
 } from "../helpers/images";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -44,27 +47,14 @@ async function askAiImages(
     page: Page,
     request: Record<string, unknown>,
 ): Promise<IReply> {
-    const { jobId } = JSON.parse(
-        (
-            await apiPost(
-                page,
-                "external/ai-images",
-                JSON.stringify(request),
-                "application/json",
-            )
-        ).body,
+    const status = await runExternalJob<{ state: string; reply?: IReply }>(
+        page,
+        "external/ai-images",
+        request,
+        slowed(120000),
     );
-    const getStatus = () =>
-        apiGetJson<{ state: string; reply?: IReply }>(
-            page,
-            `external/ai-images-status?jobId=${jobId}`,
-        );
-    await expect
-        .poll(async () => (await getStatus()).state, {
-            timeout: slowed(120000),
-        })
-        .toBe("done");
-    return (await getStatus()).reply!;
+    expect(status.state).toBe("done");
+    return status.reply!;
 }
 
 test("a program has a running Bloom make a picture and put it in the open book", async ({

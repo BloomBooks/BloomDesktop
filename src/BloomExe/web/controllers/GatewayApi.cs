@@ -86,24 +86,10 @@ namespace Bloom.web.controllers
 
         /// <summary>
         /// Send the request's query to the gateway's service, with the user's login when they are
-        /// logged in, and reply with what the gateway answered. A request from a page that is not
-        /// Bloom's own is refused with 403 and goes nowhere.
+        /// logged in, and reply with what the gateway answered.
         /// </summary>
         internal async Task PassOnToGateway(ApiRequest request, string service)
         {
-            if (
-                !IsFromBloomsOwnPage(
-                    request.GetHeader("Origin"),
-                    request.GetHeader("Sec-Fetch-Site")
-                )
-            )
-            {
-                request.Failed(
-                    HttpStatusCode.Forbidden,
-                    "Only Bloom's own pages may use Bloom's API gateway."
-                );
-                return;
-            }
             using var message = new HttpRequestMessage(
                 HttpMethod.Get,
                 GatewayUrl(request, service)
@@ -131,28 +117,6 @@ namespace Bloom.web.controllers
                 else
                     request.FailedWithJson(response.StatusCode, body);
             }
-        }
-
-        /// <summary>
-        /// Whether a request with these Origin and Sec-Fetch-Site headers came from one of Bloom's
-        /// own pages. A browser sends no Origin with a GET from a page of the same origin, which is
-        /// how Bloom's pages call this server. In development they may come from the Vite dev
-        /// server instead, on another port of localhost. Every other web page sends its own origin,
-        /// which is refused, as is the "null" origin of a sandboxed frame or a local file.
-        /// However, a page can also load a URL with a plain script tag, which sends no Origin; for
-        /// that, Chromium sends Sec-Fetch-Site "cross-site", which is refused too. (A page served
-        /// from localhost on another port is "same-site", like the Vite dev server.)
-        /// </summary>
-        internal static bool IsFromBloomsOwnPage(string origin, string fetchSite)
-        {
-            if (fetchSite == "cross-site")
-                return false;
-            if (string.IsNullOrEmpty(origin))
-                return true;
-            if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))
-                return false;
-            return uri.Scheme == Uri.UriSchemeHttp
-                && (uri.Host == "localhost" || uri.Host == "127.0.0.1");
         }
 
         // The gateway URL for the service, with the same query parameters as the request.

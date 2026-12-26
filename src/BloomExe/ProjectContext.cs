@@ -500,7 +500,6 @@ namespace Bloom
             // constructor) report this collection's folder via common/instanceInfo, so external tools
             // can pick the right running Bloom when several are open.
             web.controllers.CommonApi.CurrentCollectionSettings = collectionSettings;
-            web.controllers.CommonApi.CurrentTabSelection = _scope.Resolve<WorkspaceTabSelection>();
             ExternalPrograms.WhatBloomShows.Current =
                 _scope.Resolve<ExternalPrograms.WhatBloomShows>();
             ExternalPrograms.BookLocks.Current = _scope.Resolve<ExternalPrograms.BookLocks>();
@@ -1074,7 +1073,6 @@ namespace Bloom
             // server's copy, this one is read as "which collection is current", and the collection
             // chooser uses it to decide what to highlight.
             web.controllers.CommonApi.CurrentCollectionSettings = null;
-            web.controllers.CommonApi.CurrentTabSelection = null;
             ExternalPrograms.WhatBloomShows.Current = null;
             ExternalPrograms.BookLocks.Current = null;
 

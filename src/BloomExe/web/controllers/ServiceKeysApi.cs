@@ -29,9 +29,9 @@ namespace Bloom.web.controllers
     /// own provider ids and neither side changes when it gains a provider.
     ///
     /// These endpoints are registered application-wide rather than per collection, because a
-    /// key belongs to the Windows user and outlives any collection. Only
-    /// Bloom's own pages may use them (see PagePass). To the rest of Bloom's API, any program
-    /// on this computer has access.
+    /// key belongs to the Windows user and outlives any collection. Only Bloom's own
+    /// pages may use them (see PagePass), whereas any program on this computer can use most of
+    /// Bloom's API.
     /// </summary>
     public class ServiceKeysApi
     {

@@ -8,9 +8,11 @@ import fs from "node:fs";
 import Path from "node:path";
 import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { apiGetJson, apiPost } from "../helpers/api";
+import { apiGetJson } from "../helpers/api";
+import { readAppearanceJson } from "../helpers/appearanceMigration";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
+    editablePageFrame,
     getContentPages,
     getShownPageId,
     goToPage,
@@ -21,7 +23,12 @@ import {
     waitForEditTabSettled,
 } from "../helpers/bookMaking";
 import { readBookId, selectBook } from "../helpers/collection";
-import { lockBook, sayBookIsChanged } from "../helpers/externalProgram";
+import {
+    lockBook,
+    runExternalJob,
+    sayBookIsChanged,
+} from "../helpers/externalProgram";
+import { readMetaJsonText } from "../helpers/files";
 import { typeWithKeys } from "../helpers/keys";
 import {
     publishDestinationTab,
@@ -68,39 +75,23 @@ function changeFiles(bookFolder: string, from: string, to: string): void {
     meta.summary = to;
     fs.writeFileSync(metaPath, JSON.stringify(meta));
     const appearancePath = Path.join(bookFolder, "appearance.json");
-    const appearance = JSON.parse(fs.readFileSync(appearancePath, "utf8"));
+    const appearance = readAppearanceJson(appearancePath);
     appearance["cover-background-color"] = kCoverColor;
     fs.writeFileSync(appearancePath, JSON.stringify(appearance));
 }
 
 /** Have Bloom finish a book, by its id, as another program does, and return the folder that it has then. */
 async function finishBook(page: Page, bookId: string): Promise<string> {
-    const { jobId } = JSON.parse(
-        (
-            await apiPost(
-                page,
-                "external/process-book",
-                JSON.stringify({ id: bookId }),
-                "application/json",
-            )
-        ).body,
-    );
-    const getStatus = () =>
-        apiGetJson<{ state: string; error?: string; bookFolderPath?: string }>(
-            page,
-            `external/process-book-status?jobId=${jobId}`,
-        );
-    await expect
-        .poll(async () => (await getStatus()).state, { timeout: slowed(60000) })
-        .not.toBe("running");
-    const status = await getStatus();
+    const status = await runExternalJob<{
+        error?: string;
+        bookFolderPath?: string;
+    }>(page, "external/process-book", { id: bookId }, slowed(60000));
     expect(status.error ?? "").toBe("");
     return status.bookFolderPath!;
 }
 
-const readSummary = (bookFolder: string): string =>
-    JSON.parse(fs.readFileSync(Path.join(bookFolder, "meta.json"), "utf8"))
-        .summary;
+const readSummary = async (bookFolder: string): Promise<string> =>
+    JSON.parse(await readMetaJsonText(bookFolder)).summary;
 
 test("a program locks the open book, changes it and gives it back", async ({
     page,
@@ -146,7 +137,7 @@ test("a program locks the open book, changes it and gives it back", async ({
     await typeInGroup(page, kTextGroup, "en", "Changed by the program, and me");
     await switchTab(page, "collection");
     expect(readHtml(lockedFolder)).toContain("Changed by the program, and me");
-    expect(readSummary(lockedFolder)).toBe("Changed by the program");
+    expect(await readSummary(lockedFolder)).toBe("Changed by the program");
 });
 
 test("the person takes a locked book back, and the program cannot replace what they type then", async ({
@@ -221,7 +212,7 @@ test("while a program changes a book, the person can go on with another one", as
     await switchTab(page, "edit");
     await switchTab(page, "collection");
     expect(readHtml(locked)).toContain("After the program");
-    expect(readSummary(locked)).toBe("Renamed Meanwhile");
+    expect(await readSummary(locked)).toBe("Renamed Meanwhile");
 });
 
 test("a program changes a book in the Publish tab, which then no longer offers what it made before", async ({
@@ -241,4 +232,33 @@ test("a program changes a book in the Publish tab, which then no longer offers w
     await waitForActiveTab(page, "publish");
     await expect(lockBar(page)).toBeHidden();
     await expect(pdfTool).toHaveAttribute("aria-selected", "false");
+});
+
+test("a book keeps its own style sheet when a program has changed only its text", async ({
+    page,
+}) => {
+    let folder = await makeBookAndOpenItsText(page, "Styled Book");
+    const bookId = readBookId(folder);
+    folder = await lockBook(page, folder);
+    const linkToStyles = () =>
+        editablePageFrame(page).locator('link[href*="customBookStyles2.css"]');
+    fs.writeFileSync(
+        Path.join(folder, "customBookStyles2.css"),
+        ".numberedPage { --own-style: 1; }",
+    );
+    await sayBookIsChanged(page, bookId);
+    await waitForEditTabSettled(page);
+    await expect(linkToStyles()).toHaveCount(1);
+
+    await lockBook(page, folder);
+    const html = readHtml(folder);
+    fs.writeFileSync(
+        bookHtmlPath(folder),
+        html.replaceAll("Styled Book.", "Only the text."),
+    );
+    await sayBookIsChanged(page, bookId);
+
+    await waitForEditTabSettled(page);
+    await expect(textBox(page)).toHaveText("Only the text.");
+    await expect(linkToStyles()).toHaveCount(1);
 });

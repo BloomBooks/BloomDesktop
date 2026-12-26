@@ -1,4 +1,3 @@
-using Bloom.Book;
 using Bloom.Edit;
 using Bloom.Workspace;
 
@@ -10,7 +9,6 @@ namespace Bloom.ExternalPrograms
     public class WhatBloomShows
     {
         private readonly WorkspaceTabSelection _tabSelection;
-        private readonly BookSelection _bookSelection;
         private readonly PageSelection _pageSelection;
 
         /// <summary>
@@ -19,31 +17,25 @@ namespace Bloom.ExternalPrograms
         /// </summary>
         public static WhatBloomShows Current { get; set; }
 
-        public WhatBloomShows(
-            WorkspaceTabSelection tabSelection,
-            BookSelection bookSelection,
-            PageSelection pageSelection
-        )
+        public WhatBloomShows(WorkspaceTabSelection tabSelection, PageSelection pageSelection)
         {
             _tabSelection = tabSelection;
-            _bookSelection = bookSelection;
             _pageSelection = pageSelection;
         }
+
+        /// <summary>The workspace tab that is showing.</summary>
+        public WorkspaceTab ActiveTab => _tabSelection.ActiveTab;
 
         /// <summary>
         /// The id of the page that is open in the Edit tab, or null if that tab is not showing.
         /// </summary>
         public string PageId =>
-            _tabSelection.ActiveTab == WorkspaceTab.edit
-                ? _pageSelection.CurrentSelection?.Id
-                : null;
+            ActiveTab == WorkspaceTab.edit ? _pageSelection.CurrentSelection?.Id : null;
 
         /// <summary>
         /// The tool that the Publish tab is showing, or null if that tab is not showing.
         /// </summary>
         public string PublishTool =>
-            _tabSelection.ActiveTab == WorkspaceTab.publish
-                ? _tabSelection.PublishToolLastChosen
-                : null;
+            ActiveTab == WorkspaceTab.publish ? _tabSelection.PublishToolLastChosen : null;
     }
 }

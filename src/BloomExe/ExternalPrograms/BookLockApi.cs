@@ -7,7 +7,6 @@ using Bloom.Book;
 using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.web.controllers;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.Reporting;
 
@@ -23,7 +22,6 @@ namespace Bloom.ExternalPrograms
         private readonly CollectionModel _collectionModel;
         private readonly EditingModel _editingModel;
         private readonly BookSelection _bookSelection;
-        private readonly BloomWebSocketServer _webSocketServer;
 
         // Called by autofac, which creates the one instance and registers it with the server.
         public BookLockApi(
@@ -31,8 +29,7 @@ namespace Bloom.ExternalPrograms
             ExternalApi externalApi,
             CollectionModel collectionModel,
             EditingModel editingModel,
-            BookSelection bookSelection,
-            BloomWebSocketServer webSocketServer
+            BookSelection bookSelection
         )
         {
             _bookLocks = bookLocks;
@@ -40,9 +37,7 @@ namespace Bloom.ExternalPrograms
             _collectionModel = collectionModel;
             _editingModel = editingModel;
             _bookSelection = bookSelection;
-            _webSocketServer = webSocketServer;
             _bookLocks.Changed += OnChanged;
-            _bookLocks.MustReadAgain += OnMustReadAgain;
         }
 
         /// <summary>Register the endpoints.</summary>
@@ -57,32 +52,23 @@ namespace Bloom.ExternalPrograms
                 handleOnUiThread: true,
                 requiresSync: false
             );
-            // GET the locked books: [{id}]. See ILockedBook in lockedBooks.ts.
-            apiHandler
-                .RegisterEndpointHandler(
-                    "bookLock/lockedBooks",
-                    request => request.ReplyWithJson(DescribeLocks()),
-                    handleOnUiThread: false,
-                    requiresSync: false
-                )
-                .OnlyForBloomsPages = true;
-            // POST the id of a locked book to have it back.
+            // POST the id of a locked book to have it back. The lock ends on the UI thread, where nothing can
+            // save Bloom's old copy before we have read the book again.
             apiHandler
                 .RegisterEndpointHandler(
                     "bookLock/takeBack",
                     request =>
                     {
-                        _bookLocks.TakeBack(request.RequiredPostString());
+                        var id = request.RequiredPostString();
+                        if (_bookLocks.TakeBack(id))
+                            _externalApi.ReadBookAgain(id, keepPlace: true);
                         request.PostSucceeded();
                     },
-                    handleOnUiThread: false,
+                    handleOnUiThread: true,
                     requiresSync: false
                 )
                 .OnlyForBloomsPages = true;
         }
-
-        private string DescribeLocks() =>
-            JsonConvert.SerializeObject(_bookLocks.All.Select(l => new { id = l.Id }));
 
         private void HandleLockBooks(ApiRequest request)
         {
@@ -137,34 +123,30 @@ namespace Bloom.ExternalPrograms
                 return "Using an AI to change the books of a Team Collection does not work yet.";
             var books = _collectionModel.TheOneEditableCollection.GetBookInfos().ToList();
             var selected = _collectionModel.GetSelectedBookOrNull();
-            string WhyNotFree(string id, string folder) =>
-                _bookLocks.IsLockedByAnother(id, processId)
-                    ? $"Another AI is changing the book in {folder} at this moment. Do not change it, and tell the person."
-                    : null;
             foreach (var asked in folders)
             {
                 var folder = Path.GetFullPath(asked).TrimEnd('\\', '/');
                 bool IsIt(string f) => ExternalApi.AreSameFolder(f, asked);
-                if (selected != null && IsIt(selected.FolderPath))
+                var isSelected = IsIt(selected?.FolderPath);
+                // The AI may have made the book, or have given it this name, since Bloom read the collection.
+                var id = isSelected
+                    ? selected.ID
+                    : books.FirstOrDefault(b => IsIt(b.FolderPath))?.Id
+                        ?? BookMetaData.FromFolder(folder)?.Id;
+                if (id == null)
+                    return "There is no book at " + folder;
+                if (_bookLocks.IsLockedByAnother(id, processId))
+                    return $"Another AI is changing the book in {folder} at this moment. Do not change it, and tell the person.";
+                if (isSelected)
                 {
-                    var whyNot =
-                        WhyNotFree(selected.ID, folder) ?? WhyNotLockSelectedBook(selected);
-                    if (whyNot != null)
+                    if (WhyNotLockSelectedBook(selected) is { } whyNot)
                         return whyNot;
                     // What the person typed must be in the file, where the AI will find it.
                     if (!_editingModel.SaveCurrentPageAndBook())
                         return "Bloom could not save the page that the person has open, so the book is not locked. Do not change it. Bloom has told the person what is wrong.";
-                    locked.Add((selected.ID, asked, selected.FolderPath));
-                    continue;
+                    // Saving can rename the folder.
+                    folder = selected.FolderPath;
                 }
-                // The AI may have made the book, or have given it this name, since Bloom read the collection.
-                var id =
-                    books.FirstOrDefault(b => IsIt(b.FolderPath))?.Id
-                    ?? BookMetaData.FromFolder(folder)?.Id;
-                if (id == null)
-                    return "There is no book at " + folder;
-                if (WhyNotFree(id, folder) is { } reason)
-                    return reason;
                 locked.Add((id, asked, folder));
             }
             _bookLocks.Lock(locked.Select(b => b.id), processId);
@@ -200,47 +182,21 @@ namespace Bloom.ExternalPrograms
         }
 
         /// <summary>
-        /// Tell Bloom's pages and tabs which books are locked. This waits for its turn on the UI thread,
-        /// so that a page can be typed on again only when the book has been read again.
+        /// Tell Bloom's pages and tabs that the selected book has been locked, or that its lock has ended. This
+        /// waits for its turn on the UI thread, so that a page can be typed on again only when the book has
+        /// been read again.
         /// </summary>
-        private void OnChanged() =>
+        private void OnChanged(string id) =>
             SoonOnUiThread(() =>
             {
-                _webSocketServer.SendString("bookLock", "lockedBooks", DescribeLocks());
-                // This is how a change of whether the book can be saved reaches the tabs, menus and buttons.
-                // It makes the selected book's thumbnail again, among other things, so other books must
-                // not cause it.
-                if (IsNewsAbout(_bookSelection.CurrentSelection?.ID))
+                // This is how a change of whether the book can be saved reaches the pages, tabs, menus and
+                // buttons. It makes the selected book's thumbnail again, among other things, so other books
+                // must not cause it.
+                if (_bookSelection.CurrentSelection?.ID == id)
                     _bookSelection.InvokeSelectionChanged(false);
             });
 
-        // The ids of the books that were locked when we last told Bloom's tabs about a change.
-        private HashSet<string> _lockedBefore = new HashSet<string>();
-
-        /// <summary>
-        /// Whether the book with this id (null for none) has been locked, or its lock has ended, since the
-        /// last call.
-        /// </summary>
-        internal bool IsNewsAbout(string bookId)
-        {
-            var locked = _bookLocks.All.Select(l => l.Id).ToHashSet();
-            var isNews =
-                bookId != null && locked.Contains(bookId) != _lockedBefore.Contains(bookId);
-            _lockedBefore = locked;
-            return isNews;
-        }
-
-        /// <summary>
-        /// The person took back this book, which the AI may have changed.
-        /// </summary>
-        private void OnMustReadAgain(string id) =>
-            SoonOnUiThread(() => _externalApi.ReadBookAgain(id, keepPlace: true));
-
         /// <summary>Stop reacting to changes, because the collection is closing.</summary>
-        public void Dispose()
-        {
-            _bookLocks.Changed -= OnChanged;
-            _bookLocks.MustReadAgain -= OnMustReadAgain;
-        }
+        public void Dispose() => _bookLocks.Changed -= OnChanged;
     }
 }

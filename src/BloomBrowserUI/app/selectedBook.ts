@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { get } from "../utils/bloomApi";
 import { useSubscribeToWebSocketForObjectInMessageParam } from "../utils/WebSocketManager";
 
@@ -9,6 +9,7 @@ export interface ISelectedBookInfo {
     collectionKind: "main" | "factory" | "error" | "other"; //error indicates the book is not usable for anything.
     aboutBookInfoUrl: string | undefined;
     isTemplate: boolean;
+    lockedByAi: boolean; // an AI is changing the book's files, so it cannot be saved (see BookLocks.cs)
 }
 
 export const DefaultSelectedBookInfo: ISelectedBookInfo = {
@@ -18,6 +19,7 @@ export const DefaultSelectedBookInfo: ISelectedBookInfo = {
     collectionKind: "error", // better to see no button at all until we know which it is
     aboutBookInfoUrl: undefined,
     isTemplate: false,
+    lockedByAi: false,
 };
 
 // Anything that uses this will always have the current book info. The first render will see the default
@@ -29,6 +31,9 @@ export function useMonitorBookSelection(): ISelectedBookInfo {
         DefaultSelectedBookInfo,
     );
 
+    // News can come before the reply to our question, which is out of date then.
+    const hasNews = useRef(false);
+
     // At this point, even a change of TC status on a book will cause Bloom to fire
     // BookSelection.InvokeSelectionChanged(), via TeamCollectionApi.UpdateUiForBook().
     // As a result, the top-level (WorkspaceView) handler for changing selection fires the websocket
@@ -36,12 +41,15 @@ export function useMonitorBookSelection(): ISelectedBookInfo {
     useSubscribeToWebSocketForObjectInMessageParam<ISelectedBookInfo>(
         "book-selection",
         "changed",
-        (e) => setSelectedBookInfo(e),
+        (e) => {
+            hasNews.current = true;
+            setSelectedBookInfo(e);
+        },
     );
     useEffect(() => {
-        get("app/selectedBookInfo", (response) =>
-            setSelectedBookInfo(response.data),
-        );
+        get("app/selectedBookInfo", (response) => {
+            if (!hasNews.current) setSelectedBookInfo(response.data);
+        });
     }, []);
     return selectedBookInfo;
 }

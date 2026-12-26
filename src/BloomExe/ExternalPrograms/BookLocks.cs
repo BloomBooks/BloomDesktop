@@ -1,19 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace Bloom.ExternalPrograms
 {
-    /// <summary>A book that an AI is changing.</summary>
-    public class BookLock
-    {
-        /// <summary>The book's instance id, which stays the same when its folder gets another name.</summary>
-        public string Id;
-
-        // The program of the AI, if we know it, so that we can tell two of them apart.
-        internal int? ProcessId;
-    }
-
     /// <summary>
     /// The books that an AI is changing at this moment. The person can look at them, but Bloom saves
     /// nothing to them (see EditableCollectionSaveContext), because the AI changes their files.
@@ -25,7 +14,10 @@ namespace Bloom.ExternalPrograms
     public class BookLocks : IDisposable
     {
         private readonly object _syncRoot = new object();
-        private readonly List<BookLock> _locks = new List<BookLock>();
+
+        // From the id of each locked book to the process id of the AI's program, if we know it. A book's id
+        // stays the same when its folder gets another name.
+        private readonly Dictionary<string, int?> _locks = new Dictionary<string, int?>();
 
         // Books that the person took back from an AI, which we cannot stop.
         private readonly HashSet<string> _takenBack = new HashSet<string>();
@@ -34,31 +26,20 @@ namespace Bloom.ExternalPrograms
         public static BookLocks Current { get; set; }
 
         /// <summary>
-        /// Raised when the list has changed. It can come on any thread.
+        /// Raised with the id of a book that has been locked, or whose lock has ended. It can come on any thread.
         /// </summary>
-        public event Action Changed;
+        public event Action<string> Changed;
 
         /// <summary>
-        /// Raised with the id of a book whose lock ended without the AI having Bloom read it again, so
-        /// that somebody has to do that. It can come on any thread.
+        /// Whether an AI is changing the book with this id (null for no book) in the collection that is open.
         /// </summary>
-        public event Action<string> MustReadAgain;
+        public static bool IsLockedInOpenCollection(string id) => Current?.IsLocked(id) == true;
 
-        /// <summary>The books that are locked now.</summary>
-        public IReadOnlyList<BookLock> All
-        {
-            get
-            {
-                lock (_syncRoot)
-                    return _locks.ToList();
-            }
-        }
-
-        /// <summary>Whether an AI is changing the book with this id.</summary>
+        /// <summary>Whether an AI is changing the book with this id (null for no book).</summary>
         public bool IsLocked(string id)
         {
             lock (_syncRoot)
-                return _locks.Any(l => l.Id == id);
+                return id != null && _locks.ContainsKey(id);
         }
 
         /// <summary>
@@ -68,12 +49,10 @@ namespace Bloom.ExternalPrograms
         public bool IsLockedByAnother(string id, int? processId)
         {
             lock (_syncRoot)
-                return _locks.Any(l =>
-                    l.Id == id
+                return _locks.TryGetValue(id, out var lockedBy)
+                    && lockedBy != null
                     && processId != null
-                    && l.ProcessId != null
-                    && l.ProcessId != processId
-                );
+                    && lockedBy != processId;
         }
 
         /// <summary>
@@ -82,16 +61,19 @@ namespace Bloom.ExternalPrograms
         /// <param name="processId">the program of the AI, if known</param>
         public void Lock(IEnumerable<string> ids, int? processId = null)
         {
+            var newlyLocked = new List<string>();
             lock (_syncRoot)
             {
                 foreach (var id in ids)
                 {
                     _takenBack.Remove(id);
-                    Remove(id);
-                    _locks.Add(new BookLock { Id = id, ProcessId = processId });
+                    if (!_locks.ContainsKey(id))
+                        newlyLocked.Add(id);
+                    _locks[id] = processId;
                 }
             }
-            Changed?.Invoke();
+            foreach (var id in newlyLocked)
+                Changed?.Invoke(id);
         }
 
         /// <summary>
@@ -101,27 +83,27 @@ namespace Bloom.ExternalPrograms
         {
             lock (_syncRoot)
             {
-                if (!Remove(id))
+                if (!_locks.Remove(id))
                     return;
             }
-            Changed?.Invoke();
+            Changed?.Invoke(id);
         }
 
         /// <summary>
-        /// Give a book back to the person, although an AI that we cannot stop may still be changing it.
+        /// Give a book back to the person, although an AI that we cannot stop may still be changing it. The
+        /// caller must read the book again if this returns true. If it returns false, the lock has ended
+        /// just now, because the AI finished its work.
         /// </summary>
-        public void TakeBack(string id)
+        public bool TakeBack(string id)
         {
             lock (_syncRoot)
             {
-                // The lock can have ended just now, and then the AI finished its work.
-                if (!Remove(id))
-                    return;
+                if (!_locks.Remove(id))
+                    return false;
                 _takenBack.Add(id);
             }
-            // In this order, so that the person can type on the page only when it shows the book as the AI left it.
-            MustReadAgain?.Invoke(id);
-            Changed?.Invoke();
+            Changed?.Invoke(id);
+            return true;
         }
 
         /// <summary>
@@ -133,11 +115,6 @@ namespace Bloom.ExternalPrograms
             lock (_syncRoot)
                 return _takenBack.Contains(id);
         }
-
-        /// <summary>
-        /// Take the lock of this book off the list. Returns false if it has none. Call it inside _syncRoot.
-        /// </summary>
-        private bool Remove(string id) => _locks.RemoveAll(l => l.Id == id) > 0;
 
         /// <summary>
         /// Forget every lock without telling anybody, because the collection is closing.

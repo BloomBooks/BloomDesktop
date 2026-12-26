@@ -748,6 +748,7 @@ window.showWorkspaceInitializationFailure = function(message) {
                     collectionKind,
                     aboutBookInfoUrl,
                     isTemplate = book?.IsTemplateBook,
+                    lockedByAi = ExternalPrograms.BookLocks.IsLockedInOpenCollection(book?.ID),
                 }
             );
             return result;

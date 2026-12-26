@@ -48,6 +48,8 @@ namespace Bloom.web.controllers
         // volatile so the UI thread reliably sees the cleared value rather than caching a stale 'true'
         // (which would wrongly reject every later process-book). A full lock isn't needed because the
         // only cross-thread write is that release to false.
+        //
+        // An "apply" of external/ai-images sets and clears it in the same way.
         private volatile bool _processBookInProgress;
 
         // The progress dialog that shows process-book runs, and the websocket context it listens on.
@@ -367,14 +369,26 @@ namespace Bloom.web.controllers
                 );
                 return;
             }
-            AiImagesRequest aiRequest;
-            AiImageRuns.RefusedException refusal;
+            var job = new AiImagesJob();
+            Func<Task<AiImagesReply>> work;
             try
             {
-                aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
+                var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
                     request.RequiredPostJson()
                 );
-                refusal = aiRequest.Action == "apply" ? WhyNotApplyAiImagesNow(aiRequest) : null;
+                if (aiRequest.Action == "apply")
+                {
+                    CheckMayApplyAiImagesNow(aiRequest);
+                    work = () => Task.FromResult(ApplyAiImages(aiRequest));
+                    // Holds off external/process-book, as our progress dialog holds off the user.
+                    _processBookInProgress = true;
+                }
+                else
+                    work = () => job.RunCommand(aiRequest);
+            }
+            catch (AiImageRuns.RefusedException e)
+            {
+                work = () => Task.FromResult(e.ToReply());
             }
             catch (Exception e)
             {
@@ -382,40 +396,20 @@ namespace Bloom.web.controllers
                 request.Failed("external/ai-images failed: " + e.Message);
                 return;
             }
-            // Nothing between here and Start may throw: a job that never starts would look as if it were
-            // running, and we would refuse every later request.
-            var job = new AiImagesJob();
             _aiImagesJob = job;
-            if (aiRequest.Action != "apply")
-                job.Start(() => job.RunCommand(aiRequest));
-            else
-            {
-                // Holds off external/process-book, as our progress dialog holds off the user.
-                if (refusal == null)
-                    _processBookInProgress = true;
-                job.Start(() =>
-                    refusal == null ? Task.FromResult(ApplyAiImages(aiRequest)) : throw refusal
-                );
-            }
+            job.Start(work);
             request.ReplyWithJson(job.Status);
         }
 
         /// <summary>
-        /// Why we must not put pictures into this book now, or null if we may. Call this on the UI thread.
+        /// Throw a RefusedException if we must not put pictures into this book now. Call this on the UI thread.
         /// </summary>
-        private AiImageRuns.RefusedException WhyNotApplyAiImagesNow(AiImagesRequest aiRequest)
+        private void CheckMayApplyAiImagesNow(AiImagesRequest aiRequest)
         {
-            try
-            {
-                AiImageRuns.CheckBookFolder(aiRequest);
-            }
-            catch (AiImageRuns.RefusedException e)
-            {
-                return e;
-            }
+            AiImageRuns.CheckBookFolder(aiRequest);
             var folderPath = aiRequest.BookFolder;
             if (_processBookInProgress)
-                return new AiImageRuns.RefusedException(
+                throw new AiImageRuns.RefusedException(
                     "Bloom is busy finishing a book. Try again when it has finished."
                 );
             var selected = _collectionModel.GetSelectedBookOrNull();
@@ -423,15 +417,14 @@ namespace Bloom.web.controllers
                 _tabSelection.ActiveTab == WorkspaceTab.edit
                 && AreSameFolder(selected?.FolderPath, folderPath);
             if (isOpenForEditing && !_bookLocks.IsLocked(selected.ID))
-                return new AiImageRuns.RefusedException(
+                throw new AiImageRuns.RefusedException(
                     "This book is open in Bloom's Edit tab, and Bloom would save its older copy over the pictures. Lock the book first (external/lock-book), then try again.",
                     reason: "needs-lock"
                 );
             // Bloom saves nothing to a locked book, so it does not matter that the Edit tab has it open.
             var whyNot = WhyNotProcessBookNow(isOpenForEditing ? null : folderPath, null);
-            return whyNot == null
-                ? null
-                : new AiImageRuns.RefusedException(whyNot, personMustAct: true);
+            if (whyNot != null)
+                throw new AiImageRuns.RefusedException(whyNot, personMustAct: true);
         }
 
         /// <summary>
@@ -553,13 +546,7 @@ namespace Bloom.web.controllers
                     return;
                 if (
                     !string.IsNullOrEmpty(folderPath)
-                    && CollectionChooserApi.IsTeamCollectionFolder(
-                        System.IO.Path.GetDirectoryName(
-                            System.IO.Path.TrimEndingDirectorySeparator(
-                                System.IO.Path.GetFullPath(folderPath)
-                            )
-                        )
-                    )
+                    && CollectionChooserApi.IsBookInTeamCollection(folderPath)
                 )
                 {
                     request.Failed(
@@ -785,7 +772,7 @@ namespace Bloom.web.controllers
             var shell = Shell.GetShellOrNull();
             if (shell == null || shell.IsDisposed)
                 throw new InvalidOperationException(
-                    "external/process-book: cannot refresh the UI because Bloom's main window is gone."
+                    "Bloom cannot show the change to the book, because its main window is gone."
                 );
             if (shell.InvokeRequired)
                 shell.Invoke(action);
@@ -871,13 +858,12 @@ namespace Bloom.web.controllers
             // _collectionModel/_bookSelection state on the UI thread that owns it; this job otherwise
             // runs on a background thread (only the heavy BookProcessor.ProcessBook() call below runs
             // off the UI thread).
-            var processingSelectedBook = false;
+            string idIfSelected = null;
             InvokeOnUiThread(() =>
             {
                 var selectedBeforeProcessing = _collectionModel.GetSelectedBookOrNull();
-                processingSelectedBook =
-                    selectedBeforeProcessing != null
-                    && AreSameFolder(selectedBeforeProcessing.FolderPath, folderPath);
+                if (AreSameFolder(selectedBeforeProcessing?.FolderPath, folderPath))
+                    idIfSelected = selectedBeforeProcessing.ID;
             });
 
             var bookInfo = new BookInfo(folderPath, true, new AlwaysEditSaveContext());
@@ -889,17 +875,13 @@ namespace Bloom.web.controllers
             // Discard those in-memory edits and reload from disk, then refresh the collection's view of
             // it. This mirrors ProcessBookById. It only reconciles in-memory UI state, so a failure
             // here is logged but does NOT turn the job into a failure (the disk output is already correct).
-            if (processingSelectedBook)
+            if (idIfSelected != null)
             {
                 try
                 {
                     // These reconcile live editor/collection state and touch WinForms, so they must
                     // run on the UI thread even though this job runs on a background thread.
-                    InvokeOnUiThread(() =>
-                    {
-                        _editingModel.ReloadCurrentBookDiscardingEdits();
-                        _collectionModel.ReloadEditableCollection();
-                    });
+                    InvokeOnUiThread(() => ReadBookAgain(idIfSelected, keepPlace: false));
                 }
                 catch (Exception e)
                 {
@@ -1033,20 +1015,8 @@ namespace Bloom.web.controllers
                 // run on the UI thread even though this job runs on a background thread.
                 InvokeOnUiThread(() =>
                 {
-                    var selected = _collectionModel.GetSelectedBookOrNull();
-                    if (selected != null && selected.ID == id)
-                    {
-                        _editingModel.ReloadCurrentBookDiscardingEdits();
-                        _collectionModel.ReloadEditableCollection();
-                        var refreshedInfo = _collectionModel.BookInfoFromCollectionAndId(
-                            collectionPath,
-                            id
-                        );
-                        if (refreshedInfo != null)
-                            _collectionModel.UpdateThumbnailAsync(
-                                _collectionModel.GetBookFromBookInfo(refreshedInfo)
-                            );
-                    }
+                    if (_collectionModel.GetSelectedBookOrNull()?.ID == id)
+                        ReadBookAgain(id, keepPlace: false);
                 });
             }
             catch (Exception e)
@@ -1208,13 +1178,14 @@ namespace Bloom.web.controllers
         /// </summary>
         /// <param name="keepPlace">whether to go back to the page that is open in the Edit tab, if it is of
         /// this book</param>
-        internal void ReadBookAgain(string id, bool keepPlace)
+        /// <returns>what the collection now knows about the book, or null if it is not there</returns>
+        internal BookInfo ReadBookAgain(string id, bool keepPlace)
         {
             string pageToReturnTo = null;
             // Look at the selected book even if the collection does not know the book: when the
             // folder of the selected book has been renamed, the collection may have lost it.
-            var selected = _collectionModel.GetSelectedBookOrNull();
-            if (selected != null && selected.ID == id)
+            var isSelected = _collectionModel.GetSelectedBookOrNull()?.ID == id;
+            if (isSelected)
             {
                 // It's the book currently open in the Edit tab. Discard any unsaved edits to it
                 // and reload it from disk. We do NOT touch the editor for any other book, so a
@@ -1241,12 +1212,9 @@ namespace Bloom.web.controllers
 
             if (pageToReturnTo != null)
                 _editingModel.ReturnToPageAfterReload(pageToReturnTo);
-            else if (
-                keepPlace
-                && selected?.ID == id
-                && _tabSelection.ActiveTab == WorkspaceTab.publish
-            )
+            else if (keepPlace && isSelected && _tabSelection.ActiveTab == WorkspaceTab.publish)
                 _editingModel.OpenPublishTabAgain();
+            return bookInfo;
         }
 
         private void HandleUpdateBook(ApiRequest request)
@@ -1281,10 +1249,11 @@ namespace Bloom.web.controllers
                     return;
 
                 var keepPlace = (bool?)data["keepPlace"] ?? false;
-                var editableCollection = _collectionModel.TheOneEditableCollection;
-                var collectionPath = editableCollection.PathToDirectory;
                 var added =
-                    _collectionModel.BookInfoFromCollectionAndId(collectionPath, id) == null;
+                    _collectionModel.BookInfoFromCollectionAndId(
+                        _collectionModel.TheOneEditableCollection.PathToDirectory,
+                        id
+                    ) == null;
 
                 // Only an AI asks for keepPlace. BloomBridge means to replace the book.
                 if (keepPlace && _bookLocks.WasTakenBack(id))
@@ -1294,8 +1263,7 @@ namespace Bloom.web.controllers
                 }
                 // Before we read the book, because a locked book is not brought up to date.
                 _bookLocks.ReleaseToReadAgain(id);
-                ReadBookAgain(id, keepPlace);
-                var bookInfo = _collectionModel.BookInfoFromCollectionAndId(collectionPath, id);
+                var bookInfo = ReadBookAgain(id, keepPlace);
 
                 if (bookInfo == null)
                 {
@@ -1306,13 +1274,13 @@ namespace Bloom.web.controllers
                     return;
                 }
 
-                string title = bookInfo.Title ?? bookInfo.QuickTitleUserDisplay ?? "";
                 if (keepPlace)
                 {
                     request.PostSucceeded();
                     return;
                 }
 
+                string title = bookInfo.Title ?? bookInfo.QuickTitleUserDisplay ?? "";
                 // Intentionally NOT localized: this is a developer/operator-facing notification driven by
                 // an external automation tool. We include a timestamp and keep the toast up for a few
                 // minutes so the user can see, after the fact, that (and when) an external update landed.

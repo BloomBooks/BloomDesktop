@@ -12,7 +12,7 @@ namespace Bloom.ExternalPrograms
             new EditableCollectionSaveContext();
 
         /// <inheritdoc />
-        public bool CanSaveChanges(BookInfo info) => BookLocks.Current?.IsLocked(info.Id) != true;
+        public bool CanSaveChanges(BookInfo info) => !BookLocks.IsLockedInOpenCollection(info.Id);
 
         /// <inheritdoc />
         public bool CanChangeBookInstanceId(BookInfo info) => true;

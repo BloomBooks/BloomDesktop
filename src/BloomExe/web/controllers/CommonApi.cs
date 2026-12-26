@@ -42,10 +42,6 @@ namespace Bloom.web.controllers
         // Instead the project scope sets this when it opens a collection (see ProjectContext).
         public static CollectionSettings CurrentCollectionSettings { get; set; }
 
-        // Says which workspace tab the currently-open project is showing, or null if no project is
-        // open. Set by the project scope for the same reason as CurrentCollectionSettings.
-        public static WorkspaceTabSelection CurrentTabSelection { get; set; }
-
         // The handler we are registered with, so that common/instanceInfo can list the external/
         // endpoints this Bloom has.
         private BloomApiHandler _apiHandler;
@@ -299,7 +295,7 @@ namespace Bloom.web.controllers
             // Read each of these once: this is not the UI thread, so they can change as we go.
             var collection = CurrentCollectionSettings;
             var whatBloomShows = ExternalPrograms.WhatBloomShows.Current;
-            var activeTab = CurrentTabSelection?.ActiveTab;
+            var activeTab = whatBloomShows?.ActiveTab;
             var selectedBookFolder = _bookSelection.CurrentSelection?.FolderPath;
             request.ReplyWithJson(
                 new

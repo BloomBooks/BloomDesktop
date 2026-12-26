@@ -34,8 +34,8 @@ namespace Bloom.web
 
         /// <summary>
         /// Whether Bloom opens a link. Windows would start whatever program, script or shortcut a link names, and
-        /// a link can come from a book, or from what an AI says. So these are only web pages, email addresses, and
-        /// Bloom's log, which the message about a problem with OneDrive offers.
+        /// a link can come from a book. So these are only web pages, email addresses, and Bloom's log, which
+        /// the message about a problem with OneDrive offers.
         /// </summary>
         internal static bool MayOpen(string href) =>
             Uri.TryCreate(href, UriKind.Absolute, out var uri)

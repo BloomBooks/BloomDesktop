@@ -3,7 +3,6 @@ using System.Threading.Tasks;
 using Bloom.CLI;
 using Newtonsoft.Json;
 using SIL.IO;
-using SIL.Reporting;
 
 namespace Bloom.AiImages
 {
@@ -57,14 +56,9 @@ namespace Bloom.AiImages
                 {
                     reply = await work();
                 }
-                catch (AiImageRuns.RefusedException e)
-                {
-                    reply = e.ToReply();
-                }
                 catch (Exception e)
                 {
-                    Logger.WriteError("external/ai-images failed", e);
-                    reply = new AiImagesReply { Error = e.Message };
+                    reply = AiImageRuns.MakeErrorReply(e);
                 }
                 lock (_lock)
                     _reply = reply;

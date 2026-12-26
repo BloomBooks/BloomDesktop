@@ -108,7 +108,7 @@ namespace Bloom.AiImages
             request.BookFolder = folder;
             if (
                 request.Action is "run" or "apply"
-                && CollectionChooserApi.IsTeamCollectionFolder(Path.GetDirectoryName(folder))
+                && CollectionChooserApi.IsBookInTeamCollection(folder)
             )
                 throw new RefusedException(
                     "This book is in a Team Collection. Ask the person to check it out and use the AI Image Editor in Bloom.",
