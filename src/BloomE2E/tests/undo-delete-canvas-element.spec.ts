@@ -24,6 +24,8 @@ import {
     canvasElements,
     deleteCanvasElement,
     dragPaletteItemOntoCanvas,
+    dragRotateHandle,
+    getCanvasElementRotation,
     selectCanvasElementAt,
 } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
@@ -308,6 +310,31 @@ test.describe("undoing a canvas element deletion", () => {
         await clickUndoButton(page);
 
         await expect(textOf(page, "first")).not.toHaveText("abc");
+        await expect(textOf(page, "second")).toHaveText("Hello again");
+    });
+
+    test("after Undo brings back a text block, the next Undo takes back the turn it was given before the delete", async ({
+        page,
+    }) => {
+        await selectNamed(page, "second");
+        // 88 degrees is within the knob's snap distance of 90.
+        expect(await dragRotateHandle(page, 88)).toBe(90);
+        await deleteNamed(page, "second");
+        await clickUndoButton(page);
+        await expect
+            .poll(async () => getCanvasElementRotation(named(page, "second")), {
+                message: "Undo did not bring the text block back turned.",
+            })
+            .toBe(90);
+
+        await clickUndoButton(page);
+
+        await expect
+            .poll(async () => getCanvasElementRotation(named(page, "second")), {
+                message:
+                    "With the text block back, the next Undo did not take back its turn.",
+            })
+            .toBe(0);
         await expect(textOf(page, "second")).toHaveText("Hello again");
     });
 });

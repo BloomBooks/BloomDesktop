@@ -29,7 +29,8 @@ export interface ICanvasElementDeletionHost {
     /**
      * Finish putting back an element this module has re-inserted in the stacking order and in its
      * family: enforce the ordering rules, number the bubble levels to match the stacking order,
-     * rebuild its source bubbles, refresh Comical and the editing UI.
+     * rebuild its source bubbles, refresh Comical and the editing UI, settle the cover image
+     * designation.
      */
     finishRestoringCanvasElement(element: HTMLElement): void;
 }
@@ -176,7 +177,7 @@ function restoreDeletedCanvasElement(
         const spec = readBubbleSpec(element);
         const place = findPlaceInFamily(deletion);
         if (place) {
-            stayOnOldSideOfFamily(element, place);
+            stayWithFamily(element, place);
             rejoinFamily(element, spec, place, deletion.successorTails);
         } else {
             // None of its family is on the canvas. If it had one, it comes back as a family of
@@ -278,19 +279,22 @@ function findPlaceInFamily(
 }
 
 /**
- * Keep a re-inserted element on the side of its family that it was on. The layer commands move a
- * family as one unit, so a family that has moved since the delete can now be on the other side of
- * the element's old neighbours; the element then goes right beside the family member that its
- * place in the family was worked out from, in family order.
+ * Keep a re-inserted element with its family when the family itself has moved since the delete
+ * (insertAtOldPlace deals with a neighbour from outside the family that has moved). The layer
+ * commands move a family as one unit, so a family that has moved is no longer where the element's
+ * old neighbours are. Either of two things shows that: the element is on the other side of the
+ * family member that its place in the family was worked out from, or it would move the family in
+ * the drawing order (see wouldMoveFamily). The element then goes right beside that family member,
+ * in family order.
  */
-function stayOnOldSideOfFamily(
-    element: HTMLElement,
-    place: IPlaceInFamily,
-): void {
+function stayWithFamily(element: HTMLElement, place: IPlaceInFamily): void {
     const siblings = canvasElementsIn(element.parentElement as HTMLElement);
     const neighbourIsBelow =
         siblings.indexOf(place.neighbour) < siblings.indexOf(element);
-    if (neighbourIsBelow === place.neighbourWasBelow) {
+    if (
+        neighbourIsBelow === place.neighbourWasBelow &&
+        !wouldMoveFamily(element, place)
+    ) {
         return;
     }
     if (place.neighbourIsBefore) {
@@ -298,6 +302,31 @@ function stayOnOldSideOfFamily(
     } else {
         place.neighbour.before(element);
     }
+}
+
+/**
+ * Whether `element`, where it is in the stacking order, would change which elements its family is
+ * drawn above. Comical draws by bubble level, and the host numbers the levels from the stacking
+ * order, taking a family's place from its lowest member (syncBubbleLevelsToDomOrder). So the
+ * element moves the family when it is the lowest member and some other element is below it in the
+ * stack without having a lower level than the family, or the reverse.
+ */
+function wouldMoveFamily(element: HTMLElement, place: IPlaceInFamily): boolean {
+    const all = elementsWithBubbleData(element.parentElement as HTMLElement);
+    const familyLevel = place.level ?? 0;
+    const levelsBelowInStack = new Set(
+        all.slice(0, all.indexOf(element)).map(levelOf),
+    );
+    if (levelsBelowInStack.has(familyLevel)) {
+        // A member of the family is lower, and the family keeps its place from that one.
+        return false;
+    }
+    return all.some(
+        (other) =>
+            other !== element &&
+            levelsBelowInStack.has(levelOf(other)) !==
+                levelOf(other) < familyLevel,
+    );
 }
 
 /**
@@ -355,11 +384,14 @@ function elementsWithBubbleData(canvas: HTMLElement): HTMLElement[] {
     );
 }
 
+/** The bubble level of a canvas element that has bubble data. */
+function levelOf(element: HTMLElement): number {
+    return readBubbleSpec(element).level ?? 0;
+}
+
 /** A bubble level that no canvas element on `canvas` has. */
 function unusedLevel(canvas: HTMLElement): number {
-    const levels = elementsWithBubbleData(canvas).map(
-        (element) => readBubbleSpec(element).level ?? 0,
-    );
+    const levels = elementsWithBubbleData(canvas).map(levelOf);
     return Math.max(0, ...levels) + 1;
 }
 

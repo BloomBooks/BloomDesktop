@@ -47,6 +47,16 @@ vi.mock("comicaljs", () => {
 // These imports deliberately come after the vi.mock call above, so that the module graph they
 // pull in gets the stubbed comicaljs.
 import { CanvasElementManager } from "./CanvasElementManager";
+import {
+    getCanvasElementRotation,
+    setCanvasElementRotation,
+} from "./canvasElementRotation";
+import { moveCanvasElementInZOrder } from "./CanvasElementZOrder";
+import {
+    clearImageOperationUndoState,
+    pushUndoForCanvasElementRotation,
+    undoImageOperation,
+} from "../ImageUndoManager";
 import { theOneUndoStack } from "../../undo/UndoStack";
 
 let canvas: HTMLElement;
@@ -124,8 +134,15 @@ describe("undoing a canvas element deletion through CanvasElementManager", () =>
     let manager: CanvasElementManager;
     beforeAll(() => {
         manager = new CanvasElementManager();
-        // Rebuilding the editing UI needs the whole editor; it isn't what we're testing.
-        manager.refreshCanvasElementEditing = () => {};
+        // Rebuilding the editing UI needs the whole editor; it isn't what we're testing. The
+        // stand-in does the one thing of it that these tests can see: with an element to set up,
+        // it goes through page setup, which clears the picture undo steps
+        // (initializeCanvasElementEditing).
+        manager.refreshCanvasElementEditing = (_canvas, bubble) => {
+            if (bubble) {
+                clearImageOperationUndoState();
+            }
+        };
     });
     beforeEach(() => {
         theOneUndoStack.clear();
@@ -215,6 +232,99 @@ describe("undoing a canvas element deletion through CanvasElementManager", () =>
         expect(levelOf("other")).toBeLessThan(levelOf("top"));
         expect(levelOf("head")).toBeLessThan(levelOf("other"));
         expect(levelOf("child")).toBe(levelOf("head"));
+    });
+
+    test("a bubble restored after its family was brought to the front is drawn at the front with it", () => {
+        setUpCanvas([
+            { id: "head", level: 1, order: 1 },
+            { id: "other", level: 2 },
+            { id: "child", level: 1, order: 2 },
+            { id: "front", level: 3 },
+        ]);
+
+        manager.deleteCanvasElement(el("head"));
+        expect(moveCanvasElementInZOrder(el("child"), "front")).toBe(true);
+        // sanity check: the child is drawn above everything
+        expect(stackingOrder()).toEqual(["other", "front", "child"]);
+        expect(levelOf("front")).toBeLessThan(levelOf("child"));
+
+        void theOneUndoStack.undo();
+
+        expect(stackingOrder()).toEqual(["other", "front", "head", "child"]);
+        expect(levelOf("front")).toBeLessThan(levelOf("child"));
+        expect(levelOf("head")).toBe(levelOf("child"));
+    });
+
+    // A custom front cover with these pictures, bottom of the stack first; `thumbnail` is the one
+    // that "Use for book thumbnail" has marked.
+    function setUpCoverWithPictures(ids: string[], thumbnail: string): void {
+        setUpCanvas(
+            ids.map((id) => ({
+                id,
+                content: `<div class="bloom-imageContainer"><img src="${id}.png" /></div>`,
+            })),
+        );
+        document
+            .querySelector(".bloom-page")!
+            .classList.add("bloom-customLayout", "outsideFrontCover");
+        el(thumbnail)
+            .querySelector("img")!
+            .setAttribute("data-book", "coverImage");
+    }
+
+    // The ids of the pictures marked as the book's thumbnail.
+    function thumbnails(): string[] {
+        return Array.from(
+            document.querySelectorAll('img[data-book="coverImage"]'),
+        ).map((img) => img.closest(".bloom-canvas-element")!.id);
+    }
+
+    test("a deleted picture that was the book's thumbnail is the thumbnail again after undo", () => {
+        setUpCoverWithPictures(["a", "b"], "b");
+
+        manager.deleteCanvasElement(el("b"));
+        // The delete hands the mark to a picture that is left.
+        expect(thumbnails()).toEqual(["a"]);
+
+        void theOneUndoStack.undo();
+
+        expect(thumbnails()).toEqual(["b"]);
+
+        void theOneUndoStack.redo();
+        expect(thumbnails()).toEqual(["a"]);
+        void theOneUndoStack.undo();
+        expect(thumbnails()).toEqual(["b"]);
+    });
+
+    test("a thumbnail chosen after the delete stays the thumbnail when the delete is undone", () => {
+        setUpCoverWithPictures(["a", "b", "c"], "b");
+
+        manager.deleteCanvasElement(el("b"));
+        // sanity check
+        expect(thumbnails()).toEqual(["a"]);
+        // "Use for book thumbnail" on c.
+        el("a").querySelector("img")!.removeAttribute("data-book");
+        el("c").querySelector("img")!.setAttribute("data-book", "coverImage");
+
+        void theOneUndoStack.undo();
+
+        expect(stackingOrder()).toEqual(["a", "b", "c"]);
+        expect(thumbnails()).toEqual(["c"]);
+    });
+
+    test("undoing a delete leaves the picture undo steps recorded before it", () => {
+        setUpCanvas([{ id: "text", content: textBox("") }, { id: "other" }]);
+        // A drag of the rotation handle on "text", recorded as the drag ends.
+        setCanvasElementRotation(el("text"), 45);
+        pushUndoForCanvasElementRotation(el("text"), 0);
+
+        manager.deleteCanvasElement(el("text"));
+        void theOneUndoStack.undo();
+        // sanity check: it is back, still rotated
+        expect(getCanvasElementRotation(el("text"))).toBe(45);
+
+        expect(undoImageOperation()).toBe(true);
+        expect(getCanvasElementRotation(el("text"))).toBe(0);
     });
 
     test("in a drag game, a fixed piece restored after a draggable was added goes below the draggable", () => {

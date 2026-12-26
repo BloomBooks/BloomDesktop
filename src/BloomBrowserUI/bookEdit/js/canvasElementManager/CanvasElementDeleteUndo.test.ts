@@ -390,6 +390,26 @@ describe("undoing a canvas element deletion: comic families", () => {
         expect(readSpec(el("child"))).toMatchObject({ level: 3, order: 2 });
     });
 
+    test("goes back above the family member it was above when that member has moved past its old neighbours", () => {
+        // A child bubble is appended to the canvas when it is made, so "x" is between the two.
+        setUpCanvas([
+            ["head", { level: 1, order: 1 }],
+            ["x", { level: 2 }],
+            ["child", { level: 1, order: 2 }],
+        ]);
+        deleteElement("child");
+        // Bring to Front on the head: it moves above "x", and the levels follow.
+        canvas.appendChild(el("head"));
+        changeSpec("x", { level: 1 });
+        changeSpec("head", { level: 2 });
+
+        undo();
+
+        // Its old neighbour "x" would put the child below the head, which it was above.
+        expect(stackingOrder()).toEqual(["x", "head", "child"]);
+        expect(readSpec(el("child"))).toMatchObject({ level: 2, order: 2 });
+    });
+
     test("stays beside the family member it was next to when the element above it has moved", () => {
         setUpCanvas([
             ["head", { level: 1, order: 1 }],
@@ -409,6 +429,33 @@ describe("undoing a canvas element deletion: comic families", () => {
         expect(readSpec(el("child"))).toMatchObject({ level: 1, order: 2 });
     });
 
+    test("goes back beside its family when the family has moved to the front without passing its old place", () => {
+        // A child bubble is appended to the canvas when it is made, so the family straddles
+        // "other", and the head's old place is below everything the child can move past.
+        setUpCanvas([
+            ["head", { level: 1, order: 1 }],
+            ["other", { level: 2 }],
+            ["child", { level: 1, order: 2 }],
+            ["front", { level: 3 }],
+        ]);
+        deleteElement("head");
+        // sanity check: the child is the whole family now, at the family's level
+        expect(readSpec(el("child"))).toMatchObject({ level: 1, order: 1 });
+        // Bring to Front on the child: it moves above "front", and the levels follow.
+        canvas.appendChild(el("child"));
+        changeSpec("other", { level: 1 });
+        changeSpec("front", { level: 2 });
+        changeSpec("child", { level: 3 });
+
+        undo();
+
+        // Below "other", the head would take the family back behind both other elements: the
+        // host numbers a family's level from its lowest member.
+        expect(stackingOrder()).toEqual(["other", "front", "head", "child"]);
+        expect(readSpec(el("head"))).toMatchObject({ level: 3, order: 1 });
+        expect(readSpec(el("child"))).toMatchObject({ level: 3, order: 2 });
+    });
+
     test("stays where it was among its neighbours when its family has not moved", () => {
         // A child bubble is appended to the canvas when it is made, so a family can straddle
         // another element.
@@ -422,6 +469,22 @@ describe("undoing a canvas element deletion: comic families", () => {
         undo();
 
         expect(stackingOrder()).toEqual(["head", "other", "child"]);
+        expect(readSpec(el("child"))).toMatchObject({ level: 1, order: 2 });
+    });
+
+    test("a head whose family has not moved goes back below the element the family straddles", () => {
+        setUpCanvas([
+            ["head", { level: 1, order: 1 }],
+            ["other", { level: 2 }],
+            ["child", { level: 1, order: 2 }],
+            ["front", { level: 3 }],
+        ]);
+        deleteElement("head");
+
+        undo();
+
+        expect(stackingOrder()).toEqual(["head", "other", "child", "front"]);
+        expect(readSpec(el("head"))).toMatchObject({ level: 1, order: 1 });
         expect(readSpec(el("child"))).toMatchObject({ level: 1, order: 2 });
     });
 });
