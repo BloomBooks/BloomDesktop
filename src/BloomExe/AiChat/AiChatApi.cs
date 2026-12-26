@@ -1421,6 +1421,9 @@ namespace Bloom.AiChat
             {
                 using var folder = new TemporaryFolder("BloomAiTranscript" + Guid.NewGuid());
                 var files = new string[0];
+                // These connect the report to the analytics events.
+                var details =
+                    $"Assistant request {work.RequestId} in conversation {work.ConversationId}";
                 try
                 {
                     files = AiTranscript.MakeFiles(
@@ -1437,12 +1440,9 @@ namespace Bloom.AiChat
                         "AI chat could not add the transcript to a problem report",
                         e
                     );
+                    details += $"\nThe transcript is missing: {e.Message}";
                 }
-                // These connect the report to the analytics events.
-                ShowProblemReport(
-                    $"Assistant request {work.RequestId} in conversation {work.ConversationId}",
-                    files
-                );
+                ShowProblemReport(details, files);
             });
         }
 

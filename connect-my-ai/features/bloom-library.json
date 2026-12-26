@@ -133,6 +133,23 @@
             "how": "Bloom.exe download, with the address of the book's page"
         },
         {
+            "id": "no-library-search",
+            "name": "Have the AI search bloomlibrary.org",
+            "bloomCannot": true,
+            "says": [
+                "find me books about goats",
+                "are there books on this topic",
+                "which books on this subject exist",
+                "look for stories about animals online",
+                "search Bloom Library",
+                "recommend a book"
+            ],
+            "where": "Planned for a later Bloom. The person can look at https://bloomlibrary.org and give the AI the link of a book",
+            "see": "core/shared-books-and-uploading.md#getting-a-book-from-bloomlibraryorg",
+            "agent": "person",
+            "note": "The AI must name no books from memory. It can offer to make a book on the topic."
+        },
+        {
             "id": "delete-from-library",
             "name": "Take a book off bloomlibrary.org",
             "says": [

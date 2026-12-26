@@ -20,7 +20,7 @@ import {
 import { ExperimentalBadge } from "../experimentalBadge";
 import { useGetFeatureStatus } from "../featureStatus";
 import { RequiresSubscriptionNotice } from "../requiresSubscription";
-import { AiChatComposer } from "./AiChatComposer";
+import { AiChatComposer, SelectedBook } from "./AiChatComposer";
 import { AiChatList } from "./AiChatList";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatSettings } from "./AiChatSettings";
@@ -199,6 +199,7 @@ const OpenSidebar: React.FunctionComponent = () => {
         content = (
             <>
                 <AiChatMessages conversation={conversation} />
+                <SelectedBook />
                 <AiChatComposer
                     status={conversation.status}
                     unsent={conversation.unsent}

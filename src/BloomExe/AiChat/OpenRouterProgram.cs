@@ -31,14 +31,10 @@ namespace Bloom.AiChat
         /// hundreds, and we have tried few, so here a model that we do not know is not good enough.
         /// </summary>
         /// <remarks>
-        /// In December 2026, at medium thinking and each through this class, with what one request cost:
-        /// - Gemini Helium: three French quizzes of three were right (30 to 41 cents), and a practice book (about 50). Of three
-        ///   pairs of joined speech bubbles (about 30 to 65), one was right, one had its tail across the speaker's face, and one
-        ///   was not made, because of a wrong quote that the guide's validator has reported since then.
-        /// - Kimi K3.2 Flash: two quizzes of two and a practice book were right, for 2 to 4 cents each, but both pairs of
-        ///   bubbles had the tail across the face. Try it again: it had been out for one day.
-        /// - Claude Haiku 5.5: a quiz was right (3 cents), but the tail of the bubbles ended in the hair (4 cents).
-        /// - Claude Sonnet 5.6: only bubbles, whose tail ended beside the eye (35 cents).
+        /// On 26 December 2026, all at medium thinking, each model made a landscape version, a quiz and a game of the same book:
+        /// - Gemini Helium did each well, for 21 to 30 US cents a job, in 2 to 5 minutes.
+        /// - Kimi K3.2 Flash did 2 quizzes of 2, 2 games of 2 and 3 landscape versions of 4 well, for 2 to 12 cents a job. A game
+        ///   took it 8 to 9 minutes, and the other jobs 2 to 5.
         /// </remarks>
         internal static readonly IReadOnlyList<AiModel> Models = new[]
         {
@@ -49,6 +45,14 @@ namespace Bloom.AiChat
                 name = "Gemini Helium",
                 description = "Google’s fast model, which does well with books.",
                 thinkingLevels = new List<string> { "medium", "high" },
+            },
+            new AiModel
+            {
+                id = "moonshotai/kimi-k3.2-flash",
+                exactId = "kimi-k3.2-flash",
+                name = "Kimi K3.2 Flash",
+                description = "Low cost, but slow. A game can take about 10 minutes.",
+                thinkingLevels = new List<string> { "medium" },
             },
         };
 
