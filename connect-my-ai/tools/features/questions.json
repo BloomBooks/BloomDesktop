@@ -169,6 +169,11 @@
         "wants": "delete-from-library"
     },
     {
+        "person": "Do you know any good books about malaria that we could use?",
+        "words": "find books about malaria",
+        "wants": "no-library-search"
+    },
+    {
         "person": "I don't want numbers at the bottom of the pages.",
         "words": "hide page numbers",
         "wants": "page-numbers"

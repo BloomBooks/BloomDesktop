@@ -19,7 +19,7 @@ const kStyles =
 /** Bloom's "browser" folder with one template book that has a game for each orientation. */
 function makeBrowser(root) {
     const game = (id, orientation) =>
-        `<div class="bloom-page numberedPage" id="${id}" data-page="extra" data-feature="game" data-pagelineage="old" data-initial-page-orientation="${orientation}" data-correct-sound="yes.webm"><div class="pageLabel" lang="en">
+        `<div class="bloom-page numberedPage" id="${id}" data-page="extra" data-feature="game" data-tool-id="game" data-pagelineage="old" data-initial-page-orientation="${orientation}" data-correct-sound="yes.webm"><div class="pageLabel" lang="en">
             Order  Words</div><div class="pageDescription" lang="en">Sort them</div><div class="marginBox"><img id="i1" src="smile%20big.gif"></img><div class="bloom-editable Header-style" lang="en"><p>Hi</p></div></div></div>`;
     const browser = path.join(root, "browser");
     const folder = path.join(browser, "templates/template books/Games");
@@ -118,9 +118,34 @@ test("a game that was drawn for a phone is fitted to the pages of the book", (t)
     // A5 is 559 by 794 pixels, so all grows by 794 / 672.
     assert.ok(
         read().includes(
-            'style="left: 175px; top: 0px; width: 90%; height: 12px; touch-action: none;"',
+            'style="left: 175px; top: 0px; width: 402px; height: 12px; touch-action: none;"',
         ),
     );
+});
+
+test("a game gets Bloom's usual colors, unless its template page has others", (t) => {
+    const { book, read, browser } = setUp(t);
+    const themesOfNewPage = () => {
+        const { ids } = addPage(book, "Order Words", { write: true, browser });
+        const added = all(parseBook(read()), (n) => attr(n, "id") === ids[0]);
+        return attr(added[0], "class").match(/game-theme-\S+/g);
+    };
+    assert.deepEqual(themesOfNewPage(), ["game-theme-blue-on-white"]);
+
+    const file = path.join(
+        browser,
+        "templates/template books/Games/Games.html",
+    );
+    fs.writeFileSync(
+        file,
+        fs
+            .readFileSync(file, "utf8")
+            .replaceAll(
+                'class="bloom-page',
+                'class="game-theme-coral-reef bloom-page',
+            ),
+    );
+    assert.deepEqual(themesOfNewPage(), ["game-theme-coral-reef"]);
 });
 
 test("a second page of the kind repeats neither the stylesheet nor the styles, and goes to the end", (t) => {

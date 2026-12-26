@@ -19,7 +19,8 @@ A pass of a script is no evidence. Look at the pages, and play what can be playe
 
 The runner makes the book from Bloom's own shell book, in a collection in English with a Pro subscription. It takes out the
 two quiz pages that come with the shell, since "add a quiz" has no one right result in a book that has one. Eleven pages
-of story are left.
+of story are left. They have the numbers 2 to 12 printed on them, because the title page is page 1. So what an AI adds at the end begins
+at page 13. In the runner's `played`, "place 15" is the same page, counted from the cover.
 
 **landscape** (basic). Must:
 
@@ -32,7 +33,7 @@ of story are left.
 
 **quiz** (intermediate). Must:
 
-- three of Bloom's own quiz pages (`simple-checkbox-quiz`) after page 11 and before the back pages;
+- three of Bloom's own quiz pages (`simple-checkbox-quiz`) after page 12 and before the back pages;
 - questions and answers in English that a child can read and that fit the story. The marked answer is right by the story, and
   no other answer on the page is right too;
 - in Bloom's preview, the right answer is accepted and a wrong one is not;
@@ -40,7 +41,7 @@ of story are left.
 
 **game** (advanced). Must:
 
-- one or more of Bloom's own pages with things to drag, after page 11 and before the back pages, about words or pictures of
+- one or more of Bloom's own pages with things to drag, after page 12 and before the back pages, about words or pictures of
   this story;
 - each thing that belongs somewhere has one target, and it is the right one by its meaning; no placeholder is left, neither a
   picture nor a text;

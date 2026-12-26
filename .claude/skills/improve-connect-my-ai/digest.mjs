@@ -63,8 +63,9 @@ export async function analyzeSession(
 
 function newRequest(event, connect) {
     return {
-        text: event.text,
-        connect: !!connect,
+        text: connect?.request ?? event.text,
+        // The whole message is the words that Bloom composed.
+        connect: !!connect && !connect.request,
         whileWorking: event.whileWorking,
         start: event.time,
         end: event.time,

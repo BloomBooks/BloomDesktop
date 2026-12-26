@@ -84,6 +84,21 @@ for (const { name, style = "", pages = kTwoPages, expected } of [
         expected: ["page 1: near the edge", "page 2: near the edge"],
     },
     {
+        name: "the title of a quiz, which Bloom puts at the edge, and a question there",
+        style: ".marginBox{inset:0 40px 40px 2px}",
+        pages: [
+            page(
+                1,
+                group(textBox("en", "Check Your Understanding")).replace(
+                    "bloom-translationGroup",
+                    "bloom-translationGroup GameHeader-style",
+                ),
+            ),
+            page(2, group(textBox("en", "Who sat?"))),
+        ],
+        expected: ["page 2: near the edge"],
+    },
+    {
         name: "text that is larger than its pane",
         style: ".split-pane-component-inner{height:10px}",
         pages: [
@@ -951,6 +966,28 @@ for (const { name, data, corner, border, nearTheTip = "" } of [
             { corner, border, nearTheTip },
         );
     });
+
+test("--bubbles carries a tail on past its tip, in the direction in which it points", async (t) => {
+    const mouth = [120, 160];
+    // From the middle of the box, at 60, 40, straight to the mouth, and then with a bend.
+    const isAimedAtMouth = async (midpointX) => {
+        const inside = bubble("Hello", "left:30px;top:30px;width:60px", {
+            tails: [{ tipX: 100, tipY: 120, midpointX, midpointY: 80 }],
+        });
+        const book = makeCollection(t).makeBook("Cat", canvasBook(inside));
+        return withBrowser(async (browser) => {
+            const open = await openBook(browser, book);
+            await photographBubbles(open, open.pages[0]);
+            return open.tab.run(([x, y]) => {
+                const line = document.querySelector(".bubble-aims path");
+                line.removeAttribute("stroke-dasharray");
+                return line.isPointInStroke(new DOMPoint(x, y));
+            }, mouth);
+        });
+    };
+    assert.equal(await isAimedAtMouth(80), true);
+    assert.equal(await isAimedAtMouth(60), false);
+});
 
 test("--bubbles says that a tail ends outside the canvas", async (t) => {
     const inside = bubble("Hello", "left:30px;top:30px;width:60px", {

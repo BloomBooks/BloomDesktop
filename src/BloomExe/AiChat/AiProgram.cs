@@ -162,10 +162,11 @@ namespace Bloom.AiChat
         public abstract AiAssistant CreateAssistant(IAiAssistantListener listener);
 
         /// <summary>
-        /// Delete the conversations that the program has kept for longer than this for Bloom, if it does not do that by
-        /// itself.
+        /// Whether the program still has a conversation that it can go on with.
         /// </summary>
-        public virtual void DeleteOldConversations(TimeSpan age) { }
+        /// <param name="folder">see AiAccount.id</param>
+        /// <param name="sessionId">see AiAssistant.SessionId</param>
+        public abstract bool HasConversation(string folder, string sessionId);
 
         /// <summary>
         /// Ask the program who is signed in, and whether that account has a good model. Returns null if nobody is.

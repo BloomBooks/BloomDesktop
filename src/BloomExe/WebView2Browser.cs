@@ -99,8 +99,8 @@ namespace Bloom
 
         /// <summary>
         /// Create a browser, with its own new environment, for OffScreenBrowser. Normally the pages it
-        /// shows send requests only to Bloom's own server, so it skips the proxy (see InitWebView). As with the
-        /// default constructor, initialization is kicked off unawaited; callers wait on
+        /// shows send requests only to Bloom's own server, so it skips the proxy (see InitWebView).
+        /// As with the default constructor, initialization is kicked off unawaited; callers wait on
         /// <see cref="IsReadyToNavigate"/> before navigating.
         /// </summary>
         internal static WebView2Browser CreateForOffScreenUse(bool contactsOnlyBloomServer)

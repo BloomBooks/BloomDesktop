@@ -92,52 +92,13 @@ namespace Bloom.AiChat
         }
 
         private static string Folder =>
-            Path.Combine(ProjectContext.AppDataPath, "Gemini for the AI Helper");
+            Path.Combine(ProjectContext.AppDataPath, "Gemini for the Assistant");
 
         /// <inheritdoc />
-        public override void DeleteOldConversations(TimeSpan age) =>
-            DeleteOldConversations(Folder, age);
-
-        /// <summary>
-        /// Delete old conversations with their pictures. The conversation with the id X has conversations/X.db (and
-        /// X.db-wal, X.db-shm), brain/X and annotations/X.pbtxt. Everything else in the folder stays.
-        /// "agy conversations clean" cannot do this, because it only knows agy's usual folder.
-        /// </summary>
-        internal static void DeleteOldConversations(string folder, TimeSpan age)
-        {
-            var places = new[] { "conversations", "brain", "annotations" }
-                .Select(name => Path.Combine(folder, "antigravity-cli", name))
-                .Where(Directory.Exists);
-            var conversations = places
-                .SelectMany(Directory.EnumerateFileSystemEntries)
-                .Where(path => Guid.TryParseExact(GetConversationId(path), "D", out _))
-                .GroupBy(GetConversationId)
-                .Where(paths =>
-                    paths.All(path => DateTime.UtcNow - Directory.GetLastWriteTimeUtc(path) > age)
-                )
-                .ToList();
-            foreach (var paths in conversations)
-            {
-                try
-                {
-                    // In the order of the places, so that the rest stays if the database is still in use.
-                    foreach (var path in paths)
-                    {
-                        if (Directory.Exists(path))
-                            RobustIO.DeleteDirectoryAndContents(path);
-                        else
-                            RobustFile.Delete(path);
-                    }
-                }
-                catch (Exception e)
-                {
-                    Logger.WriteError("AI chat could not delete an old conversation of Gemini", e);
-                }
-            }
-        }
-
-        private static string GetConversationId(string path) =>
-            Path.GetFileName(path).Split('.')[0];
+        public override bool HasConversation(string folder, string sessionId) =>
+            RobustFile.Exists(
+                Path.Combine(Folder, "antigravity-cli", "conversations", sessionId + ".db")
+            );
 
         private static void WriteSettings(string folder, IEnumerable<string> allowed)
         {

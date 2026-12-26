@@ -134,9 +134,16 @@ function fitEdits(page, sizeClass) {
                     n,
                     "style",
                     attr(n, "style").replace(
-                        /\b(left|top|width|height)\s*:\s*(-?[\d.]+)px/g,
-                        (_, name, value) =>
-                            `${name}: ${Math.round((start[name] ?? 0) + value * scale)}px`,
+                        /\b(left|top|width|height)\s*:\s*(-?[\d.]+)(px|%)/g,
+                        (_, name, value, unit) => {
+                            // A percentage, as of the sentence of Order Words, is of the drawing and not of the page.
+                            const whole = /left|width/.test(name)
+                                ? width
+                                : height;
+                            const drawn =
+                                unit === "%" ? (value / 100) * whole : value;
+                            return `${name}: ${Math.round((start[name] ?? 0) + drawn * scale)}px`;
+                        },
                     ),
                 ),
             );
@@ -144,6 +151,13 @@ function fitEdits(page, sizeClass) {
 }
 const pixels = (style, name) =>
     Number(style?.match(new RegExp(`\\b${name}\\s*:\\s*([\\d.]+)px`))?.[1]);
+
+/** The colors of a game whose template page names none, as in Bloom. Without them its buttons cannot be seen. See ThemeChooser.tsx. */
+const themeFor = (page) =>
+    attr(page, "data-tool-id") === "game" &&
+    !classes(page).some((c) => c.startsWith("game-theme-"))
+        ? ["game-theme-blue-on-white"]
+        : [];
 
 /** The template page as it goes into the book: { id, html }. */
 function makePage({ page, html }, sizeClass) {
@@ -158,6 +172,7 @@ function makePage({ page, html }, sizeClass) {
             [
                 ...classes(page).filter((c) => !kSizeClass.test(c)),
                 sizeClass,
+                ...themeFor(page),
             ].join(" "),
         ),
         attrEdit(

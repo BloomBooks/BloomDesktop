@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 
@@ -14,6 +15,10 @@ namespace Bloom.AiChat
 
         protected string CollectionFolder { get; private set; }
         protected string WorkFolder { get; private set; }
+
+        // A program can use its ids again when it goes on with an old conversation, of which the chat shows what they stood
+        // for before.
+        protected readonly string IdPrefix = Guid.NewGuid() + "-";
 
         // The text so far of each thing that the AI is saying, by its id.
         private readonly Dictionary<string, string> _texts = new Dictionary<string, string>();
@@ -80,7 +85,7 @@ namespace Bloom.AiChat
         protected void AddToText(string textId, string more)
         {
             _texts[textId] = _texts.GetValueOrDefault(textId, "") + more;
-            Listener.OnText(this, textId, _texts[textId]);
+            Listener.OnText(this, IdPrefix + textId, _texts[textId]);
         }
 
         /// <summary>The AI will add nothing to what it has said so far.</summary>

@@ -33,6 +33,10 @@ namespace BloomTests.AiChat
             public int NoGoodModelCount;
             public List<AiUsageLimit> Usage;
 
+            public int ReadyCount;
+
+            public void OnReady(AiAssistant from) => ReadyCount++;
+
             public void OnText(AiAssistant from, string textId, string textSoFar) =>
                 Texts.Add((textId, textSoFar));
 
@@ -70,6 +74,7 @@ namespace BloomTests.AiChat
             public void OnExited(AiAssistant from, string problem, string category = null)
             {
                 Assert.That(Exits, Is.Not.Null, "No program was running");
+                Categories.Add(category);
                 Exits.Add(problem);
             }
         }
@@ -272,6 +277,55 @@ namespace BloomTests.AiChat
             );
 
         [Test]
+        public void Claude_GoesOnWithAnOldConversation()
+        {
+            Assert.That(_claude.Arguments, Has.None.EqualTo("--resume"));
+            _claude.SessionId = "s1";
+            Assert.That(
+                _claude.Arguments.SkipWhile(a => a != "--resume"),
+                Is.EqualTo(new[] { "--resume", "s1" })
+            );
+        }
+
+        [Test]
+        public void Codex_GoesOnWithAnOldConversation_OnlyWhenThereIsAMessage()
+        {
+            _codex.SessionId = "t1";
+            _codex.Receive("{id:0,result:{}}");
+            _codex.Receive("{id:4,result:{account:{type:'chatgpt',planType:'plus'}}}");
+            ReceiveModelsOfCodex("gpt-9-astra*");
+            Assert.That(MethodsWrittenByCodex, Has.None.StartsWith("thread/"));
+
+            _codex.Send("hello", new string[0]);
+
+            Assert.That(MethodsWrittenByCodex.Last(), Is.EqualTo("thread/resume"));
+            Assert.That((string)_codex.Written.Last()["params"]["threadId"], Is.EqualTo("t1"));
+        }
+
+        [TestCase(null, "session/new")]
+        [TestCase("s1", "session/resume")]
+        public void Gemini_GoesOnWithAnOldConversation(string session, string expectedMethod)
+        {
+            _gemini.SessionId = session;
+            _gemini.Receive("{id:0,result:{}}");
+            Assert.That(
+                (string)_gemini.GetWritten(expectedMethod).Single()["sessionId"],
+                Is.EqualTo(session)
+            );
+        }
+
+        [Test]
+        public void ProgramUsesItsIdsAgain_InAnOldConversation_TheyAreOtherMessages()
+        {
+            using var later = new CodexForTest(_listener);
+            foreach (var codex in new[] { _codex, later })
+                codex.Receive(
+                    "{method:'item/completed',params:{item:{type:'agentMessage',id:'item-1',text:'Hello'}}}"
+                );
+            Assert.That(_listener.Texts.Select(t => t.id).Distinct().Count(), Is.EqualTo(2));
+        }
+
+        [Test]
         public void Claude_NoLongerOffersTheChosenModel_UsesTheUsualOne_FromTheFirstMessageOn()
         {
             _claude.Use("claude-opus-3", "low");
@@ -294,6 +348,36 @@ namespace BloomTests.AiChat
             Assert.That(_listener.NoGoodModelCount, Is.EqualTo(1));
             Assert.That(_listener.Models, Is.Null);
             Assert.That(_claude.Written, Is.Empty);
+        }
+
+        // What Claude Code 2.1.358 tells.
+        [TestCase("tokenSource:'none',apiProvider:'firstParty'", false)]
+        [TestCase(
+            "email:'ann@example.com',subscriptionType:'Claude Team',apiProvider:'firstParty'",
+            true
+        )]
+        [TestCase(
+            "tokenSource:'none',apiKeySource:'ANTHROPIC_API_KEY',apiProvider:'firstParty'",
+            true
+        )]
+        [TestCase("tokenSource:'none',apiProvider:'bedrock'", true)]
+        public void Claude_Starts_SaysAtOnceIfNobodyIsSignedIn(string account, bool isSignedIn)
+        {
+            _listener.Exits = new List<string>();
+            _claude.Receive(
+                "{type:'control_response',response:{subtype:'success',request_id:'initialize1',"
+                    + "response:{account:{"
+                    + account
+                    + "},models:[{value:'opus'}]}}}"
+            );
+            Assert.That(_listener.ReadyCount, Is.EqualTo(isSignedIn ? 1 : 0));
+            Assert.That(_listener.Exits.Count, Is.EqualTo(isSignedIn ? 0 : 1));
+            if (!isSignedIn)
+            {
+                Assert.That(_listener.Exits[0], Does.Contain("not signed in to Claude Code"));
+                Assert.That(_listener.Categories, Is.EqualTo(new[] { "not-signed-in" }));
+            }
+            Assert.That(_claude.Written, Is.Empty, "a model gets nothing before the person asks");
         }
 
         [TestCase("subtype:'error',error:'unknown request'")]
@@ -398,6 +482,61 @@ namespace BloomTests.AiChat
                     + "]}}"
             );
 
+        private string[] MethodsWrittenByCodex =>
+            _codex.Written.Select(w => (string)w["method"]).ToArray();
+
+        [Test]
+        public void Codex_OpensTheConversationOnlyForAMessage_BecauseThatReachesOpenAi()
+        {
+            _codex.Receive("{id:0,result:{}}");
+            _codex.Receive("{id:4,result:{account:{type:'chatgpt',planType:'plus'}}}");
+            ReceiveModelsOfCodex("gpt-9-astra*");
+            Assert.That(_listener.ReadyCount, Is.EqualTo(1));
+            Assert.That(
+                MethodsWrittenByCodex,
+                Is.EqualTo(new[] { "initialized", "account/read", "model/list" })
+            );
+            _codex.Written.Clear();
+
+            _codex.Send("hello", new string[0]);
+            Assert.That(MethodsWrittenByCodex, Is.EqualTo(new[] { "thread/start" }));
+            _codex.Receive("{id:1,result:{thread:{id:'t'}}}");
+            Assert.That(MethodsWrittenByCodex, Is.EqualTo(new[] { "thread/start", "turn/start" }));
+            Assert.That(
+                (string)_codex.Written.Last()["params"]["input"][0]["text"],
+                Is.EqualTo("hello")
+            );
+        }
+
+        // The first is what Codex answers when nobody is signed in.
+        [TestCase("result:{account:null,requiresOpenaiAuth:true}", false)]
+        [TestCase("result:{account:null,requiresOpenaiAuth:false}", true)]
+        // Such as without the internet.
+        [TestCase("error:{code:-32603,message:'workspace routing discovery failed'}", true)]
+        public void Codex_Starts_SaysAtOnceIfNobodyIsSignedIn(string reply, bool goesOn)
+        {
+            _listener.Exits = new List<string>();
+            _codex.Receive("{id:4," + reply + "}");
+            Assert.That(MethodsWrittenByCodex.Contains("model/list"), Is.EqualTo(goesOn));
+            Assert.That(_listener.Exits.Count, Is.EqualTo(goesOn ? 0 : 1));
+            if (!goesOn)
+                Assert.That(_listener.Categories, Is.EqualTo(new[] { "not-signed-in" }));
+        }
+
+        [Test]
+        public void Codex_StoppedBeforeTheConversationIsOpen_DropsTheMessage()
+        {
+            ReceiveModelsOfCodex("gpt-9-astra*");
+            _codex.Send("do it", new string[0]);
+            _codex.Interrupt();
+            Assert.That(_listener.Problems, Is.EqualTo(new string[] { null }));
+
+            _codex.Receive("{id:1,result:{thread:{id:'t'}}}");
+            Assert.That(MethodsWrittenByCodex, Does.Not.Contain("turn/start"));
+            _codex.Send("something else", new string[0]);
+            Assert.That(MethodsWrittenByCodex.Count(m => m == "turn/start"), Is.EqualTo(1));
+        }
+
         [Test]
         public void Codex_Usage_TellsPlan()
         {
@@ -494,16 +633,10 @@ namespace BloomTests.AiChat
                 "{method:'item/completed',params:{item:{type:'agentMessage',id:'a',text:'Hello'}}}"
             );
             Assert.That(
-                _listener.Texts,
-                Is.EqualTo(
-                    new[]
-                    {
-                        (id: "a", text: "Hel"),
-                        (id: "a", text: "Hello"),
-                        (id: "a", text: "Hello"),
-                    }
-                )
+                _listener.Texts.Select(t => t.text),
+                Is.EqualTo(new[] { "Hel", "Hello", "Hello" })
             );
+            Assert.That(_listener.Texts.Select(t => t.id).Distinct().Count(), Is.EqualTo(1));
         }
 
         [TestCase("{status:'completed'}", null)]
@@ -515,17 +648,12 @@ namespace BloomTests.AiChat
             Assert.That(_listener.Problems, Is.EqualTo(new[] { expectedProblem }));
         }
 
-        [TestCase(true)]
-        [TestCase(false)]
-        public void Codex_StoppedBeforeItsTurnHasAnId_StopsThatTurnButNotTheNext(bool threadIsOpen)
+        [Test]
+        public void Codex_StoppedBeforeItsTurnHasAnId_StopsThatTurnButNotTheNext()
         {
-            const string kThreadIsOpen = "{id:1,result:{thread:{id:'t'}}}";
-            if (threadIsOpen)
-                _codex.Receive(kThreadIsOpen);
+            _codex.Receive("{id:1,result:{thread:{id:'t'}}}");
             _codex.Send("do it", new string[0]);
             _codex.Interrupt();
-            if (!threadIsOpen)
-                _codex.Receive(kThreadIsOpen);
             Assert.That(
                 _codex.Written.Select(w => (string)w["method"]),
                 Is.EqualTo(new[] { "turn/start" }),
@@ -570,8 +698,8 @@ namespace BloomTests.AiChat
             codex.Receive(
                 "{id:2,result:{data:[{id:'gpt-6.3-astra',isDefault:true,supportedReasoningEfforts:[]}]}}"
             );
-            codex.Receive("{id:1,result:{thread:{id:'t'}}}");
             codex.Send("hello", new string[0]);
+            codex.Receive("{id:1,result:{thread:{id:'t'}}}");
             JToken Parameter(string method, string name) =>
                 codex.Written.Single(w => (string)w["method"] == method)["params"][name];
 
@@ -691,6 +819,50 @@ namespace BloomTests.AiChat
             }
         }
 
+        [TestCase("other", "limit:5,limit_remaining:3", false, "does not accept your key")]
+        [TestCase(
+            "good",
+            "limit:5,limit_remaining:0",
+            false,
+            "limit of your OpenRouter key is used up"
+        )]
+        [TestCase("good", "limit:5,limit_remaining:3", false, null)]
+        // OpenRouter's answer to the message tells it.
+        [TestCase("good", "limit:5,limit_remaining:0", true, null)]
+        public async Task OpenRouter_CannotBeUsed_SaysSoBeforeThePersonAsksForSomething(
+            string key,
+            string left,
+            bool hasAsked,
+            string expected
+        )
+        {
+            using var folder = new BloomTemp.TemporaryFolder("AiAssistantTests-cannotBeUsed");
+            using var server = new FakeOpenRouter
+            {
+                GoodKey = "good",
+                Key = "{data:{" + left + "}}",
+            };
+            Bloom.Utils.ServiceKeyStore.FolderForTests = folder.FolderPath;
+            _listener.Exits = new List<string>();
+            try
+            {
+                OpenRouterProgram.Key = key;
+                using var openRouter = new OpenRouterForTest(_listener);
+                if (hasAsked)
+                    openRouter.Send("hello", new string[0]);
+
+                await openRouter.CheckCredit();
+
+                Assert.That(_listener.Exits.Count, Is.EqualTo(expected == null ? 0 : 1));
+                if (expected != null)
+                    Assert.That(_listener.Exits[0], Does.Contain(expected));
+            }
+            finally
+            {
+                Bloom.Utils.ServiceKeyStore.FolderForTests = null;
+            }
+        }
+
         [Test]
         public void OpenRouter_KeyIsReplaced_TheNextMessageUsesIt_InTheSameConversation()
         {
@@ -705,6 +877,7 @@ namespace BloomTests.AiChat
                         const reply = (result) => write({ id: m.id, result });
                         const tell = (method, params) => write({ method, params });
                         if (m.method === ""initialize"") reply({});
+                        if (m.method === ""account/read"") reply({ account: null, requiresOpenaiAuth: false });
                         if (m.method === ""model/list"") reply({ data: [] });
                         if (m.method === ""thread/start"") reply({ thread: { id: ""t1"" } });
                         if (m.method === ""thread/resume"") {
@@ -866,8 +1039,11 @@ namespace BloomTests.AiChat
         {
             _gemini.Send("hello", new string[0]);
             Assert.That(_gemini.Written, Is.Empty, "sanity check");
+            Assert.That(_listener.ReadyCount, Is.EqualTo(0), "sanity check");
 
             OpenGemini("default", "auto");
+
+            Assert.That(_listener.ReadyCount, Is.EqualTo(1));
 
             Assert.That(
                 _listener.Models.Select(m => $"{m.id} {string.Join(",", m.thinkingLevels)}"),

@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Bloom.AiChat;
 using BloomTemp;
@@ -141,28 +143,44 @@ namespace BloomTests.AiChat
             );
         }
 
-        [Test]
-        public void DeleteOldConversations_LeavesRecentOnesAndEverythingElse()
+        /// <summary>Answers about the key at once, with something that is not JSON, and about the account when told.</summary>
+        private class SlowAboutTheAccount : HttpMessageHandler
         {
-            using var folder = new TemporaryFolder("OpenRouterTests");
-            string MakeFile(string path, int daysOld)
+            public readonly TaskCompletionSource<HttpResponseMessage> Account =
+                new TaskCompletionSource<HttpResponseMessage>();
+
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request,
+                CancellationToken cancel
+            ) =>
+                request.RequestUri.AbsolutePath == "/api/v1/key"
+                    ? Task.FromResult(
+                        new HttpResponseMessage { Content = new StringContent("<html></html>") }
+                    )
+                    : Account.Task;
+        }
+
+        [Test]
+        public async Task GetCredit_AnswerAboutTheKeyIsUseless_LeavesNoRequestBehind()
+        {
+            var original = OpenRouterClient.HttpClient;
+            var openRouter = new SlowAboutTheAccount();
+            using var client = new HttpClient(openRouter);
+            OpenRouterClient.HttpClient = client;
+            try
             {
-                path = Path.Combine(folder.FolderPath, path);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, "x");
-                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-daysOld));
-                return path;
+                // All that can happen before the answer about the account happens inside this call.
+                var credit = OpenRouterClient.GetCredit("good");
+                Assert.That(credit.IsCompleted, Is.False, "it still waits for the other answer");
+
+                openRouter.Account.SetResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+
+                Assert.That((await credit).problem, Is.EqualTo("unreachable"));
             }
-            OpenRouterProgram.DeleteOldConversations(folder.FolderPath, TimeSpan.FromDays(3));
-            var old = MakeFile("sessions/2026/12/01/old.jsonl", 9);
-            var recent = MakeFile("sessions/2026/12/09/recent.jsonl", 1);
-            var other = MakeFile("state_5.sqlite", 9);
-
-            OpenRouterProgram.DeleteOldConversations(folder.FolderPath, TimeSpan.FromDays(3));
-
-            Assert.That(File.Exists(old), Is.False);
-            Assert.That(File.Exists(recent), Is.True);
-            Assert.That(File.Exists(other), Is.True);
+            finally
+            {
+                OpenRouterClient.HttpClient = original;
+            }
         }
     }
 }

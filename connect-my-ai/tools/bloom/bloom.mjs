@@ -1019,12 +1019,20 @@ async function askBloomCommandAboutPictures(bloom, request, onProgress) {
 /**
  * What to tell the caller when Bloom refuses a request about pictures.
  */
-export function refusalMessage({ error, reason }) {
+export function refusalMessage({ error, reason, resultFiles }) {
     const first = { "needs-finish": "finish", "needs-lock": "lock" }[reason];
     if (first)
         return `${kWhyFirst[first]} Run "${first}" for it, then run this again.`;
     if (reason === "changed")
         return `${error} If the person wants the new one, run this again with --replace-changed.`;
+    // A run that broke off can have made some, which the person has paid for.
+    const finished = Object.entries(resultFiles ?? {});
+    if (finished.length)
+        return [
+            error,
+            "These pictures were finished before that. Do not make them again:",
+            ...finished.map(([id, file]) => `  ${id}  ${file}`),
+        ].join("\n");
     return error;
 }
 
@@ -1138,7 +1146,7 @@ export function madeLines({ editor, pictures, resultFiles }) {
         const { file, where } = byId.get(result.imageId);
         lines.push(
             `  ${result.resultId}  from ${file}  (${where.join(", ")})`,
-            `      ${resultFiles[result.resultId]}`,
+            `      ${resultFiles[result.resultId] ?? "Its file is not in the history of the book."}`,
         );
     }
     for (const failure of editor.failures)

@@ -221,7 +221,7 @@ A skill is a folder with a `SKILL.md`, and it can hold scripts and reference pag
 from a marketplace, which can be a GitHub repo or [a folder on the computer](https://code.claude.com/docs/en/plugins/install).
 Updates from a marketplace like ours are off until the person turns them on, so a plugin could fall behind the person's Bloom.
 
-**The skill ships inside Bloom (decided, and built on this branch).** That way it always matches the version of Bloom. The AI Helper tab gives
+**The skill ships inside Bloom (decided, and built on this branch).** That way it always matches the version of Bloom. The Assistant tab gives
 it to the AI that runs there. "Copy prompt" in that tab's settings gives the person words to paste into another AI app, which name the path of
 the guide, the open collection and the path of Node.
 
@@ -330,10 +330,9 @@ which page failed, and output that a program can read. The next estimates may be
 
 ## What a first version needs from Bloom
 
-**The first version ships inside Bloom 6.7 (decided), so it can count on everything that this branch adds to Bloom.** The version of Bloom matters
-only to somebody who tries the package by hand with an older one. The installed release today is 6.4. There, no program can have Bloom finish
-a layout change, "Update Book" does not lay pages out, and there is no AI image editor. So on 6.4 the package can offer only reading and
-changes to text, checked with `createArtifacts` on a copy. Bloom 6.5 can finish a book while it is open.
+**The first version ships inside Bloom 6.6, as an experimental feature (decided), so it can count on everything that this branch adds to
+Bloom.** `bloom.mjs` works only with such a Bloom. It goes by what a Bloom can do and not by its number, because the earlier alphas of 6.6
+lack what this branch adds, and it tells the person to update any other.
 
 ## What we did not verify
 

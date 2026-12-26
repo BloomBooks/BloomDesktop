@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Has Bloom's AI Helper do jobs with an AI model, and keeps the books, the time and what it cost. SKILL.md has the steps.
+// Has Bloom's Assistant do jobs with an AI model, and keeps the books, the time and what it cost. SKILL.md has the steps.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,8 @@ const kUsage = `  node run.mjs setup <evals folder>
           [--max-plan-used 70] [--max-dollars <n> --key-name <variable>]
       Has each model of models.json do each job, until there are so many valid tries. It counts those that are there.
       --max-plan-used  stop when so many percent of a limit of the plan are used
-      --max-dollars    for OpenRouter: what each model may cost, with what it has cost already
+      --max-dollars    for OpenRouter: what each model may cost, with what it has cost already. A try starts only when it
+                       fits, by the price of the model and the dearest try so far.
       --key-name       for OpenRouter: the name of the Windows User variable that holds the key
   node run.mjs look <evals folder> <run>
       Makes the pictures and the report of a run again, or its points.
@@ -25,6 +26,7 @@ const kUsage = `  node run.mjs setup <evals folder>
       Tries the scorers of the scored jobs on made results, from perfect to untouched. It uses no AI but the judge.
   node run.mjs finish <evals folder>
       Gives Bloom's files in Windows back to the Bloom that had them.
+  Exit code: 0 done, 1 something failed, 2 stopped at a limit.
 
 <evals folder> is a folder of about 1 GB outside the folder that holds your checkouts of Bloom.`;
 
@@ -47,8 +49,6 @@ const tools = path.join(repo, "connect-my-ai", "tools");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const write = (file, data) =>
     fs.writeFileSync(file, JSON.stringify(data, null, 4));
-const wait = (seconds) =>
-    new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 /** A scored job: a file of the folder "scored", with the books and the points. Undefined for a job that somebody judges by looking. */
 const scoredJob = async (name) =>
     isScored(name) ? import(`./scored/${name}.mjs`) : undefined;
@@ -168,7 +168,12 @@ const kHarmless =
 const kTests = { job: "do.the.job", "make-books": "make.the.books" };
 
 /** Runs one of the two programs for Playwright that drive Bloom. Returns whether it went well. */
-function drive(evals, name, run, { spec, inputs = evals, keyName = "" }) {
+function drive(
+    evals,
+    name,
+    run,
+    { spec, inputs = evals, keyName = "", openRouter = "" },
+) {
     fs.mkdirSync(path.join(evals, "logs"), { recursive: true });
     const file = path.join(evals, "logs", `${name}.json`);
     write(file, run);
@@ -199,6 +204,7 @@ function drive(evals, name, run, { spec, inputs = evals, keyName = "" }) {
                 BLOOM_EVALS_FOLDER: path.join(evals, "programs"),
                 BLOOM_EVALS_MODEL: run.model ?? "none",
                 BLOOM_EVALS_KEY_NAME: keyName,
+                BLOOM_EVALS_OPENROUTER: openRouter || "none",
                 BLOOM_EVALS_HIDDEN: forbidden(evals)
                     .map((folder) => path.win32.normalize(folder))
                     .join(";"),
@@ -212,45 +218,54 @@ function drive(evals, name, run, { spec, inputs = evals, keyName = "" }) {
 /** Where an AI must not go: a person's computer has no source of Bloom, and other runs give answers away. */
 const forbidden = (evals) => [path.dirname(repo), path.join(evals, "runs")];
 
-/** The dollars that are left of the limit of the key. OpenRouter counts a cost about a minute late, so wait for that. */
-async function dollarsLeft(keyName) {
-    const key = execFileSync(
-        "powershell",
+/** Starts relay.mjs. Returns its program, and its address for Bloom. */
+async function startRelay(notes, dollars, plugins) {
+    const program = spawn(
+        process.execPath,
         [
-            "-NoProfile",
-            "-Command",
-            `[Console]::Out.Write([Environment]::GetEnvironmentVariable('${keyName}','User'))`,
+            path.join(here, "relay.mjs"),
+            notes,
+            String(dollars),
+            ...(plugins ? [JSON.stringify(plugins)] : []),
         ],
-        { encoding: "utf8", windowsHide: true },
+        { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] },
     );
-    const ask = async () => {
-        const reply = await fetch("https://openrouter.ai/api/v1/key", {
-            headers: { Authorization: `Bearer ${key}` },
-        });
-        if (!reply.ok)
-            throw new Error(`OpenRouter refuses the key: ${reply.status}`);
-        const left = (await reply.json()).data.limit_remaining;
-        if (left === null)
-            throw new Error(
-                "Use a key that has a limit, so that a cost shows.",
-            );
-        return left;
-    };
-    let left = await ask();
-    for (let quiet = 0; quiet < 75; quiet += 15) {
-        await wait(15);
-        const now = await ask();
-        if (now !== left) quiet = 0;
-        left = now;
-    }
-    return left;
+    const port = await new Promise((resolve, reject) => {
+        program.stdout.once("data", (data) => resolve(Number(data)));
+        program.once("exit", () => reject(new Error("relay.mjs ended.")));
+    });
+    return { program, address: `http://127.0.0.1:${port}/api/v1` };
 }
 
+/** What each model did in a run on OpenRouter: { "<model>, <thinking level>": { requests, dollars } }. */
+function modelsUsed(notes) {
+    const used = {};
+    if (!fs.existsSync(notes)) return used;
+    const requests = fs.readFileSync(notes, "utf8").trim().split("\n");
+    for (const { model, level, dollars } of requests.map(JSON.parse)) {
+        if (!model) continue;
+        const entry = (used[`${model}, ${level}`] ??= {
+            requests: 0,
+            dollars: 0,
+        });
+        entry.requests++;
+        entry.dollars += dollars;
+    }
+    return used;
+}
+const sumOfDollars = (used) =>
+    +Object.values(used)
+        .reduce((sum, { dollars }) => sum + dollars, 0)
+        .toFixed(4);
+
+/** Whether OpenRouter chooses the model for each request, such as openrouter/auto. Its price is then -1. */
+const isRouter = (prices) => prices.prompt < 0;
+
 /** Adds to the result of a run its steps and tokens, what they cost at `prices`, and where the AI should not have been. */
-function count(evals, name, prices) {
+function count(evals, name, prices, used) {
     const folder = path.join(evals, "runs", name);
     const result = read(path.join(folder, "run.json"));
-    const { steps, calls, opening, outside } = tokensOf(
+    const { steps, calls, levels, outside } = tokensOf(
         result,
         folder,
         forbidden(evals),
@@ -258,27 +273,34 @@ function count(evals, name, prices) {
     const sum = (what) => calls.reduce((total, call) => total + call[what], 0);
     Object.assign(result, {
         steps,
+        levels,
+        used,
         outside,
         tokens: {
             input: sum("input"),
             cached: sum("cached"),
             output: sum("output"),
         },
-        dollars: costOf(calls, prices),
-        dollarsOfOpening: costOf(opening, prices),
+        dollars: isRouter(prices) ? sumOfDollars(used) : costOf(calls, prices),
     });
     write(path.join(folder, "run.json"), result);
     return result;
 }
 
 /** Has a model do a job once. Returns the result, or undefined when it came to nothing. */
-async function runOnce(evals, modelName, jobName, number, keyName, prices) {
+async function runOnce(
+    evals,
+    modelName,
+    jobName,
+    number,
+    { keyName, dollars },
+    prices,
+) {
     const model = read(path.join(here, "models.json"))[modelName];
     const scored = await scoredJob(jobName);
     const job = scored?.job ?? read(path.join(here, "jobs.json"))[jobName];
-    const name = `${modelName}-${jobName}-${number}`;
+    const name = `${modelName}-${model.thinking}-${jobName}-${number}`;
     const paysByUse = model.assistant === "openrouter";
-    const before = paysByUse && (await dollarsLeft(keyName));
     const run = {
         ...{ do: "job", minutes: 40, folder: path.join(evals, "runs", name) },
         ...model,
@@ -290,16 +312,25 @@ async function runOnce(evals, modelName, jobName, number, keyName, prices) {
             next: path.join(here, "scored", `${jobName}.mjs`),
         }),
     };
-    drive(evals, name, run, { spec: "ai-helper-jobs", keyName });
-    const charged =
-        paysByUse && +(before - (await dollarsLeft(keyName))).toFixed(4);
+    fs.mkdirSync(path.join(evals, "logs"), { recursive: true });
+    const notes = path.join(evals, "logs", `${name}.requests.jsonl`);
+    const relay =
+        paysByUse && (await startRelay(notes, dollars, model.plugins));
+    drive(evals, name, run, {
+        spec: "ai-helper-jobs",
+        keyName,
+        openRouter: relay.address,
+    });
+    if (relay) relay.program.kill();
+    const used = modelsUsed(notes);
+    const charged = sumOfDollars(used);
     if (!fs.existsSync(path.join(run.folder, "run.json"))) {
         // What it cost must count all the same.
         fs.mkdirSync(run.folder, { recursive: true });
         write(path.join(run.folder, "run.json"), { failed: true, charged });
         return undefined;
     }
-    const result = { ...count(evals, name, prices), charged };
+    const result = { ...count(evals, name, prices, used), charged };
     write(path.join(run.folder, "run.json"), result);
     return result;
 }
@@ -450,7 +481,7 @@ function look(evals, name) {
     fs.writeFileSync(
         path.join(folder, "report.txt"),
         [
-            `${name}: ${run.minutes} minutes, ${run.steps} steps, ${run.dollars} dollars at list price`,
+            `${name}: ${run.model}, thinking level ${run.levels.join(" and ")}, ${JSON.stringify(run.used)}, ${run.minutes} minutes, ${run.steps} steps, ${run.dollars} dollars at list price`,
             ...run.messages.map((m) => `[${m.kind}] ${m.text}`),
             `\n===== snapshots\n${run.snapshots}`,
             tool("validate/validate-book.mjs", path.join(after, book)),
@@ -468,10 +499,31 @@ function look(evals, name) {
     console.log(`Judge ${folder}: report.txt, pages, played`);
 }
 
+/** What a job of 40 steps costs at some prices, in dollars. */
+const kUsualJob = (prices) =>
+    isRouter(prices)
+        ? 0.25
+        : costOf(
+              [
+                  {
+                      input: 1.5e6 / 40,
+                      cached: 1.4e6 / 40,
+                      written: 0,
+                      writtenLong: 0,
+                      output: 15e3 / 40,
+                  },
+              ],
+              prices,
+          ) * 40;
+
 /** Has a model do the jobs until each has enough valid tries, or a limit is reached. */
 async function tryModel(evals, modelName, options) {
     const model = read(path.join(here, "models.json"))[modelName];
-    if (!model) throw new Error(`models.json has no ${modelName}.`);
+    if (!model?.thinking)
+        throw new Error(
+            `models.json has no ${modelName} with a thinking level. Results without the level are worth nothing.`,
+        );
+    const row = `${modelName}-${model.thinking}`;
     const paysByUse = model.assistant === "openrouter";
     if (paysByUse && !(options.maxDollars && options.keyName))
         throw new Error("OpenRouter needs --max-dollars and --key-name.");
@@ -481,19 +533,26 @@ async function tryModel(evals, modelName, options) {
     );
     const charges = () =>
         foldersIn(path.join(evals, "runs"))
-            .filter((name) => name.startsWith(`${modelName}-`))
+            .filter((name) => name.startsWith(`${row}-`))
             .map((name) => path.join(evals, "runs", name, "run.json"))
             .filter((file) => fs.existsSync(file))
             .map((file) => read(file).charged || 0);
+    /** Why a run says nothing about the model, or undefined when it counts. */
+    const whyNot = ({ outside, levels, messages }) => {
+        if (outside.length)
+            return `the AI went where a person's AI cannot go:\n${outside.join("\n")}`;
+        if (levels.join() !== model.thinking)
+            return `the program used the thinking level ${levels.join(" and ")}`;
+        // Such as no credit left. It is no fault of the model.
+        return messages.find((message) => message.kind === "problem")?.text;
+    };
     const isValid = (name) => {
         const file = path.join(evals, "runs", name, "run.json");
-        if (!fs.existsSync(file)) return false;
-        const { failed, outside } = read(file);
-        return !failed && !outside.length;
+        return fs.existsSync(file) && read(file).isValid;
     };
     for (let round = 1; round <= options.tries; round++)
         for (const jobName of options.jobs) {
-            const names = (n) => `${modelName}-${jobName}-${n}`;
+            const names = (n) => `${row}-${jobName}-${n}`;
             // Two more than needed, for those that do not count.
             for (let number = 1; number <= options.tries + 2; number++) {
                 const all = foldersIn(path.join(evals, "runs"));
@@ -505,15 +564,16 @@ async function tryModel(evals, modelName, options) {
                 );
                 if (valid.length >= round) break;
                 if (all.includes(names(number))) continue;
+                const costs = charges();
+                const spent = costs.reduce((sum, cost) => sum + cost, 0);
                 if (paysByUse) {
-                    const costs = charges();
-                    const spent = costs.reduce((sum, cost) => sum + cost, 0);
-                    // Until we know better, as much as the dearest job of a good model.
-                    const next = costs.length ? Math.max(...costs) * 1.5 : 0.4;
+                    // A game costs much more than the first jobs, so what a usual job costs is the least to have ready.
+                    const next = Math.max(kUsualJob(pricing), ...costs);
                     if (spent + next > options.maxDollars) {
                         console.log(
-                            `STOPPED: ${modelName} has cost ${spent.toFixed(2)} dollars, and one more try may need ${next.toFixed(2)}.`,
+                            `STOPPED: ${modelName} has cost ${spent.toFixed(2)} dollars, and one more try may need ${next.toFixed(2)}, which is more than --max-dollars allows.`,
                         );
+                        process.exitCode = 2;
                         return;
                     }
                 }
@@ -522,14 +582,20 @@ async function tryModel(evals, modelName, options) {
                     modelName,
                     jobName,
                     number,
-                    options.keyName,
+                    {
+                        keyName: options.keyName,
+                        dollars: options.maxDollars - spent,
+                    },
                     pricing,
                 );
                 if (!result) continue;
-                if (result.outside.length) {
-                    console.log(
-                        `${names(number)} does not count: the AI went where a person's AI cannot go.\n${result.outside.join("\n")}`,
-                    );
+                const why = whyNot(result);
+                write(path.join(evals, "runs", names(number), "run.json"), {
+                    ...result,
+                    isValid: !why,
+                });
+                if (why) {
+                    console.log(`${names(number)} does not count: ${why}`);
                     continue;
                 }
                 if (isScored(jobName)) await giveScore(evals, names(number));
@@ -541,6 +607,7 @@ async function tryModel(evals, modelName, options) {
                     console.log(
                         `STOPPED: ${Math.max(...used)}% of a limit of the plan is used.`,
                     );
+                    process.exitCode = 2;
                     return;
                 }
             }
@@ -552,21 +619,25 @@ function printTable(evals, modelNames, jobs) {
     const middle = (numbers) =>
         numbers.sort((a, b) => a - b)[Math.floor(numbers.length / 2)];
     console.log(
-        `\n| Model | ${jobs.join(" | ")} | minutes | cents |\n|${"---|".repeat(jobs.length + 3)}`,
+        `\n| Model, thinking level | ${jobs.join(" | ")} | minutes | cents |\n|${"---|".repeat(jobs.length + 3)}`,
     );
+    const models = read(path.join(here, "models.json"));
     for (const modelName of modelNames) {
+        const { thinking } = models[modelName];
         const all = [];
         const marks = jobs.map((job) => {
             const runs = foldersIn(path.join(evals, "runs"))
-                .filter((name) => name.startsWith(`${modelName}-${job}-`))
+                .filter((name) =>
+                    name.startsWith(`${modelName}-${thinking}-${job}-`),
+                )
                 .map((name) => read(path.join(evals, "runs", name, "run.json")))
-                .filter((run) => !run.failed && !run.outside.length);
+                .filter((run) => run.isValid);
             all.push(...runs);
             return runs.map((run) => run.points ?? "?").join(" ");
         });
         if (all.length)
             console.log(
-                `| ${modelName} | ${marks.join(" | ")} | ${middle(all.map((r) => r.minutes))} | ${Math.round(100 * middle(all.map((r) => r.dollars)))} |`,
+                `| ${modelName}, ${thinking} | ${marks.join(" | ")} | ${middle(all.map((r) => r.minutes))} | ${Math.round(100 * middle(all.map((r) => r.dollars)))} |`,
             );
     }
 }
@@ -594,7 +665,11 @@ async function main() {
     fs.mkdirSync(evals, { recursive: true });
     if (command === "setup" || command === "books") {
         saveAssociations(evals);
-        if (command === "setup") buildBloom(evals);
+        if (command === "setup") {
+            console.log("Building Bloom...");
+            buildBloom(evals);
+        }
+        console.log("Making the test books...");
         const books = path.join(evals, "collections", "Moon Books");
         fs.rmSync(books, { recursive: true, force: true });
         const run = { do: "make-books", folder: books };
@@ -602,6 +677,7 @@ async function main() {
             return 1;
         for (const name of [...kScoredJobs, kLibraryJob])
             await (await scoredJob(name)).make(evals);
+        console.log(`Ready. Bloom is in ${path.join(evals, "bloom")}.`);
         return 0;
     }
     const jobs = (values.jobs ?? "landscape,quiz,game")
@@ -630,7 +706,7 @@ async function main() {
             : 1;
     else if (command === "finish") finish(evals);
     else throw new Error(`There is no command "${command}".`);
-    return 0;
+    return process.exitCode ?? 0;
 }
 
 try {

@@ -28,7 +28,7 @@ so after a change use --before. It reports, for each page:
                      or because they are beyond the page
   runs over          text that goes beyond its own pane or box, and may cover something else
   overlaps           words of two texts that lie on each other
-  near the edge      text closer to the edge of the page than --edge
+  near the edge      text closer to the edge of the page than --edge, except the title of a quiz or game
   touches a picture  text closer to a picture than --gap
 With --before also:
   much closer        a text lost a good part of its gap to a picture: it has less than half, and under ${kRoomy} mm; or
@@ -234,9 +234,13 @@ function measurePages(withMatter) {
                 const lost = words.map((w) =>
                     Math.max(...limits.map((limit) => beyond(w.ink, limit))),
                 );
+                // Bloom itself puts the title of a quiz or game at the edge.
+                const isGameTitle = !!box.closest(".GameHeader-style");
                 // A word that is cut off is reported as that, and not also as near the edge.
                 const edges = words.map((w, i) =>
-                    lost[i] > 2 ? Infinity : -beyond(w.ink, paper),
+                    isGameTitle || lost[i] > 2
+                        ? Infinity
+                        : -beyond(w.ink, paper),
                 );
                 const nearest = Math.min(...edges);
                 boxes.push({

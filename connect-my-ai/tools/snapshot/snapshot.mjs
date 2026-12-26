@@ -60,7 +60,7 @@ const kUsage = `Keeps copies of a Bloom collection so that changes can be undone
 "latest". Options: --json; --moved-from <old folder> when the collection was moved and is not
 recognised; --chat <id>, see below.
 
-What a chat in Bloom's AI Helper did is that chat's. For any other chat or AI it counts like the person's edits, so
+What a chat in Bloom's Assistant did is that chat's. For any other chat or AI it counts like the person's edits, so
 restore leaves it alone, or refuses. To put back the work of an earlier chat, give
 restore that chat's id with --chat; list shows the ids. Exit code: 0 done, 1 failed, 2 refused in order to protect the person's edits.`;
 
@@ -163,7 +163,10 @@ function collectionId(folder) {
 // Where the copies are kept
 // ---------------------------------------------------------------------------------------------
 
-/** The folder that holds every collection's copies. It must never be in a synchronized folder. */
+/**
+ * The folder that holds every collection's copies, among the rest of what Bloom keeps for this person
+ * (ProjectContext.AppDataPath). It must never be in a synchronized folder.
+ */
 export function storesRoot() {
     if (process.env.CONNECT_MY_AI_SNAPSHOTS)
         return path.resolve(process.env.CONNECT_MY_AI_SNAPSHOTS);
@@ -177,7 +180,7 @@ export function storesRoot() {
               ? path.join(os.homedir(), "Library", "Application Support")
               : (process.env.XDG_DATA_HOME ??
                 path.join(os.homedir(), ".local", "share"));
-    return path.join(parent, "BloomConnectMyAI", "snapshots");
+    return path.join(parent, "SIL", "Bloom", "snapshots");
 }
 
 // Windows and Mac folder names ignore case.
@@ -186,7 +189,7 @@ const samePath = (a, b) =>
         ? a === b
         : a.toLowerCase() === b.toLowerCase();
 
-function readStores() {
+export function readStores() {
     const root = storesRoot();
     if (!fs.existsSync(root)) return [];
     return fs
@@ -209,6 +212,11 @@ function writeStoreInfo(store) {
     );
 }
 
+/** Whether the collection of a store is no longer where it was. One on a drive that is not connected is not gone. */
+export const isGone = (store) =>
+    fs.existsSync(path.parse(store.collection).root) &&
+    !fs.existsSync(store.collection);
+
 /** Whether a folder is in the computer's folder for temporary files, as the scratch copies of a test are. */
 const isTemporary = (folder) =>
     isInside(folder, fs.realpathSync.native(os.tmpdir()));
@@ -219,14 +227,11 @@ const isTemporary = (folder) =>
  * the original, so the id counts only when the old folder is gone (and its drive is present, so
  * that an unplugged drive is not mistaken for a move).
  */
-function findStore(collection, movedFrom, notes) {
+export function findStore(collection, movedFrom, notes) {
     const stores = readStores();
     const byPath = stores.find((s) => samePath(s.collection, collection));
     if (byPath && !movedFrom) return byPath;
     const id = collectionId(collection);
-    const isGone = (s) =>
-        fs.existsSync(path.parse(s.collection).root) &&
-        !fs.existsSync(s.collection);
     let moved;
     if (movedFrom) {
         const old = path.resolve(movedFrom);
@@ -405,6 +410,9 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
     if (result.error) throw result.error;
     if (result.status !== 0) {
         const message = result.stderr.toString("utf8").trim();
+        if (/index\.lock.*(Permission denied|not permitted)/.test(message))
+            // Deleting the file would not help: it is not even there. We may not write in this folder.
+            throw new ToolError(`${kAskToBeLetOut} ${message}`);
         if (/index\.lock/.test(message))
             throw new ToolError(
                 "Another snapshot command is running on this collection, or one was interrupted. " +
@@ -425,9 +433,9 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
 
 /** One collection and the copies kept for it. */
 class Snapshots {
-    /** @param chat the conversation of Bloom's AI Helper that the caller belongs to, or undefined */
+    /** @param chat the conversation of Bloom's Assistant that the caller belongs to, or undefined */
     constructor(collection, store, notes, chat) {
-        // Bloom sets this for the AI of its AI Helper.
+        // Bloom sets this for the AI of its Assistant.
         const callersChat = process.env.CONNECT_MY_AI_CHAT;
         // Whose work the caller asks about, and to whom new snapshots belong.
         this.chat = chat ?? callersChat;
@@ -1286,31 +1294,42 @@ function parseArguments(argv) {
 }
 
 /**
+ * Takes the turn on a collection, given by its folder as findCollection returns it. Returns a function that ends the turn,
+ * or undefined when another command has it.
+ */
+export async function takeTurn(collection) {
+    // Only one program can have a pipe with this name, and Windows removes it when that program ends in any way.
+    if (process.platform !== "win32") return () => {};
+    const id = crypto
+        .createHash("sha256")
+        .update(collection.toLowerCase())
+        .digest("hex");
+    const server = net.createServer();
+    const error = await new Promise((resolve) => {
+        server.once("error", resolve);
+        server.listen(`\\\\.\\pipe\\bloom-snapshot-${id}`, () => resolve());
+    });
+    if (!error) return () => server.close();
+    if (error.code !== "EADDRINUSE") throw error;
+    return undefined;
+}
+
+/**
  * Does the work of a command when no other command is at work on the same collection. Each reads the latest snapshot
  * first and adds one at the end, so of two at the same time, one would undo what the other recorded.
  */
 async function inTurn(collection, work) {
-    // Only one program can have a pipe with this name, and Windows removes it when that program ends in any way.
-    if (process.platform !== "win32") return work();
-    const id = crypto
-        .createHash("sha256")
-        .update(findCollection(collection).toLowerCase())
-        .digest("hex");
+    const folder = findCollection(collection);
     const giveUpAt = Date.now() + 5 * 60 * 1000;
     for (;;) {
-        const server = net.createServer();
-        const error = await new Promise((resolve) => {
-            server.once("error", resolve);
-            server.listen(`\\\\.\\pipe\\bloom-snapshot-${id}`, () => resolve());
-        });
-        if (!error) {
+        const endTurn = await takeTurn(folder);
+        if (endTurn) {
             try {
                 return work();
             } finally {
-                server.close();
+                endTurn();
             }
         }
-        if (error.code !== "EADDRINUSE") throw error;
         if (Date.now() > giveUpAt)
             throw new ToolError(
                 "Another snapshot command has been at work on this collection for minutes. Try again later.",

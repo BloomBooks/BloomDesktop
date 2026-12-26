@@ -23,7 +23,7 @@
             "agent": "command",
             "how": "through tools/bloom/bloom.mjs finish",
             "verb": "processBook",
-            "since": "6.7"
+            "since": "6.6"
         },
         {
             "id": "cli-aiImages",
@@ -38,7 +38,7 @@
             "agent": "command",
             "how": "through tools/bloom/bloom.mjs make-pictures",
             "verb": "aiImages",
-            "since": "6.7"
+            "since": "6.6"
         },
         {
             "id": "cli-createArtifacts",

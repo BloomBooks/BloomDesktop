@@ -62,6 +62,10 @@ namespace Bloom.AiChat
             GetAccountFolders(kFolderVariable, UsualFolder);
 
         /// <inheritdoc />
+        public override bool HasConversation(string folder, string sessionId) =>
+            AiTranscript.FindClaudeSessionFile(sessionId, folder) != null;
+
+        /// <inheritdoc />
         public override void UseAccount(IDictionary<string, string> environment, string folder) =>
             SetAccountFolder(environment, kFolderVariable, UsualFolder, folder);
 

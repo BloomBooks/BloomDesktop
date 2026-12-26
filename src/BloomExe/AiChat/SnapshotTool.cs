@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using SIL.Reporting;
 
 namespace Bloom.AiChat
 {
@@ -19,11 +21,7 @@ namespace Bloom.AiChat
         /// </summary>
         public static string StoresFolder =>
             Environment.GetEnvironmentVariable("CONNECT_MY_AI_SNAPSHOTS")
-            ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "BloomConnectMyAI",
-                "snapshots"
-            );
+            ?? Path.Combine(ProjectContext.AppDataPath, "snapshots");
 
         /// <summary>
         /// Every snapshot of the collection, oldest first: { snapshot, kind, description, booksChanged,
@@ -125,6 +123,30 @@ namespace Bloom.AiChat
                 )
                 .Select(b => (string)b["book"])
                 .ToList();
+
+        /// <summary>How many bytes some snapshots take on the disk. This can take seconds.</summary>
+        /// <param name="which">"this" for those of this collection, "deleted" for those of collections that are gone, or "all"</param>
+        public static long GetSize(string which, string collectionFolder) =>
+            long.Parse(RunToolOrThrow("snapshot/storage.mjs", "size", which, collectionFolder));
+
+        /// <summary>
+        /// Delete some snapshots, except any that are in use. The books stay as they are. Nothing finds the snapshots after
+        /// this, but their space is free only after FinishDeleting.
+        /// </summary>
+        /// <param name="which">see GetSize</param>
+        public static void Delete(string which, string collectionFolder) =>
+            RunToolOrThrow("snapshot/storage.mjs", "delete", which, collectionFolder);
+
+        /// <summary>
+        /// Free the space of deleted snapshots, on another thread. If Bloom quits meanwhile, the next call does the rest.
+        /// </summary>
+        public static void FinishDeleting() =>
+            Task.Run(() =>
+            {
+                var (code, _, errors) = RunTool("snapshot/storage.mjs", "finish");
+                if (code != 0)
+                    Logger.WriteEvent("Some deleted snapshots still take space: " + errors);
+            });
 
         /// <summary>Have this Bloom read again some books that changed on the disk.</summary>
         public static void Refresh(IReadOnlyCollection<string> bookFolders)

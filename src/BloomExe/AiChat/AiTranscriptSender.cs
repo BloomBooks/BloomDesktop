@@ -28,9 +28,7 @@ namespace Bloom.AiChat
         /// Whoever sends this again, with the same id, replaces what the server has. It must not get into
         /// the log.
         /// </summary>
-        public string secret = Convert
-            .ToHexString(RandomNumberGenerator.GetBytes(32))
-            .ToLowerInvariant();
+        public string secret = MakeSecret();
         public DateTime endedAt = DateTime.UtcNow;
 
         /// <summary>See AiAssistant.FindSessionFile.</summary>
@@ -39,10 +37,13 @@ namespace Bloom.AiChat
 
         /// <summary>What Bloom knows about the conversation and the AI does not.</summary>
         public JObject record;
+
+        internal static string MakeSecret() =>
+            Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     }
 
     /// <summary>
-    /// Sends whole conversations of the AI Helper to the developers, for a person who has turned that on in
+    /// Sends whole conversations of the Assistant to the developers, for a person who has turned that on in
     /// the sidebar's settings (SendAiTranscripts). A conversation waits in a small file until the server has it, so
     /// that Bloom can close at any time: the next start sends it.
     /// </summary>
@@ -61,7 +62,7 @@ namespace Bloom.AiChat
                 BookUpload.UseSandbox
                     ? "https://staging-api.bloomlibrary.org"
                     : BloomLibraryBookApiClient.kHost,
-            () => Settings.Default.SendAiTranscripts
+            () => AiChatApi.IsTurnedOn && Settings.Default.SendAiTranscripts
         );
 
         private readonly Func<string> _getFolder;
@@ -77,7 +78,7 @@ namespace Bloom.AiChat
 
         /// <param name="getFolder">where conversations wait. It need not exist.</param>
         /// <param name="getHost">the beginning of the server's address</param>
-        /// <param name="isWanted">whether the person has turned this on</param>
+        /// <param name="isWanted">whether the person has turned this on, and the Assistant too</param>
         internal AiTranscriptSender(
             Func<string> getFolder,
             Func<string> getHost,
@@ -89,7 +90,7 @@ namespace Bloom.AiChat
             _isWanted = isWanted;
         }
 
-        /// <summary>Whether the person has turned this on.</summary>
+        /// <summary>Whether the person has turned this on, and the Assistant too.</summary>
         internal bool IsWanted => _isWanted();
 
         /// <summary>
@@ -109,7 +110,7 @@ namespace Bloom.AiChat
             }
             catch (Exception e)
             {
-                Logger.WriteError("Could not keep an AI Helper transcript to send it", e);
+                Logger.WriteError("Could not keep an Assistant transcript to send it", e);
                 return Task.CompletedTask;
             }
             return SendWaiting();
@@ -132,7 +133,7 @@ namespace Bloom.AiChat
                 catch (Exception e)
                 {
                     // Such as no internet. The rest would fare no better, so all wait for the next time.
-                    Logger.WriteError("Could not send an AI Helper transcript", e);
+                    Logger.WriteError("Could not send an Assistant transcript", e);
                 }
                 finally
                 {
@@ -149,14 +150,17 @@ namespace Bloom.AiChat
         {
             try
             {
-                var conversation = JsonConvert.DeserializeObject<EndedConversation>(
-                    RobustFile.ReadAllText(path)
-                );
+                var text = RobustFile.ReadAllText(path);
+                var conversation = JsonConvert.DeserializeObject<EndedConversation>(text);
                 // If the person turned this off since, it is only forgotten when it is old. All the Blooms
                 // on this computer share the folder, and another can have other settings.
                 if (
-                    DateTime.UtcNow - conversation.endedAt > kLongestWait
-                    || (IsWanted && await Upload(conversation))
+                    (
+                        DateTime.UtcNow - conversation.endedAt > kLongestWait
+                        || (IsWanted && await Upload(conversation))
+                    )
+                    // Otherwise the chat has gone on and ended again meanwhile.
+                    && RobustFile.ReadAllText(path) == text
                 )
                     RobustFile.Delete(path);
             }
@@ -164,7 +168,7 @@ namespace Bloom.AiChat
             {
                 // Not its message, which can quote what the person said.
                 Logger.WriteEvent(
-                    "Could not send one AI Helper transcript: {0}\n{1}",
+                    "Could not send one Assistant transcript: {0}\n{1}",
                     e.GetType(),
                     e.StackTrace
                 );
@@ -185,7 +189,7 @@ namespace Bloom.AiChat
             }
             catch (Exception e)
             {
-                Logger.WriteError("Could not delete an old AI Helper transcript", e);
+                Logger.WriteError("Could not delete an old Assistant transcript", e);
             }
         }
 
@@ -202,7 +206,7 @@ namespace Bloom.AiChat
                 zip = MakeZip(conversation, folder, kMaxBytesOfZip - 100_000);
             if (zip.Length > kMaxBytesOfZip)
             {
-                Logger.WriteEvent("An AI Helper transcript is too large to send");
+                Logger.WriteEvent("An Assistant transcript is too large to send");
                 return true;
             }
 
@@ -217,7 +221,7 @@ namespace Bloom.AiChat
             if (response.IsSuccessStatusCode)
                 return true;
             Logger.WriteEvent(
-                "Could not send an AI Helper transcript: {0} {1}",
+                "Could not send an Assistant transcript: {0} {1}",
                 (int)response.StatusCode,
                 await response.Content.ReadAsStringAsync()
             );

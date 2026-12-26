@@ -16,13 +16,13 @@ const kKeysPage = "https://openrouter.ai/settings/keys";
 // What the card says about the limit that stops the work first.
 const kWordsOfFirst = {
     key: {
-        usedUp: "The limit of this key is used up. Raise it on OpenRouter’s website and then click “Look again” below, or use another key.",
+        usedUp: "The limit of this key is used up. Raise it on OpenRouter’s website and then open Settings again, or use another key.",
         first: "The key’s limit will stop the work first.",
         button: "Change the key’s limit",
         page: kKeysPage,
     },
     account: {
-        usedUp: "Your OpenRouter account has no credit left. Buy more on OpenRouter’s website, and then click “Look again” below.",
+        usedUp: "Your OpenRouter account has no credit left. Buy more on OpenRouter’s website, and then open Settings again.",
         first: "The account’s credit will stop the work first.",
         button: "Buy credit",
         page: "https://openrouter.ai/settings/credits",

@@ -3,6 +3,7 @@ using Bloom;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.web.controllers;
 using NUnit.Framework;
@@ -15,6 +16,18 @@ namespace BloomTests
     [TestFixture]
     public class ConnectMyAiTests
     {
+        private string _featuresBefore;
+
+        [SetUp]
+        public void Setup() => _featuresBefore = Settings.Default.EnabledExperimentalFeatures;
+
+        [TearDown]
+        public void TearDown()
+        {
+            Settings.Default.EnabledExperimentalFeatures = _featuresBefore;
+            Settings.Default.Save();
+        }
+
         [TestCase(null, "use the one on this computer")]
         [TestCase(@"C:\Bloom\node.exe", @"C:\Bloom\node.exe")]
         public void MakeWordsToPaste_HoldsWhatTheAiNeeds(string node, string expected)
@@ -23,45 +36,70 @@ namespace BloomTests
                 @"C:\Bloom\connect-my-ai\SKILL.md",
                 @"C:\Books\Mine",
                 node,
-                "6.7.1",
+                "6.6.1",
                 "http://localhost:8092"
             );
             Assert.That(words, Does.Contain(@"C:\Bloom\connect-my-ai\SKILL.md"));
             Assert.That(words, Does.Contain(@"C:\Books\Mine"));
             Assert.That(words, Does.Contain(expected));
-            Assert.That(words, Does.Contain("6.7.1"));
+            Assert.That(words, Does.Contain("6.6.1"));
             Assert.That(words, Does.Contain("http://localhost:8092"));
         }
 
         [Test]
-        public void MakeWordsToPaste_SaysWhatTheChatCanDoOnlyWhenWeKnowIt()
+        public void MakeWordsToPaste_AsksForTheRequest_OrLeadsToTheOneThatFollows()
         {
             string MakeWords(string aboutTheChat) =>
                 ConnectMyAi.MakeWordsToPaste(
                     @"C:\Bloom\connect-my-ai\SKILL.md",
                     @"C:\Books\Mine",
                     null,
-                    "6.7.1",
+                    "6.6.1",
                     "http://localhost:8092",
                     aboutTheChat: aboutTheChat
                 );
             var plain = MakeWords(null);
             const string about = "The panel shows pictures.";
+            const string question = "Then ask me what I would like to do.";
             Assert.That(plain, Does.Not.Contain(about));
-            // Nothing else may differ, since the AI should behave the same everywhere.
-            Assert.That(MakeWords(about).Replace(about + "\n\n", ""), Is.EqualTo(plain));
+            Assert.That(plain, Does.EndWith(question));
+            Assert.That(plain, Does.Not.Contain(ConnectMyAi.kLineBeforeRequest));
+
+            var inTheChat = MakeWords(about);
+            Assert.That(inTheChat, Does.Contain(about));
+            Assert.That(inTheChat, Does.EndWith("\n\n" + ConnectMyAi.kLineBeforeRequest));
+            Assert.That(inTheChat, Does.Not.Contain(question));
         }
 
-        [TestCase(SubscriptionTier.Basic, false, "Pro tier")]
-        [TestCase(SubscriptionTier.Pro, false, null)]
-        [TestCase(SubscriptionTier.Pro, true, "Team Collection")]
-        [TestCase(SubscriptionTier.Basic, true, "Team Collection")]
-        public async Task HandleConnectMyAi_NeedsSubscriptionAndNoTeamCollection(
+        [TestCase("fr", "French (fr)", "--ui-lang fr")]
+        [TestCase("en", "English (en)", null)]
+        public void DescribeLanguage_NamesThatOfTheWindow_AndHowToGetItsLabels(
+            string uiLanguage,
+            string expectedName,
+            string expectedOption
+        )
+        {
+            var words = ConnectMyAi.DescribeLanguage(uiLanguage);
+            Assert.That(words, Does.Contain(expectedName));
+            if (expectedOption == null)
+                Assert.That(words, Does.Not.Contain("--ui-lang"));
+            else
+                Assert.That(words, Does.Contain(expectedOption));
+        }
+
+        [TestCase(true, SubscriptionTier.Basic, false, "Pro tier")]
+        [TestCase(true, SubscriptionTier.Pro, false, null)]
+        [TestCase(true, SubscriptionTier.Pro, true, "Team Collection")]
+        [TestCase(true, SubscriptionTier.Basic, true, "Team Collection")]
+        [TestCase(false, SubscriptionTier.Pro, false, "tick AI Assistant")]
+        public async Task HandleConnectMyAi_NeedsTheFeatureOn_ASubscriptionAndNoTeamCollection(
+            bool isTurnedOn,
             SubscriptionTier tier,
             bool inTeamCollection,
             string expectedRefusal
         )
         {
+            ExperimentalFeatures.SetValue(ExperimentalFeatures.kAssistant, isTurnedOn);
             var settings = new CollectionSettings
             {
                 Subscription = Subscription.CreateTempSubscriptionForTier(tier),

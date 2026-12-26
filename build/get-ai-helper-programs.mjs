@@ -1,4 +1,4 @@
-// Puts the two programs that the AI Helper needs into DistFiles, from where they go into the installer:
+// Puts the two programs that the Assistant needs into DistFiles, from where they go into the installer:
 //   DistFiles/node/     runs the tools of the guide (connect-my-ai/tools)
 //   DistFiles/git/      keeps the copies of the person's books (connect-my-ai/tools/snapshot)
 // init.sh and the installer build run it. It downloads nothing when the right versions are there already.
@@ -22,7 +22,7 @@ const kNode = {
 };
 // Why the real Git, and not LibGit2Sharp, for the copies that Undo needs: the snapshot tool must also
 // work for an AI that runs outside of Bloom, in its own window, when no Bloom is running. LibGit2Sharp
-// can be used only from Bloom's own code. If we ever support only the AI Helper, or give Bloom.exe a
+// can be used only from Bloom's own code. If we ever support only the Assistant, or give Bloom.exe a
 // snapshot command that is quick enough to start for each save, LibGit2Sharp is the better choice: the
 // snapshots need only basic operations, which it has; it runs no programs named in a repository's
 // settings, which with Git we have to prevent (see writeGitSettings in snapshot.mjs); it is about 2 MB

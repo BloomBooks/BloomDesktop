@@ -10,7 +10,8 @@ import {
     kDarkestBackground,
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
-import { post } from "../../utils/bloomApi";
+import { useMonitorBookSelection } from "../../app/selectedBook";
+import { post, postJson } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { AiChatStatus, IUnsent, sendToAi } from "./aiChatConversation";
 import { kChatBorder, kChatQuietText } from "./aiChatTheme";
@@ -20,9 +21,10 @@ const kPictureTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 // What the person has typed and pasted and not sent. It is kept out here because the composer goes away
 // while the settings show, and with the sidebar.
+// Bloom keeps it too, for after a restart.
 let unsent: { text: string; images: string[] } = { text: "", images: [] };
 
-// The id of what Bloom has given back and we have put into unsent.
+// The id of what Bloom has, which is in unsent already.
 let idOfTakenBack: string | undefined;
 
 // Put what no AI got before anything that the person has typed since. Does so only once.
@@ -36,17 +38,23 @@ function takeBack(givenBack: IUnsent | null | undefined) {
 }
 
 // Shows what is in unsent now. Undefined while there is no composer.
-let showUnsent: (() => void) | undefined;
+let showUnsent: ((andFocus?: boolean) => void) | undefined;
+
+// Put words in the message box, after what the person has typed. They can change them before they send them.
+export function addToMessage(words: string) {
+    unsent = {
+        ...unsent,
+        text: [unsent.text, words].filter((t) => t).join("\n"),
+    };
+    showUnsent!(true);
+}
 
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
     status: AiChatStatus;
-    // Bloom gives this back only while the choice of AIs shows, so it is there when this appears.
+    // Bloom gives this back only while the choice of AIs shows or when it has just started, so it is there when this
+    // appears.
     unsent?: IUnsent | null;
-    // Whether to take the keyboard when this appears.
-    focusAtOnce: boolean;
-    // Called when the person begins to do something here.
-    onUse: () => void;
 }> = (props) => {
     const [text, setText] = React.useState(() => {
         takeBack(props.unsent);
@@ -60,14 +68,25 @@ export const AiChatComposer: React.FunctionComponent<{
     // An effect, because Bloom's answer to a message can come when another composer has taken the place of the one that
     // sent it.
     useMountEffect(() => {
-        showUnsent = () => {
+        showUnsent = (andFocus) => {
             setText(unsent.text);
             setImages(unsent.images);
+            // The browser puts the cursor at the end of a new text.
+            if (andFocus) textArea.current!.focus();
         };
         return () => {
             showUnsent = undefined;
         };
     });
+
+    // An effect with a timer, so that Bloom hears of it when the person has stopped typing for a moment.
+    React.useEffect(() => {
+        const timer = setTimeout(() => {
+            idOfTakenBack ??= crypto.randomUUID();
+            postJson("aiChat/unsent", { id: idOfTakenBack, text, images });
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [text, images]);
 
     // While no AI is running, there is nobody to send it to; what the person typed stays here.
     const canSend =
@@ -94,7 +113,6 @@ export const AiChatComposer: React.FunctionComponent<{
         const files = Array.from(data.files).filter((f) =>
             kPictureTypes.includes(f.type),
         );
-        if (files.length > 0) props.onUse();
         files.forEach((file) => {
             const reader = new FileReader();
             reader.onload = () =>
@@ -159,8 +177,7 @@ export const AiChatComposer: React.FunctionComponent<{
                         ref={textArea}
                         data-testid="ai-chat-input"
                         aria-label="Message"
-                        autoFocus={props.focusAtOnce}
-                        onFocus={props.onUse}
+                        autoFocus={true}
                         rows={1}
                         value={text}
                         placeholder="How can I help?"
@@ -214,6 +231,29 @@ export const AiChatComposer: React.FunctionComponent<{
                     )}
                 </div>
             </div>
+        </div>
+    );
+};
+
+// Above the message box: which book the AI will take for "this book" when the person sends the next message.
+export const SelectedBook: React.FunctionComponent = () => {
+    const title = useMonitorBookSelection().title;
+    if (!title) return null;
+    return (
+        <div
+            title={title}
+            data-testid="ai-chat-selected-book"
+            css={css`
+                padding: 4px 20px 0;
+                margin-bottom: -4px;
+                color: ${kChatQuietText};
+                font-size: 12px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            `}
+        >
+            About: {title}
         </div>
     );
 };

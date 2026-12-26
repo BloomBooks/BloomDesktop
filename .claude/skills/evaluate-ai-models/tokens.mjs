@@ -29,9 +29,11 @@ function readClaude(run) {
     );
     const calls = new Map();
     const steps = new Map();
+    const levels = new Set();
     for (const record of files.flatMap(lines)) {
         if (record.type !== "assistant") continue;
         const { id, usage, content } = record.message;
+        levels.add(record.effort);
         const at = Date.parse(record.timestamp);
         for (const part of content)
             if (part.type === "tool_use")
@@ -49,28 +51,34 @@ function readClaude(run) {
             output: usage.output_tokens,
         });
     }
-    return { files, calls: [...calls.values()], steps: [...steps.values()] };
+    return {
+        files,
+        levels,
+        calls: [...calls.values()],
+        steps: [...steps.values()],
+    };
 }
 
 /** Codex has one folder for all, by day. The first line of a file says where it worked. */
 function readCodex(run, home) {
     const files = filesUnder(path.join(home, "sessions"), ".jsonl").filter(
         (file) =>
-            fs.statSync(file).mtimeMs >= run.opened &&
+            fs.statSync(file).mtimeMs >= run.sent &&
             loose(lines(file)[0].payload.cwd) === loose(run.collectionDir),
     );
     const calls = [];
     const steps = [];
-    for (const { timestamp, payload } of files.flatMap(lines)) {
+    const levels = new Set();
+    for (const { type, timestamp, payload } of files.flatMap(lines)) {
+        if (type === "turn_context") levels.add(payload.effort);
         const at = Date.parse(timestamp);
         if (/_call$/.test(payload?.type))
             steps.push({
                 at,
                 does: JSON.stringify(payload.arguments ?? payload.input),
             });
-        const usage =
-            payload?.type === "token_count" && payload.info?.last_token_usage;
-        if (!usage) continue;
+        if (type !== "token_usage_record") continue;
+        const { usage } = payload;
         calls.push({
             at,
             input: usage.input_tokens,
@@ -80,7 +88,7 @@ function readCodex(run, home) {
             output: usage.output_tokens,
         });
     }
-    return { files, calls, steps };
+    return { files, levels, calls, steps };
 }
 
 /** Gemini has a folder for each conversation. The first line of its transcript is the message that names the collection. */
@@ -95,11 +103,14 @@ function readGemini(run, home) {
     );
     const calls = [];
     const steps = [];
+    const levels = new Set();
     for (const record of files.flatMap(lines)) {
         const at = Date.parse(record.created_at);
         for (const call of record.tool_calls ?? [])
             steps.push({ at, does: JSON.stringify(call) });
         if (record.input_tokens === undefined) continue;
+        // Such as gemini-helium-medium.
+        levels.add(record.model.split("-").at(-1));
         calls.push({
             at,
             // Gemini counts what it has cached apart from the rest.
@@ -110,12 +121,11 @@ function readGemini(run, home) {
             output: record.output_tokens,
         });
     }
-    return { files, calls, steps };
+    return { files, levels, calls, steps };
 }
 
 /**
- * The model's calls for the job, those for the opening of the conversation, the number of steps, which are the uses of
- * a tool, and those that went to one of the `forbidden` folders. Copies the conversation to `folder`.
+ * The model's calls for the job, the thinking levels that the program noted, the number of steps, which are the uses of a tool, and those that went to one of the `forbidden` folders. Copies the conversation to `folder`.
  */
 export function tokensOf(run, folder, forbidden) {
     const evals = path.resolve(folder, "../..");
@@ -130,13 +140,10 @@ export function tokensOf(run, folder, forbidden) {
         throw new Error(`No conversation of ${run.collectionDir} was found.`);
     for (const file of found.files)
         fs.copyFileSync(file, path.join(folder, path.basename(file)));
-    // Gemini writes only whole seconds.
-    const start = run.sent - (run.assistant === "gemini" ? 1000 : 0);
-    const isForJob = (at) => at >= start;
     return {
-        calls: found.calls.filter((call) => isForJob(call.at)),
-        opening: found.calls.filter((call) => !isForJob(call.at)),
-        steps: found.steps.filter((step) => isForJob(step.at)).length,
+        calls: found.calls,
+        levels: [...found.levels],
+        steps: found.steps.length,
         outside: found.steps
             .map((step) => loose(step.does))
             .filter((does) =>

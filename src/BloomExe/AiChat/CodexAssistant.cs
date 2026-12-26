@@ -14,8 +14,10 @@ namespace Bloom.AiChat
         private const int kStartThreadRequest = 1;
         private const int kListModelsRequest = 2;
         private const int kUsageRequest = 3;
-        private int _lastRequestId = kUsageRequest;
+        private const int kAccountRequest = 4;
+        private int _lastRequestId = kAccountRequest;
 
+        // The conversation once this Codex has opened it. SessionId is the same, but can be there before that.
         private string _threadId;
         private string _turnId;
 
@@ -23,8 +25,11 @@ namespace Bloom.AiChat
         private bool _mustInterruptAtStart;
         private readonly object _lock = new object();
 
-        // The conversation that a Codex which we have started again must open, or null.
-        private string _threadToGoOnWith;
+        // Whether Codex has told us its models, so that it has one that it can use.
+        private bool _isReady;
+
+        // Whether we have asked Codex to open the conversation, and it has not done that yet.
+        private bool _isOpeningThread;
 
         // A message that came before Codex had opened the conversation.
         private Action _sendWhenThreadIsOpen;
@@ -64,11 +69,48 @@ namespace Bloom.AiChat
             lock (_lock)
             {
                 _mustInterruptAtStart = false;
-                if (_threadId == null)
-                    _sendWhenThreadIsOpen = () => StartTurn(text, imagePaths);
-                else
+                if (_threadId != null)
+                {
                     StartTurn(text, imagePaths);
+                    return;
+                }
+                _sendWhenThreadIsOpen = () => StartTurn(text, imagePaths);
+                if (_isReady && !_isOpeningThread)
+                    OpenThread();
             }
+        }
+
+        /// <summary>
+        /// Open the conversation. This waits until there is a message, because Codex then sends OpenAI a first request, to
+        /// be quicker later ("generate": false). It asks for no answer, but we do not know that it is free. Call it inside
+        /// the lock.
+        /// </summary>
+        private void OpenThread()
+        {
+            _isOpeningThread = true;
+            var thread = new JObject
+            {
+                ["cwd"] = CollectionFolder,
+                ["approvalPolicy"] = "on-request",
+                ["approvalsReviewer"] = "user",
+                // Without what the person set up in Codex for other work.
+                ["config"] = new JObject
+                {
+                    ["project_doc_max_bytes"] = 0,
+                    ["features.plugins"] = false,
+                    ["features.hooks"] = false,
+                    ["features.apps"] = false,
+                },
+            };
+            if (!_keysAreHidden.Value)
+                thread["sandbox"] = "workspace-write";
+            if (SessionId != null)
+                thread["threadId"] = SessionId;
+            Request(
+                kStartThreadRequest,
+                SessionId == null ? "thread/start" : "thread/resume",
+                thread
+            );
         }
 
         /// <summary>Start Codex again, and have it go on with this conversation. See StartProgramAgain.</summary>
@@ -76,9 +118,10 @@ namespace Bloom.AiChat
         {
             lock (_lock)
             {
-                _threadToGoOnWith = _threadId;
                 _threadId = null;
                 _turnId = null;
+                _isReady = false;
+                _isOpeningThread = false;
             }
             StartProgramAgain();
         }
@@ -113,15 +156,20 @@ namespace Bloom.AiChat
         {
             lock (_lock)
             {
-                _mustInterruptAtStart = _turnId == null;
-                if (_mustInterruptAtStart)
+                if (_sendWhenThreadIsOpen == null)
+                {
+                    _mustInterruptAtStart = _turnId == null;
+                    if (!_mustInterruptAtStart)
+                        Request(
+                            ++_lastRequestId,
+                            "turn/interrupt",
+                            new JObject { ["threadId"] = _threadId, ["turnId"] = _turnId }
+                        );
                     return;
-                Request(
-                    ++_lastRequestId,
-                    "turn/interrupt",
-                    new JObject { ["threadId"] = _threadId, ["turnId"] = _turnId }
-                );
+                }
+                _sendWhenThreadIsOpen = null;
             }
+            Listener.OnTurnEnded(this, null);
         }
 
         /// <inheritdoc />
@@ -147,6 +195,12 @@ namespace Bloom.AiChat
             // An account that pays by use has no limits to tell us.
             if (id == kUsageRequest)
                 return;
+            // Such as without the internet. Then we do not keep the person from trying.
+            if (id == kAccountRequest)
+            {
+                AskForModels();
+                return;
+            }
             var (problem, category) = DescribeProblem((string)error["message"]);
             if (id is kInitializeRequest or kListModelsRequest or kStartThreadRequest)
                 EndBecauseItCannotStart(problem, category);
@@ -160,34 +214,24 @@ namespace Bloom.AiChat
             {
                 case kInitializeRequest:
                     Notify("initialized");
-                    Request(kListModelsRequest, "model/list", new JObject());
+                    Request(kAccountRequest, "account/read", new JObject());
+                    break;
+                case kAccountRequest:
+                    if (CodexProgram.ReadAccount(result, Account) == null)
+                        EndBecauseNobodyIsSignedIn();
+                    else
+                        AskForModels();
                     break;
                 case kListModelsRequest:
                     if (!HandleModels(result["data"]))
                         return;
-                    var thread = new JObject
+                    lock (_lock)
                     {
-                        ["cwd"] = CollectionFolder,
-                        ["approvalPolicy"] = "on-request",
-                        ["approvalsReviewer"] = "user",
-                        // Without what the person set up in Codex for other work.
-                        ["config"] = new JObject
-                        {
-                            ["project_doc_max_bytes"] = 0,
-                            ["features.plugins"] = false,
-                            ["features.hooks"] = false,
-                            ["features.apps"] = false,
-                        },
-                    };
-                    if (!_keysAreHidden.Value)
-                        thread["sandbox"] = "workspace-write";
-                    if (_threadToGoOnWith != null)
-                        thread["threadId"] = _threadToGoOnWith;
-                    Request(
-                        kStartThreadRequest,
-                        _threadToGoOnWith == null ? "thread/start" : "thread/resume",
-                        thread
-                    );
+                        _isReady = true;
+                        if (_sendWhenThreadIsOpen != null)
+                            OpenThread();
+                    }
+                    Listener.OnReady(this);
                     break;
                 case kUsageRequest:
                     var limits = result["rateLimits"];
@@ -208,13 +252,16 @@ namespace Bloom.AiChat
                 case kStartThreadRequest:
                     lock (_lock)
                     {
-                        _threadId = (string)result["thread"]["id"];
+                        SessionId = _threadId = (string)result["thread"]["id"];
+                        _isOpeningThread = false;
                         _sendWhenThreadIsOpen?.Invoke();
                         _sendWhenThreadIsOpen = null;
                     }
                     break;
             }
         }
+
+        private void AskForModels() => Request(kListModelsRequest, "model/list", new JObject());
 
         /// <summary>
         /// Handle the list of the models that the person's account offers. Returns false if none of them is good
@@ -278,7 +325,7 @@ namespace Bloom.AiChat
                 case "item/completed":
                     var item = parameters["item"];
                     if ((string)item["type"] == "agentMessage")
-                        Listener.OnText(this, (string)item["id"], (string)item["text"]);
+                        Listener.OnText(this, IdPrefix + item["id"], (string)item["text"]);
                     break;
                 case "turn/completed":
                     _turnId = null;

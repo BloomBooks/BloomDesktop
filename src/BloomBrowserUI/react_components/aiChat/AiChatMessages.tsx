@@ -3,6 +3,7 @@ import * as React from "react";
 import { Dialog } from "@mui/material";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
+import { AiChatExamples } from "./AiChatExamples";
 import { AiChatMessage } from "./AiChatMessage";
 import { kChatBubble, kChatQuietText } from "./aiChatTheme";
 import { IAiChatConversation, IAiChatMessage } from "./aiChatConversation";
@@ -16,6 +17,11 @@ const kNearEnd = 80;
 function isFromAi(message?: IAiChatMessage): boolean {
     return message?.kind === "assistant" || message?.kind === "permission";
 }
+
+// What Bloom itself says at the top of each chat. The AI says nothing before the person has asked for something, because
+// they pay for that, and it is told not to repeat this (ConnectMyAi.cs).
+const kGreeting =
+    "What would you like to change, check or make in your books? Bloom keeps a copy of them, so you can undo what the Assistant does.";
 
 // The conversation so far, newest at the bottom.
 export const AiChatMessages: React.FunctionComponent<{
@@ -45,7 +51,7 @@ export const AiChatMessages: React.FunctionComponent<{
         .reverse()
         .find((m) => m.undo && m.undo !== "undone");
 
-    const isClaude = props.conversation.assistant === "claude";
+    const isClaude = props.conversation.models.assistant === "claude";
     const waitingForPerson = messages.some((m) => m.answer === "asking");
     return (
         <div
@@ -81,6 +87,16 @@ export const AiChatMessages: React.FunctionComponent<{
                     gap: 6px;
                 `}
             >
+                <div
+                    data-testid="ai-chat-greeting"
+                    css={css`
+                        padding-bottom: 8px;
+                        color: ${kChatQuietText};
+                    `}
+                >
+                    {kGreeting}
+                </div>
+                {messages.length === 0 && <AiChatExamples />}
                 {messages.map((message, index) => (
                     <div
                         key={message.id}
@@ -119,7 +135,10 @@ export const AiChatMessages: React.FunctionComponent<{
                         />
                     </div>
                 ))}
-                {(status === "starting" || status === "working") &&
+                {(status === "working" ||
+                    // The person has sent something before the AI's program was ready.
+                    (status === "starting" &&
+                        messages.some((m) => m.kind === "person"))) &&
                     !waitingForPerson && (
                         <div
                             css={css`
@@ -132,14 +151,7 @@ export const AiChatMessages: React.FunctionComponent<{
                             {isClaude && !isFromAi(messages.at(-1)) && (
                                 <AvatarAtLeft />
                             )}
-                            <Thinking
-                                label={
-                                    status === "starting" &&
-                                    messages.every((m) => m.kind === "note")
-                                        ? `${props.conversation.assistantName} is getting ready`
-                                        : undefined
-                                }
-                            />
+                            <Thinking />
                         </div>
                     )}
             </div>
@@ -184,10 +196,10 @@ const AvatarAtLeft: React.FunctionComponent = () => (
     </div>
 );
 
-const Thinking: React.FunctionComponent<{ label?: string }> = (props) => (
+const Thinking: React.FunctionComponent = () => (
     <div
         role="status"
-        aria-label={props.label ?? "Working"}
+        aria-label="Working"
         css={css`
             display: flex;
             align-items: center;
@@ -224,15 +236,6 @@ const Thinking: React.FunctionComponent<{ label?: string }> = (props) => (
             }
         `}
     >
-        {props.label && (
-            <span
-                css={css`
-                    margin-right: 4px;
-                `}
-            >
-                {props.label}
-            </span>
-        )}
         <i />
         <i />
         <i />

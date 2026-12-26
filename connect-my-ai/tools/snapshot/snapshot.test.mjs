@@ -16,9 +16,11 @@ import {
     list,
     openSnapshots,
     restore,
+    storesRoot,
     take,
     where,
 } from "./snapshot.mjs";
+import { kAskToBeLetOut } from "../lib/sandbox.mjs";
 
 const script = fileURLToPath(new URL("./snapshot.mjs", import.meta.url));
 let temp;
@@ -80,6 +82,22 @@ test("restore puts back what the AI changed, added and deleted, byte for byte", 
     assert.equal(exists("Cat/extra.png"), false);
     assert.equal(exists("Fox"), false);
 });
+
+test(
+    "the copies are among the rest of what Bloom keeps for this person",
+    { skip: process.platform !== "win32" },
+    (t) => {
+        const before = process.env.LOCALAPPDATA;
+        t.after(() => (process.env.LOCALAPPDATA = before));
+        delete process.env.CONNECT_MY_AI_SNAPSHOTS;
+        process.env.LOCALAPPDATA = temp;
+        // ProjectContext.AppDataPath, with "snapshots" (SnapshotTool.cs).
+        assert.equal(
+            storesRoot(),
+            path.join(temp, "SIL", "Bloom", "snapshots"),
+        );
+    },
+);
 
 test("nothing belonging to Git is left in the collection", () => {
     take(collection, "a");
@@ -465,6 +483,49 @@ test("the command line: messages, exit codes, and a missing Git", () => {
     assert.equal(
         JSON.parse(run(["list", collection, "--json"]).stdout).snapshots.length,
         2,
+    );
+});
+
+test("where Git may not write, the AI is told to ask for permission, and not to delete a lock", () => {
+    take(collection, "before");
+    write("Cat/Cat.htm", "by AI");
+    const { folder } = where(collection);
+    const git = path.join(folder, "git");
+    // Nobody may make a file in it. (On Windows, chmod does not do that.)
+    const setMayWrite = (may) => {
+        if (process.platform !== "win32")
+            return fs.chmodSync(git, may ? 0o755 : 0o555);
+        const everyone = "*S-1-1-0";
+        const result = spawnSync("icacls", [
+            git,
+            ...(may ? ["/remove:d", everyone] : ["/deny", everyone + ":(WD)"]),
+        ]);
+        assert.equal(result.status, 0);
+    };
+    setMayWrite(false);
+    try {
+        assert.throws(
+            () => done(collection, "stage"),
+            (error) =>
+                error instanceof ToolError &&
+                error.message.startsWith(kAskToBeLetOut) &&
+                !/delete/.test(error.message),
+        );
+    } finally {
+        setMayWrite(true);
+    }
+});
+
+test("a lock that another command left is named", () => {
+    take(collection, "before");
+    write("Cat/Cat.htm", "by AI");
+    fs.writeFileSync(
+        path.join(where(collection).folder, "git", "index.lock"),
+        "",
+    );
+    assert.throws(
+        () => done(collection, "stage"),
+        /delete the \.lock file named here/,
     );
 });
 
@@ -971,7 +1032,7 @@ for (const [before, after] of kRealPairs)
         },
     );
 
-test("a chat of the AI Helper sees which work is its own, and undoes only that", () => {
+test("a chat of the Assistant sees which work is its own, and undoes only that", () => {
     const chat = { chat: "aaaa1111" };
     take(collection, "before the job", chat);
     write("Cat/Cat.htm", "by the chat");

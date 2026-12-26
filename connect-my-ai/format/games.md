@@ -9,7 +9,8 @@ text: [adding-a-page.md](adding-a-page.md).
 "Comprehension Quiz" --count 3 --write`. The tool fits the game to the size of the book's pages. Then fill the page as below, run the
 validator, whose `game/…` rules find what would make it impossible to win, and have Bloom finish the book. Tell the person
 to play each once, right and wrong: a game with things to drag under **Play** above its page in the Edit tab, and the others in the preview of the
-Publish tab (BloomPUB), because their pages have no such tabs.
+Publish tab (BloomPUB), because their pages have no such tabs. **Never send the person to the Edit tab to try a quiz**: there, a click on
+an answer changes which answers are right, and Bloom does not say so.
 
 **Words**: the page has only boxes with `lang="z"`. Put beside each one a box in the book's language with the same `-style`
 class: `<div class="bloom-editable ButtonText-style" lang="tpi" contenteditable="true"><p>Dok</p></div>`. **Pictures**: change the `src`
@@ -27,6 +28,31 @@ language must be chosen for publishing too: [adding-a-page.md](adding-a-page.md)
 | Choose Word from Image, Choose Image from Word | `simple-dom-choice` | `data-activityRole="correct-answer"` on one `.player-button`, `wrong-answer` on the others. Bloom mixes them |
 | Match Word with Image, Drag Images to Targets, Words or Shadows, Drag Sound to Word, Drag Sounds to Words, Custom Game | `drag-image-to-target` | see "Things to drag" |
 | Order Words | `drag-sort-sentence` | the words of the sentence in the `.drag-item-order-sentence`, in the order in which you write them. Bloom mixes them |
+
+## A quiz
+
+Put the right answer in another place on each page, because Bloom does not mix the answers of a quiz. A question and two of the
+six answers, the second one right:
+
+```html
+<div class="bloom-translationGroup QuizQuestion-style" data-default-languages="auto" data-hint="…">
+  <div class="bloom-editable" lang="z" contenteditable="true"></div>
+  <div class="bloom-editable QuizQuestion-style" lang="en" contenteditable="true"><p>Where did the cat sleep?</p></div>
+</div>
+<div class="checkbox-and-textbox-choice">
+  <input class="styled-check-box" type="checkbox" name="Correct"/>
+  <div class="bloom-translationGroup QuizAnswer-style" data-default-languages="auto" data-hint="…">
+    <div class="bloom-editable" lang="z" contenteditable="true"></div>
+    <div class="bloom-editable QuizAnswer-style" lang="en" contenteditable="true"><p>In the tree</p></div>
+  </div>
+  <div class="placeToPutVariableCircle"></div>
+</div>
+<div class="checkbox-and-textbox-choice correct-answer">
+  … the same, with <p>On the mat</p>
+</div>
+```
+
+A quiz has no "Check" button: a tap on an answer shows at once whether it is right.
 
 ## Things to drag
 

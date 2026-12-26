@@ -1,5 +1,5 @@
 diff --git a/src/BloomExe/AiChat/ClaudeProgram.cs b/src/BloomExe/AiChat/ClaudeProgram.cs
-index 3335ed3411..405c505890 100644
+index da6e6dbd27..6bc33fb6bd 100644
 --- a/src/BloomExe/AiChat/ClaudeProgram.cs
 +++ b/src/BloomExe/AiChat/ClaudeProgram.cs
 @@ -37,7 +37,7 @@ public class ClaudeProgram : AiProgram
@@ -12,7 +12,7 @@ index 3335ed3411..405c505890 100644
          /// <inheritdoc />
          protected override Regex WeakModels => kWeakModels;
 diff --git a/src/BloomExe/AiChat/CodexProgram.cs b/src/BloomExe/AiChat/CodexProgram.cs
-index 20310df8db..d17dd645e6 100644
+index 3254757aae..fa27cdedaf 100644
 --- a/src/BloomExe/AiChat/CodexProgram.cs
 +++ b/src/BloomExe/AiChat/CodexProgram.cs
 @@ -46,7 +46,7 @@ public class CodexProgram : AiProgram
@@ -24,7 +24,7 @@ index 20310df8db..d17dd645e6 100644
  
          /// <inheritdoc />
          protected override Regex WeakModels => kWeakModels;
-@@ -103,7 +103,7 @@ internal static string[] GetPermissions(string workFolder)
+@@ -113,7 +113,7 @@ internal static string[] GetPermissions(string workFolder)
                  kTable + ".extends=':workspace'",
                  // The guide's tools talk to this Bloom.
                  kTable + ".network.enabled=true",
@@ -34,25 +34,38 @@ index 20310df8db..d17dd645e6 100644
              };
          }
 diff --git a/src/BloomExe/AiChat/GeminiProgram.cs b/src/BloomExe/AiChat/GeminiProgram.cs
-index 770d2fc9e2..463c5f4405 100644
+index 7fe0766251..bd2b2863f0 100644
 --- a/src/BloomExe/AiChat/GeminiProgram.cs
 +++ b/src/BloomExe/AiChat/GeminiProgram.cs
 @@ -92,7 +92,7 @@ internal static string[] GetArguments()
          }
  
          private static string Folder =>
--            Path.Combine(ProjectContext.AppDataPath, "Gemini for the AI Helper");
+-            Path.Combine(ProjectContext.AppDataPath, "Gemini for the Assistant");
 +            Path.Combine(Environment.GetEnvironmentVariable("BLOOM_EVALS_FOLDER"), "gemini");
  
          /// <inheritdoc />
-         public override void DeleteOldConversations(TimeSpan age) =>
+         public override bool HasConversation(string folder, string sessionId) =>
+diff --git a/src/BloomExe/AiChat/OpenRouterAssistant.cs b/src/BloomExe/AiChat/OpenRouterAssistant.cs
+index 5431dd9cff..f50a8c37e3 100644
+--- a/src/BloomExe/AiChat/OpenRouterAssistant.cs
++++ b/src/BloomExe/AiChat/OpenRouterAssistant.cs
+@@ -26,7 +26,7 @@ protected override IEnumerable<string> GetArguments(string workFolder)
+             {
+                 "model_provider='openrouter'",
+                 $"{kProvider}.name='OpenRouter'",
+-                $"{kProvider}.base_url='{OpenRouterClient.BaseUrl}'",
++                $"{kProvider}.base_url='{Environment.GetEnvironmentVariable("BLOOM_EVALS_OPENROUTER")}'",
+                 // Codex can also take the key from a variable by itself, but then it does not ask OpenRouter what it needs
+                 // to know about the models, such as how much they can remember.
+                 $"{kProvider}.auth.command='{Path.Combine(Environment.SystemDirectory, "cmd.exe")}'",
 diff --git a/src/BloomExe/AiChat/OpenRouterProgram.cs b/src/BloomExe/AiChat/OpenRouterProgram.cs
-index 05fc016203..1fb9d97b25 100644
+index ad2c3a7203..71916b9d80 100644
 --- a/src/BloomExe/AiChat/OpenRouterProgram.cs
 +++ b/src/BloomExe/AiChat/OpenRouterProgram.cs
-@@ -50,6 +50,14 @@ public class OpenRouterProgram : CodexProgram
-                 description = "Google’s fast model, which does well with books.",
-                 thinkingLevels = new List<string> { "medium", "high" },
+@@ -54,6 +54,14 @@ public class OpenRouterProgram : CodexProgram
+                 description = "Low cost, but slow. A game can take about 10 minutes.",
+                 thinkingLevels = new List<string> { "medium" },
              },
 +            new AiModel
 +            {
@@ -65,7 +78,7 @@ index 05fc016203..1fb9d97b25 100644
          };
  
          /// <inheritdoc />
-@@ -77,13 +85,17 @@ public class OpenRouterProgram : CodexProgram
+@@ -81,13 +89,17 @@ public class OpenRouterProgram : CodexProgram
          /// </summary>
          internal static string Key
          {
@@ -80,16 +93,16 @@ index 05fc016203..1fb9d97b25 100644
  
          // One of our own, so that the person's sign-in and settings for Codex stay as they are, and have no effect here.
          private static string Folder =>
--            Path.Combine(ProjectContext.AppDataPath, "OpenRouter for the AI Helper");
+-            Path.Combine(ProjectContext.AppDataPath, "OpenRouter for the Assistant");
 +            Path.Combine(Environment.GetEnvironmentVariable("BLOOM_EVALS_FOLDER"), "openrouter");
  
          /// <inheritdoc />
          public override IReadOnlyList<string> GetAccountFolders() => new[] { "" };
 diff --git a/src/BloomExe/ProjectContext.cs b/src/BloomExe/ProjectContext.cs
-index ca37cf45de..9b01bcf671 100644
+index e2526e0c81..a2b9afe301 100644
 --- a/src/BloomExe/ProjectContext.cs
 +++ b/src/BloomExe/ProjectContext.cs
-@@ -932,7 +932,8 @@ private static IEnumerable<string> GetUserInstalledDirectoriesInternal()
+@@ -930,7 +930,8 @@ private static IEnumerable<string> GetUserInstalledDirectoriesInternal()
          /// Where installed collections live (Collections in AppDataPath), worked out without making
          /// any folder; GetInstalledCollectionsDirectory makes it.
          /// </summary>

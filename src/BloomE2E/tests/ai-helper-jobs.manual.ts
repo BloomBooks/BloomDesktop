@@ -1,4 +1,4 @@
-// Not a test: has Bloom's AI Helper do a job for a person, to see how well an AI model does it, and lets a person
+// Not a test: has Bloom's Assistant do a job for a person, to see how well an AI model does it, and lets a person
 // or an agent look at the result. The skill evaluate-ai-models runs it (its run.mjs) and says how to judge.
 // BLOOM_EVALS_RUN names a JSON file that says what to do (IRun).
 
@@ -75,7 +75,11 @@ if (run.do === "make-books")
             subscriptionCode: kProSubscriptionCode,
         },
     });
-else test.use({ collectionName: run.collection });
+else
+    test.use({
+        collectionName: run.collection,
+        experimentalFeatures: ["assistant"],
+    });
 
 const getJson = async (page: Page, endpoint: string) =>
     JSON.parse((await apiGet(page, endpoint)).body);
@@ -133,7 +137,7 @@ function mayAllow(command: string, collection: string): boolean {
     const places = [
         Path.dirname(collection),
         Path.join(process.env.TEMP!, "BloomAiChat"),
-        Path.join(process.env.LOCALAPPDATA!, "BloomConnectMyAI"),
+        Path.join(process.env.LOCALAPPDATA!, "SIL/Bloom/snapshots"),
         Path.dirname(process.env.BLOOM_EVALS_EXE!),
         "C:/Program",
         "C:/Windows",
@@ -216,22 +220,30 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
         throw new Error(`Nobody is signed in to ${run.assistant}.`);
     expect(await getJson(page, "aiChat/sendTranscripts")).toBe(false);
 
-    const opened = Date.now();
     await postJson(page, "aiChat/choose", {
         assistant: run.assistant,
         account: program.accounts[0].id,
     });
-    const hello = await waitForAnswer(10);
-    const usageBefore = hello.usage;
-    expect(
-        [hello.models?.model, hello.models?.thinking],
-        "The AI Helper uses another model",
-    ).toEqual([run.model, run.thinking]);
+    // Its program starts, and tells which models the account has. The AI gets Bloom's words with the first request.
+    await expect
+        .poll(
+            async () => {
+                const { status, models } = await getJson(
+                    page,
+                    "aiChat/conversation",
+                );
+                return status === "idle" && [models.model, models.thinking];
+            },
+            {
+                timeout: slowed(120e3),
+                message: "The Assistant uses another model, or none.",
+            },
+        )
+        .toEqual([run.model, run.thinking]);
     if (run.page) {
         await switchTab(page, "edit");
         await goToPage(page, run.page);
     }
-    const seen = hello.messages.length;
     const sent = Date.now();
     await postJson(page, "aiChat/send", { text: run.text, images: [] });
     await expect
@@ -262,7 +274,7 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
         changedBeforeChoice =
             booksIn(collection) + booksIn(downloads) > booksIn(first);
         const { nextText } = await import(pathToFileURL(run.next).href);
-        const text = await nextText(chat.messages.slice(seen));
+        const text = await nextText(chat.messages);
         await postJson(page, "aiChat/send", { text, images: [] });
         await expect
             .poll(
@@ -303,20 +315,16 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
             {
                 ...run,
                 collectionDir: collection,
-                opened,
                 sent,
                 answered,
-                openingMinutes: +((sent - opened) / 60e3).toFixed(1),
                 minutes: +((answered - sent) / 60e3).toFixed(1),
                 problem,
                 changedBeforeChoice,
                 status: chat.status,
                 asked,
-                usageBefore,
                 usageAfter: chat.usage,
                 snapshots: snapshots.stdout + snapshots.stderr,
-                opening: hello.messages,
-                messages: chat.messages.slice(seen),
+                messages: chat.messages,
             },
             null,
             4,

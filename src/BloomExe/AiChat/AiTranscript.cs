@@ -18,7 +18,7 @@ using SIL.Windows.Forms.ImageToolbox;
 namespace Bloom.AiChat
 {
     /// <summary>
-    /// Makes files that tell the developers how a conversation in the AI Helper went.
+    /// Makes files that tell the developers how a conversation in the Assistant went.
     /// </summary>
     public static class AiTranscript
     {
@@ -48,8 +48,8 @@ namespace Bloom.AiChat
         /// <summary>
         /// Write the files about a conversation, and return their paths.
         /// </summary>
-        /// <param name="sessionFile">where Claude Code keeps the conversation, or null. Without it, we
-        /// write what the sidebar showed.</param>
+        /// <param name="sessionFile">where Claude Code keeps the conversation, or null. Without it, or if
+        /// it has nothing that we can use, we write what the sidebar showed.</param>
         /// <param name="maxBytes">If the files would be larger together, pictures are left out. See
         /// WriteTrimmedCopy. Without a session file, that is the oldest first.</param>
         public static string[] MakeFiles(
@@ -61,9 +61,14 @@ namespace Bloom.AiChat
         {
             if (sessionFile != null)
             {
-                var transcript = Path.Combine(folder, "AI Helper transcript.jsonl");
+                var transcript = Path.Combine(folder, "Assistant transcript.jsonl");
                 WriteTrimmedCopy(sessionFile, transcript, maxBytes);
-                return new[] { transcript };
+                if (new FileInfo(transcript).Length > 0)
+                    return new[] { transcript };
+                Logger.WriteEvent(
+                    $"AI transcript: Bloom found nothing it can use in {sessionFile}"
+                );
+                RobustFile.Delete(transcript);
             }
             var pictures = new Queue<string>(
                 messages
@@ -82,7 +87,7 @@ namespace Bloom.AiChat
             }
             if (leftOut > 0)
                 text += $"\n\n[Bloom left out {leftOut} of the pictures, to keep this small]";
-            var conversation = Path.Combine(folder, "AI Helper conversation.txt");
+            var conversation = Path.Combine(folder, "Assistant conversation.txt");
             RobustFile.WriteAllText(conversation, text);
             return pictures.Prepend(conversation).ToArray();
         }
@@ -175,7 +180,7 @@ namespace Bloom.AiChat
         }
 
         /// <summary>What the sidebar showed, with the names of the pictures' files.</summary>
-        private static string DescribeConversation(IEnumerable<AiChatMessage> messages) =>
+        internal static string DescribeConversation(IEnumerable<AiChatMessage> messages) =>
             PersonalDetails.Remove(
                 string.Join(
                     "\n\n",

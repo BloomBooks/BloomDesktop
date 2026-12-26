@@ -14,14 +14,15 @@ using TemporaryFolder = SIL.TestUtilities.TemporaryFolder;
 namespace BloomTests.Book
 {
     /// <summary>
-    /// Tests for BookProcessor.WaitForJavascriptResult — the polling primitive that used to sit on top of
+    /// Tests for BookProcessor, mostly for WaitForJavascriptResult — the polling primitive that used to sit on top of
     /// Browser.RunJavascriptWithStringResult_Sync_Dangerous and now drives an OffScreenBrowser instead.
     ///
     /// It exercises the two things the off-screen page processor actually relies on: (1) waiting for a value
     /// that a page-load script sets on window, and (2) waiting for a value that a fire-and-forget script sets
     /// asynchronously some time later — plus the timeout path when the value never appears. These are the
     /// behaviors WaitForJavascriptResult provides to ProcessOnePage; the full ProcessBook path (which needs the
-    /// whole editing bundle to initialize off-screen) is exercised by a manual process-book run.
+    /// whole editing bundle to initialize off-screen) is exercised by command-line-process-book.spec.ts in
+    /// src/BloomE2E.
     /// </summary>
     [TestFixture]
     [Category("SkipOnTeamCity")]
