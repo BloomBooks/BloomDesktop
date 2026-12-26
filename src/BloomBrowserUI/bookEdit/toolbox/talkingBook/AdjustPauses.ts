@@ -18,6 +18,24 @@ const kSegmentFractionToExamine = 0.3;
 //This constant determines the length of each sub-interval in seconds.
 const kSubIntervalDuration = 0.1;
 
+// Returns a copy of segments whose times are stretched so that the last one ends at duration.
+// The first guess at a box's segments divides up the length that the box notes for its recording,
+// which may be missing (then it divides up a nominal length of 1) or belong to an earlier
+// recording; duration is the length of the recording actually decoded.
+export function scaleSegmentsToDuration(
+    segments: TimedTextSegment[],
+    duration: number,
+): TimedTextSegment[] {
+    const guessedDuration = segments[segments.length - 1]?.end;
+    if (!guessedDuration || !duration) return segments;
+    const scale = duration / guessedDuration;
+    return segments.map((s) => ({
+        start: s.start * scale,
+        end: s.end * scale,
+        text: s.text,
+    }));
+}
+
 export function adjustPausesToQuietestNearby(
     initialSegments: TimedTextSegment[], //A set of timed text segments that has already been aligned by a simpler method such as text length
     audioData: number[], //an array containing the amplitude of each sample of the audio clip

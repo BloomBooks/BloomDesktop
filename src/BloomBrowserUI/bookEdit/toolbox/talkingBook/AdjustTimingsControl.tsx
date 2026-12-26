@@ -7,7 +7,10 @@ import { Fragment, useState, useEffect, useRef } from "react";
 import WaveSurfer from "wavesurfer.js";
 
 import RegionsPlugin from "../../../node_modules/wavesurfer.js/dist/plugins/regions";
-import { adjustPausesToQuietestNearby } from "./AdjustPauses";
+import {
+    adjustPausesToQuietestNearby,
+    scaleSegmentsToDuration,
+} from "./AdjustPauses";
 
 export type TimedTextSegment = {
     start: number;
@@ -117,7 +120,7 @@ export const AdjustTimingsControl: React.FunctionComponent<{
                 // This used to work without the cast but now decodedData is showing up as private.
                 const data = (ws as any).decodedData?.getChannelData(0);
                 segments = adjustPausesToQuietestNearby(
-                    props.segments,
+                    scaleSegmentsToDuration(props.segments, ws.getDuration()),
                     data,
                     ws.getDuration(),
                 );
