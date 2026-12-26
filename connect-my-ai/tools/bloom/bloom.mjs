@@ -509,6 +509,7 @@ async function finishInRunningBloom(bloom, folder) {
     const id = bookId(folder);
     const { jobId } = await ask(bloom.httpPort, "external/process-book", {
         path: folder,
+        chat: process.env.CONNECT_MY_AI_CHAT,
     });
     for (;;) {
         await new Promise((resolve) => setTimeout(resolve, 500));

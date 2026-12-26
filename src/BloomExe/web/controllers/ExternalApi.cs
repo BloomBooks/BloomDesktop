@@ -589,7 +589,9 @@ namespace Bloom.web.controllers
                     return;
                 }
 
-                var whyNot = WhyNotProcessBookNow(folderPath, id);
+                var whyNot =
+                    WhyNotProcessLockedBook(_bookLocks, folderPath, id, (string)data["chat"])
+                    ?? WhyNotProcessBookNow(folderPath, id);
                 if (whyNot != null)
                 {
                     request.Failed(whyNot);
@@ -649,6 +651,25 @@ namespace Bloom.web.controllers
             _ = System.Threading.Tasks.Task.Run(() =>
                 RunProcessBookJob(jobId, folderPath, id, fitImageTextSplits)
             );
+        }
+
+        /// <summary>
+        /// Why process-book must not process this book, if another AI than the caller's has it locked, or null. That AI may
+        /// have written half of its change. The caller has us read the book again afterwards, which would end the lock.
+        /// </summary>
+        /// <param name="chatId">see BookLock.ChatId</param>
+        internal static string WhyNotProcessLockedBook(
+            BookLocks bookLocks,
+            string folderPath,
+            string id,
+            string chatId
+        )
+        {
+            if (!string.IsNullOrEmpty(folderPath))
+                id = bookLocks.All.FirstOrDefault(l => AreSameFolder(l.FolderPath, folderPath))?.Id;
+            return bookLocks.IsLockedByAnother(id, chatId)
+                ? "Another AI is changing this book at this moment. Leave it alone, and tell the person."
+                : null;
         }
 
         /// <summary>

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Bloom;
+using Bloom.AiChat;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.CLI;
@@ -178,6 +179,25 @@ namespace BloomTests.CLI
         {
             var whyNot = ExternalApi.WhyNotProcessBookNow(tab, isSelectedBook, otherWork, busy);
             Assert.That(whyNot, expected == null ? Is.Null : Does.Contain(expected));
+        }
+
+        [TestCase(@"C:\books\cat\", null, null, true)]
+        [TestCase(null, "cat", null, true)]
+        [TestCase(null, "cat", "chat1", false, Description = "its own lock")]
+        [TestCase(@"C:\books\cat", null, "chat1", false, Description = "its own lock")]
+        [TestCase(@"C:\scratch\cat", null, null, false, Description = "a copy")]
+        [TestCase(@"C:\books\dog", null, null, false)]
+        public void WhyNotProcessLockedBook_RefusesOnlyABookThatAnotherAiHasLocked(
+            string folder,
+            string id,
+            string chat,
+            bool isRefused
+        )
+        {
+            using var locks = new BookLocks { WorkingChatId = "chat1" };
+            locks.Lock(new[] { ("cat", @"C:\books\cat") }, "chat1");
+            var whyNot = ExternalApi.WhyNotProcessLockedBook(locks, folder, id, chat);
+            Assert.That(whyNot != null, Is.EqualTo(isRefused));
         }
 
         [Test]

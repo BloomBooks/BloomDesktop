@@ -38,6 +38,7 @@ failed, and **2** means that the person has to do something first: tell them wha
 - **It leaves a book that is open in the Edit tab**, and says what to ask the person. There `refresh` is enough:
   Bloom shows the book again and lays out its pages if the book has the note `pageLayoutUpdateLevel` with `-1`. If you did not
   `lock` the book, that drops what they typed on that page since Bloom last saved it, so ask before you run it.
+- It refuses a book that another AI has locked. Leave that one alone.
 - If Bloom is publishing or uploading, it says so and does nothing. Run it again later.
 - It refuses a Team Collection. The person checks the book out and chooses More > Update Book.
 - **Ask the person not to open the collection in Bloom until it is done.** It refuses to start if they have it open, but
