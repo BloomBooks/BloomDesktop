@@ -61,7 +61,7 @@ export function useExperimentalPage(
         "CollectionSettingsDialog.AdvancedTab.Experimental.Assistant",
     );
     const assistantDescription = useL10n(
-        "Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. You will need an account with Claude, ChatGPT, Gemini or OpenRouter.",
+        "Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. It works with your own Claude, ChatGPT or Gemini account, or you can purchase credits on OpenRouter.",
         "CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description",
     );
 
