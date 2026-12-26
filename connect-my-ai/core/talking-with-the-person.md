@@ -29,10 +29,11 @@ neither does one question after another.
 
 - **Would two sensible people do this quite differently? Then talk first.** Read the book, change nothing, and send one
   short message, about 100 words: two to four real choices for this very book, as equals, a line or two each, one question,
-  and a way out in natural words, such as "If you're not sure, I can choose one, and you can change it afterwards." Say which
-  one is best only when they ask, and give your reason.
-- **New text, such as a quiz, is in the language that the book shows.** Mention languages only when there is a real
-  question about them.
+  and a way out that names none of them, such as "If you're not sure, I can choose one, and you can change it afterwards."
+  Say which one is best only when they ask, and give your reason.
+- **New text, such as a quiz, is in the language that the book shows.** The person expects that, so leave the name of the
+  language out of your message ("a quiz", not "a quiz in English"). Mention languages only when there is a real question
+  about them.
 - **Otherwise just do it**, and settle the small things yourself.
 - **If you do not see what they mean**, say so and ask. Do not choose a meaning for them.
 - **One round of questions, then do it.** What their answer leaves open, you decide. "You decide" and "pick a nice one"
