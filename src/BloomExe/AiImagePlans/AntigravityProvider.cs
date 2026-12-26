@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -8,6 +7,8 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Bloom.ToPalaso;
+using Bloom.Utils;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
 
@@ -32,9 +33,6 @@ namespace Bloom.AiImagePlans
         private const string kInstallCommand =
             "irm https://antigravity.google/cli/install.ps1 | iex";
 
-        /// <summary>With one of these set, a run could be billed to a key instead of using the plan.</summary>
-        internal static readonly string[] kApiKeyVariables = { "GEMINI_API_KEY", "GOOGLE_API_KEY" };
-
         // PowerShell 7 sets this for the programs that it starts. It makes Windows PowerShell load the wrong modules, so
         // that Google's installer has no Get-FileHash.
         private const string kModulePathVariable = "PSModulePath";
@@ -42,14 +40,11 @@ namespace Bloom.AiImagePlans
         // Tells the commands of the sign-in window where agy is.
         private const string kSignInProgramVariable = "BLOOM_AGY";
 
-        // Windows refuses a command line of more than 32,767 characters, with this error.
+        // The prompt goes on the command line, on which Windows takes 32,767 characters in all.
         private const int kLongestPrompt = 28000;
-        private const int kErrorCommandLineTooLong = 206;
 
         private static readonly TimeSpan kTimeToInstall = TimeSpan.FromMinutes(20);
-        private static readonly TimeSpan kTimeToSignIn = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan kTimeForShortCommand = TimeSpan.FromSeconds(30);
-        private static readonly TimeSpan kTimeToMakeImage = TimeSpan.FromMinutes(6);
 
         // How long the quota is taken as read. Every "agy usage" makes Google work it out anew, and Google asks programs
         // not to repeat that unattended (https://github.com/google-antigravity/antigravity-cli/issues/2053). So we ask for it
@@ -145,7 +140,7 @@ namespace Bloom.AiImagePlans
             params string[] arguments
         ) =>
             _programs.Run(
-                PlanPrograms.GetStartInfo(GetProgram(), arguments, kApiKeyVariables),
+                PlanPrograms.GetStartInfo(GetProgram(), arguments),
                 kTimeForShortCommand,
                 cancel
             );
@@ -184,7 +179,7 @@ namespace Bloom.AiImagePlans
             throw new PlanException(
                 result.TimedOut ? PlanErrorCode.Timeout : PlanErrorCode.Failed,
                 "Antigravity did not say whether it is signed in.",
-                PlanText.Beginning(
+                MiscUtils.TruncateSafely(
                     PlanText.Redact(
                         $"Exit code {result.ExitCode}.\n{result.Output}{result.Errors}"
                     ),
@@ -278,9 +273,6 @@ namespace Bloom.AiImagePlans
             var output = new List<string>();
             void AddLine(string line)
             {
-                line = PlanText.Redact(line).TrimEnd();
-                if (line == "")
-                    return;
                 output.Add(line);
                 progress.AddLogLine(line);
             }
@@ -291,17 +283,9 @@ namespace Bloom.AiImagePlans
                 var watching = WatchDownload(progress, ended.Token);
                 try
                 {
-                    result = await _programs.Run(
-                        PlanPrograms.GetStartInfo(
-                            Installer,
-                            Array.Empty<string>(),
-                            kApiKeyVariables.Append(kModulePathVariable)
-                        ),
-                        kTimeToInstall,
-                        cancel,
-                        AddLine,
-                        AddLine
-                    );
+                    var start = PlanPrograms.GetStartInfo(Installer);
+                    start.Environment.Remove(kModulePathVariable);
+                    result = await _programs.Run(start, kTimeToInstall, cancel, AddLine, AddLine);
                 }
                 finally
                 {
@@ -313,7 +297,7 @@ namespace Bloom.AiImagePlans
             if (result.ExitCode == 0 && _find() != null)
                 return;
             var details = PlanText.End(
-                $"Exit code {result.ExitCode}.\n{string.Join("\n", output)}",
+                PlanText.Redact($"Exit code {result.ExitCode}.\n{string.Join("\n", output)}"),
                 4000
             );
             if (result.TimedOut)
@@ -373,8 +357,6 @@ namespace Bloom.AiImagePlans
                 UseShellExecute = false,
                 WorkingDirectory = Path.GetTempPath(),
             };
-            foreach (var name in kApiKeyVariables)
-                start.Environment.Remove(name);
             start.Environment[kSignInProgramVariable] = agy.Path;
             return start;
         }
@@ -382,12 +364,13 @@ namespace Bloom.AiImagePlans
         /// <inheritdoc />
         public async Task SignIn(IPlanProgress progress, CancellationToken cancel)
         {
-            var window = _programs.Start(GetSignInWindow(GetProgram()));
+            // If Bloom crashes, the person can still finish what they are typing there. It uses nothing of the plan, and it
+            // closes when they are done.
+            var window = _programs.Start(GetSignInWindow(GetProgram()), outlivesBloom: true);
             var closed = window.WaitForExitAsync(CancellationToken.None);
             var hasSucceeded = false;
             try
             {
-                var deadline = DateTime.UtcNow + kTimeToSignIn;
                 while (true)
                 {
                     // Look at this before asking, so that the last answer is from after the window closed.
@@ -402,11 +385,6 @@ namespace Bloom.AiImagePlans
                             PlanErrorCode.Failed,
                             "The sign-in window closed before you were signed in."
                         );
-                    if (DateTime.UtcNow > deadline)
-                        throw new PlanException(
-                            PlanErrorCode.Timeout,
-                            "The sign-in took too long."
-                        );
                     await Task.WhenAny(closed, Task.Delay(TimeBetweenSignInChecks, cancel));
                     cancel.ThrowIfCancellationRequested();
                 }
@@ -415,7 +393,7 @@ namespace Bloom.AiImagePlans
             {
                 // After a success the window closes by itself, when Antigravity has finished in it.
                 if (!hasSucceeded)
-                    PlanPrograms.Stop(window);
+                    ProcessExtra.KillIfRunning(window);
                 _ = closed.ContinueWith(_ => _programs.Release(window), TaskScheduler.Default);
             }
         }
@@ -456,17 +434,13 @@ namespace Bloom.AiImagePlans
         {
             var agy = GetProgram();
             if (job.Prompt.Length > kLongestPrompt)
-                throw PromptTooLong();
+                throw PlanPrograms.RequestTooLong();
             var textModel = await GetTextModel(cancel);
             cancel.ThrowIfCancellationRequested();
             var folder = PlanFolder.Make("bloom-agy-");
             try
             {
                 return await MakeImageInFolder(agy, textModel, folder, job, cancel);
-            }
-            catch (Win32Exception e) when (e.NativeErrorCode == kErrorCommandLineTooLong)
-            {
-                throw PromptTooLong();
             }
             finally
             {
@@ -478,9 +452,6 @@ namespace Bloom.AiImagePlans
                 PlanFolder.Delete(folder);
             }
         }
-
-        private static PlanException PromptTooLong() =>
-            new PlanException(PlanErrorCode.BadInput, "The text of this request is too long.");
 
         private async Task<byte[]> MakeImageInFolder(
             PlanProgram agy,
@@ -514,7 +485,7 @@ namespace Bloom.AiImagePlans
             };
             if (textModel != null)
                 arguments.AddRange(new[] { "--model", textModel });
-            var start = PlanPrograms.GetStartInfo(agy, arguments, kApiKeyVariables);
+            var start = PlanPrograms.GetStartInfo(agy, arguments.ToArray());
             start.WorkingDirectory = folder;
             // For the hook; see WriteHook.
             start.Environment["PATH"] =
@@ -550,18 +521,13 @@ namespace Bloom.AiImagePlans
                     });
             }
 
-            var result = await _programs.Run(start, kTimeToMakeImage, stop.Token, ReadLine);
+            // It ends by itself after the time of --print-timeout, and PlanService has a limit too.
+            var result = await _programs.Run(start, null, stop.Token, ReadLine);
             var image = search == null ? null : await search;
             cancel.ThrowIfCancellationRequested();
             image ??= FindImage();
             if (image != null)
                 return image;
-            if (result.TimedOut)
-                throw new PlanException(
-                    PlanErrorCode.Timeout,
-                    "Antigravity took too long.",
-                    PlanText.End(PlanText.Redact(result.Errors), 4000)
-                );
             throw transcript.ExplainFailure(
                 result.ExitCode,
                 result.Errors,
@@ -578,13 +544,14 @@ namespace Bloom.AiImagePlans
             Directory.CreateDirectory(hookFolder);
             OneImageHook.WriteRequest(hookFolder, prompt, imagePaths);
             // Antigravity runs the command through cmd.exe, which mishandles a command that starts with a quote. So the
-            // program is only named here, and is found on the PATH that agy gets. Nothing that the person typed is in
-            // the command.
-            var command =
-                Path.GetFileName(_hook.Path)
-                + string.Concat(
-                    _hook.FirstArguments.Append(hookFolder).Select(argument => $" \"{argument}\"")
-                );
+            // program is only named here, and is found on the PATH that agy gets.
+            var command = string.Join(
+                " ",
+                _hook
+                    .FirstArguments.Append(hookFolder)
+                    .Select(QuoteIfNeeded)
+                    .Prepend(Path.GetFileName(_hook.Path))
+            );
             RobustFile.WriteAllText(
                 Path.Combine(hookFolder, "hooks.json"),
                 new JObject
@@ -611,6 +578,14 @@ namespace Bloom.AiImagePlans
             );
             return hookFolder;
         }
+
+        /// <summary>
+        /// Prepare an argument for a hook command. Before version 1.5.8, agy passes over a hook whose command has a quote
+        /// in it, so there are quotes only around what cmd.exe would misread, such as a path with a space. Such a path comes
+        /// from the name of the person's account on this computer.
+        /// </summary>
+        internal static string QuoteIfNeeded(string argument) =>
+            Regex.IsMatch(argument, @"^[\w\\:.~-]+\z") ? argument : $"\"{argument}\"";
 
         /// <summary>
         /// Write the request for one image. The agent that reads this has no generate_image tool of its own: only

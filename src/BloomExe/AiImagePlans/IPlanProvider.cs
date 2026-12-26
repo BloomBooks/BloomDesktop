@@ -14,6 +14,7 @@ namespace Bloom.AiImagePlans
         /// <summary>One of PlanId.</summary>
         string Id { get; }
 
+        /// <summary>Whether Install works on this computer.</summary>
         bool CanInstall { get; }
 
         /// <summary>
@@ -25,7 +26,9 @@ namespace Bloom.AiImagePlans
         /// <summary>Install the program. Only when CanInstall.</summary>
         Task Install(IPlanProgress progress, CancellationToken cancel);
 
-        /// <summary>Have the person sign in. Ends when they have.</summary>
+        /// <summary>
+        /// Have the person sign in. Ends when they have. PlanService cancels it when it takes too long.
+        /// </summary>
         Task SignIn(IPlanProgress progress, CancellationToken cancel);
 
         /// <summary>Ask for one image, once, and return its bytes. The program is stopped when it is cancelled.</summary>
@@ -35,9 +38,13 @@ namespace Bloom.AiImagePlans
     /// <summary>Tells the AI Image Editor how a step goes.</summary>
     internal interface IPlanProgress
     {
-        /// <summary>Show a line that the installer printed. It must have PlanText.Redact applied.</summary>
+        /// <summary>Show a line that the installer printed. PlanText.Redact is applied to it.</summary>
         void AddLogLine(string line);
+
+        /// <summary>Show how much of the program has been downloaded.</summary>
         void SetDownloadedBytes(long bytes);
+
+        /// <summary>Have the AI Image Editor open this page for the person to sign in on.</summary>
         void SetSignInUrl(string url);
     }
 

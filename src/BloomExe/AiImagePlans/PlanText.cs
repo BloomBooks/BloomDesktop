@@ -31,10 +31,6 @@ namespace Bloom.AiImagePlans
             return kTokens.Replace(text, "[removed]");
         }
 
-        /// <summary>The first characters of a text, or all of a shorter one.</summary>
-        public static string Beginning(string text, int length) =>
-            text.Length <= length ? text : text.Substring(0, length);
-
         /// <summary>The last characters of a text, or all of a shorter one.</summary>
         public static string End(string text, int length) =>
             text.Length <= length ? text : text.Substring(text.Length - length);

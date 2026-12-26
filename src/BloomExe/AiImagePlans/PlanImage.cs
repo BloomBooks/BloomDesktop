@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Bloom.ImageProcessing;
 using SIL.IO;
 
 namespace Bloom.AiImagePlans
@@ -16,19 +17,14 @@ namespace Bloom.AiImagePlans
     {
         public readonly byte[] Bytes;
 
-        /// <summary>"png", "jpeg" or "webp".</summary>
-        public readonly string Type;
+        private readonly ImageFileFormat _format;
 
-        private PlanImage(byte[] bytes, string type)
+        private PlanImage(byte[] bytes, ImageFileFormat format)
         {
             Bytes = bytes;
-            Type = type;
+            _format = format;
         }
 
-        private static readonly byte[] kPng = { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a };
-        private static readonly byte[] kJpeg = { 0xff, 0xd8, 0xff };
-        private static readonly byte[] kRiff = Encoding.ASCII.GetBytes("RIFF");
-        private static readonly byte[] kWebp = Encoding.ASCII.GetBytes("WEBP");
         private static readonly byte[] kEndOfPng = Encoding.ASCII.GetBytes("IEND");
         private static readonly byte[] kEndOfJpeg = { 0xff, 0xd9 };
 
@@ -37,15 +33,10 @@ namespace Bloom.AiImagePlans
         /// <summary>The picture that these bytes are, or null when they are something else.</summary>
         public static PlanImage FromBytes(byte[] bytes)
         {
-            bool HasAt(byte[] signature, int start) =>
-                bytes.AsSpan(Math.Min(start, bytes.Length)).StartsWith(signature);
-            if (HasAt(kPng, 0))
-                return new PlanImage(bytes, "png");
-            if (HasAt(kJpeg, 0))
-                return new PlanImage(bytes, "jpeg");
-            if (HasAt(kRiff, 0) && HasAt(kWebp, 8))
-                return new PlanImage(bytes, "webp");
-            return null;
+            var format = ImageUtils.GetImageFileFormat(bytes);
+            return format is ImageFileFormat.Png or ImageFileFormat.Jpeg or ImageFileFormat.WebP
+                ? new PlanImage(bytes, format)
+                : null;
         }
 
         /// <summary>The picture in a data URL. Throws a PlanException when there is none.</summary>
@@ -71,7 +62,9 @@ namespace Bloom.AiImagePlans
                 );
         }
 
-        public string ToDataUrl() => $"data:image/{Type};base64,{Convert.ToBase64String(Bytes)}";
+        /// <summary>The picture as the AI Image Editor takes it.</summary>
+        public string ToDataUrl() =>
+            $"data:image/{_format.ToString().ToLowerInvariant()};base64,{Convert.ToBase64String(Bytes)}";
 
         /// <summary>
         /// Whether the end of the picture is there too, so that the program is done writing it.
@@ -80,11 +73,11 @@ namespace Bloom.AiImagePlans
         {
             get
             {
-                switch (Type)
+                switch (_format)
                 {
-                    case "png":
+                    case ImageFileFormat.Png:
                         return EndOfBytes(64).IndexOf(kEndOfPng) >= 0;
-                    case "jpeg":
+                    case ImageFileFormat.Jpeg:
                         return EndOfBytes(4096).LastIndexOf(kEndOfJpeg) >= 0;
                     default:
                         return true;
@@ -103,8 +96,8 @@ namespace Bloom.AiImagePlans
                 .Select(
                     (image, index) =>
                     {
-                        var extension = image.Type == "jpeg" ? "jpg" : image.Type;
-                        var path = Path.Combine(folder, $"input-{index + 1}.{extension}");
+                        var extension = ImageUtils.GetExtensionForImageFileFormat(image._format);
+                        var path = Path.Combine(folder, $"input-{index + 1}{extension}");
                         RobustFile.WriteAllBytes(path, image.Bytes);
                         return path;
                     }

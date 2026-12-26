@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Bloom.Utils;
 using Newtonsoft.Json.Linq;
 
 namespace Bloom.AiImagePlans
@@ -55,22 +56,24 @@ namespace Bloom.AiImagePlans
                     if (id?.Type == JTokenType.String && kConversationId.IsMatch((string)id))
                         _conversationIds.Add((string)id);
                 }
-                var tool = step?["tool_name"] ?? step?.SelectToken("tool_info.name");
-                if ((string)tool == OneImageHook.kImageTool)
+                var info = step?["tool_info"] as JObject;
+                var tool =
+                    PlanJson.ReadText(step?["tool_name"]) ?? PlanJson.ReadText(info?["name"]);
+                if (tool == OneImageHook.kImageTool)
                 {
-                    var info = step["tool_info"] as JObject ?? new JObject();
                     _imageSteps[$"{step["conversation_id"]}:{step["step_index"]}"] = new ToolStep
                     {
-                        IsDone = (string)step["state"] == "DONE",
-                        HasFailed = info["error"] is { Type: not JTokenType.Null },
-                        Text = PlanJson.Write(info),
+                        IsDone = PlanJson.ReadText(step["state"]) == "DONE",
+                        HasFailed = info?["error"] is { Type: not JTokenType.Null },
+                        Text = PlanJson.Write(info ?? new JObject()),
                     };
                 }
-                if ((string)message["event"] == "result" && result != null)
+                if (PlanJson.ReadText(message["event"]) == "result" && result != null)
                 {
-                    _status = (string)result["status"];
-                    _error = (string)result["error"];
-                    _response = (string)result["response"];
+                    _status = PlanJson.ReadText(result["status"]);
+                    // Something that is not a text can still say why.
+                    _error = result["error"]?.ToString();
+                    _response = PlanJson.ReadText(result["response"]);
                 }
             }
         }
@@ -85,6 +88,7 @@ namespace Bloom.AiImagePlans
             }
         }
 
+        /// <summary>Whether it says that an image is there.</summary>
         public bool IsImageMade
         {
             get
@@ -151,7 +155,7 @@ namespace Bloom.AiImagePlans
                         .Where(text => !string.IsNullOrEmpty(text))
                 );
             }
-            var details = PlanText.Beginning(
+            var details = MiscUtils.TruncateSafely(
                 PlanText.Redact(
                     $"Antigravity ended with exit code {exitCode}, status {status}.\n"
                         + (

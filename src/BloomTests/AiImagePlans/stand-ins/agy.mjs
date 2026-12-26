@@ -4,7 +4,10 @@
 //   signed-in          the person is signed in, with the email in it, if any. `login` makes it.
 //   sign-in-waits      `login` does nothing until this is gone
 //   sign-in-fails      `login` ends without signing in
-//   agy-behavior.json  { "image": "ok" | "limit" | "none" | "twice" | "never" }
+//   agy-behavior.json  { "image": "ok" | "limit" | "none" | "twice" | "never" | "unheld" }
+//                      With "unheld", the program does not ask the hook, and goes on with one
+//                      image after another.
+//   image-waits        it does not begin an image until this is gone
 //   agy-quota-left     the part of the weekly quota that is left, such as 0.8. Without it, the
 //                      program reports no quota.
 //   agy-usage-reads    written here: one character for each time that the quota was read
@@ -155,8 +158,26 @@ if (behavior.image === "never") {
     await new Promise(() => {});
 }
 
-const attempts =
-    behavior.image === "none" ? 0 : behavior.image === "twice" ? 2 : 1;
+if (behavior.image === "unheld") {
+    appendFileSync(at("agy-calls.jsonl"), `${JSON.stringify(call)}\n`);
+    for (let index = 0; index < 2; index++) {
+        print({
+            event: "step_update",
+            step_update: {
+                conversation_id: conversationId,
+                step_index: index,
+                state: "ACTIVE",
+                step_type: "tool",
+                tool_name: "generate_image",
+            },
+        });
+    }
+    setInterval(() => {}, 1000);
+    await new Promise(() => {});
+}
+
+await waitWhileThere(at("image-waits"));
+const attempts = { none: 0, twice: 2 }[behavior.image] ?? 1;
 for (let index = 0; index < attempts; index++) {
     const step = {
         conversation_id: conversationId,

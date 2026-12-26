@@ -57,6 +57,35 @@ namespace BloomTests.AiImagePlans
         }
 
         [Test]
+        public void TakesOutPictures_ThatTheRequestDoesNotHave()
+        {
+            OneImageHook.WriteRequest(_folder.Path, "a fox", Array.Empty<string>());
+
+            var answer = AskFor(
+                "generate_image",
+                new { Prompt = "a fox", ImagePaths = new[] { @"C:\private.png" } }
+            );
+
+            Assert.That(
+                PlanJson.Write(answer),
+                Is.EqualTo("{\"decision\":\"auto_approve\",\"overwrite\":{\"ImagePaths\":[]}}")
+            );
+        }
+
+        [Test]
+        public void ChangesNothing_WhenThereAreNoPicturesOnEitherSide()
+        {
+            OneImageHook.WriteRequest(_folder.Path, "a fox", Array.Empty<string>());
+
+            var answer = AskFor(
+                "generate_image",
+                new { Prompt = "a fox", ImagePaths = Array.Empty<string>() }
+            );
+
+            Assert.That(PlanJson.Write(answer), Is.EqualTo("{\"decision\":\"auto_approve\"}"));
+        }
+
+        [Test]
         public void RefusesEveryOtherTool_WithoutUsingUpTheImage()
         {
             OneImageHook.WriteRequest(_folder.Path, "a fox", Array.Empty<string>());

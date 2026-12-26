@@ -78,6 +78,19 @@ namespace BloomTests.AiImagePlans
             Assert.That(AntigravityProvider.ParseUsage(MakeUsage("\"none\"")), Is.Empty);
         }
 
+        [TestCase(OneImageHook.kVerb, false)]
+        [TestCase(@"C:\Users\Zoë\AppData\Local\Temp\bloom-agy-1a\.agents", false)]
+        [TestCase(@"C:\Users\Zoë Hen\bloom-agy-1a\.agents", true)]
+        [TestCase(@"C:\Users\Hen&Fox\bloom-agy-1a\.agents", true)]
+        [TestCase(@"C:\Users\Hen(1)\bloom-agy-1a\.agents", true)]
+        public void QuoteIfNeeded_QuotesOnlyWhatCmdWouldMisread(string argument, bool isQuoted)
+        {
+            Assert.That(
+                AntigravityProvider.QuoteIfNeeded(argument),
+                Is.EqualTo(isQuoted ? $"\"{argument}\"" : argument)
+            );
+        }
+
         [Test]
         public void SignInWindow_RunsAProgram_WhoseFolderHasCharactersThatMeanSomethingToCmd()
         {
@@ -176,6 +189,29 @@ namespace BloomTests.AiImagePlans
             Assert.That(transcript.GetConversationIds(), Is.EqualTo(new[] { "good-1" }));
         }
 
+        [TestCase("{\"event\":{},\"step_update\":[],\"result\":\"x\",\"conversation_id\":{}}")]
+        [TestCase("{\"event\":\"result\",\"result\":{\"status\":{},\"response\":[1]}}")]
+        [TestCase("{\"step_update\":{\"tool_name\":{},\"tool_info\":\"x\",\"state\":[]}}")]
+        [TestCase(
+            "{\"step_update\":{\"tool_info\":{\"name\":[]},\"subagent_info\":{\"subagents\":{}}}}"
+        )]
+        [TestCase(
+            "{\"step_update\":{\"tool_name\":\"generate_image\",\"tool_info\":\"x\",\"state\":{}}}"
+        )]
+        public void ALineOfAnotherShape_DoesNoHarm(string line)
+        {
+            var transcript = MakeTranscript(
+                line,
+                ToolStep(3, "{\"output\":\"ok\"}"),
+                Result("\"error\":{\"code\":\"RESOURCE_EXHAUSTED\"}")
+            );
+            Assert.That(transcript.IsImageMade, Is.True);
+            Assert.That(
+                transcript.ExplainFailure(1, "", true).Failure.code,
+                Is.EqualTo(PlanErrorCode.LimitReached)
+            );
+        }
+
         [TestCase("\"status\":\"ERROR\",\"error\":\"RESOURCE_EXHAUSTED\"", "", "limit-reached")]
         [TestCase("\"status\":\"ERROR\"", "authentication required", "not-signed-in")]
         [TestCase("\"status\":\"SUCCESS\",\"response\":\"Here is your fox!\"", "", "no-image")]
@@ -187,25 +223,6 @@ namespace BloomTests.AiImagePlans
         {
             var failure = MakeTranscript(Result(result)).ExplainFailure(0, errors, true).Failure;
             Assert.That(failure.code, Is.EqualTo(expected));
-        }
-    }
-
-    [TestFixture]
-    public class CodexProviderTests
-    {
-        [Test]
-        public void FindInNpmPackage_FindsTheProgramOfAnyProcessor()
-        {
-            using var folder = new TemporaryFolder("FindInNpmPackage");
-            Assert.That(
-                CodexProvider.FindInNpmPackage(folder.Combine("missing")),
-                Is.Empty,
-                "without the package"
-            );
-            var exe = folder.Combine("node_modules", "@openai", "codex-win32-x64", "codex.exe");
-            Directory.CreateDirectory(Path.GetDirectoryName(exe));
-            File.WriteAllText(exe, "");
-            Assert.That(CodexProvider.FindInNpmPackage(folder.Path), Is.EqualTo(new[] { exe }));
         }
     }
 

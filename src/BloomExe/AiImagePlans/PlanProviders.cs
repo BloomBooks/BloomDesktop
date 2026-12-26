@@ -12,7 +12,7 @@ namespace Bloom.AiImagePlans
         /// For an end-to-end test, which must never reach the person's own plans: names a JSON file that says how to start
         /// the stand-ins for the companies' programs. Each of "codex", "agy" and "installer" is a list of a program and its
         /// arguments; a "codex" or "agy" that is not there is not installed. "agyData" is the folder for the files of agy.
-        /// Bloom reads the file each time that it looks for a program. See src/BloomTests/AiImagePlans/stand-ins.
+        /// See src/BloomTests/AiImagePlans/stand-ins.
         /// </summary>
         internal const string kStandInsVariable = "BLOOM_E2E_AI_IMAGE_PLAN_STAND_INS";
 
@@ -37,13 +37,15 @@ namespace Bloom.AiImagePlans
                     new AntigravityProvider(AntigravityProvider.Find, hook),
                 };
             var standIns = PlanJson.Parse(RobustFile.ReadAllText(StandInsPath));
+            var codex = ReadStandIn(standIns["codex"]);
+            var agy = ReadStandIn(standIns["agy"]);
             return new IPlanProvider[]
             {
-                new CodexProvider(() => FindStandIn("codex")),
+                new CodexProvider(() => codex),
                 MakeStandInAntigravity(
-                    () => FindStandIn("agy"),
+                    () => agy,
                     hook,
-                    FindStandIn("installer"),
+                    ReadStandIn(standIns["installer"]),
                     (string)standIns["agyData"]
                 ),
             };
@@ -62,19 +64,13 @@ namespace Bloom.AiImagePlans
             {
                 Installer = installer,
                 DataFolder = dataFolder,
-                GetSignInWindow = agy =>
-                    PlanPrograms.GetStartInfo(
-                        agy,
-                        new[] { "login" },
-                        AntigravityProvider.kApiKeyVariables
-                    ),
+                GetSignInWindow = agy => PlanPrograms.GetStartInfo(agy, "login"),
                 TimeBetweenSignInChecks = TimeSpan.FromMilliseconds(200),
             };
 
-        private static PlanProgram FindStandIn(string name)
+        private static PlanProgram ReadStandIn(JToken command)
         {
-            var command = PlanJson.Parse(RobustFile.ReadAllText(StandInsPath))[name] as JArray;
-            var words = command?.Select(word => (string)word).ToArray();
+            var words = (command as JArray)?.Select(word => (string)word).ToArray();
             return words == null ? null : new PlanProgram(words[0], words.Skip(1).ToArray());
         }
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -37,8 +38,9 @@ namespace Bloom.AiImagePlans
         private readonly PlanPrograms _programs = new PlanPrograms();
         private readonly Func<PlanProgram> _find;
 
-        // Tests replace it.
+        // Tests replace these.
         internal TimeSpan TimeToCheck = TimeSpan.FromSeconds(30);
+        internal TimeSpan TimeToReadUsage = TimeSpan.FromSeconds(10);
 
         /// <param name="find">finds the program, or null if it is not installed</param>
         public CodexProvider(Func<PlanProgram> find)
@@ -53,10 +55,10 @@ namespace Bloom.AiImagePlans
         public bool CanInstall => false;
 
         /// <summary>
-        /// Find Codex where OpenAI's installer, npm or winget puts it, or on the PATH. This looks for the .exe itself, since
-        /// a .cmd file, such as npm makes, would need a shell.
+        /// Find Codex where OpenAI's installer, npm or winget puts it, or on the PATH.
         /// </summary>
-        public static PlanProgram Find() => PlanProgram.FindFirst(GetPlaces());
+        public static PlanProgram Find() =>
+            PlanProgram.FindFirst(GetPlaces()) ?? FindOnPath(PlanProgram.GetFoldersOnPath());
 
         private static IEnumerable<string> GetPlaces()
         {
@@ -72,8 +74,49 @@ namespace Bloom.AiImagePlans
             )
                 yield return path;
             yield return Path.Combine(localAppData, "Microsoft", "WinGet", "Links", kExeName);
-            foreach (var path in PlanProgram.GetPlacesOnPath(kExeName))
-                yield return path;
+        }
+
+        // What the .cmd file that npm makes says of the script that it runs with Node.
+        private static readonly Regex kScriptInCmd = new Regex(
+            @"%~?dp0%?\\([^""%\r\n]+?codex\.js)",
+            RegexOptions.IgnoreCase
+        );
+
+        /// <summary>
+        /// Find the program in these folders, or the one that a .cmd file of npm there runs. That file itself would need a
+        /// shell.
+        /// </summary>
+        internal static PlanProgram FindOnPath(IEnumerable<string> folders)
+        {
+            folders = folders.ToList();
+            foreach (var folder in folders)
+            {
+                var exe = Path.Combine(folder, kExeName);
+                if (RobustFile.Exists(exe))
+                    return new PlanProgram(exe);
+                var cmd = Path.Combine(folder, "codex.cmd");
+                if (!RobustFile.Exists(cmd))
+                    continue;
+                var match = kScriptInCmd.Match(RobustFile.ReadAllText(cmd));
+                if (!match.Success)
+                    continue;
+                var script = Path.GetFullPath(Path.Combine(folder, match.Groups[1].Value));
+                if (!RobustFile.Exists(script))
+                    continue;
+                // The script only starts the .exe of the package, which needs no Node.
+                var package = Path.GetDirectoryName(Path.GetDirectoryName(script));
+                var program = PlanProgram.FindFirst(FindInNpmPackage(package));
+                if (program != null)
+                    return program;
+                // npm can also have put the part with the .exe somewhere else, which the script knows. As the .cmd file does,
+                // take the Node beside it first.
+                var node = PlanProgram.FindFirst(
+                    folders.Prepend(folder).Select(f => Path.Combine(f, "node.exe"))
+                );
+                if (node != null)
+                    return new PlanProgram(node.Path, script);
+            }
+            return null;
         }
 
         /// <summary>
@@ -117,11 +160,20 @@ namespace Bloom.AiImagePlans
                     account = described,
                     error = problem.Failure,
                 };
+            var usage = new List<PlanLimit>();
+            try
+            {
+                usage = await ReadUsage(codex);
+            }
+            catch (OperationCanceledException)
+            {
+                // The time for the whole check is up. We know already that the plan can be used.
+            }
             return new PlanStatus
             {
                 state = PlanState.Ready,
                 account = described,
-                usage = await ReadUsage(codex),
+                usage = usage,
             };
         }
 
@@ -169,16 +221,17 @@ namespace Bloom.AiImagePlans
         }
 
         /// <summary>
-        /// Read how much of the plan's limits is used. The plan works without this, so a failure only leaves it out.
+        /// Read how much of the plan's limits is used. The plan works without this, so when Codex fails to say, or takes too
+        /// long, this only leaves it out. It still throws when the work is cancelled.
         /// </summary>
-        private static async Task<List<PlanLimit>> ReadUsage(CodexServer codex)
+        private async Task<List<PlanLimit>> ReadUsage(CodexServer codex)
         {
             JObject answer;
             try
             {
-                answer = await codex.Request("account/rateLimits/read");
+                answer = await codex.Request("account/rateLimits/read").WaitAsync(TimeToReadUsage);
             }
-            catch (PlanException)
+            catch (Exception e) when (e is PlanException or TimeoutException)
             {
                 return new List<PlanLimit>();
             }
@@ -229,7 +282,7 @@ namespace Bloom.AiImagePlans
                 throw new PlanException(
                     PlanErrorCode.Failed,
                     "The sign-in did not succeed.",
-                    PlanText.Redact((string)result["error"])
+                    (string)result["error"]
                 );
         }
 
@@ -244,6 +297,7 @@ namespace Bloom.AiImagePlans
         /// <inheritdoc />
         public async Task<byte[]> MakeImage(PlanImageJob job, CancellationToken cancel)
         {
+            // job.AspectRatio has no use here: Codex's tool takes none, and the prompt says the shape in words already.
             if (job.Images.Count > kMostInputImages)
                 throw new PlanException(
                     PlanErrorCode.BadInput,
@@ -421,22 +475,20 @@ namespace Bloom.AiImagePlans
         /// <summary>
         /// Make the exception for a turn that ended without an image, from what Codex said about it.
         /// </summary>
-        private static async Task<PlanException> ExplainMissingImage(
+        private async Task<PlanException> ExplainMissingImage(
             CodexServer codex,
             TurnOutcome outcome
         )
         {
             var imageFailure = outcome.FailedImage?["failure"] as JObject;
-            var details = PlanText.Redact(
-                string.Join(
-                    "\n",
-                    new[]
-                    {
-                        (string)outcome.Error?["message"],
-                        outcome.AgentText,
-                        imageFailure == null ? null : PlanJson.Write(imageFailure),
-                    }.Where(text => !string.IsNullOrEmpty(text))
-                )
+            var details = string.Join(
+                "\n",
+                new[]
+                {
+                    (string)outcome.Error?["message"],
+                    outcome.AgentText,
+                    imageFailure == null ? null : PlanJson.Write(imageFailure),
+                }.Where(text => !string.IsNullOrEmpty(text))
             );
             if ((string)imageFailure?["type"] == "usageLimitExceeded")
                 return LimitReached(1000 * (long?)imageFailure["resetsAt"], details);

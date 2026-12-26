@@ -109,6 +109,9 @@ namespace Bloom.web.controllers
         // editor's `cancel`/`commit` are handled in the overlay JS, which removes the overlay.
         private string _sessionToken;
 
+        // The token of the last session whose overlay has told us that it is gone.
+        private volatile string _closedSessionToken;
+
         // The folder of the book the session was launched for. Every session-gated request
         // re-resolves _bookSelection.CurrentSelection, so if the user somehow switches books
         // while an overlay is still up, requests from that overlay must fail rather than
@@ -612,13 +615,20 @@ namespace Bloom.web.controllers
 
         /// <summary>
         /// The overlay tells us that it is gone. The session itself stays valid until the next
-        /// launch, because a commit of the same overlay can still be on its way to us.
+        /// launch, because a commit of the same overlay can still be on its way to us, but it can
+        /// use no plans any more.
         /// </summary>
         private void HandleClosed(ApiRequest request)
         {
             // By the time this arrives, a new session can have begun, whose images must go on.
-            if (IsCurrentSession(request.GetParamOrNull("session")))
+            var session = request.GetParamOrNull("session");
+            if (IsCurrentSession(session))
+            {
+                // Before the event, so that no image can start after its handlers have stopped the
+                // images. The token, and not just "closed", for the same reason as above.
+                _closedSessionToken = session;
                 Closed?.Invoke();
+            }
             request.PostSucceeded();
         }
 
@@ -626,13 +636,15 @@ namespace Bloom.web.controllers
             _sessionToken != null && token == _sessionToken;
 
         /// <summary>
-        /// Whether this is the token of the current session, for the book that it was launched
-        /// for, and that book is one with which the AI image editor may make images.
+        /// Whether this is the token of the current session, whose overlay is still there, for the
+        /// book that it was launched for, and that book is one with which the AI image editor may
+        /// make images.
         /// </summary>
         internal bool MayUsePlans(string sessionToken)
         {
             var book = _bookSelection.CurrentSelection;
             return IsCurrentSession(sessionToken)
+                && sessionToken != _closedSessionToken
                 && book?.FolderPath == _sessionBookFolderPath
                 && !book.IsPlayground;
         }

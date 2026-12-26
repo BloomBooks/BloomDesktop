@@ -50,7 +50,8 @@ namespace BloomTests.AiImagePlans
                     providerId = plan,
                     prompt = prompt,
                     images = images,
-                }
+                },
+                () => true
             );
 
         private PlanImageAnswer WaitForImage(string jobId)
@@ -194,7 +195,8 @@ namespace BloomTests.AiImagePlans
                             StandInComputer.MakePngUrl(2),
                         },
                         aspectRatio = "16:9",
-                    }
+                    },
+                    () => true
                 )
             );
 
@@ -585,8 +587,119 @@ namespace BloomTests.AiImagePlans
             );
         }
 
+        [TestCase(PlanId.Google, "ok")]
+        [TestCase(PlanId.Google, "limit")]
+        [TestCase(PlanId.Google, "never")]
+        [TestCase(PlanId.ChatGpt, "ok")]
+        [TestCase(PlanId.ChatGpt, "no-image")]
+        [TestCase(PlanId.ChatGpt, "never")]
+        public void NoPicturesStayOnTheDisk_HoweverItEnds(string plan, string behavior)
+        {
+            SetUpGoogle();
+            SetUpChatGpt();
+            _computer.Put("agy-behavior.json", $"{{\"image\":\"{behavior}\"}}");
+            _computer.Put("codex-behavior.json", $"{{\"image\":\"{behavior}\"}}");
+
+            var jobId = StartImage(plan, "a fox", StandInComputer.MakePngUrl());
+            string picture = null;
+            StandInComputer.WaitUntil(
+                () =>
+                {
+                    picture = (string)(
+                        plan == PlanId.Google
+                            ? _computer.AgyCalls.FirstOrDefault()?.SelectToken("imagePaths[0]")
+                            : _computer.CodexCalls.FirstOrDefault()?.SelectToken("images[0].path")
+                    );
+                    return picture != null;
+                },
+                "the program has the picture"
+            );
+            if (behavior == "never")
+            {
+                Assert.That(picture, Does.Exist, "setup");
+                _service.CancelImage(jobId);
+            }
+            else
+                Assert.That(
+                    WaitForImage(jobId).state,
+                    Is.EqualTo(behavior == "ok" ? PlanImageAnswer.Done : PlanImageAnswer.Failed)
+                );
+
+            StandInComputer.WaitUntil(
+                () => !Directory.Exists(Path.GetDirectoryName(picture)),
+                "the folder of the image is gone"
+            );
+        }
+
         [Test]
-        public void NeitherProgramGetsApiKeys_ThatItsCompanyCouldBill()
+        public void EachPlanCanMakeAnImage_AtTheSameTime()
+        {
+            SetUpGoogle();
+            SetUpChatGpt();
+            _computer.Put("image-waits");
+            var google = StartImage(PlanId.Google, "a hen");
+            var chatGpt = StartImage(PlanId.ChatGpt, "a fox");
+            JObject[] GetWorking() =>
+                _computer
+                    .Starts.Where(start => (string)start["command"] is "-p" or "app-server")
+                    .Where(StandInComputer.IsRunning)
+                    .ToArray();
+            StandInComputer.WaitUntil(
+                () => GetWorking().Length == 2 && _computer.CodexCalls.Any(),
+                "both are at work"
+            );
+
+            _computer.Remove("image-waits");
+
+            AssertImageIsMade(google);
+            AssertImageIsMade(chatGpt);
+            Assert.That((string)_computer.AgyCalls.Single()["prompt"], Is.EqualTo("a hen"));
+            Assert.That((string)_computer.CodexCalls.Single()["prompt"], Is.EqualTo("a fox"));
+        }
+
+        [Test]
+        public void ChatGpt_ThatEndsInTheMiddle_SaysSo()
+        {
+            SetUpChatGpt();
+            _computer.Put("codex-behavior.json", "{\"image\":\"exits\"}");
+
+            var failure = WaitForFailure(StartImage(PlanId.ChatGpt));
+
+            Assert.That(failure.code, Is.EqualTo(PlanErrorCode.Failed));
+            Assert.That(failure.message, Does.Contain("stopped before it answered"));
+            Assert.That(failure.details, Does.Contain("panicked for [email]"));
+            Assert.That(_computer.CodexCalls, Has.Length.EqualTo(1));
+        }
+
+        [Test]
+        public void Google_ThatDoesNotObeyTheHook_IsStoppedAtTheSecondImage()
+        {
+            SetUpGoogle();
+            _computer.Put("agy-behavior.json", "{\"image\":\"unheld\"}");
+
+            var failure = WaitForFailure(StartImage(PlanId.Google));
+
+            Assert.That(failure.code, Is.EqualTo(PlanErrorCode.NoImage));
+            Assert.That(failure.details, Does.Contain("did not read the hooks.json"));
+            Assert.That(_computer.Starts.Any(StandInComputer.IsRunning), Is.False);
+        }
+
+        // The second one is within our own limit, but each of its quotes takes two characters on the command line.
+        [TestCase('x', 28001)]
+        [TestCase('"', 20000)]
+        public void Google_APromptThatIsTooLong_IsBadInput(char character, int length)
+        {
+            SetUpGoogle();
+
+            var failure = WaitForFailure(StartImage(PlanId.Google, new string(character, length)));
+
+            Assert.That(failure.code, Is.EqualTo(PlanErrorCode.BadInput));
+            Assert.That(failure.message, Does.Contain("too long"));
+            Assert.That(_computer.AgyCalls, Is.Empty);
+        }
+
+        [Test]
+        public void NoProgramGetsApiKeys_ThatACompanyCouldBill()
         {
             var names = new[]
             {
@@ -594,6 +707,8 @@ namespace BloomTests.AiImagePlans
                 "CODEX_API_KEY",
                 "GEMINI_API_KEY",
                 "GOOGLE_API_KEY",
+                // This is no key of any company. It shows that the stand-ins do look.
+                "BLOOM_TESTS_OTHER_KEY",
             };
             var earlier = names.ToDictionary(name => name, Environment.GetEnvironmentVariable);
             foreach (var name in names)
@@ -623,11 +738,10 @@ namespace BloomTests.AiImagePlans
                     new[] { "agy login", "agy usage", "agy models", "agy -p", "codex app-server" }
                 )
             );
-            // Each still sees the keys of the other company, which shows that the stand-ins do look.
             foreach (var start in _computer.Starts)
                 Assert.That(
                     start["apiKeys"].Select(name => (string)name),
-                    Is.EqualTo((string)start["program"] == "agy" ? names.Take(2) : names.Skip(2)),
+                    Is.EqualTo(new[] { "BLOOM_TESTS_OTHER_KEY" }),
                     $"{start["program"]} {start["command"]}"
                 );
         }

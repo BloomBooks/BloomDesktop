@@ -19,6 +19,7 @@ namespace Bloom.AiImagePlans
     {
         // Tests replace these.
         internal TimeSpan TimeToMakeImage = TimeSpan.FromMinutes(8);
+        internal TimeSpan TimeToSignIn = TimeSpan.FromMinutes(10);
 
         /// <summary>
         /// How long after the last question about it an image is given up. An editor that is still there asks every second,
@@ -30,7 +31,6 @@ namespace Bloom.AiImagePlans
         internal TimeSpan ReadyStaysFresh = TimeSpan.FromSeconds(30);
 
         private const int kMostLogLines = 100;
-        private static readonly TimeSpan kTimeBetweenLooksForForgotten = TimeSpan.FromSeconds(30);
         private static readonly Regex kAspectRatio = new Regex(@"^\d{1,2}:\d{1,2}\z");
 
         private class Plan
@@ -41,7 +41,7 @@ namespace Bloom.AiImagePlans
             /// <summary>The install or sign-in that is under way, or null.</summary>
             public CancellationTokenSource Setup;
 
-            /// <summary>The look at the program that is under way, or null.</summary>
+            /// <summary>The look at the program that is under way, or null. It never fails.</summary>
             public Task Check;
 
             /// <summary>
@@ -54,36 +54,34 @@ namespace Bloom.AiImagePlans
         private class Job
         {
             public PlanImageAnswer Answer = new PlanImageAnswer { state = PlanImageAnswer.Running };
+
+            /// <summary>
+            /// Stops the program, and drops the job. It does so by itself when nobody asks for a while.
+            /// </summary>
             public readonly CancellationTokenSource Cancel = new CancellationTokenSource();
-            public DateTime LastAskedAt = DateTime.UtcNow;
         }
 
         // Guards everything below, and what is in it.
         private readonly object _lock = new object();
         private readonly List<Plan> _plans;
         private readonly Dictionary<string, Job> _jobs = new Dictionary<string, Job>();
-        private readonly Timer _lookForForgotten;
 
+        /// <summary>For tests.</summary>
+        internal int CountOfJobs
+        {
+            get
+            {
+                lock (_lock)
+                    return _jobs.Count;
+            }
+        }
+
+        /// <summary>Make the service. It starts nothing until it is asked.</summary>
         public PlanService(params IPlanProvider[] providers)
         {
-            _plans = providers
-                .Select(provider => new Plan
-                {
-                    Provider = provider,
-                    Status = new PlanStatus
-                    {
-                        providerId = provider.Id,
-                        canInstall = provider.CanInstall,
-                        state = PlanState.Checking,
-                    },
-                })
-                .ToList();
-            _lookForForgotten = new Timer(
-                _ => DropForgottenJobs(),
-                null,
-                kTimeBetweenLooksForForgotten,
-                kTimeBetweenLooksForForgotten
-            );
+            _plans = providers.Select(provider => new Plan { Provider = provider }).ToList();
+            foreach (var plan in _plans)
+                SetStatus(plan, new PlanStatus { state = PlanState.Checking });
         }
 
         private static void Log(Plan plan, string message) =>
@@ -118,16 +116,16 @@ namespace Bloom.AiImagePlans
         /// <summary>
         /// Look at a program, unless that is under way already. Call it inside the lock.
         /// </summary>
-        private Task Check(Plan plan)
+        private void Check(Plan plan)
         {
             if (plan.Check != null)
-                return plan.Check;
+                return;
             // A plan that is ready stays so while we ask again, so that the settings do not flicker.
             if (plan.Status.state != PlanState.Ready)
                 SetStatus(plan, new PlanStatus { state = PlanState.Checking });
             plan.FoundReadyAt = DateTime.MinValue;
             var startedAt = DateTime.UtcNow;
-            return plan.Check = Task.Run(async () =>
+            plan.Check = Task.Run(async () =>
             {
                 PlanStatus status = null;
                 Exception problem = null;
@@ -204,6 +202,7 @@ namespace Bloom.AiImagePlans
             private readonly Plan _plan;
             private readonly CancellationTokenSource _setup;
 
+            /// <summary>For one step, whose cancellation source tells it apart from a later one.</summary>
             public Progress(PlanService service, Plan plan, CancellationTokenSource setup)
             {
                 _service = service;
@@ -224,24 +223,37 @@ namespace Bloom.AiImagePlans
                 }
             }
 
-            public void AddLogLine(string line) =>
+            /// <inheritdoc />
+            public void AddLogLine(string line)
+            {
+                line = PlanText.Redact(line).TrimEnd();
+                if (line == "")
+                    return;
                 Change(status =>
                     status.log = (status.log ?? Array.Empty<string>())
                         .Append(line)
                         .TakeLast(kMostLogLines)
                         .ToArray()
                 );
+            }
 
+            /// <inheritdoc />
             public void SetDownloadedBytes(long bytes) =>
                 Change(status => status.downloadedBytes = bytes);
 
+            /// <inheritdoc />
             public void SetSignInUrl(string url) => Change(status => status.signInUrl = url);
         }
 
+        /// <summary>
+        /// Start an install or a sign-in. Call it inside the lock.
+        /// </summary>
+        /// <param name="timeLimit">null if the work has one of its own</param>
         private void StartSetup(
             Plan plan,
             string step,
             string state,
+            TimeSpan? timeLimit,
             Func<IPlanProgress, CancellationToken, Task> work
         )
         {
@@ -255,13 +267,27 @@ namespace Bloom.AiImagePlans
             SetStatus(plan, new PlanStatus { state = state });
             Task.Run(async () =>
             {
+                using var timeUp = new CancellationTokenSource(
+                    timeLimit ?? Timeout.InfiniteTimeSpan
+                );
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(
+                    setup.Token,
+                    timeUp.Token
+                );
                 Exception problem = null;
                 try
                 {
                     if (earlierCheck != null)
                         await earlierCheck;
-                    setup.Token.ThrowIfCancellationRequested();
-                    await work(progress, setup.Token);
+                    stop.Token.ThrowIfCancellationRequested();
+                    await work(progress, stop.Token);
+                }
+                catch (OperationCanceledException) when (timeUp.IsCancellationRequested)
+                {
+                    problem = new PlanException(
+                        PlanErrorCode.Timeout,
+                        $"The {step} took too long."
+                    );
                 }
                 catch (Exception e)
                 {
@@ -293,7 +319,13 @@ namespace Bloom.AiImagePlans
                         PlanErrorCode.BadInput,
                         "This program cannot be installed from here."
                     );
-                StartSetup(plan, PlanStep.Install, PlanState.Installing, plan.Provider.Install);
+                StartSetup(
+                    plan,
+                    PlanStep.Install,
+                    PlanState.Installing,
+                    null,
+                    plan.Provider.Install
+                );
             }
         }
 
@@ -303,7 +335,13 @@ namespace Bloom.AiImagePlans
             lock (_lock)
             {
                 var plan = GetPlan(providerId);
-                StartSetup(plan, PlanStep.SignIn, PlanState.SigningIn, plan.Provider.SignIn);
+                StartSetup(
+                    plan,
+                    PlanStep.SignIn,
+                    PlanState.SigningIn,
+                    TimeToSignIn,
+                    plan.Provider.SignIn
+                );
             }
         }
 
@@ -321,7 +359,10 @@ namespace Bloom.AiImagePlans
         /// Start to make an image with the plan that the request names, and return the id to ask about it with. Throws a
         /// PlanException when something is wrong with the request, or while that plan is making another image.
         /// </summary>
-        public string StartImage(PlanImageRequest request)
+        /// <param name="isStillWanted">Whether somebody is there who wants the image. This asks at a moment when
+        /// CancelAllImages is not at work. So whoever makes this false and then calls CancelAllImages can be sure that no
+        /// image is left.</param>
+        public string StartImage(PlanImageRequest request, Func<bool> isStillWanted)
         {
             var plan = GetPlan(request.providerId);
             if (string.IsNullOrWhiteSpace(request.prompt) || request.images == null)
@@ -344,6 +385,11 @@ namespace Bloom.AiImagePlans
             var job = new Job();
             lock (_lock)
             {
+                if (!isStillWanted())
+                    throw new PlanException(
+                        PlanErrorCode.Failed,
+                        "The AI Image Editor has closed."
+                    );
                 if (plan.IsMakingImage)
                     throw new PlanException(
                         PlanErrorCode.Busy,
@@ -352,6 +398,12 @@ namespace Bloom.AiImagePlans
                 plan.IsMakingImage = true;
                 _jobs[id] = job;
             }
+            job.Cancel.Token.Register(() =>
+            {
+                lock (_lock)
+                    _jobs.Remove(id);
+            });
+            job.Cancel.CancelAfter(ForgottenAfter);
             Task.Run(() => MakeImage(plan, work, job));
             return id;
         }
@@ -418,9 +470,10 @@ namespace Bloom.AiImagePlans
                         PlanErrorCode.Failed,
                         "There is no such image request."
                     );
-                job.LastAskedAt = DateTime.UtcNow;
-                if (job.Answer.state != PlanImageAnswer.Running)
+                var isFinal = job.Answer.state != PlanImageAnswer.Running;
+                if (isFinal)
                     _jobs.Remove(jobId);
+                job.Cancel.CancelAfter(isFinal ? Timeout.InfiniteTimeSpan : ForgottenAfter);
                 return job.Answer;
             }
         }
@@ -428,35 +481,24 @@ namespace Bloom.AiImagePlans
         /// <summary>
         /// Forget an image, and stop the program that is making it, so that it does not go on using the plan.
         /// </summary>
-        public void CancelImage(string jobId) => CancelImages((id, _) => id == jobId);
+        public void CancelImage(string jobId) => CancelImages(id => id == jobId);
 
         /// <summary>CancelImage for all images, for when nobody is left who wants them.</summary>
-        public void CancelAllImages() => CancelImages((_, _) => true);
+        public void CancelAllImages() => CancelImages(_ => true);
 
-        /// <summary>
-        /// Drop the images that nobody asks about any more, such as when the page has crashed.
-        /// </summary>
-        internal void DropForgottenJobs() =>
-            CancelImages((_, job) => DateTime.UtcNow - job.LastAskedAt > ForgottenAfter);
-
-        private void CancelImages(Func<string, Job, bool> which)
+        private void CancelImages(Func<string, bool> which)
         {
-            List<KeyValuePair<string, Job>> jobs;
+            List<Job> jobs;
             lock (_lock)
-            {
-                jobs = _jobs.Where(job => which(job.Key, job.Value)).ToList();
-                foreach (var job in jobs)
-                    _jobs.Remove(job.Key);
-            }
+                jobs = _jobs.Where(job => which(job.Key)).Select(job => job.Value).ToList();
             // Outside the lock, because this runs whatever waits for it.
             foreach (var job in jobs)
-                job.Value.Cancel.Cancel();
+                job.Cancel.Cancel();
         }
 
         /// <summary>Stop everything that this service has started.</summary>
         public void Dispose()
         {
-            _lookForForgotten.Dispose();
             CancelAllImages();
             foreach (var plan in _plans)
             {

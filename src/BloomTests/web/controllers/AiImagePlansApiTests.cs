@@ -32,12 +32,16 @@ namespace BloomTests.web.controllers
         private AiImagePlansApi _api;
         private string _earlierEditorUrl;
 
+        // This runs after the first request has been let in, and before it is answered.
+        private Action _whenServiceIsMade;
+
         [SetUp]
         public override void Setup()
         {
             base.Setup();
             // Share the same monitor as the other server tests so we never run two servers on the fixed test port at once.
             Monitor.Enter(EndpointHandlerTests._portMonitor);
+            _whenServiceIsMade = null;
             // So that a launch does not need the front end to have been built.
             _earlierEditorUrl = Environment.GetEnvironmentVariable(
                 AiImageEditorApi.kLinkedEditorUrlEnvironmentVariable
@@ -55,7 +59,11 @@ namespace BloomTests.web.controllers
             editorApi.RegisterWithApiHandler(_server.ApiHandler);
             _api = new AiImagePlansApi(
                 editorApi,
-                () => new PlanService(_computer.MakeCodex(), _computer.MakeAntigravity())
+                () =>
+                {
+                    _whenServiceIsMade?.Invoke();
+                    return new PlanService(_computer.MakeCodex(), _computer.MakeAntigravity());
+                }
             );
             _api.RegisterWithApiHandler(_server.ApiHandler);
             _server.EnsureListening();
@@ -204,6 +212,61 @@ namespace BloomTests.web.controllers
             Assert.That((string)_computer.AgyCalls.Single()["prompt"], Is.EqualTo(prompt));
         }
 
+        /// <summary>Say what the overlay says when it is gone.</summary>
+        private static void Close(string session) =>
+            Assert.That(Post("closed?session=" + session, "").code, Is.EqualTo(HttpStatusCode.OK));
+
+        private static (HttpStatusCode code, string body) Post(string call, string json) =>
+            Send(
+                new HttpRequestMessage(
+                    HttpMethod.Post,
+                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/aiImageEditor/" + call
+                )
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                }
+            );
+
+        private static readonly object kImageRequest = new
+        {
+            providerId = PlanId.Google,
+            prompt = "a fox",
+            images = Array.Empty<string>(),
+        };
+
+        [Test]
+        public void AfterTheEditorHasClosed_PlansAreRefused_ButACommitWorks()
+        {
+            var session = (string)Launch()["sessionToken"];
+            CallOrFail(session, "status", new { });
+            Close(session);
+
+            Assert.That(
+                Call("images", kImageRequest, MakeHeaders(session)).code,
+                Is.EqualTo(HttpStatusCode.Forbidden)
+            );
+            var (code, body) = Post("commit?session=" + session, "{\"replacements\":[]}");
+            Assert.That(code, Is.EqualTo(HttpStatusCode.OK), body);
+
+            // The next one is not affected.
+            CallOrFail((string)Launch()["sessionToken"], "status", new { });
+        }
+
+        [Test]
+        public void AnImageThatIsAskedFor_WhileTheEditorCloses_IsNotStarted()
+        {
+            _computer.Put("installed-agy");
+            _computer.Put("signed-in");
+            var session = (string)Launch()["sessionToken"];
+            _whenServiceIsMade = () => Close(session);
+
+            var (code, answer) = Call("images", kImageRequest, MakeHeaders(session));
+
+            Assert.That(code, Is.EqualTo(HttpStatusCode.BadRequest), answer.ToString());
+            Assert.That((string)answer["error"]["message"], Does.Contain("has closed"));
+            Assert.That(_computer.Starts, Is.Empty);
+        }
+
         [TestCase("images/cancel")]
         [TestCase("closed")]
         [TestCase("a new launch")]
@@ -226,18 +289,6 @@ namespace BloomTests.web.controllers
                 )["jobId"];
             StandInComputer.WaitUntil(() => _computer.AgyCalls.Any(), "it was asked for an image");
             var running = _computer.Starts.Last();
-            void Close(string token) =>
-                Assert.That(
-                    Send(
-                        new HttpRequestMessage(
-                            HttpMethod.Post,
-                            BloomServer.ServerUrlWithBloomPrefixEndingInSlash
-                                + "api/aiImageEditor/closed?session="
-                                + token
-                        )
-                    ).code,
-                    Is.EqualTo(HttpStatusCode.OK)
-                );
             Close("an-earlier-session");
             Assert.That(
                 (string)CallOrFail(session, "images/status", new { jobId })["state"],
@@ -296,8 +347,24 @@ namespace BloomTests.web.controllers
             Assert.That(Launch()["subscriptionsUrl"].Type, Is.EqualTo(JTokenType.Null));
 
             _book.BookInfo.BookLineage = "";
-            _bookSelection.SelectBook(null);
+            var (accepted, _) = Call(
+                "cancel-setup",
+                new { providerId = PlanId.Google },
+                MakeHeaders((string)Launch()["sessionToken"])
+            );
+            Assert.That(
+                accepted,
+                Is.EqualTo(HttpStatusCode.OK),
+                "setup: the book is a usual one again"
+            );
+            session = (string)Launch()["sessionToken"];
+            var otherBook = new Moq.Mock<Bloom.Book.Book>();
+            otherBook.Setup(b => b.FolderPath).Returns(_computer.PathTo("other book"));
+            otherBook.Setup(b => b.BookInfo).Returns(_book.BookInfo);
+            _bookSelection.SelectBook(otherBook.Object);
             AssertRefused("another book", _ => { });
+            _bookSelection.SelectBook(null);
+            AssertRefused("no book", _ => { });
 
             Assert.That(_computer.Starts, Is.Empty);
         }

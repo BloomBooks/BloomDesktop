@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -38,6 +39,11 @@ namespace Bloom.ToPalaso
             catch (InvalidOperationException)
             {
                 // It ended by itself in the meantime.
+            }
+            catch (Exception e) when (e is Win32Exception or AggregateException)
+            {
+                // Windows says this of a program that is just ending, or that runs as an administrator.
+                Logger.WriteEvent("Bloom could not stop a program: {0}", e.GetType());
             }
         }
 

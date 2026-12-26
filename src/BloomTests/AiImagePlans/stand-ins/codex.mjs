@@ -8,7 +8,11 @@
 //   codex-used-percent   how much of the 5-hour limit is used; 28 without it
 //   codex-sign-in-url    the page to sign in on, in place of OpenAI's
 //   codex-lingers        the program does not end when it is told to
-//   codex-behavior.json  { "image": "ok" | "file" | "limit" | "no-image" | "never" }
+//   codex-limits-hang    it never answers how much of the limits is used
+//   codex-limits-asked   written here: when it was asked that
+//   image-waits          it does not begin an image until this is gone
+//   codex-behavior.json  { "image": "ok" | "file" | "limit" | "no-image" | "never" | "exits" }
+//                        With "exits", the program ends in the middle of the turn.
 //                        With "file", the image is in `generated/image.png`, as the real program
 //                        leaves it in a folder of its own, and not in the message.
 //   codex-calls.jsonl    written here: one line for each image that was asked for
@@ -108,11 +112,17 @@ const answers = {
             at("codex-calls.jsonl"),
             `${JSON.stringify({ prompt: params.input[0].text, images })}\n`,
         );
-        setImmediate(() => {
+        void waitWhileThere(at("image-waits")).then(() => {
             const { image = "ok" } = JSON.parse(
                 read("codex-behavior.json") ?? "{}",
             );
             if (image === "never") return;
+            if (image === "exits") {
+                console.error("panicked for name@example.com");
+                process.exitCode = 3;
+                process.stdin.destroy();
+                return;
+            }
             if (image === "ok" || image === "file") {
                 const png = solidPng(300, 200, [16, 163, 127]);
                 const savedPath = at(path.join("generated", "image.png"));
@@ -156,6 +166,10 @@ const answers = {
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
     const { id, method, params } = JSON.parse(line);
+    if (method === "account/rateLimits/read") {
+        writeFileSync(at("codex-limits-asked"), "");
+        if (existsSync(at("codex-limits-hang"))) return;
+    }
     if (id !== undefined) send({ id, result: answers[method](params) });
 });
 lines.on("close", () => {

@@ -23,7 +23,9 @@ namespace Bloom.web.controllers
         internal const string kEndpoint = "aiImageEditor/plans";
 
         /// <summary>
-        /// The AI Image Editor sends this with every call. A browser asks before it lets a page of another site send it.
+        /// The AI Image Editor sends this with every call. It keeps out only what does not know these calls. It does not
+        /// keep out the pages of other sites, because Bloom's server tells every browser that any page may send any header.
+        /// The origin and the token of the session keep those out.
         /// </summary>
         internal const string kPlansHeader = "X-Bloom-Subscriptions";
 
@@ -38,6 +40,7 @@ namespace Bloom.web.controllers
         // Made when the AI Image Editor first asks, because every Bloom makes this class, also one that only runs a command.
         private readonly Lazy<PlanService> _service;
 
+        /// <summary>Created per project, like AiImageEditorApi, whose session these calls belong to.</summary>
         public AiImagePlansApi(AiImageEditorApi aiImageEditorApi)
             : this(aiImageEditorApi, () => new PlanService(PlanProviders.Create())) { }
 
@@ -56,14 +59,20 @@ namespace Bloom.web.controllers
         /// <summary>Register the seven calls.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            void Register(string call, Func<PlanService, JObject, object> answer) =>
+            void RegisterWithRequest(
+                string call,
+                Func<PlanService, JObject, ApiRequest, object> answer
+            ) =>
                 apiHandler.RegisterEndpointHandler(
                     $"{kEndpoint}/{call}",
-                    request => Answer(request, answer),
+                    request => Answer(request, (service, body) => answer(service, body, request)),
                     // None of them waits for a program. They keep their own lock.
                     handleOnUiThread: false,
                     requiresSync: false
                 );
+
+            void Register(string call, Func<PlanService, JObject, object> answer) =>
+                RegisterWithRequest(call, (service, body, _) => answer(service, body));
 
             void RegisterForPlan(string call, Action<PlanService, string> act) =>
                 Register(
@@ -92,10 +101,17 @@ namespace Bloom.web.controllers
                 "cancel-setup",
                 (service, providerId) => service.CancelSetup(providerId)
             );
-            Register(
+            RegisterWithRequest(
                 "images",
-                (service, body) =>
-                    new { jobId = service.StartImage(body.ToObject<PlanImageRequest>()) }
+                (service, body, request) =>
+                    new
+                    {
+                        jobId = service.StartImage(
+                            body.ToObject<PlanImageRequest>(),
+                            // The AI Image Editor can have closed since Answer looked, while the pictures came in.
+                            () => MayUsePlans(request)
+                        ),
+                    }
             );
             Register("images/status", (service, body) => service.GetImage((string)body["jobId"]));
             Register(
@@ -123,7 +139,7 @@ namespace Bloom.web.controllers
                 BloomServer.ServerUrl,
                 AiImageEditorApi.GetLinkedEditorUrlOverride()
             );
-            if (reason == null && !_aiImageEditorApi.MayUsePlans(request.GetHeader(kSessionHeader)))
+            if (reason == null && !MayUsePlans(request))
                 reason = "This is not the session of the AI Image Editor that is open.";
             if (reason != null)
             {
@@ -143,6 +159,9 @@ namespace Bloom.web.controllers
                 Fail(request, HttpStatusCode.BadRequest, e);
             }
         }
+
+        private bool MayUsePlans(ApiRequest request) =>
+            _aiImageEditorApi.MayUsePlans(request.GetHeader(kSessionHeader));
 
         private static void Fail(ApiRequest request, HttpStatusCode code, PlanException e) =>
             request.FailedWithJson(code, PlanJson.Write(new { error = e.Failure }));

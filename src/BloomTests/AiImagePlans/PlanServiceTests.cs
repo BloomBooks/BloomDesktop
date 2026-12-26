@@ -15,7 +15,8 @@ namespace BloomTests.AiImagePlans
         private class FakeProvider : IPlanProvider
         {
             public string Id { get; }
-            public bool CanInstall => false;
+            public bool CanInstall { get; set; }
+            public Func<IPlanProgress, CancellationToken, Task> OnInstall;
             public int Checks;
             public Func<Task<PlanStatus>> OnCheck = () => Task.FromResult(Ready);
             public Func<CancellationToken, Task<byte[]>> OnMakeImage;
@@ -42,7 +43,7 @@ namespace BloomTests.AiImagePlans
             }
 
             public Task Install(IPlanProgress progress, CancellationToken cancel) =>
-                throw new NotSupportedException();
+                OnInstall(progress, cancel);
 
             public Task SignIn(IPlanProgress progress, CancellationToken cancel)
             {
@@ -90,7 +91,7 @@ namespace BloomTests.AiImagePlans
 
         private string StartImage()
         {
-            var id = _service.StartImage(MakeRequest());
+            var id = _service.StartImage(MakeRequest(), () => true);
             StandInComputer.WaitUntil(
                 () => _google.ImageCancel.CanBeCanceled,
                 "the provider was asked for the image"
@@ -172,15 +173,78 @@ namespace BloomTests.AiImagePlans
         public void AnImage_ThatNobodyAsksAbout_IsGivenUp()
         {
             var id = StartImage();
-            _service.DropForgottenJobs();
-            Assert.That(_service.GetImage(id).state, Is.EqualTo(PlanImageAnswer.Running));
+            // Each question gives it this much more time.
+            _service.ForgottenAfter = TimeSpan.FromMilliseconds(1);
             Assert.That(_google.ImageCancel.IsCancellationRequested, Is.False);
+            Assert.That(_service.GetImage(id).state, Is.EqualTo(PlanImageAnswer.Running));
 
-            _service.ForgottenAfter = TimeSpan.FromMilliseconds(-1);
-            _service.DropForgottenJobs();
-
-            Assert.That(_google.ImageCancel.IsCancellationRequested, Is.True);
+            StandInComputer.WaitUntil(
+                () => _google.ImageCancel.IsCancellationRequested && _service.CountOfJobs == 0,
+                "the image is given up"
+            );
             Assert.That(() => _service.GetImage(id), Throws.TypeOf<PlanException>());
+        }
+
+        [Test]
+        public void AFinishedImage_ThatNobodyCollects_IsDropped()
+        {
+            var finish = new TaskCompletionSource<byte[]>();
+            _google.OnMakeImage = _ => finish.Task;
+            _service.ForgottenAfter = TimeSpan.FromSeconds(1);
+            StartImage();
+            finish.SetResult(StandInComputer.MakePng());
+            Assert.That(_service.CountOfJobs, Is.EqualTo(1), "setup");
+
+            StandInComputer.WaitUntil(() => _service.CountOfJobs == 0, "it is dropped");
+        }
+
+        [Test]
+        public void StartImage_WhenNobodyIsLeftWhoWantsIt_StartsNothing()
+        {
+            Assert.That(
+                () => _service.StartImage(MakeRequest(), () => false),
+                Throws.TypeOf<PlanException>().With.Message.Contains("has closed")
+            );
+            Assert.That(_service.CountOfJobs, Is.Zero);
+            // The plan is free.
+            StartImage();
+        }
+
+        [Test]
+        public void ASignIn_ThatTakesTooLong_EndsWithATimeout(
+            [Values(PlanId.ChatGpt, PlanId.Google)] string plan
+        )
+        {
+            _service.TimeToSignIn = TimeSpan.FromMilliseconds(1);
+            _service.SignIn(plan);
+
+            PlanStatus status = null;
+            StandInComputer.WaitUntil(
+                () =>
+                    (status = _service.GetStatuses().Single(s => s.providerId == plan)).state
+                    == PlanState.Error,
+                "the sign-in is given up"
+            );
+            Assert.That(status.error.code, Is.EqualTo(PlanErrorCode.Timeout));
+            Assert.That(status.error.during, Is.EqualTo(PlanStep.SignIn));
+        }
+
+        [Test]
+        public void ALineOfAnInstaller_HasNoSecretsAndIsNotEmpty()
+        {
+            _google.CanInstall = true;
+            _google.OnInstall = async (progress, cancel) =>
+            {
+                progress.AddLogLine("\u001b[32m\u001b[0m");
+                progress.AddLogLine("for name@example.com ");
+                await Task.Delay(Timeout.Infinite, cancel);
+            };
+            _service.Install(PlanId.Google);
+            StandInComputer.WaitUntil(
+                () => _service.GetStatuses().Last().log != null,
+                "the installer has said something"
+            );
+            Assert.That(_service.GetStatuses().Last().log, Is.EqualTo(new[] { "for [email]" }));
         }
 
         [Test]
@@ -188,14 +252,14 @@ namespace BloomTests.AiImagePlans
         {
             _service.TimeToMakeImage = TimeSpan.FromMilliseconds(1);
             Assert.That(
-                WaitForImage(_service.StartImage(MakeRequest())).error.code,
+                WaitForImage(_service.StartImage(MakeRequest(), () => true)).error.code,
                 Is.EqualTo(PlanErrorCode.Timeout)
             );
 
             _service.TimeToMakeImage = TimeSpan.FromMinutes(1);
             _google.OnMakeImage = _ => Task.FromResult(StandInComputer.MakePng());
             Assert.That(
-                WaitForImage(_service.StartImage(MakeRequest())).image,
+                WaitForImage(_service.StartImage(MakeRequest(), () => true)).image,
                 Is.EqualTo(StandInComputer.MakePngUrl())
             );
         }
@@ -205,7 +269,7 @@ namespace BloomTests.AiImagePlans
         {
             _google.OnMakeImage = _ => Task.FromResult(new byte[] { 1, 2, 3 });
             Assert.That(
-                WaitForImage(_service.StartImage(MakeRequest())).error.code,
+                WaitForImage(_service.StartImage(MakeRequest(), () => true)).error.code,
                 Is.EqualTo(PlanErrorCode.NoImage)
             );
         }
@@ -248,7 +312,7 @@ namespace BloomTests.AiImagePlans
         {
             void AssertRefuses(PlanImageRequest request, string what) =>
                 Assert.That(
-                    () => _service.StartImage(request),
+                    () => _service.StartImage(request, () => true),
                     Throws
                         .TypeOf<PlanException>()
                         .With.Matches<PlanException>(e => e.Failure.code == PlanErrorCode.BadInput),

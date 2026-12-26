@@ -20,16 +20,20 @@ namespace BloomTests.AiImagePlans
     {
         private readonly TemporaryFolder _folder;
 
+        /// <param name="name">the name of the folder, such as that of the test fixture</param>
         public StandInComputer(string name)
         {
             _folder = new TemporaryFolder(name);
         }
 
+        /// <summary>The path of a file in the folder.</summary>
         public string PathTo(string name) => Path.Combine(_folder.Path, name);
 
+        /// <summary>Make or replace a file.</summary>
         public void Put(string name, string content = "") =>
             File.WriteAllText(PathTo(name), content);
 
+        /// <summary>Remove a file.</summary>
         public void Remove(string name) => File.Delete(PathTo(name));
 
         /// <summary>The lines of JSON that a stand-in has written into this file.</summary>
@@ -55,7 +59,10 @@ namespace BloomTests.AiImagePlans
             return text.Substring(0, text.LastIndexOf('\n') + 1);
         }
 
+        /// <summary>The images that Codex was asked for.</summary>
         public JObject[] CodexCalls => Read("codex-calls.jsonl");
+
+        /// <summary>The runs of agy that were asked for an image.</summary>
         public JObject[] AgyCalls => Read("agy-calls.jsonl");
 
         /// <summary>Each start of a program: its name, its first argument, its process id and the API keys that it got.
@@ -70,7 +77,8 @@ namespace BloomTests.AiImagePlans
             )
         );
 
-        private PlanProgram GetProgram(string script) =>
+        /// <summary>How to start one of the stand-ins.</summary>
+        public PlanProgram GetProgram(string script) =>
             new PlanProgram(
                 kNode.Value,
                 Path.Combine(
@@ -85,9 +93,11 @@ namespace BloomTests.AiImagePlans
         private Func<PlanProgram> IfThere(string marker, string script) =>
             () => File.Exists(PathTo(marker)) ? GetProgram(script) : null;
 
+        /// <summary>The real provider, with the stand-in for Codex.</summary>
         public CodexProvider MakeCodex() =>
             new CodexProvider(IfThere("installed-codex", "codex.mjs"));
 
+        /// <summary>The real provider, with the stand-ins for agy and for Google's installer.</summary>
         public AntigravityProvider MakeAntigravity() =>
             PlanProviders.MakeStandInAntigravity(
                 IfThere("installed-agy", "agy.mjs"),
@@ -140,9 +150,11 @@ namespace BloomTests.AiImagePlans
             return png;
         }
 
+        /// <summary>MakePng as a data URL.</summary>
         public static string MakePngUrl(byte mark = 0) =>
             "data:image/png;base64," + Convert.ToBase64String(MakePng(mark));
 
+        /// <summary>Delete the folder.</summary>
         public void Dispose()
         {
             // A program that was just stopped can keep the folder for a moment.

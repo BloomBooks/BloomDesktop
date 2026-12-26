@@ -49,7 +49,7 @@ namespace Bloom.Utils
         // threads of their own, while SetOn runs on the UI thread.
         private static readonly object s_lock = new object();
         private static volatile bool s_isOn;
-        private static IntPtr s_job = IntPtr.Zero;
+        private static WindowsJob s_job;
         private static IntPtr s_originalAffinity;
 
         // The WebView2s that have finished initializing, so that turning the simulation on or off
@@ -157,7 +157,7 @@ namespace Bloom.Utils
         private static void LimitThisProcess()
         {
             var process = Process.GetCurrentProcess();
-            if (s_job == IntPtr.Zero)
+            if (s_job == null)
                 s_job = CreateJobForThisProcess(process);
             // The rate is a share of the cycles of the whole machine, in hundredths of a percent,
             // and it caps the process as a whole, not each thread. So no cap is right for every
@@ -200,29 +200,12 @@ namespace Bloom.Utils
 
         /// <summary>
         /// Make a job object that lets child processes break away silently, and put this process in it.
-        /// The handle stays open for the life of the process, since closing it would end the job.
+        /// It is never disposed, since closing it would end the job.
         /// </summary>
-        private static IntPtr CreateJobForThisProcess(Process process)
+        private static WindowsJob CreateJobForThisProcess(Process process)
         {
-            var job = CreateJobObject(IntPtr.Zero, null);
-            ThrowIfFailed(job != IntPtr.Zero);
-            // Windows accepts the breakaway flags only in the extended form of the limits.
-            var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-            {
-                BasicLimitInformation = new JOBOBJECT_BASIC_LIMIT_INFORMATION
-                {
-                    LimitFlags = JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
-                },
-            };
-            ThrowIfFailed(
-                SetInformationJobObject(
-                    job,
-                    JobObjectExtendedLimitInformation,
-                    ref limits,
-                    (uint)Marshal.SizeOf(limits)
-                )
-            );
-            ThrowIfFailed(AssignProcessToJobObject(job, process.Handle));
+            var job = new WindowsJob(WindowsJob.kLimitSilentBreakawayOk);
+            job.Add(process);
             return job;
         }
 
@@ -237,9 +220,9 @@ namespace Bloom.Utils
                 ControlFlags = flags,
                 CpuRate = (uint)rate,
             };
-            ThrowIfFailed(
+            WindowsJob.ThrowIfFailed(
                 SetInformationJobObject(
-                    s_job,
+                    s_job.Handle,
                     JobObjectCpuRateControlInformation,
                     ref info,
                     (uint)Marshal.SizeOf(info)
@@ -247,52 +230,9 @@ namespace Bloom.Utils
             );
         }
 
-        /// <summary>
-        /// Throw the error of the Windows call that just failed, if it did.
-        /// </summary>
-        private static void ThrowIfFailed(bool succeeded)
-        {
-            if (!succeeded)
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-        }
-
-        private const int JobObjectExtendedLimitInformation = 9;
         private const int JobObjectCpuRateControlInformation = 15;
-        private const uint JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK = 0x1000;
         private const uint JOB_OBJECT_CPU_RATE_CONTROL_ENABLE = 0x1;
         private const uint JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP = 0x4;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct JOBOBJECT_BASIC_LIMIT_INFORMATION
-        {
-            public long PerProcessUserTimeLimit;
-            public long PerJobUserTimeLimit;
-            public uint LimitFlags;
-            public UIntPtr MinimumWorkingSetSize;
-            public UIntPtr MaximumWorkingSetSize;
-            public uint ActiveProcessLimit;
-            public UIntPtr Affinity;
-            public uint PriorityClass;
-            public uint SchedulingClass;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-        {
-            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
-
-            // IO_COUNTERS: six 64-bit counts, unused here.
-            public ulong ReadOperationCount;
-            public ulong WriteOperationCount;
-            public ulong OtherOperationCount;
-            public ulong ReadTransferCount;
-            public ulong WriteTransferCount;
-            public ulong OtherTransferCount;
-            public UIntPtr ProcessMemoryLimit;
-            public UIntPtr JobMemoryLimit;
-            public UIntPtr PeakProcessMemoryUsed;
-            public UIntPtr PeakJobMemoryUsed;
-        }
 
         // In the Windows header the second field is a union of CpuRate, Weight, and a pair of
         // 16-bit MinRate/MaxRate; we only use CpuRate.
@@ -303,17 +243,6 @@ namespace Bloom.Utils
             public uint CpuRate;
         }
 
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern IntPtr CreateJobObject(IntPtr jobAttributes, string name);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool SetInformationJobObject(
-            IntPtr job,
-            int infoClass,
-            ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info,
-            uint infoLength
-        );
-
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool SetInformationJobObject(
             IntPtr job,
@@ -321,8 +250,5 @@ namespace Bloom.Utils
             ref JOBOBJECT_CPU_RATE_CONTROL_INFORMATION info,
             uint infoLength
         );
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
     }
 }

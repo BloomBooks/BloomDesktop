@@ -73,6 +73,7 @@ namespace Bloom.AiImagePlans
         public string workspaceName;
     }
 
+    /// <summary>What went wrong, as the AI Image Editor is told.</summary>
     public class PlanFailure
     {
         public string code;
@@ -107,6 +108,7 @@ namespace Bloom.AiImagePlans
         public bool? isRefreshing;
         public PlanFailure error;
 
+        /// <summary>A copy to change and put in the place of this one.</summary>
         public PlanStatus Clone() => (PlanStatus)MemberwiseClone();
     }
 
@@ -144,6 +146,11 @@ namespace Bloom.AiImagePlans
     {
         public readonly PlanFailure Failure;
 
+        /// <param name="code">one of PlanErrorCode</param>
+        /// <param name="message">see PlanFailure.message</param>
+        /// <param name="details">What a program printed. PlanText.Redact is applied here, but whoever shortens it must do
+        /// that before, because a part of an email or a token would not be found.</param>
+        /// <param name="resetsAt">see PlanFailure.resetsAt</param>
         public PlanException(
             string code,
             string message,
@@ -156,7 +163,7 @@ namespace Bloom.AiImagePlans
             {
                 code = code,
                 message = message,
-                details = details,
+                details = details == null ? null : PlanText.Redact(details),
                 resetsAt = resetsAt,
             };
         }
@@ -200,6 +207,9 @@ namespace Bloom.AiImagePlans
                 return null;
             }
         }
+
+        /// <summary>Read a text, or return null when there is none or something else is in its place.</summary>
+        public static string ReadText(JToken token) => token is JValue value ? (string)value : null;
 
         /// <summary>Write an object on one line, without the members that are null.</summary>
         public static string Write(object value) =>

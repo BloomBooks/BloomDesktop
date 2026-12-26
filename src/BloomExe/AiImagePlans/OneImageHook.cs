@@ -90,9 +90,12 @@ namespace Bloom.AiImagePlans
             var overwrite = new JObject();
             if (!JToken.DeepEquals(arguments["Prompt"], request["prompt"]))
                 overwrite["Prompt"] = request["prompt"];
-            var imagePaths = (JArray)request["imagePaths"];
-            if (imagePaths.Count > 0 && !JToken.DeepEquals(arguments["ImagePaths"], imagePaths))
-                overwrite["ImagePaths"] = imagePaths;
+            // Without pictures in the request, the call must not name any either: they would be the person's own files.
+            var namedPaths = arguments["ImagePaths"] is { Type: not JTokenType.Null } named
+                ? named
+                : new JArray();
+            if (!JToken.DeepEquals(namedPaths, request["imagePaths"]))
+                overwrite["ImagePaths"] = request["imagePaths"];
             var answer = new JObject { ["decision"] = "auto_approve" };
             if (overwrite.Count > 0)
                 answer["overwrite"] = overwrite;

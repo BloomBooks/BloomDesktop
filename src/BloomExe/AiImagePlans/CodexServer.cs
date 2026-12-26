@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Bloom.ToPalaso;
 using Newtonsoft.Json.Linq;
 
 namespace Bloom.AiImagePlans
@@ -18,9 +18,6 @@ namespace Bloom.AiImagePlans
     internal sealed class CodexServer : IAsyncDisposable
     {
         private const int kMethodNotFound = -32601;
-
-        /// <summary>With one of these set, Codex could bill an API account instead of using the plan.</summary>
-        internal static readonly string[] kApiKeyVariables = { "OPENAI_API_KEY", "CODEX_API_KEY" };
 
         // Everything that the person may have turned on in Codex that has nothing to do with making an image. This applies
         // to this process only, and leaves their config.toml alone.
@@ -75,23 +72,12 @@ namespace Bloom.AiImagePlans
                 codex,
                 kUnneededFeatures
                     .SelectMany(feature => new[] { "--disable", feature })
-                    .Prepend("app-server"),
-                kApiKeyVariables
+                    .Prepend("app-server")
+                    .ToArray()
             );
             if (folder != null)
                 start.WorkingDirectory = folder;
-            try
-            {
-                _process = programs.Start(start);
-            }
-            catch (Win32Exception e)
-            {
-                throw new PlanException(
-                    PlanErrorCode.Failed,
-                    "Codex could not be started.",
-                    PlanText.Redact(e.Message)
-                );
-            }
+            _process = programs.Start(start);
             _process.ErrorDataReceived += (_, line) =>
             {
                 lock (_errors)
@@ -153,7 +139,7 @@ namespace Bloom.AiImagePlans
                     new PlanException(
                         PlanErrorCode.Failed,
                         "Bloom could not read the answer of Codex.",
-                        PlanText.Redact(e.Message)
+                        e.Message
                     )
                 );
             }
@@ -209,7 +195,7 @@ namespace Bloom.AiImagePlans
                     new PlanException(
                         PlanErrorCode.Failed,
                         "Codex refused a request.",
-                        PlanText.Redact($"{request.method}: {error["message"]}")
+                        $"{request.method}: {error["message"]}"
                     )
                 );
             else
@@ -252,7 +238,10 @@ namespace Bloom.AiImagePlans
                     ["params"] = parameters ?? new JObject(),
                 }
             );
-            return OrFailure(reply.Task);
+            var answer = OrFailure(reply.Task);
+            // Whoever asked can have stopped waiting for it. Nobody else needs to hear then that it failed.
+            _ = answer.ContinueWith(task => task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            return answer;
         }
 
         /// <summary>
@@ -285,7 +274,7 @@ namespace Bloom.AiImagePlans
             }
             if (_cancel.IsCancellationRequested || !await PlanPrograms.WaitForEnd(_process))
             {
-                PlanPrograms.Stop(_process);
+                ProcessExtra.KillIfRunning(_process);
                 await PlanPrograms.WaitForEnd(_process);
             }
             _programs.Release(_process);
