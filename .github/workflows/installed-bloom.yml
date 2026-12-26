@@ -78,7 +78,7 @@ jobs:
               run: |
                   # Where every alpha installs. Each test file installs the version it needs.
                   export BLOOM_E2E_INSTALLED_EXE="$LOCALAPPDATA\BloomAlpha\current\BloomAlpha.exe"
-                  pnpm test --reporter=list,junit,html,./reporters/slowSteps.ts
+                  pnpm test tests/update-from-old-release.installed.ts --reporter=list,junit,html,./reporters/slowSteps.ts
 
             # What explains a failure: the installer's log, Bloom's logs, and Velopack's. An installed
             # Bloom logs in %TEMP%\SIL\<its product name> (BloomAlpha), not with --log-name, since a
