@@ -29,6 +29,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { pressKey, typeWithKeys } from "../helpers/keys";
 import { realClick } from "../helpers/realClick";
+import { readBubbleFamilySpec } from "../helpers/speechBubbleTail";
 import {
     clickUndoButton,
     expectUndoMechanismCalls,
@@ -106,21 +107,6 @@ async function selectNamed(page: Page, name: string): Promise<void> {
 async function deleteNamed(page: Page, name: string): Promise<void> {
     await selectNamed(page, name);
     await deleteCanvasElement(page);
-}
-
-/** The named element's level and its order in its comic family, from its bubble data. */
-async function familyPlaceOf(
-    page: Page,
-    name: string,
-): Promise<{ level?: number; order?: number }> {
-    const json = await named(page, name).getAttribute("data-bubble");
-    if (!json) throw new Error(`The element named ${name} has no data-bubble.`);
-    // Bloom stores the spec with backquotes in place of double quotes.
-    const spec = JSON.parse(json.replace(/`/g, '"')) as {
-        level?: number;
-        order?: number;
-    };
-    return { level: spec.level, order: spec.order };
 }
 
 /** The text in the named element's visible text box. */
@@ -220,7 +206,9 @@ test.describe("undoing a canvas element deletion", () => {
         // order: each element's level is higher than that of the element below it.
         const levels: number[] = [];
         for (const name of ORIGINAL_ORDER) {
-            levels.push((await familyPlaceOf(page, name)).level ?? 0);
+            levels.push(
+                (await readBubbleFamilySpec(named(page, name))).level ?? 0,
+            );
         }
         expect(levels[0]).toBeLessThan(levels[1]);
         expect(levels[1]).toBeLessThan(levels[2]);
@@ -257,7 +245,7 @@ test.describe("undoing a canvas element deletion", () => {
             .last()
             .evaluate((e, attr) => e.setAttribute(attr, "child"), NAME);
         const orderOf = async (name: string) =>
-            (await familyPlaceOf(page, name)).order;
+            (await readBubbleFamilySpec(named(page, name))).order;
         expect(await orderOf("bubble")).toBe(1);
         expect(await orderOf("child")).toBe(2);
 
@@ -266,12 +254,11 @@ test.describe("undoing a canvas element deletion", () => {
 
         await clickUndoButton(page);
 
-        await expect
-            .poll(async () => named(page, "bubble").count(), {
-                timeout: slowed(30000),
-                message: "Undo did not put the speech bubble back.",
-            })
-            .toBe(1);
+        await expectStackingOrder(
+            page,
+            ["first", "second", "bubble", "child"],
+            "clicking Undo",
+        );
         expect(await orderOf("bubble")).toBe(1);
         expect(await orderOf("child")).toBe(2);
     });
@@ -279,6 +266,9 @@ test.describe("undoing a canvas element deletion", () => {
     test("deleting a child bubble and then its parent, then undoing both, joins them again", async ({
         page,
     }) => {
+        // The parent is selected, and its toolbar covers the middle of the child, where a press
+        // to select the child would land. Selecting something else takes the toolbar away.
+        await selectNamed(page, "first");
         await deleteNamed(page, "child");
         await deleteNamed(page, "bubble");
         await expectStackingOrder(
@@ -296,10 +286,28 @@ test.describe("undoing a canvas element deletion", () => {
             ["first", "second", "bubble", "child"],
             "the second Undo",
         );
-        const parent = await familyPlaceOf(page, "bubble");
-        const child = await familyPlaceOf(page, "child");
+        const parent = await readBubbleFamilySpec(named(page, "bubble"));
+        const child = await readBubbleFamilySpec(named(page, "child"));
         expect(parent.order).toBe(1);
         expect(child.order).toBe(2);
         expect(child.level).toBe(parent.level);
+    });
+
+    test("after Undo brings back a text block, the next Undo takes back the typing done in it before the delete", async ({
+        page,
+    }) => {
+        await typeInto(page, "first", "abc");
+        await expect(textOf(page, "first")).toHaveText("abc");
+        await deleteNamed(page, "first");
+        await clickUndoButton(page);
+        await expect(textOf(page, "first")).toHaveText("abc");
+        // The typing in "first" is the most recent change left to undo, whichever element is
+        // selected. The other text block has older typing of its own.
+        await selectNamed(page, "second");
+
+        await clickUndoButton(page);
+
+        await expect(textOf(page, "first")).not.toHaveText("abc");
+        await expect(textOf(page, "second")).toHaveText("Hello again");
     });
 });

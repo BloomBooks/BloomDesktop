@@ -3088,9 +3088,6 @@ export class CanvasElementManager {
     // Take a canvas element off the page: the delete itself, and what its redo does again.
     // (Not the background image, which deleteCanvasElement only reverts to a placeholder.)
     private removeCanvasElement(textOverPicDiv: HTMLElement) {
-        const page = textOverPicDiv.closest(
-            ".bloom-page",
-        ) as HTMLElement | null;
         const containerElement = textOverPicDiv.parentElement!;
         // Make sure comical is up-to-date.
         if (
@@ -3123,9 +3120,16 @@ export class CanvasElementManager {
         this.setActiveElement(undefined);
         // By this point it's really gone, so this will clean up if it had a target.
         this.removeDetachedTargets();
+        this.updatePageAfterCanvasElementChange(containerElement);
+    }
+
+    // Bring up to date what the page of `bloomCanvas` says about its canvas elements as a whole,
+    // after one of them was deleted or put back.
+    private updatePageAfterCanvasElementChange(bloomCanvas: HTMLElement) {
+        const page = bloomCanvas.closest(".bloom-page") as HTMLElement | null;
         if (page) {
             normalizeCoverImageDesignation(page);
-            // The deleted element may have been what made the page overflow (BL-17375).
+            // The element may be what makes the page overflow (BL-17375).
             OverflowChecker.UpdatePageOverflowMark(page);
         }
     }
@@ -3151,12 +3155,7 @@ export class CanvasElementManager {
             false,
             true,
         );
-        const page = bloomCanvas.closest(".bloom-page") as HTMLElement | null;
-        if (page) {
-            normalizeCoverImageDesignation(page);
-            // The restored element may make the page overflow again (BL-17375).
-            OverflowChecker.UpdatePageOverflowMark(page);
-        }
+        this.updatePageAfterCanvasElementChange(bloomCanvas);
     }
 
     // We verify that 'textElement' is the active element before calling this method.

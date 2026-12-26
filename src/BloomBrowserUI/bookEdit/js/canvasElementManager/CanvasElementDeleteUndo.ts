@@ -15,6 +15,7 @@
 import { BubbleSpec, TailSpec } from "comicaljs";
 import { kCanvasElementClass } from "../../toolbox/canvas/canvasElementConstants";
 import { kDraggableIdAttribute } from "../../toolbox/canvas/canvasElementDraggables";
+import { isInChangeLayoutMode } from "../../undo/undoKeys";
 import { IUndoEntry } from "../../undo/undoTypes";
 
 /** What the entry needs from CanvasElementManager. */
@@ -85,6 +86,9 @@ export function deleteCanvasElementUndoably(
     return {
         label: kDeleteCanvasElementLabel,
         kind: "custom",
+        // Change Layout mode turns canvas element editing off, and Undo there belongs to the
+        // layout.
+        isAvailable: () => !isInChangeLayoutMode(document),
         undo: () => {
             restoreDeletedCanvasElement(element, deletion);
             host.finishRestoringCanvasElement(element);

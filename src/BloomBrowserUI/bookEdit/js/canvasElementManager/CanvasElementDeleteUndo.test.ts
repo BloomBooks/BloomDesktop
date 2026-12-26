@@ -53,6 +53,11 @@ function el(id: string): HTMLElement {
     return element;
 }
 
+// Change part of what the element's bubble data says, as an edit made after the delete does.
+function changeSpec(id: string, changes: Partial<ITestSpec>): void {
+    writeSpec(el(id), { ...readSpec(el(id)), ...changes });
+}
+
 // The ids of the canvas elements on the canvas, bottom of the stack first.
 function stackingOrder(): string[] {
     return Array.from(canvas.children)
@@ -199,8 +204,8 @@ describe("undoing a canvas element deletion: the stacking order", () => {
         deleteElement("a");
         // Something that renumbers the levels in between, as putBubbleBefore does when an element
         // is added at the bottom: c now has the level that a had.
-        writeSpec(el("c"), { ...readSpec(el("c")), level: 2 });
-        writeSpec(el("d"), { ...readSpec(el("d")), level: 6 });
+        changeSpec("c", { level: 2 });
+        changeSpec("d", { level: 6 });
 
         undo();
 
@@ -259,7 +264,7 @@ describe("undoing a canvas element deletion: comic families", () => {
     test("the head takes the family's tail as it is now, keeping an edit made since", () => {
         setUpFamily();
         deleteElement("head");
-        writeSpec(el("mid"), { ...readSpec(el("mid")), tails: [{ tipX: 99 }] });
+        changeSpec("mid", { tails: [{ tipX: 99 }] });
 
         undo();
 
@@ -270,7 +275,7 @@ describe("undoing a canvas element deletion: comic families", () => {
     test("the head takes the family-wide settings as they are now", () => {
         setUpFamily();
         deleteElement("head");
-        writeSpec(el("mid"), { ...readSpec(el("mid")), style: "shout" });
+        changeSpec("mid", { style: "shout" });
 
         undo();
 
@@ -294,9 +299,7 @@ describe("undoing a canvas element deletion: comic families", () => {
     test("follows the family to a new level", () => {
         setUpFamily();
         deleteElement("mid");
-        ["head", "last"].forEach((id) =>
-            writeSpec(el(id), { ...readSpec(el(id)), level: 7 }),
-        );
+        ["head", "last"].forEach((id) => changeSpec(id, { level: 7 }));
 
         undo();
 
@@ -378,8 +381,8 @@ describe("undoing a canvas element deletion: comic families", () => {
         deleteElement("child");
         // Bring to Front on the head: it moves above "other", and the levels follow.
         canvas.appendChild(el("head"));
-        writeSpec(el("other"), { ...readSpec(el("other")), level: 2 });
-        writeSpec(el("head"), { ...readSpec(el("head")), level: 3 });
+        changeSpec("other", { level: 2 });
+        changeSpec("head", { level: 3 });
 
         undo();
 
@@ -397,8 +400,8 @@ describe("undoing a canvas element deletion: comic families", () => {
         deleteElement("child");
         // Bring to Front on b: it moves above c, and the levels follow.
         canvas.appendChild(el("b"));
-        writeSpec(el("c"), { ...readSpec(el("c")), level: 2 });
-        writeSpec(el("b"), { ...readSpec(el("b")), level: 3 });
+        changeSpec("c", { level: 2 });
+        changeSpec("b", { level: 3 });
 
         undo();
 
@@ -476,6 +479,29 @@ describe("undoing a canvas element deletion: the rest", () => {
 
         undo();
         expect(stackingOrder()).toEqual(["c", "a", "d"]);
+    });
+
+    test("waits while the page is in Change Layout mode, where canvas elements cannot be edited", () => {
+        setUpThree();
+        deleteElement("a");
+        // sanity check: outside the mode, the delete can be undone
+        expect(stack.canUndo()).toBe(true);
+        const marginBox = document.createElement("div");
+        marginBox.className = "marginBox origami-layout-mode";
+        document.body.appendChild(marginBox);
+
+        expect(stack.canUndo()).toBe(false);
+        undo();
+        expect(stackingOrder()).toEqual(["c", "d"]);
+
+        marginBox.classList.remove("origami-layout-mode");
+        undo();
+        expect(stackingOrder()).toEqual(["c", "a", "d"]);
+
+        marginBox.classList.add("origami-layout-mode");
+        expect(stack.canRedo()).toBe(false);
+        marginBox.classList.remove("origami-layout-mode");
+        expect(stack.canRedo()).toBe(true);
     });
 
     test("refuses, discarding the stack, when the canvas is gone", () => {
