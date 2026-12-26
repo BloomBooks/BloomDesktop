@@ -14,7 +14,9 @@ import {
 import { pxToNumber } from "../../toolbox/canvas/canvasElementCssUtils";
 import { adjustCanvasElementAlternates } from "./CanvasElementAlternates";
 
-function updateBloomCanvasSizeData(bloomCanvas: HTMLElement): void {
+// Record the size the bloom-canvas has now as the size its canvas elements were placed for, which
+// adjustCanvasElementChildrenIfSizeChanged compares with the size it has later.
+export function updateBloomCanvasSizeData(bloomCanvas: HTMLElement): void {
     bloomCanvas.setAttribute(
         // originally data-imgSizeBasedOn, but that is technically invalid
         // since data-* attributes must be lowercase. JS converts it to
@@ -23,6 +25,26 @@ function updateBloomCanvasSizeData(bloomCanvas: HTMLElement): void {
         "data-imgsizebasedon",
         `${bloomCanvas.clientWidth},${bloomCanvas.clientHeight}`,
     );
+}
+
+// The size of the bloom-canvas that a background picture was fitted to. Bloom centres the
+// background picture in that bloom-canvas, and may make it overhang the edges a little (see
+// kBackgroundImageBleedPx), so that size is the picture's size plus twice its offset. Values that
+// the picture's style does not give come from its layout, with `left` and `top` as given.
+export function sizeBackgroundImageWasFittedTo(
+    bgElement: HTMLElement,
+    left = 0,
+    top = 0,
+): { width: number; height: number } {
+    const style = bgElement.style;
+    return {
+        width:
+            pxToNumber(style.width, bgElement.clientWidth) +
+            2 * pxToNumber(style.left, left),
+        height:
+            pxToNumber(style.height, bgElement.clientHeight) +
+            2 * pxToNumber(style.top, top),
+    };
 }
 
 export function adjustCanvasElementChildrenIfSizeChanged(
@@ -95,15 +117,8 @@ export function adjustCanvasElementChildrenIfSizeChanged(
             right = Math.min(childLeft + child.clientWidth, oldWidth);
 
         if (child.classList.contains(kBackgroundImageClass)) {
-            // Bloom centres the background picture in the bloom-canvas it was fitted to, and may
-            // make it overhang the edges a little (see kBackgroundImageBleedPx), so that
-            // bloom-canvas's size is the picture's size plus twice its offset.
-            const fittedToWidth =
-                pxToNumber(child.style.width, child.clientWidth) +
-                2 * pxToNumber(child.style.left, childLeft);
-            const fittedToHeight =
-                pxToNumber(child.style.height, child.clientHeight) +
-                2 * pxToNumber(child.style.top, childTop);
+            const { width: fittedToWidth, height: fittedToHeight } =
+                sizeBackgroundImageWasFittedTo(child, childLeft, childTop);
             if (
                 (child.clientLeft !== 0 && child.clientTop !== 0) ||
                 (Math.abs(fittedToWidth - oldWidth) > 1 &&
