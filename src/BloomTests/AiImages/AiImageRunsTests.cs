@@ -4,10 +4,13 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Bloom.AiImages;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.CLI;
+using Bloom.ExternalPrograms;
 using Bloom.SafeXml;
 using Bloom.web.controllers;
 using BloomTests.Book;
@@ -412,6 +415,49 @@ namespace BloomTests.AiImages
             }
             request.Action = "estimate";
             Assert.DoesNotThrow(() => AiImageRuns.CheckBookFolder(request));
+        }
+
+        [Test]
+        public void StopIfFor_EndsTheWorkOfThatChatOnly()
+        {
+            var job = new AiImagesJob
+            {
+                ChatId = "chat1",
+                RunBloom = async (verb, path, onLine, stop) =>
+                {
+                    await Task.Delay(Timeout.Infinite, stop);
+                    return null;
+                },
+            };
+            job.Start(() => job.RunCommand(new AiImagesRequest { Action = "run" }));
+
+            job.StopIfFor("chat2");
+            Assert.That(job.IsRunning, Is.True);
+
+            job.StopIfFor("chat1");
+            Assert.That(SpinWait.SpinUntil(() => !job.IsRunning, 20000), Is.True);
+            Assert.That(JsonConvert.SerializeObject(job.Status), Does.Contain("stopped you"));
+        }
+
+        [TestCase("chat1", false)]
+        [TestCase("an earlier chat", true)]
+        [TestCase(null, false)]
+        public void IsOfStoppedAi_OnlyTheAiOfTheChatAtWorkMayGoOn(string chat, bool expected)
+        {
+            using var locks = new BookLocks { WorkingChatId = "chat1" };
+            Assert.That(
+                AiImagesApi.IsOfStoppedAi(locks, new AiImagesRequest { Chat = chat }),
+                Is.EqualTo(expected)
+            );
+        }
+
+        [Test]
+        public void StopIfFor_WorkOfNoChat_GoesOn()
+        {
+            var job = new AiImagesJob();
+            job.Start(() => new TaskCompletionSource<AiImagesReply>().Task);
+            job.StopIfFor(null);
+            Assert.That(job.IsRunning, Is.True);
         }
 
         [Test]

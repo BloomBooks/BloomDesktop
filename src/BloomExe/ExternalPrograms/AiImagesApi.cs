@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Threading.Tasks;
 using Bloom.AiImages;
 using Bloom.Api;
@@ -72,6 +73,15 @@ namespace Bloom.ExternalPrograms
         // The latest job of external/ai-images, or null. Only the UI thread sets it.
         private volatile AiImagesJob _aiImagesJob;
 
+        /// <summary>Stop making pictures for the AI of this conversation, which the person has stopped.</summary>
+        internal void StopFor(string chatId) => _aiImagesJob?.StopIfFor(chatId);
+
+        /// <summary>
+        /// Whether a request comes from an AI that the person has stopped. It can have been on its way then.
+        /// </summary>
+        internal static bool IsOfStoppedAi(BookLocks bookLocks, AiImagesRequest request) =>
+            !bookLocks.MayLock(request.Chat);
+
         /// <summary>
         /// Answer external/ai-images. See AiImageRuns for why "apply" happens in this Bloom and the
         /// other actions do not.
@@ -92,6 +102,12 @@ namespace Bloom.ExternalPrograms
                 var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
                     request.RequiredPostJson()
                 );
+                if (IsOfStoppedAi(_bookLocks, aiRequest))
+                {
+                    request.Failed(HttpStatusCode.Forbidden, BookLockApi.kStopped);
+                    return;
+                }
+                job.ChatId = aiRequest.Chat;
                 if (aiRequest.Action == "apply")
                 {
                     CheckMayApplyAiImagesNow(aiRequest);

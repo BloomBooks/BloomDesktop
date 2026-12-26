@@ -1,6 +1,10 @@
-﻿using System.IO;
+﻿using System.Collections.Generic;
+using System.IO;
+using System.Net.Http;
+using System.Threading.Tasks;
 using Bloom;
 using NUnit.Framework;
+using SIL.TestUtilities;
 
 namespace BloomTests.web
 {
@@ -118,6 +122,49 @@ namespace BloomTests.web
                 File.Delete(tempfile1);
                 if (tempfile2 != null)
                     File.Delete(tempfile2);
+            }
+        }
+
+        [Test]
+        public async Task AttachFileForDevelopers_OthersCannotSeeIt()
+        {
+            using var folder = new TemporaryFolder("YouTrackIssueSubmitterTests");
+            var forAll = folder.Combine("for all.txt");
+            var forDevelopers = folder.Combine("Assistant transcript.jsonl");
+            File.WriteAllText(forAll, "all");
+            File.WriteAllText(forDevelopers, "{\"a\":\"ŋ\"}\n");
+            var submitter = new YouTrackIssueSubmitter("AUT");
+            submitter.AddAttachmentWhenWeHaveAnIssue(forAll);
+            var issueId = submitter.SubmitToYouTrack("Test attachment for developers", "A test");
+            try
+            {
+                Assert.That(
+                    submitter.AttachFileForDevelopers(issueId, forDevelopers),
+                    Is.Null,
+                    "what went wrong"
+                );
+
+                Assert.That(
+                    submitter.GetAttachmentDataForIssue(issueId),
+                    Is.EquivalentTo(
+                        new Dictionary<string, int>
+                        {
+                            ["for all.txt"] = 3,
+                            ["Assistant transcript.jsonl"] = (int)
+                                new FileInfo(forDevelopers).Length,
+                        }
+                    )
+                );
+                using var client = new HttpClient();
+                var seenWithoutAccount = await client.GetStringAsync(
+                    $"https://issues.bloomlibrary.org/youtrack/api/issues/{issueId}?fields=attachments(name)"
+                );
+                Assert.That(seenWithoutAccount, Does.Contain("for all.txt"));
+                Assert.That(seenWithoutAccount, Does.Not.Contain("transcript"));
+            }
+            finally
+            {
+                Assert.That(submitter.DeleteIssue(issueId), Is.True, "unit test issue deleted");
             }
         }
 

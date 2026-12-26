@@ -44,6 +44,12 @@ namespace Bloom.AiImages
         /// </summary>
         public double? MaxCostUsd;
 
+        /// <summary>
+        /// The conversation of the Assistant whose AI asks this, or null. When the person stops that AI, Bloom
+        /// stops making pictures for it.
+        /// </summary>
+        public string Chat;
+
         /// <summary>For "apply": the ids of the results.</summary>
         public List<string> Results;
 
