@@ -813,7 +813,7 @@ namespace Bloom
             }
             Settings.Default.FirstTimeRun = false;
             Settings.Default.Save();
-            return 0;
+            return ProgramExit.ExitCode;
         }
 
         /// <summary>
@@ -3595,6 +3595,14 @@ Anyone looking specifically at our issue tracking system can read what you sent 
         // dialog nobody can dismiss and hanging the whole run. See NonFatalProblem.Report,
         // FatalExceptionHandler, and BloomAssertListener (which does the same for Debug.Assert).
         public static bool RunningE2eTests { get; set; }
+
+        /// <summary>
+        /// True when no person is using this Bloom: a command-line verb, the e2e suite, or an agent or
+        /// script that is driving it (--dont-disturb). --automation alone does not count, because
+        /// ./go.sh passes it to every developer's Bloom.
+        /// </summary>
+        internal static bool IsUsedByNoPerson =>
+            RunningNonInteractive || RunningE2eTests || StartupDontDisturb;
 
         /// <summary>The variable that <see cref="ReportStartupProblemIfAnE2eTestAsked"/> reads.</summary>
         private const string kReportStartupProblemVariable = "BLOOM_E2E_REPORT_STARTUP_PROBLEM";
