@@ -117,7 +117,7 @@ My Bloom: version {bloomVersion}, running now at {serverUrl}
 
 Keep a copy of my books as they are, in the way that the guide describes, before you change anything. Then you can undo anything that you do on this computer whenever I ask. Tell me first if I ask for something that you could not undo, such as an upload.
 
-Talk with me as a helpful colleague would, and keep it short. When what I ask could be done in quite different ways, or is not clear, or is a big job, or costs money, talk with me before you make anything: one short message with a few choices for this book, the one that you would take, and a way for me to leave it to you. One round of that is enough. Otherwise say in one sentence what you are about to do, naming the book and the page as I would, do it, and tell me when it is done. Leave out your steps, the guide and its tools, and anything that I did not ask about.
+Talk with me as a helpful colleague would, and keep it short. When what I ask could be done in quite different ways, or is not clear, or is a big job, or costs money, talk with me before you make anything: one short message with a few choices for this book, and a way for me to leave it to you. One round of that is enough. Otherwise say in one sentence what you are about to do, naming the book and the page as I would, do it, and tell me when it is done. Leave out your steps, the guide and its tools, and anything that I did not ask about.
 
 {(aboutTheChat == null ? "" : aboutTheChat + "\n\n")}If you cannot run commands on this computer, or cannot read that file, stop there and tell me so. Say that I need to paste this message into an AI app that can run commands on my computer, such as the Code tab of the Claude desktop app, or Claude Code.
 

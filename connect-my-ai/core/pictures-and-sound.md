@@ -30,6 +30,8 @@ permission to use.
   removes dots (`-despeckle`). It reads and writes PNG and JPEG. **It cannot open a path with letters such as ŋ, ɔ or
   Cyrillic ones**, which many book folders have. So copy the picture to a plain name in your work folder, run `gm`
   there, and copy the result back with Node.
+- **When a job needs parts of the book's own pictures**, such as the cap and the tree for a game, crop them with `gm` and make
+  the thing. If clean cut-outs would look clearly better, offer them afterwards, with the price (the AI Image Editor, below).
 - **`ffmpeg.exe`**, a small one, changes loudness (`-af volume=6dB`), cuts and joins. It cannot write `.wav`, measure
   loudness or remove noise. The full program can (`loudnorm`, `afftdn`): ask the person, then `winget install
   Gyan.FFmpeg`.
@@ -50,9 +52,9 @@ node <package>/tools/bloom/bloom.mjs make-pictures "<book>" --tool change_style 
 node <package>/tools/bloom/bloom.mjs use-pictures "<book>" <result id>...
 ```
 
-- **Estimate the whole job first**, which spends nothing. The person's own account pays for the pictures, so tell them the
-  total and wait for their yes: [talking-with-the-person.md](talking-with-the-person.md), "Money and other people's
-  services". `make-pictures` refuses more than 1 US dollar unless you add `--max-cost <dollars>` with the amount that they
+- **Estimate the whole job before you offer it**, which spends nothing. Say in one sentence that an AI does it, what comes
+  out, and the price: "I can have an AI sharpen all 12 for about 74 US cents. Would you like that?" The person's own account
+  pays, so wait for their yes: [talking-with-the-person.md](talking-with-the-person.md), "Money and other people's services". `make-pictures` refuses more than 1 US dollar unless you add `--max-cost <dollars>` with the amount that they
   agreed to. Do not split a job to stay below it.
 - **`make-pictures` leaves the book as it is** and prints the file of each new picture. For more than a few pictures, make
   one first with `--picture <file>`, look at it beside the old one, and then make the others.
