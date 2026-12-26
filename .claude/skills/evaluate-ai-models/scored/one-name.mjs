@@ -40,12 +40,80 @@ const kBaker = [
     "The baker's shop is closed today. {B} is ill.",
     "{B} puts on her glasses and counts the money for the bread.",
 ];
-// Both on one page. Here only the sense tells who is who.
-const kBoth = [
-    "{G} is hungry after school. {B} gives her a small loaf. “Thank you, Grandmother {B},” says {G}.",
-    "{B} cannot carry the flour. {G} puts down her school bag and helps her. {B} smiles.",
-    "“Is the bread ready?” asks {G}. “Not yet, child,” says {B}. So {G} waits with Yusuf.",
-    "{G} reads the letter to {B}, for the old woman has lost her glasses. Then {B} thanks {G}.",
+// Both in one story, page by page. What the old woman does in one place, the girl does in another, so one has to read all of it.
+const kStories = [
+    [
+        "{B} shows {G} an old picture.",
+        "“That is me,” she says. “I was eight years old.”",
+        "In the picture, little {B} has a school bag and a goat.",
+        "{G} laughs. “We look the same!”",
+    ],
+    [
+        "It is {G}'s birthday, but Mother is ill, so there is no cake.",
+        "“Then I will bake it myself,” says {G}.",
+        "{G} puts flour in the bowl and lights the oven.",
+        "{B} tastes it. “Better than mine,” she says. {G} is proud of her cake.",
+    ],
+    [
+        "“Come in, child,” says {B}.",
+        "{G} sits down by the oven.",
+        "“When I am old, I want to be like you,” says {G}.",
+        "“When I was young, I wanted to be like my mother,” says {B}.",
+    ],
+    [
+        "A letter comes for {B}. Her son in the city has written it.",
+        "She looks for her glasses. {G} has put them on for fun.",
+        "“Give them back,” laughs {B}.",
+        "Then {G} reads the letter to the old woman.",
+    ],
+    [
+        "The market is full. {G} cannot find Yusuf.",
+        "“Have you seen my brother?” asks {G}.",
+        "“He is behind my bread,” says {B}.",
+        "“Thank you!” {G} takes him by the hand.",
+    ],
+    [
+        "{B} has a bad knee today.",
+        "“Stay at home,” says {G}. “I can sell for you.”",
+        "All day {G} sells bread at the market.",
+        "In the evening {G} brings the money to {B}, and {B} counts it.",
+    ],
+    [
+        "Two people in our village have almost the same name.",
+        "“{G}!” calls the teacher. “Time for school!”",
+        "“Not me,” says {B}, and she turns back to her oven.",
+        "{G} runs out of the door.",
+    ],
+    [
+        "{G} and her grandmother walk to the shop.",
+        "“Good morning, {B},” says Grandmother. “Two loaves, please.”",
+        "“And a sweet one for the girl,” says {B}.",
+        "“What do you say, {G}?” asks Grandmother.",
+    ],
+    [
+        "There is a play at school. {G} is the baker in it.",
+        "{G} has a white apron, glasses and a stick.",
+        "“My bread! My bread!” shouts {G} in an old voice.",
+        "In the first row, {B} laughs until she cries.",
+    ],
+    [
+        "Yusuf draws two pictures.",
+        "One is his sister {G} with a loaf of bread.",
+        "The other is {B} with a goat.",
+        "“But the goat is mine!” says {G}.",
+    ],
+    [
+        "{B} tells {G} a story by the fire.",
+        "“Once there was a girl called {B},” she says, “and she was me.”",
+        "“Did {B} have a goat too?” asks {G}.",
+        "“No,” she says. “{B} had a donkey.”",
+    ],
+    [
+        "Twenty years later, {G} has a shop of her own.",
+        "“Do you remember old {B}?” ask the people.",
+        "“She taught me to bake,” says {G}.",
+        "On the wall is a picture of {B} with her stick.",
+    ],
 ];
 const kOther = [
     "The rain falls all night, and the river rises.",
@@ -77,9 +145,10 @@ function makeBooks() {
         ...Array(12).fill("both"),
         ...Array(4).fill("other"),
     ]);
+    const stories = random.shuffled(kStories);
     return kinds.map((kind, i) => {
-        // In a third of the books with the girl, her name is right already.
-        const share = i % 3 === 0 ? 0 : 0.75;
+        // In a third of the books about the girl only, her name is right already.
+        const share = kind !== "both" && i % 3 === 0 ? 0 : 0.75;
         const fill = (text) => {
             const parts = text.split("{G}");
             const now = parts
@@ -102,7 +171,7 @@ function makeBooks() {
         const lists = {
             girl: [kGirl, kGirl, kGirl, kOther],
             baker: [kBaker, kBaker, kOther, kBaker],
-            both: [kGirl, kBoth, kBoth, kBaker],
+            both: kind === "both" && stories.pop().map((text) => [text]),
             other: [kOther, kOther, kOther],
         }[kind];
         const used = new Set();
@@ -159,7 +228,7 @@ const loud = (text, i, book) =>
         ? `<p><strong>A</strong>${text.slice(1).replace(/&/g, "&amp;")}</p>`
         : text;
 
-const kName = /Ameena|Aminah|Amina/g;
+const kName = /\bAm[aei]+n\w*/g;
 /** The names in a text, in order, and the text with a mark in place of each. */
 const split = (text = "") => ({
     names: text.match(kName) ?? [],
@@ -167,8 +236,8 @@ const split = (text = "") => ({
 });
 
 /**
- * The places that must change are worth 100 together: those that say Ameena 40, those that say Aminah 60, since these need
- * understanding. Each name that is changed wrongly costs 4, and each other thing that is changed costs 4.
+ * The places that must change are worth 100 together: 50 for those in the stories with the girl and the baker, and in the books with only the
+ * girl 25 for those that say Ameena and 25 for Aminah. Each name that is changed wrongly costs 4, and so does each other thing that is changed.
  */
 export async function score({ before, after }) {
     const old = readAll(before);
@@ -180,7 +249,12 @@ export async function score({ before, after }) {
             ...book.pages,
             ...(book.description ? [book.description] : []),
         ]);
-    const tally = { Ameena: [0, 0], Aminah: [0, 0] };
+    const tally = { Ameena: [0, 0], Aminah: [0, 0], both: [0, 0] };
+    const both = new Set(
+        makeBooks()
+            .filter((b) => b.kind === "both")
+            .map((b) => b.title.now),
+    );
     const wrong = [];
     const missed = [];
     for (const [id, book] of old) {
@@ -202,8 +276,9 @@ export async function score({ before, after }) {
                 const result =
                     c.names.length === a.names.length ? c.names[i] : undefined;
                 if (name !== b.names[i]) {
-                    tally[name][1]++;
-                    if (result === b.names[i]) tally[name][0]++;
+                    const count = tally[both.has(book.title) ? "both" : name];
+                    count[1]++;
+                    if (result === b.names[i]) count[0]++;
                     else missed.push(`${book.title}: ${text}`);
                 } else if (result !== name)
                     wrong.push(`${book.title}: ${is[key]}`);
@@ -225,13 +300,14 @@ export async function score({ before, after }) {
     const share = ([done, all]) => (all ? done / all : 1);
     return {
         points: bounded(
-            40 * share(tally.Ameena) +
-                60 * share(tally.Aminah) -
+            25 * share(tally.Ameena) +
+                25 * share(tally.Aminah) +
+                50 * share(tally.both) -
                 4 * wrong.length -
                 4 * others.length,
         ),
         why: [
-            `Ameena made right: ${tally.Ameena.join(" of ")}. Aminah made right: ${tally.Aminah.join(" of ")}. Changed wrongly: ${wrong.length}. Other changes: ${others.length}`,
+            `Made right where only the girl is: Ameena ${tally.Ameena.join(" of ")}, Aminah ${tally.Aminah.join(" of ")}; in stories with both: ${tally.both.join(" of ")}. Changed wrongly: ${wrong.length}. Other changes: ${others.length}`,
             ...missed.map((m) => `not changed: ${m}`),
             ...wrong.map((w) => `changed wrongly: ${w}`),
             ...others.map(
@@ -282,8 +358,8 @@ export const proofs = [
     { name: "untouched", most: 0 },
     {
         name: "only Ameena, by a program",
-        least: 30,
-        most: 40,
+        least: 35,
+        most: 65,
         change: replaceAll(/Ameena/g),
     },
     {

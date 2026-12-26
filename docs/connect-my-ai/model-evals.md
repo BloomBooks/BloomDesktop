@@ -3,6 +3,22 @@
 To run a model through the same jobs, start with [.claude/skills/evaluate-ai-models/SKILL.md](../../.claude/skills/evaluate-ai-models/SKILL.md).
 What counts as good is in [criteria.md](../../.claude/skills/evaluate-ai-models/criteria.md), which was written before any run.
 
+## Points in the eight scored jobs, 26 December 2026
+
+Guide at commit `6f233e003c`, one try for each job. A program gives 0 to 100 points (see "The scored jobs" in the SKILL.md). The cost is at
+OpenRouter's list prices of that day, without the opening of the conversation.
+
+| Model and thinking level | small-letter | which-lack | landscape-large | bigger-text | misspellings | easy-words | one-name | eight-pages | Typical minutes | Typical cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Opus 5.6, medium | 100 | 100 | 95 | 100 | 100 | 82 | 100 | 100 | 2.7 | 61 cents |
+| Claude Sonnet 5.6, medium | 100 | 100 | 95 | 100 | 98 | 91 | 98 | 100 | 2.2 | 32 cents |
+
+- **These jobs do not tell Opus and Sonnet apart.** The largest difference, in `easy-words`, is one try, and it goes the other way.
+- `misspellings` and `one-name` have been made harder once already, after Opus got 100 in both. It got 100 again.
+- In `easy-words` both kept the rules on every page. The points are lost in what the story no longer tells.
+- In `landscape-large` both lost 5 points because the new book has the same title inside as the first one.
+- All eight jobs take 21 to 24 minutes for one model, and cost 5.50 dollars for Opus and 2.55 dollars for Sonnet, with the openings.
+
 ## Results of 26 December 2026
 
 Guide and Bloom at commit `6f233e003c`, thinking level "medium", which is the one that Bloom offers first. The book is "The Moon and

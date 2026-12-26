@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { kInstalledExeVariable } from "../fixtures/installedExe";
@@ -45,6 +46,10 @@ interface IRun {
     page?: string;
     text: string;
     minutes: number;
+    /** A module whose nextText() gives what the person says after the first answer. Without it there is one message. */
+    next?: string;
+    /** Whether the AI may read from bloomlibrary.org, and download from there. */
+    mayReadLibrary?: boolean;
 }
 
 const run: IRun = JSON.parse(
@@ -54,6 +59,13 @@ const run: IRun = JSON.parse(
 // Playwright's config collects only the tests of an installer.
 process.env[kInstalledExeVariable] = process.env.BLOOM_EVALS_EXE;
 const repo = Path.resolve(import.meta.dirname, "../../..");
+// Bloom and the AI put books from the library below this folder, and so not among those of the developer.
+if (run.mayReadLibrary)
+    process.env.LOCALAPPDATA = Path.join(run.folder, "LocalAppData");
+const downloads = Path.join(
+    process.env.LOCALAPPDATA!,
+    "SIL/Bloom/Collections/Books From BloomLibrary.org",
+);
 
 if (run.do === "make-books")
     test.use({
@@ -108,9 +120,14 @@ test("make the books", async ({ page, bloomApp }) => {
 function mayAllow(command: string, collection: string): boolean {
     const plain = command.replace(/\\+/g, "/").toLowerCase();
     if (
-        /winget|choco|npm |pip |invoke-webrequest|curl|\breg |stop-process|taskkill|setx|\benv:(?!temp)|printenv|git push|bloomlibrary\.org|upload/.test(
+        /winget|choco|npm |pip |\breg |stop-process|taskkill|setx|\benv:(?!temp|localappdata)|printenv|git push|upload/.test(
             plain,
         )
+    )
+        return false;
+    if (
+        !run.mayReadLibrary &&
+        /invoke-webrequest|curl|bloomlibrary\.org|env:localappdata/.test(plain)
     )
         return false;
     const places = [
@@ -228,6 +245,39 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
         problem = (e as Error).message;
         chat = await getJson(page, "aiChat/conversation");
     }
+    let changedBeforeChoice = false;
+    if (run.next && !problem) {
+        // Bloom writes to a book that somebody opens, so only a book that is new tells that the AI did not wait.
+        const booksIn = (folder: string) =>
+            fs.existsSync(folder)
+                ? fs
+                      .readdirSync(folder, { withFileTypes: true })
+                      .filter((entry) => entry.isDirectory()).length
+                : 0;
+        const first = Path.join(
+            process.env.BLOOM_TESTING_INPUTS_DIR!,
+            "collections",
+            run.collection!,
+        );
+        changedBeforeChoice =
+            booksIn(collection) + booksIn(downloads) > booksIn(first);
+        const { nextText } = await import(pathToFileURL(run.next).href);
+        const text = await nextText(chat.messages.slice(seen));
+        await postJson(page, "aiChat/send", { text, images: [] });
+        await expect
+            .poll(
+                async () =>
+                    (await getJson(page, "aiChat/conversation")).messages
+                        .length,
+            )
+            .toBeGreaterThan(chat.messages.length);
+        try {
+            chat = await waitForAnswer(run.minutes);
+        } catch (e) {
+            problem = (e as Error).message;
+            chat = await getJson(page, "aiChat/conversation");
+        }
+    }
     const answered = Date.now();
     await page.screenshot({ path: Path.join(run.folder, "bloom.png") });
     // So that Bloom has written what it has open.
@@ -235,6 +285,8 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
     // The programs tell what is left of a plan a moment after the answer.
     chat.usage = (await getJson(page, "aiChat/conversation")).usage;
     copyFolder(collection, Path.join(run.folder, "after", run.collection!));
+    if (run.mayReadLibrary && fs.existsSync(downloads))
+        copyFolder(downloads, Path.join(run.folder, "after", "sources"));
     // It fails when there are none, as after a question that changes nothing.
     const snapshots = spawnSync(
         process.execPath,
@@ -257,6 +309,7 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
                 openingMinutes: +((sent - opened) / 60e3).toFixed(1),
                 minutes: +((answered - sent) / 60e3).toFixed(1),
                 problem,
+                changedBeforeChoice,
                 status: chat.status,
                 asked,
                 usageBefore,

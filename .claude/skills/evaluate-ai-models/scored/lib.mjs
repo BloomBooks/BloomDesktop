@@ -27,6 +27,8 @@ import {
     withBrowser,
 } from "../../../../connect-my-ai/tools/pictures/browser.mjs";
 
+import { withCreditOf } from "../../../../connect-my-ai/tools/lib/pictures.mjs";
+
 export { openBook, readableText, withBrowser };
 
 const kSamples = path.resolve(
@@ -134,7 +136,11 @@ export async function smallPictures(evals) {
             });
             fs.writeFileSync(
                 path.join(folder, `picture${++i}.jpg`),
-                Buffer.from(data, "base64"),
+                // Without its credit in it, Bloom drops the credit from the pages too.
+                withCreditOf(
+                    fs.readFileSync(path.join(from, name)),
+                    Buffer.from(data, "base64"),
+                ),
             );
             await tab.close();
         }
@@ -277,7 +283,10 @@ function bookHtml(frame, book, titles, languages, random, nameOf) {
                 `<style title="userModifiedStyles" type="text/css">\n/*<![CDATA[*/\n${book.styles ?? ".normal-style { font-size: 16pt !important; }"}/*]]>*/\n</style>`,
         )
         // The languages of the book, which the cover names.
-        .replace(/English, English/g, languages.map(nameOf).join(", "))
+        .replace(
+            /English, English/g,
+            [languages[0], languages[1] ?? languages[0]].map(nameOf).join(", "),
+        )
         .replace(/(data-book="contentLanguage1"[^>]*>)en/, `$1${languages[0]}`)
         .replace(
             /(<div data-book="contentLanguage1Rtl")/,
