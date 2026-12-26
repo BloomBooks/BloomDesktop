@@ -144,6 +144,7 @@ const OpenSidebar: React.FunctionComponent = () => {
             postJson("aiChat/choose", { assistant, account });
     };
     const showSettings = settingsOpen || !conversation.assistant;
+    const settingsShowing = canUseAi && showSettings;
 
     let content: React.ReactNode;
     if (conversation.inTeamCollection) {
@@ -235,27 +236,39 @@ const OpenSidebar: React.FunctionComponent = () => {
                             align-items: center;
                             gap: 10px;
                             font-size: 15px;
-                            font-weight: 600;
+                            font-weight: ${settingsShowing ? 400 : 600};
+                            color: ${settingsShowing
+                                ? kChatQuietText
+                                : kChatText};
                         `}
                     >
                         Assistant
-                        {/* Straight and small, since the heading is low and has buttons beside it. */}
-                        <ExperimentalBadge
-                            css={css`
-                                transform: none;
-                                margin-left: 0;
-                                padding: 1px 6px;
-                                font-size: 11px;
-                            `}
-                        />
+                        {/* Straight and small, since the heading is low and has buttons beside it.
+                            The settings do without it, so that nothing competes with the way back. */}
+                        {!settingsShowing && (
+                            <ExperimentalBadge
+                                css={css`
+                                    transform: none;
+                                    margin-left: 0;
+                                    padding: 1px 6px;
+                                    font-size: 11px;
+                                `}
+                            />
+                        )}
                     </div>
                     {/* This takes the place of the buttons that belong to the chat. */}
-                    {canUseAi && showSettings && !!conversation.assistant && (
+                    {settingsShowing && !!conversation.assistant && (
                         <Button
+                            variant="contained"
                             size="small"
                             startIcon={<ArrowBackIcon />}
                             data-testid="ai-chat-settings-done"
                             onClick={() => setSettingsOpen(false)}
+                            css={css`
+                                margin-right: 4px;
+                                white-space: nowrap;
+                                font-weight: 600;
+                            `}
                         >
                             Back to chat
                         </Button>
