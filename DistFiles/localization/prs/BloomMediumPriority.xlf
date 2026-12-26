@@ -180,6 +180,46 @@
         <target xml:lang="prs" state="needs-translation">Edit with AI...</target>
         <note>ID: EditTab.Image.EditWithAI</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.AmountLeftOfAmount" translate="no">
+        <source xml:lang="en">{0} left of {1}</source>
+        <target xml:lang="prs" state="needs-translation">{0} left of {1}</target>
+        <note>ID: AiImageEditor.Credits.AmountLeftOfAmount</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.KeyLimit" translate="no">
+        <source xml:lang="en">This key's limit</source>
+        <target xml:lang="prs" state="needs-translation">This key's limit</target>
+        <note>ID: AiImageEditor.Credits.KeyLimit</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.KeyLimitDaily" translate="no">
+        <source xml:lang="en">This key's daily limit</source>
+        <target xml:lang="prs" state="needs-translation">This key's daily limit</target>
+        <note>ID: AiImageEditor.Credits.KeyLimitDaily</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.KeyLimitMonthly" translate="no">
+        <source xml:lang="en">This key's monthly limit</source>
+        <target xml:lang="prs" state="needs-translation">This key's monthly limit</target>
+        <note>ID: AiImageEditor.Credits.KeyLimitMonthly</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.KeyLimitWeekly" translate="no">
+        <source xml:lang="en">This key's weekly limit</source>
+        <target xml:lang="prs" state="needs-translation">This key's weekly limit</target>
+        <note>ID: AiImageEditor.Credits.KeyLimitWeekly</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.NoKeyLimit" translate="no">
+        <source xml:lang="en">None set</source>
+        <target xml:lang="prs" state="needs-translation">None set</target>
+        <note>ID: AiImageEditor.Credits.NoKeyLimit</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.OpenRouterCredits" translate="no">
+        <source xml:lang="en">OpenRouter Credits</source>
+        <target xml:lang="prs" state="needs-translation">OpenRouter Credits</target>
+        <note>ID: AiImageEditor.Credits.OpenRouterCredits</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.WholeAccount" translate="no">
+        <source xml:lang="en">Your whole OpenRouter account</source>
+        <target xml:lang="prs" state="needs-translation">Your whole OpenRouter account</target>
+        <note>ID: AiImageEditor.Credits.WholeAccount</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.SlotLabel.CanvasBackground">
         <source xml:lang="en">Canvas Background</source>
         <target xml:lang="prs" state="needs-translation">Canvas Background</target>
@@ -2655,8 +2695,8 @@
         <note>ID: AiImageEditor.OpenRouter.PasteKeyPlaceholder</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.TestKey">
-        <source xml:lang="en">Test Key</source>
-        <target xml:lang="prs" state="needs-translation">Test Key</target>
+        <source xml:lang="en">Test the Key</source>
+        <target xml:lang="prs" state="needs-translation">Test the Key</target>
         <note>ID: AiImageEditor.OpenRouter.TestKey</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Panel.CharacterGridOrScene">
