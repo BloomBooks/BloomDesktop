@@ -51,6 +51,9 @@ export const AiChatMessages: React.FunctionComponent<{
         .reverse()
         .find((m) => m.undo && m.undo !== "undone");
 
+    // What the AI had changed before its program ended is reported after the problem, so this need not be the last message.
+    const latestProblem = messages.findLast((m) => m.kind === "problem");
+
     const isClaude = props.conversation.models.assistant === "claude";
     const waitingForPerson = messages.some((m) => m.answer === "asking");
     return (
@@ -128,8 +131,7 @@ export const AiChatMessages: React.FunctionComponent<{
                             // While the AI works, it may be changing the same books.
                             busy={status !== "idle" && status !== "off"}
                             canStartAgain={
-                                status === "off" &&
-                                index === messages.length - 1
+                                status === "off" && message === latestProblem
                             }
                             enlarge={setLargePicture}
                         />
