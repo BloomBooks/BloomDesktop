@@ -39,7 +39,7 @@ commands that change or refresh a book exit with 2. Ask the person to close it, 
   somebody who is typing in the Edit tab is interrupted at every book. Tell the person first. What they typed is safe.
 - **It leaves a book that is open in the Edit tab**, and says what to ask the person. There `refresh` is enough:
   Bloom shows the book again and lays out its pages if the book has the note `pageLayoutUpdateLevel` with `-1`. If you did not
-  `lock` the book, that drops what they typed on that page since Bloom last saved it, so ask before you run it.
+  `lock` the book, `refresh` refuses it, as described below.
 - It refuses a book that another AI has locked. Leave that one alone.
 - If Bloom is publishing or uploading, it says so and does nothing. Run it again later.
 - It refuses a Team Collection. The person checks the book out and chooses More > Update Book.
@@ -55,8 +55,8 @@ it. (`finish` does it too.) Unlock before you wait for an answer from the person
 If a dialog is open in Bloom, or Bloom is publishing, `lock` waits ten seconds and then says so.
 
 Bloom keeps the selected book in memory, and saves its own copy over your change without a word. `refresh` makes it read the book
-again. If the book is open in the Edit tab, Bloom shows the same page again. Do it before the person leaves the page or the tab. If you did not `lock` the book, anything that they typed on that page and that is not
-yet saved is lost.
+again. If the book is open in the Edit tab, Bloom shows the same page again. Do it before the person leaves the page or the tab. If you did not `lock` a book that is open there,
+`refresh` refuses it, because they may have typed something that Bloom has not saved: do what it says.
 
 ## `check`
 

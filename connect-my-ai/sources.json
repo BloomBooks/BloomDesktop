@@ -35,9 +35,9 @@
         "src/BloomExe/CLI/CreateArtifactsCommand.cs",
         "src/BloomExe/Publish/PublishHelper.cs#MakeDeviceXmatterTempBook",
         "src/BloomExe/Edit/EditingModel.cs#ReloadCurrentBookFromDisk",
-        "src/BloomExe/AiChat/BookLockApi.cs"
+        "src/BloomExe/ExternalPrograms/BookLockApi.cs"
     ],
-    "core/working-safely.md": ["src/BloomExe/AiChat/BookLockApi.cs"],
+    "core/working-safely.md": ["src/BloomExe/ExternalPrograms/BookLockApi.cs"],
     "format/adding-a-page.md": [
         "src/BloomExe/Book/Book.cs#InsertPageAfter",
         "src/BloomExe/Book/BookStarter.cs#SetupPage",

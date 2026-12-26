@@ -6,11 +6,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Bloom.AiChat;
 using Bloom.AiImages;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.CLI;
+using Bloom.ExternalPrograms;
 using Bloom.SafeXml;
 using Bloom.web.controllers;
 using BloomTests.Book;
@@ -420,8 +420,9 @@ namespace BloomTests.AiImages
         [Test]
         public void StopIfFor_EndsTheWorkOfThatChatOnly()
         {
-            var job = new AiImagesJob("chat1")
+            var job = new AiImagesJob
             {
+                ChatId = "chat1",
                 RunBloom = async (verb, path, onLine, stop) =>
                 {
                     await Task.Delay(Timeout.Infinite, stop);
@@ -443,20 +444,11 @@ namespace BloomTests.AiImages
         [TestCase(null, false)]
         public void IsOfStoppedAi_OnlyTheAiOfTheChatAtWorkMayGoOn(string chat, bool expected)
         {
-            var before = BookLocks.Current;
             using var locks = new BookLocks { WorkingChatId = "chat1" };
-            try
-            {
-                BookLocks.Current = locks;
-                Assert.That(
-                    ExternalApi.IsOfStoppedAi(new AiImagesRequest { Chat = chat }),
-                    Is.EqualTo(expected)
-                );
-            }
-            finally
-            {
-                BookLocks.Current = before;
-            }
+            Assert.That(
+                AiImagesApi.IsOfStoppedAi(locks, new AiImagesRequest { Chat = chat }),
+                Is.EqualTo(expected)
+            );
         }
 
         [Test]

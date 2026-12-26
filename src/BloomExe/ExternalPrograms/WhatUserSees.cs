@@ -2,61 +2,57 @@ using Bloom.Book;
 using Bloom.Edit;
 using Bloom.Workspace;
 
-namespace Bloom.AiChat
+namespace Bloom.ExternalPrograms
 {
     /// <summary>
-    /// What the person has in front of them in Bloom, which is what "this page" and "this book" mean
-    /// when they talk to an AI. common/instanceInfo gives it to any program that asks.
+    /// What the person has in front of them in Bloom, which is what "this page" and "this book" mean when they talk
+    /// to an AI. common/instanceInfo gives it to any program that asks.
     /// </summary>
-    public class WhatBloomShows
+    public class WhatUserSees
     {
         private readonly WorkspaceTabSelection _tabSelection;
-        private readonly BookSelection _bookSelection;
         private readonly PageSelection _pageSelection;
+        private readonly BookSelection _bookSelection;
 
         /// <summary>
         /// The one for the collection that is open, for the application-level common/instanceInfo.
         /// Null when none is open.
         /// </summary>
-        public static WhatBloomShows Current { get; set; }
+        public static WhatUserSees Current { get; set; }
 
-        public WhatBloomShows(
+        public WhatUserSees(
             WorkspaceTabSelection tabSelection,
-            BookSelection bookSelection,
-            PageSelection pageSelection
+            PageSelection pageSelection,
+            BookSelection bookSelection
         )
         {
             _tabSelection = tabSelection;
-            _bookSelection = bookSelection;
             _pageSelection = pageSelection;
+            _bookSelection = bookSelection;
         }
+
+        /// <summary>The workspace tab that is showing.</summary>
+        public WorkspaceTab ActiveTab => _tabSelection.ActiveTab;
 
         /// <summary>
         /// The id of the page that is open in the Edit tab, or null if that tab is not showing.
         /// </summary>
         public string PageId =>
-            _tabSelection.ActiveTab == WorkspaceTab.edit
-                ? _pageSelection.CurrentSelection?.Id
-                : null;
+            ActiveTab == WorkspaceTab.edit ? _pageSelection.CurrentSelection?.Id : null;
 
         /// <summary>
-        /// The tool that the Publish tab is showing, or null if that tab is not showing.
+        /// Where in Bloom the person is, such as "collection", "edit" or "publish/epub".
         /// </summary>
-        public string PublishTool =>
-            _tabSelection.ActiveTab == WorkspaceTab.publish
-                ? _tabSelection.PublishToolLastChosen
-                : null;
+        public string Path => _tabSelection.Path;
 
         /// <summary>
-        /// A line for an AI, to go with something that the person said. Call it on the UI thread,
+        /// A line for the Assistant's AI, to go with something that the person said. Call it on the UI thread,
         /// since it reads the book.
         /// </summary>
         public string DescribeForAi()
         {
             var book = _bookSelection.CurrentSelection;
-            var description = $"[In Bloom now: {_tabSelection.ActiveTab} tab";
-            if (PublishTool != null)
-                description += $", {PublishTool} tool";
+            var description = $"[In Bloom now: tab {Path}";
             if (book != null)
                 description += $"; selected book {book.FolderPath}";
             if (book != null && PageId != null)

@@ -11,6 +11,7 @@ using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.ErrorReporter;
+using Bloom.ExternalPrograms;
 using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.web.controllers;
@@ -42,7 +43,7 @@ namespace Bloom.AiChat
         private readonly CollectionSettings _collectionSettings;
         private readonly CollectionModel _collectionModel;
         private readonly EditingModel _editingModel;
-        private readonly WhatBloomShows _whatBloomShows;
+        private readonly WhatUserSees _whatUserSees;
         private readonly BookLocks _bookLocks;
         private readonly AiBookChanges _bookChanges;
 
@@ -155,7 +156,7 @@ namespace Bloom.AiChat
             listener
         ) => program.CreateAssistant(listener);
 
-        /// <summary>Takes the id of the conversation. See ExternalApi.StopAiImagesFor.</summary>
+        /// <summary>Takes the id of the conversation. See AiImagesApi.StopFor.</summary>
         internal Action<string> StopPictures;
 
         /// <summary>See AiBookChanges.PutBack: takes the message that offers it, and overwriteLaterEdits.</summary>
@@ -180,10 +181,11 @@ namespace Bloom.AiChat
             CollectionSettings collectionSettings,
             CollectionModel collectionModel,
             EditingModel editingModel,
-            WhatBloomShows whatBloomShows,
+            WhatUserSees whatUserSees,
             BloomWebSocketServer webSocketServer,
             BookLocks bookLocks,
             BookLockApi bookLockApi,
+            AiImagesApi aiImagesApi,
             BookSelection bookSelection
         )
         {
@@ -199,10 +201,10 @@ namespace Bloom.AiChat
             _collectionSettings = collectionSettings;
             _collectionModel = collectionModel;
             _editingModel = editingModel;
-            _whatBloomShows = whatBloomShows;
+            _whatUserSees = whatUserSees;
             Send = webSocketServer.SendBundle;
             SaveOpenPage = () => _editingModel.SaveCurrentPageAndBook();
-            StopPictures = chatId => bookLockApi.StopAiImagesFor(chatId);
+            StopPictures = chatId => aiImagesApi.StopFor(chatId);
             _setup.Changed = HandleSetupChanged;
             _setup.SignedIn = UseAfterSigningIn;
             PutBooksBack = (message, overwriteLaterEdits) =>
@@ -1145,7 +1147,7 @@ namespace Bloom.AiChat
                 return;
             }
             var text = (string)data["text"];
-            var showing = _whatBloomShows.DescribeForAi();
+            var showing = _whatUserSees.DescribeForAi();
             lock (_lock)
             {
                 // The present conversation is about to end, and the next has not begun. Or the AI had stopped before the

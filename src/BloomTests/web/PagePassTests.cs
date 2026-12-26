@@ -59,13 +59,30 @@ namespace BloomTests.web
             );
         }
 
-        [TestCase(null, true)]
-        [TestCase("same-origin", true)]
+        // A GET from one of Bloom's own pages carries no Origin; one from the Vite dev server,
+        // which serves Bloom's pages during development, carries a localhost origin.
+        [TestCase(null, null, true)]
+        [TestCase(null, "same-origin", true)]
+        [TestCase("http://localhost:5173", null, true)]
+        [TestCase("http://localhost:5173", "same-site", true)]
+        [TestCase("http://127.0.0.1:8089", null, true)]
         // The browser sends the cookie with these too, when they ask from inside one of Bloom's pages.
-        [TestCase("cross-site", false)]
-        public void APageOfBloom_IsLetIn_ButNotAnotherSite(string fetchSite, bool expected)
+        [TestCase("https://example.org", null, false)]
+        [TestCase("https://bloomlibrary.org", null, false)]
+        [TestCase("http://localhost.example.org", null, false)]
+        [TestCase("https://localhost:5173", null, false)]
+        [TestCase("null", null, false)]
+        // Another site's page can load the URL with a plain script tag, which sends no Origin.
+        [TestCase(null, "cross-site", false)]
+        public void APageOfBloom_IsLetIn_ButNotAnotherSite(
+            string origin,
+            string fetchSite,
+            bool expected
+        )
         {
             var headers = new Dictionary<string, string> { ["Cookie"] = "a=1; " + PagePass.Header };
+            if (origin != null)
+                headers["Origin"] = origin;
             if (fetchSite != null)
                 headers["Sec-Fetch-Site"] = fetchSite;
             var request = new PretendRequestInfo(

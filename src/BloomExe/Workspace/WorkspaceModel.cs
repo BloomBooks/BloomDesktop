@@ -56,9 +56,9 @@ namespace Bloom.Workspace
         /// could be half changed.
         /// </summary>
         public bool PublishTabLocked =>
-            _bookSelection.CurrentSelection != null
-            && AiChat.BookLocks.Current?.IsLocked(_bookSelection.CurrentSelection.FolderPath)
-                == true;
+            ExternalPrograms.BookLocks.IsLockedInOpenCollection(
+                _bookSelection.CurrentSelection?.ID
+            );
 
         public bool ShowPublishTab
         {

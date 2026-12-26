@@ -16,7 +16,7 @@ import { kPanelBackground } from "../bloomMaterialUITheme";
 import { EditTabPane } from "./EditTabPane";
 import { ToastHost } from "../toast/ToastHost";
 import { AiChatSidebar } from "../react_components/aiChat/AiChatSidebar";
-import { LockedBookPane } from "../react_components/aiChat/LockedBookPane";
+import { LockedBookPane } from "../react_components/bookLock/LockedBookPane";
 import { E2eStepCaption } from "./e2eCaption/E2eStepCaption";
 import { CollectionSettingsDialog } from "../collection/CollectionSettingsDialog";
 import {

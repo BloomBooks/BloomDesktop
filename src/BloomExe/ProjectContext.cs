@@ -284,10 +284,12 @@ namespace Bloom
                                 typeof(WorkspaceTabSelection),
                                 typeof(CopyrightAndLicenseApi),
                                 typeof(ExternalApi),
-                                typeof(AiChat.WhatBloomShows),
+                                typeof(ExternalPrograms.WhatUserSees),
+                                typeof(ExternalPrograms.BookLocks),
+                                typeof(ExternalPrograms.BookLockApi),
+                                typeof(ExternalPrograms.ProcessBookApi),
+                                typeof(ExternalPrograms.AiImagesApi),
                                 typeof(AiChat.AiChatApi),
-                                typeof(AiChat.BookLocks),
-                                typeof(AiChat.BookLockApi),
                                 typeof(BrandingPreviewApi),
                                 typeof(PublishView),
                             }.Contains(t)
@@ -501,9 +503,8 @@ namespace Bloom
             // constructor) report this collection's folder via common/instanceInfo, so external tools
             // can pick the right running Bloom when several are open.
             web.controllers.CommonApi.CurrentCollectionSettings = collectionSettings;
-            web.controllers.CommonApi.CurrentTabSelection = _scope.Resolve<WorkspaceTabSelection>();
-            AiChat.WhatBloomShows.Current = _scope.Resolve<AiChat.WhatBloomShows>();
-            AiChat.BookLocks.Current = _scope.Resolve<AiChat.BookLocks>();
+            ExternalPrograms.WhatUserSees.Current = _scope.Resolve<ExternalPrograms.WhatUserSees>();
+            ExternalPrograms.BookLocks.Current = _scope.Resolve<ExternalPrograms.BookLocks>();
             server.EnsureListening();
 
             // A few APIs are now registered in the constructor of ApplicationContainer
@@ -575,11 +576,19 @@ namespace Bloom
             _scope.Resolve<FontsApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<WorkspaceApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<ExternalApi>().RegisterWithApiHandler(server.ApiHandler);
+            _scope
+                .Resolve<ExternalPrograms.ProcessBookApi>()
+                .RegisterWithApiHandler(server.ApiHandler);
+            _scope
+                .Resolve<ExternalPrograms.AiImagesApi>()
+                .RegisterWithApiHandler(server.ApiHandler);
+            _scope
+                .Resolve<ExternalPrograms.BookLockApi>()
+                .RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<AiChat.AiChatApi>().RegisterWithApiHandler(server.ApiHandler);
             // What the last Bloom had no time for.
             if (!Program.RunningUnitTests)
                 AiChat.AiTranscriptSender.Default.SendWaiting();
-            _scope.Resolve<AiChat.BookLockApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<BrandingPreviewApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<LoggerApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<AnalyticsApi>().RegisterWithApiHandler(server.ApiHandler);
@@ -1076,9 +1085,8 @@ namespace Bloom
             // server's copy, this one is read as "which collection is current", and the collection
             // chooser uses it to decide what to highlight.
             web.controllers.CommonApi.CurrentCollectionSettings = null;
-            web.controllers.CommonApi.CurrentTabSelection = null;
-            AiChat.WhatBloomShows.Current = null;
-            AiChat.BookLocks.Current = null;
+            ExternalPrograms.WhatUserSees.Current = null;
+            ExternalPrograms.BookLocks.Current = null;
 
             try
             {

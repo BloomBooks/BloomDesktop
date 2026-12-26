@@ -1,10 +1,8 @@
 using System.Threading.Tasks;
 using Bloom;
-using Bloom.AiChat;
 using Bloom.Api;
 using Bloom.Book;
-using Bloom.web.controllers;
-using Bloom.Workspace;
+using Bloom.ExternalPrograms;
 using NUnit.Framework;
 
 namespace BloomTests.web
@@ -12,42 +10,43 @@ namespace BloomTests.web
     [TestFixture]
     public class ExternalApiTests
     {
-        [TestCase(WorkspaceTab.edit, true, null, false, "Edit tab")]
-        [TestCase(WorkspaceTab.publish, true, null, false, "Publish tab")]
-        [TestCase(WorkspaceTab.publish, false, "making an ePUB", false, "making an ePUB")]
-        [TestCase(WorkspaceTab.publish, false, null, true, "Try again")]
-        [TestCase(WorkspaceTab.collection, true, null, false, null)]
-        [TestCase(WorkspaceTab.edit, false, null, false, null)]
-        [TestCase(WorkspaceTab.publish, false, null, false, null)]
-        public void WhyNotProcessBookNow_RefusesOnlyWhatIsUnsafe(
-            WorkspaceTab tab,
-            bool isSelectedBook,
-            string otherWork,
-            bool busy,
-            string expected
+        [TestCase("ai-images", "null")]
+        [TestCase("ai-images", "not json")]
+        [TestCase("lock-book", "{}")]
+        [TestCase("lock-book", "not json")]
+        public void RequestThatWeCannotRead_FailsEachTime_AndReportsNothing(
+            string endpoint,
+            string body
         )
         {
-            var whyNot = ExternalApi.WhyNotProcessBookNow(tab, isSelectedBook, otherWork, busy);
-            Assert.That(whyNot, expected == null ? Is.Null : Does.Contain(expected));
-        }
+            using var server = new BloomServer(new BookSelection());
+            new AiImagesApi(null, null, null, null, null, null).RegisterWithApiHandler(
+                server.ApiHandler
+            );
+            using var locks = new BookLocks();
+            using var lockApi = new BookLockApi(locks, null, null, null, null, null);
+            lockApi.RegisterWithApiHandler(server.ApiHandler);
+            NonFatalProblem.LastNonFatalProblemReported = null;
+            // The second one shows that the first did not leave an ai-images job that seems to be running.
+            for (var i = 0; i < 2; i++)
+            {
+                var request = new PretendRequestInfo(
+                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/external/" + endpoint,
+                    HttpMethods.Post
+                )
+                {
+                    RequestContentType = "application/json",
+                };
+                request.SetPostJson(body);
 
-        [TestCase(@"C:\books\cat\", null, null, true)]
-        [TestCase(null, "cat", null, true)]
-        [TestCase(null, "cat", "chat1", false, Description = "its own lock")]
-        [TestCase(@"C:\books\cat", null, "chat1", false, Description = "its own lock")]
-        [TestCase(@"C:\scratch\cat", null, null, false, Description = "a copy")]
-        [TestCase(@"C:\books\dog", null, null, false)]
-        public void WhyNotProcessLockedBook_RefusesOnlyABookThatAnotherAiHasLocked(
-            string folder,
-            string id,
-            string chat,
-            bool isRefused
-        )
-        {
-            using var locks = new BookLocks { WorkingChatId = "chat1" };
-            locks.Lock(new[] { ("cat", @"C:\books\cat") }, "chat1");
-            var whyNot = ExternalApi.WhyNotProcessLockedBook(locks, folder, id, chat);
-            Assert.That(whyNot != null, Is.EqualTo(isRefused));
+                server
+                    .ApiHandler.ProcessRequestAsync(request, "api/external/" + endpoint)
+                    .GetAwaiter()
+                    .GetResult();
+
+                Assert.That(request.StatusDescription, Does.StartWith("external/" + endpoint));
+            }
+            Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
         }
 
         [Test]

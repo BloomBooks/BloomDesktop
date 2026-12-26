@@ -5,17 +5,20 @@ import {
     kBloomBlueTextBackground,
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
-import { endLock, ILockedBook } from "./lockedBooks";
+import { ISelectedBookInfo } from "../../app/selectedBook";
+import { postString } from "../../utils/bloomApi";
 
 // The line above a book that an AI is changing, which says why the person can't change it now, and gives
-// them a way to have it back. Like the rest of this folder, it is not localized while this is a prototype.
-export const BookLockBar: React.FunctionComponent<{ lock: ILockedBook }> = (
-    props,
-) => {
-    // Stopping the AI can take a moment, so show that we heard the click.
+// them a way to have it back. It is not localized, like the messages in ExternalApi.cs: only someone who
+// has a program work on their books sees it.
+export const BookLockBar: React.FunctionComponent<{
+    bookId: string;
+    lockedBy: ISelectedBookInfo["lockedBy"];
+}> = (props) => {
+    // Stopping the AI, or reading the book again, can take a moment, so show that we heard the click.
     const [isEnding, setIsEnding] = React.useState(false);
-    const isUndoing = props.lock.by === "undo";
-    const canStop = props.lock.by === "sidebar";
+    const isUndoing = props.lockedBy === "undo";
+    const canStop = props.lockedBy === "assistant";
     return (
         <div
             role="status"
@@ -50,7 +53,7 @@ export const BookLockBar: React.FunctionComponent<{ lock: ILockedBook }> = (
                     }
                     onClick={() => {
                         setIsEnding(true);
-                        endLock(props.lock);
+                        postString("bookLock/takeBack", props.bookId);
                     }}
                     css={css`
                         padding: 3px 14px;

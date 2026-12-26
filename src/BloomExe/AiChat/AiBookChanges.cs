@@ -6,6 +6,7 @@ using System.Threading;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
+using Bloom.ExternalPrograms;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Reporting;
@@ -59,7 +60,7 @@ namespace Bloom.AiChat
             _bookLockApi = bookLockApi;
             _bookSelection = bookSelection;
             _bookSelection.SelectionChanged += NoteOpenBook;
-            _bookLocks.Changed += NoteLocksOfAnotherAi;
+            _bookLocks.Changed += OnLocksChanged;
         }
 
         /// <summary>The AI begins with something new. Quick.</summary>
@@ -75,6 +76,8 @@ namespace Bloom.AiChat
 
         /// <summary>The AI has stopped. Quick.</summary>
         public void NoteEndOfWork() => _isAtWork = false;
+
+        private void OnLocksChanged(string bookId) => NoteLocksOfAnotherAi();
 
         /// <summary>See AnotherAiWorked.</summary>
         private void NoteLocksOfAnotherAi()
@@ -278,7 +281,7 @@ namespace Bloom.AiChat
         public void Dispose()
         {
             _bookSelection.SelectionChanged -= NoteOpenBook;
-            _bookLocks.Changed -= NoteLocksOfAnotherAi;
+            _bookLocks.Changed -= OnLocksChanged;
         }
     }
 }

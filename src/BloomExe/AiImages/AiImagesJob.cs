@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using Bloom.CLI;
 using Newtonsoft.Json;
 using SIL.IO;
-using SIL.Reporting;
 
 namespace Bloom.AiImages
 {
@@ -20,21 +19,16 @@ namespace Bloom.AiImages
 
         public readonly string Id = Guid.NewGuid().ToString("N");
 
-        private readonly string _chatId;
+        /// <summary>See AiImagesRequest.Chat. Set it before Start.</summary>
+        public string ChatId;
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
-
-        /// <param name="chatId">see AiImagesRequest.Chat</param>
-        public AiImagesJob(string chatId = null)
-        {
-            _chatId = chatId;
-        }
 
         /// <summary>
         /// Stop, if the work is for the AI of this conversation. Pictures that are finished stay in the book's history.
         /// </summary>
         public void StopIfFor(string chatId)
         {
-            if (_chatId != null && _chatId == chatId)
+            if (ChatId != null && ChatId == chatId)
                 _stop.Cancel();
         }
 
@@ -84,14 +78,9 @@ namespace Bloom.AiImages
                             "The person has stopped you. The pictures that were finished are in the book's history.",
                     };
                 }
-                catch (AiImageRuns.RefusedException e)
-                {
-                    reply = e.ToReply();
-                }
                 catch (Exception e)
                 {
-                    Logger.WriteError("external/ai-images failed", e);
-                    reply = new AiImagesReply { Error = e.Message };
+                    reply = AiImageRuns.MakeErrorReply(e);
                 }
                 lock (_lock)
                     _reply = reply;

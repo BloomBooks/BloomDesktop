@@ -250,13 +250,12 @@ async function runningBlooms() {
                 );
                 bloom.collectionName = info.collectionName;
                 bloom.collectionFolder = info.editableCollectionFolder;
-                bloom.activeTab = info.activeTab;
+                bloom.path = info.path;
                 bloom.isTeamCollection = info.isTeamCollection;
                 bloom.selectedBookFolder = info.selectedBookFolder;
                 bloom.selectedBookIsOpenInEditTab =
                     info.selectedBookIsOpenInEditTab;
                 bloom.openPageId = info.openPageId;
-                bloom.publishTool = info.publishTool;
                 // Its own word counts for more than the file, which can have been updated since it started.
                 if (bloom.collectionFolder)
                     bloom.isNewEnough = Boolean(
@@ -464,10 +463,8 @@ async function find() {
         lines.push(
             `      collection: ${b.collectionName ?? "not known"}  ${folder}${b.isTeamCollection ? "  (Team Collection)" : ""}`,
         );
-        if (b.activeTab)
-            lines.push(
-                `      tab: ${b.activeTab}${b.publishTool ? `, tool: ${b.publishTool}` : ""}`,
-            );
+        // Such as "edit", or "publish/epub" for a tool of the Publish tab.
+        if (b.path) lines.push(`      tab: ${b.path}`);
         if (b.selectedBookFolder)
             lines.push(
                 `      selected book: ${b.selectedBookFolder}${b.selectedBookIsOpenInEditTab ? "  (open in the Edit tab)" : ""}`,
@@ -534,12 +531,12 @@ async function finishInRunningBloom(bloom, folder) {
 
 /**
  * If Bloom refused to finish a book because of what the person has open, say what to do about it.
- * Otherwise return undefined. `refusal` is what Bloom said (see WhyNotProcessBookNow in ExternalApi.cs).
+ * Otherwise return undefined. `refusal` is what Bloom said (see WhyNotProcessBookNow in ProcessBookApi.cs).
  */
 function whatPersonMustDo(refusal, book) {
     const name = path.basename(book);
     if (/open in Bloom's Edit tab/.test(refusal))
-        return `"${name}" is open in Bloom's Edit tab, and Bloom would save its own copy over your change. If you locked the book before you changed it, run "refresh" for it now. Bloom shows it again, and lays out its pages by itself if you left it the note pageLayoutUpdateLevel -1, so it needs no "finish". If you did not lock it, first ask the person whether they have typed something on that page that they want to keep. If not, run "refresh". If they have, ask them to click the Collection tab, then make your change again.`;
+        return `"${name}" is open in Bloom's Edit tab, and Bloom would save its own copy over your change. If you locked the book before you changed it, run "refresh" for it now. Bloom shows it again, and lays out its pages by itself if you left it the note pageLayoutUpdateLevel -1, so it needs no "finish". If you did not lock it, "refresh" would be refused, because the person may have typed something. Run "lock" for it, look at the book as it is then, make your change again, and run "refresh".`;
     if (/open in Bloom's Publish tab|^Bloom is busy/.test(refusal))
         return `"${name}": ${refusal}`;
     return undefined;
@@ -774,7 +771,12 @@ async function refresh(folders) {
                 done = true;
                 message = `Bloom read "${name}" again from the disk, and the person can use it.`;
             } catch (e) {
-                if (!/^The person took this book back/.test(e.message)) throw e;
+                if (
+                    !/^The person (took this book back|has this book open)/.test(
+                        e.message,
+                    )
+                )
+                    throw e;
                 exitCode = 2;
                 message = `"${name}": ${e.message}`;
             }

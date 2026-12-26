@@ -1,6 +1,6 @@
 using Bloom.Book;
 
-namespace Bloom.AiChat
+namespace Bloom.ExternalPrograms
 {
     /// <summary>
     /// Implementation of ISaveContext for TheOneEditableCollection when it is not a Team Collection:
@@ -12,8 +12,7 @@ namespace Bloom.AiChat
             new EditableCollectionSaveContext();
 
         /// <inheritdoc />
-        public bool CanSaveChanges(BookInfo info) =>
-            BookLocks.Current?.IsLocked(info.FolderPath) != true;
+        public bool CanSaveChanges(BookInfo info) => !BookLocks.IsLockedInOpenCollection(info.Id);
 
         /// <inheritdoc />
         public bool CanChangeBookInstanceId(BookInfo info) => true;

@@ -12,6 +12,7 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
+using Bloom.ExternalPrograms;
 using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.TeamCollection;
@@ -140,13 +141,10 @@ namespace BloomTests.AiChat
                 },
                 collectionModel,
                 null,
-                new WhatBloomShows(
-                    new WorkspaceTabSelection(),
-                    _bookSelection,
-                    new PageSelection()
-                ),
+                new WhatUserSees(new WorkspaceTabSelection(), new PageSelection(), _bookSelection),
                 _webSocketServer,
                 _bookLocks,
+                null,
                 null,
                 _bookSelection
             )
@@ -426,11 +424,11 @@ namespace BloomTests.AiChat
         {
             LockBooks();
 
-            _bookLocks.EndLock("dog");
+            _bookLocks.TakeBack("dog");
             Assert.That(LockedBooks, Is.EqualTo(new[] { "cat" }));
             Assert.That(_assistant.Asked, Is.Empty);
 
-            _bookLocks.EndLock("cat");
+            _bookLocks.TakeBack("cat");
             Assert.That(_assistant.Asked, Is.EqualTo(new[] { "interrupt" }));
             Assert.That(LockedBooks, Is.EqualTo(new[] { "cat" }), "until it has stopped");
         }
@@ -441,8 +439,11 @@ namespace BloomTests.AiChat
             // The name of a conversation that has not begun. See AiChatApi.ChatId.
             const string kChatId = "none";
             _bookLocks.WorkingChatId = kChatId;
-            Assert.That(_bookLocks.Lock(new[] { ("cat", @"C:\books\cat") }, kChatId), Is.True);
-            Assert.That(_bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null), Is.True);
+            Assert.That(
+                _bookLocks.Lock(new[] { ("cat", @"C:\books\cat") }, chatId: kChatId),
+                Is.True
+            );
+            Assert.That(_bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }), Is.True);
         }
 
         private string[] LockedBooks => _bookLocks.All.Select(l => l.Id).ToArray();
@@ -484,7 +485,7 @@ namespace BloomTests.AiChat
                 await Request("stop", HttpMethods.Post);
                 Assert.That(LockedBooks, Is.EqualTo(new[] { "cat", "dog" }));
                 Assert.That(
-                    _bookLocks.Lock(new[] { ("emu", @"C:\books\emu") }, "none"),
+                    _bookLocks.Lock(new[] { ("emu", @"C:\books\emu") }, chatId: "none"),
                     Is.False,
                     "an AI that was told to stop must not begin with another book"
                 );
@@ -517,7 +518,10 @@ namespace BloomTests.AiChat
             // The person stops the next work too, and it has its own time to stop.
             _api.WaitForStop = () => new TaskCompletionSource().Task;
             _bookLocks.WorkingChatId = "none";
-            Assert.That(_bookLocks.Lock(new[] { ("cat", @"C:\books\cat") }, "none"), Is.True);
+            Assert.That(
+                _bookLocks.Lock(new[] { ("cat", @"C:\books\cat") }, chatId: "none"),
+                Is.True
+            );
             _ = _api.Stop();
             timeIsUp.SetResult();
             await firstStop;
@@ -652,7 +656,7 @@ namespace BloomTests.AiChat
         [TestCase(false, TestName = "OfferUndo_AnotherAiLockedABookMeanwhile_IsNotOffered")]
         public async Task OfferUndo_AnotherAiWorkedAtTheSameTime_IsNotOffered(bool atTheStart)
         {
-            void LockForAnother() => _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null);
+            void LockForAnother() => _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") });
             var changes = _api.BookChangesForTests;
             changes.NoteStartOfWork();
             _api.OnText(_assistant, "a", "Done");
@@ -2119,7 +2123,7 @@ namespace BloomTests.AiChat
                 if (!isOurs)
                 {
                     _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
-                    _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null);
+                    _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") });
                 }
                 await Request("deleteSnapshots?which=this", HttpMethods.Post);
                 Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));

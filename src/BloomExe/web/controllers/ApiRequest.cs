@@ -25,7 +25,7 @@ namespace Bloom.Api
         public bool DoMeasure = false;
 
         /// <summary>
-        /// True if what is posted must not get into a problem report, because it can be what a person said.
+        /// True if what is posted must not get into a problem report, such as a person's keys.
         /// </summary>
         public bool PostIsPrivate = false;
 
@@ -119,11 +119,6 @@ namespace Bloom.Api
         /// if it did not say.
         /// </summary>
         public string Referer => _requestInfo.Referer;
-
-        /// <summary>
-        /// The value of the named request header, or null if the request did not carry it.
-        /// </summary>
-        public string GetHeader(string name) => _requestInfo.GetHeader(name);
 
         /// <summary>
         /// This is safe to use with axios.Post. See BL-4901. There, not returning any text at all

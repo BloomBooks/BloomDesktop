@@ -1,8 +1,8 @@
 import { css } from "@emotion/react";
 import * as React from "react";
+import { useMonitorBookSelection } from "../../app/selectedBook";
 import { editingDisabledProps } from "../../bookEdit/workspaceRoot";
 import { BookLockBar } from "./BookLockBar";
-import { useLockOfSelectedBook } from "./lockedBooks";
 
 // Shows a workspace tab, with a bar above it while an AI is changing the selected book. Meanwhile, the tab
 // shows the book but does nothing if `inertUnderLock` is true.
@@ -10,8 +10,8 @@ export const LockedBookPane: React.FunctionComponent<{
     inertUnderLock: boolean;
     children: React.ReactNode;
 }> = (props) => {
-    const bookLock = useLockOfSelectedBook();
-    const isInert = !!bookLock && props.inertUnderLock;
+    const book = useMonitorBookSelection();
+    const isInert = book.lockedByAi && props.inertUnderLock;
 
     // `inert` does not take the keyboard away from a frame inside, such as the page that the person is
     // typing on. An effect, because it can only be done once the pane is inert.
@@ -35,7 +35,13 @@ export const LockedBookPane: React.FunctionComponent<{
                 outline: none;
             `}
         >
-            {bookLock && <BookLockBar key={bookLock.id} lock={bookLock} />}
+            {book.lockedByAi && (
+                <BookLockBar
+                    key={book.id}
+                    bookId={book.id!}
+                    lockedBy={book.lockedBy}
+                />
+            )}
             <div
                 {...editingDisabledProps(isInert)}
                 css={css`

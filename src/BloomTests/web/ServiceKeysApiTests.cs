@@ -86,6 +86,30 @@ namespace BloomTests.web
             }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ProblemReportAboutARequest_LeavesOutWhatIsPrivate(bool isPrivate)
+        {
+            var registration = new EndpointRegistration { PostIsPrivate = isPrivate };
+            var info = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/serviceKeys/key",
+                HttpMethods.Post
+            )
+            {
+                RequestContentType = "application/json",
+            };
+            info.SetPostJson("{\"key\":\"secret\"}");
+            var exception = new System.ApplicationException("disk full");
+
+            ApiRequest.AddDetails(exception, registration, new ApiRequest(info, null, null));
+
+            Assert.That(exception.Data.Contains("Raw Url"), Is.True, "sanity check");
+            Assert.That(
+                exception.Data.Values.Cast<object>().Any(v => v.ToString().Contains("secret")),
+                Is.EqualTo(!isPrivate)
+            );
+        }
+
         [Test]
         public void GetKey_WhenThereIsNone_RepliesWithNothing()
         {
