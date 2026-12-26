@@ -7,6 +7,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Frame, Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { kInstalledExeVariable } from "../fixtures/installedExe";
 import {
     activePreviewPage,
     clickPreviewQuizAnswer,
@@ -25,6 +26,9 @@ import { slowed } from "../fixtures/slowMode";
 const look: { collection: string; book: string; folder: string } = JSON.parse(
     fs.readFileSync(process.env.BLOOM_EVALS_RUN!, "utf8"),
 );
+// The trial Bloom, which has no source beside it. Here and not in the runner's environment, because with this variable
+// Playwright's config collects only the tests of an installer.
+process.env[kInstalledExeVariable] = process.env.BLOOM_EVALS_EXE;
 test.use({ collectionName: look.collection });
 
 const said: string[] = [];

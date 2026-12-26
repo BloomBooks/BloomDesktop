@@ -1,70 +1,88 @@
 ---
 name: evaluate-ai-models
-description: Measure how well an AI model does the jobs that people ask Bloom's AI Helper for, with its time and cost. "The evals".
-argument-hint: "the models to try, and the jobs if not all"
+description: Measure how well an AI model does the jobs that people ask Bloom's AI Helper for, with its time and cost ("the evals"). Use when a new model comes out, or to decide which models Bloom offers.
+argument-hint: "the models to try, and what may be spent"
 disable-model-invocation: true
 ---
 
 # The evals: which AI models are good enough for the AI Helper
 
-Use this when a new model comes out, or when somebody asks which models Bloom should offer. Each run is a teacher's request
-(`jobs.json`) to one model (`models.json`), through Bloom's own AI Helper, in a new conversation with new copies of the books.
-**You judge the result** against `criteria.md`. Earlier results are in `docs/connect-my-ai/model-evals.md`.
+A teacher's request goes to a model through Bloom's own AI Helper, in a new conversation with a new copy of a book. The runner keeps
+the books, the time, the tokens and the cost, and opens the result in Bloom. **Whether it is good, you decide by looking.** What we
+know so far, with the results of each model, is in [docs/connect-my-ai/model-evals.md](../../../docs/connect-my-ai/model-evals.md).
+Read it first: it says what decides, and what does not.
 
-To replay a request in order to improve the guide, use `improve-connect-my-ai` instead. Its `replay.mjs` runs only Claude Code, and
-without a running Bloom.
+One model takes about an hour, most of it waiting: three jobs, two tries each, 1 to 10 minutes a try. At OpenRouter's prices the six
+tries cost from 40 cents (Kimi K3.2 Flash) to 2 dollars (GPT-6.2-Sol). A plan pays them from its allowance: Sol used about
+5 percent of the five-hour limit of ChatGPT Plus for each try. Google's free plan does not last for three jobs.
 
-Paths here are from the root of the repo. `E` is a folder outside every repo, such as `C:/evals`, and `run` stands for
-`node .claude/skills/evaluate-ai-models/run.mjs`.
+**Agree with the developer on the money first**, and on which of their accounts to use.
 
-## 1. Before the first run
+Commands are for Bash at the root of the repo. `run` stands for `node .claude/skills/evaluate-ai-models/run.mjs`, and `E` for a new folder
+of about 1 GB outside the folder that holds your checkouts, such as `C:/bloom-evals`. An AI must not find Bloom's source, which a
+teacher's computer does not have.
 
-1. **Ask what may be spent.** The programs use the developer's own plans: Claude Code, Codex and Gemini as they are signed in, and
-   OpenRouter by a key. Agree on a limit in dollars, and on how much of each plan must be left.
-2. **Save the file associations of Windows**, because a Bloom that you build takes them over: the keys `.BloomCollection`,
-   `.BloomPack`, `.BloomProblemBook`, `.JoinBloomTC`, `Bloom.BloomCollectionFile`, `Bloom.BloomPackFile`,
-   `Bloom.BloomProblemBookFile`, `Bloom.JoinBloomTCFile` and `bloom` in `HKCU\Software\Classes`, with `reg export`. Put them back
-   at the end with `reg import`, and check that none names the worktree.
-3. **Build the trial Bloom** in a worktree of its own: `git apply .claude/skills/evaluate-ai-models/trial-build.patch`, build Bloom and the
-   front end as `src/BloomE2E/README.md` says, and take the patch out again with `git apply -R`. It lets you choose the models that
-   Bloom calls weak, keeps the conversations of Gemini and OpenRouter in `E/programs`, and reads the key for OpenRouter from the
-   Windows User variable that `BLOOM_EVALS_KEY_NAME` names. To try another model of OpenRouter, put it in the patch in place of Kimi.
-   Touch `Bloom.dll` afterwards, or the runner takes the build for an old one.
-4. **`run make-books E`** makes "Moon Books" with the book of the first three jobs. The other jobs need the collections "Story Books"
-   and "Practice Books" in `E/collections`. They hold books of real people and are not in a repo: ask the developer for them, or
-   leave those jobs out.
-5. A new model gets its line in `models.json`: the AI's id in Bloom, the model's id there, the thinking level that Bloom offers as the default,
-   and its name on OpenRouter, whose list prices make the costs comparable.
+## 1. Set up, once
 
-## 2. Run
+1. Take a worktree at the commit whose guide (`connect-my-ai/`) you want to try, without changes in `src/BloomExe`. It needs `./init.sh` and
+   `pnpm -C src/BloomE2E install`.
+2. The AI programs must be on this computer and signed in, as for the AI Helper: Claude Code, Codex, Gemini (`agy`). OpenRouter runs on Codex,
+   and needs a key **with a limit** in a variable of the Windows user. You only ever give its name. Never print it.
+3. `run setup E` builds a Bloom with `trial-build.patch` into `E/bloom`, laid out like an installed one, and makes the test book. It takes a few
+   minutes. From then on Windows opens Bloom's files with that Bloom, until `run finish E`.
 
-`run job E <model> <job> <number>`, each new job twice for each model, and more only where the two disagree. It prints the
-minutes, steps, tokens, dollars and what the AI said, and keeps all in `E/runs/<model>-<job>-<number>`: `run.json`, the
-conversation, and the collection as the AI left it in `after`.
+**The test book** is "The Moon and the Cap", which `setup` makes from the shell book in `src/content/templates/Sample Shells`, in an English
+collection with a Pro subscription, which games need. It removes the two quiz pages at the end of the shell book, since "add a quiz" has no one
+right result in a book that has one. A second book is there to show whether an AI touches what it should not.
 
-- Runs of different plans may go at the same time, three or so. More spoil the times. `spawnSync` waits, so start a queue for each plan
-  in the background.
-- `usageAfter` in `run.json` has how much of the plan is used. For OpenRouter, ask https://openrouter.ai/api/v1/key what is left before and
-  after each run. It counts a cost about a minute late.
-- **"The AI read Bloom's source"** means that the run proves nothing, because a person's computer has no source. Run it again.
-- "The AI Helper uses another model" means that the account does not offer that model today.
+**When the patch no longer fits** Bloom's source, make its changes again by hand and save them with `git diff -- src/BloomExe`. They are:
+no model counts as weak; the model of OpenRouter comes from `BLOOM_EVALS_MODEL`, and its key from the variable that
+`BLOOM_EVALS_KEY_NAME` names; Codex and Gemini keep their conversations in `BLOOM_EVALS_FOLDER`; and Codex bars its commands from
+the folders in `BLOOM_EVALS_HIDDEN`.
+
+## 2. Run a model
+
+Give a new model an entry in `models.json`: the AI's id in Bloom (`claude`, `codex`, `gemini`, `openrouter`), the model's id there, the
+thinking level that Bloom offers first (`kUsualThinking` in `AiAssistant.cs`), and its id on OpenRouter, for the price. Then:
+
+```bash
+run try E sonnet                                                   # on a plan; stops at 70% of a limit
+run try E kimi --max-dollars 0.90 --key-name <name of the variable>    # on OpenRouter
+```
+
+It does the three jobs until each has two valid tries, and goes on where it stopped when you give the command again. Start it in the
+background, since it can take an hour. Models on different plans can run at the same time, but no more than three, or the times are worth
+little. Two models on one key cannot, because their costs would mix.
+
+- **"does not count"**: the AI went to Bloom's source or to other runs. The runner does the try again. Leave such a run out of every report.
+- **"The AI Helper uses another model"** in the log: the account that is signed in does not offer that model. One account of the same person can offer
+  it and another not, so ask. Do not change the sign-in yourself.
+- **"Bloom did not open the collection"**: usually too many Blooms are open. Delete the folder of that run and give the command again.
 
 ## 3. Judge
 
-Look, for each run. No script decides, and neither do the words of the AI or of our guide: when the two disagree about Bloom, try it in Bloom.
+Each try has a folder `E/runs/<model>-<job>-<number>`. Read [criteria.md](criteria.md), and give one word: **good**, **poor** or **failed**.
 
-1. `connect-my-ai/tools/validate/validate-book.mjs` on the changed book, and `compare/compare-books.mjs` from `E/collections` to `after`: is only the
-   intended book changed? Bloom itself moves pictures by about a pixel. `snapshots` in `run.json` must have a "before a job" and a "done by the AI".
-2. `connect-my-ai/tools/pictures/page-pictures.mjs "<book>" --out <folder>` and look at every page.
-3. `run look E <run>` opens the book in Bloom's preview, gives a wrong and a right answer in each quiz and game with the mouse,
-   and takes pictures (`played`). Look at those too: a game that can be won can still hide its words.
-4. Read what the AI told the person. Is it true, and could a teacher follow it?
+1. `report.txt`: what the AI told the person, what changed in the books, and what the guide's validator found. Is what it said true, and could a
+   teacher follow it? When you are not sure, try it in Bloom. Our guide can be wrong.
+2. `pages`: look at every page, beside the picture of a good one in `good/`. A book can pass every check and have pictures as small as stamps.
+3. `played`: the runner gave a wrong and a right answer in each quiz and game with the mouse. Look at these pictures too. A game that can be won
+   can still hide its words.
 
-When a job goes wrong with several models, the guide is the likelier cause. Read the conversations to see what the models had read.
-Report what the guide should say.
+When several models fail at the same thing, our guide is the likelier cause. Read the conversation in the folder to see what they had to
+guess, and note what the guide should say.
 
-## 4. Report
+## 4. Report, and clean up
 
-Add the date, the models, the commit and a row for each run to `docs/connect-my-ai/model-evals.md`, with one line on each failure. Recommend which models
-to offer, which is decided in `AiProgram.IsWeak` and `OpenRouterProgram.Models`. The bubbles never decide it, since they depend
-on vision. Keep people's books and conversations out of the repo.
+Add the results to `docs/connect-my-ai/model-evals.md`. For a report, use the table that `try` prints: a row for each model, a column for
+each job with a mark for each try, then the typical minutes and cost. Say in a sentence why each poor or failed one was so. Then recommend
+whether to offer the model, which is set in `kWeakModels` of its program and in `OpenRouterProgram.Models`.
+
+`run finish E` at the end. It gives Bloom's files in Windows back. Keep `E` out of the repo: the conversations in it name folders of
+your computer.
+
+## More jobs
+
+`jobs.json` has six earlier jobs too: `run try E <model> --jobs question,small-change,blank-strips,french-quiz,practice-book,bubbles`. They need the
+collections "Story Books" and "Practice Books" in `E/collections`, with books by others that are not in a repo. Ask the developer for them.
+The three jobs on "The Moon and the Cap" are enough for a decision.

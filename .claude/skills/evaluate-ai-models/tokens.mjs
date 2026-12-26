@@ -115,9 +115,9 @@ function readGemini(run, home) {
 
 /**
  * The model's calls for the job, those for the opening of the conversation, the number of steps, which are the uses of
- * a tool, and how many of those went to Bloom's source. Copies the conversation to `folder`.
+ * a tool, and those that went to one of the `forbidden` folders. Copies the conversation to `folder`.
  */
-export function tokensOf(run, folder) {
+export function tokensOf(run, folder, forbidden) {
     const evals = path.resolve(folder, "../..");
     let found;
     if (run.assistant === "claude") found = readClaude(run);
@@ -137,12 +137,12 @@ export function tokensOf(run, folder) {
         calls: found.calls.filter((call) => isForJob(call.at)),
         opening: found.calls.filter((call) => !isForJob(call.at)),
         steps: found.steps.filter((step) => isForJob(step.at)).length,
-        // The source of Bloom is beside the trial Bloom, and a person's AI does not have it.
-        sourceReads: found.steps.filter((step) =>
-            /\/(src\/(bloombrowserui|bloomexe|bloome2e|bloomtests|content)|\.claude)\//.test(
-                loose(step.does),
-            ),
-        ).length,
+        outside: found.steps
+            .map((step) => loose(step.does))
+            .filter((does) =>
+                forbidden.some((place) => does.includes(loose(place) + "/")),
+            )
+            .map((does) => does.slice(0, 200)),
     };
 }
 

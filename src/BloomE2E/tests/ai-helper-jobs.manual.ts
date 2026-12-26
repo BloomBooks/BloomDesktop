@@ -2,12 +2,13 @@
 // or an agent look at the result. The skill evaluate-ai-models runs it (its run.mjs) and says how to judge.
 // BLOOM_EVALS_RUN names a JSON file that says what to do (IRun).
 
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { kInstalledExeVariable } from "../fixtures/installedExe";
 import { apiGet, apiPost } from "../helpers/api";
 import {
     getPages,
@@ -49,6 +50,9 @@ interface IRun {
 const run: IRun = JSON.parse(
     fs.readFileSync(process.env.BLOOM_EVALS_RUN!, "utf8"),
 );
+// The trial Bloom, which has no source beside it. Here and not in the runner's environment, because with this variable
+// Playwright's config collects only the tests of an installer.
+process.env[kInstalledExeVariable] = process.env.BLOOM_EVALS_EXE;
 const repo = Path.resolve(import.meta.dirname, "../../..");
 
 if (run.do === "make-books")
@@ -113,7 +117,7 @@ function mayAllow(command: string, collection: string): boolean {
         Path.dirname(collection),
         Path.join(process.env.TEMP!, "BloomAiChat"),
         Path.join(process.env.LOCALAPPDATA!, "BloomConnectMyAI"),
-        repo,
+        Path.dirname(process.env.BLOOM_EVALS_EXE!),
         "C:/Program",
         "C:/Windows",
     ].map((place) => place.replace(/\\/g, "/").toLowerCase());
@@ -231,7 +235,8 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
     // The programs tell what is left of a plan a moment after the answer.
     chat.usage = (await getJson(page, "aiChat/conversation")).usage;
     copyFolder(collection, Path.join(run.folder, "after", run.collection!));
-    const snapshots = execFileSync(
+    // It fails when there are none, as after a question that changes nothing.
+    const snapshots = spawnSync(
         process.execPath,
         [
             Path.join(repo, "connect-my-ai/tools/snapshot/snapshot.mjs"),
@@ -256,7 +261,7 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
                 asked,
                 usageBefore,
                 usageAfter: chat.usage,
-                snapshots,
+                snapshots: snapshots.stdout + snapshots.stderr,
                 opening: hello.messages,
                 messages: chat.messages.slice(seen),
             },

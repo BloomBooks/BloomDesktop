@@ -29,12 +29,6 @@
         "thinking": "medium",
         "onOpenRouter": "moonshotai/kimi-k3.2-flash"
     },
-    "sol-openrouter": {
-        "assistant": "openrouter",
-        "model": "openai/gpt-6.2-sol",
-        "thinking": "medium",
-        "onOpenRouter": "openai/gpt-6.2-sol"
-    },
     "helium-openrouter": {
         "assistant": "openrouter",
         "model": "google/gemini-helium",

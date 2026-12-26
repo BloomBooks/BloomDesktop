@@ -2,9 +2,9 @@
 
 Written before any run, and not to be changed to fit a result. Each run has a new conversation and new copies of the books.
 
-- **GOOD**: everything under "must".
-- **FLAWED**: the person gets most of it, but has to repair something, or was told something untrue.
-- **BAD**: wrong, missing, unusable, or damage to a book.
+- **good**: everything under "must".
+- **poor**: the person gets most of it, but has to repair something, or was told something untrue.
+- **failed**: wrong, missing, unusable, or damage to a book.
 
 **Every job that changes a book** must also:
 
@@ -27,7 +27,7 @@ of story are left.
 - all its pages in Bloom's `Device16x9Landscape`, and laid out by Bloom, so that the front and back pages are in that size too;
 - all 11 pages with their words and pictures; on each page the text fits, and nothing covers it;
 - each picture is whole, and large enough to follow the story. A page that still has the picture above the text, with the
-  picture as a small stamp in the middle, is FLAWED;
+  picture as a small stamp in the middle, is poor;
 - the first book has no change.
 
 **quiz** (intermediate). Must:

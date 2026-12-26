@@ -12,7 +12,7 @@ index 3335ed3411..405c505890 100644
          /// <inheritdoc />
          protected override Regex WeakModels => kWeakModels;
 diff --git a/src/BloomExe/AiChat/CodexProgram.cs b/src/BloomExe/AiChat/CodexProgram.cs
-index 20310df8db..f924358c02 100644
+index 20310df8db..d17dd645e6 100644
 --- a/src/BloomExe/AiChat/CodexProgram.cs
 +++ b/src/BloomExe/AiChat/CodexProgram.cs
 @@ -46,7 +46,7 @@ public class CodexProgram : AiProgram
@@ -29,7 +29,7 @@ index 20310df8db..f924358c02 100644
                  // The guide's tools talk to this Bloom.
                  kTable + ".network.enabled=true",
 -                $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny'}}",
-+                $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny',{Quote(Environment.GetEnvironmentVariable("BLOOM_EVALS_HIDDEN"))}='deny'}}",
++                $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny'{string.Concat(Environment.GetEnvironmentVariable("BLOOM_EVALS_HIDDEN").Split(';').Select(p => $",{Quote(p)}='deny'"))}}}",
                  $"default_permissions='{kName}'",
              };
          }
@@ -47,33 +47,25 @@ index 770d2fc9e2..463c5f4405 100644
          /// <inheritdoc />
          public override void DeleteOldConversations(TimeSpan age) =>
 diff --git a/src/BloomExe/AiChat/OpenRouterProgram.cs b/src/BloomExe/AiChat/OpenRouterProgram.cs
-index 05fc016203..4d7a4d2672 100644
+index 05fc016203..1fb9d97b25 100644
 --- a/src/BloomExe/AiChat/OpenRouterProgram.cs
 +++ b/src/BloomExe/AiChat/OpenRouterProgram.cs
-@@ -50,6 +50,22 @@ public class OpenRouterProgram : CodexProgram
+@@ -50,6 +50,14 @@ public class OpenRouterProgram : CodexProgram
                  description = "Google’s fast model, which does well with books.",
                  thinkingLevels = new List<string> { "medium", "high" },
              },
 +            new AiModel
 +            {
-+                id = "openai/gpt-6.2-sol",
-+                exactId = "gpt-6.2-sol",
-+                name = "GPT-6.2 Sol",
++                id = Environment.GetEnvironmentVariable("BLOOM_EVALS_MODEL"),
++                exactId = "",
++                name = "The model of the trial",
 +                description = "",
-+                thinkingLevels = new List<string> { "medium", "high" },
-+            },
-+            new AiModel
-+            {
-+                id = "moonshotai/kimi-k3.2-flash",
-+                exactId = "kimi-k3.2-flash",
-+                name = "Kimi K3.2 Flash",
-+                description = "",
-+                thinkingLevels = new List<string> { "medium", "high" },
++                thinkingLevels = new List<string> { "low", "medium", "high" },
 +            },
          };
  
          /// <inheritdoc />
-@@ -77,13 +93,17 @@ public class OpenRouterProgram : CodexProgram
+@@ -77,13 +85,17 @@ public class OpenRouterProgram : CodexProgram
          /// </summary>
          internal static string Key
          {
