@@ -217,7 +217,7 @@ test("when Bloom runs us, we start no other program that passes for a Bloom", (t
     t.after(() => delete process.env.CONNECT_MY_AI_ONLY_BLOOM);
     process.env.CONNECT_MY_AI_ONLY_BLOOM = "C:/Programs/Bloom/Bloom.exe";
     assert.throws(
-        () => runBloom({ exe: "C:/chat/Bloom.exe" }, ["checkBook"]),
+        () => runBloom({ exe: "C:/chat/Bloom.exe" }, ["createArtifacts"]),
         /only use the Bloom that you work for/,
     );
 });

@@ -1,7 +1,7 @@
 # `bloom.mjs`: have Bloom do its part
 
-Bloom works out some things that you should not: where a picture sits in its frame, the front and back pages, whether
-text fits. This script asks Bloom to do that, whichever version is installed, and tells you when only the person can.
+Bloom works out some things that you should not: where a picture sits in its frame, the front and back pages, what
+a reader would get. This script asks Bloom to do that, whichever version is installed, and tells you when only the person can.
 
     node tools/bloom/bloom.mjs find
     node tools/bloom/bloom.mjs finish <book folder...>
@@ -23,17 +23,16 @@ failed, and **2** means that the person has to do something first: tell them wha
 | `finish` | After you changed panes, the page size, or the shape of a picture | Bloom closed: a Bloom that has the `processBook` command, **which no release has yet**. Bloom open on this collection: any tab, but not a book that is open in the Edit or Publish tab; 6.5 needs the Collection tab. 6.4: not possible, and it says what the person can do |
 | `lock` | Before `snapshot.mjs take` and before you change a book's files, each time | The Bloom that brought this package. With an older one or none, it says so, and you go on |
 | `refresh` | Right after you change a book's files while Bloom is running | 6.5 or later. In 6.4, Bloom must be closed before you change files |
-| `check` | Before you call a job done, above all if you added a page or a language | Any version that can publish without a window; tried with 6.4.5. Newer ones also say why a page is left out |
+| `check` | Before you call a job done, above all if you added a page or a language | Any version that can publish without a window; tried with 6.4.5. |
 | `connect` | To see the words that Bloom gives a person to paste into their AI | A running Bloom that has the "AI Helper" tab, with a collection that is not a Team Collection. If Bloom refuses, the script prints Bloom's reason |
 
 ## `finish`
 
 - It takes about half a second a page, and a few seconds more for each run. For many books, run it in the background.
 - **Use the folder that it prints from then on.** Bloom names the folder after the book's title.
-- It lists the pages where text does not fit, with the language and the first words. Look at pictures of those pages.
-  "Needs scrolling" is for phone pages, where the reader can scroll. A Bloom without `processBook` can't tell you, and
-  the script says so. The list tells you what is so now: look for the same pages in the old book before you blame your change.
-- If one page fails, Bloom keeps none of that book's new layout. The other books are still done.
+- **It does not say whether the text fits.** So run `check-fit.mjs` for the finished books, by the folders that it prints:
+  [../pictures/README.md](../pictures/README.md).
+- If one page fails, Bloom keeps none of that book's new layout. The error has the id of that page. The other books are still done.
 - With Bloom closed, no window appears. In a running Bloom, a progress window covers Bloom until each book is done, so
   somebody who is typing in the Edit tab is interrupted at every book. Tell the person first. What they typed is safe.
 - **It leaves a book that is open in the Edit tab**, and says what to ask the person. There `refresh` is enough:
@@ -61,8 +60,9 @@ yet saved is lost.
 
 It copies the book to a temporary folder, has Bloom publish the copy as it would for phones and bloomlibrary.org, and reports:
 
-- whether Bloom would refuse to publish the book at all, because a page needs a higher subscription;
-- pages that Bloom leaves out, and why: for example, a page has text only in a language that is not chosen for publishing;
+- the pages that Bloom leaves out, with the languages that each has text in. The reasons that Bloom can have, and when the
+  Publish tab refuses a whole book, are in
+  ["Why Bloom leaves a page out"](../../core/shared-books-and-uploading.md#why-bloom-leaves-a-page-out);
 - the languages that a reader can choose, and which of them show on each page at first;
 - fonts that Bloom could not include.
 

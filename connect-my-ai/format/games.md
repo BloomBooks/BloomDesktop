@@ -1,7 +1,8 @@
 # Games, quizzes and widgets
 
 A game is a page of its own that readers play in Bloom Reader, on bloomlibrary.org or in an app. On paper it is only a
-picture. It needs a Pro subscription; without one Bloom leaves the page out of what it publishes. For questions on paper, make a page of
+picture. It needs a Pro subscription; without one Bloom leaves the page out when it publishes, except in a translation
+([why](../core/shared-books-and-uploading.md#why-bloom-leaves-a-page-out)). For questions on paper, make a page of
 text: [adding-a-page.md](adding-a-page.md).
 
 **Start from Bloom's own page**, because a game has buttons, sounds and hidden parts: `node <package>/tools/pages/add-page.mjs "<book>"

@@ -37,13 +37,36 @@ A new book, such as one made with `copy-book.mjs`, is this person's alone until 
 
 ## What a reader would get
 
-Publishing works on a copy and leaves things out. **A page whose only text is in a language that is not chosen for
-publishing is dropped without a word**, which happens easily to a page that you add in a second language. The choice is
-in `publish-settings.json`, under `bloomLibrary.textLangs`, for the website and for phones: `Include` and `IncludeByDefault`
-are in, `Exclude` and `ExcludeByDefault` are out. In the same way, `bloomLibrary.audioLangs` says which languages keep their
-recordings, and `bloomPUB.motion` whether pictures move. The survey shows it, and `bloom.mjs
-check` publishes a temporary copy and lists the pages and languages that come out. The person ticks the language in the
-Publish tab.
+Publishing works on a copy and leaves things out, without a word. `bloom.mjs check` publishes a temporary copy as Bloom would
+for phones and bloomlibrary.org, and lists the pages and languages that come out.
+
+**The languages** are chosen in `publish-settings.json`, under `bloomLibrary.textLangs`, for the website and for phones:
+`Include` and `IncludeByDefault` are in, `Exclude` and `ExcludeByDefault` are out. The person ticks them under Text Languages in
+the Publish tab. In the same way, `bloomLibrary.audioLangs` says which languages keep their recordings, and `bloomPUB.motion`
+whether pictures move. The survey shows it.
+
+### Why Bloom leaves a page out
+
+- **The page has the class `bloom-noreader`**, as instructions to translators do.
+- **It is an old question page** (class `questions`), and the collection has a Pro subscription or higher. Readers get its
+  questions as a quiz.
+- **It needs a higher subscription than the collection has.** Without a Pro subscription, a widget page is left out of every
+  book. A game or a quiz page is left out too, but stays in a translation or another book made from somebody's book, which Bloom knows by
+  the original copyright or license in it.
+- **It cannot work where the book is published.** An ePUB and a video lose games, quizzes and widgets, and a PDF loses
+  widgets. Phones and bloomlibrary.org can show every kind of page.
+- **It has no text, picture or video.** A place that still waits for a picture does not count as a picture.
+- **It has no picture or video, and its text is only in languages that are not ticked** under Text Languages. This happens
+  easily to a page that you add in a second language.
+
+Games, quizzes, widgets and pages with the class `bloom-force-publish` are never left out for being empty, and neither is any
+page of a template.
+
+**The Publish tab refuses a whole book** when the collection has no Pro subscription and a numbered page has a table, or anything on a
+picture's canvas besides the main picture: a speech bubble, a caption, a second picture. Game and widget pages do not count for this. It does not refuse a
+book made from somebody's book, as above. `bloom.mjs check` does not say that a book would be refused.
+
+A book made from Bloom's Playground can use everything, whatever the subscription, and the Publish tab does not publish it.
 
 ## Getting a book from bloomlibrary.org
 

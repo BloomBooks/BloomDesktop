@@ -286,12 +286,12 @@ prevents a mistake that we have seen.
 
 **2. Letting the AI ask Bloom.** No wrong change to a book was found in the trials, and the weak point was knowing what Bloom would do. In the
 [scored trial](PLAN.md#what-the-trials-showed), 216 panes were removed and none wrongly, but the agent guessed which theme Bloom would give
-three old books, and guessed wrong. Each of these abilities gets a command and an endpoint, and the package's script chooses:
+three old books, and guessed wrong. These abilities have a command, an endpoint or both, and the package's script chooses:
 
 | Ability | Command | Endpoint of a running Bloom | State |
 | --- | --- | --- | --- |
-| Finish the layout, and say where text does not fit | `processBook` | `external/process-book` | Both built on this branch, and `bloom.mjs finish` chooses |
-| Say what would be published: the languages on each page, whether publishing would drop the page and why | `checkBook` | `external/check-book` | Both built on this branch, and `bloom.mjs check` chooses. It does not say which theme the book will get |
+| Finish the layout | `processBook` | `external/process-book` | Both built on this branch, and `bloom.mjs finish` chooses |
+| Say what would be published: the languages on each page, and which pages publishing would drop | `createArtifacts` | None | On master, and `bloom.mjs check` runs it on a temporary copy. It does not say why a page is dropped, or which theme the book will get |
 | Redraw or clean pictures with the AI Image Editor | `aiImages` | `external/ai-images` | Both built on this branch: [IMAGE-API.md](IMAGE-API.md) |
 | Upload | `upload`, with `login` | None under `external/` | The command exists. The endpoint is not sized |
 

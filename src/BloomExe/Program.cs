@@ -285,7 +285,6 @@ namespace Bloom
                     "changeLayout",
                     "createArtifacts",
                     "processBook",
-                    "checkBook",
                     "aiImages",
                     "spreadsheetExport",
                     // The spreadsheetImport verb is commented out; see SpreadsheetImportCommand.cs.
@@ -1377,7 +1376,6 @@ namespace Bloom
                         typeof(ChangeLayoutParameters),
                         typeof(CreateArtifactsParameters),
                         typeof(ProcessBookParameters),
-                        typeof(CheckBookParameters),
                         typeof(AiImagesParameters),
                         typeof(SendFontAnalyticsParameters),
                         typeof(SpreadsheetExportParameters),
@@ -1393,7 +1391,6 @@ namespace Bloom
                     (ChangeLayoutParameters opts) => ChangeLayoutCommand.Handle(opts),
                     (CreateArtifactsParameters opts) => CreateArtifactsCommand.Handle(opts),
                     (ProcessBookParameters opts) => ProcessBookCommand.Handle(opts),
-                    (CheckBookParameters opts) => CheckBookCommand.Handle(opts),
                     (AiImagesParameters opts) => HandleAiImages(opts),
                     (SendFontAnalyticsParameters opts) => SendFontAnalyticsCommand.Handle(opts),
                     (SpreadsheetExportParameters opts) => SpreadsheetExportCommand.Handle(opts),

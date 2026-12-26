@@ -71,8 +71,8 @@ then name places that the real book does not have. `estimate` and `tools` do the
   open.
 - **`external/ai-images`** (POST the same request) and **`external/ai-images-status?jobId=`** in a running Bloom. The first answers with
   a job id, and the second gives the progress and then the reply. `apply` runs in that Bloom. For the other actions it starts
-  `Bloom.exe aiImages`, as `external/check-book` starts `checkBook`.
-- **`bloom.mjs`** picks between them as it does for `check`.
+  `Bloom.exe aiImages`.
+- **`bloom.mjs`** picks between them as it does for `finish`.
 
 The request and the reply are in `src/BloomExe/AiImages/AiImagesContract.cs`:
 

@@ -110,7 +110,6 @@ function describeExe(exe) {
         canProcessBookWhenRunning: says("external/process-book"),
         canBeToldOfChanges: says("external/update-book"),
         canCheck: names("CreateArtifactsCommand") && names("NoAnalytics"),
-        canSayWhyPagesAreDropped: names("CheckBookCommand"),
         canMakePictures: names("AiImagesCommand"),
         answersInstanceInfo: says("common/instanceInfo"),
         acceptsSettingsFolder: says("--user-settings-folder"),
@@ -897,23 +896,6 @@ export function comparePublished(source, published) {
     };
 }
 
-/** Have a Bloom that can do so check a book: through its API if it has the collection open. */
-async function checkInBloom(bloom, book) {
-    if (bloom.externalEndpoints?.includes("external/check-book"))
-        return ask(
-            bloom.httpPort,
-            "external/check-book",
-            { path: book },
-            180000,
-        ).then((result) => {
-            if (result.error) throw new ToolError(result.error);
-            return result;
-        });
-    const result = await runBloomForJson(bloom, ["checkBook", book]);
-    if (result.error) throw new ToolError(result.error);
-    return result;
-}
-
 async function check(folders, options) {
     const [book, ...others] = findBooks(folders);
     if (others.length) throw new ToolError("Check one book at a time.");
@@ -928,14 +910,6 @@ async function check(folders, options) {
         throw new PersonMustAct(
             `Bloom ${bloom.version} is too old to check a book this way.`,
         );
-    if (bloom.canSayWhyPagesAreDropped) {
-        const result = {
-            bloom: bloom.exe,
-            ...(await checkInBloom(bloom, book)),
-        };
-        return { exitCode: 0, result, lines: checkLines(book, result) };
-    }
-    // From here on is for a Bloom that has createArtifacts, but not checkBook, which does all this itself.
 
     // Bloom brings the book up to date as it goes, so it gets a copy, in a copy of the collection's own
     // files. (Its settings, and any style sheet that it gives all its books.)
@@ -997,15 +971,13 @@ export function checkLines(book, result) {
         `${path.basename(book)}, as Bloom ${result.bloomVersion} would publish it for phones and bloomlibrary.org:`,
         `  Pages: ${result.pages.length} of ${result.pages.length + result.dropped.length}, not counting front and back matter`,
     ];
-    if (result.cannotPublish)
-        lines.push(`  NOT PUBLISHABLE: ${result.cannotPublish}`);
     for (const p of result.dropped)
         lines.push(
-            `  DROPPED: page ${p.page || p.id}. ${p.why ?? `It has ${p.languagesWithText.length ? "text only in: " + list(p.languagesWithText) : "no text"}.`}`,
+            `  DROPPED: page ${p.page || p.id}. It has ${p.languagesWithText.length ? "text in: " + list(p.languagesWithText) : "no text"}.`,
         );
-    if (result.dropped.some((p) => !p.why && p.languagesWithText.length))
+    if (result.dropped.length)
         lines.push(
-            "    Bloom drops a page when none of its languages is chosen for publishing. See Text Languages in the Publish tab.",
+            '    For the reasons that Bloom can have, see "Why Bloom leaves a page out" in core/shared-books-and-uploading.md.',
         );
     lines.push(
         `  Languages with text in the book: ${list(result.languagesInBook)}`,

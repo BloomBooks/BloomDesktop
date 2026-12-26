@@ -12,7 +12,13 @@
         "src/BloomExe/CLI/UploadCommand.cs",
         "src/BloomExe/CLI/DownloadBookCommand.cs",
         "src/BloomExe/TeamCollection/",
-        "src/BloomExe/Book/PublishSettings.cs"
+        "src/BloomExe/Book/PublishSettings.cs",
+        "src/BloomExe/Publish/BloomPub/BloomPubMaker.cs#ProcessQuizzes",
+        "src/BloomExe/Book/Book.cs#RemoveNonPublishablePages",
+        "src/BloomExe/Book/Book.cs#RemoveBlankPages",
+        "src/BloomExe/Publish/PublishModel.cs#GetFeaturePreventingPublishingOrNull",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureStatus.cs",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs"
     ],
     "core/what-a-reader-misses.md": [
         "src/BloomExe/Book/AccessibilityCheckers.cs",

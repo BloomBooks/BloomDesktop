@@ -26,24 +26,6 @@
             "since": "6.7"
         },
         {
-            "id": "cli-checkBook",
-            "name": "Bloom.exe checkBook: say which pages and languages a reader would get",
-            "says": [
-                "would this page be published",
-                "check before publishing",
-                "validate from a script",
-                "which languages are complete",
-                "will any page be skipped",
-                "test the output automatically",
-                "missing translation"
-            ],
-            "where": "No window: run by a program. `Bloom.exe checkBook --help` gives the options",
-            "agent": "command",
-            "how": "through tools/bloom/bloom.mjs check",
-            "verb": "checkBook",
-            "since": "6.7"
-        },
-        {
             "id": "cli-aiImages",
             "name": "Bloom.exe aiImages: run the AI Image Editor on a book's pictures",
             "says": [

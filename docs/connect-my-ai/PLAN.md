@@ -32,11 +32,11 @@ efficient.
 
 | Kind of ability | Examples | Where it lives | How the AI reaches it |
 | --- | --- | --- | --- |
-| Needs Bloom's own code | Finishing the layout of a changed book; saying what Bloom would show and publish; uploading | Written once, in Bloom | A `Bloom.exe` command with no window, and an endpoint of a running Bloom's local API. A small script chooses between them |
+| Needs Bloom's own code | Finishing the layout of a changed book; saying what Bloom would publish; uploading | Written once, in Bloom | A `Bloom.exe` command with no window and, where a running Bloom has to know of it, an endpoint of that Bloom's local API. A small script chooses between them |
 | Does not need Bloom's code | The validator, the before-and-after comparison, the survey, pictures of pages | Node scripts in the package | The AI runs the script |
 | Only a running Bloom can do it | Reading again a book that Bloom holds in memory; saying which collection, tab and book are open | Bloom's local API | The API only |
 
-**Why abilities of the first kind get both a command and an endpoint.** John wants fully scripted use of Bloom to stay possible without
+**Why finishing a book and changing its pictures have both a command and an endpoint.** John wants fully scripted use of Bloom to stay possible without
 running the whole UI, for example to upload a book or to validate one. He also wants a person who keeps Bloom open to see the books
 update. Therefore the script uses the API when a Bloom has that collection open, so that what Bloom holds in memory stays right, and it
 uses the command otherwise.
@@ -77,7 +77,8 @@ flowchart TB
 ```
 
 The diagram shows the decided design. Of the abilities that need Bloom's own code, these have both a command and an endpoint (built):
-finishing the layout, saying what a reader would get, and running the AI Image Editor. Uploading has only a command.
+finishing the layout and running the AI Image Editor. Two have only a command: uploading, and saying what a reader would get, which
+publishes a temporary copy with `createArtifacts`.
 
 ### Node ships with Bloom
 
@@ -165,7 +166,8 @@ below.
 - `tools/copy-book`, which makes a new book from an existing one.
 - `tools/bloom/bloom.mjs`, the script that chooses between a running Bloom and the command. `find` says which Blooms are here and what
   each can do. `finish` lays out changed books. `lock` and `refresh` keep a running Bloom off a book and make it read the book again.
-  `check` has Bloom publish a temporary copy, and reports the pages and languages that a reader would get. The four commands for pictures
+  `check` has Bloom publish a temporary copy, and reports the pages and languages that a reader would get. It does not say why a page is
+  left out: the guide lists the reasons. The four commands for pictures
   run the AI Image Editor without its window: [IMAGE-API.md](IMAGE-API.md).
 
 **In Bloom:**
@@ -194,7 +196,6 @@ below.
 - "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the
   chat ends. The server for it is not live yet, so until then the chats wait on the computer.
 - `Bloom.exe processBook`, new on this branch, does with no window what `external/process-book` does in a running Bloom.
-- `Bloom.exe checkBook` and `external/check-book`, also new, say which pages and languages a reader would get, and why a page is left out.
 - `Bloom.exe aiImages` and `external/ai-images`, also new, run the AI Image Editor's tools on a book.
 - `external/process-book` now works from any tab, except on a book that is open in the Edit or Publish tab. On master it needs the
   Collection tab.

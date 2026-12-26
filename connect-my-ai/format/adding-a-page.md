@@ -111,11 +111,10 @@ With `N1`, Bloom shows only the second language on that page, and adds an empty 
 Do not put French text into the box of the local language to make it show. It would be listed, sorted and read aloud as
 that language.
 
-**Publishing drops the page when its language is not chosen for publishing.** Bloom leaves out a page that has nothing
-in the chosen languages, and says nothing. The choice is in `publish-settings.json`: with `"fr": "ExcludeByDefault"`
-under `bloomLibrary.textLangs`, the page was missing from the published book, and with `Include` it came back. The
-survey shows what is chosen, and `tools/bloom/bloom.mjs check` says which pages a reader gets. The person ticks French
-in the Publish tab.
+**Publishing drops the page when its language is not chosen for publishing**, and Bloom says nothing. With `"fr": "ExcludeByDefault"`
+under `bloomLibrary.textLangs` in `publish-settings.json`, the page was missing from the published book, and with `Include` it
+came back. The person ticks French in the Publish tab. `tools/bloom/bloom.mjs check` says which pages a reader gets, and
+["Why Bloom leaves a page out"](../core/shared-books-and-uploading.md#why-bloom-leaves-a-page-out) has the other reasons.
 
 **The size of the text** may differ from the story's, because questions for a teacher or an older reader can be smaller
 than the words of a book for beginners. Give them a style of their own: [styles.md](styles.md).

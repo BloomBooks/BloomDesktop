@@ -63,7 +63,8 @@ All the tools with a "before" accept that.
   edge, and a picture that shrank. It does not find a page that is ugly. It leaves out the front and back pages unless
   you add `--matter`.
 - **Pictures of pages** show the files as they are now. Bloom may still give an old book another look.
-- **`bloom.mjs check`** is Bloom's own word on what would be published, and says nothing about looks.
+- **`bloom.mjs check`** is Bloom's own word on what would be published, and says nothing about looks. It does not say why
+  a page is left out: ["Why Bloom leaves a page out"](shared-books-and-uploading.md#why-bloom-leaves-a-page-out) has the reasons.
 
 ## Fonts and the browser
 

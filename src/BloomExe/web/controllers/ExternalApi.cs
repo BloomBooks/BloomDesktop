@@ -7,7 +7,6 @@ using Bloom.AiChat;
 using Bloom.AiImages;
 using Bloom.Api;
 using Bloom.Book;
-using Bloom.CLI;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
@@ -348,17 +347,6 @@ namespace Bloom.web.controllers
                 requiresSync: false
             );
 
-            // POST {path} to find out which pages and languages of a book a reader would get if it were
-            // published now. The book need not be in the open collection, but must be in some
-            // collection, whose settings apply. The reply comes when the check is done, after several
-            // seconds. The book is not changed, and the user can go on working.
-            apiHandler.RegisterAsyncEndpointHandler(
-                "external/check-book",
-                HandleCheckBook,
-                handleOnUiThread: false,
-                requiresSync: false
-            );
-
             // POST an AiImagesRequest to have the AI Image Editor's tools work on a book's pictures
             // without its window. Answers with a jobId. external/ai-images-status then gives
             // {state: "running" | "done" | "unknown", progress: "3/12", reply}, where the reply is an
@@ -536,26 +524,6 @@ namespace Bloom.web.controllers
                 request.Failed(
                     $"Using your own AI with Bloom needs a Bloom subscription of the {feature.SubscriptionTier} tier or higher, and this collection does not have one. A person can enter a subscription code in Bloom, under Settings."
                 );
-        }
-
-        /// <summary>
-        /// Answer external/check-book by running this same Bloom with its checkBook command, which says
-        /// why that is not done here.
-        /// </summary>
-        private static async Task HandleCheckBook(ApiRequest request)
-        {
-            var path = (string)
-                Newtonsoft.Json.Linq.JObject.Parse(request.RequiredPostJson())["path"];
-            if (!System.IO.Directory.Exists(path))
-            {
-                request.Failed("external/check-book: there is no such folder as " + path);
-                return;
-            }
-            var result = await ChildBloom.Run("checkBook", path.TrimEnd('\\', '/'));
-            if (string.IsNullOrWhiteSpace(result.Output))
-                request.Failed("external/check-book: " + result.Failure);
-            else
-                request.ReplyWithJson(result.Output);
         }
 
         private void HandleCollectionLanguages(ApiRequest request)

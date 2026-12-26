@@ -183,18 +183,17 @@ test("the report of a run gives the file of each picture and names the failures"
     assert.match(lines, /FAILED: dog\.png: The service was busy\./);
 });
 
-test("the report on a book says first that Bloom would not publish it", () => {
-    const result = {
-        bloomVersion: "6.7.1",
-        pages: [],
-        dropped: [],
-        languagesInBook: [],
-        languagesPublished: [],
-    };
-    assert.doesNotMatch(checkLines("C:/Cat", result).join(), /PUBLISHABLE/);
-    result.cannotPublish = "Page 3 uses Table";
-    assert.match(
-        checkLines("C:/Cat", result)[2],
-        /NOT PUBLISHABLE: Page 3 uses Table/,
-    );
+test("the report on a book says where the reasons for leaving out a page are, only when one is left out", () => {
+    const report = (dropped) =>
+        checkLines("C:/Cat", {
+            bloomVersion: "6.7.1",
+            pages: [],
+            dropped,
+            languagesInBook: [],
+            languagesPublished: [],
+        }).join("\n");
+    assert.doesNotMatch(report([]), /shared-books-and-uploading/);
+    const text = report([{ page: "3", id: "x", languagesWithText: ["fr"] }]);
+    assert.match(text, /DROPPED: page 3\. It has text in: fr\./);
+    assert.match(text, /"Why Bloom leaves a page out" in core\/shared-books/);
 });
