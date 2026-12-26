@@ -8,7 +8,12 @@ import { after, test } from "node:test";
 import { analyzeSession, formatDigest } from "./digest.mjs";
 import { Ledger } from "./ledger.mjs";
 import { pathsIn, placeOf } from "./places.mjs";
-import { findSessions, openings, readConnectWords } from "./transcripts.mjs";
+import {
+    findSessions,
+    lineBeforeRequest,
+    openings,
+    readConnectWords,
+} from "./transcripts.mjs";
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "improve-connect-my-ai-"));
 after(() => fs.rmSync(temp, { recursive: true, force: true }));
@@ -59,10 +64,14 @@ function writeSession(name, lines, config = "config") {
     return file;
 }
 
-test("the opening sentence is still the one that Bloom composes", () => {
+test("the opening sentence and the line before the request are still those that Bloom composes", () => {
     const source = path.join(
         import.meta.dirname,
         "../../../src/BloomExe/ConnectMyAi.cs",
+    );
+    assert.ok(
+        fs.readFileSync(source, "utf8").includes(`"${lineBeforeRequest}"`),
+        `ConnectMyAi.cs no longer has "${lineBeforeRequest}"`,
     );
     assert.ok(
         fs.readFileSync(source, "utf8").includes(openings.at(-1)),
@@ -84,6 +93,28 @@ test("the words are read when they are pasted, in either form of path", () => {
         readConnectWords(slashes).guideFolder,
         "/opt/bloom/connect-my-ai",
     );
+});
+
+test("a request in the same message as the words is a request of the person", async () => {
+    const file = writeSession(
+        "in the Assistant",
+        [
+            person(
+                `${words}\n\n${lineBeforeRequest}\n\n[In Bloom now: edit tab]\n\nremove page 6`,
+                0,
+            ),
+            says("Done.", 10),
+        ],
+        "together",
+    );
+    const session = await analyzeSession(file);
+    assert.equal(session.collection, collection);
+    assert.ok(!session.connect.words.includes("remove page 6"));
+    const [removing] = session.requests;
+    assert.ok(!removing.connect);
+    assert.equal(removing.text, "[In Bloom now: edit tab]\n\nremove page 6");
+    const { found } = await findSessions(path.join(temp, "together"));
+    assert.equal(found[0].requests, 1);
 });
 
 test("a session counts when the person gave the words, first or later, and not when it only has them", async () => {

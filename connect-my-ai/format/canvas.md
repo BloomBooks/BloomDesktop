@@ -62,8 +62,8 @@ structures. If a job is easier with the new one, have Bloom finish the book firs
 **See where the speaker's mouth is** with `page-pictures.mjs "<book>" --out <folder> --bubbles <page>`, before you choose any
 number. It shows the canvas enlarged, under a grid that counts as the numbers of a bubble do. The picture's own file has
 other pixels, and a mouth is so small that a place worked out from it is off by half a face. When the bubble is in the
-file, run it again: it draws the bubbles without waiting for Bloom, and shows the end of each tail close up, with a
-question to answer. This picture is for you. If you show the person one, make it with `--pages`.
+file, run it again: it draws the bubbles without waiting for Bloom, and shows the end of each tail close up. A dashed line there
+carries the tail on past its tip, and a question asks where it goes. This picture is for you. If you show the person one, make it with `--pages`.
 
 Put a `.bloom-canvas-element` with a text group in it at the end of the `.bloom-canvas`, before the drawing, and give the
 canvas the class `bloom-has-canvas-element`. Then have Bloom finish the book, which draws the bubble. When no Bloom
@@ -72,7 +72,7 @@ other pictures of the page show only the words. Do not draw it yourself. For a s
 
 ```html
 <div class="bloom-canvas-element" style="left: 20px; top: 20px; width: 150px; height: 40px;"
-     data-bubble="{`version`:`1.0`,`style`:`speech`,`tails`:[{`tipX`:150,`tipY`:150,`midpointX`:115,`midpointY`:100,`autoCurve`:true}],`level`:2}">
+     data-bubble="{`version`:`1.0`,`style`:`speech`,`tails`:[{`tipX`:150,`tipY`:150,`midpointX`:125,`midpointY`:100}],`level`:2}">
   <div class="bloom-translationGroup bloom-leadingElement" data-default-languages="V">
     <div class="bloom-editable Bubble-style" lang="tpi" contenteditable="true"><p>Helpim mi!</p></div>
   </div>
@@ -81,14 +81,20 @@ other pictures of the page show only the words. Do not draw it yourself. For a s
 
 - **The tail** ends at `tipX`, `tipY`, and bends through the midpoint. Like the element's `left` and `top`, they are pixels
   from the corner of the canvas. The balloon is drawn around the text box, and larger.
-- **A good tail** stops a few pixels short of the mouth, and reaches it over the background and not over the eyes, the
-  face or the hair. So put the balloon on the side that the speaker looks to, and the midpoint in the open space in front
-  of the mouth, below the eyes. A tail that comes straight down from above the head crosses the face.
+- **A good tail points at the mouth and stops well before it.** Its line, carried on past the tip, would reach the mouth. The tip
+  itself stays clear of the face and the hair, in the open space between the balloon and the speaker. A short tail is fine.
+- **Put the balloon on the side that the speaker looks to**, so that the line to the mouth does not cross the back or the top of
+  the head, nor another figure. When there is no room on that side, above the speaker will do: only the line goes over the hair,
+  and the tail stops before it.
+- **To aim it**, think of a straight line from the middle of the text box to the mouth. Put the tip on that line, before the face,
+  and the midpoint on it too, about halfway between the edge of the balloon and the tip. In the example, the middle of the box is at 95, 40
+  and the mouth at 165, 180. For a bend, move the midpoint a little to one side. The tail then points in the direction of its last
+  stretch, from the midpoint to the tip and turned a little further, so move the tip until the dashed line goes to the mouth again.
 - **A caption**, a box without a tail: `{`version`:`1.0`,`style`:`caption`,`tails`:[],`level`:3,`backgroundColors`:[`#FFFFFF`,`#DFB28B`],`shadowOffset`:5}`.
 - The other styles are `thought`, `pointedArcs` (an exclamation), `ellipse`, `circle`, `rectangle` and `none` (only the words).
 - **Each has its own `level`**, one higher than the last. Bloom takes two with the same level for parts of one bubble.
 - **Two joined bubbles**, for one speaker who says two things: both have the same `level`; the first has also `order`:1 and
-  the only tail to the mouth. The second has `order`:2, the same style, and one tail with `joiner`:true, whose tip is in the
+  the only tail that points at the mouth. The second has `order`:2, the same style, and one tail with `joiner`:true, whose tip is in the
   first. Bloom draws the joint.
 - **Rounded corners** of a caption: `cornerRadiusX`:8,`cornerRadiusY`:8 in `data-bubble`.
 - **Space between the words and the border**: `.Bubble-style { padding: 10px !important; }` in `userModifiedStyles`, for all

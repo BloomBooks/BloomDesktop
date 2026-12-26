@@ -1,5 +1,7 @@
 import { css } from "@emotion/react";
 import * as React from "react";
+import CheckIcon from "@mui/icons-material/Check";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import {
     Button,
     Collapse,
@@ -8,7 +10,7 @@ import {
     useMediaQuery,
 } from "@mui/material";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
-import { postJson, postString } from "../../utils/bloomApi";
+import { get, postJson, postString } from "../../utils/bloomApi";
 import {
     AiAssistantId,
     canBeUsed,
@@ -201,6 +203,53 @@ export const AiAssistantCard: React.FunctionComponent<{
     );
 };
 
+// For an AI that Bloom cannot run itself, so there is nothing to choose here. Bloom composes the prompt (ConnectMyAi.cs),
+// in English, because it is for the AI. It also says what to do if that AI cannot run commands.
+export const OutsideBloomCard: React.FunctionComponent = () => {
+    const [copied, setCopied] = React.useState(false);
+
+    const copyPrompt = () =>
+        get("external/connect-my-ai", (result) => {
+            postJson("common/clipboardText", { text: result.data.words });
+            setCopied(true);
+        });
+
+    return (
+        <div
+            data-testid="ai-chat-card-outside-bloom"
+            css={css`
+                border-radius: 14px;
+                border: 1.5px solid ${kChatBorder};
+                padding: 10px 14px 14px ${kLeftOfText}px;
+            `}
+        >
+            <div
+                css={css`
+                    font-weight: 600;
+                `}
+            >
+                Use your AI outside Bloom
+            </div>
+            <Quiet>
+                Work on your books from any AI app that can run commands on this
+                computer. Copy this prompt and paste it there.
+            </Quiet>
+            <Button
+                size="small"
+                variant="outlined"
+                data-testid="ai-chat-copy-prompt"
+                startIcon={copied ? <CheckIcon /> : <ContentCopyIcon />}
+                onClick={copyPrompt}
+                css={css`
+                    margin-top: 8px;
+                `}
+            >
+                {copied ? "Copied" : "Copy prompt"}
+            </Button>
+        </div>
+    );
+};
+
 const Quiet: React.FunctionComponent = (props) => (
     <div
         css={css`
@@ -226,9 +275,7 @@ function describeMaker(
 function describeAccount(account: IAiAccount): string {
     if (account.credit)
         // If it cannot be used, the rest of the card says why.
-        return canBeUsed(account)
-            ? "Uses the key that Bloom has for “Edit with AI”"
-            : "";
+        return canBeUsed(account) ? "Uses your OpenRouter key" : "";
     const plan =
         account.plan &&
         `${account.plan[0].toUpperCase()}${account.plan.slice(1)} plan`;

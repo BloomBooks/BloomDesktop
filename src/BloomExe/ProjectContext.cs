@@ -575,9 +575,7 @@ namespace Bloom
             _scope.Resolve<FontsApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<WorkspaceApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<ExternalApi>().RegisterWithApiHandler(server.ApiHandler);
-            var aiChatApi = _scope.Resolve<AiChat.AiChatApi>();
-            aiChatApi.RegisterWithApiHandler(server.ApiHandler);
-            aiChatApi.OfferInterruptedWork();
+            _scope.Resolve<AiChat.AiChatApi>().RegisterWithApiHandler(server.ApiHandler);
             // What the last Bloom had no time for.
             if (!Program.RunningUnitTests)
                 AiChat.AiTranscriptSender.Default.SendWaiting();
@@ -982,8 +980,6 @@ namespace Bloom
         }
 
         internal AiImageEditorApi AiImageEditorApi => _scope.Resolve<AiImageEditorApi>();
-
-        internal BookSelection BookSelection => _scope.Resolve<BookSelection>();
 
         public BookThumbNailer ThumbNailer => _scope.Resolve<BookThumbNailer>();
 

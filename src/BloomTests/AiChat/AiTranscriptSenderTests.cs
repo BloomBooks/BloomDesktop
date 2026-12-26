@@ -116,9 +116,9 @@ namespace BloomTests.AiChat
             var files = Unzip(body);
             Assert.That(
                 files.Keys,
-                Is.EquivalentTo(new[] { "AI Helper transcript.jsonl", "bloom.json" })
+                Is.EquivalentTo(new[] { "Assistant transcript.jsonl", "bloom.json" })
             );
-            Assert.That(files["AI Helper transcript.jsonl"], Does.Contain("Write to [email]"));
+            Assert.That(files["Assistant transcript.jsonl"], Does.Contain("Write to [email]"));
             Assert.That(
                 (string)JObject.Parse(files["bloom.json"])["bloomVersion"],
                 Is.EqualTo("6.6")
@@ -131,7 +131,7 @@ namespace BloomTests.AiChat
         {
             await _sender.Send(MakeConversation(_folder.Combine("no such file")));
             Assert.That(
-                Unzip(_received.Single().body)["AI Helper conversation.txt"],
+                Unzip(_received.Single().body)["Assistant conversation.txt"],
                 Does.Contain("Hello from Bloom")
             );
         }

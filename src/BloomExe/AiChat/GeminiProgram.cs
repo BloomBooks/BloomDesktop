@@ -92,7 +92,7 @@ namespace Bloom.AiChat
         }
 
         private static string Folder =>
-            Path.Combine(ProjectContext.AppDataPath, "Gemini for the AI Helper");
+            Path.Combine(ProjectContext.AppDataPath, "Gemini for the Assistant");
 
         /// <inheritdoc />
         public override void DeleteOldConversations(TimeSpan age) =>

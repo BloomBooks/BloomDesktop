@@ -31,8 +31,8 @@ namespace Bloom.CLI
             }
             catch (Exception)
             {
-                // There is no console: the program that started us has no window of that kind (Visual Studio, or
-                // the Bloom that the user has open). What we print still goes to whoever reads our output.
+                // There is no console, because the program that started us has none (Visual Studio, for
+                // one). What we print still goes to whoever reads our output.
                 Console.SetOut(Utf8Writer(Console.OpenStandardOutput()));
                 Console.SetError(Utf8Writer(Console.OpenStandardError()));
             }

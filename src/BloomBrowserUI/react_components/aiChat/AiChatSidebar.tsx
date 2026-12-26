@@ -13,6 +13,7 @@ import {
 } from "../../bloomMaterialUITheme";
 import { post, postJson } from "../../utils/bloomApi";
 import { AiAssistantId, useAiChatConversation } from "./aiChatConversation";
+import { ExperimentalBadge } from "../experimentalBadge";
 import { useGetFeatureStatus } from "../featureStatus";
 import { RequiresSubscriptionNotice } from "../requiresSubscription";
 import { AiChatComposer } from "./AiChatComposer";
@@ -22,11 +23,7 @@ import { AiChatUsage } from "./AiChatUsage";
 import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
-import {
-    setAiChatOpen,
-    useAiChatOpen,
-    wasAiChatOpenedByPerson,
-} from "./aiChatOpen";
+import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
 
@@ -37,11 +34,14 @@ const kFeatureName = "AiChat";
 // ChatGPT/Codex, Gemini, or a model of OpenRouter) about their books. AiChatApi.cs runs the AI and keeps the conversation.
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
-    const open = useAiChatOpen();
-    if (open === undefined) return null;
+    // Nothing shows until the person has turned on this experimental feature in the settings.
+    return useGetFeatureStatus(kFeatureName)?.visible ? <TabOrSidebar /> : null;
+};
+
+const TabOrSidebar: React.FunctionComponent = () => {
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
     // the chat.
-    return open ? <OpenSidebar /> : <OpenerTab />;
+    return useAiChatOpen() ? <OpenSidebar /> : <OpenerTab />;
 };
 
 // The tab that opens the sidebar. It lies over the right edge of whatever Bloom is showing, so that it
@@ -50,11 +50,10 @@ export const AiChatSidebar: React.FunctionComponent = () => {
 const OpenerTab: React.FunctionComponent = () => (
     <button
         type="button"
-        data-testid="ai-helper-tab"
+        data-testid="assistant-tab"
         onClick={() => {
             setAiChatOpen(true);
-            // For analytics. Not when the sidebar mounts, since it also does that by itself when
-            // Bloom has remembered that it was open.
+            // For analytics.
             post("aiChat/opened");
         }}
         css={css`
@@ -89,7 +88,7 @@ const OpenerTab: React.FunctionComponent = () => (
         `}
     >
         <AutoAwesomeIcon />
-        AI Helper
+        Assistant
     </button>
 );
 
@@ -101,7 +100,7 @@ const NotInTeamCollections: React.FunctionComponent = () => (
             padding: 20px 16px;
         `}
     >
-        The AI Helper does not work with Team Collections yet.
+        The Assistant does not work with Team Collections yet.
         <div
             css={css`
                 margin-top: 8px;
@@ -122,17 +121,13 @@ const OpenSidebar: React.FunctionComponent = () => {
         !!conversation &&
         !conversation.inTeamCollection;
 
-    // Start the AI when the person opens the sidebar, so that it can read the guide while they are still
-    // thinking about what to say. That uses some of their plan, so when the sidebar only appears because it
-    // was open the last time, we wait until they go to the box for messages. This is an effect because it reacts
-    // to the state that we get from C#. After a problem, the person has to start it again.
-    const [isWanted, setIsWanted] = React.useState(wasAiChatOpenedByPerson);
+    // Start the AI's program when the person opens the sidebar, so that it is ready when they have typed something, and so that
+    // they learn at once if nobody is signed in. That costs nothing, because the AI gets no message before theirs. This
+    // is an effect because it reacts to the state that we get from C#. After a problem, the person has to start it again.
     const shouldStart =
-        isWanted &&
         canUseAi &&
         !!conversation.assistant &&
         conversation.status === "off" &&
-        // There can be an offer to undo what an AI was doing when Bloom closed.
         !conversation.messages.some((m) => m.kind === "problem");
     React.useEffect(() => {
         if (shouldStart) post("aiChat/start");
@@ -149,6 +144,7 @@ const OpenSidebar: React.FunctionComponent = () => {
             postJson("aiChat/choose", { assistant, account });
     };
     const showSettings = settingsOpen || !conversation.assistant;
+    const settingsShowing = canUseAi && showSettings;
 
     let content: React.ReactNode;
     if (conversation.inTeamCollection) {
@@ -185,8 +181,6 @@ const OpenSidebar: React.FunctionComponent = () => {
                 <AiChatComposer
                     status={conversation.status}
                     unsent={conversation.unsent}
-                    focusAtOnce={isWanted}
-                    onUse={() => setIsWanted(true)}
                 />
                 <AiChatUsage usage={conversation.usage} />
                 {conversation.credit && (
@@ -238,19 +232,43 @@ const OpenSidebar: React.FunctionComponent = () => {
                     <div
                         css={css`
                             flex: 1;
+                            display: flex;
+                            align-items: center;
+                            gap: 10px;
                             font-size: 15px;
-                            font-weight: 600;
+                            font-weight: ${settingsShowing ? 400 : 600};
+                            color: ${settingsShowing
+                                ? kChatQuietText
+                                : kChatText};
                         `}
                     >
-                        AI Helper
+                        Assistant
+                        {/* Straight and small, since the heading is low and has buttons beside it.
+                            The settings do without it, so that nothing competes with the way back. */}
+                        {!settingsShowing && (
+                            <ExperimentalBadge
+                                css={css`
+                                    transform: none;
+                                    margin-left: 0;
+                                    padding: 1px 6px;
+                                    font-size: 11px;
+                                `}
+                            />
+                        )}
                     </div>
                     {/* This takes the place of the buttons that belong to the chat. */}
-                    {canUseAi && showSettings && !!conversation.assistant && (
+                    {settingsShowing && !!conversation.assistant && (
                         <Button
+                            variant="contained"
                             size="small"
                             startIcon={<ArrowBackIcon />}
                             data-testid="ai-chat-settings-done"
                             onClick={() => setSettingsOpen(false)}
+                            css={css`
+                                margin-right: 4px;
+                                white-space: nowrap;
+                                font-weight: 600;
+                            `}
                         >
                             Back to chat
                         </Button>

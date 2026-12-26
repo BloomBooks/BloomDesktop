@@ -115,7 +115,7 @@ namespace Bloom.web.controllers
         private string _sessionBookFolderPath;
 
         // Where the files of the session are; see StartSession.
-        private string _sessionWorkingFolder;
+        private Func<string> _getSessionWorkingFolder;
 
         // The image formats the AI image editor can actually work with — the ones it can load
         // as input, and the raster formats it stores/serves/commits as results. Deliberately a
@@ -220,7 +220,7 @@ namespace Bloom.web.controllers
         /// </summary>
         internal const string kCroppedViewFolderName = "cropped";
 
-        internal static string GetAiImageEditorUrl()
+        private static string GetAiImageEditorUrl()
         {
             // The AI image editor is served by BloomServer from output/browser/aiImageEditor/.
             // The go.mjs launcher (scripts/aiImageEditorBuild.mjs) builds it from the local
@@ -418,8 +418,7 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Starts an AI image editor session for the selected book: mints the session token,
-        /// ensures the .ai-image-editor folders exist, and replies with everything the overlay
+        /// Starts an AI image editor session for the selected book, and replies with everything the overlay
         /// JS needs to boot the AI image editor's iframe (its URL, book image list, history,
         /// credentials).
         /// </summary>
@@ -482,21 +481,27 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Mints a session for <paramref name="book"/>, which must be the selected book, and
-        /// ends any earlier one. Returns what the AI image editor needs to start, whether in
-        /// its window or without one (see AiImageRuns).
+        /// Selects <paramref name="book"/>, if it is not selected already, because a session works on the
+        /// selected book. Mints a session for it, and ends any earlier one. Returns what the AI image
+        /// editor needs to start, whether in its window or without one (see AiImageRuns).
         /// </summary>
-        /// <param name="workingFolder">where the AI image editor's files go, if not in the selected
-        /// book: the working folder of the book that <paramref name="book"/> is a copy of</param>
-        internal LaunchReply StartSession(Bloom.Book.Book book, string workingFolder = null)
+        /// <param name="getWorkingFolder">where the AI image editor's files go, if not in the selected
+        /// book: the working folder of the book that <paramref name="book"/> is a copy of. Asked each
+        /// time, because the person can rename that book meanwhile.</param>
+        internal LaunchReply StartSession(
+            Bloom.Book.Book book,
+            Func<string> getWorkingFolder = null
+        )
         {
+            _bookSelection.SelectBook(book);
             // Tear down any previous session.
             EndSession();
 
             _sessionToken = Guid.NewGuid().ToString("N");
             _sessionBookFolderPath = book.FolderPath;
-            _sessionWorkingFolder =
-                workingFolder ?? Path.Combine(book.FolderPath, kWorkingFolderName);
+            _getSessionWorkingFolder =
+                getWorkingFolder
+                ?? (() => Path.Combine(_sessionBookFolderPath, kWorkingFolderName));
 
             // Unlike history, which is the source of truth and outlives every session, a
             // cropped rendering is good only for the launch that made it: the user can re-crop
@@ -511,6 +516,9 @@ namespace Bloom.web.controllers
             // AI..." menu command is gated on FeatureName.AiImageEditing), and a Playground
             // book passes that gate because it counts as Enterprise for every feature.
             var playgroundMode = book.IsPlayground;
+
+            var bookImages = EnumerateBookImages(book.OurHtmlDom, book.FolderPath);
+            OfferCroppedImagesAsShown(bookImages, book.FolderPath);
 
             // Return the data the JS needs to create the iframe overlay. The AI image editor
             // runs in iframe mode and gets its `init` from the overlay JS (which builds it
@@ -527,7 +535,7 @@ namespace Bloom.web.controllers
                 // than letting it ask, so the editor needs no knowledge of Bloom's API.
                 uiLanguageId = LocalizationManager.UILanguageId,
                 book = new { id = book.BookInfo.Id, title = book.BookInfo.Title },
-                bookImages = EnumerateBookImages(book.OurHtmlDom, book.FolderPath),
+                bookImages = bookImages,
                 // How big a screen a digital copy of this book is made for: the BloomPUB
                 // image limit the user set in Book Settings, which is the size the publish
                 // step shrinks every image to. The front end turns it into a pixel count
@@ -541,7 +549,7 @@ namespace Bloom.web.controllers
                 },
                 // The history folder is the source of truth; enumerate it so images
                 // (and their sidecars) appear even when state.json doesn't list them.
-                history = EnumerateHistoryImages(_sessionWorkingFolder),
+                history = EnumerateHistoryImages(_getSessionWorkingFolder()),
                 references = Array.Empty<object>(),
                 // Bloom owns the OpenRouter key: supply the per-user stored key so the AI
                 // image editor doesn't have to ask for it again. It hands any newly
@@ -617,7 +625,7 @@ namespace Bloom.web.controllers
         {
             _sessionToken = null;
             _sessionBookFolderPath = null;
-            _sessionWorkingFolder = null;
+            _getSessionWorkingFolder = null;
         }
 
         /// <summary>
@@ -680,7 +688,7 @@ namespace Bloom.web.controllers
             }
 
             var relativePath = name.Replace('/', Path.DirectorySeparatorChar);
-            var fullPath = Path.Combine(_sessionWorkingFolder, relativePath);
+            var fullPath = Path.Combine(_getSessionWorkingFolder(), relativePath);
 
             switch (request.HttpMethod)
             {
@@ -1270,7 +1278,7 @@ namespace Bloom.web.controllers
         /// because the front end writes the numbers with JavaScript, which always uses a point
         /// for the decimal separator.
         /// </summary>
-        internal static (double width, double height)? TryParseFractionOfPage(string value)
+        internal static FractionOfPage? TryParseFractionOfPage(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
                 return null;
@@ -1295,15 +1303,11 @@ namespace Bloom.web.controllers
             // A zero or negative share is not a real measurement, and neither is a NaN.
             if (!(width > 0) || !(height > 0))
                 return null;
-            return (width, height);
+            return new FractionOfPage(width, height);
         }
 
         /// <summary>How much of its page an image slot covers, each a number from 0 to 1.</summary>
-        internal class FractionOfPage
-        {
-            public double width { get; set; }
-            public double height { get; set; }
-        }
+        internal readonly record struct FractionOfPage(double width, double height);
 
         /// <summary>
         /// One image slot of the book, as the AI image editor is told of it. The names in lower case
@@ -1314,7 +1318,10 @@ namespace Bloom.web.controllers
             /// <summary>"{pageId}:{ordinal}", which a commit names the slot by.</summary>
             public string id { get; set; }
 
-            /// <summary>Where the server offers the picture, as the page shows it.</summary>
+            /// <summary>
+            /// Where the server offers the picture: its file in the book, or, once
+            /// <see cref="OfferCroppedImagesAsShown"/> has run, a rendering of the part that shows.
+            /// </summary>
             public string src { get; set; }
 
             /// <summary>What to call the slot; see <see cref="BuildImageSlotLabel"/>.</summary>
@@ -1335,13 +1342,6 @@ namespace Bloom.web.controllers
             public ImageCredits credits { get; set; }
 
             /// <summary>
-            /// For a run without the window: what the slot shows, which the editor writes into the
-            /// history entry of a result. See AiImageRuns.GetFingerprint.
-            /// </summary>
-            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string fingerprint { get; set; }
-
-            /// <summary>
             /// How much of its page this slot covers, as the front end measured it and wrote it
             /// into the HTML the last time this page was saved
             /// (recordFractionOfPageOnImageSlots in imageTargetResolution.ts). For a canvas
@@ -1351,7 +1351,7 @@ namespace Bloom.web.controllers
             /// the page's size in pixels, which only a laid-out browser page knows, so the front
             /// end does it.
             /// </summary>
-            public FractionOfPage fractionOfPage { get; set; }
+            public FractionOfPage? fractionOfPage { get; set; }
 
             /// <summary>
             /// A bloom-canvas can hold one background image with pictures on top of it. The
@@ -1365,19 +1365,9 @@ namespace Bloom.web.controllers
             [JsonIgnore]
             public string FileName { get; set; }
 
-            /// <summary>
-            /// The file that <see cref="src"/> offers, relative to the book folder. Differs from
-            /// <see cref="FileName"/> when the page shows only part of the picture.
-            /// </summary>
+            /// <summary>The element of the page that shows the picture.</summary>
             [JsonIgnore]
-            public string ServedRelativePath { get; set; }
-
-            /// <summary>
-            /// Which part of the picture the page shows, and how it is turned, as
-            /// <see cref="DescribeCrop"/> says it. Empty when the page shows the whole picture.
-            /// </summary>
-            [JsonIgnore]
-            public string Crop { get; set; }
+            public SafeXmlElement Element { get; set; }
         }
 
         /// <summary>
@@ -1392,7 +1382,6 @@ namespace Bloom.web.controllers
         internal static List<BookImage> EnumerateBookImages(HtmlDom dom, string bookFolderPath)
         {
             var images = new List<BookImage>();
-            var folderAsUrlPrefix = bookFolderPath.Replace("\\", "/");
             var pages = dom
                 .RawDom.SafeSelectNodes("//div[contains(@class,'bloom-page')]")
                 .OfType<SafeXmlElement>();
@@ -1435,37 +1424,19 @@ namespace Bloom.web.controllers
                     if (!IsImageFileName(relativePath))
                         continue;
 
-                    // Offer the picture as the PAGE SHOWS it. A cropped image keeps its whole
-                    // frame in the book folder and wears the crop as styles, so the file holds
-                    // more than the reader ever sees; handing that over let the AI compose a
-                    // result around parts of the image the book does not show (BL-16868). Null
-                    // means nothing is hidden — nearly always — and then the file itself is
-                    // what the page shows, as before.
-                    var servedRelativePath =
-                        TryMakeCroppedViewOfSlotImage(bookFolderPath, element, pageId, ordinal)
-                        ?? relativePath;
-
-                    var fractionOfPage = TryParseFractionOfPage(
-                        slots[ordinal].GetAttribute(HtmlDom.kFractionOfPageAttribute)
-                    );
                     slotsOnThisPage.Add(
                         new BookImage
                         {
                             id = pageId + ":" + ordinal,
-                            src = (folderAsUrlPrefix + "/" + servedRelativePath).ToLocalhost(),
+                            src = GetUrlOfBookFile(bookFolderPath, relativePath),
                             isPlaceholder = ImageUtils.IsPlaceholderImageFilename(relativePath),
                             IsCanvasBackground = HtmlDom.IsBackgroundImage(element),
                             credits = GetCreditsForImageFile(bookFolderPath, relativePath),
-                            fractionOfPage = fractionOfPage.HasValue
-                                ? new FractionOfPage
-                                {
-                                    width = fractionOfPage.Value.width,
-                                    height = fractionOfPage.Value.height,
-                                }
-                                : null,
+                            fractionOfPage = TryParseFractionOfPage(
+                                slots[ordinal].GetAttribute(HtmlDom.kFractionOfPageAttribute)
+                            ),
                             FileName = relativePath,
-                            ServedRelativePath = servedRelativePath,
-                            Crop = servedRelativePath == relativePath ? "" : DescribeCrop(element),
+                            Element = element,
                         }
                     );
                 }
@@ -1486,13 +1457,42 @@ namespace Bloom.web.controllers
             return images;
         }
 
+        /// <summary>Where our server offers a file of the book, or of a folder in the book.</summary>
+        private static string GetUrlOfBookFile(string bookFolderPath, string relativePath) =>
+            (bookFolderPath.Replace("\\", "/") + "/" + relativePath).ToLocalhost();
+
+        /// <summary>
+        /// Has the AI image editor load each cropped image as the PAGE SHOWS it. A cropped image keeps
+        /// its whole frame in the book folder and wears the crop as styles, so the file holds more than
+        /// the reader ever sees; handing that over let the AI compose a result around parts of the image
+        /// the book does not show (BL-16868).
+        /// </summary>
+        internal static void OfferCroppedImagesAsShown(
+            List<BookImage> bookImages,
+            string bookFolderPath
+        )
+        {
+            foreach (var image in bookImages)
+            {
+                TryParseIncomingId(image.id, out var pageId, out var ordinal);
+                var croppedView = TryMakeCroppedViewOfSlotImage(
+                    bookFolderPath,
+                    image.Element,
+                    pageId,
+                    ordinal
+                );
+                if (croppedView != null)
+                    image.src = GetUrlOfBookFile(bookFolderPath, croppedView);
+            }
+        }
+
         /// <summary>
         /// Empties (creating if need be) the folder holding the cropped renderings we hand to
         /// the AI image editor. Never throws: a rendering we fail to delete is harmless,
         /// because the names are per-slot and this launch's rendering simply overwrites it,
         /// and because a slot is only ever offered a rendering we made during this launch.
         /// </summary>
-        internal static void EmptyTheCroppedViewFolder(string aiImageEditorFolder)
+        private static void EmptyTheCroppedViewFolder(string aiImageEditorFolder)
         {
             var folder = Path.Combine(aiImageEditorFolder, kCroppedViewFolderName);
             try
@@ -1505,6 +1505,47 @@ namespace Bloom.web.controllers
             {
                 Logger.WriteError("AiImageEditorApi: could not empty " + folder, ex);
             }
+        }
+
+        /// <summary>
+        /// Whether the page shows only part of the picture of a slot, or shows it rotated or mirrored.
+        /// </summary>
+        internal static bool IsShownCroppedOrTurned(string bookFolderPath, SafeXmlElement element)
+        {
+            // Only an img can be cropped; a container wearing its picture as a background image
+            // has no crop styles to read.
+            if (element.Name != "img")
+                return false;
+            // An empty slot's placeholder is never cropped, only hidden (BL-15201), so don't
+            // put GraphicsMagick to work deciding that.
+            var src = HtmlDom.GetImageElementUrl(element).PathOnly.NotEncoded;
+            if (string.IsNullOrEmpty(src) || ImageUtils.IsPlaceholderImageFilename(src))
+                return false;
+
+            // Ask whether the reader is actually seeing less than the file holds before doing
+            // any real work, cheapest question first. Most images are not cropped at all, and
+            // this one reads only the DOM; everything past it opens the image file, which costs
+            // a GraphicsMagick subprocess per slot.
+            // A rotated or mirrored picture is always rendered, upright, because the page shows
+            // it that way and committing a replacement removes the transform.
+            var isTransformed = !ImageUtils
+                .GetPictureTransform(element.GetAttribute("style"))
+                .IsIdentity;
+            if (!isTransformed && !ImageUtils.HasCropStyles(element))
+                return false;
+
+            // Bloom writes width/left/top when it merely FITS a background image to its canvas
+            // as well as when the user crops, so the styles alone do not mean anything is
+            // hidden; without this check a book's background images would each be re-encoded at
+            // launch to produce a copy of themselves.
+            // A book's image src can still be percent-encoded, so decode our way to the real
+            // file the way the rest of Bloom does (BL-3901) instead of a plain Path.Combine.
+            var sourcePath = UrlPathString.GetFullyDecodedPath(bookFolderPath, ref src);
+            if (!RobustFile.Exists(sourcePath))
+                return false;
+            if (!ImageUtils.TryGetImageSize(sourcePath, out var imageSize))
+                return false;
+            return isTransformed || ImageUtils.CropHidesPartOfImage(element, imageSize);
         }
 
         /// <summary>
@@ -1532,40 +1573,7 @@ namespace Bloom.web.controllers
             int ordinal
         )
         {
-            // Only an img can be cropped; a container wearing its picture as a background image
-            // has no crop styles to read.
-            if (element.Name != "img")
-                return null;
-            // An empty slot's placeholder is never cropped, only hidden (BL-15201), so don't
-            // put GraphicsMagick to work deciding that.
-            var src = HtmlDom.GetImageElementUrl(element).PathOnly.NotEncoded;
-            if (string.IsNullOrEmpty(src) || ImageUtils.IsPlaceholderImageFilename(src))
-                return null;
-
-            // Ask whether the reader is actually seeing less than the file holds before doing
-            // any real work, cheapest question first. Most images are not cropped at all, and
-            // this one reads only the DOM; everything past it opens the image file, which costs
-            // a GraphicsMagick subprocess per slot.
-            // A rotated or mirrored picture is always rendered, upright, because the page shows
-            // it that way and committing a replacement removes the transform.
-            var isTransformed = !ImageUtils
-                .GetPictureTransform(element.GetAttribute("style"))
-                .IsIdentity;
-            if (!isTransformed && !ImageUtils.HasCropStyles(element))
-                return null;
-
-            // Bloom writes width/left/top when it merely FITS a background image to its canvas
-            // as well as when the user crops, so the styles alone do not mean anything is
-            // hidden; without this check a book's background images would each be re-encoded at
-            // launch to produce a copy of themselves.
-            // A book's image src can still be percent-encoded, so decode our way to the real
-            // file the way the rest of Bloom does (BL-3901) instead of a plain Path.Combine.
-            var sourcePath = UrlPathString.GetFullyDecodedPath(bookFolderPath, ref src);
-            if (!RobustFile.Exists(sourcePath))
-                return null;
-            if (!ImageUtils.TryGetImageSize(sourcePath, out var imageSize))
-                return null;
-            if (!isTransformed && !ImageUtils.CropHidesPartOfImage(element, imageSize))
+            if (!IsShownCroppedOrTurned(bookFolderPath, element))
                 return null;
 
             var croppedViewFolder = Path.Combine(
@@ -1600,35 +1608,12 @@ namespace Bloom.web.controllers
                 // Offering the uncropped file is worse than offering the cropped view, but it
                 // is a great deal better than failing the launch.
                 Logger.WriteError(
-                    "AiImageEditorApi: could not render the cropped view of " + src,
+                    "AiImageEditorApi: could not render the cropped view of "
+                        + element.GetAttribute("src"),
                     ex
                 );
                 return null;
             }
-        }
-
-        /// <summary>
-        /// The visible part of a cropped img, in proportion to the width of the picture, and its
-        /// transform. So it stays the same when only the size of the frame on the page changes.
-        /// </summary>
-        internal static string DescribeCrop(SafeXmlElement img)
-        {
-            var style = img.GetAttribute("style");
-            var frameStyle = (img.ParentNode?.ParentNode as SafeXmlElement)?.GetAttribute("style");
-            var pictureWidth = ImageUtils.GetNumberFromPx("width", style);
-            string Share(double pixels) =>
-                pictureWidth > 0
-                    ? (pixels / pictureWidth).ToString("0.000", CultureInfo.InvariantCulture)
-                    : "";
-            var transform = Regex.Match(style, @"(?<![\w-])transform\s*:\s*([^;]*)");
-            return string.Join(
-                " ",
-                Share(ImageUtils.GetNumberFromPx("left", style)),
-                Share(ImageUtils.GetNumberFromPx("top", style)),
-                Share(ImageUtils.GetNumberFromPx("width", frameStyle)),
-                Share(ImageUtils.GetNumberFromPx("height", frameStyle)),
-                transform.Groups[1].Value.Trim()
-            );
         }
 
         /// <summary>

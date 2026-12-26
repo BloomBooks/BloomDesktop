@@ -10,17 +10,17 @@ using Bloom.Utils;
 namespace Bloom.AiChat
 {
     /// <summary>
-    /// Decides what analytics may say about the AI Helper. What the AI
+    /// Decides what analytics may say about the Assistant. What the AI
     /// says, error messages, and what is in the book must never get into an event. So everything here that
     /// comes from outside of Bloom is turned into one of a few fixed values, except what the person
     /// typed and the name of the model, which must look like one.
     /// </summary>
     public static class AiChatAnalytics
     {
-        public const string kOpenEvent = "AI Helper Open";
-        public const string kRequestEvent = "AI Helper Request";
-        public const string kUndoEvent = "AI Helper Undo";
-        public const string kFeedbackEvent = "AI Helper Feedback";
+        public const string kOpenEvent = "Assistant Open";
+        public const string kRequestEvent = "Assistant Request";
+        public const string kUndoEvent = "Assistant Undo";
+        public const string kFeedbackEvent = "Assistant Feedback";
 
         /// <summary>
         /// The properties with what the person typed. A text that does not fit into one goes on in the

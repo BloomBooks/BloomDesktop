@@ -952,6 +952,28 @@ for (const { name, data, corner, border, nearTheTip = "" } of [
         );
     });
 
+test("--bubbles carries a tail on past its tip, in the direction in which it points", async (t) => {
+    const mouth = [120, 160];
+    // From the middle of the box, at 60, 40, straight to the mouth, and then with a bend.
+    const isAimedAtMouth = async (midpointX) => {
+        const inside = bubble("Hello", "left:30px;top:30px;width:60px", {
+            tails: [{ tipX: 100, tipY: 120, midpointX, midpointY: 80 }],
+        });
+        const book = makeCollection(t).makeBook("Cat", canvasBook(inside));
+        return withBrowser(async (browser) => {
+            const open = await openBook(browser, book);
+            await photographBubbles(open, open.pages[0]);
+            return open.tab.run(([x, y]) => {
+                const line = document.querySelector(".bubble-aims path");
+                line.removeAttribute("stroke-dasharray");
+                return line.isPointInStroke(new DOMPoint(x, y));
+            }, mouth);
+        });
+    };
+    assert.equal(await isAimedAtMouth(80), true);
+    assert.equal(await isAimedAtMouth(60), false);
+});
+
 test("--bubbles says that a tail ends outside the canvas", async (t) => {
     const inside = bubble("Hello", "left:30px;top:30px;width:60px", {
         tails: [{ ...kTail, tipX: 700 }],

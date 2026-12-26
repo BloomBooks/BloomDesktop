@@ -1,7 +1,5 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import CheckIcon from "@mui/icons-material/Check";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import {
     Button,
     Checkbox,
@@ -11,7 +9,7 @@ import {
 import { get, postJson, useApiBoolean } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
-import { AiAssistantCard } from "./AiAssistantCard";
+import { AiAssistantCard, OutsideBloomCard } from "./AiAssistantCard";
 import {
     AiAssistantId,
     AiChatStatus,
@@ -41,22 +39,18 @@ export const AiChatSettings: React.FunctionComponent<{
     choose: (assistant: AiAssistantId, account: string) => void;
 }> = (props) => {
     const [assistants, setAssistants] = React.useState<IAiAssistantInfo[]>();
-    const [looking, setLooking] = React.useState(false);
 
-    // Bloom remembers what it has found, and looks again if askAgain is true.
-    const look = (askAgain?: boolean) => {
-        setLooking(true);
+    // Bloom replies at once with what it remembers. If askAgain is true, it also asks the programs anew, and sends
+    // "described" as they answer.
+    const look = (askAgain?: boolean) =>
         get(
             askAgain ? "aiChat/assistants?again=true" : "aiChat/assistants",
-            (result) => {
-                setAssistants(result.data);
-                setLooking(false);
-            },
+            (result) => setAssistants(result.data),
         );
-    };
-    useMountEffect(() => look());
+    // The person can have installed a program or signed in without Bloom.
+    useMountEffect(() => look(true));
 
-    // A program that was slow has told Bloom who is signed in.
+    // A program that Bloom did not wait for has told it who is signed in.
     useSubscribeToWebSocketForObject(kWebSocketContext, "described", () =>
         look(),
     );
@@ -74,9 +68,6 @@ export const AiChatSettings: React.FunctionComponent<{
                 ),
             );
     });
-
-    const stillLooking =
-        looking || !!assistants?.some((a) => a.whyUnknown === "checking");
 
     const inUse = getKey(props.chosen, props.chosenAccount);
     const { selected, select } = useChoiceThatSettles(inUse, props.choose);
@@ -166,20 +157,13 @@ export const AiChatSettings: React.FunctionComponent<{
                             }),
                         )}
                     </div>
-                    <Button
-                        size="small"
-                        disabled={stillLooking}
-                        onClick={() => look(true)}
-                        css={css`
-                            align-self: flex-start;
-                        `}
-                    >
-                        {stillLooking ? "Looking…" : "Look again"}
-                    </Button>
+                    <OutsideBloomCard />
                 </>
             )}
             {props.chosen && <SendTranscripts />}
-            <AnotherAi />
+            <SnapshotStorage
+                aiIsBusy={props.status !== "idle" && props.status !== "off"}
+            />
         </div>
     );
 };
@@ -259,7 +243,7 @@ const SendTranscripts: React.FunctionComponent = () => {
             `}
         >
             <FormControlLabel
-                label="Send AI Helper chats to the Bloom developers"
+                label="Send Assistant chats to the Bloom developers"
                 control={
                     <Checkbox
                         size="small"
@@ -277,56 +261,126 @@ const SendTranscripts: React.FunctionComponent = () => {
                     font-size: 12px;
                 `}
             >
-                This helps us improve the AI Helper by seeing where it struggled
+                This helps us improve the Assistant by seeing where it struggled
                 so that we can teach it to do better.
             </div>
         </div>
     );
 };
 
-// For an AI that Bloom cannot run itself. Bloom composes the prompt (ConnectMyAi.cs), in English,
-// because it is for the AI.
-const AnotherAi: React.FunctionComponent = () => {
-    const [copied, setCopied] = React.useState(false);
-
-    const copyPrompt = () =>
-        get("external/connect-my-ai", (result) => {
-            postJson("common/clipboardText", { text: result.data.words });
-            setCopied(true);
-        });
-
+// Shows how much space the snapshots take, and lets the person delete them.
+const SnapshotStorage: React.FunctionComponent<{ aiIsBusy: boolean }> = (
+    props,
+) => {
+    // Another number here has all the rows measure again.
+    const [timesDeleted, setTimesDeleted] = React.useState(0);
+    const row = (which: string, label: string, warning?: string) => (
+        <SnapshotRow
+            key={which + timesDeleted}
+            which={which}
+            label={label}
+            warning={warning}
+            aiIsBusy={props.aiIsBusy}
+            onDeleted={() => setTimesDeleted((old) => old + 1)}
+        />
+    );
     return (
         <div
+            data-testid="ai-chat-snapshot-storage"
             css={css`
                 display: flex;
                 flex-direction: column;
-                align-items: flex-start;
                 gap: 8px;
                 margin-top: 8px;
                 padding-top: 20px;
                 border-top: 1px solid ${kChatBorder};
             `}
         >
-            <Heading>Do you use a different AI?</Heading>
+            <Heading>Snapshot Storage</Heading>
             <Explanation>
-                Any other AI app can work on your books too, if it is installed
-                on this computer and can run commands here. Copy this prompt,
-                paste it into that app, and talk with your AI there.
+                Bloom keeps snapshots of your books so that the Assistant can
+                undo its changes. You can delete them if you’re sure you won’t
+                want to undo what it has done so far.
             </Explanation>
-            <Button
-                size="small"
-                variant="outlined"
-                data-testid="ai-chat-copy-prompt"
-                startIcon={copied ? <CheckIcon /> : <ContentCopyIcon />}
-                onClick={copyPrompt}
+            {row(
+                "this",
+                "This collection",
+                "The Assistant will no longer be able to undo its earlier changes to this collection. Your books stay as they are.",
+            )}
+            {row("deleted", "Deleted collections")}
+            {row(
+                "all",
+                "All collections",
+                "The Assistant will no longer be able to undo its earlier changes in any collection. Your books stay as they are.",
+            )}
+        </div>
+    );
+};
+
+const SnapshotRow: React.FunctionComponent<{
+    which: string;
+    label: string;
+    warning?: string;
+    aiIsBusy: boolean;
+    onDeleted: () => void;
+}> = (props) => {
+    // Null when there are none. Undefined until Bloom has measured them.
+    const [size, setSize] = React.useState<string | null>();
+    const [isAsking, setIsAsking] = React.useState(false);
+    // An effect, because this gets the initial state from outside of React.
+    useMountEffect(() =>
+        get(`aiChat/snapshotStorage?which=${props.which}`, (result) =>
+            setSize(result.data.size),
+        ),
+    );
+    if (size === null && props.which === "deleted") return null;
+    const deleteThem = async () => {
+        await postJson(`aiChat/deleteSnapshots?which=${props.which}`, {});
+        props.onDeleted();
+    };
+    return (
+        <div data-testid={`ai-chat-snapshots-${props.which}`}>
+            <div
+                css={css`
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    min-height: 31px;
+                `}
             >
-                {copied ? "Copied" : "Copy prompt"}
-            </Button>
-            <Explanation>
-                <b>An AI in your web browser will not work.</b> Websites such as
-                gemini.google.com, claude.ai and chatgpt.com cannot reach the
-                books on your computer.
-            </Explanation>
+                <span
+                    css={css`
+                        flex-grow: 1;
+                    `}
+                >
+                    {props.label}
+                </span>
+                <span
+                    css={css`
+                        color: ${kChatQuietText};
+                    `}
+                >
+                    {size === undefined ? "…" : (size ?? "None")}
+                </span>
+                {size && (
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={props.aiIsBusy}
+                        onClick={
+                            isAsking ? deleteThem : () => setIsAsking(true)
+                        }
+                    >
+                        Delete
+                    </Button>
+                )}
+                {isAsking && (
+                    <Button size="small" onClick={() => setIsAsking(false)}>
+                        Cancel
+                    </Button>
+                )}
+            </div>
+            {isAsking && props.warning}
         </div>
     );
 };

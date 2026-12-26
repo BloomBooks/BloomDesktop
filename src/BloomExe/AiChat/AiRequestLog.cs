@@ -112,8 +112,7 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// The conversation for the developers, or null if there was no request, since then there is only
-        /// the greeting.
+        /// The conversation for the developers, or null if there was no request, since then nobody has said anything.
         /// </summary>
         public EndedConversation Describe(IEnumerable<AiChatMessage> messages) =>
             !_requests.Any()

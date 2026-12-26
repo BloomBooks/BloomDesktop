@@ -414,7 +414,7 @@
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Specialized Templates](CollectionTab.Specialized Templates) > Playground > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
             "agent": "person",
             "since": "6.2",
-            "note": "Such a book has a watermark and cannot be printed, published or uploaded. Team Collections, Apps and the AI Helper stay locked."
+            "note": "Such a book has a watermark and cannot be printed, published or uploaded. Team Collections, Apps and the Assistant stay locked."
         },
         {
             "id": "page-instructions-to-translators",

@@ -16,6 +16,7 @@ import {
     list,
     openSnapshots,
     restore,
+    storesRoot,
     take,
     where,
 } from "./snapshot.mjs";
@@ -80,6 +81,22 @@ test("restore puts back what the AI changed, added and deleted, byte for byte", 
     assert.equal(exists("Cat/extra.png"), false);
     assert.equal(exists("Fox"), false);
 });
+
+test(
+    "the copies are among the rest of what Bloom keeps for this person",
+    { skip: process.platform !== "win32" },
+    (t) => {
+        const before = process.env.LOCALAPPDATA;
+        t.after(() => (process.env.LOCALAPPDATA = before));
+        delete process.env.CONNECT_MY_AI_SNAPSHOTS;
+        process.env.LOCALAPPDATA = temp;
+        // ProjectContext.AppDataPath, with "snapshots" (SnapshotTool.cs).
+        assert.equal(
+            storesRoot(),
+            path.join(temp, "SIL", "Bloom", "snapshots"),
+        );
+    },
+);
 
 test("nothing belonging to Git is left in the collection", () => {
     take(collection, "a");
@@ -971,7 +988,7 @@ for (const [before, after] of kRealPairs)
         },
     );
 
-test("a chat of the AI Helper sees which work is its own, and undoes only that", () => {
+test("a chat of the Assistant sees which work is its own, and undoes only that", () => {
     const chat = { chat: "aaaa1111" };
     take(collection, "before the job", chat);
     write("Cat/Cat.htm", "by the chat");

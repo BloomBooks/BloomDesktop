@@ -103,8 +103,6 @@ export interface IUnsent {
 export interface IAiChatConversation {
     // Empty until the person has chosen one.
     assistant: AiAssistantId | "";
-    // Null until then.
-    assistantName: string | null;
     // The id of the account in use, or null until the person has chosen an assistant, or if it is gone.
     account: string | null;
     // Why the person must choose an assistant again, if so.
@@ -154,7 +152,6 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
 
     useSubscribeToWebSocketForObject<{
         assistant: AiAssistantId | "";
-        assistantName: string | null;
         account: string | null;
         notice?: string | null;
         unsent?: IUnsent | null;
@@ -162,7 +159,6 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         apply((old) => ({
             ...old,
             assistant: data.assistant,
-            assistantName: data.assistantName,
             account: data.account,
             notice: data.notice,
             unsent: data.unsent,

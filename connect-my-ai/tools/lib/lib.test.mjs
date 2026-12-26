@@ -368,7 +368,7 @@ test("a Bloom from the older installer is found in the folder of its newest vers
     make("Bloom", "packages");
     make("BloomBeta", "app-6.2.7114");
     make("BloomBeta", "current");
-    make("BloomConnectMyAI", "snapshots");
+    make("BloomSomethingElse", "data");
     fs.writeFileSync(path.join(root, "Bloom.log"), "");
     const before = { LOCALAPPDATA: process.env.LOCALAPPDATA, BLOOM_FOLDER: process.env.BLOOM_FOLDER };
     t.after(() => {

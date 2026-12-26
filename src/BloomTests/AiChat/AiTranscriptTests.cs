@@ -258,7 +258,7 @@ namespace BloomTests.AiChat
 
             Assert.That(
                 some.Select(Path.GetFileNameWithoutExtension),
-                Is.EqualTo(new[] { "AI Helper conversation", "new" })
+                Is.EqualTo(new[] { "Assistant conversation", "new" })
             );
             Assert.That(File.ReadAllText(some[0]), Does.Contain("left out 1 of the pictures"));
         }

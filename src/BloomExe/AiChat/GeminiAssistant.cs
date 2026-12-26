@@ -148,6 +148,7 @@ namespace Bloom.AiChat
                 _sendWhenReady?.Invoke();
                 _sendWhenReady = null;
             }
+            Listener.OnReady(this);
         }
 
         /// <inheritdoc />

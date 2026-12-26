@@ -72,9 +72,13 @@ namespace BloomTests.AiChat
             protected override void HandleOutput(JObject line) { }
         }
 
+        private string _featuresBefore;
+
         [SetUp]
         public void Setup()
         {
+            _featuresBefore = Settings.Default.EnabledExperimentalFeatures;
+            TurnOn(true);
             _webSocketServer = new BloomWebSocketServer();
             _bookSelection = new BookSelection();
             _handler = new BloomApiHandler(_bookSelection);
@@ -147,6 +151,67 @@ namespace BloomTests.AiChat
             _api.Dispose();
             _bookLocks.Dispose();
             _webSocketServer.Dispose();
+            Settings.Default.EnabledExperimentalFeatures = _featuresBefore;
+            Settings.Default.Save();
+        }
+
+        private static void TurnOn(bool isOn) =>
+            ExperimentalFeatures.SetValue(ExperimentalFeatures.kAssistant, isOn);
+
+        [TestCase("conversation", HttpMethods.Get)]
+        [TestCase("assistants", HttpMethods.Get)]
+        [TestCase("opened", HttpMethods.Post)]
+        [TestCase("start", HttpMethods.Post)]
+        [TestCase("send", HttpMethods.Post)]
+        public async Task TurnedOff_RefusesEverythingAndDoesNothing(string name, HttpMethods method)
+        {
+            TurnOn(false);
+            UseCollection(null, SubscriptionTier.Pro);
+            _api.Describe = program => throw new ApplicationException("looked for an AI");
+
+            var request = await Send(name, method);
+
+            Assert.That(request.StatusCode, Is.EqualTo(403));
+            Assert.That(_events, Is.Empty);
+            Assert.That(_assistant.Asked, Is.Empty);
+        }
+
+        [TestCase(true, 1)]
+        [TestCase(false, 0)]
+        public async Task TurnedOffDuringARequest_TellsAnalyticsNothing(
+            bool isOn,
+            int expectedEvents
+        )
+        {
+            await AskForSomething();
+
+            TurnOn(isOn);
+            _api.Dispose();
+
+            Assert.That(_events.Count, Is.EqualTo(expectedEvents));
+        }
+
+        [TestCase(true, true, true)]
+        [TestCase(true, false, false)]
+        [TestCase(false, true, false)]
+        public void ChatsGoToTheDevelopers_OnlyWhileTheAssistantIsOnToo(
+            bool isOn,
+            bool sendChats,
+            bool expected
+        )
+        {
+            var before = Settings.Default.SendAiTranscripts;
+            try
+            {
+                Settings.Default.SendAiTranscripts = sendChats;
+                TurnOn(isOn);
+                Assert.That(AiTranscriptSender.Default.IsWanted, Is.EqualTo(expected));
+            }
+            finally
+            {
+                Settings.Default.SendAiTranscripts = before;
+                Settings.Default.Save();
+            }
         }
 
         private async Task<PretendRequestInfo> Send(
@@ -291,226 +356,6 @@ namespace BloomTests.AiChat
 
             var withUndo = (await GetMessages()).Where(m => (string)m["undo"] == "available");
             Assert.That((string)withUndo.Single()["text"], Does.Contain("already changed"));
-        }
-
-        /// <summary>
-        /// A collection with one book, "cat", and the real snapshot tool, for tests of what an AI was doing when Bloom closed.
-        /// </summary>
-        private class InterruptedWork : IDisposable
-        {
-            public const string kChat = "c0de0002";
-            private const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
-            private readonly TemporaryFolder _folder = new TemporaryFolder("AiChatApiTests_Work");
-            private readonly string _storesBefore = Environment.GetEnvironmentVariable(kStores);
-            private string Book => Path.Combine(Collection, "cat", "cat.htm");
-            public string Collection => _folder.Combine("animals");
-            public string SettingsFile => Path.Combine(Collection, "animals.bloomCollection");
-
-            public InterruptedWork()
-            {
-                Environment.SetEnvironmentVariable(kStores, _folder.Combine("stores"));
-                Directory.CreateDirectory(Path.GetDirectoryName(Book));
-                File.WriteAllText(SettingsFile, "<Collection/>");
-                File.WriteAllText(
-                    Path.Combine(Collection, "cat", "meta.json"),
-                    "{\"bookInstanceId\":\"cat\"}"
-                );
-                Write("before");
-            }
-
-            public void Write(string text) =>
-                File.WriteAllText(
-                    Book,
-                    $"<html><body><div class='bloom-page' id='p'><div class='bloom-translationGroup'><div class='bloom-editable' lang='en'><p>{text}</p></div></div></div></body></html>"
-                );
-
-            public bool Has(string text) => File.ReadAllText(Book).Contains($"<p>{text}</p>");
-
-            /// <summary>Run the snapshot tool as the AI of a conversation does.</summary>
-            public void Snapshot(string command, string chat = kChat)
-            {
-                var start = SnapshotTool.GetStartInfo(
-                    "snapshot/snapshot.mjs",
-                    new[] { command, Collection, "a job" }
-                );
-                start.Environment["CONNECT_MY_AI_CHAT"] = chat;
-                using var process = Process.Start(start);
-                var errors = process.StandardError.ReadToEnd();
-                process.WaitForExit();
-                Assert.That(process.ExitCode, Is.EqualTo(0), errors);
-            }
-
-            public void Dispose()
-            {
-                Environment.SetEnvironmentVariable(kStores, _storesBefore);
-                _folder.Dispose();
-            }
-        }
-
-        /// <summary>Have an AI take a snapshot, lock the book, and change it.</summary>
-        private void BeginWork(InterruptedWork work)
-        {
-            UseCollection(null, SubscriptionTier.Pro, work.SettingsFile);
-            _api.WorkFolderForTests = InterruptedWork.kChat;
-            _api.BookChangesForTests.NoteStartOfWork(InterruptedWork.kChat, "codex");
-            _bookLocks.WorkingChatId = InterruptedWork.kChat;
-            _bookLocks.Lock(
-                new[] { ("cat", Path.Combine(work.Collection, "cat")) },
-                InterruptedWork.kChat
-            );
-            work.Snapshot("take");
-            work.Write("half");
-        }
-
-        /// <summary>Close the collection and open it again.</summary>
-        private async Task Reopen(
-            InterruptedWork work,
-            SubscriptionTier tier = SubscriptionTier.Pro
-        )
-        {
-            UseCollection(null, tier, work.SettingsFile);
-            await _api.OfferInterruptedWork();
-        }
-
-        [Test]
-        public async Task ClosedWhileTheAiWasChangingABook_OffersToUndoThat_UntilThePersonHasSeenIt()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            await Reopen(work, SubscriptionTier.Basic);
-            Assert.That(await GetMessages(), Is.Empty, "the AI Helper does not work here");
-            await Reopen(work);
-            // Nobody opened the sidebar.
-            await Reopen(work);
-
-            var message = (await GetMessages()).Single();
-            Assert.That((string)message["undo"], Is.EqualTo("available"));
-            Assert.That(
-                (string)message["text"],
-                Does.Contain("Bloom closed").And.Contain("\"cat\"")
-            );
-            Assert.That(_assistant.Asked, Is.Empty, "it starts no AI");
-            Assert.That(work.Has("half"), Is.True, "only the person decides to undo it");
-
-            AiChatMessage toUndo = null;
-            _api.PutBooksBack = (m, overwrite) =>
-            {
-                toUndo = m;
-                return true;
-            };
-            _api.LeaveConversation(kNoSnapshots, kNoBooks);
-            Assert.That(
-                (string)(await GetMessages()).Single()["id"],
-                Is.EqualTo((string)message["id"])
-            );
-            await Post(
-                "undo",
-                new JObject { ["id"] = message["id"], ["overwriteLaterEdits"] = false }
-            );
-            Assert.That(() => toUndo, Is.Not.Null.After(10000, 20));
-
-            JObject PutBack() =>
-                SnapshotTool.Restore(work.Collection, toUndo.ChatId, toUndo.SnapshotBefore, false);
-            work.Write("the person's");
-            Assert.That((bool)PutBack()["refused"], Is.True, "the person has edited it since");
-            work.Write("half");
-            PutBack();
-            Assert.That(work.Has("before"), Is.True);
-
-            await Reopen(work);
-            Assert.That(await GetMessages(), Is.Empty, "the person has seen it");
-        }
-
-        [Test]
-        public async Task ClosedAfterTheAiRecordedItsWork_ButBeforeItSaidSo_OffersToUndoThat()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            work.Snapshot("done");
-            _bookLocks.ReleaseAllOf(InterruptedWork.kChat);
-            // This is the person's, since the AI had given the book back.
-            work.Write("the person's");
-            await Reopen(work);
-
-            var message = (await GetMessages()).Single();
-            Assert.That((string)message["undo"], Is.EqualTo("available"));
-            Assert.That(
-                (bool)
-                    SnapshotTool.Restore(work.Collection, InterruptedWork.kChat, 1, false)[
-                        "refused"
-                    ],
-                Is.True
-            );
-        }
-
-        [Test]
-        public async Task ClosedWhileTheAiWasChangingABook_WhatThePersonEditsAfterOpeningAgain_IsNotTheAis()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            await Reopen(work);
-            // Without having seen the offer, the person edits the book, and closes and opens the collection once more.
-            work.Write("the person's");
-            await Reopen(work);
-
-            Assert.That((string)(await GetMessages()).Single()["undo"], Is.EqualTo("available"));
-            Assert.That(
-                (bool)
-                    SnapshotTool.Restore(work.Collection, InterruptedWork.kChat, 1, false)[
-                        "refused"
-                    ],
-                Is.True
-            );
-            Assert.That(work.Has("the person's"), Is.True);
-        }
-
-        [Test]
-        public async Task ClosedWhileTheAiWasChangingABook_AnotherAiHasBegunSince_ItsWorkIsLeftAlone()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            work.Snapshot("take", "another");
-            work.Write("of the other");
-            await Reopen(work);
-            Assert.That(await GetMessages(), Is.Empty);
-            Assert.That(
-                SnapshotTool.List(work.Collection, "another").Count,
-                Is.EqualTo(2),
-                "nothing was recorded"
-            );
-        }
-
-        [TestCase(true)]
-        [TestCase(false)]
-        public async Task WorkOfTheAiOfAnotherBloom_IsInterruptedOnlyIfThatBloomHasEnded(
-            bool isRunning
-        )
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            var file = Directory.GetFiles(SnapshotTool.StoresFolder, "at work*.json").Single();
-            var underway = JObject.Parse(File.ReadAllText(file));
-            // Windows gives no program an odd number.
-            underway["processId"] = 12345;
-            UseCollection(null, SubscriptionTier.Pro, work.SettingsFile);
-            File.WriteAllText(file, underway.ToString());
-            _api.BookChangesForTests.IsRunningBloom = id => id == 12345 && isRunning;
-
-            await _api.OfferInterruptedWork();
-
-            Assert.That((await GetMessages()).Any(), Is.EqualTo(!isRunning));
-            Assert.That(File.Exists(file), Is.EqualTo(isRunning), "the other Bloom needs it");
-        }
-
-        [Test]
-        public async Task ClosedAfterTheAiHadFinished_OffersNothing()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            work.Snapshot("done");
-            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
-            await Reopen(work);
-            Assert.That(await GetMessages(), Is.Empty);
         }
 
         [Test]
@@ -790,12 +635,9 @@ namespace BloomTests.AiChat
         [TestCase(false, TestName = "OfferUndo_AnotherAiLockedABookMeanwhile_IsNotOffered")]
         public async Task OfferUndo_AnotherAiWorkedAtTheSameTime_IsNotOffered(bool atTheStart)
         {
-            using var work = new InterruptedWork();
-            UseCollection(null, SubscriptionTier.Pro, work.SettingsFile);
-            void LockForAnother() =>
-                _bookLocks.Lock(new[] { ("dog", Path.Combine(work.Collection, "dog")) }, null);
+            void LockForAnother() => _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null);
             var changes = _api.BookChangesForTests;
-            changes.NoteStartOfWork("chat", "codex");
+            changes.NoteStartOfWork();
             _api.OnText(_assistant, "a", "Done");
             _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
             async Task<string[]> GetUndos() =>
@@ -804,7 +646,7 @@ namespace BloomTests.AiChat
 
             if (atTheStart)
                 LockForAnother();
-            changes.NoteStartOfWork("chat", "codex");
+            changes.NoteStartOfWork();
             if (!atTheStart)
                 LockForAnother();
             _bookLocks.ReleaseToReadAgain("dog");
@@ -816,23 +658,13 @@ namespace BloomTests.AiChat
                 "the earlier one would put back the later work too"
             );
 
-            changes.NoteStartOfWork("chat", "codex");
+            changes.NoteStartOfWork();
             _api.OnText(_assistant, "c", "Done alone");
             _api.OfferUndo(
                 Snapshots("before", "done", "before", "done", "before", "done"),
                 kNoBooks
             );
             Assert.That((await GetUndos()).Last(), Is.EqualTo("available"));
-        }
-
-        [Test]
-        public async Task ClosedWhileTwoAisWereChangingBooks_OffersNothing()
-        {
-            using var work = new InterruptedWork();
-            BeginWork(work);
-            _bookLocks.Lock(new[] { ("dog", Path.Combine(work.Collection, "dog")) }, null);
-            await Reopen(work);
-            Assert.That(await GetMessages(), Is.Empty);
         }
 
         [Test]
@@ -929,41 +761,6 @@ namespace BloomTests.AiChat
             finally
             {
                 Settings.Default.SendAiTranscripts = original;
-                Settings.Default.Save();
-            }
-        }
-
-        [Test]
-        public async Task IsOpen_IsSavedForTheUser_ButIsFalseWhereTheAiHelperDoesNotWork()
-        {
-            var original = Settings.Default.AiChatOpen;
-            try
-            {
-                UseCollection(null, SubscriptionTier.Pro);
-                foreach (var wanted in new[] { false, true })
-                {
-                    await Post("isOpen", wanted);
-
-                    // Forget what was not saved.
-                    Settings.Default.Reload();
-                    Assert.That(Settings.Default.AiChatOpen, Is.EqualTo(wanted));
-                    Assert.That(
-                        await Request("isOpen", HttpMethods.Get),
-                        Is.EqualTo(wanted ? "true" : "false")
-                    );
-                }
-
-                UseCollection(null, SubscriptionTier.Basic);
-                Assert.That(await Request("isOpen", HttpMethods.Get), Is.EqualTo("false"));
-                using var folder = new TemporaryFolder("AiChatApiTests_IsOpen");
-                UseTeamCollection(folder.FolderPath, SubscriptionTier.Pro);
-                Assert.That(await Request("isOpen", HttpMethods.Get), Is.EqualTo("false"));
-                Assert.That(Settings.Default.AiChatOpen, Is.True, "for the next collection");
-                Assert.That(_events, Is.Empty, "only a person who opens it counts");
-            }
-            finally
-            {
-                Settings.Default.AiChatOpen = original;
                 Settings.Default.Save();
             }
         }
@@ -1279,9 +1076,43 @@ namespace BloomTests.AiChat
             Assert.That(await GetAsked("assistants"), Is.EqualTo("codex openrouter"));
             _api.EndTurn(_assistant, "Not logged in", kNoSnapshots, kNoBooks);
             Assert.That(await GetAsked("assistants"), Is.EqualTo("claude"));
+        }
+
+        [Test]
+        public async Task Assistants_Again_RepliesWithWhatIsKnown_AndThenWithWhatTheProgramsSayNow()
+        {
+            var described = new SemaphoreSlim(0);
+            _api.Send = (context, eventId, data) =>
+            {
+                if (eventId == "described")
+                    described.Release();
+            };
+            _api.Describe = program =>
+                Task.FromResult(new AiAssistantInfo { id = program.Id, installed = false });
+            async Task<bool[]> GetInstalled(string name) =>
+                JArray
+                    .Parse(await Request(name, HttpMethods.Get))
+                    .Select(a => (bool)a["installed"])
+                    .ToArray();
+            var none = new[] { false, false, false, false };
+            Assert.That(await GetInstalled("assistants"), Is.EqualTo(none));
+            var answer = new TaskCompletionSource<bool>();
+            _api.Describe = async program => new AiAssistantInfo
+            {
+                id = program.Id,
+                installed = await answer.Task,
+            };
+
+            // The programs have not answered yet.
+            Assert.That(await GetInstalled("assistants?again=true"), Is.EqualTo(none));
+            Assert.That(described.CurrentCount, Is.EqualTo(0));
+            answer.SetResult(true);
+            for (var i = 0; i < none.Length; i++)
+                Assert.That(await described.WaitAsync(TimeSpan.FromSeconds(30)), Is.True);
+
             Assert.That(
-                await GetAsked("assistants?again=true"),
-                Is.EqualTo("claude codex gemini openrouter")
+                await GetInstalled("assistants"),
+                Is.EqualTo(new[] { true, true, true, true })
             );
         }
 
@@ -1472,7 +1303,7 @@ namespace BloomTests.AiChat
         }
 
         /// <summary>
-        /// Let the AI finish its greeting, on a plan and with a model, then ask it for something.
+        /// Let the AI's program start, on a plan and with a model, then ask the AI for something.
         /// </summary>
         private async Task AskForSomething()
         {
@@ -1488,9 +1319,7 @@ namespace BloomTests.AiChat
                     new AiModel { id = "opus", exactId = "claude-opus-5-6" },
                 }
             );
-            _api.OnText(_assistant, "greeting", "I am ready.\n<!--helped:no-->");
-            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
-            Assert.That(_events, Is.Empty, "the greeting is not a request");
+            LetProgramStart();
             await Post("send", new { text = kRequestText, images = new string[0] });
             Assert.That(
                 _assistant.Asked.Last(),
@@ -1499,6 +1328,114 @@ namespace BloomTests.AiChat
             );
             Assert.That(_events, Is.Empty, "it has not ended");
         }
+
+        private void LetProgramStart()
+        {
+            _api.StatusForTests = "starting";
+            _api.OnReady(_assistant);
+        }
+
+        private Task<string> Ask(string text) => Post("send", new { text, images = new string[0] });
+
+        // Only the words that name the guide have this.
+        private const string kGuide = "SKILL.md";
+
+        [Test]
+        public async Task ProgramIsReady_TheAiGetsNothing_UntilThePersonAsks_ThenAllInOneMessage()
+        {
+            LetProgramStart();
+            Assert.That(_assistant.Asked, Is.EqualTo(new[] { "usage" }));
+            Assert.That(await GetMessages(), Is.Empty);
+            Assert.That((string)(await GetConversation())["status"], Is.EqualTo("idle"));
+            _assistant.Asked.Clear();
+
+            await Ask(kRequestText);
+
+            var sent = _assistant.Asked.Single();
+            Assert.That(sent, Does.Contain(kGuide));
+            Assert.That(
+                sent.Substring(
+                    sent.IndexOf(ConnectMyAi.kLineBeforeRequest, StringComparison.Ordinal)
+                ),
+                Does.Contain("[In Bloom now:").And.EndsWith("\n\n" + kRequestText)
+            );
+            Assert.That(
+                (string)(await GetMessages()).Single()["text"],
+                Is.EqualTo(kRequestText),
+                "the person does not see Bloom's words"
+            );
+
+            _api.OnText(_assistant, "a", "Done");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            await Ask("again");
+            Assert.That(_assistant.Asked.Last(), Does.StartWith("send [In Bloom now:"));
+
+            _api.LeaveConversation(kNoSnapshots, kNoBooks);
+            LetProgramStart();
+            await Ask("in a new chat");
+            Assert.That(_assistant.Asked.Last(), Does.Contain(kGuide));
+        }
+
+        [Test]
+        public async Task AskedBeforeTheProgramIsReady_WaitsForThat()
+        {
+            _api.StatusForTests = "starting";
+            await Ask("one");
+            await Ask("two");
+            Assert.That(_assistant.Asked, Is.Empty);
+
+            _api.OnReady(_assistant);
+
+            Assert.That(
+                _assistant.Asked.Last(),
+                Does.Contain(kGuide).And.EndsWith("one").And.Not.Contains("two")
+            );
+            // It says that again after a change of its settings.
+            _api.OnReady(_assistant);
+            Assert.That(
+                _assistant.Asked.Count(a => a.StartsWith("send ", StringComparison.Ordinal)),
+                Is.EqualTo(1)
+            );
+        }
+
+        [TestCase(null, true, TestName = "StoppedBeforeTheAiSaidAnything_GetsBloomsWordsAgain")]
+        [TestCase(
+            "I am reading",
+            false,
+            TestName = "StoppedWhileTheAiReadTheGuide_IsToldToReadItFirst"
+        )]
+        public async Task StoppedDuringTheFirstRequest(string said, bool getsWordsAgain)
+        {
+            await AskForSomething();
+            if (said != null)
+                _api.OnText(_assistant, "a", said);
+            await Request("stop", HttpMethods.Post);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+            await Ask("something else");
+
+            var sent = _assistant.Asked.Last();
+            Assert.That(sent, Does.EndWith("something else"));
+            Assert.That(sent.Contains(kGuide), Is.EqualTo(getsWordsAgain));
+            Assert.That(
+                sent.Contains("If you have not read Bloom's guide yet"),
+                Is.EqualTo(!getsWordsAgain)
+            );
+        }
+
+        [Test]
+        public Task Send_WhileAnotherConversationBegins_TheSidebarKeepsTheMessage() =>
+            WithoutTheChosenAccount(async () =>
+            {
+                string taken = null;
+                _api.Send = (context, eventId, data) =>
+                {
+                    if (eventId == "status" && (string)data["status"] == "starting")
+                        taken = Ask("Hello").GetAwaiter().GetResult();
+                };
+                await Request("start", HttpMethods.Post);
+                Assert.That(taken, Is.EqualTo("false"));
+            });
 
         private static Dictionary<string, string> PropertiesOfWork =>
             new Dictionary<string, string>
@@ -1542,7 +1479,7 @@ namespace BloomTests.AiChat
             expected["requestLength"] = typed.Length.ToString();
             expected["pictureCount"] = "0";
             var (name, properties) = _events.Single();
-            Assert.That(name, Is.EqualTo("AI Helper Request"));
+            Assert.That(name, Is.EqualTo("Assistant Request"));
             var ids = TakeIds(properties);
             Assert.That(properties, Is.EquivalentTo(expected));
             return ids;
@@ -1559,7 +1496,7 @@ namespace BloomTests.AiChat
             ExpectOneRequestEvent("finished", "partly");
             Assert.That(
                 (await GetMessages()).Select(m => (string)m["text"]),
-                Is.EqualTo(new[] { "I am ready.", kRequestText, "Done with C:\\books\\cat" })
+                Is.EqualTo(new[] { kRequestText, "Done with C:\\books\\cat" })
             );
 
             // The end of the program that comes later is not the end of another request.
@@ -1685,8 +1622,7 @@ namespace BloomTests.AiChat
             if (fromNewChat)
             {
                 _api.LeaveConversation(Snapshots("before", "done"), kNoBooks);
-                // The greeting of the new chat.
-                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+                LetProgramStart();
             }
             else
                 _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
@@ -1699,7 +1635,7 @@ namespace BloomTests.AiChat
             Assert.That(await PressUndo(), Is.EqualTo("undone"));
 
             var (name, properties) = _events.Single();
-            Assert.That(name, Is.EqualTo("AI Helper Undo"));
+            Assert.That(name, Is.EqualTo("Assistant Undo"));
             Assert.That(TakeIds(properties), Is.EqualTo(request));
             Assert.That(properties, Is.EquivalentTo(PropertiesOfWork));
         }
@@ -1868,7 +1804,6 @@ namespace BloomTests.AiChat
             _api.OnText(_assistant, "b", "Done");
             Assert.That(await GetFeedback("b"), Is.Null, "it has not finished");
             _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
-            Assert.That(await GetFeedback("greeting"), Is.Null);
             Assert.That(await GetFeedback("a"), Is.Null);
             Assert.That(await GetFeedback("b"), Is.EqualTo("offered"));
             var request = TakeIds(_events.Single().properties);
@@ -1879,7 +1814,7 @@ namespace BloomTests.AiChat
                 Assert.That(await GetFeedback("b"), Is.EqualTo(feeling));
             }
 
-            var feedback = _events.Where(e => e.name == "AI Helper Feedback").ToList();
+            var feedback = _events.Where(e => e.name == "Assistant Feedback").ToList();
             Assert.That(
                 feedback.Select(e => e.properties["feeling"]),
                 Is.EqualTo(new[] { "sad", "happy" })
@@ -1945,7 +1880,7 @@ namespace BloomTests.AiChat
             Assert.That(sent.conversationId, Is.EqualTo(ids.conversation));
             Assert.That(
                 sent.messages.Select(m => m.text),
-                Is.EqualTo(new[] { "I am ready.", kRequestText, "Done" })
+                Is.EqualTo(new[] { kRequestText, "Done" })
             );
             Assert.That((string)sent.record["conversationId"], Is.EqualTo(ids.conversation));
             Assert.That(
@@ -1966,8 +1901,7 @@ namespace BloomTests.AiChat
         [Test]
         public void ConversationWithoutARequestEnds_NothingGoesToTheDevelopers()
         {
-            _api.OnText(_assistant, "greeting", "I am ready.");
-            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            LetProgramStart();
             _api.LeaveConversation(kNoSnapshots, kNoBooks);
             Assert.That(_sent, Is.Empty);
         }
@@ -1976,15 +1910,156 @@ namespace BloomTests.AiChat
         public async Task Opened_SendsAnEvent()
         {
             await Request("conversation", HttpMethods.Get);
-            Assert.That(_events, Is.Empty, "the sidebar can appear by itself");
+            Assert.That(_events, Is.Empty, "only a person who opens it counts");
 
             await Request("opened", HttpMethods.Post);
 
             var (name, properties) = _events.Single();
-            Assert.That(name, Is.EqualTo("AI Helper Open"));
+            Assert.That(name, Is.EqualTo("Assistant Open"));
             Assert.That(properties["subscriptionTier"], Is.EqualTo("Basic"));
             Assert.That(properties["readiness"], Is.EqualTo("no-subscription"));
         }
+
+        [TestCase(0, null)]
+        [TestCase(1, "less than 1 MB")]
+        [TestCase(300L * 1024 * 1024, "300 MB")]
+        [TestCase(1024L * 1024 * 1024 * 1229, "1.229,0 GB")]
+        [TestCase(1024L * 1024 * 1229, "1,2 GB")]
+        public void DescribeSize_IsInThePersonsOwnFormat(long bytes, string expected)
+        {
+            var original = UserCulture.Current;
+            try
+            {
+                UserCulture.SetForTests(new System.Globalization.CultureInfo("de-DE"));
+                Assert.That(AiChatApi.DescribeSize(bytes), Is.EqualTo(expected));
+            }
+            finally
+            {
+                UserCulture.SetForTests(original);
+            }
+        }
+
+        /// <summary>
+        /// Do something with a collection that has a snapshot, all in a scratch folder, and with an answer in the chat that
+        /// offers Undo.
+        /// </summary>
+        private async Task WithSnapshot(Func<Task> action)
+        {
+            const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
+            var storesBefore = Environment.GetEnvironmentVariable(kStores);
+            using var folder = new TemporaryFolder("AiChatApiTests_Snapshots");
+            Environment.SetEnvironmentVariable(kStores, folder.Combine("stores"));
+            try
+            {
+                var collection = folder.Combine("animals");
+                Directory.CreateDirectory(Path.Combine(collection, "cat"));
+                var settings = Path.Combine(collection, "animals.bloomCollection");
+                File.WriteAllText(settings, "<Collection/>");
+                File.WriteAllText(Path.Combine(collection, "cat", "meta.json"), "{}");
+                File.WriteAllText(Path.Combine(collection, "cat", "cat.htm"), "<html/>");
+                UseCollection(null, SubscriptionTier.Pro, settings);
+                using (
+                    var process = Process.Start(
+                        SnapshotTool.GetStartInfo(
+                            "snapshot/snapshot.mjs",
+                            new[] { "take", collection, "a job" }
+                        )
+                    )
+                )
+                {
+                    var errors = process.StandardError.ReadToEnd();
+                    process.WaitForExit();
+                    Assert.That(process.ExitCode, Is.EqualTo(0), errors);
+                }
+                await AskForSomething();
+                _api.OnText(_assistant, "a", "Done");
+                await action();
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(kStores, storesBefore);
+            }
+        }
+
+        private async Task<string> GetSizeOfSnapshots() =>
+            (string)
+                JObject.Parse(await Request("snapshotStorage?which=this", HttpMethods.Get))["size"];
+
+        private static string FolderToDelete =>
+            Path.Combine(Path.GetDirectoryName(SnapshotTool.StoresFolder), "snapshots to delete");
+
+        // While this waits, the environment variable of WithSnapshot still keeps us away from the developer's own snapshots.
+        private static void WaitUntilDeleted() =>
+            Assert.That(
+                SpinWait.SpinUntil(
+                    () => !Directory.EnumerateDirectories(FolderToDelete).Any(),
+                    20000
+                ),
+                Is.True
+            );
+
+        private async Task DeleteSnapshots(string which)
+        {
+            await Request("deleteSnapshots?which=" + which, HttpMethods.Post);
+            WaitUntilDeleted();
+        }
+
+        [Test]
+        public Task DeleteSnapshots_OfDeletedCollections_LeavesThisOneAndUndo() =>
+            WithSnapshot(async () =>
+            {
+                _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+                // So that this can wait for the process that FinishDeleting starts.
+                Directory.CreateDirectory(Path.Combine(FolderToDelete, "Dogs-abc123"));
+                await DeleteSnapshots("deleted");
+                Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
+            });
+
+        [Test]
+        public Task SnapshotStorageOfAll_DeletesWhatWasCutOff() =>
+            WithSnapshot(async () =>
+            {
+                Directory.CreateDirectory(Path.Combine(FolderToDelete, "Dogs-abc123", "git"));
+                await Request("snapshotStorage?which=all", HttpMethods.Get);
+                WaitUntilDeleted();
+                Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
+            });
+
+        [Test]
+        public Task DeleteSnapshots_TheyAreGone_AndSoIsUndo() =>
+            WithSnapshot(async () =>
+            {
+                _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
+                Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
+
+                await DeleteSnapshots("this");
+
+                Assert.That(await GetSizeOfSnapshots(), Is.Null);
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.Null);
+                Assert.That((string)(await GetConversation())["status"], Is.EqualTo("idle"));
+                await Ask("more");
+                Assert.That(_assistant.Asked.Last(), Does.Contain("deleted all the snapshots"));
+                // Their numbers begin again.
+                _api.OnText(_assistant, "b", "Done again");
+                _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
+            });
+
+        [TestCase(true, TestName = "DeleteSnapshots_WhileTheAiWorks_DeletesNothing")]
+        [TestCase(false, TestName = "DeleteSnapshots_WhileAnotherAiHasABook_DeletesNothing")]
+        public Task DeleteSnapshots_WhileAnAiNeedsThem_DeletesNothing(bool isOurs) =>
+            WithSnapshot(async () =>
+            {
+                if (!isOurs)
+                {
+                    _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+                    _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null);
+                }
+                await Request("deleteSnapshots?which=this", HttpMethods.Post);
+                Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
+            });
 
         [Test]
         public void Refresh_NoBooks_DoesNothing()

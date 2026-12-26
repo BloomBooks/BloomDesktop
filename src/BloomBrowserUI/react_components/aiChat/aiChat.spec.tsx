@@ -35,16 +35,11 @@ function show(element: React.ReactElement): HTMLElement {
     return getTestRoot();
 }
 
-beforeEach(() => {
-    vi.spyOn(bloomApi, "postBoolean").mockImplementation(
-        () => undefined as never,
-    );
-});
-
 afterEach(() => {
     act(() => root?.unmount());
     root = undefined;
     removeTestRoot();
+    setAiChatOpen(false);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
@@ -106,7 +101,6 @@ describe("AiChatMessages", () => {
             <AiChatMessages
                 conversation={{
                     assistant,
-                    assistantName: "Some AI",
                     account: "",
                     status,
                     messages,
@@ -127,6 +121,24 @@ describe("AiChatMessages", () => {
             },
         );
     });
+
+    it.each<[AiChatStatus, IAiChatMessage[], boolean]>([
+        ["off", [], false],
+        ["starting", [], false],
+        ["idle", [], false],
+        // The person did not wait for the AI's program.
+        ["starting", [message("a", "person")], true],
+        ["working", [message("a", "person")], true],
+    ])(
+        "greets the person while the AI is %s with %o, and shows that it is at work: %s",
+        (status, messages, isAtWork) => {
+            const page = showMessages(messages, "claude", status);
+            expect(
+                page.querySelector('[data-testid="ai-chat-greeting"]'),
+            ).not.toBeNull();
+            expect(!!page.querySelector('[role="status"]')).toBe(isAtWork);
+        },
+    );
 
     it("makes links only of web pages and email addresses in what an AI says", () => {
         const post = vi
@@ -221,7 +233,7 @@ describe("AiChatMessages", () => {
                 .spyOn(bloomApi, "postJson")
                 .mockImplementation(() => undefined as never);
             const page = showMessages([
-                message("greeting", "assistant"),
+                message("earlier", "assistant"),
                 message("a", "assistant", { feedback: "offered" }),
             ]);
             expect(
@@ -284,27 +296,22 @@ describe("AiChatMessages", () => {
 });
 
 describe("AiChatSidebar", () => {
-    it("tells Bloom that it was opened when the person clicks the tab, not when it appears by itself", () => {
+    it("starts closed, and tells Bloom when the person opens it", () => {
         const post = vi
             .spyOn(bloomApi, "post")
             .mockImplementation(() => undefined as never);
         vi.spyOn(bloomApi, "get").mockImplementation(() => undefined as never);
-        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue(
-            undefined,
-        );
-        setAiChatOpen(true);
-        show(<AiChatSidebar />);
-        expect(post).not.toHaveBeenCalled();
-        act(() => root!.unmount());
-
-        setAiChatOpen(false);
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+        } as featureStatus.FeatureStatus);
         const page = show(<AiChatSidebar />);
         act(() =>
             page
-                .querySelector<HTMLElement>('[data-testid="ai-helper-tab"]')!
+                .querySelector<HTMLElement>('[data-testid="assistant-tab"]')!
                 .click(),
         );
         expect(post.mock.calls).toEqual([["aiChat/opened"]]);
+        expect(page.querySelector('[data-testid="assistant-tab"]')).toBeNull();
     });
 
     it.each([
@@ -327,6 +334,7 @@ describe("AiChatSidebar", () => {
             } as never),
         );
         vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
             enabled: true,
         } as featureStatus.FeatureStatus);
         setAiChatOpen(true);
@@ -345,89 +353,57 @@ describe("AiChatSidebar", () => {
     });
 });
 
-describe("AiChatSidebar that was left open", () => {
-    // Bloom remembers this, and shows the sidebar by itself the next time.
-    const showLeft = async (
-        isOpen: boolean,
-        messages: IAiChatMessage[] = [],
-    ): Promise<[HTMLElement, () => unknown[]]> => {
-        vi.resetModules();
-        const { AiChatSidebar: FreshSidebar } = await import("./AiChatSidebar");
-        const api = await import("../../utils/bloomApi");
-        const status = await import("../featureStatus");
+describe("AiChatSidebar as an experimental feature", () => {
+    it.each<[string, Partial<featureStatus.FeatureStatus> | undefined]>([
+        ["Bloom has not said whether it is on", undefined],
+        ["it is off", { visible: false, enabled: true }],
+        ["it is off, without the subscription", {}],
+    ])("shows and asks nothing while %s", (_, status) => {
         const post = vi
-            .spyOn(api, "post")
+            .spyOn(bloomApi, "post")
             .mockImplementation(() => undefined as never);
-        vi.spyOn(api, "get").mockImplementation((url, callback) =>
+        const get = vi
+            .spyOn(bloomApi, "get")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue(
+            status as featureStatus.FeatureStatus,
+        );
+        // The person had it open before they turned it off.
+        setAiChatOpen(true);
+
+        expect(show(<AiChatSidebar />).childElementCount).toBe(0);
+        expect(get).not.toHaveBeenCalled();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it("that is on says which subscription it needs, and starts no AI without it", () => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
             callback({
-                data:
-                    url === "aiChat/isOpen"
-                        ? isOpen
-                        : {
-                              assistant: "claude",
-                              status: "off",
-                              messages,
-                              usage: [],
-                              models: { models: [], model: "", thinking: "" },
-                              inTeamCollection: false,
-                          },
+                data: {
+                    assistant: "claude",
+                    status: "off",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                },
             } as never),
         );
-        vi.spyOn(status, "useGetFeatureStatus").mockReturnValue({
-            enabled: true,
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+            enabled: false,
         } as featureStatus.FeatureStatus);
-        return [
-            show(<FreshSidebar />),
-            () => post.mock.calls.map((call) => call[0]),
-        ];
-    };
-
-    it("starts no AI until the person goes to the box for messages", async () => {
-        const [page, posted] = await showLeft(true);
-        const input = page.querySelector("textarea")!;
-        expect(document.activeElement).not.toBe(input);
-        expect(posted()).toEqual([]);
-
-        act(() => input.focus());
-        expect(posted()).toEqual(["aiChat/start"]);
-    });
-
-    it("offers to undo what an AI was doing when Bloom closed, and starts no AI for that", async () => {
-        const [page, posted] = await showLeft(true, [
-            {
-                id: "a",
-                kind: "assistant",
-                text: "Bloom closed before I was done",
-                images: [],
-                undo: "available",
-            },
-        ]);
-        expect(
-            page.querySelector('[data-testid="ai-chat-undo"]'),
-        ).not.toBeNull();
-        expect(posted()).toEqual([]);
-
-        act(() => page.querySelector("textarea")!.focus());
-        expect(posted()).toEqual(["aiChat/start"]);
-    });
-
-    it("stays closed if Bloom says so", async () => {
-        const [page] = await showLeft(false);
-        expect(
-            page.querySelector('[data-testid="ai-chat-sidebar"]'),
-        ).toBeNull();
-        expect(
-            page.querySelector('[data-testid="ai-helper-tab"]'),
-        ).not.toBeNull();
-    });
-
-    it("tells Bloom when the person opens or closes it", () => {
         setAiChatOpen(true);
-        setAiChatOpen(false);
-        expect(vi.mocked(bloomApi.postBoolean).mock.calls).toEqual([
-            ["aiChat/isOpen", true],
-            ["aiChat/isOpen", false],
-        ]);
+        const page = show(<AiChatSidebar />);
+
+        expect(
+            page.querySelector('[data-testid="ai-chat-sidebar"]')?.textContent,
+        ).toContain("Subscription.RequiredTierForFeatureSentence");
+        expect(page.querySelector("textarea")).toBeNull();
+        expect(post).not.toHaveBeenCalled();
     });
 });
 
@@ -455,7 +431,7 @@ describe("AiChatSidebar's settings", () => {
                         inTeamCollection: false,
                     },
                 } as never);
-            if (url === "aiChat/assistants")
+            if (url.startsWith("aiChat/assistants"))
                 callback({
                     data: ["claude", "gemini"].map((id) => ({
                         id,
@@ -465,6 +441,7 @@ describe("AiChatSidebar's settings", () => {
                 } as never);
         });
         vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
             enabled: true,
         } as featureStatus.FeatureStatus);
         // jsdom has none.
@@ -484,7 +461,14 @@ describe("AiChatSidebar's settings", () => {
         const radio = (index: number) =>
             page.querySelectorAll<HTMLElement>('input[type="radio"]')[index];
 
+        const hasBadge = () =>
+            !!page
+                .querySelector("header")!
+                .textContent?.includes("Experimental");
+
+        expect(hasBadge()).toBe(true);
         click("ai-chat-settings");
+        expect(hasBadge()).toBe(false);
         expect(find("ai-chat-messages")).toBeNull();
         expect(find("ai-chat-settings")).toBeNull();
         act(() => radio(1).click());
@@ -495,6 +479,7 @@ describe("AiChatSidebar's settings", () => {
         expect(find("ai-chat-messages")).toBeNull();
 
         click("ai-chat-settings-done");
+        expect(hasBadge()).toBe(true);
         expect(find("ai-chat-messages")).not.toBeNull();
         expect(find("ai-chat-settings")).not.toBeNull();
         vi.useRealTimers();
@@ -535,6 +520,119 @@ describe("AiChatSettings", () => {
             expect(setSends.mock.calls).toEqual([[!sends]]);
         },
     );
+
+    it("copies the prompt for an AI outside Bloom, from a card that nobody can choose", () => {
+        vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+            if (url.startsWith("aiChat/assistants"))
+                callback({ data: [] } as never);
+            if (url === "external/connect-my-ai")
+                callback({ data: { words: "Please help" } } as never);
+        });
+        const postJson = vi
+            .spyOn(bloomApi, "postJson")
+            .mockResolvedValue(undefined);
+        const page = show(
+            <AiChatSettings
+                chosen=""
+                chosenAccount=""
+                models={{ models: [], model: "", thinking: "" }}
+                status="off"
+                choose={vi.fn()}
+            />,
+        );
+        const card = page.querySelector(
+            '[data-testid="ai-chat-card-outside-bloom"]',
+        )!;
+        expect(card.querySelector("input")).toBeNull();
+        act(() => card.querySelector("button")!.click());
+        expect(postJson.mock.calls).toEqual([
+            ["common/clipboardText", { text: "Please help" }],
+        ]);
+        expect(card.textContent).toContain("Copied");
+    });
+
+    describe("snapshots", () => {
+        const showSnapshots = (
+            sizes: Record<string, string | null | undefined>,
+            status: AiChatStatus,
+        ) => {
+            vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([
+                false,
+                vi.fn(),
+            ]);
+            vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+                const which = url.split("snapshotStorage?which=")[1];
+                // Undefined is for one that is not measured yet.
+                if (which && sizes[which] !== undefined)
+                    callback({ data: { size: sizes[which] } } as never);
+            });
+            const postJson = vi
+                .spyOn(bloomApi, "postJson")
+                .mockResolvedValue(undefined);
+            const page = show(
+                <AiChatSettings
+                    chosen="claude"
+                    chosenAccount=""
+                    models={{ models: [], model: "", thinking: "" }}
+                    status={status}
+                    choose={vi.fn()}
+                />,
+            );
+            const row = (which: string) =>
+                page.querySelector(
+                    `[data-testid="ai-chat-snapshots-${which}"]`,
+                );
+            const button = (which: string, name: string) =>
+                Array.from(row(which)!.querySelectorAll("button")).find(
+                    (b) => b.textContent === name,
+                );
+            return { postJson, row, button };
+        };
+
+        it("are deleted only after the person has confirmed it, and then all the sizes are measured again", async () => {
+            const sizes = {
+                this: "5 MB",
+                deleted: "1 MB",
+                all: "8 MB",
+            } as Record<string, string | null>;
+            const { postJson, row, button } = showSnapshots(sizes, "idle");
+            act(() => button("this", "Delete")!.click());
+            act(() => button("this", "Cancel")!.click());
+            expect(button("this", "Cancel")).toBeUndefined();
+            act(() => button("this", "Delete")!.click());
+            expect(postJson).not.toHaveBeenCalled();
+
+            Object.assign(sizes, { this: null, all: "3 MB" });
+            await act(async () => button("this", "Delete")!.click());
+
+            expect(postJson.mock.calls).toEqual([
+                ["aiChat/deleteSnapshots?which=this", {}],
+            ]);
+            expect(row("this")!.textContent).toContain("None");
+            expect(button("this", "Delete")).toBeUndefined();
+            expect(row("all")!.textContent).toContain("3 MB");
+        });
+
+        it("have a row for deleted collections only if there are any, and each row waits for its own size", () => {
+            const { row, button } = showSnapshots(
+                { deleted: null, all: "8 MB" },
+                "idle",
+            );
+            expect(row("deleted")).toBeNull();
+            expect(row("this")!.textContent).toContain("…");
+            expect(button("this", "Delete")).toBeUndefined();
+            expect(button("all", "Delete")).toBeTruthy();
+        });
+
+        it.each<[AiChatStatus, boolean]>([
+            ["off", true],
+            ["working", false],
+            ["undoing", false],
+        ])("can be deleted while the AI is %s: %s", (status, canDelete) => {
+            const { button } = showSnapshots({ this: "5 MB" }, status);
+            expect(!button("this", "Delete")!.disabled).toBe(canDelete);
+        });
+    });
 
     describe("cards", () => {
         const assistant = (
@@ -597,7 +695,7 @@ describe("AiChatSettings", () => {
                 vi.fn(),
             ]);
             vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
-                if (url === "aiChat/assistants")
+                if (url.startsWith("aiChat/assistants"))
                     callback({ data: found } as never);
             });
             vi.spyOn(
@@ -975,9 +1073,9 @@ describe("AiChatSettings", () => {
                 ]);
                 expect(radios()[0].disabled).toBe(!canBeChosen);
                 expect(page.textContent).toContain(expectedText);
-                expect(page.textContent!.includes("Uses the key")).toBe(
-                    canBeChosen,
-                );
+                expect(
+                    page.textContent!.includes("Uses your OpenRouter key"),
+                ).toBe(canBeChosen);
                 // The box for a key is there at once only if nothing else helps.
                 expect(!!find("ai-chat-use-key")).toBe(
                     !credit || credit.problem === "wrongKey",
@@ -1055,22 +1153,14 @@ describe("AiChatSettings", () => {
             });
         });
 
-        it("lets Bloom use what it remembers, until the person clicks Look again", () => {
-            const { page } = showSettings([assistant("codex")]);
-            const urls = () =>
+        it("has Bloom ask the programs anew when the settings open", () => {
+            showSettings([assistant("codex")]);
+            expect(
                 vi
                     .mocked(bloomApi.get)
                     .mock.calls.map((call) => call[0])
-                    .filter((url) => url.startsWith("aiChat/assistants"));
-            expect(urls()).toEqual(["aiChat/assistants"]);
-            const button = Array.from(page.querySelectorAll("button")).find(
-                (b) => b.textContent === "Look again",
-            )!;
-            act(() => button.click());
-            expect(urls()).toEqual([
-                "aiChat/assistants",
-                "aiChat/assistants?again=true",
-            ]);
+                    .filter((url) => url.startsWith("aiChat/assistants")),
+            ).toEqual(["aiChat/assistants?again=true"]);
         });
 
         it("goes from Install to Sign in to a card that can be chosen, as Bloom tells how far it is", () => {
@@ -1197,6 +1287,7 @@ it("shows the choice of AIs, and why, when Bloom cannot use the one that the per
             } as never);
     });
     vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+        visible: true,
         enabled: true,
     } as featureStatus.FeatureStatus);
     setAiChatOpen(true);
@@ -1228,13 +1319,7 @@ describe("AiChatComposer", () => {
             const post = vi
                 .spyOn(bloomApi, "postJson")
                 .mockResolvedValue({ data: taken } as never);
-            const page = show(
-                <AiChatComposer
-                    status={status}
-                    focusAtOnce={true}
-                    onUse={() => {}}
-                />,
-            );
+            const page = show(<AiChatComposer status={status} />);
             const input = page.querySelector("textarea")!;
             act(() => {
                 // React notices a change only through the element's own setter.
@@ -1271,7 +1356,7 @@ function type(page: HTMLElement, text: string) {
 }
 
 const Composer: React.FunctionComponent<{ status: AiChatStatus }> = (props) => (
-    <AiChatComposer status={props.status} focusAtOnce={true} onUse={() => {}} />
+    <AiChatComposer status={props.status} />
 );
 
 describe("what the person has typed and not sent", () => {
@@ -1293,8 +1378,6 @@ describe("what the person has typed and not sent", () => {
                         text: "Make it blue",
                         images: ["data:image/png;base64,AAEC"],
                     }}
-                    focusAtOnce={true}
-                    onUse={() => {}}
                 />,
             );
             return {

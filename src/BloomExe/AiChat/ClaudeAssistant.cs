@@ -88,6 +88,8 @@ namespace Bloom.AiChat
             )
                 environment.Remove(name);
             environment["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1";
+            // Otherwise it has the model think of a title for the conversation, which nobody sees and the person pays for.
+            environment["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] = "1";
             base.AdjustEnvironment(environment);
         }
 
@@ -291,15 +293,21 @@ namespace Bloom.AiChat
                     Write(_messageThatWaits);
                 _messageThatWaits = null;
             }
+            Listener.OnReady(this);
         }
 
         /// <summary>
-        /// Handle what Claude Code tells about itself as it starts. Returns false if the person's account has no
-        /// model that is good enough.
+        /// Handle what Claude Code tells about itself as it starts. Returns false if nobody is signed in, or if the
+        /// person's account has no model that is good enough.
         /// </summary>
         private bool HandleModels(JToken response)
         {
             Plan = (string)response.SelectToken("account.subscriptionType");
+            if (IsSignedOut(response["account"]))
+            {
+                EndBecauseNobodyIsSignedIn();
+                return false;
+            }
             // Without a list, we do not keep the person from trying.
             return response["models"] is not JArray models
                 || UseGoodModel(
@@ -325,6 +333,13 @@ namespace Bloom.AiChat
                     kDefaultModel
                 );
         }
+
+        // Of an account with a subscription it does not name the source, and of a key it says so separately. Somebody can
+        // also have set it up to use Claude through another company.
+        private static bool IsSignedOut(JToken account) =>
+            (string)account?["tokenSource"] == "none"
+            && account["apiKeySource"] == null
+            && (string)account["apiProvider"] is (null or "firstParty");
 
         /// <summary>Handle a question that Claude Code waits for us to answer.</summary>
         private void HandleControlRequest(string requestId, JObject request)
