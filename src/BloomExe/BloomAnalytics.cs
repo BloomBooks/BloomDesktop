@@ -27,7 +27,13 @@ namespace Bloom
         /// Report an event, with optional properties. The signature deliberately mirrors
         /// DesktopAnalytics.Analytics.Track so that converting a call site is only a name change.
         /// </summary>
-        public static void Track(string eventName, Dictionary<string, string> properties = null)
+        /// <param name="privateProperties">the names of properties that must not get into the log, which goes
+        /// into problem reports: something that the user wrote. The log says only how long they are.</param>
+        public static void Track(
+            string eventName,
+            Dictionary<string, string> properties = null,
+            IReadOnlyCollection<string> privateProperties = null
+        )
         {
             // Recording an event must never be able to affect what it is observing. Callers sit
             // inside try/catch blocks that mean something else entirely -- one of them turns any
@@ -51,7 +57,9 @@ namespace Bloom
             }
             try
             {
-                Log(FormatForLog(eventName, properties, Analytics.AllowTracking));
+                Log(
+                    FormatForLog(eventName, properties, Analytics.AllowTracking, privateProperties)
+                );
             }
             catch (Exception e)
             {
@@ -112,10 +120,12 @@ namespace Bloom
         /// in rather than read here so that this stays a pure function and both of its answers can
         /// be tested -- that flag is read-only and false in a test run, so a version that consulted
         /// it directly could only ever be tested one way round.</param>
+        /// <param name="privateProperties">see Track</param>
         internal static string FormatForLog(
             string eventName,
             Dictionary<string, string> properties,
-            bool trackingAllowed
+            bool trackingAllowed,
+            IReadOnlyCollection<string> privateProperties = null
         )
         {
             var prefix = trackingAllowed
@@ -125,7 +135,13 @@ namespace Bloom
                 return $"{prefix} {eventName}";
             var pairs = string.Join(
                 ", ",
-                properties.OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}")
+                properties
+                    .OrderBy(p => p.Key)
+                    .Select(p =>
+                        privateProperties?.Contains(p.Key) == true
+                            ? $"{p.Key}=({p.Value.Length} characters)"
+                            : $"{p.Key}={p.Value}"
+                    )
             );
             return $"{prefix} {eventName} -- {pairs}";
         }

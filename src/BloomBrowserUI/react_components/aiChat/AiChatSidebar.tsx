@@ -1,0 +1,313 @@
+import { css } from "@emotion/react";
+import * as React from "react";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import CloseIcon from "@mui/icons-material/Close";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import { Button, IconButton, ThemeProvider } from "@mui/material";
+import {
+    kBloomBlueTextBackground,
+    kDarkestBackground,
+    kPanelBackground,
+    kUiFontStack,
+} from "../../bloomMaterialUITheme";
+import { post, postJson } from "../../utils/bloomApi";
+import { AiAssistantId, useAiChatConversation } from "./aiChatConversation";
+import { ExperimentalBadge } from "../experimentalBadge";
+import { useGetFeatureStatus } from "../featureStatus";
+import { RequiresSubscriptionNotice } from "../requiresSubscription";
+import { AiChatComposer } from "./AiChatComposer";
+import { AiChatMessages } from "./AiChatMessages";
+import { AiChatSettings } from "./AiChatSettings";
+import { AiChatUsage } from "./AiChatUsage";
+import { OpenRouterCreditInChat } from "./OpenRouterCredit";
+import { NewChatIcon } from "./NewChatIcon";
+import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
+import {
+    setAiChatOpen,
+    useAiChatOpen,
+    wasAiChatOpenedByPerson,
+} from "./aiChatOpen";
+
+const kAiChatSidebarWidth = 380;
+
+// See FeatureRegistry.cs.
+const kFeatureName = "AiChat";
+
+// The panel at the right of Bloom's window in which a person talks with their own AI (Claude,
+// ChatGPT/Codex, Gemini, or a model of OpenRouter) about their books. AiChatApi.cs runs the AI and keeps the conversation.
+// While this is a prototype, the strings in this folder are not localized.
+export const AiChatSidebar: React.FunctionComponent = () => {
+    // Nothing shows until the person has turned on this experimental feature in the settings.
+    return useGetFeatureStatus(kFeatureName)?.visible ? <TabOrSidebar /> : null;
+};
+
+const TabOrSidebar: React.FunctionComponent = () => {
+    const open = useAiChatOpen();
+    if (open === undefined) return null;
+    // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
+    // the chat.
+    return open ? <OpenSidebar /> : <OpenerTab />;
+};
+
+// The tab that opens the sidebar. It lies over the right edge of whatever Bloom is showing, so that it
+// takes no room from it. It is low because the Edit tab's toolbox is
+// usually empty there. The parent must be positioned.
+const OpenerTab: React.FunctionComponent = () => (
+    <button
+        type="button"
+        data-testid="ai-helper-tab"
+        onClick={() => {
+            setAiChatOpen(true);
+            // For analytics. Not when the sidebar mounts, since it also does that by itself when
+            // Bloom has remembered that it was open.
+            post("aiChat/opened");
+        }}
+        css={css`
+            position: absolute;
+            right: 0;
+            bottom: 90px;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            writing-mode: vertical-rl;
+            width: 28px;
+            padding: 14px 0;
+            border: none;
+            border-radius: 8px 0 0 8px;
+            background: ${kBloomBlueTextBackground};
+            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+            color: white;
+            font-family: ${kUiFontStack};
+            font-size: 13px;
+            cursor: pointer;
+            &:hover {
+                filter: brightness(1.15);
+            }
+            &:focus-visible {
+                outline: 2px solid white;
+                outline-offset: -3px;
+            }
+            svg {
+                font-size: 17px;
+            }
+        `}
+    >
+        <AutoAwesomeIcon />
+        AI Helper
+    </button>
+);
+
+// What the sidebar shows instead of a chat while the open collection is a Team Collection.
+const NotInTeamCollections: React.FunctionComponent = () => (
+    <div
+        data-testid="ai-chat-not-in-team-collections"
+        css={css`
+            padding: 20px 16px;
+        `}
+    >
+        The AI Helper does not work with Team Collections yet.
+        <div
+            css={css`
+                margin-top: 8px;
+                color: ${kChatQuietText};
+            `}
+        >
+            You can use it in a collection that is not a Team Collection.
+        </div>
+    </div>
+);
+
+const OpenSidebar: React.FunctionComponent = () => {
+    const conversation = useAiChatConversation();
+    const [settingsOpen, setSettingsOpen] = React.useState(false);
+    const featureStatus = useGetFeatureStatus(kFeatureName);
+    const canUseAi =
+        !!featureStatus?.enabled &&
+        !!conversation &&
+        !conversation.inTeamCollection;
+
+    // Start the AI when the person opens the sidebar, so that it can read the guide while they are still
+    // thinking about what to say. That uses some of their plan, so when the sidebar only appears because it
+    // was open the last time, we wait until they go to the box for messages. This is an effect because it reacts
+    // to the state that we get from C#. After a problem, the person has to start it again.
+    const [isWanted, setIsWanted] = React.useState(wasAiChatOpenedByPerson);
+    const shouldStart =
+        isWanted &&
+        canUseAi &&
+        !!conversation.assistant &&
+        conversation.status === "off" &&
+        // There can be an offer to undo what an AI was doing when Bloom closed.
+        !conversation.messages.some((m) => m.kind === "problem");
+    React.useEffect(() => {
+        if (shouldStart) post("aiChat/start");
+    }, [shouldStart]);
+
+    if (!conversation || !featureStatus) return null;
+
+    const choose = (assistant: AiAssistantId, account: string) => {
+        // Choosing the one that we are using must not lose the conversation.
+        if (
+            assistant !== conversation.assistant ||
+            account !== conversation.account
+        )
+            postJson("aiChat/choose", { assistant, account });
+    };
+    const showSettings = settingsOpen || !conversation.assistant;
+
+    let content: React.ReactNode;
+    if (conversation.inTeamCollection) {
+        // This comes before the subscription, which would not help here.
+        content = <NotInTeamCollections />;
+    } else if (!featureStatus.enabled) {
+        content = (
+            <div
+                css={css`
+                    margin: 40px auto;
+                `}
+            >
+                <RequiresSubscriptionNotice
+                    darkTheme={true}
+                    featureName={kFeatureName}
+                />
+            </div>
+        );
+    } else if (showSettings) {
+        content = (
+            <AiChatSettings
+                chosen={conversation.assistant}
+                chosenAccount={conversation.account}
+                notice={conversation.notice}
+                models={conversation.models}
+                status={conversation.status}
+                choose={choose}
+            />
+        );
+    } else {
+        content = (
+            <>
+                <AiChatMessages conversation={conversation} />
+                <AiChatComposer
+                    status={conversation.status}
+                    unsent={conversation.unsent}
+                    focusAtOnce={isWanted}
+                    onUse={() => setIsWanted(true)}
+                />
+                <AiChatUsage usage={conversation.usage} />
+                {conversation.credit && (
+                    <OpenRouterCreditInChat credit={conversation.credit} />
+                )}
+            </>
+        );
+    }
+
+    return (
+        <ThemeProvider theme={aiChatTheme}>
+            <aside
+                aria-label="Chat with your AI"
+                data-testid="ai-chat-sidebar"
+                css={css`
+                    width: ${kAiChatSidebarWidth}px;
+                    flex-shrink: 0;
+                    box-sizing: border-box;
+                    height: 100%;
+                    display: flex;
+                    flex-direction: column;
+                    // Sets it off from the Edit tab's toolbox, which is the same grey.
+                    border-left: 4px solid ${kDarkestBackground};
+                    background: ${kPanelBackground};
+                    color: ${kChatText};
+                    color-scheme: dark;
+                    font-family: ${kUiFontStack};
+                    font-size: 14px;
+                    line-height: 1.45;
+                    animation: ai-chat-arrive 180ms ease-out;
+                    @keyframes ai-chat-arrive {
+                        from {
+                            opacity: 0;
+                            transform: translateX(24px);
+                        }
+                    }
+                    @media (prefers-reduced-motion: reduce) {
+                        animation: none;
+                    }
+                `}
+            >
+                <header
+                    css={css`
+                        display: flex;
+                        align-items: center;
+                        padding: 8px 6px 4px 16px;
+                    `}
+                >
+                    <div
+                        css={css`
+                            flex: 1;
+                            display: flex;
+                            align-items: center;
+                            gap: 10px;
+                            font-size: 15px;
+                            font-weight: 600;
+                        `}
+                    >
+                        AI Helper
+                        {/* Straight and small, since the heading is low and has buttons beside it. */}
+                        <ExperimentalBadge
+                            css={css`
+                                transform: none;
+                                margin-left: 0;
+                                padding: 1px 6px;
+                                font-size: 11px;
+                            `}
+                        />
+                    </div>
+                    {/* This takes the place of the buttons that belong to the chat. */}
+                    {canUseAi && showSettings && !!conversation.assistant && (
+                        <Button
+                            size="small"
+                            startIcon={<ArrowBackIcon />}
+                            data-testid="ai-chat-settings-done"
+                            onClick={() => setSettingsOpen(false)}
+                        >
+                            Back to chat
+                        </Button>
+                    )}
+                    {/* Until the person has said something, a new chat would be the same as this one. */}
+                    {canUseAi &&
+                        !showSettings &&
+                        conversation.messages.some(
+                            (m) => m.kind === "person",
+                        ) && (
+                            <IconButton
+                                size="small"
+                                title="Start a new chat"
+                                data-testid="ai-chat-new"
+                                onClick={() => post("aiChat/start")}
+                            >
+                                <NewChatIcon fontSize="small" />
+                            </IconButton>
+                        )}
+                    {canUseAi && !showSettings && (
+                        <IconButton
+                            size="small"
+                            title="Settings"
+                            data-testid="ai-chat-settings"
+                            onClick={() => setSettingsOpen(true)}
+                        >
+                            <SettingsOutlinedIcon fontSize="small" />
+                        </IconButton>
+                    )}
+                    <IconButton
+                        size="small"
+                        title="Close"
+                        onClick={() => setAiChatOpen(false)}
+                    >
+                        <CloseIcon fontSize="small" />
+                    </IconButton>
+                </header>
+                {content}
+            </aside>
+        </ThemeProvider>
+    );
+};

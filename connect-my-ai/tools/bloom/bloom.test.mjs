@@ -1,0 +1,220 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { linkToPackage, runCli } from "../lib/testing.mjs";
+import {
+    checkLines,
+    chooseBloom,
+    estimateLines,
+    madeLines,
+    newBloomWithCollection,
+    picturesRequest,
+    refusalMessage,
+} from "./bloom.mjs";
+
+const pictures = [
+    { id: "p1:0", file: "cat.png", where: ["Front Cover", "Page 1"] },
+    { id: "p2:0", file: "dog.png", where: ["Page 2"] },
+];
+
+/** A folder with installed Blooms, each { product, folder, version }, in place of the person's own. */
+function installBlooms(t, blooms) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-installed-"));
+    for (const { product, folder, version } of blooms) {
+        const place = path.join(root, product, folder);
+        fs.mkdirSync(place, { recursive: true });
+        const [major, minor, build] = version.split(".").map(Number);
+        const info = Buffer.alloc(24);
+        info.set([0xbd, 0x04, 0xef, 0xfe, 0, 0, 1, 0]);
+        info.writeUInt16LE(minor, 8);
+        info.writeUInt16LE(major, 10);
+        info.writeUInt16LE(build, 14);
+        fs.writeFileSync(path.join(place, `${product}.exe`), info);
+    }
+    const before = { ...process.env };
+    process.env.LOCALAPPDATA = root;
+    delete process.env.BLOOM_EXE;
+    t.after(() => {
+        process.env.LOCALAPPDATA = before.LOCALAPPDATA;
+        if (before.BLOOM_EXE) process.env.BLOOM_EXE = before.BLOOM_EXE;
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+}
+
+for (const { name, blooms, expected } of [
+    {
+        name: "the newest of the versions that the installer left",
+        blooms: [
+            { product: "Bloom", folder: "app-6.2.9", version: "6.2.9" },
+            { product: "Bloom", folder: "app-6.2.10", version: "6.2.10" },
+        ],
+        expected: "6.2.10",
+    },
+    {
+        name: "the release and not the newer beta",
+        blooms: [
+            { product: "BloomBeta", folder: "current", version: "6.5.1" },
+            { product: "Bloom", folder: "current", version: "6.4.5" },
+        ],
+        expected: "6.4.5",
+    },
+    {
+        name: "the beta when it is all there is, whatever older ones are beside it",
+        blooms: [
+            { product: "BloomBeta", folder: "app-6.2.1", version: "6.2.1" },
+            { product: "BloomBeta", folder: "current", version: "6.5.1" },
+        ],
+        expected: "6.5.1",
+    },
+])
+    test(`which installed Bloom does the work: ${name}`, (t) => {
+        installBlooms(t, blooms);
+        assert.equal(chooseBloom().version, expected);
+    });
+
+test("with two test versions and no release, the person chooses", (t) => {
+    installBlooms(t, [
+        { product: "BloomBeta", folder: "current", version: "6.5.1" },
+        { product: "BloomAlpha", folder: "current", version: "6.6.1" },
+    ]);
+    assert.throws(() => chooseBloom(), /Ask the person which one they use/);
+});
+
+test("while a Bloom that is too old can have the collection open, the person has to close it", () => {
+    const old = { version: "6.6.1", isNewEnough: false };
+    const ours = { version: "6.6.9", isNewEnough: true };
+    const cats = { collectionFolder: "C:/books/Cats" };
+    const dogs = { collectionFolder: "C:/books/Dogs" };
+    const find = (...running) =>
+        newBloomWithCollection(running, "C:\\books\\cats");
+
+    assert.throws(
+        () => find({ ...old, ...cats }),
+        /has "cats" open.* close it.* needs updating/,
+    );
+    assert.throws(() => find(old), /does not say which collection/);
+
+    const openIn = { ...ours, ...cats };
+    assert.equal(find({ ...old, ...dogs }, openIn), openIn);
+    assert.equal(
+        find(old, openIn),
+        openIn,
+        "only one Bloom opens a collection",
+    );
+    assert.equal(find({ ...old, ...dogs }, ours), undefined);
+});
+
+test("the tool runs when it is started through a link to its folder", (t) => {
+    const { out } = runCli(linkToPackage(t), "./tools/bloom/bloom.mjs", [
+        "--help",
+    ]);
+    assert.match(out, /node bloom\.mjs find/);
+});
+
+test("the options become the request that Bloom takes", () => {
+    assert.deepEqual(
+        picturesRequest("run", "D:/books/cat", {
+            tool: "custom",
+            set: ["prompt=Write 2+2=4 on the board"],
+            picture: ["cat.png"],
+            "max-cost": "2.5",
+        }),
+        {
+            action: "run",
+            bookFolder: "D:/books/cat",
+            tool: "custom",
+            // Only the first = separates the name from the value.
+            params: { prompt: "Write 2+2=4 on the board" },
+            model: undefined,
+            pictures: ["cat.png"],
+            maxCostUsd: 2.5,
+        },
+    );
+});
+
+test("without --max-cost, Bloom's own limit applies", () => {
+    const request = picturesRequest("run", "x", { tool: "custom" });
+    assert.equal(request.maxCostUsd, undefined);
+});
+
+test("a wrong option is refused before Bloom is asked", () => {
+    assert.throws(() => picturesRequest("run", "x", {}), /--tool/);
+    assert.throws(
+        () => picturesRequest("run", "x", { tool: "t", set: ["prompt"] }),
+        /name=value/,
+    );
+    assert.throws(
+        () => picturesRequest("run", "x", { tool: "t", "max-cost": "$2" }),
+        /not a number/,
+    );
+});
+
+test("an estimate says what to do when make-pictures would refuse the job", () => {
+    const editor = {
+        costsMoney: true,
+        totalUsd: 1.5,
+        model: { name: "M" },
+        creditLeftUsd: 4,
+        refusal: null,
+    };
+    const report = (refusal) =>
+        estimateLines({ editor: { ...editor, refusal }, pictures }).join("\n");
+    assert.match(report(null), /2 pictures with M: about \$1\.50 in all/);
+    assert.doesNotMatch(report(null), /refuse/);
+    assert.match(
+        report({ reason: "over-limit", message: "Too much." }),
+        /Too much\. .*wait for their yes/,
+    );
+    assert.match(
+        report({ reason: "not-connected", message: "No." }),
+        /asks them to connect/,
+    );
+    // A reason that a later editor adds still says what it is.
+    assert.match(report({ reason: "new", message: "Because." }), /Because\./);
+});
+
+test("a refusal to use pictures says how to go on", () => {
+    assert.equal(
+        refusalMessage({ error: "It changed.", reason: "changed" }),
+        "It changed. If the person wants the new one, run this again with --replace-changed.",
+    );
+    assert.ok(
+        refusalMessage({ error: "x", reason: "needs-lock" }).endsWith(
+            'Run "lock" for it, then run this again.',
+        ),
+    );
+    assert.equal(refusalMessage({ error: "No such book." }), "No such book.");
+});
+
+test("the report of a run gives the file of each picture and names the failures", () => {
+    const lines = madeLines({
+        editor: {
+            spentUsd: 0.02,
+            results: [{ imageId: "p1:0", resultId: "abc" }],
+            failures: [{ imageId: "p2:0", error: "The service was busy." }],
+        },
+        pictures,
+        resultFiles: { abc: "D:/x/abc.png" },
+    }).join("\n");
+    assert.match(lines, /Made 1 of 2, for \$0\.02/);
+    assert.match(lines, /abc  from cat\.png  \(Front Cover, Page 1\)/);
+    assert.match(lines, /D:\/x\/abc\.png/);
+    assert.match(lines, /FAILED: dog\.png: The service was busy\./);
+});
+
+test("the report on a book says where the reasons for leaving out a page are, only when one is left out", () => {
+    const report = (dropped) =>
+        checkLines("C:/Cat", {
+            bloomVersion: "6.6.1",
+            pages: [],
+            dropped,
+            languagesInBook: [],
+            languagesPublished: [],
+        }).join("\n");
+    assert.doesNotMatch(report([]), /shared-books-and-uploading/);
+    const text = report([{ page: "3", id: "x", languagesWithText: ["fr"] }]);
+    assert.match(text, /DROPPED: page 3\. It has text in: fr\./);
+    assert.match(text, /"Why Bloom leaves a page out" in core\/shared-books/);
+});

@@ -16,6 +16,8 @@ jobs[$!]="pnpm install in src/content"
 jobs[$!]="pnpm install in src/BloomBrowserUI"
 dotnet build src/WebView2PdfMaker &
 jobs[$!]="dotnet build src/WebView2PdfMaker"
+node build/get-ai-helper-programs.mjs &
+jobs[$!]="node build/get-ai-helper-programs.mjs (Git and Node for the AI Helper)"
 
 failures=()
 for pid in "${!jobs[@]}"

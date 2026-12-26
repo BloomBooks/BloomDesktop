@@ -15,6 +15,8 @@ import { PublishTabPane } from "../publish/PublishTab/PublishTabPane";
 import { kPanelBackground } from "../bloomMaterialUITheme";
 import { EditTabPane } from "./EditTabPane";
 import { ToastHost } from "../toast/ToastHost";
+import { AiChatSidebar } from "../react_components/aiChat/AiChatSidebar";
+import { LockedBookPane } from "../react_components/aiChat/LockedBookPane";
 import { E2eStepCaption } from "./e2eCaption/E2eStepCaption";
 import { CollectionSettingsDialog } from "../collection/CollectionSettingsDialog";
 import {
@@ -68,9 +70,15 @@ export const App: React.FunctionComponent = () => {
                     flex: 1;
                     min-height: 0;
                     position: relative;
+                    display: flex;
                 `}
             >
-                {renderActiveTab()}
+                {/* While an AI is changing the selected book, the Edit and Publish tabs do nothing. The
+                    Collection tab works, so that the person can go on with another book. */}
+                <LockedBookPane inertUnderLock={activeTab !== "collection"}>
+                    {renderActiveTab()}
+                </LockedBookPane>
+                <AiChatSidebar />
             </div>
             <div id="modal-dialog-container" />
             {/* Here rather than in a tab pane, so Settings can be opened from any tab. */}

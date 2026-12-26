@@ -281,7 +281,7 @@ test("a single book is uploaded, and replaced only when asked", async () => {
                 "--accept-agreements",
                 ...options,
             ],
-            slowed(240000),
+            { timeoutMs: slowed(240000) },
         );
 
     const first = await upload();

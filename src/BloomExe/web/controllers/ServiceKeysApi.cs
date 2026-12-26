@@ -29,10 +29,9 @@ namespace Bloom.web.controllers
     /// own provider ids and neither side changes when it gains a provider.
     ///
     /// These endpoints are registered application-wide rather than per collection, because a
-    /// key belongs to the Windows user and outlives any collection. They are not
-    /// authenticated, which is true of Bloom's whole localhost API; anything that can reach
-    /// the server can read the user's keys, and the server is only reachable from this
-    /// computer.
+    /// key belongs to the Windows user and outlives any collection. Only
+    /// Bloom's own pages may use them (see PagePass). To the rest of Bloom's API, any program
+    /// on this computer has access.
     /// </summary>
     public class ServiceKeysApi
     {
@@ -47,8 +46,15 @@ namespace Bloom.web.controllers
         /// <summary>Wires up the endpoints. See the class comment.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            apiHandler.RegisterEndpointHandler("serviceKeys/key", HandleKey, false);
-            apiHandler.RegisterEndpointHandler("serviceKeys/keys", HandleNamespace, false);
+            void Register(string name, EndpointHandler handler)
+            {
+                var registration = apiHandler.RegisterEndpointHandler(name, handler, false);
+                registration.OnlyForBloomsPages = true;
+                // Or a key could get into a problem report.
+                registration.PostIsPrivate = true;
+            }
+            Register("serviceKeys/key", HandleKey);
+            Register("serviceKeys/keys", HandleNamespace);
         }
 
         /// <summary>

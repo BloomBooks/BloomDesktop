@@ -1,0 +1,299 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+
+namespace Bloom.AiChat
+{
+    /// <summary>
+    /// A conversation with OpenAI's Codex, through its app server. See
+    /// https://learn.chatgpt.com/docs/app-server for the messages.
+    /// </summary>
+    public class CodexAssistant : JsonRpcAssistant
+    {
+        private const int kStartThreadRequest = 1;
+        private const int kListModelsRequest = 2;
+        private const int kUsageRequest = 3;
+        private int _lastRequestId = kUsageRequest;
+
+        private string _threadId;
+        private string _turnId;
+
+        // Whether the person pressed Stop before Codex had told us the id of the turn, which stopping needs.
+        private bool _mustInterruptAtStart;
+        private readonly object _lock = new object();
+
+        // The conversation that a Codex which we have started again must open, or null.
+        private string _threadToGoOnWith;
+
+        // A message that came before Codex had opened the conversation.
+        private Action _sendWhenThreadIsOpen;
+
+        /// <param name="program">a CodexProgram</param>
+        public CodexAssistant(AiProgram program, IAiAssistantListener listener)
+            : base(program, listener)
+        {
+            CanHideFiles = () => ((CodexProgram)program).CanHideFiles(Account);
+            _keysAreHidden = new Lazy<bool>(() => CanHideFiles());
+        }
+
+        /// <summary>Tests replace this, which starts Codex.</summary>
+        internal Func<bool> CanHideFiles;
+
+        // Whether the person's keys are hidden from the commands that the AI runs. See CodexProgram.CanHideFiles.
+        private readonly Lazy<bool> _keysAreHidden;
+
+        protected override IEnumerable<string> GetArguments(string workFolder) =>
+            CodexProgram
+                .MakeArguments(
+                    _keysAreHidden.Value
+                        ? CodexProgram.GetPermissions(workFolder)
+                        : new[] { CodexProgram.kPreferredProtection }
+                )
+                .Prepend("app-server");
+
+        protected override JObject Introduction => IntroduceBloom();
+
+        /// <summary>The parameters of the first request to Codex.</summary>
+        internal static JObject IntroduceBloom() =>
+            new JObject { ["clientInfo"] = JsonRpc.ClientInfo };
+
+        /// <inheritdoc />
+        public override void Send(string text, IReadOnlyList<string> imagePaths)
+        {
+            lock (_lock)
+            {
+                _mustInterruptAtStart = false;
+                if (_threadId == null)
+                    _sendWhenThreadIsOpen = () => StartTurn(text, imagePaths);
+                else
+                    StartTurn(text, imagePaths);
+            }
+        }
+
+        /// <summary>Start Codex again, and have it go on with this conversation. See StartProgramAgain.</summary>
+        protected void GoOnInNewProgram()
+        {
+            lock (_lock)
+            {
+                _threadToGoOnWith = _threadId;
+                _threadId = null;
+                _turnId = null;
+            }
+            StartProgramAgain();
+        }
+
+        private void StartTurn(string text, IReadOnlyList<string> imagePaths)
+        {
+            var input = new JArray(
+                imagePaths.Select(path => new JObject { ["type"] = "localImage", ["path"] = path })
+            );
+            input.Add(new JObject { ["type"] = "text", ["text"] = text });
+            var turn = new JObject
+            {
+                ["threadId"] = _threadId,
+                ["input"] = input,
+                ["model"] = Model,
+                ["effort"] = Thinking,
+            };
+            // This would take the place of the permissions that GetArguments gave.
+            if (!_keysAreHidden.Value)
+                turn["sandboxPolicy"] = new JObject
+                {
+                    ["type"] = "workspaceWrite",
+                    ["writableRoots"] = new JArray(CollectionFolder, WorkFolder),
+                    // The guide's tools talk to this Bloom.
+                    ["networkAccess"] = true,
+                };
+            Request(++_lastRequestId, "turn/start", turn);
+        }
+
+        /// <inheritdoc />
+        public override void Interrupt()
+        {
+            lock (_lock)
+            {
+                _mustInterruptAtStart = _turnId == null;
+                if (_mustInterruptAtStart)
+                    return;
+                Request(
+                    ++_lastRequestId,
+                    "turn/interrupt",
+                    new JObject { ["threadId"] = _threadId, ["turnId"] = _turnId }
+                );
+            }
+        }
+
+        /// <inheritdoc />
+        public override void AskForUsage() =>
+            Request(kUsageRequest, "account/rateLimits/read", new JObject());
+
+        /// <inheritdoc />
+        public override void AnswerPermission(string permissionId, bool allow)
+        {
+            PermissionRequests.TryRemove(permissionId, out var id);
+            Reply(id, new JObject { ["decision"] = allow ? "accept" : "decline" });
+        }
+
+        /// <summary>
+        /// Say in words for the person what Codex says went wrong, and of what kind that is. See
+        /// IAiAssistantListener.OnTurnEnded for the category.
+        /// </summary>
+        protected virtual (string problem, string category) DescribeProblem(string problem) =>
+            (problem, null);
+
+        protected override void HandleError(int id, JObject error)
+        {
+            // An account that pays by use has no limits to tell us.
+            if (id == kUsageRequest)
+                return;
+            var (problem, category) = DescribeProblem((string)error["message"]);
+            if (id is kInitializeRequest or kListModelsRequest or kStartThreadRequest)
+                EndBecauseItCannotStart(problem, category);
+            else
+                Listener.OnTurnEnded(this, problem, category);
+        }
+
+        protected override void HandleResult(int id, JObject result)
+        {
+            switch (id)
+            {
+                case kInitializeRequest:
+                    Notify("initialized");
+                    Request(kListModelsRequest, "model/list", new JObject());
+                    break;
+                case kListModelsRequest:
+                    if (!HandleModels(result["data"]))
+                        return;
+                    var thread = new JObject
+                    {
+                        ["cwd"] = CollectionFolder,
+                        ["approvalPolicy"] = "on-request",
+                        ["approvalsReviewer"] = "user",
+                        // Without what the person set up in Codex for other work.
+                        ["config"] = new JObject
+                        {
+                            ["project_doc_max_bytes"] = 0,
+                            ["features.plugins"] = false,
+                            ["features.hooks"] = false,
+                            ["features.apps"] = false,
+                        },
+                    };
+                    if (!_keysAreHidden.Value)
+                        thread["sandbox"] = "workspace-write";
+                    if (_threadToGoOnWith != null)
+                        thread["threadId"] = _threadToGoOnWith;
+                    Request(
+                        kStartThreadRequest,
+                        _threadToGoOnWith == null ? "thread/start" : "thread/resume",
+                        thread
+                    );
+                    break;
+                case kUsageRequest:
+                    var limits = result["rateLimits"];
+                    Plan = (string)limits["planType"];
+                    Listener.OnUsage(
+                        this,
+                        new[] { limits["primary"], limits["secondary"] }
+                            .OfType<JObject>()
+                            .Select(limit => new AiUsageLimit
+                            {
+                                minutes = (int)limit["windowDurationMins"],
+                                percentUsed = (double)limit["usedPercent"],
+                                resetsAt = (long?)limit["resetsAt"] * 1000,
+                            })
+                            .ToList()
+                    );
+                    break;
+                case kStartThreadRequest:
+                    lock (_lock)
+                    {
+                        _threadId = (string)result["thread"]["id"];
+                        _sendWhenThreadIsOpen?.Invoke();
+                        _sendWhenThreadIsOpen = null;
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Handle the list of the models that the person's account offers. Returns false if none of them is good
+        /// enough.
+        /// </summary>
+        protected virtual bool HandleModels(JToken models) =>
+            // The usual one is not the one that the person's Codex settings name, because that can be one that is no
+            // longer offered, and Codex does not notice that by itself.
+            UseGoodModel(
+                models
+                    .Select(m => new AiModel
+                    {
+                        id = (string)m["id"],
+                        name = (string)m["displayName"],
+                        description = (string)m["description"],
+                        thinkingLevels = ThinkingLevels
+                            .Intersect(
+                                m["supportedReasoningEfforts"]
+                                    .Select(e => (string)e["reasoningEffort"])
+                            )
+                            .ToList(),
+                    })
+                    .ToList(),
+                (string)models.FirstOrDefault(m => (bool)m["isDefault"])?["id"]
+            );
+
+        protected override bool HandleRequest(JToken id, string method, JObject parameters)
+        {
+            if (
+                method != "item/commandExecution/requestApproval"
+                && method != "item/fileChange/requestApproval"
+            )
+                return false;
+            // Codex counts its questions from 0 again after GoOnInNewProgram, and the chat still shows the earlier ones.
+            var permissionId = Guid.NewGuid().ToString();
+            PermissionRequests[permissionId] = id;
+            Listener.OnPermissionNeeded(
+                this,
+                permissionId,
+                (string)parameters["reason"] ?? "Do something outside this collection",
+                (string)parameters["command"] ?? ""
+            );
+            return true;
+        }
+
+        protected override void HandleNotification(string method, JObject parameters)
+        {
+            switch (method)
+            {
+                case "turn/started":
+                    lock (_lock)
+                    {
+                        _turnId = (string)parameters["turn"]["id"];
+                        if (_mustInterruptAtStart)
+                            Interrupt();
+                    }
+                    break;
+                case "item/agentMessage/delta":
+                    AddToText((string)parameters["itemId"], (string)parameters["delta"]);
+                    break;
+                case "item/completed":
+                    var item = parameters["item"];
+                    if ((string)item["type"] == "agentMessage")
+                        Listener.OnText(this, (string)item["id"], (string)item["text"]);
+                    break;
+                case "turn/completed":
+                    _turnId = null;
+                    ForgetTexts();
+                    var turn = parameters["turn"];
+                    var (problem, category) =
+                        (string)turn["status"] == "failed"
+                            ? DescribeProblem(
+                                (string)turn.SelectToken("error.message")
+                                    ?? $"{Program.Name} stopped."
+                            )
+                            : (null, null);
+                    Listener.OnTurnEnded(this, problem, category);
+                    break;
+            }
+        }
+    }
+}

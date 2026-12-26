@@ -1,0 +1,195 @@
+{
+    "id": "command-line",
+    "title": "Bloom.exe commands",
+    "sources": [
+        "src/BloomExe/CLI",
+        "src/BloomExe/Spreadsheet/SpreadsheetExportCommand.cs",
+        "src/BloomExe/Program.cs"
+    ],
+    "entries": [
+        {
+            "id": "cli-processBook",
+            "name": "Bloom.exe processBook: bring changed books up to date and lay out their pages",
+            "says": [
+                "finish books after changing files",
+                "lay out without a window",
+                "headless update",
+                "batch layout from a script",
+                "refresh a book after an edit from outside",
+                "process a book from the terminal"
+            ],
+            "where": "No window: run by a program. `Bloom.exe processBook --help` gives the options",
+            "see": "core/what-bloom-does.md#laying-out-pages",
+            "agent": "command",
+            "how": "through tools/bloom/bloom.mjs finish",
+            "verb": "processBook",
+            "since": "6.6"
+        },
+        {
+            "id": "cli-aiImages",
+            "name": "Bloom.exe aiImages: run the AI Image Editor on a book's pictures",
+            "says": [
+                "redraw pictures without a window",
+                "AI pictures by script",
+                "batch edit images by command"
+            ],
+            "where": "No window: run by a program. `Bloom.exe aiImages --help` gives the options",
+            "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
+            "agent": "command",
+            "how": "through tools/bloom/bloom.mjs make-pictures",
+            "verb": "aiImages",
+            "since": "6.6"
+        },
+        {
+            "id": "cli-createArtifacts",
+            "name": "Bloom.exe createArtifacts: make a BloomPUB, ePUB, .bloomSource file or thumbnails of a book",
+            "says": [
+                "make a bloompub with a program",
+                "epub by command",
+                "publish many books by script",
+                "automate output files",
+                "thumbnails in batch",
+                "terminal export",
+                "generate files without the window",
+                "build bloomSource automatically"
+            ],
+            "where": "No window: run by a program. `Bloom.exe createArtifacts --help` gives the options",
+            "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
+            "agent": "command",
+            "how": "it publishes from a temporary copy, so it does not bring the book itself up to date",
+            "verb": "createArtifacts"
+        },
+        {
+            "id": "cli-hydrate",
+            "name": "Bloom.exe hydrate: apply front and back matter, page size and languages",
+            "says": [
+                "convert a book from another program",
+                "automated conversion",
+                "raw HTML into a finished book",
+                "add covers by script",
+                "headless page size change",
+                "prepare imported content"
+            ],
+            "where": "No window: run by a program. `Bloom.exe hydrate --help` gives the options",
+            "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
+            "agent": "command",
+            "how": "made for converters. It does not know the collection's settings, so use processBook for the person's books",
+            "verb": "hydrate"
+        },
+        {
+            "id": "cli-changeLayout",
+            "name": "Bloom.exe changeLayout: give the pages in all books of a collection the layout of one page",
+            "says": [
+                "same layout for every page of every book",
+                "uniform design in the whole collection",
+                "batch template change",
+                "convert all pages",
+                "apply one page's arrangement everywhere",
+                "mass change"
+            ],
+            "where": "Run by a program or a person, but it shows a message at the end that somebody must close. `Bloom.exe changeLayout --help` gives the options",
+            "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
+            "agent": "command",
+            "verb": "changeLayout",
+            "note": "It leaves out front and back matter, and pages that have more pictures or text boxes than that layout. It refuses a Team Collection."
+        },
+        {
+            "id": "cli-getfonts",
+            "name": "Bloom.exe getfonts: list the fonts of a book",
+            "says": [
+                "which fonts does this book need",
+                "font names by command",
+                "scan a folder for typefaces",
+                "font inventory",
+                "used font families",
+                "script that reports fonts"
+            ],
+            "where": "No window: run by a program. `Bloom.exe getfonts --help` gives the options",
+            "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
+            "agent": "command",
+            "verb": "getfonts"
+        },
+        {
+            "id": "cli-upload",
+            "name": "Bloom.exe upload: upload a book or collections to bloomlibrary.org",
+            "says": [
+                "upload by script",
+                "terminal upload",
+                "automate publishing to the library",
+                "nightly batch upload",
+                "unattended headless upload"
+            ],
+            "where": "No window: run by a program. `Bloom.exe upload --help` gives the options",
+            "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
+            "agent": "command",
+            "how": "only when the person has seen the books and asks for it",
+            "verb": "upload",
+            "feature": "CommandLineBookUpload",
+            "tier": "Pro",
+            "note": "For whole collections the Enterprise tier is needed."
+        },
+        {
+            "id": "cli-login",
+            "name": "Bloom.exe login: sign in to bloomlibrary.org for uploads",
+            "says": [
+                "sign in without opening Bloom",
+                "authenticate a script",
+                "credentials for a script",
+                "account token",
+                "log on from the terminal"
+            ],
+            "where": "No window: run by a program. `Bloom.exe login --help` gives the options",
+            "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
+            "agent": "command",
+            "how": "the person signs in, in the browser window that it opens",
+            "verb": "login",
+            "since": "6.6"
+        },
+        {
+            "id": "cli-download",
+            "name": "Bloom.exe download: download a book by its address on the server",
+            "says": [
+                "fetch a book with a script",
+                "automated fetching",
+                "get many books by script",
+                "download from the terminal",
+                "retrieve from the library server"
+            ],
+            "where": "No window: run by a program. `Bloom.exe download --help` gives the options",
+            "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
+            "agent": "command",
+            "verb": "download"
+        },
+        {
+            "id": "cli-spreadsheetExport",
+            "name": "Bloom.exe spreadsheetExport: export a book to an .xlsx file",
+            "says": [
+                "export to Excel by script",
+                "xlsx from the terminal",
+                "batch extract of text",
+                "automate Excel files",
+                "dump all text",
+                "many books to spreadsheets"
+            ],
+            "where": "No window: run by a program. `Bloom.exe spreadsheetExport --help` gives the options",
+            "see": "core/what-bloom-does.md#calling-bloomexe-yourself",
+            "agent": "command",
+            "verb": "spreadsheetExport"
+        },
+        {
+            "id": "cli-sendFontAnalytics",
+            "name": "Bloom.exe sendFontAnalytics: for the Bloom team's servers",
+            "says": [
+                "font analytics",
+                "font telemetry",
+                "usage statistics of fonts",
+                "internal command",
+                "report font usage"
+            ],
+            "where": "No window: run by a program. `Bloom.exe sendFontAnalytics --help` gives the options",
+            "agent": "command",
+            "verb": "sendFontAnalytics",
+            "note": "It sends data about fonts to the Bloom team. No use for a person's job."
+        }
+    ]
+}

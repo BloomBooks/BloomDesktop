@@ -1,0 +1,1521 @@
+import * as React from "react";
+import { act } from "react";
+import * as ReactDOM from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import * as bloomApi from "../../utils/bloomApi";
+import * as webSockets from "../../utils/WebSocketManager";
+import * as featureStatus from "../featureStatus";
+import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
+import { AiChatComposer } from "./AiChatComposer";
+import { AiChatMessages } from "./AiChatMessages";
+import { AiChatModelChooser } from "./AiChatModelChooser";
+import { AiChatSettings } from "./AiChatSettings";
+import { setAiChatOpen } from "./aiChatOpen";
+import { AiChatSidebar } from "./AiChatSidebar";
+import { AiChatUsage } from "./AiChatUsage";
+import { OpenRouterCreditInChat } from "./OpenRouterCredit";
+import {
+    AiAssistantId,
+    AiChatStatus,
+    IAiAssistantInfo,
+    IAiChatMessage,
+    IAiCredit,
+    IAiModels,
+    IAiSetup,
+    splitIntoParts,
+    useAiChatConversation,
+} from "./aiChatConversation";
+
+let root: ReactDOM.Root | undefined;
+
+function show(element: React.ReactElement): HTMLElement {
+    root = ReactDOM.createRoot(getTestRoot());
+    act(() => root!.render(element));
+    return getTestRoot();
+}
+
+beforeEach(() => {
+    vi.spyOn(bloomApi, "postBoolean").mockImplementation(
+        () => undefined as never,
+    );
+});
+
+afterEach(() => {
+    act(() => root?.unmount());
+    root = undefined;
+    removeTestRoot();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+describe("splitIntoParts", () => {
+    it("shows a path on a line of its own, between the words around it", () => {
+        expect(
+            splitIntoParts("Here it is:\n\nC:\\work\\page 1.png\n\nDone."),
+        ).toEqual([
+            { kind: "words", text: "Here it is:" },
+            { kind: "picture", path: "C:\\work\\page 1.png" },
+            { kind: "words", text: "Done." },
+        ]);
+    });
+
+    it.each([
+        "`C:\\work\\a.html`",
+        "[the page](C:/work/a.html)",
+        "- file:///C:/work/a.html",
+    ])("sees a web page through the decoration of %s", (line) => {
+        const parts = splitIntoParts(line);
+        expect(parts.length).toBe(1);
+        expect(parts[0].kind).toBe("webPage");
+    });
+
+    it.each([
+        ["file:///C:/my%20work/a%231.png", "C:/my work/a#1.png"],
+        ["file:///C:/work/100% sure.png", "C:/work/100% sure.png"],
+        ["C:/work/a%20b.png", "C:/work/a%20b.png"],
+    ])("gives the path of the file for %s", (line, path) => {
+        expect(splitIntoParts(line)).toEqual([{ kind: "picture", path }]);
+    });
+
+    it("leaves a path inside a sentence alone", () => {
+        const text = "I saved C:\\work\\a.png for you";
+        expect(splitIntoParts(text)).toEqual([{ kind: "words", text }]);
+    });
+});
+
+it("getBloomLocalFileUrl encodes what a URL cannot hold", () => {
+    expect(bloomApi.getBloomLocalFileUrl("C:\\my work\\a#1.png")).toBe(
+        "/bloom/C%3A/my%20work/a%231.png",
+    );
+});
+
+describe("AiChatMessages", () => {
+    const message = (
+        id: string,
+        kind: IAiChatMessage["kind"],
+        more?: Partial<IAiChatMessage>,
+    ): IAiChatMessage => ({ id, kind, text: id, images: [], ...more });
+
+    const showMessages = (
+        messages: IAiChatMessage[],
+        assistant: AiAssistantId = "claude",
+        status: AiChatStatus = "idle",
+    ) =>
+        show(
+            <AiChatMessages
+                conversation={{
+                    assistant,
+                    assistantName: "Some AI",
+                    account: "",
+                    status,
+                    messages,
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                }}
+            />,
+        );
+
+    beforeEach(() => {
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+    });
+
+    it("makes links only of web pages and email addresses in what an AI says", () => {
+        const post = vi
+            .spyOn(bloomApi, "postString")
+            .mockImplementation(() => undefined as never);
+        const page = showMessages([
+            message("a", "assistant", {
+                text: [
+                    "See [this](https://example.com/a), www.example.com, <mailto:a@example.com>",
+                    "or [this](C:/Windows/System32/calc.exe), [this](<C:\\work\\a.bat>), <C:/work/a.lnk>,",
+                    "[this](file:///C:/work/a.cmd), [this](\\\\server\\share\\a.exe), [this](//server/share/a.exe),",
+                    "[this](ms-settings:display), [this](a.exe), [this][1] and ![this](C:/work/a.exe).",
+                    "",
+                    "[1]: C:/work/b.exe",
+                ].join("\n"),
+            }),
+        ]);
+        const links = Array.from(page.querySelectorAll("a"));
+        expect(links.map((a) => a.getAttribute("href"))).toEqual([
+            "https://example.com/a",
+            "http://www.example.com",
+            "mailto:a@example.com",
+        ]);
+        expect(page.querySelectorAll("img[src*='exe']").length).toBe(0);
+        act(() => links[0].click());
+        expect(post.mock.calls).toEqual([["link", "https://example.com/a"]]);
+    });
+
+    it("offers Undo only for the latest change that is not undone", () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(() => undefined as never);
+        const page = showMessages([
+            message("first", "assistant", { undo: "available" }),
+            message("second", "assistant", { undo: "available" }),
+            message("third", "assistant", { undo: "undone" }),
+        ]);
+        const buttons = page.querySelectorAll<HTMLElement>(
+            '[data-testid="ai-chat-undo"]',
+        );
+        expect(buttons.length).toBe(1);
+        act(() => buttons[0].click());
+        expect(post).toHaveBeenCalledWith("aiChat/undo", {
+            id: "second",
+            overwriteLaterEdits: false,
+        });
+    });
+
+    it("asks before it also undoes what the person changed", () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(() => undefined as never);
+        const page = showMessages([
+            message("a", "assistant", { undo: "changedSince" }),
+        ]);
+        expect(page.textContent).toContain("You have changed this book");
+        act(() =>
+            page
+                .querySelector<HTMLElement>('[data-testid="ai-chat-undo"]')!
+                .click(),
+        );
+        expect(post).toHaveBeenCalledWith("aiChat/undo", {
+            id: "a",
+            overwriteLaterEdits: true,
+        });
+    });
+
+    it("offers no Undo while the AI may be changing the same books", () => {
+        const button = showMessages(
+            [message("a", "assistant", { undo: "available" })],
+            "claude",
+            "working",
+        ).querySelector<HTMLButtonElement>('[data-testid="ai-chat-undo"]')!;
+        expect(button.disabled).toBe(true);
+    });
+
+    it("cannot be told to undo again while it is undoing", () => {
+        const button = showMessages(
+            [message("a", "assistant", { undo: "undoing" })],
+            "claude",
+            "undoing",
+        ).querySelector<HTMLButtonElement>('[data-testid="ai-chat-undo"]')!;
+        expect(button.disabled).toBe(true);
+        expect(button.textContent).toBe("Undoing…");
+    });
+
+    describe("feedback", () => {
+        const find = (page: HTMLElement, testId: string) =>
+            page.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+        const showAnswer = () => {
+            const post = vi
+                .spyOn(bloomApi, "postJson")
+                .mockImplementation(() => undefined as never);
+            const page = showMessages([
+                message("greeting", "assistant"),
+                message("a", "assistant", { feedback: "offered" }),
+            ]);
+            expect(
+                page.querySelectorAll('[data-testid="ai-chat-happy"]').length,
+            ).toBe(1);
+            const click = (testId: string) =>
+                act(() => find(page, testId)!.click());
+            return { post, page, click };
+        };
+
+        it("asks nothing when the person is happy", () => {
+            const { post, page, click } = showAnswer();
+            click("ai-chat-happy");
+            expect(post.mock.calls).toEqual([
+                ["aiChat/feedback", { id: "a", feeling: "happy" }],
+            ]);
+            expect(find(page, "ai-chat-ask-feedback")).toBeNull();
+        });
+
+        it.each([
+            ["ai-chat-send-feedback", [["aiChat/reportProblem", { id: "a" }]]],
+            ["ai-chat-no-feedback", []],
+            [
+                "ai-chat-happy",
+                [["aiChat/feedback", { id: "a", feeling: "happy" }]],
+            ],
+        ])(
+            "asks once when the person is sad, and %s ends the question",
+            (answer, expectedPosts) => {
+                const { post, page, click } = showAnswer();
+                click("ai-chat-sad");
+                expect(post.mock.calls).toEqual([
+                    ["aiChat/feedback", { id: "a", feeling: "sad" }],
+                ]);
+                expect(find(page, "ai-chat-ask-feedback")).not.toBeNull();
+                post.mockClear();
+
+                click(answer);
+
+                expect(post.mock.calls).toEqual(expectedPosts);
+                expect(find(page, "ai-chat-ask-feedback")).toBeNull();
+            },
+        );
+    });
+
+    it("puts Claude's symbol beside the first of its messages in a row, and never beside Codex's", () => {
+        const messages = [
+            message("a", "assistant"),
+            message("b", "assistant"),
+            message("c", "person"),
+            message("d", "assistant"),
+        ];
+        const avatars = '[data-testid="claude-avatar"]';
+        expect(showMessages(messages).querySelectorAll(avatars).length).toBe(2);
+        act(() => root!.unmount());
+        expect(
+            showMessages(messages, "codex").querySelectorAll(avatars).length,
+        ).toBe(0);
+    });
+});
+
+describe("AiChatSidebar", () => {
+    it("tells Bloom that it was opened when the person clicks the tab, not when it appears by itself", () => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(bloomApi, "get").mockImplementation(() => undefined as never);
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+        } as featureStatus.FeatureStatus);
+        setAiChatOpen(true);
+        show(<AiChatSidebar />);
+        expect(post).not.toHaveBeenCalled();
+        act(() => root!.unmount());
+
+        setAiChatOpen(false);
+        const page = show(<AiChatSidebar />);
+        act(() =>
+            page
+                .querySelector<HTMLElement>('[data-testid="ai-helper-tab"]')!
+                .click(),
+        );
+        expect(post.mock.calls).toEqual([["aiChat/opened"]]);
+    });
+
+    it.each([
+        ["in a Team Collection says so and starts no AI", true],
+        ["in another collection starts the AI", false],
+    ])("%s", (_, inTeamCollection) => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+            callback({
+                data: {
+                    assistant: "claude",
+                    status: "off",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection,
+                },
+            } as never),
+        );
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+            enabled: true,
+        } as featureStatus.FeatureStatus);
+        setAiChatOpen(true);
+        const page = show(<AiChatSidebar />);
+
+        const has = (selector: string) => !!page.querySelector(selector);
+        expect(has('[data-testid="ai-chat-sidebar"]')).toBe(true);
+        expect(has('[data-testid="ai-chat-not-in-team-collections"]')).toBe(
+            inTeamCollection,
+        );
+        expect(has("textarea")).toBe(!inTeamCollection);
+        expect(has('[data-testid="ai-chat-settings"]')).toBe(!inTeamCollection);
+        expect(post.mock.calls.map((call) => call[0])).toEqual(
+            inTeamCollection ? [] : ["aiChat/start"],
+        );
+    });
+});
+
+describe("AiChatSidebar as an experimental feature", () => {
+    it.each<[string, Partial<featureStatus.FeatureStatus> | undefined]>([
+        ["Bloom has not said whether it is on", undefined],
+        ["it is off", { visible: false, enabled: true }],
+        ["it is off, without the subscription", {}],
+    ])("shows and asks nothing while %s", (_, status) => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        const get = vi
+            .spyOn(bloomApi, "get")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue(
+            status as featureStatus.FeatureStatus,
+        );
+        // The person had it open before they turned it off.
+        setAiChatOpen(true);
+
+        expect(show(<AiChatSidebar />).childElementCount).toBe(0);
+        expect(get).not.toHaveBeenCalled();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it("that is on says which subscription it needs, and starts no AI without it", () => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+            callback({
+                data: {
+                    assistant: "claude",
+                    status: "off",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                },
+            } as never),
+        );
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+            enabled: false,
+        } as featureStatus.FeatureStatus);
+        setAiChatOpen(true);
+        const page = show(<AiChatSidebar />);
+
+        expect(
+            page.querySelector('[data-testid="ai-chat-sidebar"]')?.textContent,
+        ).toContain("Subscription.RequiredTierForFeatureSentence");
+        expect(page.querySelector("textarea")).toBeNull();
+        expect(post).not.toHaveBeenCalled();
+    });
+});
+
+describe("AiChatSidebar that was left open", () => {
+    // Bloom remembers this, and shows the sidebar by itself the next time.
+    const showLeft = async (
+        isOpen: boolean,
+        messages: IAiChatMessage[] = [],
+    ): Promise<[HTMLElement, () => unknown[]]> => {
+        vi.resetModules();
+        const { AiChatSidebar: FreshSidebar } = await import("./AiChatSidebar");
+        const api = await import("../../utils/bloomApi");
+        const status = await import("../featureStatus");
+        const post = vi
+            .spyOn(api, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(api, "get").mockImplementation((url, callback) =>
+            callback({
+                data:
+                    url === "aiChat/isOpen"
+                        ? isOpen
+                        : {
+                              assistant: "claude",
+                              status: "off",
+                              messages,
+                              usage: [],
+                              models: { models: [], model: "", thinking: "" },
+                              inTeamCollection: false,
+                          },
+            } as never),
+        );
+        vi.spyOn(status, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+            enabled: true,
+        } as featureStatus.FeatureStatus);
+        return [
+            show(<FreshSidebar />),
+            () => post.mock.calls.map((call) => call[0]),
+        ];
+    };
+
+    it("starts no AI until the person goes to the box for messages", async () => {
+        const [page, posted] = await showLeft(true);
+        const input = page.querySelector("textarea")!;
+        expect(document.activeElement).not.toBe(input);
+        expect(posted()).toEqual([]);
+
+        act(() => input.focus());
+        expect(posted()).toEqual(["aiChat/start"]);
+    });
+
+    it("offers to undo what an AI was doing when Bloom closed, and starts no AI for that", async () => {
+        const [page, posted] = await showLeft(true, [
+            {
+                id: "a",
+                kind: "assistant",
+                text: "Bloom closed before I was done",
+                images: [],
+                undo: "available",
+            },
+        ]);
+        expect(
+            page.querySelector('[data-testid="ai-chat-undo"]'),
+        ).not.toBeNull();
+        expect(posted()).toEqual([]);
+
+        act(() => page.querySelector("textarea")!.focus());
+        expect(posted()).toEqual(["aiChat/start"]);
+    });
+
+    it("stays closed if Bloom says so", async () => {
+        const [page] = await showLeft(false);
+        expect(
+            page.querySelector('[data-testid="ai-chat-sidebar"]'),
+        ).toBeNull();
+        expect(
+            page.querySelector('[data-testid="ai-helper-tab"]'),
+        ).not.toBeNull();
+    });
+
+    it("tells Bloom when the person opens or closes it", () => {
+        setAiChatOpen(true);
+        setAiChatOpen(false);
+        expect(vi.mocked(bloomApi.postBoolean).mock.calls).toEqual([
+            ["aiChat/isOpen", true],
+            ["aiChat/isOpen", false],
+        ]);
+    });
+});
+
+describe("AiChatSidebar's settings", () => {
+    it("take the place of the chat until the person goes back, and choosing another AI does not close them", () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(() => undefined as never);
+        const account = {
+            id: "",
+            email: "ann@home.org",
+            offersGoodModel: true,
+        };
+        vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([false, vi.fn()]);
+        vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+            if (url === "aiChat/conversation")
+                callback({
+                    data: {
+                        assistant: "claude",
+                        account: "",
+                        status: "idle",
+                        messages: [],
+                        usage: [],
+                        models: { models: [], model: "", thinking: "" },
+                        inTeamCollection: false,
+                    },
+                } as never);
+            if (url === "aiChat/assistants")
+                callback({
+                    data: ["claude", "gemini"].map((id) => ({
+                        id,
+                        installed: true,
+                        accounts: [account],
+                    })),
+                } as never);
+        });
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+            enabled: true,
+        } as featureStatus.FeatureStatus);
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+        vi.useFakeTimers();
+        setAiChatOpen(true);
+        const page = show(<AiChatSidebar />);
+        const find = (testId: string) =>
+            page.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+        const click = (testId: string) => act(() => find(testId)!.click());
+        const radio = (index: number) =>
+            page.querySelectorAll<HTMLElement>('input[type="radio"]')[index];
+
+        click("ai-chat-settings");
+        expect(find("ai-chat-messages")).toBeNull();
+        expect(find("ai-chat-settings")).toBeNull();
+        act(() => radio(1).click());
+        act(() => vi.runAllTimers());
+        expect(post.mock.calls).toEqual([
+            ["aiChat/choose", { assistant: "gemini", account: "" }],
+        ]);
+        expect(find("ai-chat-messages")).toBeNull();
+
+        click("ai-chat-settings-done");
+        expect(find("ai-chat-messages")).not.toBeNull();
+        expect(find("ai-chat-settings")).not.toBeNull();
+        vi.useRealTimers();
+    });
+});
+
+describe("AiChatSettings", () => {
+    it.each([true, false])(
+        "shows whether chats go to the developers (%s), and lets the person change that",
+        (sends) => {
+            vi.spyOn(bloomApi, "get").mockImplementation(
+                () => undefined as never,
+            );
+            const setSends = vi.fn();
+            const useApiBoolean = vi
+                .spyOn(bloomApi, "useApiBoolean")
+                .mockReturnValue([sends, setSends]);
+            const page = show(
+                <AiChatSettings
+                    chosen="claude"
+                    chosenAccount=""
+                    models={{ models: [], model: "", thinking: "" }}
+                    status="idle"
+                    choose={vi.fn()}
+                />,
+            );
+            const box = page.querySelector<HTMLInputElement>(
+                '[data-testid="ai-chat-send-transcripts"] input',
+            )!;
+            expect(useApiBoolean).toHaveBeenCalledWith(
+                "aiChat/sendTranscripts",
+                false,
+            );
+            expect(box.checked).toBe(sends);
+
+            act(() => box.click());
+
+            expect(setSends.mock.calls).toEqual([[!sends]]);
+        },
+    );
+
+    describe("cards", () => {
+        const assistant = (
+            id: AiAssistantId,
+            more?: Partial<IAiAssistantInfo>,
+        ): IAiAssistantInfo => ({
+            id,
+            name: {
+                claude: "Claude Code",
+                codex: "ChatGPT/Codex",
+                gemini: "Gemini",
+                openrouter: "OpenRouter",
+            }[id],
+            installed: true,
+            accounts: [],
+            asksBeforeEachStep: false,
+            ...more,
+        });
+        const kWork = {
+            id: "C:\\work",
+            email: "ann@work.org",
+            plan: "plus",
+            offersGoodModel: true,
+        };
+        const kHome = {
+            id: "C:\\home",
+            email: "ann@home.org",
+            plan: "free",
+            offersGoodModel: true,
+        };
+
+        // What Bloom finds, which a test can change before Bloom looks again.
+        let found: IAiAssistantInfo[];
+        let tellSetup: (data: unknown) => void;
+        let tellDescribed: () => void;
+
+        const kNoModels = { models: [], model: "", thinking: "" };
+        const kModels: IAiModels = {
+            models: [
+                {
+                    id: "big",
+                    name: "Big",
+                    description: "For hard work",
+                    thinkingLevels: ["low", "max"],
+                },
+            ],
+            model: "big",
+            thinking: "low",
+        };
+
+        const showSettings = (
+            assistants: IAiAssistantInfo[],
+            models: IAiModels = kNoModels,
+            status: AiChatStatus = "idle",
+        ) => {
+            found = assistants;
+            vi.useFakeTimers();
+            vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([
+                false,
+                vi.fn(),
+            ]);
+            vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+                if (url === "aiChat/assistants")
+                    callback({ data: found } as never);
+            });
+            vi.spyOn(
+                webSockets,
+                "useSubscribeToWebSocketForObject",
+            ).mockImplementation((_context, event, listener) => {
+                if (event === "described")
+                    tellDescribed = listener as () => void;
+                else tellSetup = listener as (data: unknown) => void;
+            });
+            const post = vi
+                .spyOn(bloomApi, "postString")
+                .mockImplementation(() => undefined as never);
+            const postJson = vi
+                .spyOn(bloomApi, "postJson")
+                .mockImplementation(() => undefined as never);
+            const choose = vi.fn();
+            const page = show(
+                <AiChatSettings
+                    chosen="codex"
+                    chosenAccount={kWork.id}
+                    models={models}
+                    status={status}
+                    choose={choose}
+                />,
+            );
+            const radios = () =>
+                Array.from(
+                    page.querySelectorAll<HTMLInputElement>(
+                        'input[type="radio"]',
+                    ),
+                );
+            const find = (testId: string) =>
+                page.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+            return { page, post, postJson, choose, radios, find };
+        };
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("has one for each account, and one for each AI without an account, which cannot be chosen", () => {
+            const { page, radios } = showSettings([
+                assistant("claude", { installed: false }),
+                assistant("codex", { accounts: [kWork, kHome] }),
+                assistant("gemini"),
+            ]);
+            expect(radios().map((r) => [r.checked, r.disabled])).toEqual([
+                [false, true],
+                [true, false],
+                [false, false],
+                [false, true],
+            ]);
+            // A person who cannot see the card hears which account it is.
+            expect(radios()[2].labels![0].textContent).toContain(
+                "ann@home.org · Free plan",
+            );
+            expect(page.querySelector('[role="radiogroup"]')).not.toBeNull();
+        });
+
+        it.each<[AiAssistantId, string | undefined, string]>([
+            ["claude", "team", "Anthropic"],
+            ["codex", "plus", "OpenAI"],
+            ["codex", "free", "OpenAI"],
+            ["gemini", "pro", "Google"],
+            [
+                "gemini",
+                "free",
+                "Google. The free plan is enough for a few jobs a week.",
+            ],
+            // Such as an account with a key, which may have no plan at all.
+            ["claude", undefined, "Anthropic. Needs a paid Claude plan."],
+        ])(
+            "of %s with the plan %s does not say what the person needs to begin",
+            (id, plan, expected) => {
+                const { find } = showSettings([
+                    assistant(id, {
+                        accounts: [
+                            {
+                                id: "",
+                                email: "ann@home.org",
+                                plan,
+                                offersGoodModel: true,
+                            },
+                        ],
+                    }),
+                ]);
+                const lines = find(`ai-chat-card-${id}`)!.querySelectorAll(
+                    "label > div > div",
+                );
+                expect(lines[lines.length - 1].textContent).toBe(expected);
+            },
+        );
+
+        it("without an account says what the person needs to begin", () => {
+            const { find } = showSettings([assistant("codex")]);
+            expect(find("ai-chat-card-codex")!.textContent).toContain(
+                "OpenAI. Needs a paid ChatGPT plan.",
+            );
+        });
+
+        it("tells the choice when it has settled, and not each card that the arrow keys pass", () => {
+            const { choose, radios } = showSettings([
+                assistant("claude", { accounts: [kHome] }),
+                assistant("codex", { accounts: [kWork, kHome] }),
+            ]);
+            act(() => radios()[0].click());
+            expect(radios()[0].checked).toBe(true);
+            act(() => radios()[2].click());
+            expect(radios()[2].checked).toBe(true);
+            expect(choose).not.toHaveBeenCalled();
+
+            act(() => vi.runAllTimers());
+
+            expect(choose.mock.calls).toEqual([["codex", kHome.id]]);
+        });
+
+        const findModels = (page: HTMLElement) =>
+            page.querySelector('[data-testid="ai-chat-model"]');
+        const kTwo = [
+            assistant("claude", { accounts: [kHome] }),
+            assistant("codex", { accounts: [kWork] }),
+        ];
+
+        it("holds the choice of models when it is chosen, and says so while Bloom does not know them yet", () => {
+            const { page, radios, find } = showSettings(kTwo, kModels);
+            const codex = find("ai-chat-card-codex")!;
+            expect(codex.contains(findModels(page))).toBe(true);
+            expect(codex.textContent).toContain("For hard work");
+
+            act(() => radios()[0].click());
+            // Those that we have are not Claude's.
+            const ofClaude = find("ai-chat-card-claude")!.querySelector(
+                '[role="group"]',
+            )!;
+            expect(ofClaude.getAttribute("aria-busy")).toBe("true");
+            expect(ofClaude.textContent).toContain(
+                "Asking Claude Code for its models",
+            );
+            act(() => vi.runAllTimers());
+            expect(
+                page.querySelectorAll('[data-testid="ai-chat-model"]').length,
+            ).toBe(1);
+        });
+
+        it("does not wait for the models of an AI that could not start", () => {
+            const { page } = showSettings(kTwo, kNoModels, "off");
+            expect(findModels(page)).toBeNull();
+        });
+
+        it("is not chosen by a click or a key in the choice of models", () => {
+            const { page, choose, radios } = showSettings(kTwo, kModels);
+            const box = page.querySelector<HTMLElement>(
+                '[data-testid="ai-chat-thinking"] [role="combobox"]',
+            )!;
+            act(() => {
+                box.focus();
+                box.dispatchEvent(
+                    new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+                );
+                box.click();
+            });
+            const option =
+                document.querySelector<HTMLElement>('[role="option"]')!;
+            act(() => {
+                option.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowUp",
+                        bubbles: true,
+                    }),
+                );
+                vi.advanceTimersByTime(5000);
+            });
+            expect(choose).not.toHaveBeenCalled();
+            expect(radios().map((r) => r.checked)).toEqual([false, true]);
+            // A click on the label chooses the card.
+            expect(box.closest("label")).toBeNull();
+        });
+
+        it("tells the choice at once when the person leaves the settings", () => {
+            const { choose, radios } = showSettings([
+                assistant("claude", { accounts: [kHome] }),
+                assistant("codex", { accounts: [kWork] }),
+            ]);
+            act(() => radios()[0].click());
+            act(() => root!.unmount());
+            root = undefined;
+            act(() => vi.runAllTimers());
+            expect(choose.mock.calls).toEqual([["claude", kHome.id]]);
+        });
+
+        it("offers to install, and then to sign in", () => {
+            const { post, postJson, find } = showSettings([
+                assistant("claude", { installed: false }),
+                assistant("gemini"),
+            ]);
+            act(() => find("ai-chat-install-claude")!.click());
+            expect(post.mock.calls).toEqual([["aiChat/install", "claude"]]);
+            act(() => find("ai-chat-sign-in-gemini")!.click());
+            expect(postJson.mock.calls).toEqual([
+                ["aiChat/signIn", { assistant: "gemini", account: null }],
+            ]);
+        });
+
+        it.each([true, false])(
+            "of an account can be chosen only if its models are good enough: %s",
+            (isGood) => {
+                const { page, radios, find } = showSettings([
+                    assistant("codex", {
+                        accounts: [
+                            kWork,
+                            { ...kHome, offersGoodModel: isGood },
+                        ],
+                    }),
+                ]);
+                expect(radios()[1].disabled).toBe(!isGood);
+                const other = find("ai-chat-other-account-codex");
+                expect(!!other).toBe(!isGood);
+                if (isGood) return;
+                expect(page.textContent).toContain(
+                    "come with the free plan are not good enough for working on books. You need a paid ChatGPT plan.",
+                );
+            },
+        );
+
+        it("says that another account replaces this one before it lets the person sign in, also when they try again", () => {
+            const { page, postJson, find } = showSettings([
+                assistant("codex", {
+                    accounts: [{ ...kHome, offersGoodModel: false }],
+                }),
+            ]);
+            const kWarning = "This replaces ann@home.org in Codex";
+            const click = (testId: string) => act(() => find(testId)!.click());
+            const kSignIn = [
+                "aiChat/signIn",
+                { assistant: "codex", account: kHome.id },
+            ];
+
+            click("ai-chat-other-account-codex");
+            expect(page.textContent).toContain(kWarning);
+            click("ai-chat-keep-account-codex");
+            expect(page.textContent).not.toContain(kWarning);
+            expect(postJson).not.toHaveBeenCalled();
+
+            click("ai-chat-other-account-codex");
+            click("ai-chat-replace-account-codex");
+            expect(postJson.mock.calls).toEqual([kSignIn]);
+
+            act(() =>
+                tellSetup({
+                    id: "codex",
+                    setup: { step: "signingIn", problem: "Not finished." },
+                }),
+            );
+            expect(page.textContent).not.toContain(kWarning);
+            click("ai-chat-try-again-codex");
+            expect(page.textContent).toContain(kWarning);
+            expect(postJson.mock.calls).toEqual([kSignIn]);
+            click("ai-chat-replace-account-codex");
+            expect(postJson.mock.calls).toEqual([kSignIn, kSignIn]);
+        });
+
+        it("does not blame the free plan for the weak models of another plan", () => {
+            const { page } = showSettings([
+                assistant("codex", {
+                    accounts: [
+                        { ...kWork, plan: "go", offersGoodModel: false },
+                    ],
+                }),
+            ]);
+            expect(page.textContent).toContain(
+                "models that this account offers are not good enough",
+            );
+        });
+
+        it.each([true, false])(
+            "of the account in use is chosen only if its models are good enough: %s",
+            (isGood) => {
+                const { radios } = showSettings([
+                    assistant("codex", {
+                        accounts: [{ ...kWork, offersGoodModel: isGood }],
+                    }),
+                ]);
+                expect([radios()[0].checked, radios()[0].disabled]).toEqual([
+                    isGood,
+                    !isGood,
+                ]);
+            },
+        );
+
+        it("of a slow program says that Bloom is still checking, and corrects itself", () => {
+            const { page, find, radios } = showSettings([
+                assistant("codex", { whyUnknown: "checking" }),
+            ]);
+            expect(page.textContent).toContain("Still checking");
+            expect(find("ai-chat-sign-in-codex")).toBeNull();
+
+            found = [assistant("codex", { accounts: [kWork] })];
+            act(() => tellDescribed());
+
+            expect(page.textContent).not.toContain("Still checking");
+            expect(radios()[0].checked).toBe(true);
+        });
+
+        it("of a program that never answered does not claim that nobody is signed in", () => {
+            const { page, find } = showSettings([
+                assistant("codex", { whyUnknown: "didNotAnswer" }),
+            ]);
+            expect(page.textContent).toContain("did not answer");
+            expect(find("ai-chat-sign-in-codex")).not.toBeNull();
+        });
+
+        describe("of OpenRouter", () => {
+            const withCredit = (credit?: IAiCredit) =>
+                assistant("openrouter", {
+                    accounts: credit
+                        ? [{ id: "", offersGoodModel: true, credit }]
+                        : [],
+                });
+            const kBoth: IAiCredit = {
+                keyLimit: 5,
+                keyLeft: 1.5,
+                keyReset: "daily",
+                accountTotal: 20,
+                accountLeft: 8,
+                runsOutFirst: "key",
+            };
+
+            it.each<[string, IAiCredit | undefined, boolean, string]>([
+                ["there is no key", undefined, false, "a key"],
+                ["both have enough", kBoth, true, "key’s limit will stop"],
+                [
+                    "the account has less",
+                    { ...kBoth, accountLeft: 1, runsOutFirst: "account" },
+                    true,
+                    "account’s credit will stop",
+                ],
+                [
+                    "the key's limit is used up",
+                    { ...kBoth, keyLeft: 0, isUsedUp: true },
+                    false,
+                    "limit of this key is used up",
+                ],
+                [
+                    "the account has nothing left",
+                    {
+                        ...kBoth,
+                        accountLeft: 0,
+                        runsOutFirst: "account",
+                        isUsedUp: true,
+                    },
+                    false,
+                    "account has no credit left",
+                ],
+                [
+                    "the key has no limit",
+                    { ...kBoth, keyLimit: null, keyLeft: null },
+                    true,
+                    "None set",
+                ],
+                [
+                    "the key is wrong",
+                    { problem: "wrongKey" },
+                    false,
+                    "does not accept this key",
+                ],
+                [
+                    "OpenRouter cannot be reached",
+                    { problem: "unreachable" },
+                    true,
+                    "could not reach OpenRouter",
+                ],
+            ])("when %s", (_when, credit, canBeChosen, expectedText) => {
+                const { page, radios, find } = showSettings([
+                    withCredit(credit),
+                ]);
+                expect(radios()[0].disabled).toBe(!canBeChosen);
+                expect(page.textContent).toContain(expectedText);
+                expect(page.textContent!.includes("Uses the key")).toBe(
+                    canBeChosen,
+                );
+                // The box for a key is there at once only if nothing else helps.
+                expect(!!find("ai-chat-use-key")).toBe(
+                    !credit || credit.problem === "wrongKey",
+                );
+            });
+
+            it.each([
+                ["key", "https://openrouter.ai/settings/keys"],
+                ["account", "https://openrouter.ai/settings/credits"],
+            ])(
+                "opens the page where the person can change the limit of the %s",
+                (runsOutFirst, url) => {
+                    const { post, find } = showSettings([
+                        withCredit({
+                            ...kBoth,
+                            runsOutFirst: runsOutFirst as "key" | "account",
+                        }),
+                    ]);
+                    act(() => find("ai-chat-more-credit")!.click());
+                    expect(post.mock.calls).toEqual([["link", url]]);
+                },
+            );
+
+            it("gives Bloom the key, and says so if OpenRouter does not accept it", async () => {
+                const { page, postJson, find } = showSettings([withCredit()]);
+                postJson.mockResolvedValue({
+                    data: { problem: "wrongKey" },
+                } as never);
+                const input = find("ai-chat-openrouter-key")!.querySelector(
+                    "input",
+                )!;
+                expect(input.type).toBe("password");
+                const button = () =>
+                    find("ai-chat-use-key") as HTMLButtonElement;
+                expect(button().disabled).toBe(true);
+                act(() => {
+                    // React only notices a change that goes through the browser's own setter.
+                    Object.getOwnPropertyDescriptor(
+                        HTMLInputElement.prototype,
+                        "value",
+                    )!.set!.call(input, "my-key");
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+                await act(async () => button().click());
+
+                expect(postJson.mock.calls).toEqual([
+                    ["aiChat/openRouterKey", { key: "my-key" }],
+                ]);
+                expect(page.textContent).toContain(
+                    "Check that you copied all of it",
+                );
+                expect(input.value).toBe("my-key");
+            });
+
+            it("lets the person use another key, and change their mind", () => {
+                const { page, find } = showSettings([withCredit(kBoth)]);
+                act(() => find("ai-chat-other-key")!.click());
+                expect(find("ai-chat-use-key")).not.toBeNull();
+                const cancel = Array.from(page.querySelectorAll("button")).find(
+                    (b) => b.textContent === "Cancel",
+                )!;
+                act(() => cancel.click());
+                expect(find("ai-chat-use-key")).toBeNull();
+            });
+
+            it("installs the program first", () => {
+                const { post, find } = showSettings([
+                    assistant("openrouter", { installed: false }),
+                ]);
+                expect(find("ai-chat-use-key")).toBeNull();
+                act(() => find("ai-chat-install-openrouter")!.click());
+                expect(post.mock.calls).toEqual([
+                    ["aiChat/install", "openrouter"],
+                ]);
+            });
+        });
+
+        it("lets Bloom use what it remembers, until the person clicks Look again", () => {
+            const { page } = showSettings([assistant("codex")]);
+            const urls = () =>
+                vi
+                    .mocked(bloomApi.get)
+                    .mock.calls.map((call) => call[0])
+                    .filter((url) => url.startsWith("aiChat/assistants"));
+            expect(urls()).toEqual(["aiChat/assistants"]);
+            const button = Array.from(page.querySelectorAll("button")).find(
+                (b) => b.textContent === "Look again",
+            )!;
+            act(() => button.click());
+            expect(urls()).toEqual([
+                "aiChat/assistants",
+                "aiChat/assistants?again=true",
+            ]);
+        });
+
+        it("goes from Install to Sign in to a card that can be chosen, as Bloom tells how far it is", () => {
+            const { page, post, postJson, radios, find } = showSettings([
+                assistant("gemini", { installed: false }),
+            ]);
+            const tell = (setup: IAiSetup | null) =>
+                act(() => tellSetup({ id: "gemini", setup }));
+
+            tell({ step: "installing", progress: 0.42 });
+            expect(page.textContent).toContain("42%");
+            expect(find("ai-chat-install-gemini")).toBeNull();
+            act(() => find("ai-chat-cancel-gemini")!.click());
+            expect(post).toHaveBeenLastCalledWith(
+                "aiChat/cancelSetup",
+                "gemini",
+            );
+
+            tell({ step: "installing", problem: "The disk is full." });
+            expect(page.textContent).toContain("The disk is full.");
+            act(() => find("ai-chat-try-again-gemini")!.click());
+            expect(post).toHaveBeenLastCalledWith("aiChat/install", "gemini");
+
+            found = [assistant("gemini")];
+            tell(null);
+            expect(find("ai-chat-sign-in-gemini")).not.toBeNull();
+
+            tell({ step: "signingIn" });
+            expect(page.textContent).toContain("Waiting for you");
+            expect(find("ai-chat-cancel-gemini")).not.toBeNull();
+
+            tell({ step: "signingIn", problem: "You are not signed in yet." });
+            act(() => find("ai-chat-try-again-gemini")!.click());
+            expect(postJson).toHaveBeenLastCalledWith("aiChat/signIn", {
+                assistant: "gemini",
+                account: null,
+            });
+
+            found = [
+                assistant("gemini", {
+                    accounts: [{ id: "", offersGoodModel: true }],
+                }),
+            ];
+            tell(null);
+            expect(radios().map((r) => r.disabled)).toEqual([false]);
+        });
+    });
+});
+
+it("shows the AI that Bloom starts a new conversation with", () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
+        (_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        },
+    );
+    const old = {
+        assistant: "claude",
+        status: "idle",
+        messages: [{ id: "a" }],
+    };
+    vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+        callback({ data: old } as never),
+    );
+    const Shower: React.FunctionComponent = () => {
+        const conversation = useAiChatConversation();
+        return (
+            <>
+                {conversation?.assistant} {conversation?.messages.length}
+            </>
+        );
+    };
+    const page = show(<Shower />);
+    expect(page.textContent).toBe("claude 1");
+    act(() => listeners["conversationStarted"]({ assistant: "codex" }));
+    expect(page.textContent).toBe("codex 0");
+});
+
+it("forgets the models of the other AI when Bloom starts a new conversation", () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
+        (_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        },
+    );
+    vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+        callback({ data: { models: { models: [{ id: "big" }] } } } as never),
+    );
+    const Shower: React.FunctionComponent = () => (
+        <>{useAiChatConversation()?.models.models.length}</>
+    );
+    const page = show(<Shower />);
+    expect(page.textContent).toBe("1");
+    act(() => listeners["conversationStarted"]({ assistant: "codex" }));
+    expect(page.textContent).toBe("0");
+});
+
+it("shows the choice of AIs, and why, when Bloom cannot use the one that the person chose", () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
+        (_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        },
+    );
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe = vi.fn();
+            disconnect = vi.fn();
+        },
+    );
+    vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+        if (url === "aiChat/conversation")
+            callback({
+                data: {
+                    assistant: "codex",
+                    account: "",
+                    status: "starting",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                },
+            } as never);
+    });
+    vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+        visible: true,
+        enabled: true,
+    } as featureStatus.FeatureStatus);
+    setAiChatOpen(true);
+    const page = show(<AiChatSidebar />);
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    act(() =>
+        listeners["conversationStarted"]({
+            assistant: "",
+            account: null,
+            notice: "Please choose another.",
+        }),
+    );
+    expect(page.querySelector('[role="alert"]')!.textContent).toBe(
+        "Please choose another.",
+    );
+    expect(page.textContent).toContain("Which AI do you want to use?");
+});
+
+describe("AiChatComposer", () => {
+    it.each<[AiChatStatus, boolean, boolean, string]>([
+        ["idle", true, true, ""],
+        ["starting", true, true, ""],
+        // Bloom could not save the page, so it did not take the message.
+        ["idle", false, true, "hello"],
+        ["off", true, false, "hello"],
+    ])(
+        "while the AI is %s and Bloom's answer is %s: sends %s, keeps '%s'",
+        async (status, taken, sends, kept) => {
+            const post = vi
+                .spyOn(bloomApi, "postJson")
+                .mockResolvedValue({ data: taken } as never);
+            const page = show(
+                <AiChatComposer
+                    status={status}
+                    focusAtOnce={true}
+                    onUse={() => {}}
+                />,
+            );
+            const input = page.querySelector("textarea")!;
+            act(() => {
+                // React notices a change only through the element's own setter.
+                Object.getOwnPropertyDescriptor(
+                    HTMLTextAreaElement.prototype,
+                    "value",
+                )!.set!.call(input, "hello");
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => {
+                input.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "Enter",
+                        bubbles: true,
+                    }),
+                );
+            });
+            expect(post.mock.calls.length).toBe(sends ? 1 : 0);
+            expect(input.value).toBe(kept);
+        },
+    );
+});
+
+function type(page: HTMLElement, text: string) {
+    const input = page.querySelector("textarea")!;
+    act(() => {
+        // React notices a change only through the element's own setter.
+        Object.getOwnPropertyDescriptor(
+            HTMLTextAreaElement.prototype,
+            "value",
+        )!.set!.call(input, text);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+const Composer: React.FunctionComponent<{ status: AiChatStatus }> = (props) => (
+    <AiChatComposer status={props.status} focusAtOnce={true} onUse={() => {}} />
+);
+
+describe("what the person has typed and not sent", () => {
+    it("is still there when the composer comes back", () => {
+        type(show(<Composer status="idle" />), "not yet");
+        act(() => root!.unmount());
+        const page = show(<Composer status="idle" />);
+        expect(page.querySelector("textarea")!.value).toBe("not yet");
+        type(page, "");
+    });
+
+    it("has what no AI got before it, once", () => {
+        const showWithUnsent = (id: string) => {
+            const page = show(
+                <AiChatComposer
+                    status="idle"
+                    unsent={{
+                        id,
+                        text: "Make it blue",
+                        images: ["data:image/png;base64,AAEC"],
+                    }}
+                    focusAtOnce={true}
+                    onUse={() => {}}
+                />,
+            );
+            return {
+                page,
+                text: page.querySelector("textarea")!.value,
+                pictures: page.querySelectorAll("img").length,
+            };
+        };
+        type(show(<Composer status="idle" />), "and bigger");
+        act(() => root!.unmount());
+        const first = showWithUnsent("a");
+        expect(first.text).toBe("Make it blue\n\nand bigger");
+        expect(first.pictures).toBe(1);
+
+        type(first.page, "something else");
+        act(() => root!.unmount());
+        const second = showWithUnsent("a");
+        expect(second.text).toBe("something else");
+        expect(second.pictures).toBe(1);
+
+        type(second.page, "");
+        act(() =>
+            second.page
+                .querySelector<HTMLElement>('[aria-label="Remove picture"]')!
+                .click(),
+        );
+    });
+
+    it.each([true, false])(
+        "comes back if Bloom refuses it after the composer has gone (another has come already: %s)",
+        async (anotherHasCome) => {
+            let answer: (result: unknown) => void;
+            vi.spyOn(bloomApi, "postJson").mockReturnValue(
+                new Promise((resolve) => (answer = resolve)) as never,
+            );
+            let page = show(<Composer status="idle" />);
+            type(page, "hello");
+            act(() =>
+                page.querySelector<HTMLElement>('[aria-label="Send"]')!.click(),
+            );
+            expect(page.querySelector("textarea")!.value).toBe("");
+            act(() => root!.unmount());
+            if (anotherHasCome) page = show(<Composer status="idle" />);
+            await act(async () => answer({ data: false }));
+            if (!anotherHasCome) page = show(<Composer status="idle" />);
+            expect(page.querySelector("textarea")!.value).toBe("hello");
+            type(page, "");
+        },
+    );
+
+    it("does not take Stop away while the AI works", () => {
+        const page = show(<Composer status="working" />);
+        const buttons = () =>
+            Array.from(page.querySelectorAll("button")).map((b) => b.title);
+        type(page, "");
+        expect(buttons()).toEqual(["Stop"]);
+        type(page, "and also this");
+        expect(buttons()).toEqual(["Stop", "Send"]);
+        type(page, "");
+    });
+});
+
+describe("AiChatUsage", () => {
+    it("shows nothing for an account without limits", () => {
+        expect(show(<AiChatUsage usage={[]} />).textContent).toBe("");
+    });
+
+    it("counts a limit that has started over since we asked as unused", () => {
+        const hour = 60 * 60 * 1000;
+        const page = show(
+            <AiChatUsage
+                usage={[
+                    {
+                        minutes: 300,
+                        percentUsed: 80,
+                        resetsAt: Date.now() - hour,
+                    },
+                    {
+                        minutes: 7 * 24 * 60,
+                        percentUsed: 16.6,
+                        resetsAt: Date.now() + hour,
+                    },
+                ]}
+            />,
+        );
+        expect(page.textContent).toBe(
+            "5-hour limit0% usedWeekly limit17% used",
+        );
+    });
+});
+
+describe("OpenRouterCreditInChat", () => {
+    const credit: IAiCredit = {
+        keyLimit: 5,
+        keyLeft: 4,
+        accountTotal: 200,
+        accountLeft: 2,
+    };
+
+    it.each([
+        ["account" as const, "Your whole OpenRouter accountUS$2.00"],
+        ["key" as const, "This key’s limitUS$4.00"],
+    ])("shows only what runs out first: %s", (runsOutFirst, expected) => {
+        const page = show(
+            <OpenRouterCreditInChat credit={{ ...credit, runsOutFirst }} />,
+        );
+        expect(page.textContent).toContain(expected);
+        expect(page.textContent!.match(/left of/g)!.length).toBe(1);
+    });
+
+    it("shows nothing when Bloom could not ask", () => {
+        const page = show(
+            <OpenRouterCreditInChat credit={{ problem: "unreachable" }} />,
+        );
+        expect(page.textContent).toBe("");
+    });
+});
+
+describe("AiChatModelChooser", () => {
+    it("keeps the thinking level only if the new model has it", () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(() => undefined as never);
+        const model = (id: string, thinkingLevels: string[]) => ({
+            id,
+            name: id,
+            description: "",
+            thinkingLevels,
+        });
+        const page = show(
+            <AiChatModelChooser
+                name="Claude Code"
+                models={{
+                    models: [
+                        model("big", ["low", "max"]),
+                        model("same", ["low", "max"]),
+                        model("small", ["low", "medium"]),
+                    ],
+                    model: "big",
+                    thinking: "max",
+                }}
+            />,
+        );
+        const choose = (name: string) => {
+            act(() => {
+                page.querySelector('[role="combobox"]')!.dispatchEvent(
+                    new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+                );
+            });
+            const option = Array.from(
+                document.querySelectorAll<HTMLElement>('[role="option"]'),
+            ).find((o) => o.textContent === name)!;
+            act(() => option.click());
+        };
+        choose("small");
+        expect(post).toHaveBeenLastCalledWith("aiChat/useModel", {
+            model: "small",
+            thinking: "low",
+        });
+        choose("same");
+        expect(post).toHaveBeenLastCalledWith("aiChat/useModel", {
+            model: "same",
+            thinking: "max",
+        });
+    });
+});

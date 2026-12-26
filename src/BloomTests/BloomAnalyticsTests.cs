@@ -106,5 +106,28 @@ namespace BloomTests
 
             Assert.That(line, Does.Contain("error=rate limit a{0}b"));
         }
+
+        [Test]
+        public void FormatForLog_PrivateProperties_AreOnlyTheirLength()
+        {
+            var line = BloomAnalytics.FormatForLog(
+                "AI Helper Request",
+                new Dictionary<string, string>
+                {
+                    { "request", "Make the cat blue" },
+                    { "request2", "and red" },
+                    { "outcome", "finished" },
+                },
+                trackingAllowed: true,
+                privateProperties: new[] { "request", "request2", "request3" }
+            );
+
+            Assert.That(
+                line,
+                Is.EqualTo(
+                    "[analytics] AI Helper Request -- outcome=finished, request=(17 characters), request2=(7 characters)"
+                )
+            );
+        }
     }
 }

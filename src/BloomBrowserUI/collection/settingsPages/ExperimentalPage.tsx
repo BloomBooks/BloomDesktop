@@ -9,6 +9,8 @@ import { ISettingsPage, ISettingsPageContext } from "./settingsPage";
 export const kTeamCollectionsFeatureToken = "team-collections";
 // ExperimentalFeatures.kTables in C#.
 const kTablesFeatureToken = "tables";
+// ExperimentalFeatures.kAiHelper in C#.
+const kAiHelperFeatureToken = "ai-helper";
 
 // One row of the Experimental page: a checkbox that turns an experimental feature on or off, with
 // the badge for the subscription feature it needs.
@@ -52,11 +54,16 @@ export function useExperimentalPage(
         "Tables",
         "CollectionSettingsDialog.AdvancedTab.Experimental.Tables",
     );
+    const aiHelperLabel = useL10n(
+        "AI Helper",
+        "CollectionSettingsDialog.AdvancedTab.Experimental.AiHelper",
+    );
 
     // Asked when the dialog opens, not when Config-R mounts this page (it mounts only the page
     // showing), so the answer is in before anyone gets here. Until then the box stays disabled.
     const teamCollectionStatus = useGetFeatureStatus("TeamCollection");
     const tablesStatus = useGetFeatureStatus("Table");
+    const aiHelperStatus = useGetFeatureStatus("AiChat");
 
     const element = (
         <ConfigrPage label={label} pageKey="experimental" topLevel={true}>
@@ -80,6 +87,12 @@ export function useExperimentalPage(
                     featureToken={kTablesFeatureToken}
                     subscriptionFeature="Table"
                     disabled={tablesStatus?.enabled !== true}
+                />
+                <ExperimentalFeatureSetting
+                    label={aiHelperLabel}
+                    featureToken={kAiHelperFeatureToken}
+                    subscriptionFeature="AiChat"
+                    disabled={aiHelperStatus?.enabled !== true}
                 />
             </ConfigrGroup>
         </ConfigrPage>

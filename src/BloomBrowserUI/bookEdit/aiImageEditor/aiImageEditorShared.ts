@@ -3,6 +3,42 @@
 // work, which must run in the PAGE frame (aiImageEditorPageCommands.ts). Deliberately pure —
 // no DOM, no api calls — so it is safe in every bundle either half lands in.
 
+import {
+    getSuggestedImageTargetForFraction,
+    IDigitalScreen,
+    IPageMetrics,
+} from "../js/imageTargetResolution";
+
+// The part of a book image that has to do with its size: how much of its page the slot covers,
+// which C# reads out of the book, and what size its picture should be, which we work out.
+export interface IAiImageEditorSizedImage {
+    fractionOfPage?: { width: number; height: number } | null;
+    suggestedTarget?: { width: number; height: number; memo: string };
+}
+
+// Gives each image the size that its slot wants, on a book whose pages are like `page`. An image
+// whose share of its page is not known gets none.
+export function addSuggestedTargetsForPage(
+    bookImages: IAiImageEditorSizedImage[],
+    page: IPageMetrics,
+    digitalScreen: IDigitalScreen,
+): void {
+    bookImages.forEach((bookImage) => {
+        if (!bookImage.fractionOfPage) return;
+        const suggestion = getSuggestedImageTargetForFraction(
+            bookImage.fractionOfPage,
+            page,
+            digitalScreen,
+        );
+        if (!suggestion) return;
+        bookImage.suggestedTarget = {
+            width: suggestion.width,
+            height: suggestion.height,
+            memo: suggestion.memo,
+        };
+    });
+}
+
 // The image the user right-clicked, as the page frame reports it to C# and as C# hands it
 // back to the overlay once the page has been saved. Plain data, because the save reloads
 // the page frame: a live element reference would not survive the round trip. The page id

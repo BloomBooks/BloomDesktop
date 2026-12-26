@@ -179,9 +179,12 @@ async function request(
     try {
         const response = await fetch(url, {
             method: options.method,
-            headers: options.contentType
-                ? { "Content-Type": options.contentType }
-                : undefined,
+            headers: {
+                ...(await cookieOfBloomsPages(page, url)),
+                ...(options.contentType
+                    ? { "Content-Type": options.contentType }
+                    : {}),
+            },
             body: options.body,
             signal:
                 options.timeoutMs === undefined
@@ -201,6 +204,25 @@ async function request(
                 `Body: ${result.body.slice(0, 500)}`,
         );
     return result;
+}
+
+/**
+ * The header by which Bloom knows a request from one of its own pages, without which it refuses some
+ * endpoints, such as aiImageEditor/launch (OnlyForBloomsPages in ApiRequest.cs). Nothing if the test
+ * has only a port, or if the page's browser has closed.
+ */
+async function cookieOfBloomsPages(
+    page: BloomAddress,
+    url: string,
+): Promise<Record<string, string>> {
+    if (typeof page === "number") return {};
+    const cookies = await page
+        .context()
+        .cookies(url)
+        .catch(() => []);
+    return {
+        Cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; "),
+    };
 }
 
 class NoAnswerError extends Error {}

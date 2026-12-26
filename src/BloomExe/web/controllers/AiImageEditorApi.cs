@@ -88,6 +88,10 @@ namespace Bloom.web.controllers
     ///   page frame's applyAiImageEditorReplacements(), which applies them via Bloom's
     ///   changeImageByElement() (aiImageEditorPageCommands.ts).
     ///
+    /// WITHOUT A WINDOW
+    ///   A person's own AI can run the same tools with no window. AiImageRuns loads the same app
+    ///   with ?mode=bloom-headless, and shares StartSession and ApplyReplacements with the window.
+    ///
     /// AI IMAGE EDITOR REPO: bloom-ai-image-tools — App.tsx (mode=bloom-iframe),
     ///   services/host/BloomHostBridge.ts (createIframeBloomHostBridge),
     ///   components/BloomEmbeddedShell.tsx.
@@ -109,6 +113,9 @@ namespace Bloom.web.controllers
         // while an overlay is still up, requests from that overlay must fail rather than
         // read/write the newly selected book's files or commit against its DOM.
         private string _sessionBookFolderPath;
+
+        // Where the files of the session are; see StartSession.
+        private string _sessionWorkingFolder;
 
         // The image formats the AI image editor can actually work with — the ones it can load
         // as input, and the raster formats it stores/serves/commits as results. Deliberately a
@@ -180,12 +187,15 @@ namespace Bloom.web.controllers
                 handleOnUiThread: true,
                 requiresSync: false
             );
-            apiHandler.RegisterEndpointHandler(
-                "aiImageEditor/launch",
-                HandleLaunch,
-                handleOnUiThread: true,
-                requiresSync: false
-            );
+            apiHandler
+                .RegisterEndpointHandler(
+                    "aiImageEditor/launch",
+                    HandleLaunch,
+                    handleOnUiThread: true,
+                    requiresSync: false
+                )
+                // The reply has the person's key for OpenRouter.
+                .OnlyForBloomsPages = true;
             apiHandler.RegisterEndpointHandler(
                 "aiImageEditor/file",
                 HandleFile,
@@ -210,19 +220,7 @@ namespace Bloom.web.controllers
         /// </summary>
         internal const string kCroppedViewFolderName = "cropped";
 
-        /// <summary>
-        /// The selected book's ".ai-image-editor" working folder (state, history images,
-        /// sidecars), or null when no book is selected.
-        /// </summary>
-        private string GetAiImageEditorFolderPath()
-        {
-            var folderPath = _bookSelection.CurrentSelection?.FolderPath;
-            return string.IsNullOrEmpty(folderPath)
-                ? null
-                : Path.Combine(folderPath, kWorkingFolderName);
-        }
-
-        private string GetAiImageEditorUrl()
+        internal static string GetAiImageEditorUrl()
         {
             // The AI image editor is served by BloomServer from output/browser/aiImageEditor/.
             // The go.mjs launcher (scripts/aiImageEditorBuild.mjs) builds it from the local
@@ -434,35 +432,76 @@ namespace Bloom.web.controllers
                 return;
             }
 
+            var whyMissing = WhyEditorIsMissing();
+            if (whyMissing != null)
+            {
+                request.Failed(whyMissing);
+                return;
+            }
+
+            request.ReplyWithJson(StartSession(book));
+        }
+
+        /// <summary>
+        /// Why the AI image editor cannot be opened in this build of Bloom, or null if it can.
+        /// </summary>
+        internal static string WhyEditorIsMissing()
+        {
             // The AI image editor app is a separate published package (bloom-ai-image-tools,
             // a dependency in package.json) staged into browser/aiImageEditor at build time
             // (see GetAiImageEditorUrl). We keep this "might be missing" guard on purpose: it
             // is handy during development, where a build can legitimately lack the staged app
             // (e.g. a local checkout that hasn't been built/staged yet). Fail the launch with
             // a clear message rather than opening an overlay whose iframe would just 404.
-            if (
+            return
                 string.IsNullOrWhiteSpace(GetLinkedEditorUrlOverride())
                 && BloomFileLocator.GetBrowserFile(optional: true, "aiImageEditor", "index.html")
                     == null
-            )
-            {
-                request.Failed("The AI Image Editor is not included in this build of Bloom.");
-                return;
-            }
+                ? "The AI Image Editor is not included in this build of Bloom."
+                : null;
+        }
 
+        /// <summary>
+        /// What the AI image editor needs to know as it starts. The names are the wire (JSON)
+        /// names, which the overlay passes on unchanged in the `init` message.
+        /// </summary>
+        internal class LaunchReply
+        {
+            public string editorUrl { get; set; }
+            public string httpBase { get; set; }
+            public string sessionToken { get; set; }
+            public string uiLanguageId { get; set; }
+            public object book { get; set; }
+            public List<BookImage> bookImages { get; set; }
+            public object digitalScreen { get; set; }
+            public List<object> history { get; set; }
+            public object[] references { get; set; }
+            public string apiKey { get; set; }
+            public bool playgroundMode { get; set; }
+            public bool showDeveloperTools { get; set; }
+        }
+
+        /// <summary>
+        /// Mints a session for <paramref name="book"/>, which must be the selected book, and
+        /// ends any earlier one. Returns what the AI image editor needs to start, whether in
+        /// its window or without one (see AiImageRuns).
+        /// </summary>
+        /// <param name="workingFolder">where the AI image editor's files go, if not in the selected
+        /// book: the working folder of the book that <paramref name="book"/> is a copy of</param>
+        internal LaunchReply StartSession(Bloom.Book.Book book, string workingFolder = null)
+        {
             // Tear down any previous session.
             EndSession();
 
             _sessionToken = Guid.NewGuid().ToString("N");
             _sessionBookFolderPath = book.FolderPath;
+            _sessionWorkingFolder =
+                workingFolder ?? Path.Combine(book.FolderPath, kWorkingFolderName);
 
-            // H3: ensure .ai-image-editor and history subfolder exist.
-            var aiImageEditorFolder = GetAiImageEditorFolderPath();
-            Directory.CreateDirectory(Path.Combine(aiImageEditorFolder, "history"));
             // Unlike history, which is the source of truth and outlives every session, a
             // cropped rendering is good only for the launch that made it: the user can re-crop
             // the slot the moment the overlay closes. Start each launch with an empty folder.
-            EmptyTheCroppedViewFolder(aiImageEditorFolder);
+            EmptyTheCroppedViewFolder(Path.Combine(book.FolderPath, kWorkingFolderName));
 
             var httpBase = $"{BloomServer.ServerUrlWithBloomPrefixEndingInSlash}api/aiImageEditor";
 
@@ -477,61 +516,55 @@ namespace Bloom.web.controllers
             // runs in iframe mode and gets its `init` from the overlay JS (which builds it
             // from this reply and posts it to the iframe), so the whole-book image list must
             // travel here rather than over any C#->iframe channel.
-            request.ReplyWithJson(
-                new
+            return new LaunchReply
+            {
+                editorUrl = GetAiImageEditorUrl(),
+                httpBase = httpBase,
+                sessionToken = _sessionToken,
+                // Which language Bloom's own UI is in. The editor needs it for text it
+                // never translates (the art style descriptions), which it hides rather
+                // than showing in English inside a translated Bloom. We tell it rather
+                // than letting it ask, so the editor needs no knowledge of Bloom's API.
+                uiLanguageId = LocalizationManager.UILanguageId,
+                book = new { id = book.BookInfo.Id, title = book.BookInfo.Title },
+                bookImages = EnumerateBookImages(book.OurHtmlDom, book.FolderPath),
+                // How big a screen a digital copy of this book is made for: the BloomPUB
+                // image limit the user set in Book Settings, which is the size the publish
+                // step shrinks every image to. The front end turns it into a pixel count
+                // for each slot, because that needs the page size, and only a page laid out
+                // in a browser knows how big a page is. As in BloomPubMaker, MaxWidth is
+                // the long edge and MaxHeight the short one whichever way round a page is.
+                digitalScreen = new
                 {
-                    editorUrl = GetAiImageEditorUrl(),
-                    httpBase,
-                    sessionToken = _sessionToken,
-                    // Which language Bloom's own UI is in. The editor needs it for text it
-                    // never translates (the art style descriptions), which it hides rather
-                    // than showing in English inside a translated Bloom. We tell it rather
-                    // than letting it ask, so the editor needs no knowledge of Bloom's API.
-                    uiLanguageId = LocalizationManager.UILanguageId,
-                    book = new { id = book.BookInfo.Id, title = book.BookInfo.Title },
-                    bookImages = EnumerateBookImages(book.OurHtmlDom, book.FolderPath),
-                    // How big a screen a digital copy of this book is made for: the BloomPUB
-                    // image limit the user set in Book Settings, which is the size the publish
-                    // step shrinks every image to. The front end turns it into a pixel count
-                    // for each slot, because that needs the page size, and only a page laid out
-                    // in a browser knows how big a page is. As in BloomPubMaker, MaxWidth is
-                    // the long edge and MaxHeight the short one whichever way round a page is.
-                    digitalScreen = new
-                    {
-                        longEdgePx = book.BookInfo.PublishSettings.BloomPub.ImageSettings.MaxWidth,
-                        shortEdgePx = book.BookInfo
-                            .PublishSettings
-                            .BloomPub
-                            .ImageSettings
-                            .MaxHeight,
-                    },
-                    // The history folder is the source of truth; enumerate it so images
-                    // (and their sidecars) appear even when state.json doesn't list them.
-                    history = EnumerateHistoryImages(book),
-                    references = Array.Empty<object>(),
-                    // Bloom owns the OpenRouter key: supply the per-user stored key so the AI
-                    // image editor doesn't have to ask for it again. It hands any newly
-                    // obtained key back to Bloom via serviceKeys/key (see ServiceKeysApi).
-                    // Nothing that costs money can be run in playground mode, so there the
-                    // key stays here: the editor's contract for playgroundMode is that no
-                    // key is sent.
-                    apiKey = playgroundMode
-                        ? null
-                        : ServiceKeyStore.Get(ServiceKeyStore.kOpenRouterName),
-                    // The editor calls this "look-around" mode: it shows its tools but
-                    // disables every one whose run would reach OpenRouter, and the
-                    // OpenRouter credential UI with them.
-                    // The name must stay `playgroundMode`: that is the field the editor
-                    // reads (it was called `demoOnly` before bloom-ai-image-tools 0.1.11),
-                    // and a name it doesn't know silently leaves the session unrestricted.
-                    playgroundMode,
-                    // Let the AI image editor reveal its developer/tester tools (e.g. the
-                    // "Local Dummy (No AI)" model, for cost-free testing). The AI image
-                    // editor hides those tools unless the host opts in, so ordinary
-                    // release/beta builds never expose them to end users.
-                    showDeveloperTools = ShouldShowDeveloperTools(),
-                }
-            );
+                    longEdgePx = book.BookInfo.PublishSettings.BloomPub.ImageSettings.MaxWidth,
+                    shortEdgePx = book.BookInfo.PublishSettings.BloomPub.ImageSettings.MaxHeight,
+                },
+                // The history folder is the source of truth; enumerate it so images
+                // (and their sidecars) appear even when state.json doesn't list them.
+                history = EnumerateHistoryImages(_sessionWorkingFolder),
+                references = Array.Empty<object>(),
+                // Bloom owns the OpenRouter key: supply the per-user stored key so the AI
+                // image editor doesn't have to ask for it again. It hands any newly
+                // obtained key back to Bloom via serviceKeys/key (see ServiceKeysApi).
+                // Nothing that costs money can be run in playground mode, so there the
+                // key stays here: the editor's contract for playgroundMode is that no
+                // key is sent.
+                apiKey = playgroundMode
+                    ? null
+                    : ServiceKeyStore.Get(ServiceKeyStore.kOpenRouterName),
+                // The editor calls this "look-around" mode: it shows its tools but
+                // disables every one whose run would reach OpenRouter, and the
+                // OpenRouter credential UI with them.
+                // The name must stay `playgroundMode`: that is the field the editor
+                // reads (it was called `demoOnly` before bloom-ai-image-tools 0.1.11),
+                // and a name it doesn't know silently leaves the session unrestricted.
+                playgroundMode = playgroundMode,
+                // Let the AI image editor reveal its developer/tester tools (e.g. the
+                // "Local Dummy (No AI)" model, for cost-free testing). The AI image
+                // editor hides those tools unless the host opts in, so ordinary
+                // release/beta builds never expose them to end users.
+                showDeveloperTools = ShouldShowDeveloperTools(),
+            };
         }
 
         /// <summary>
@@ -584,6 +617,7 @@ namespace Bloom.web.controllers
         {
             _sessionToken = null;
             _sessionBookFolderPath = null;
+            _sessionWorkingFolder = null;
         }
 
         /// <summary>
@@ -645,15 +679,8 @@ namespace Bloom.web.controllers
                 return;
             }
 
-            var aiImageEditorFolder = GetAiImageEditorFolderPath();
-            if (aiImageEditorFolder == null)
-            {
-                request.Failed("No book selected");
-                return;
-            }
-
             var relativePath = name.Replace('/', Path.DirectorySeparatorChar);
-            var fullPath = Path.Combine(aiImageEditorFolder, relativePath);
+            var fullPath = Path.Combine(_sessionWorkingFolder, relativePath);
 
             switch (request.HttpMethod)
             {
@@ -1014,15 +1041,18 @@ namespace Bloom.web.controllers
         /// Locates the bytes for a history result by id. The AI image editor may store a
         /// result under any supported raster extension, so we probe
         /// history/&lt;resultId&gt;.&lt;ext&gt; across <see cref="AllowedImageExtensions"/>
-        /// and return the first match. The caller must have already validated resultId against
-        /// <see cref="SafeId"/>.
+        /// and return the first match. False for an id outside the safe charset
+        /// (<see cref="SafeId"/>).
         /// </summary>
-        private static bool TryFindHistoryResultFile(
+        internal static bool TryFindHistoryResultFile(
             string aiImageEditorFolder,
             string resultId,
             out string path
         )
         {
+            path = null;
+            if (!SafeId.IsMatch(resultId))
+                return false;
             var historyFolder = Path.Combine(aiImageEditorFolder, "history");
             foreach (var extension in AllowedImageExtensions)
             {
@@ -1033,7 +1063,6 @@ namespace Bloom.web.controllers
                     return true;
                 }
             }
-            path = null;
             return false;
         }
 
@@ -1042,7 +1071,7 @@ namespace Bloom.web.controllers
             public List<CommitReplacement> replacements { get; set; }
         }
 
-        private class CommitReplacement
+        internal class CommitReplacement
         {
             /// <summary>The book image slot to replace, formatted "{pageId}:{ordinal}".</summary>
             public string incomingId { get; set; }
@@ -1269,6 +1298,88 @@ namespace Bloom.web.controllers
             return (width, height);
         }
 
+        /// <summary>How much of its page an image slot covers, each a number from 0 to 1.</summary>
+        internal class FractionOfPage
+        {
+            public double width { get; set; }
+            public double height { get; set; }
+        }
+
+        /// <summary>
+        /// One image slot of the book, as the AI image editor is told of it. The names in lower case
+        /// are the wire (JSON) names.
+        /// </summary>
+        internal class BookImage
+        {
+            /// <summary>"{pageId}:{ordinal}", which a commit names the slot by.</summary>
+            public string id { get; set; }
+
+            /// <summary>Where the server offers the picture, as the page shows it.</summary>
+            public string src { get; set; }
+
+            /// <summary>What to call the slot; see <see cref="BuildImageSlotLabel"/>.</summary>
+            public string pageLabel { get; set; }
+
+            /// <summary>
+            /// The slot is empty. The AI image editor shows its own placeholder graphic for it
+            /// rather than trying to load the (book-less) placeHolder.png.
+            /// </summary>
+            public bool isPlaceholder { get; set; }
+
+            /// <summary>
+            /// The image's current credits, so a result derived from it can carry (or amend)
+            /// them. The AI image editor owns the credit *decision* and hands back whatever it
+            /// chose on commit; Bloom only embeds that into the file. Null when the image has no
+            /// usable metadata.
+            /// </summary>
+            public ImageCredits credits { get; set; }
+
+            /// <summary>
+            /// For a run without the window: what the slot shows, which the editor writes into the
+            /// history entry of a result. See AiImageRuns.GetFingerprint.
+            /// </summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public string fingerprint { get; set; }
+
+            /// <summary>
+            /// How much of its page this slot covers, as the front end measured it and wrote it
+            /// into the HTML the last time this page was saved
+            /// (recordFractionOfPageOnImageSlots in imageTargetResolution.ts). For a canvas
+            /// background that is the share of the whole bloom-canvas, which is what a
+            /// replacement is re-fitted to fill; for every other slot it is the container's own
+            /// share. We only carry it; the arithmetic that turns it into a number of dots needs
+            /// the page's size in pixels, which only a laid-out browser page knows, so the front
+            /// end does it.
+            /// </summary>
+            public FractionOfPage fractionOfPage { get; set; }
+
+            /// <summary>
+            /// A bloom-canvas can hold one background image with pictures on top of it. The
+            /// background is worth naming as such, because the user thinks of it as the page's
+            /// picture, not as "image 1".
+            /// </summary>
+            [JsonIgnore]
+            public bool IsCanvasBackground { get; set; }
+
+            /// <summary>The picture's file in the book folder.</summary>
+            [JsonIgnore]
+            public string FileName { get; set; }
+
+            /// <summary>
+            /// The file that <see cref="src"/> offers, relative to the book folder. Differs from
+            /// <see cref="FileName"/> when the page shows only part of the picture.
+            /// </summary>
+            [JsonIgnore]
+            public string ServedRelativePath { get; set; }
+
+            /// <summary>
+            /// Which part of the picture the page shows, and how it is turned, as
+            /// <see cref="DescribeCrop"/> says it. Empty when the page shows the whole picture.
+            /// </summary>
+            [JsonIgnore]
+            public string Crop { get; set; }
+        }
+
         /// <summary>
         /// Enumerates every image the user is allowed to change across the whole book — all
         /// pages including front cover and xmatter, including empty placeholder slots —
@@ -1278,9 +1389,9 @@ namespace Bloom.web.controllers
         /// </summary>
         /// <param name="dom">the book's DOM, as <see cref="Bloom.Book.Book.OurHtmlDom"/></param>
         /// <param name="bookFolderPath">the book's folder, which the served URLs are built from</param>
-        internal static List<object> EnumerateBookImages(HtmlDom dom, string bookFolderPath)
+        internal static List<BookImage> EnumerateBookImages(HtmlDom dom, string bookFolderPath)
         {
-            var images = new List<object>();
+            var images = new List<BookImage>();
             var folderAsUrlPrefix = bookFolderPath.Replace("\\", "/");
             var pages = dom
                 .RawDom.SafeSelectNodes("//div[contains(@class,'bloom-page')]")
@@ -1297,15 +1408,7 @@ namespace Bloom.web.controllers
                 // The slots this page offers, gathered before any is added to the result,
                 // because a slot's label depends on how many the page has: a page with one
                 // image says just "Page 2", a page with more says "Page 2 - Image 1" and so on.
-                var slotsOnThisPage =
-                    new List<(
-                        string id,
-                        string src,
-                        bool isPlaceholder,
-                        bool isCanvasBackground,
-                        ImageCredits credits,
-                        (double width, double height)? fractionOfPage
-                    )>();
+                var slotsOnThisPage = new List<BookImage>();
                 // Ordinal is the index within the page's whole slot list, so a slot we decline to
                 // offer below still holds its place. That is what lets the page frame send an index
                 // it worked out for itself, without knowing which slots we kept. (A Bloom Games
@@ -1320,6 +1423,10 @@ namespace Bloom.web.controllers
                     var relativePath = HtmlDom.GetImageElementUrl(element).PathOnly.NotEncoded;
                     if (string.IsNullOrEmpty(relativePath))
                         continue;
+
+                    // Some old books name a file in a form that needs decoding again (BL-3901).
+                    // From here on we use the name that the file has.
+                    UrlPathString.GetFullyDecodedPath(bookFolderPath, ref relativePath);
 
                     // Only offer images the AI image editor can actually edit. A book may
                     // legitimately contain formats the AI image editor can't open (e.g. an svg
@@ -1338,66 +1445,41 @@ namespace Bloom.web.controllers
                         TryMakeCroppedViewOfSlotImage(bookFolderPath, element, pageId, ordinal)
                         ?? relativePath;
 
+                    var fractionOfPage = TryParseFractionOfPage(
+                        slots[ordinal].GetAttribute(HtmlDom.kFractionOfPageAttribute)
+                    );
                     slotsOnThisPage.Add(
-                        (
-                            id: pageId + ":" + ordinal,
-                            src: (folderAsUrlPrefix + "/" + servedRelativePath).ToLocalhost(),
-                            // The AI image editor shows its own placeholder graphic for empty
-                            // slots rather than trying to load the (book-less)
-                            // placeHolder.png.
-                            isPlaceholder: ImageUtils.IsPlaceholderImageFilename(relativePath),
-                            // A bloom-canvas can hold one background image with pictures on
-                            // top of it. The background is worth naming as such, because the
-                            // user thinks of it as the page's picture, not as "image 1".
-                            isCanvasBackground: HtmlDom.IsBackgroundImage(element),
-                            // The image's current credits, so a result derived from it can
-                            // carry (or amend) them. The AI image editor owns the credit
-                            // *decision* and hands back whatever it chose on commit; Bloom
-                            // only embeds that into the file. Null when the image has no
-                            // usable metadata.
-                            credits: GetCreditsForImageFile(bookFolderPath, relativePath),
-                            // How much of its page this slot covers, as the front end measured
-                            // it and wrote it into the HTML the last time this page was saved
-                            // (recordFractionOfPageOnImageSlots in imageTargetResolution.ts).
-                            // For a canvas background that is the share of the whole
-                            // bloom-canvas, which is what a replacement is re-fitted to fill;
-                            // for every other slot it is the container's own share. We only
-                            // carry it; the arithmetic that turns it into a number of dots
-                            // needs the page's size in pixels, which only a laid-out browser
-                            // page knows, so the overlay JS does it.
-                            fractionOfPage: TryParseFractionOfPage(
-                                slots[ordinal].GetAttribute(HtmlDom.kFractionOfPageAttribute)
-                            )
-                        )
+                        new BookImage
+                        {
+                            id = pageId + ":" + ordinal,
+                            src = (folderAsUrlPrefix + "/" + servedRelativePath).ToLocalhost(),
+                            isPlaceholder = ImageUtils.IsPlaceholderImageFilename(relativePath),
+                            IsCanvasBackground = HtmlDom.IsBackgroundImage(element),
+                            credits = GetCreditsForImageFile(bookFolderPath, relativePath),
+                            fractionOfPage = fractionOfPage.HasValue
+                                ? new FractionOfPage
+                                {
+                                    width = fractionOfPage.Value.width,
+                                    height = fractionOfPage.Value.height,
+                                }
+                                : null,
+                            FileName = relativePath,
+                            ServedRelativePath = servedRelativePath,
+                            Crop = servedRelativePath == relativePath ? "" : DescribeCrop(element),
+                        }
                     );
                 }
 
                 // Now that the whole page is known, name its slots and add them.
                 var labels = BuildImageSlotLabelsForPage(
                     pageName,
-                    slotsOnThisPage.Select(slot => slot.isCanvasBackground).ToList()
+                    slotsOnThisPage.Select(slot => slot.IsCanvasBackground).ToList()
                 );
                 for (var i = 0; i < slotsOnThisPage.Count; i++)
                 {
                     var slot = slotsOnThisPage[i];
-                    images.Add(
-                        new
-                        {
-                            id = slot.id,
-                            src = slot.src,
-                            pageLabel = labels[i],
-                            isPlaceholder = slot.isPlaceholder,
-                            credits = slot.credits,
-                            fractionOfPage = slot.fractionOfPage.HasValue
-                                ? (object)
-                                    new
-                                    {
-                                        width = slot.fractionOfPage.Value.width,
-                                        height = slot.fractionOfPage.Value.height,
-                                    }
-                                : null,
-                        }
-                    );
+                    slot.pageLabel = labels[i];
+                    images.Add(slot);
                 }
             }
 
@@ -1410,7 +1492,7 @@ namespace Bloom.web.controllers
         /// because the names are per-slot and this launch's rendering simply overwrites it,
         /// and because a slot is only ever offered a rendering we made during this launch.
         /// </summary>
-        private static void EmptyTheCroppedViewFolder(string aiImageEditorFolder)
+        internal static void EmptyTheCroppedViewFolder(string aiImageEditorFolder)
         {
             var folder = Path.Combine(aiImageEditorFolder, kCroppedViewFolderName);
             try
@@ -1526,6 +1608,30 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
+        /// The visible part of a cropped img, in proportion to the width of the picture, and its
+        /// transform. So it stays the same when only the size of the frame on the page changes.
+        /// </summary>
+        internal static string DescribeCrop(SafeXmlElement img)
+        {
+            var style = img.GetAttribute("style");
+            var frameStyle = (img.ParentNode?.ParentNode as SafeXmlElement)?.GetAttribute("style");
+            var pictureWidth = ImageUtils.GetNumberFromPx("width", style);
+            string Share(double pixels) =>
+                pictureWidth > 0
+                    ? (pixels / pictureWidth).ToString("0.000", CultureInfo.InvariantCulture)
+                    : "";
+            var transform = Regex.Match(style, @"(?<![\w-])transform\s*:\s*([^;]*)");
+            return string.Join(
+                " ",
+                Share(ImageUtils.GetNumberFromPx("left", style)),
+                Share(ImageUtils.GetNumberFromPx("top", style)),
+                Share(ImageUtils.GetNumberFromPx("width", frameStyle)),
+                Share(ImageUtils.GetNumberFromPx("height", frameStyle)),
+                transform.Groups[1].Value.Trim()
+            );
+        }
+
+        /// <summary>
         /// Re-frames a slot's image element for a replacement picture: drops the crop that was
         /// computed for the image being replaced, and re-establishes the fill for a background
         /// image that covers its canvas.
@@ -1636,17 +1742,12 @@ namespace Bloom.web.controllers
         /// the AI image editor recovers them. Empty placeholder files and non-image files
         /// (including the sidecars themselves) are skipped.
         /// </summary>
-        private List<object> EnumerateHistoryImages(Bloom.Book.Book book)
+        private static List<object> EnumerateHistoryImages(string aiImageEditorFolder)
         {
             var result = new List<object>();
-            var aiImageEditorFolder = GetAiImageEditorFolderPath();
-            if (aiImageEditorFolder == null)
-                return result;
             var historyFolder = Path.Combine(aiImageEditorFolder, "history");
             if (!Directory.Exists(historyFolder))
                 return result;
-
-            var folderAsUrlPrefix = book.FolderPath.Replace("\\", "/");
 
             foreach (var imagePath in Directory.EnumerateFiles(historyFolder))
             {
@@ -1688,9 +1789,7 @@ namespace Bloom.web.controllers
                     }
                 }
 
-                var url = (
-                    folderAsUrlPrefix + "/.ai-image-editor/history/" + fileName
-                ).ToLocalhost();
+                var url = imagePath.Replace("\\", "/").ToLocalhost();
                 result.Add(
                     new
                     {
@@ -1722,13 +1821,6 @@ namespace Bloom.web.controllers
                 return;
             }
 
-            var aiImageEditorFolder = GetAiImageEditorFolderPath();
-            if (aiImageEditorFolder == null)
-            {
-                request.Failed("No book selected");
-                return;
-            }
-
             CommitRequest payload;
             try
             {
@@ -1740,16 +1832,61 @@ namespace Bloom.web.controllers
                 return;
             }
 
-            // The currently displayed page is owned by the live browser + editing state
-            // machine; we cannot reload it from C# without first saving the live DOM (which
-            // would clobber a Storage-only image change), and navigating while editing throws.
-            // So we apply changes to NON-current pages here (Storage DOM + Save), and hand the
-            // current page's replacements back for the front-end to apply via Bloom's own
-            // changeImage() against the live DOM.
-            var currentPageId = View?.Model?.CurrentPage?.Id;
+            request.ReplyWithJson(
+                ApplyReplacements(
+                    book,
+                    payload?.replacements ?? new List<CommitReplacement>(),
+                    View?.Model?.CurrentPage?.Id
+                )
+            );
+        }
 
-            var replacements = payload?.replacements ?? new List<CommitReplacement>();
-            var results = new List<object>();
+        /// <summary>What came of one replacement. The names are the wire (JSON) names.</summary>
+        internal class ReplacementResult
+        {
+            public string incomingId { get; set; }
+            public bool ok { get; set; }
+            public string error { get; set; }
+            public bool isCurrentPage { get; set; }
+            public string oldSrc { get; set; }
+            public string newSrc { get; set; }
+
+            // Only set for a current-page slot, the one case where the front-end
+            // (not this code) writes the element's mirrored credit attributes.
+            public string copyright { get; set; }
+            public string creator { get; set; }
+            public string license { get; set; }
+        }
+
+        /// <summary>What came of a commit. The names are the wire (JSON) names.</summary>
+        internal class CommitReply
+        {
+            public bool ok { get; set; }
+            public int appliedCount { get; set; }
+            public List<ReplacementResult> results { get; set; }
+        }
+
+        /// <summary>
+        /// Puts pictures into the slots of a book, and saves it. This is the commit of the AI image
+        /// editor's window, and of a run without the window (see AiImageRuns).
+        /// </summary>
+        /// <param name="currentPageId">
+        /// The page that the user has open for editing, or null.
+        /// The currently displayed page is owned by the live browser + editing state
+        /// machine; we cannot reload it from C# without first saving the live DOM (which
+        /// would clobber a Storage-only image change), and navigating while editing throws.
+        /// So we apply changes to NON-current pages here (Storage DOM + Save), and hand the
+        /// current page's replacements back for the front-end to apply via Bloom's own
+        /// changeImage() against the live DOM.
+        /// </param>
+        internal static CommitReply ApplyReplacements(
+            Bloom.Book.Book book,
+            List<CommitReplacement> replacements,
+            string currentPageId
+        )
+        {
+            var aiImageEditorFolder = Path.Combine(book.FolderPath, kWorkingFolderName);
+            var results = new List<ReplacementResult>();
             var pagesToSyncToDataDiv = new HashSet<SafeXmlElement>();
             // The old image files displaced by off-page replacements. After the book is saved
             // we delete the ones we generated ("ai-image*") that nothing references any more,
@@ -1776,16 +1913,14 @@ namespace Bloom.web.controllers
                     out var pageNeedingDataDivSync
                 );
                 results.Add(
-                    new
+                    new ReplacementResult
                     {
                         incomingId = replacement?.incomingId,
                         ok = applied,
-                        error,
-                        isCurrentPage,
-                        oldSrc,
-                        newSrc,
-                        // Only set for a current-page slot, the one case where the front-end
-                        // (not this code) writes the element's mirrored credit attributes.
+                        error = error,
+                        isCurrentPage = isCurrentPage,
+                        oldSrc = oldSrc,
+                        newSrc = newSrc,
                         copyright = creditAttributes?.copyright,
                         creator = creditAttributes?.creator,
                         license = creditAttributes?.license,
@@ -1815,7 +1950,17 @@ namespace Bloom.web.controllers
                 foreach (var page in pagesToSyncToDataDiv)
                     book.BookData.SuckInDataFromEditedDom(page);
 
-                book.Save();
+                if (!book.Save())
+                {
+                    // The file still names the old pictures, so they must stay.
+                    supersededOffPageFiles.Clear();
+                    foreach (var result in results.Where(r => r.ok && !r.isCurrentPage))
+                    {
+                        result.ok = false;
+                        result.error = "Bloom could not save the book";
+                        appliedCount--;
+                    }
+                }
             }
 
             // The off-page slots now point at their new files (and the book is saved), so any
@@ -1825,19 +1970,17 @@ namespace Bloom.web.controllers
             // survives.
             DeleteSupersededAiImageFiles(book.FolderPath, book.OurHtmlDom, supersededOffPageFiles);
 
-            // The "Change Picture" events are reported by
+            // The "Change Picture" events of the window are reported by
             // aiImageEditorOverlay.ts when it gets this reply, not here. For a slot on the page the user
             // has open we only STAGE the replacement and hand it back; whether it actually landed
             // is something only the browser learns, so counting a staged slot as applied here
             // would report success we do not have.
-            request.ReplyWithJson(
-                new
-                {
-                    ok = appliedCount == replacements.Count,
-                    appliedCount,
-                    results,
-                }
-            );
+            return new CommitReply
+            {
+                ok = appliedCount == replacements.Count,
+                appliedCount = appliedCount,
+                results = results,
+            };
         }
 
         /// <summary>
@@ -1850,7 +1993,7 @@ namespace Bloom.web.controllers
         /// front-end to apply to the live DOM. Returns false with <paramref name="error"/> set
         /// when the replacement can't be applied.
         /// </summary>
-        private bool TryApplyReplacement(
+        private static bool TryApplyReplacement(
             Bloom.Book.Book book,
             string aiImageEditorFolder,
             CommitReplacement replacement,
@@ -1920,11 +2063,6 @@ namespace Bloom.web.controllers
             string sourceBytesPath;
             if (!string.IsNullOrEmpty(replacement.resultId))
             {
-                if (!SafeId.IsMatch(replacement.resultId))
-                {
-                    error = "Invalid resultId";
-                    return false;
-                }
                 // The AI image editor may save a result in any supported raster format, so
                 // look it up by id across the allowed extensions rather than assuming .png
                 // (which would fail to commit a .jpg/.webp result that EnumerateHistoryImages

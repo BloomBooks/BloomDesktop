@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Bloom.Properties;
@@ -19,8 +20,8 @@ namespace Bloom.CLI
         public static bool IsUploading;
 
         /// <summary>
-        /// Make the console show characters that are not in its own code page, such as those in a
-        /// book's title.
+        /// Write what we print in UTF-8, since the console's own code page lacks many characters, such as those
+        /// in a book's title.
         /// </summary>
         internal static void UseUtf8ConsoleOutput()
         {
@@ -30,9 +31,16 @@ namespace Bloom.CLI
             }
             catch (Exception)
             {
-                // swallow. The above throws a handle error when run in Visual Studio
+                // There is no console: the program that started us has no window of that kind (Visual Studio, or
+                // the Bloom that the user has open). What we print still goes to whoever reads our output.
+                Console.SetOut(Utf8Writer(Console.OpenStandardOutput()));
+                Console.SetError(Utf8Writer(Console.OpenStandardError()));
             }
         }
+
+        /// <summary>Writes to a stream at once, as Console.Out does, and with no byte order mark.</summary>
+        private static TextWriter Utf8Writer(Stream stream) =>
+            new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
 
         public static async Task<int> Handle(UploadParameters options)
         {

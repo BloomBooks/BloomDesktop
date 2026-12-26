@@ -7,7 +7,7 @@ import {
     getDefaultAppBuilderIconChoice,
     useAppBuilderIconChoices,
 } from "./appBuilderAppDef";
-import { getBloomLocalFileUrl } from "./appBuilderShared";
+import { getBloomLocalFileUrl } from "../../utils/bloomApi";
 
 export const AppBuilderIconChooserForConfigr: React.FunctionComponent<{
     value: string;

@@ -1,5 +1,7 @@
-﻿using Bloom.Api;
+﻿using System;
+using Bloom.Api;
 using Bloom.ToPalaso;
+using SIL.Reporting;
 
 namespace Bloom.web
 {
@@ -25,16 +27,36 @@ namespace Bloom.web
             // or when something else that would compete for the lock is running. In particular, when
             // it runs on the UI thread and uses the lock, the link in the problem report dialog to
             // view the new issue doesn't work immediately. See BL-14408.
-            apiHandler.RegisterEndpointHandler("link", HandleLink, false, false);
+            apiHandler
+                .RegisterEndpointHandler("link", HandleLink, false, false)
+                .OnlyForBloomsPages = true;
         }
 
         /// <summary>
-        /// Javascript currently activates this for links that start with http or mailto.
-        /// It opens the link in the system default browser.
+        /// Whether Bloom opens a link. Windows would start whatever program, script or shortcut a link names, and
+        /// a link can come from a book, or from what an AI says. So these are only web pages, email addresses, and
+        /// Bloom's log, which the message about a problem with OneDrive offers.
+        /// </summary>
+        internal static bool MayOpen(string href) =>
+            Uri.TryCreate(href, UriKind.Absolute, out var uri)
+            && (
+                uri.Scheme == Uri.UriSchemeHttp
+                || uri.Scheme == Uri.UriSchemeHttps
+                || uri.Scheme == Uri.UriSchemeMailto
+                || (uri.IsFile && uri.LocalPath == Logger.LogPath)
+            );
+
+        /// <summary>
+        /// Open a link in the system default browser, or in the program for email.
         /// </summary>
         private static void HandleLink(ApiRequest request)
         {
             var href = request.RequiredPostString();
+            if (!MayOpen(href))
+            {
+                request.Failed("Bloom does not open this kind of link: " + href);
+                return;
+            }
             ProcessExtra.SafeStartInFront(href);
             request.PostSucceeded();
         }

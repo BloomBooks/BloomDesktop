@@ -37,13 +37,12 @@ import {
     trackEvent,
 } from "../../utils/bloomApi";
 import { getEditablePageBundleExports } from "../js/workspaceFrames";
+import { IDigitalScreen } from "../js/imageTargetResolution";
 import {
-    getSuggestedImageTargetForFraction,
-    IDigitalScreen,
-} from "../js/imageTargetResolution";
-import {
+    addSuggestedTargetsForPage,
     IAiImageEditorApplyOutcome,
     IAiImageEditorCommitResult,
+    IAiImageEditorSizedImage,
     IAiImageEditorTarget,
     isCurrentPageSwap,
 } from "./aiImageEditorShared";
@@ -93,30 +92,14 @@ function applyOnThePageBeingEdited(
 // `digitalScreen` is the book's BloomPUB image limit, which C# sends with the launch reply and
 // which decides how many pixels a slot on a screen-sized page is worth.
 function addSuggestedTargets(
-    bookImages: Array<{
-        fractionOfPage?: { width: number; height: number } | null;
-        suggestedTarget?: { width: number; height: number; memo: string };
-    }>,
+    bookImages: IAiImageEditorSizedImage[],
     digitalScreen: IDigitalScreen,
 ): void {
     try {
         const page =
             getEditablePageBundleExports()?.getAiImageEditorPageMetrics();
         if (!page) return;
-        bookImages.forEach((bookImage) => {
-            if (!bookImage.fractionOfPage) return;
-            const suggestion = getSuggestedImageTargetForFraction(
-                bookImage.fractionOfPage,
-                page,
-                digitalScreen,
-            );
-            if (!suggestion) return;
-            bookImage.suggestedTarget = {
-                width: suggestion.width,
-                height: suggestion.height,
-                memo: suggestion.memo,
-            };
-        });
+        addSuggestedTargetsForPage(bookImages, page, digitalScreen);
     } catch (e) {
         console.warn(
             "AI Image Editor: could not work out what size the images should be, so it will offer no automatic size: " +

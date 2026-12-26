@@ -73,12 +73,14 @@ namespace Bloom.web.controllers
         {
             foreach (var service in kServices)
             {
-                apiHandler.RegisterAsyncEndpointHandler(
-                    "gateway/" + service,
-                    request => PassOnToGateway(request, service),
-                    handleOnUiThread: false,
-                    requiresSync: false
-                );
+                apiHandler
+                    .RegisterAsyncEndpointHandler(
+                        "gateway/" + service,
+                        request => PassOnToGateway(request, service),
+                        handleOnUiThread: false,
+                        requiresSync: false
+                    )
+                    .OnlyForBloomsPages = true;
             }
         }
 
@@ -89,12 +91,7 @@ namespace Bloom.web.controllers
         /// </summary>
         internal async Task PassOnToGateway(ApiRequest request, string service)
         {
-            if (
-                !IsFromBloomsOwnPage(
-                    request.GetHeader("Origin"),
-                    request.GetHeader("Sec-Fetch-Site")
-                )
-            )
+            if (!IsFromBloomsOwnPage(request))
             {
                 request.Failed(
                     HttpStatusCode.Forbidden,
@@ -132,6 +129,12 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
+        /// Whether a request comes from one of Bloom's own pages, and not from another web page.
+        /// </summary>
+        internal static bool IsFromBloomsOwnPage(ApiRequest request) =>
+            IsFromBloomsOwnPage(request.GetHeader("Origin"), request.GetHeader("Sec-Fetch-Site"));
+
+        /// <summary>
         /// Whether a request with these Origin and Sec-Fetch-Site headers came from one of Bloom's
         /// own pages. A browser sends no Origin with a GET from a page of the same origin, which is
         /// how Bloom's pages call this server. In development they may come from the Vite dev
@@ -141,7 +144,7 @@ namespace Bloom.web.controllers
         /// that, Chromium sends Sec-Fetch-Site "cross-site", which is refused too. (A page served
         /// from localhost on another port is "same-site", like the Vite dev server.)
         /// </summary>
-        private static bool IsFromBloomsOwnPage(string origin, string fetchSite)
+        internal static bool IsFromBloomsOwnPage(string origin, string fetchSite)
         {
             if (fetchSite == "cross-site")
                 return false;

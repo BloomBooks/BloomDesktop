@@ -1,0 +1,540 @@
+import { css } from "@emotion/react";
+import * as React from "react";
+import SentimentVeryDissatisfiedIcon from "@mui/icons-material/SentimentVeryDissatisfied";
+import SentimentVerySatisfiedIcon from "@mui/icons-material/SentimentVerySatisfied";
+import UndoIcon from "@mui/icons-material/Undo";
+import { Button, IconButton } from "@mui/material";
+import * as MarkdownItNS from "markdown-it";
+import {
+    kBloomBlue,
+    kBloomBlueTextBackground,
+} from "../../bloomMaterialUITheme";
+import {
+    getBloomLocalFileUrl,
+    post,
+    postJson,
+    postString,
+} from "../../utils/bloomApi";
+import {
+    kChatBorder,
+    kChatBubble,
+    kChatLink,
+    kChatProblemText,
+    kChatQuietText,
+} from "./aiChatTheme";
+import { IAiChatMessage, splitIntoParts } from "./aiChatConversation";
+
+// markdown.tsx explains this way of getting the constructor.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const MarkdownIt = (MarkdownItNS as any).default || MarkdownItNS;
+const markdown = new MarkdownIt({ breaks: true, linkify: true });
+// What an AI says can come from a web page or a book that it read, and a link can name a program or a script. So any
+// other link shows as the text that the AI wrote. (Bloom refuses to open one too: ExternalLinkController.MayOpen.)
+markdown.validateLink = (url: string) => /^(https?|mailto):/i.test(url);
+
+// One thing in the conversation, without the avatar beside it.
+//
+// Memoized, because the conversation changes with every few words that the AI says, and working out the
+// Markdown of all the earlier messages each time makes a long one stutter.
+export const AiChatMessage = React.memo<{
+    message: IAiChatMessage;
+    canUndo: boolean;
+    busy: boolean;
+    canStartAgain: boolean;
+    enlarge: (url: string) => void;
+}>((props) => {
+    const message = props.message;
+    switch (message.kind) {
+        case "person":
+            return (
+                <>
+                    {message.images.map((path) => (
+                        <Picture
+                            key={path}
+                            url={getBloomLocalFileUrl(path)}
+                            enlarge={props.enlarge}
+                        />
+                    ))}
+                    {message.text && (
+                        <Bubble fromPerson={true}>
+                            <div
+                                css={css`
+                                    white-space: pre-wrap;
+                                `}
+                            >
+                                {message.text}
+                            </div>
+                        </Bubble>
+                    )}
+                </>
+            );
+        case "assistant":
+            return (
+                <>
+                    {splitIntoParts(message.text).map((part, index) => {
+                        if (part.kind === "words")
+                            return (
+                                <Bubble key={index}>
+                                    <Words text={part.text} />
+                                </Bubble>
+                            );
+                        if (part.kind === "picture")
+                            return (
+                                <Picture
+                                    key={index}
+                                    url={getBloomLocalFileUrl(part.path)}
+                                    enlarge={props.enlarge}
+                                />
+                            );
+                        return (
+                            <WebPage
+                                key={index}
+                                url={getBloomLocalFileUrl(part.path)}
+                                enlarge={props.enlarge}
+                            />
+                        );
+                    })}
+                    <UndoRow
+                        message={message}
+                        canUndo={props.canUndo}
+                        busy={props.busy}
+                    />
+                    {message.feedback && <Feedback message={message} />}
+                </>
+            );
+        case "permission":
+            return <Permission message={message} />;
+        case "note":
+            return (
+                <div
+                    css={css`
+                        color: ${kChatQuietText};
+                        font-size: 12px;
+                    `}
+                >
+                    {message.text}
+                </div>
+            );
+        case "problem":
+            return (
+                <div
+                    css={css`
+                        color: ${kChatProblemText};
+                        background: #5a2f2a;
+                        border-radius: 14px;
+                        padding: 10px 14px;
+                        white-space: pre-wrap;
+                        overflow-wrap: anywhere;
+                    `}
+                >
+                    {message.text || "The AI program stopped."}
+                    {props.canStartAgain && (
+                        <div>
+                            <Button
+                                size="small"
+                                onClick={() => post("aiChat/start")}
+                            >
+                                Start again
+                            </Button>
+                        </div>
+                    )}
+                </div>
+            );
+    }
+});
+AiChatMessage.displayName = "AiChatMessage";
+
+const Bubble: React.FunctionComponent<{
+    fromPerson?: boolean;
+    children: React.ReactNode;
+}> = (props) => (
+    <div
+        css={css`
+            max-width: ${props.fromPerson ? 85 : 95}%;
+            box-sizing: border-box;
+            padding: 8px 13px;
+            border-radius: 18px;
+            overflow-wrap: anywhere;
+            ${props.fromPerson
+                ? `background: ${kBloomBlueTextBackground}; color: white; border-bottom-right-radius: 5px;`
+                : `background: ${kChatBubble}; border-top-left-radius: 5px;`}
+        `}
+    >
+        {props.children}
+    </div>
+);
+
+// What an AI wrote, in Markdown. Any HTML in it shows as text (markdown-it's default).
+const Words: React.FunctionComponent<{ text: string }> = (props) => (
+    <div
+        css={css`
+            p,
+            ul,
+            ol,
+            pre,
+            table {
+                margin: 0 0 8px;
+            }
+            > :last-child {
+                margin-bottom: 0;
+            }
+            ul,
+            ol {
+                padding-left: 20px;
+            }
+            h1,
+            h2,
+            h3,
+            h4 {
+                font-size: 1em;
+                margin: 0 0 4px;
+            }
+            pre {
+                overflow-x: auto;
+            }
+            code {
+                font-size: 12px;
+            }
+            a {
+                color: ${kChatLink};
+            }
+            table {
+                display: block;
+                overflow-x: auto;
+                border-collapse: collapse;
+            }
+            td,
+            th {
+                border-bottom: 1px solid ${kChatBorder};
+                padding: 3px 8px 3px 0;
+                text-align: left;
+            }
+        `}
+        onClick={(e) => {
+            const link = (e.target as HTMLElement).closest("a");
+            if (!link) return;
+            // Following it here would replace Bloom.
+            e.preventDefault();
+            postString("link", link.href);
+        }}
+        dangerouslySetInnerHTML={{ __html: markdown.render(props.text) }}
+    />
+);
+
+const Picture: React.FunctionComponent<{
+    url: string;
+    enlarge: (url: string) => void;
+}> = (props) => (
+    <button
+        type="button"
+        aria-label="See this picture large"
+        onClick={() => props.enlarge(props.url)}
+        css={css`
+            max-width: 85%;
+            padding: 0;
+            border: none;
+            border-radius: 8px;
+            overflow: hidden;
+            background: white;
+            cursor: zoom-in;
+        `}
+    >
+        <img
+            src={props.url}
+            alt=""
+            css={css`
+                display: block;
+                max-width: 100%;
+                max-height: 320px;
+            `}
+        />
+    </button>
+);
+
+// A web page that the AI made to show something. It may not run scripts (the sandbox), but it counts as
+// one of our own pages, so that we can see its height and notice clicks on its pictures.
+const WebPage: React.FunctionComponent<{
+    url: string;
+    enlarge: (url: string) => void;
+}> = (props) => {
+    const [height, setHeight] = React.useState(120);
+
+    const handleLoad = (e: React.SyntheticEvent<HTMLIFrameElement>) => {
+        const page = e.currentTarget.contentDocument!;
+        const measure = () => setHeight(page.documentElement.scrollHeight);
+        page.querySelectorAll("img").forEach((img) => {
+            img.style.cursor = "zoom-in";
+            img.addEventListener("load", measure);
+            img.addEventListener("click", () => props.enlarge(img.src));
+            // The browser does not let a page from a server show a file by its file: address.
+            if (img.src.startsWith("file:///"))
+                img.src = getBloomLocalFileUrl(
+                    decodeURIComponent(img.src.substring("file:///".length)),
+                );
+        });
+        // Following a link would lose what the AI wanted to show.
+        page.addEventListener("click", (event) => {
+            if ((event.target as HTMLElement).closest("a"))
+                event.preventDefault();
+        });
+        measure();
+    };
+
+    return (
+        <iframe
+            title="Something that the AI made to show you"
+            src={props.url}
+            sandbox="allow-same-origin"
+            onLoad={handleLoad}
+            css={css`
+                width: 100%;
+                height: ${height}px;
+                max-height: 480px;
+                box-sizing: border-box;
+                border: none;
+                border-radius: 8px;
+                // So that a page that sets no colors of its own gets the usual dark on white.
+                color-scheme: light;
+                background: white;
+            `}
+        />
+    );
+};
+
+const UndoRow: React.FunctionComponent<{
+    message: IAiChatMessage;
+    canUndo: boolean;
+    busy: boolean;
+}> = (props) => {
+    const { id, undo } = props.message;
+    if (undo === "undone")
+        return (
+            <div
+                css={css`
+                    color: ${kChatQuietText};
+                    font-size: 12px;
+                    padding-left: 13px;
+                `}
+            >
+                Undone
+            </div>
+        );
+    if (!props.canUndo) return null;
+    const changedSince = undo === "changedSince";
+    return (
+        <>
+            {changedSince && (
+                <div
+                    css={css`
+                        padding-left: 13px;
+                    `}
+                >
+                    You have changed this book since then. Undoing this would
+                    undo your changes too.
+                </div>
+            )}
+            <Button
+                size="small"
+                variant="outlined"
+                startIcon={<UndoIcon />}
+                disabled={props.busy}
+                onClick={() =>
+                    postJson("aiChat/undo", {
+                        id,
+                        overwriteLaterEdits: changedSince,
+                    })
+                }
+                data-testid="ai-chat-undo"
+                css={css`
+                    border-radius: 16px;
+                    padding: 2px 12px;
+                `}
+            >
+                {undo === "undoing" && "Undoing…"}
+                {undo === "available" && "Undo"}
+                {changedSince && "Undo both"}
+            </Button>
+        </>
+    );
+};
+
+// The yellow of the usual smiley.
+const kChosenFace = "#f2c94c";
+
+// Lets the person say how they like an answer, and then tell the developers more if they do not.
+const Feedback: React.FunctionComponent<{ message: IAiChatMessage }> = (
+    props,
+) => {
+    const { id, feedback } = props.message;
+    const [asking, setAsking] = React.useState(false);
+
+    const makeButton = (
+        feeling: "happy" | "sad",
+        title: string,
+        icon: React.ReactNode,
+    ) => (
+        <IconButton
+            size="small"
+            title={title}
+            aria-pressed={feedback === feeling}
+            data-testid={`ai-chat-${feeling}`}
+            onClick={() => {
+                postJson("aiChat/feedback", { id, feeling });
+                setAsking(feeling === "sad");
+            }}
+            css={css`
+                padding: 3px;
+                color: ${kChatQuietText};
+                &[aria-pressed="true"] {
+                    color: black;
+                    background: ${kChosenFace};
+                }
+                svg {
+                    font-size: 22px;
+                }
+            `}
+        >
+            {icon}
+        </IconButton>
+    );
+
+    return (
+        <>
+            <div
+                css={css`
+                    display: flex;
+                    gap: 4px;
+                    margin-top: -3px;
+                    padding-left: 8px;
+                `}
+            >
+                {makeButton(
+                    "happy",
+                    "This helped",
+                    <SentimentVerySatisfiedIcon />,
+                )}
+                {makeButton(
+                    "sad",
+                    "This did not help",
+                    <SentimentVeryDissatisfiedIcon />,
+                )}
+            </div>
+            {asking && (
+                <div
+                    data-testid="ai-chat-ask-feedback"
+                    css={css`
+                        padding-left: 13px;
+                    `}
+                >
+                    Would you like to send feedback to the Bloom developers?
+                    This chat will go with it.
+                    <div
+                        css={css`
+                            // Bring the words of the buttons into line with the question.
+                            margin-left: -5px;
+                            button {
+                                min-width: 0;
+                            }
+                        `}
+                    >
+                        <Button
+                            size="small"
+                            data-testid="ai-chat-send-feedback"
+                            onClick={() => {
+                                setAsking(false);
+                                postJson("aiChat/reportProblem", { id });
+                            }}
+                        >
+                            Yes
+                        </Button>
+                        <Button
+                            size="small"
+                            data-testid="ai-chat-no-feedback"
+                            onClick={() => setAsking(false)}
+                        >
+                            No
+                        </Button>
+                    </div>
+                </div>
+            )}
+        </>
+    );
+};
+
+// The AI asks to do something that its own rules do not let it do unasked.
+const Permission: React.FunctionComponent<{ message: IAiChatMessage }> = (
+    props,
+) => {
+    const answer = (allow: boolean) =>
+        postJson("aiChat/answerPermission", { id: props.message.id, allow });
+    return (
+        <div
+            css={css`
+                width: 100%;
+                box-sizing: border-box;
+                border: 1.5px solid ${kBloomBlue};
+                border-radius: 18px;
+                padding: 12px 14px;
+                overflow-wrap: anywhere;
+            `}
+        >
+            <div
+                css={css`
+                    font-weight: 600;
+                `}
+            >
+                May I do this?
+            </div>
+            <div>{props.message.text}</div>
+            {props.message.details && (
+                <details
+                    css={css`
+                        color: ${kChatQuietText};
+                        font-size: 12px;
+                    `}
+                >
+                    <summary>Details</summary>
+                    <pre
+                        css={css`
+                            white-space: pre-wrap;
+                            margin: 4px 0;
+                        `}
+                    >
+                        {props.message.details}
+                    </pre>
+                </details>
+            )}
+            {props.message.answer === "asking" ? (
+                <div
+                    css={css`
+                        display: flex;
+                        gap: 8px;
+                        margin-top: 8px;
+                    `}
+                >
+                    <Button
+                        size="small"
+                        variant="contained"
+                        onClick={() => answer(true)}
+                    >
+                        Allow
+                    </Button>
+                    <Button size="small" onClick={() => answer(false)}>
+                        Don’t allow
+                    </Button>
+                </div>
+            ) : (
+                <div
+                    css={css`
+                        color: ${kChatQuietText};
+                        font-size: 12px;
+                    `}
+                >
+                    {props.message.answer === "allowed"
+                        ? "You allowed this"
+                        : "You did not allow this"}
+                </div>
+            )}
+        </div>
+    );
+};

@@ -65,6 +65,11 @@
         <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Tables</note>
         <note>Label of a checkbox in the Experimental Features list of the Advanced tab of Collection Settings. Turning it on lets the user add a table to a custom page.</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.AiHelper" translate="no">
+        <source xml:lang="en">AI Helper</source>
+        <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.AiHelper</note>
+        <note>Label of a checkbox on the Experimental page of the Collection Settings dialog. Turning it on adds a panel at the right side of Bloom's window, in which the user chats with an AI (artificial intelligence) that can work on the user's books.</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BloomLibraryPage.Bookshelf" translate="no">
         <source xml:lang="en">Bookshelf</source>
         <note>ID: CollectionSettingsDialog.BloomLibraryPage.Bookshelf</note>

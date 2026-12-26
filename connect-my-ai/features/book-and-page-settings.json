@@ -1,0 +1,431 @@
+{
+    "id": "book-and-page-settings",
+    "title": "Book and Page Settings, covers and front and back pages",
+    "sources": [
+        "src/BloomBrowserUI/bookEdit/bookAndPageSettings",
+        "src/BloomExe/Book/AppearanceSettings.cs",
+        "src/content/appearanceThemes",
+        "src/content/templates/xMatter",
+        "src/BloomBrowserUI/bookEdit/TopicChooser",
+        "src/BloomBrowserUI/bookEdit/copyrightAndLicense"
+    ],
+    "entries": [
+        {
+            "id": "book-settings",
+            "name": "Book and Page Settings",
+            "says": [
+                "settings of this book",
+                "change how the book looks",
+                "options for this book",
+                "preferences and properties",
+                "where do I set things for one book",
+                "appearance of the book",
+                "configure the page"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title)",
+            "stores": "appearance.json in the book folder; page colors in the style of the page",
+            "see": "format/appearance.md",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish",
+            "note": "Before Bloom 6.4 it was called Book Settings."
+        },
+        {
+            "id": "page-theme",
+            "name": "Page Theme: margins and borders in one choice",
+            "says": [
+                "another design for the book",
+                "less white around the page",
+                "frame around the pages",
+                "modern look",
+                "the book looks old",
+                "margins too wide",
+                "overall style of the book",
+                "rounded border"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Theme & Layout](BookSettings.ThemeAndLayoutGroupLabel) > [Page Theme](BookSettings.PageThemeLabel): [Default](AppearanceTheme.default), [Edge to Edge](AppearanceTheme.edge-to-edge), [Rounded Border Ebook](AppearanceTheme.rounded-border-ebook), [Legacy (Bloom 5.6)](AppearanceTheme.legacy-5-6)",
+            "stores": "cssThemeName in appearance.json",
+            "see": "format/appearance.md#themes",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish",
+            "since": "6.0",
+            "note": "[Legacy (Bloom 5.6)](AppearanceTheme.legacy-5-6) is listed only for a book that can use it."
+        },
+        {
+            "id": "page-margins",
+            "name": "Margins of the pages",
+            "says": [
+                "more white at the edge",
+                "text too close to the edge of the paper",
+                "make margins smaller",
+                "wider margins",
+                "narrow border around the page",
+                "use more of the paper",
+                "edges too wide",
+                "distance from the edge"
+            ],
+            "where": "No field in Bloom's window. A theme chooses them: the [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Theme & Layout](BookSettings.ThemeAndLayoutGroupLabel) > [Page Theme](BookSettings.PageThemeLabel)",
+            "stores": "page-margin-top, page-margin-bottom, page-margin-left in appearance.json",
+            "see": "format/appearance.md#settings",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish"
+        },
+        {
+            "id": "page-gutter",
+            "name": "Page Gutter: extra space at the binding",
+            "says": [
+                "text disappears in the middle of the book",
+                "room for the staples",
+                "binding edge",
+                "more room at the binding",
+                "wider inner margin",
+                "words are hidden in the fold",
+                "close to the spine",
+                "punch holes at the side"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Theme & Layout](BookSettings.ThemeAndLayoutGroupLabel) > [Advanced Layout](BookSettings.AdvancedLayoutLabel) > [Page Gutter](BookSettings.Gutter.Label)",
+            "stores": "page-gutter in appearance.json",
+            "see": "format/appearance.md#settings",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish",
+            "since": "6.2",
+            "note": "No effect with the theme [Legacy (Bloom 5.6)](AppearanceTheme.legacy-5-6)."
+        },
+        {
+            "id": "text-padding",
+            "name": "Text Padding: space around text boxes",
+            "says": [
+                "text touches the picture",
+                "space between picture and text",
+                "too much space around the text",
+                "breathing room around the words",
+                "distance between image and words",
+                "tighten the text box",
+                "words are squeezed against the edge"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Theme & Layout](BookSettings.ThemeAndLayoutGroupLabel) > [Advanced Layout](BookSettings.AdvancedLayoutLabel) > [Text Padding](BookSettings.TopLevelTextPaddingLabel)",
+            "stores": "topLevel-text-padding in appearance.json",
+            "see": "format/origami.md#the-space-between-a-picture-and-text",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish",
+            "since": "6.0",
+            "note": "No effect with the theme [Legacy (Bloom 5.6)](AppearanceTheme.legacy-5-6)."
+        },
+        {
+            "id": "page-numbers",
+            "name": "Page numbers: where they stand, or none",
+            "says": [
+                "remove the page numbers",
+                "page number in the middle",
+                "number on the left",
+                "hide the page numbers",
+                "no page numbers",
+                "folio at the bottom outside corner"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Theme & Layout](BookSettings.ThemeAndLayoutGroupLabel) > [Page Numbers](BookSettings.PageNumbers)",
+            "stores": "pageNumber-show, pageNumber-position in appearance.json",
+            "see": "format/appearance.md#settings",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish",
+            "note": "No effect with the theme [Legacy (Bloom 5.6)](AppearanceTheme.legacy-5-6)."
+        },
+        {
+            "id": "page-background-color",
+            "name": "Background color of one page",
+            "says": [
+                "colored page",
+                "black page with white text",
+                "background color of this page",
+                "shade or tint the page",
+                "pastel paper",
+                "dark background behind the story",
+                "change the white page to yellow",
+                "different color on each page"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Current Page](BookAndPageSettings.PageArea) > [Colors](BookAndPageSettings.Colors)",
+            "stores": "--page-background-color in the style of the page",
+            "agent": "files",
+            "since": "6.4",
+            "note": "For all pages at once, page-background-color in appearance.json; there is no field for that. Not on covers and other front and back matter pages."
+        },
+        {
+            "id": "cover-color",
+            "name": "Color of the cover",
+            "says": [
+                "change the cover color",
+                "I want a blue cover",
+                "yellow cover",
+                "the cover in another color",
+                "recolor the front of the book",
+                "background of the front page",
+                "lighter or darker cover",
+                "match the cover to our colors"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Cover](BookSettings.CoverGroupLabel) > [All Cover Pages](BookSettings.AllCoverPagesGroupLabel) > [Background Color](Common.BackgroundColor)",
+            "stores": "cover-background-color in appearance.json",
+            "see": "format/appearance.md#settings",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish",
+            "note": "No effect with the theme [Legacy (Bloom 5.6)](AppearanceTheme.legacy-5-6)."
+        },
+        {
+            "id": "cover-contents",
+            "name": "What the front cover shows",
+            "says": [
+                "take the topic off the cover",
+                "show the title in two languages",
+                "language name on the cover",
+                "no credits on the cover",
+                "hide the author line on the front",
+                "what appears on the front page",
+                "subtitle in a second language",
+                "simplify the cover"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Cover](BookSettings.CoverGroupLabel) > [Front Cover](BookSettings.WhatToShowOnCover): [Show Language Name](BookSettings.ShowLanguageName), [Show Topic](BookSettings.ShowTopic), [Show Credits](BookSettings.ShowCredits) and the languages of the title",
+            "stores": "cover-title-L1-show, cover-languageName-show, cover-topic-show, cover-creditsRow-show in appearance.json",
+            "see": "format/appearance.md#settings",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish",
+            "since": "6.0",
+            "note": "No effect with the theme [Legacy (Bloom 5.6)](AppearanceTheme.legacy-5-6)."
+        },
+        {
+            "id": "custom-cover",
+            "name": "Custom cover layout: title on top of the picture",
+            "says": [
+                "picture over the whole cover",
+                "full page cover",
+                "put the title on the picture",
+                "design my own cover",
+                "professional cover",
+                "arrange the cover freely",
+                "cover photo fills everything",
+                "move the title lower"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > click the front or back cover in the list of pages > the menu above the page, [Standard Layout](EditTab.CustomCover.StandardLayout) > [Custom](EditTab.CustomCover.Custom). Then arrange it with the [Canvas Tool](EditTab.Toolbox.CanvasTool); [Become background](EditTab.Toolbox.ComicTool.Options.BecomeBackground) fills the cover with a picture",
+            "stores": "customOutsideFrontCover in the data div; bloom-customLayout on the page",
+            "see": "format/xmatter.md#covers-that-are-laid-out-freely",
+            "agent": "files",
+            "feature": "CustomXMatterPage",
+            "tier": "Pro",
+            "since": "6.4",
+            "note": "Not with the theme [Legacy (Bloom 5.6)](AppearanceTheme.legacy-5-6)."
+        },
+        {
+            "id": "cover-field",
+            "name": "Show the title, credits, languages or topic in a box on a custom cover",
+            "says": [
+                "the title does not change on my cover",
+                "title box on the cover",
+                "author name in its own cover box",
+                "automatic title text",
+                "box that fills itself in",
+                "link a cover box to the book data",
+                "show the topic label on my cover"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > on a custom cover, click the box > its ... menu > [Field Type:](EditTab.Toolbox.ComicTool.Options.FieldType): [Book Title](EditTab.CustomCover.FieldType.BookTitle), [Cover Credits](EditTab.CustomCover.FieldType.CoverCredits), [Languages](BookSettings.LanguagesGroupLabel), [Topic](Topic)",
+            "see": "format/xmatter.md#covers-that-are-laid-out-freely",
+            "agent": "files",
+            "feature": "CustomXMatterPage",
+            "tier": "Pro",
+            "since": "6.4"
+        },
+        {
+            "id": "title",
+            "name": "Title of the book",
+            "says": [
+                "change the name of the book",
+                "wrong title on the cover",
+                "title in English too",
+                "rename the story",
+                "what the book is called",
+                "edit the headline on the front",
+                "translate the title",
+                "heading of the cover"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > front cover > the title box",
+            "stores": "bookTitle in the data div; Bloom names the folder after it",
+            "see": "format/data-div.md#the-keys",
+            "agent": "files"
+        },
+        {
+            "id": "cover-credits",
+            "name": "Author and illustrator on the cover",
+            "says": [
+                "who wrote the book",
+                "my name on the cover",
+                "writer of the story",
+                "written by and drawn by",
+                "put the artist on the front",
+                "credit the storyteller"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > front cover > the box below the picture, [You may use this space for author/illustrator, or anything else.](EditTab.FrontMatter.AuthorIllustratorPrompt)",
+            "stores": "smallCoverCredits in the data div",
+            "see": "format/data-div.md#the-keys",
+            "agent": "files"
+        },
+        {
+            "id": "topic",
+            "name": "Topic of the book",
+            "says": [
+                "category of the book",
+                "is it a science book or a story",
+                "choose topic",
+                "subject or genre",
+                "theme such as health or animals",
+                "classify the book",
+                "tag the book for the library"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > front cover > [Choose topic](EditTab.FrontMatter.TopicPrompt2) at the bottom; or the [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm)",
+            "stores": "topic in the data div, always the English name",
+            "see": "format/data-div.md#the-keys",
+            "agent": "files"
+        },
+        {
+            "id": "copyright-license",
+            "name": "Copyright and license of the book",
+            "says": [
+                "Creative Commons",
+                "who may copy this book",
+                "add the year and the owner",
+                "all rights reserved",
+                "allow others to translate",
+                "permission to share",
+                "who owns the rights",
+                "legal notice"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > credits page > [Click to Edit Copyright & License](EditTab.FrontMatter.CopyrightPrompt)",
+            "stores": "copyright, licenseUrl and licenseNotes in the data div, and license and copyright in meta.json",
+            "see": "format/data-div.md#the-keys",
+            "agent": "files",
+            "note": "The choice of a license is the owner's. Of a translated book, the license of the original may forbid a change."
+        },
+        {
+            "id": "original-copyright",
+            "name": "Wording of the original's copyright on a translated book",
+            "says": [
+                "the sentence about the original book is wrong",
+                "This book is an adaptation of the original",
+                "credit the first author of a translated story",
+                "source book notice",
+                "edit the adaptation statement",
+                "original publisher",
+                "attribution line for a translation"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > credits page > the lock beside the sentence, [Unlock to edit](EditTab.FrontMatter.UnlockOriginalCopyrightAndLicenseTooltip)",
+            "stores": "originalCopyright, originalLicenseUrl and userOriginalCopyrightAndLicense in the data div",
+            "see": "format/data-div.md#the-keys",
+            "agent": "files",
+            "since": "6.6"
+        },
+        {
+            "id": "acknowledgments",
+            "name": "Acknowledgments, translator, funding and ISBN",
+            "says": [
+                "thank the people who helped",
+                "name of the translator",
+                "who paid for the book",
+                "ISBN number",
+                "list of contributors",
+                "donor or sponsor",
+                "editor and reviewers",
+                "publisher details"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > title page and credits page > the boxes there",
+            "stores": "versionAcknowledgments, originalAcknowledgments, funding, originalContributions and ISBN in the data div",
+            "see": "format/data-div.md#the-keys",
+            "agent": "files"
+        },
+        {
+            "id": "inside-covers",
+            "name": "Text on the inside and back covers",
+            "says": [
+                "write something on the back of the book",
+                "blurb",
+                "use the inside of the cover",
+                "text on the last page",
+                "outside back cover",
+                "advertise other books on the back",
+                "message to parents and teachers",
+                "empty inside front cover"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > click the inside or outside cover in the list of pages > its text box",
+            "stores": "insideFontCover, insideBackCover and outsideBackCover in the data div",
+            "see": "format/data-div.md#the-keys",
+            "agent": "files",
+            "note": "Some front/back matter packs have no inside covers."
+        },
+        {
+            "id": "fonts-in-book",
+            "name": "See which fonts a book uses and whether they may be published",
+            "says": [
+                "which fonts are in my book",
+                "font not allowed on the web",
+                "font problem",
+                "font license",
+                "embed the typeface",
+                "can I legally use this font",
+                "font missing on another computer",
+                "unknown font warning"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > Fonts",
+            "agent": "command",
+            "how": "Bloom.exe getfonts lists them; Bloom's window also says whether the license allows publishing",
+            "since": "6.1"
+        },
+        {
+            "id": "full-bleed",
+            "name": "Full bleed: pictures printed to the edge of the paper",
+            "says": [
+                "print without white border",
+                "picture to the edge when printed",
+                "for the print shop",
+                "color reaches the paper's edge",
+                "no margin around the image",
+                "commercial printing",
+                "borderless print"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Print Publishing](BookSettings.PrintPublishingGroupLabel) > [Use full bleed page layout](BookSettings.FullBleed), best with the theme [Edge to Edge](AppearanceTheme.edge-to-edge)",
+            "stores": "fullBleed in appearance.json",
+            "see": "format/appearance.md#settings",
+            "agent": "files",
+            "how": "change appearance.json, then tools/bloom/bloom.mjs finish",
+            "feature": "PrintShopReady",
+            "tier": "Enterprise",
+            "since": "6.3",
+            "note": "Some page sizes do not allow it."
+        },
+        {
+            "id": "image-resolution",
+            "name": "Largest size of pictures in ebooks",
+            "says": [
+                "the ebook is too large",
+                "make the file smaller",
+                "sharper pictures on phones",
+                "compress images",
+                "reduce the download size",
+                "high definition images with more pixels",
+                "book is too heavy to send"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [BloomPUB](PublishTab.bloomPUBButton) > [Resolution](BookSettings.Resolution)",
+            "stores": "bloomPUB.imageSettings in publish-settings.json",
+            "agent": "files"
+        },
+        {
+            "id": "custom-css",
+            "name": "Change the look with CSS",
+            "says": [
+                "customBookStyles",
+                "write my own CSS",
+                "special design",
+                "stylesheet for the book",
+                "code to style the book",
+                "HTML design",
+                "advanced styling"
+            ],
+            "where": "No place in Bloom's window, except to delete an old file: the [Edit](EditTab.Edit) tab > [Book and Page Settings](BookAndPageSettings.Title) > [Theme & Layout](BookSettings.ThemeAndLayoutGroupLabel)",
+            "stores": "customBookStyles.css or customBookStyles2.css in the book folder",
+            "see": "format/styles.md#the-other-stylesheets",
+            "agent": "files"
+        }
+    ]
+}
