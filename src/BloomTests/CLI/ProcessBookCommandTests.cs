@@ -161,6 +161,82 @@ namespace BloomTests.CLI
         }
 
         [Test]
+        public void IsOwnCollectionOpenInBloom_LooksAtTheCollectionThatTheBookIsIn()
+        {
+            var mine = MakeCollection("Mine", false, "One");
+            var book = Path.Combine(mine, "One");
+            var mySettings = Path.Combine(mine, "Mine.bloomCollection");
+            var otherSettings = Path.Combine(
+                MakeCollection("Other", false),
+                "Other.bloomCollection"
+            );
+            Assert.That(
+                ProcessBookCommand.IsOwnCollectionOpenInBloom(book, otherSettings),
+                Is.False,
+                "no Bloom has it open yet"
+            );
+            var bloom = new CollectionLock(mySettings);
+            bloom.Lock();
+            try
+            {
+                Assert.That(
+                    ProcessBookCommand.IsOwnCollectionOpenInBloom(book, otherSettings),
+                    Is.True
+                );
+                Assert.That(
+                    ProcessBookCommand.IsOwnCollectionOpenInBloom(book, mySettings),
+                    Is.False,
+                    "the lock can be our own"
+                );
+            }
+            finally
+            {
+                bloom.Unlock();
+            }
+        }
+
+        [Test]
+        public void ToLine_SaysOnWhichPagesTheAiMustLook()
+        {
+            PageTextFit Page(string name, bool canScroll, string notChecked = null) =>
+                new PageTextFit
+                {
+                    Page = new PageIdentity { Name = name, Position = 7 },
+                    ReaderCanScroll = canScroll,
+                    NotCheckedBecause = notChecked,
+                    Boxes =
+                        notChecked == null
+                            ? new List<OverflowingBox> { new OverflowingBox() }
+                            : new List<OverflowingBox>(),
+                };
+            var done = new ProcessBookCommand.BookResult
+            {
+                Ok = true,
+                NewBookFolder = "Moon",
+                TextFitProblems = new List<PageTextFit>
+                {
+                    Page("3", false),
+                    Page("5", false),
+                    Page("6", true),
+                    Page("", false, "too many boxes"),
+                },
+            };
+            var line = done.ToLine();
+            Assert.That(line, Does.StartWith("OK: Moon"));
+            Assert.That(line, Does.Contain("; text does not fit on page 3, 5;"));
+            Assert.That(line, Does.Contain("must scroll to see all the text on page 6;"));
+            Assert.That(line, Does.EndWith("whether text fits on page (number 7 in the file)"));
+
+            var failed = new ProcessBookCommand.BookResult
+            {
+                BookFolder = "Moon",
+                Error = "It broke.",
+                FailedPage = new PageIdentity { Name = "4" },
+            };
+            Assert.That(failed.ToLine(), Is.EqualTo("FAILED on page 4: Moon: It broke."));
+        }
+
+        [Test]
         public void PageTextFit_FromCapturedContent_ReportsOnlyPagesWithSomethingToSay()
         {
             var page = new PageIdentity { Name = "3", Position = 5 };

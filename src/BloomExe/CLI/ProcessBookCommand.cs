@@ -288,7 +288,10 @@ namespace Bloom.CLI
                 foreach (var folder in bookFolders)
                 {
                     // Somebody can open it while we are at work, and that Bloom does not know of us.
-                    if (projectContext.IsCollectionOpenInAnotherBloom)
+                    if (
+                        projectContext.IsCollectionOpenInAnotherBloom
+                        || IsOwnCollectionOpenInBloom(folder, settingsPath)
+                    )
                     {
                         report(new BookResult { BookFolder = folder, Error = kOpenInBloom });
                         continue;
@@ -298,6 +301,20 @@ namespace Bloom.CLI
                     report(await Task.Run(() => ProcessOneBook(projectContext, folder)));
                 }
             }
+        }
+
+        /// <summary>
+        /// Whether a Bloom has the collection open that this book is in, when that is another collection
+        /// than the one whose settings we use (--collectionPath).
+        /// </summary>
+        internal static bool IsOwnCollectionOpenInBloom(string bookFolder, string settingsPath)
+        {
+            var ownSettingsPath = CollectionSettings.GetSettingsFilePath(
+                Path.GetDirectoryName(bookFolder)
+            );
+            return ownSettingsPath != null
+                && !ownSettingsPath.Equals(settingsPath, StringComparison.OrdinalIgnoreCase)
+                && CollectionLock.IsOpenInAnotherBloom(ownSettingsPath);
         }
 
         /// <summary>

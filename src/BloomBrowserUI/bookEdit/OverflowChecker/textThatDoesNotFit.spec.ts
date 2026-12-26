@@ -22,6 +22,24 @@ function showPageWithBoxes(count: number, more = "") {
     document.body.appendChild(page);
 }
 
+it("reports each marked box that has text, with its language and first words", () => {
+    page.innerHTML = `
+        <div class="bloom-editable bloom-visibility-code-on overflow" lang="fr"><p>Il  était\n une fois</p></div>
+        <div class="bloom-editable bloom-visibility-code-on thisOverflowingParent" lang="en"><p>Once</p></div>
+        <div class="bloom-editable bloom-visibility-code-on overflow" lang="es"><p> </p></div>
+        <div class="bloom-editable bloom-visibility-code-on" lang="de"><p>Es war</p></div>`;
+    document.body.appendChild(page);
+
+    expect(findTextThatDoesNotFit(page).boxes).toEqual([
+        {
+            lang: "fr",
+            textStart: "Il était une fois",
+            boxRunsPastItsContainer: false,
+        },
+        { lang: "en", textStart: "Once", boxRunsPastItsContainer: true },
+    ]);
+});
+
 it("does not count the copies of text that a game shows in its targets", () => {
     showPageWithBoxes(kMaxBoxesToCheck + 1);
     expect(findTextThatDoesNotFit(page).notCheckedBecause).toBeTruthy();
