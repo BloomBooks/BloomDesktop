@@ -85,3 +85,17 @@ index 05fc016203..1fb9d97b25 100644
  
          /// <inheritdoc />
          public override IReadOnlyList<string> GetAccountFolders() => new[] { "" };
+diff --git a/src/BloomExe/ProjectContext.cs b/src/BloomExe/ProjectContext.cs
+index ca37cf45de..9b01bcf671 100644
+--- a/src/BloomExe/ProjectContext.cs
++++ b/src/BloomExe/ProjectContext.cs
+@@ -932,7 +932,8 @@ private static IEnumerable<string> GetUserInstalledDirectoriesInternal()
+         /// Where installed collections live (Collections in AppDataPath), worked out without making
+         /// any folder; GetInstalledCollectionsDirectory makes it.
+         /// </summary>
+-        public static string InstalledCollectionsPath => Path.Combine(AppDataPath, "Collections");
++        public static string InstalledCollectionsPath =>
++            Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "SIL", "Bloom", "Collections");
+ 
+         /// <summary>
+         /// InstalledCollectionsPath, made (with the folders above it) if it isn't there yet.

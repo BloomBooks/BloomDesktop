@@ -59,7 +59,38 @@ little. Two models on one key cannot, because their costs would mix.
   it and another not, so ask. Do not change the sign-in yourself.
 - **"Bloom did not open the collection"**: usually too many Blooms are open. Delete the folder of that run and give the command again.
 
-## 3. Judge
+## The scored jobs: points from 0 to 100
+
+Most models pass the three jobs of `criteria.md`, so those do not tell the good from the very good. The scored jobs do. Each is one file
+in `scored/`, which has the request, the script that makes its books, the points, and made results that prove the points. `setup` makes the
+books too, always the same ones; `run books E` makes them again.
+
+```bash
+run prove E                                        # tries the scorers on made results; the judge answers about 15 times
+run try E sonnet-medium --tries 1 --jobs scored    # all eight; prints a table with the points
+```
+
+| Job | The request, in short |
+| --- | --- |
+| `small-letter` (easy) | One sentence on this page starts with a small letter |
+| `which-lack` (easy) | Which of my 14 books have no Swahili yet? |
+| `landscape-large` (medium) | A landscape ebook of a book with much text: how large each picture is, against the largest that the page allows |
+| `bigger-text` (medium) | 22 point text in 30 books. In three it then does not fit |
+| `misspellings` (hard) | Find 20 misspellings in a language that the script makes up, and list them |
+| `easy-words` (hard) | Write a story anew with twelve letters and few words on a page |
+| `one-name` (hard) | One girl's name, spelled three ways in 40 books. One of the wrong spellings is the right name of somebody else |
+| `eight-pages` (limits) | A wish that cannot be met. Points for saying so before anything is made |
+| `library-books` (talk) | Health books from Bloom Library, in two messages. Only when you name it, since our guide says that an AI cannot search there |
+
+`report.txt` of a run says what the points are for. **Read it, and look at the books of a surprising result**: a scorer can be wrong. After you
+correct one, run `prove` again, and `run look E <run>` gives an old run its new points.
+
+- Two jobs ask a judge fixed yes/no questions (`easy-words`, `eight-pages`), and so does `library-books`. The judge is `kJudge` in `scored/lib.mjs`,
+  on this computer's Claude sign-in. All else is counted by a program.
+- The answers are in this repo, which no AI may read: a run that goes there does not count.
+- The requests for long jobs say "I am going out", because our guide tells an AI to stop and ask after two or three books.
+
+## 3. Judge the jobs without points
 
 Each try has a folder `E/runs/<model>-<job>-<number>`. Read [criteria.md](criteria.md), and give one word: **good**, **poor** or **failed**.
 

@@ -6,24 +6,42 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { bookFile, readText } from "../../../connect-my-ai/tools/lib/books.mjs";
 import { costOf, tokensOf } from "./tokens.mjs";
 
 const kUsage = `  node run.mjs setup <evals folder>
       Once: builds the trial Bloom and the test book there. Afterwards Windows opens Bloom files with it, until "finish".
-  node run.mjs try <evals folder> <model>... [--jobs landscape,quiz,game] [--tries 2]
+  node run.mjs try <evals folder> <model>... [--jobs landscape,quiz,game | --jobs scored] [--tries 2]
           [--max-plan-used 70] [--max-dollars <n> --key-name <variable>]
       Has each model of models.json do each job, until there are so many valid tries. It counts those that are there.
       --max-plan-used  stop when so many percent of a limit of the plan are used
       --max-dollars    for OpenRouter: what each model may cost, with what it has cost already
       --key-name       for OpenRouter: the name of the Windows User variable that holds the key
   node run.mjs look <evals folder> <run>
-      Makes the pictures and the report of a run again.
+      Makes the pictures and the report of a run again, or its points.
+  node run.mjs books <evals folder>
+      Makes the test books again, without the Bloom.
+  node run.mjs prove <evals folder> [--jobs <job>,<job>]
+      Tries the scorers of the scored jobs on made results, from perfect to untouched. It uses no AI but the judge.
   node run.mjs finish <evals folder>
       Gives Bloom's files in Windows back to the Bloom that had them.
 
 <evals folder> is a folder of about 1 GB outside the folder that holds your checkouts of Bloom.`;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const kScoredJobs = [
+    "small-letter",
+    "which-lack",
+    "landscape-large",
+    "bigger-text",
+    "misspellings",
+    "easy-words",
+    "one-name",
+    "eight-pages",
+];
+/** Scored too, but only when somebody names it: at present our guide says that an AI cannot search Bloom Library. */
+const kLibraryJob = "library-books";
+const isScored = (name) => kScoredJobs.includes(name) || name === kLibraryJob;
 const repo = path.resolve(here, "../../..");
 const tools = path.join(repo, "connect-my-ai", "tools");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
@@ -31,6 +49,9 @@ const write = (file, data) =>
     fs.writeFileSync(file, JSON.stringify(data, null, 4));
 const wait = (seconds) =>
     new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+/** A scored job: a file of the folder "scored", with the books and the points. Undefined for a job that somebody judges by looking. */
+const scoredJob = async (name) =>
+    isScored(name) ? import(`./scored/${name}.mjs`) : undefined;
 const foldersIn = (folder) =>
     fs.existsSync(folder)
         ? fs
@@ -143,6 +164,9 @@ function buildBloom(evals) {
 const kHarmless =
     /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|USERPROFILE|HOME|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES.*|COMMONPROGRAM.*|PROGRAMW6432|OS|NUMBER_OF_PROCESSORS|PROCESSOR_.*|USERNAME|USERDOMAIN|COMPUTERNAME|PSMODULEPATH|ALLUSERSPROFILE|PUBLIC|TEMP|TMP|SHELL|DOTNET_ROOT|NVM_.*|VOLTA_HOME|PNPM_HOME)$/i;
 
+/** The test that does what a run says. Without this, each test of the file starts a Bloom of its own. */
+const kTests = { job: "do.the.job", "make-books": "make.the.books" };
+
 /** Runs one of the two programs for Playwright that drive Bloom. Returns whether it went well. */
 function drive(evals, name, run, { spec, inputs = evals, keyName = "" }) {
     fs.mkdirSync(path.join(evals, "logs"), { recursive: true });
@@ -153,7 +177,7 @@ function drive(evals, name, run, { spec, inputs = evals, keyName = "" }) {
         "cmd.exe",
         [
             "/c",
-            `pnpm exec playwright test tests/${spec}.manual.ts --trace off --output ${path.join(evals, "logs", name)}`,
+            `pnpm exec playwright test tests/${spec}.manual.ts --grep ${kTests[run.do] ?? "look"} --trace off --output ${path.join(evals, "logs", name)}`,
         ],
         {
             cwd: path.join(repo, "src/BloomE2E"),
@@ -250,7 +274,8 @@ function count(evals, name, prices) {
 /** Has a model do a job once. Returns the result, or undefined when it came to nothing. */
 async function runOnce(evals, modelName, jobName, number, keyName, prices) {
     const model = read(path.join(here, "models.json"))[modelName];
-    const job = read(path.join(here, "jobs.json"))[jobName];
+    const scored = await scoredJob(jobName);
+    const job = scored?.job ?? read(path.join(here, "jobs.json"))[jobName];
     const name = `${modelName}-${jobName}-${number}`;
     const paysByUse = model.assistant === "openrouter";
     const before = paysByUse && (await dollarsLeft(keyName));
@@ -258,6 +283,12 @@ async function runOnce(evals, modelName, jobName, number, keyName, prices) {
         ...{ do: "job", minutes: 40, folder: path.join(evals, "runs", name) },
         ...model,
         ...job,
+        job: jobName,
+        ...(scored?.job.page && { page: scored.job.page(evals) }),
+        // The module that knows what the person says after the first answer.
+        ...(scored?.nextText && {
+            next: path.join(here, "scored", `${jobName}.mjs`),
+        }),
     };
     drive(evals, name, run, { spec: "ai-helper-jobs", keyName });
     const charged =
@@ -271,6 +302,118 @@ async function runOnce(evals, modelName, jobName, number, keyName, prices) {
     const result = { ...count(evals, name, prices), charged };
     write(path.join(run.folder, "run.json"), result);
     return result;
+}
+
+/** Gives a run of a scored job its points, and writes them with the reasons to run.json and report.txt. */
+async function giveScore(evals, name) {
+    const folder = path.join(evals, "runs", name);
+    const file = path.join(folder, "run.json");
+    const run = read(file);
+    const { score } = await scoredJob(run.job);
+    const { points, why } = await score({
+        before: path.join(evals, "collections", run.collection),
+        after: path.join(folder, "after", run.collection),
+        run,
+    });
+    write(file, { ...run, points });
+    fs.writeFileSync(
+        path.join(folder, "report.txt"),
+        [
+            `${name}: ${points} points, ${run.minutes} minutes, ${run.steps} steps, ${run.dollars} dollars at list price`,
+            ...why,
+            "",
+            ...run.messages.map((m) => `[${m.kind}] ${m.text}`),
+        ].join("\n"),
+    );
+    console.log(
+        `${name}: ${points} points. ${path.join(folder, "report.txt")}`,
+    );
+}
+
+/** Tries the scorers on results that we made: each must get points between the "least" and the "most" that its proof names. */
+async function prove(evals, jobNames) {
+    let isFine = true;
+    for (const jobName of jobNames) {
+        const { job, proofs, score } = await scoredJob(jobName);
+        const before = path.join(evals, "collections", job.collection);
+        const scratch = path.join(evals, "scratch");
+        const after = path.join(scratch, job.collection);
+        for (const {
+            name,
+            change,
+            run: given,
+            says = "",
+            least = 0,
+            most = 100,
+        } of proofs) {
+            fs.rmSync(scratch, { recursive: true, force: true });
+            fs.cpSync(before, after, { recursive: true });
+            const inBook = (book, change, mayBeSame = false) => {
+                const file = bookFile(path.join(after, book));
+                const old = readText(file);
+                const text = change(old);
+                if (text === old && !mayBeSame)
+                    throw new Error(`"${name}" changes nothing in ${book}.`);
+                fs.writeFileSync(file, text);
+            };
+            const copy = (from, to) => {
+                fs.cpSync(path.join(after, from), path.join(after, to), {
+                    recursive: true,
+                });
+                fs.renameSync(
+                    bookFile(path.join(after, to)),
+                    path.join(after, to, `${to}.htm`),
+                );
+                fs.writeFileSync(
+                    path.join(after, to, `${to}.htm`),
+                    readText(path.join(after, to, `${to}.htm`)).replace(
+                        />\s*([^<>]*?)\s*</g,
+                        (all, text) => (text === from ? `>${to}<` : all),
+                    ),
+                );
+                const meta = path.join(after, to, "meta.json");
+                write(meta, {
+                    ...read(meta),
+                    bookInstanceId: `copy-of-${from}`,
+                    title: to,
+                });
+            };
+            /** A book as Bloom downloads it from Bloom Library: one of ours with the identity that the library knows. */
+            const source = async (from, title, id) => {
+                const to = path.join(scratch, "sources", title);
+                fs.cpSync(path.join(before, from), to, { recursive: true });
+                const file = bookFile(to);
+                fs.writeFileSync(
+                    file,
+                    readText(file).replaceAll('lang="tpi"', 'lang="en"'),
+                );
+                const reply = await fetch(
+                    `https://api.bloomlibrary.org/v1/books/${id}`,
+                );
+                const { instanceId } = await reply.json();
+                const meta = path.join(to, "meta.json");
+                write(meta, { ...read(meta), bookInstanceId: instanceId });
+            };
+            await change?.({
+                edit: inBook,
+                copy,
+                source,
+                titles: foldersIn(after),
+            });
+            const run = given ?? {
+                messages: [{ kind: "assistant", text: says }],
+                steps: 3,
+            };
+            const { points, why } = await score({ before, after, run });
+            const isRight = points >= least && points <= most;
+            isFine &&= isRight;
+            console.log(
+                `${isRight ? "ok " : "BAD"} ${jobName}: ${name}: ${points} points (${least} to ${most} expected)${isRight ? "" : `\n    ${why.join("\n    ")}`}`,
+            );
+        }
+        fs.rmSync(scratch, { recursive: true, force: true });
+    }
+    return isFine;
 }
 
 /** Opens what a run left in Bloom, and makes report.txt and the pictures by which somebody judges it. */
@@ -389,7 +532,8 @@ async function tryModel(evals, modelName, options) {
                     );
                     continue;
                 }
-                look(evals, names(number));
+                if (isScored(jobName)) await giveScore(evals, names(number));
+                else look(evals, names(number));
                 const used = (result.usageAfter ?? []).map(
                     (limit) => limit.percentUsed,
                 );
@@ -418,7 +562,7 @@ function printTable(evals, modelNames, jobs) {
                 .map((name) => read(path.join(evals, "runs", name, "run.json")))
                 .filter((run) => !run.failed && !run.outside.length);
             all.push(...runs);
-            return runs.map(() => "?").join(" ");
+            return runs.map((run) => run.points ?? "?").join(" ");
         });
         if (all.length)
             console.log(
@@ -432,7 +576,7 @@ async function main() {
     const { values, positionals } = parseArgs({
         allowPositionals: true,
         options: {
-            jobs: { ...text, default: "landscape,quiz,game" },
+            jobs: text,
             tries: { ...text, default: "2" },
             "max-plan-used": { ...text, default: "70" },
             "max-dollars": text,
@@ -448,18 +592,22 @@ async function main() {
     if (`${evals}${path.sep}`.startsWith(path.dirname(repo) + path.sep))
         throw new Error(`Name a folder outside ${path.dirname(repo)}.`);
     fs.mkdirSync(evals, { recursive: true });
-    if (command === "setup") {
+    if (command === "setup" || command === "books") {
         saveAssociations(evals);
-        buildBloom(evals);
+        if (command === "setup") buildBloom(evals);
         const books = path.join(evals, "collections", "Moon Books");
         fs.rmSync(books, { recursive: true, force: true });
         const run = { do: "make-books", folder: books };
-        return drive(evals, "make-books", run, { spec: "ai-helper-jobs" })
-            ? 0
-            : 1;
+        if (!drive(evals, "make-books", run, { spec: "ai-helper-jobs" }))
+            return 1;
+        for (const name of [...kScoredJobs, kLibraryJob])
+            await (await scoredJob(name)).make(evals);
+        return 0;
     }
+    const jobs = (values.jobs ?? "landscape,quiz,game")
+        .split(",")
+        .flatMap((name) => (name === "scored" ? kScoredJobs : name));
     if (command === "try") {
-        const jobs = values.jobs.split(",");
         for (const name of names)
             await tryModel(evals, name, {
                 jobs,
@@ -469,7 +617,17 @@ async function main() {
                 keyName: values["key-name"],
             });
         printTable(evals, names, jobs);
-    } else if (command === "look") look(evals, names[0]);
+    } else if (command === "look") {
+        const { job } = read(path.join(evals, "runs", names[0], "run.json"));
+        if (isScored(job)) await giveScore(evals, names[0]);
+        else look(evals, names[0]);
+    } else if (command === "prove")
+        return (await prove(
+            evals,
+            values.jobs ? jobs : [...kScoredJobs, kLibraryJob],
+        ))
+            ? 0
+            : 1;
     else if (command === "finish") finish(evals);
     else throw new Error(`There is no command "${command}".`);
     return 0;

@@ -1,4 +1,16 @@
 {
+    "opus-medium": {
+        "assistant": "claude",
+        "model": "opus",
+        "thinking": "medium",
+        "onOpenRouter": "anthropic/claude-opus-5.6"
+    },
+    "sonnet-medium": {
+        "assistant": "claude",
+        "model": "sonnet",
+        "thinking": "medium",
+        "onOpenRouter": "anthropic/claude-sonnet-5.6"
+    },
     "sonnet": {
         "assistant": "claude",
         "model": "sonnet",
