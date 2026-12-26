@@ -110,7 +110,10 @@ namespace Bloom.AiImages
         /// <summary>For "tools", "estimate" and "run": what the AI Image Editor answered.</summary>
         public object Editor;
 
-        /// <summary>For "run": the file of each result, by its id.</summary>
+        /// <summary>
+        /// For "run": the file of each result, by its id, also of those that were finished before a run
+        /// broke off.
+        /// </summary>
         public Dictionary<string, string> ResultFiles;
 
         /// <summary>For "apply": the places in the book that changed.</summary>

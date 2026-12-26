@@ -1934,8 +1934,7 @@ namespace Bloom.web.controllers
                     foreach (var result in results.Where(r => r.ok && !r.isCurrentPage))
                     {
                         result.ok = false;
-                        result.error =
-                            "Bloom could not save the book. The picture will go into it the next time that Bloom can save it.";
+                        result.error = "Bloom could not save the book";
                         appliedCount--;
                     }
                 }

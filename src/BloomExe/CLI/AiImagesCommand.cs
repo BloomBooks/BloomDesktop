@@ -49,9 +49,10 @@ namespace Bloom.CLI
         {
             try
             {
-                var request = JsonConvert.DeserializeObject<AiImagesRequest>(
-                    RobustFile.ReadAllText(options.RequestFile)
-                );
+                var request =
+                    JsonConvert.DeserializeObject<AiImagesRequest>(
+                        RobustFile.ReadAllText(options.RequestFile)
+                    ) ?? throw new AiImageRuns.RefusedException("The request file is empty.");
                 AiImageRuns.CheckBookFolder(request);
                 var settingsPath = CollectionSettings.GetSettingsFilePath(
                     Path.GetDirectoryName(request.BookFolder)

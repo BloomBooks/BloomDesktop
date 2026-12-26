@@ -149,23 +149,22 @@ namespace Bloom.AiImages
             }
             var editorRequest = MakeEditorRequest(request, init, pictures);
             editorRequest["useFreeTestModel"] = useFreeTestModel;
+            var started = DateTime.UtcNow;
             JObject answer;
             try
             {
                 answer = AskEditorPage(browser, launch.editorUrl, editorRequest, reportProgress);
             }
-            catch (Exception) when (request.Action == "run")
+            catch (Exception e) when (request.Action == "run")
             {
-                // Some pictures may be finished, and paid for.
-                FollowRenamedBook(request.BookFolder, book.ID);
-                throw;
+                return MakeReplyToBrokenRun(e, request.BookFolder, book.ID, started);
             }
             TrackEditorEvents(answer, book.ID);
 
             var reply = new AiImagesReply { Pictures = pictures, Editor = answer };
             if (request.Action == "run")
             {
-                reply.NewBookFolder = FollowRenamedBook(request.BookFolder, book.ID);
+                reply.NewBookFolder = FollowRenamedBook(request.BookFolder, book.ID, started);
                 AddResults(reply, answer, reply.NewBookFolder ?? request.BookFolder);
             }
             return reply;
@@ -212,28 +211,77 @@ namespace Bloom.AiImages
         }
 
         /// <summary>
+        /// The answer when a run breaks off: the reason, and the pictures that were finished before, which
+        /// may be paid for.
+        /// </summary>
+        internal static AiImagesReply MakeReplyToBrokenRun(
+            Exception e,
+            string bookFolder,
+            string bookId,
+            DateTime started
+        )
+        {
+            Logger.WriteError("aiImages: a run broke off", e);
+            var reply =
+                (e as RefusedException)?.ToReply() ?? new AiImagesReply { Error = e.Message };
+            try
+            {
+                reply.NewBookFolder = FollowRenamedBook(bookFolder, bookId, started);
+            }
+            catch (RefusedException)
+            {
+                // The book is gone. What was finished is still where the editor saved it.
+            }
+            var history = GetHistoryFolder(reply.NewBookFolder ?? bookFolder);
+            var finished = EnumerateFilesSince(history, started)
+                .Where(path => Path.GetExtension(path) != ".json")
+                .ToDictionary(Path.GetFileNameWithoutExtension);
+            if (finished.Count > 0)
+                reply.ResultFiles = finished;
+            return reply;
+        }
+
+        private static string GetHistoryFolder(string bookFolder) =>
+            Path.Combine(bookFolder, AiImageEditorApi.kWorkingFolderName, "history");
+
+        private static List<string> EnumerateFilesSince(string folder, DateTime startUtc) =>
+            Directory.Exists(folder)
+                ? Directory
+                    .EnumerateFiles(folder)
+                    .Where(path => RobustFile.GetLastWriteTimeUtc(path) >= startUtc)
+                    .ToList()
+                : new List<string>();
+
+        /// <summary>
         /// If the person gave the book another title during a run, its folder got another name, and the
         /// editor saved the rest of the pictures under the old one. Then bring those to the book, and
         /// return its folder. Otherwise return null.
         /// </summary>
-        internal static string FollowRenamedBook(string bookFolder, string bookId)
+        /// <param name="started">when the run started, in universal time</param>
+        internal static string FollowRenamedBook(string bookFolder, string bookId, DateTime started)
         {
-            if (CommandLineBookUploader.IsBookFolder(bookFolder))
+            // Another book can have taken the old name since.
+            if (BookMetaData.FromFolder(bookFolder)?.Id == bookId)
                 return null;
             var newFolder = BookInfo.FindRenamedFolder(bookFolder, bookId);
             if (newFolder == null)
                 throw new RefusedException(
                     $"The book is no longer in {bookFolder}. The pictures that were made are in the folder {AiImageEditorApi.kWorkingFolderName} there."
                 );
-            string History(string folder) =>
-                Path.Combine(folder, AiImageEditorApi.kWorkingFolderName, "history");
-            if (Directory.Exists(History(bookFolder)))
-            {
-                Directory.CreateDirectory(History(newFolder));
-                foreach (var file in Directory.EnumerateFiles(History(bookFolder)))
-                    RobustFile.Move(file, Path.Combine(History(newFolder), Path.GetFileName(file)));
+            Directory.CreateDirectory(GetHistoryFolder(newFolder));
+            foreach (var file in EnumerateFilesSince(GetHistoryFolder(bookFolder), started))
+                RobustFile.Move(
+                    file,
+                    Path.Combine(GetHistoryFolder(newFolder), Path.GetFileName(file))
+                );
+            // When the editor saves a picture, it makes the old folder again, for its own files alone.
+            if (
+                Directory.Exists(bookFolder)
+                && Directory
+                    .EnumerateFileSystemEntries(bookFolder)
+                    .All(path => Path.GetFileName(path) == AiImageEditorApi.kWorkingFolderName)
+            )
                 SIL.IO.RobustIO.DeleteDirectoryAndContents(bookFolder);
-            }
             return newFolder;
         }
 
@@ -282,11 +330,17 @@ namespace Bloom.AiImages
         /// </summary>
         /// <remarks>From the file and the crop, and not from the rendering of a cropped picture, which can
         /// fail, and need not come out byte for byte the same.</remarks>
-        internal static string GetFingerprint(AiImageEditorApi.BookImage image, string bookFolder)
+        /// <param name="digits">How exactly to describe a crop. With the usual 3, laying out the page again
+        /// leaves the fingerprint as it was.</param>
+        internal static string GetFingerprint(
+            AiImageEditorApi.BookImage image,
+            string bookFolder,
+            int digits = 3
+        )
         {
             var hash = MiscUtils.GetMd5HashOfFile(Path.Combine(bookFolder, image.FileName));
             return AiImageEditorApi.IsShownCroppedOrTurned(bookFolder, image.Element)
-                ? $"{hash} {DescribeCrop(image.Element)}"
+                ? $"{hash} {DescribeCrop(image.Element, digits)}"
                 : hash;
         }
 
@@ -294,14 +348,18 @@ namespace Bloom.AiImages
         /// The visible part of a cropped img, in proportion to the width of the picture, and how it is
         /// turned. So it stays the same when only the size of the frame on the page changes.
         /// </summary>
-        private static string DescribeCrop(SafeXmlElement img)
+        private static string DescribeCrop(SafeXmlElement img, int digits)
         {
             var style = img.GetAttribute("style");
             var frameStyle = (img.ParentNode?.ParentNode as SafeXmlElement)?.GetAttribute("style");
             var pictureWidth = ImageUtils.GetNumberFromPx("width", style);
             string Share(double pixels) =>
                 pictureWidth > 0
-                    ? (pixels / pictureWidth).ToString("0.000", CultureInfo.InvariantCulture)
+                    // Adding zero makes a zero of a negative zero.
+                    ? (Math.Round(pixels / pictureWidth, digits) + 0.0).ToString(
+                        "F" + digits,
+                        CultureInfo.InvariantCulture
+                    )
                     : "";
             var turned = ImageUtils.GetPictureTransform(style);
             return string.Join(
@@ -332,7 +390,8 @@ namespace Bloom.AiImages
                     && RobustFile.Exists(Path.Combine(bookFolder, image.FileName))
                 )
                 // Not by the name of the file, because after "apply" each slot has a file of its own.
-                .GroupBy(image => GetFingerprint(image, bookFolder))
+                // To five digits, so that two crops of one picture that differ at all stay apart.
+                .GroupBy(image => GetFingerprint(image, bookFolder, digits: 5))
                 .Select(group =>
                 {
                     var slots = group.ToList();
@@ -346,7 +405,7 @@ namespace Bloom.AiImages
                         File = largest.FileName,
                         Where = slots.Select(slot => slot.pageLabel).ToList(),
                         Slots = slots,
-                        Fingerprint = group.Key,
+                        Fingerprint = GetFingerprint(largest, bookFolder),
                     };
                 })
                 .ToList();
@@ -566,10 +625,24 @@ namespace Bloom.AiImages
                     Path.Combine(bookFolder, AiImageEditorApi.kWorkingFolderName, "history"),
                     "*.json"
                 )
-                .Select(path => RobustFile.ReadAllText(path))
-                // Some may be from an editor that stopped halfway.
-                .Where(json => json.Contains("\"sourceFingerprint\""))
-                .Select(json => JsonConvert.DeserializeObject<ResultSidecar>(json));
+                .Select(ReadSidecar)
+                .Where(sidecar => sidecar?.sourceFingerprint != null);
+
+        /// <summary>
+        /// The .json file of a result. Null if there is none that we can read, as when it was only half
+        /// written.
+        /// </summary>
+        private static ResultSidecar ReadSidecar(string path)
+        {
+            try
+            {
+                return JsonConvert.DeserializeObject<ResultSidecar>(RobustFile.ReadAllText(path));
+            }
+            catch (Exception e) when (e is IOException || e is JsonException)
+            {
+                return null;
+            }
+        }
 
         /// <summary>
         /// Write into each result that was applied what its places show now, so that a later result of the
@@ -613,24 +686,31 @@ namespace Bloom.AiImages
             bool replaceChanged = false
         )
         {
-            if (resultIds == null || resultIds.Count == 0)
+            if (resultIds == null || resultIds.Count == 0 || resultIds.Any(string.IsNullOrEmpty))
                 throw new RefusedException("Say which results to put into the book.");
             // Bloom would show a dialog about it, which nobody sees when Bloom has no window.
             if (SIL.IO.RobustIO.IsFileLocked(book.GetPathHtmlFile()))
                 throw new RefusedException(
-                    "Bloom cannot write to this book's .htm file. It is read-only, or some program has it open."
+                    "Bloom cannot write to this book's .htm file. It is read-only, or some program has it open.",
+                    personMustAct: true
                 );
-            var images = AiImageEditorApi.EnumerateBookImages(book.OurHtmlDom, book.FolderPath);
-            var replacements = GetReplacements(
-                resultIds,
-                GroupByPicture(images, book.FolderPath),
-                book.FolderPath,
-                replaceChanged
-            );
-
-            // Only now, because this can save the book, and a refusal must leave it as it was. The slots
-            // keep their ids.
+            List<AiImageEditorApi.BookImage> images = null;
+            List<AiImageEditorApi.CommitReplacement> replacements = null;
+            void FindWhatToReplace()
+            {
+                images = AiImageEditorApi.EnumerateBookImages(book.OurHtmlDom, book.FolderPath);
+                replacements = GetReplacements(
+                    resultIds,
+                    GroupByPicture(images, book.FolderPath),
+                    book.FolderPath,
+                    replaceChanged
+                );
+            }
+            FindWhatToReplace();
+            // Only now, because this can save the book, and a refusal must leave it as it was.
             book.EnsureUpToDate();
+            // Again, because that can give an id of a page to another page of the front or back matter.
+            FindWhatToReplace();
             var commit = AiImageEditorApi.ApplyReplacements(
                 book,
                 replacements,
@@ -685,13 +765,11 @@ namespace Bloom.AiImages
             var replacements = new List<AiImageEditorApi.CommitReplacement>();
             foreach (var resultId in resultIds)
             {
-                var sidecarPath = Path.ChangeExtension(
-                    FindResultFile(bookFolder, resultId),
-                    "json"
-                );
-                var sidecar = JsonConvert.DeserializeObject<ResultSidecar>(
-                    RobustFile.ReadAllText(sidecarPath)
-                );
+                var sidecar =
+                    ReadSidecar(Path.ChangeExtension(FindResultFile(bookFolder, resultId), "json"))
+                    ?? throw new RefusedException(
+                        $"The history of this book does not say where result \"{resultId}\" belongs."
+                    );
                 var picture = pictures.Find(p =>
                     p.Slots.Any(slot => slot.id == sidecar.incomingSlotId)
                 );

@@ -53,6 +53,17 @@ async function askAiImages(request: Record<string, unknown>) {
     };
 }
 
+test("aiImages refuses a collection without a subscription", async () => {
+    test.setTimeout(slowed(120000));
+    const { book } = makeCollectionWithBook(workFolder, BOOK_TITLE);
+    const { exitCode, reply } = await askAiImages({
+        action: "tools",
+        bookFolder: book,
+    });
+    expect(exitCode).toBe(2);
+    expect(reply.error).toContain("needs a Bloom subscription");
+});
+
 test("aiImages makes a picture without changing the book, and puts it there when asked", async () => {
     test.setTimeout(slowed(480000));
     const { collection, book } = makeCollectionWithBook(

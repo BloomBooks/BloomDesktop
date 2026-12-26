@@ -172,28 +172,49 @@ namespace BloomTests.AiImages
             );
         }
 
+        // Make the folder of a book in a collection, as another program would find it.
+        private string MakeBookFolder(string name, string id)
+        {
+            var folder = Path.Combine(_testFolder.Path, "Renamed", name);
+            Directory.CreateDirectory(folder);
+            RobustFile.WriteAllText(
+                Path.Combine(folder, "meta.json"),
+                $"{{\"bookInstanceId\":\"{id}\"}}"
+            );
+            RobustFile.WriteAllText(Path.Combine(folder, name + ".htm"), "<html/>");
+            return folder;
+        }
+
+        // Save a result in the history of a book folder, as the editor does, and return its path.
+        private static string SaveInHistory(string bookFolder, string id, DateTime when)
+        {
+            var history = Path.Combine(bookFolder, ".ai-image-editor", "history");
+            Directory.CreateDirectory(history);
+            foreach (var extension in new[] { ".json", ".png" })
+            {
+                RobustFile.WriteAllText(Path.Combine(history, id + extension), "x");
+                File.SetLastWriteTimeUtc(Path.Combine(history, id + extension), when);
+            }
+            return Path.Combine(history, id + ".png");
+        }
+
         [Test]
         public void FollowRenamedBook_BringsTheHistoryToTheBook()
         {
-            var collection = Path.Combine(_testFolder.Path, "Renamed");
-            var oldFolder = Path.Combine(collection, "My Story");
-            var newFolder = Path.Combine(collection, "Our Story");
-            var oldHistory = Path.Combine(oldFolder, ".ai-image-editor", "history");
-            Directory.CreateDirectory(oldHistory);
-            Directory.CreateDirectory(newFolder);
-            RobustFile.WriteAllText(Path.Combine(oldHistory, "abc.png"), "x");
-            RobustFile.WriteAllText(
-                Path.Combine(newFolder, "meta.json"),
-                "{\"bookInstanceId\":\"the-id\"}"
-            );
-            RobustFile.WriteAllText(Path.Combine(newFolder, "Our Story.htm"), "<html/>");
+            var started = DateTime.UtcNow;
+            var newFolder = MakeBookFolder("Our Story", "the-id");
+            var oldFolder = Path.Combine(Path.GetDirectoryName(newFolder), "My Story");
+            SaveInHistory(oldFolder, "abc", started.AddSeconds(5));
 
             Assert.That(
-                AiImageRuns.FollowRenamedBook(newFolder, "the-id"),
+                AiImageRuns.FollowRenamedBook(newFolder, "the-id", started),
                 Is.Null,
                 "it is where it was"
             );
-            Assert.That(AiImageRuns.FollowRenamedBook(oldFolder, "the-id"), Is.EqualTo(newFolder));
+            Assert.That(
+                AiImageRuns.FollowRenamedBook(oldFolder, "the-id", started),
+                Is.EqualTo(newFolder)
+            );
             Assert.That(
                 RobustFile.Exists(
                     Path.Combine(newFolder, ".ai-image-editor", "history", "abc.png")
@@ -201,6 +222,63 @@ namespace BloomTests.AiImages
                 Is.True
             );
             Assert.That(Directory.Exists(oldFolder), Is.False);
+        }
+
+        [Test]
+        public void FollowRenamedBook_AnotherBookHasTheOldName_KeepsThatBookAndItsHistory()
+        {
+            var started = DateTime.UtcNow;
+            var newFolder = MakeBookFolder("Sun", "the-id");
+            var other = MakeBookFolder("Moon", "other-id");
+            var ofOther = SaveInHistory(other, "old", started.AddDays(-1));
+            var ofRun = SaveInHistory(other, "new", started.AddSeconds(5));
+
+            Assert.That(
+                AiImageRuns.FollowRenamedBook(other, "the-id", started),
+                Is.EqualTo(newFolder)
+            );
+
+            Assert.That(RobustFile.Exists(Path.Combine(other, "Moon.htm")), Is.True);
+            Assert.That(RobustFile.Exists(ofOther), Is.True);
+            Assert.That(RobustFile.Exists(ofRun), Is.False);
+            Assert.That(
+                RobustFile.Exists(
+                    Path.Combine(newFolder, ".ai-image-editor", "history", "new.png")
+                ),
+                Is.True
+            );
+        }
+
+        [Test]
+        public void MakeReplyToBrokenRun_NamesThePicturesThatWereFinished()
+        {
+            var started = DateTime.UtcNow;
+            var book = MakeBookFolder("Moon", "the-id");
+            SaveInHistory(book, "old", started.AddDays(-1));
+            var finished = SaveInHistory(book, "new", started.AddSeconds(5));
+
+            var reply = AiImageRuns.MakeReplyToBrokenRun(
+                new ApplicationException("It stopped."),
+                book,
+                "the-id",
+                started
+            );
+
+            Assert.That(reply.Error, Is.EqualTo("It stopped."));
+            Assert.That(
+                reply.ResultFiles,
+                Is.EqualTo(new Dictionary<string, string> { ["new"] = finished })
+            );
+
+            // Nothing was made, and the book is gone: the reason stays the one that counts.
+            reply = AiImageRuns.MakeReplyToBrokenRun(
+                new AiImageRuns.RefusedException("Too much.", true, "over-limit"),
+                Path.Combine(Path.GetDirectoryName(book), "Gone"),
+                "no-such-id",
+                started
+            );
+            Assert.That(reply.Reason, Is.EqualTo("over-limit"));
+            Assert.That(reply.ResultFiles, Is.Null);
         }
 
         [Test]
@@ -503,6 +581,21 @@ namespace BloomTests.AiImages
         }
 
         [Test]
+        public void Apply_TwoCropsThatDifferByOnePixel_ChangesOnlyTheOneThatWasAskedFor()
+        {
+            var book = MakeBookWithPictures();
+            ImgOf(book, kPage2).SetAttribute("src", "cat.png");
+            const string kCrop = "width: 2500px; left: -250px; top: -20px;";
+            ImgOf(book, kPage1).SetAttribute("style", kCrop);
+            ImgOf(book, kPage2).SetAttribute("style", kCrop.Replace("-250px", "-251px"));
+            MakeResult("abc", kPage1 + ":0", Color.Black, source: Shown(book, kPage1 + ":0"));
+
+            var reply = AiImageRuns.Apply(book, new List<string> { "abc" });
+
+            Assert.That(reply.Applied.Select(a => a.Where), Is.EqualTo(new[] { "Page 1" }));
+        }
+
+        [Test]
         public void Apply_AnotherResultOfTheSamePicture_IsAllowedUntilSomebodyChangesTheFirst()
         {
             var book = MakeBookWithPictures();
@@ -594,6 +687,11 @@ namespace BloomTests.AiImages
             // The other place that shows the same picture.
             MakeResult("def", kPage2 + ":1", Color.White, source: source);
             MakeResult("gone", "nosuchpage:0", Color.White);
+            MakeResult("damaged", kPage1 + ":0", Color.White, source: source);
+            RobustFile.WriteAllText(
+                Path.Combine(BookFolder, ".ai-image-editor", "history", "damaged.json"),
+                "{\"sourceFingerprint\""
+            );
 
             var messages = new List<string>();
             var htmlBefore = RobustFile.ReadAllText(book.GetPathHtmlFile());
@@ -603,7 +701,9 @@ namespace BloomTests.AiImages
                     new List<string> { "abc", "nosuchresult" },
                     new List<string> { "abc", "def" },
                     new List<string> { "abc", "gone" },
+                    new List<string> { "abc", "damaged" },
                     new List<string>(),
+                    new List<string> { null },
                     null,
                 }
             )
@@ -618,6 +718,7 @@ namespace BloomTests.AiImages
             Assert.That(messages[0], Does.Contain("no result \"nosuchresult\""));
             Assert.That(messages[1], Does.Contain("for the same picture"));
             Assert.That(messages[2], Does.Contain("no longer in the book"));
+            Assert.That(messages[3], Does.Contain("does not say where"));
 
             var files = AiImageEditorApi.CollectReferencedImageFileNames(book.OurHtmlDom);
             Assert.That(files, Does.Contain("cat.png").And.Contain("dog.png"));
