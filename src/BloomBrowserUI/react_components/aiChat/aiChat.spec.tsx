@@ -8,6 +8,7 @@ import * as webSockets from "../../utils/WebSocketManager";
 import * as featureStatus from "../featureStatus";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
 import { AiChatComposer, SelectedBook } from "./AiChatComposer";
+import { kAiChatExampleGroups } from "./aiChatExampleGroups";
 import { describeAge } from "./AiChatList";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatModelChooser } from "./AiChatModelChooser";
@@ -1484,6 +1485,14 @@ describe("a chat about the selected book", () => {
                 '[data-testid="ai-chat-example"]',
             ),
         );
+    const groups = (page: HTMLElement) =>
+        Array.from(
+            page.querySelectorAll<HTMLElement>(
+                '[data-testid="ai-chat-example-group"]',
+            ),
+        );
+    const openStates = (page: HTMLElement) =>
+        groups(page).map((group) => group.getAttribute("aria-expanded"));
     const selectedBook = (page: HTMLElement) =>
         page.querySelector('[data-testid="ai-chat-selected-book"]')
             ?.textContent;
@@ -1553,6 +1562,7 @@ describe("a chat about the selected book", () => {
             const input = page.querySelector("textarea")!;
             type(page, typed);
             input.blur();
+            act(() => groups(page)[0].click());
             const example = examples(page)[1];
 
             act(() => example.click());
@@ -1566,11 +1576,33 @@ describe("a chat about the selected book", () => {
         },
     );
 
+    it("shows the examples of the one group that the person opens", () => {
+        const { page } = showChat();
+        expect(openStates(page)).toEqual(["false", "false", "false"]);
+        expect(examples(page)).toEqual([]);
+        const shown = () => examples(page).map((e) => e.textContent);
+
+        act(() => groups(page)[0].click());
+        expect(openStates(page)).toEqual(["true", "false", "false"]);
+        expect(shown()).toEqual(kAiChatExampleGroups[0].examples);
+
+        vi.useFakeTimers();
+        try {
+            act(() => groups(page)[2].click());
+            // The group that closes keeps its examples until it has finished closing.
+            act(() => vi.runAllTimers());
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(openStates(page)).toEqual(["false", "false", "true"]);
+        expect(shown()).toEqual(kAiChatExampleGroups[2].examples);
+    });
+
     it("offers the examples only until it has a message", () => {
         const { page, showMessages } = showChat();
-        expect(examples(page).length).toBeGreaterThan(0);
+        expect(groups(page).length).toBeGreaterThan(0);
         showMessages([{ id: "a", kind: "person", text: "Hello", images: [] }]);
-        expect(examples(page)).toEqual([]);
+        expect(groups(page)).toEqual([]);
     });
 
     it("names the book that is selected now, also in an old chat", () => {

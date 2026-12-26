@@ -1,9 +1,9 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import { Button, Dialog } from "@mui/material";
+import { Dialog } from "@mui/material";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
-import { addToMessage } from "./AiChatComposer";
+import { AiChatExamples } from "./AiChatExamples";
 import { AiChatMessage } from "./AiChatMessage";
 import { kChatBubble, kChatQuietText } from "./aiChatTheme";
 import { IAiChatConversation, IAiChatMessage } from "./aiChatConversation";
@@ -22,16 +22,6 @@ function isFromAi(message?: IAiChatMessage): boolean {
 // they pay for that, and it is told not to repeat this (ConnectMyAi.cs).
 const kGreeting =
     "What would you like to change, check or make in your books? Bloom keeps a copy of them, so you can undo what the Assistant does.";
-
-// What the person could ask for, while the chat is empty.
-const kExamples = [
-    "Add a quiz at the end of this book",
-    "Make a game from the words in this book",
-    "Make a landscape version of this book",
-    "Make a big book for reading to a class",
-    "Make a black and white version for printing",
-    "Look for spelling mistakes in all my books",
-];
 
 // The conversation so far, newest at the bottom.
 export const AiChatMessages: React.FunctionComponent<{
@@ -106,22 +96,7 @@ export const AiChatMessages: React.FunctionComponent<{
                 >
                     {kGreeting}
                 </div>
-                {messages.length === 0 &&
-                    kExamples.map((example) => (
-                        <Button
-                            key={example}
-                            variant="outlined"
-                            size="small"
-                            data-testid="ai-chat-example"
-                            onClick={() => addToMessage(example)}
-                            css={css`
-                                align-self: flex-start;
-                                text-align: left;
-                            `}
-                        >
-                            {example}
-                        </Button>
-                    ))}
+                {messages.length === 0 && <AiChatExamples />}
                 {messages.map((message, index) => (
                     <div
                         key={message.id}
