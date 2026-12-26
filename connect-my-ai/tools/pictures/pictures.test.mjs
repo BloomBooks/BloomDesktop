@@ -84,6 +84,21 @@ for (const { name, style = "", pages = kTwoPages, expected } of [
         expected: ["page 1: near the edge", "page 2: near the edge"],
     },
     {
+        name: "the title of a quiz, which Bloom puts at the edge, and a question there",
+        style: ".marginBox{inset:0 40px 40px 2px}",
+        pages: [
+            page(
+                1,
+                group(textBox("en", "Check Your Understanding")).replace(
+                    "bloom-translationGroup",
+                    "bloom-translationGroup GameHeader-style",
+                ),
+            ),
+            page(2, group(textBox("en", "Who sat?"))),
+        ],
+        expected: ["page 2: near the edge"],
+    },
+    {
         name: "text that is larger than its pane",
         style: ".split-pane-component-inner{height:10px}",
         pages: [

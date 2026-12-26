@@ -134,9 +134,16 @@ function fitEdits(page, sizeClass) {
                     n,
                     "style",
                     attr(n, "style").replace(
-                        /\b(left|top|width|height)\s*:\s*(-?[\d.]+)px/g,
-                        (_, name, value) =>
-                            `${name}: ${Math.round((start[name] ?? 0) + value * scale)}px`,
+                        /\b(left|top|width|height)\s*:\s*(-?[\d.]+)(px|%)/g,
+                        (_, name, value, unit) => {
+                            // A percentage, as of the sentence of Order Words, is of the drawing and not of the page.
+                            const whole = /left|width/.test(name)
+                                ? width
+                                : height;
+                            const drawn =
+                                unit === "%" ? (value / 100) * whole : value;
+                            return `${name}: ${Math.round((start[name] ?? 0) + drawn * scale)}px`;
+                        },
                     ),
                 ),
             );

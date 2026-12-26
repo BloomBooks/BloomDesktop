@@ -29,6 +29,31 @@ language must be chosen for publishing too: [adding-a-page.md](adding-a-page.md)
 | Match Word with Image, Drag Images to Targets, Words or Shadows, Drag Sound to Word, Drag Sounds to Words, Custom Game | `drag-image-to-target` | see "Things to drag" |
 | Order Words | `drag-sort-sentence` | the words of the sentence in the `.drag-item-order-sentence`, in the order in which you write them. Bloom mixes them |
 
+## A quiz
+
+Put the right answer in another place on each page, because Bloom does not mix the answers of a quiz. A question and two of the
+six answers, the second one right:
+
+```html
+<div class="bloom-translationGroup QuizQuestion-style" data-default-languages="auto" data-hint="…">
+  <div class="bloom-editable" lang="z" contenteditable="true"></div>
+  <div class="bloom-editable QuizQuestion-style" lang="en" contenteditable="true"><p>Where did the cat sleep?</p></div>
+</div>
+<div class="checkbox-and-textbox-choice">
+  <input class="styled-check-box" type="checkbox" name="Correct"/>
+  <div class="bloom-translationGroup QuizAnswer-style" data-default-languages="auto" data-hint="…">
+    <div class="bloom-editable" lang="z" contenteditable="true"></div>
+    <div class="bloom-editable QuizAnswer-style" lang="en" contenteditable="true"><p>In the tree</p></div>
+  </div>
+  <div class="placeToPutVariableCircle"></div>
+</div>
+<div class="checkbox-and-textbox-choice correct-answer">
+  … the same, with <p>On the mat</p>
+</div>
+```
+
+A quiz has no "Check" button: a tap on an answer shows at once whether it is right.
+
 ## Things to drag
 
 - **A thing to drag** is a `.bloom-canvas-element` with a `data-draggable-id`, any short word that is unique on the page. Its place is

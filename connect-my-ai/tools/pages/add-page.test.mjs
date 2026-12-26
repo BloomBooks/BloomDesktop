@@ -118,7 +118,7 @@ test("a game that was drawn for a phone is fitted to the pages of the book", (t)
     // A5 is 559 by 794 pixels, so all grows by 794 / 672.
     assert.ok(
         read().includes(
-            'style="left: 175px; top: 0px; width: 90%; height: 12px; touch-action: none;"',
+            'style="left: 175px; top: 0px; width: 402px; height: 12px; touch-action: none;"',
         ),
     );
 });
