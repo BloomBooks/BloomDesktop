@@ -121,6 +121,8 @@ namespace Bloom.ExternalPrograms
             locked = new List<(string id, string asked, string folder)>();
             if (_collectionModel.IsEditableCollectionATeamCollection)
                 return "Using an AI to change the books of a Team Collection does not work yet.";
+            if (_externalApi.IsFinishingABook)
+                return "Bloom is busy finishing a book. Try again when it has finished.";
             var books = _collectionModel.TheOneEditableCollection.GetBookInfos().ToList();
             var selected = _collectionModel.GetSelectedBookOrNull();
             foreach (var asked in folders)
@@ -175,22 +177,16 @@ namespace Bloom.ExternalPrograms
         }
 
         /// <summary>
-        /// Do something on the UI thread, soon. Nothing happens if Bloom's window is gone.
-        /// </summary>
-        private static void SoonOnUiThread(Action action)
-        {
-            var shell = Shell.GetShellOrNull();
-            if (shell != null && !shell.IsDisposed && shell.IsHandleCreated)
-                shell.BeginInvoke(action);
-        }
-
-        /// <summary>
         /// Tell Bloom's pages and tabs that the selected book has been locked, or that its lock has ended. This
         /// waits for its turn on the UI thread, so that a page can be typed on again only when the book has
-        /// been read again.
+        /// been read again. Nothing happens if Bloom's window is gone.
         /// </summary>
-        private void OnChanged(string id) =>
-            SoonOnUiThread(() =>
+        private void OnChanged(string id)
+        {
+            var shell = Shell.GetShellOrNull();
+            if (shell == null || shell.IsDisposed || !shell.IsHandleCreated)
+                return;
+            shell.BeginInvoke(() =>
             {
                 // This is how a change of whether the book can be saved reaches the pages, tabs, menus and
                 // buttons. It makes the selected book's thumbnail again, among other things, so other books
@@ -198,6 +194,7 @@ namespace Bloom.ExternalPrograms
                 if (_bookSelection.CurrentSelection?.ID == id)
                     _bookSelection.InvokeSelectionChanged(false);
             });
+        }
 
         /// <summary>Stop reacting to changes, because the collection is closing.</summary>
         public void Dispose() => _bookLocks.Changed -= OnChanged;

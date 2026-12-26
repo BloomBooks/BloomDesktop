@@ -26,7 +26,7 @@ namespace Bloom.ExternalPrograms
         public static BookLocks Current { get; set; }
 
         /// <summary>
-        /// Raised with the id of a book that has been locked, or whose lock has ended. It can come on any thread.
+        /// Raised with the id of a book that has been locked, or whose lock has ended.
         /// </summary>
         public event Action<string> Changed;
 

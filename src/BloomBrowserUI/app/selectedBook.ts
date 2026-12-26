@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { get } from "../utils/bloomApi";
+import { useMountEffect } from "../utils/useMountEffect";
 import { useSubscribeToWebSocketForObjectInMessageParam } from "../utils/WebSocketManager";
 
 export interface ISelectedBookInfo {
@@ -46,10 +47,10 @@ export function useMonitorBookSelection(): ISelectedBookInfo {
             setSelectedBookInfo(e);
         },
     );
-    useEffect(() => {
+    useMountEffect(() => {
         get("app/selectedBookInfo", (response) => {
             if (!hasNews.current) setSelectedBookInfo(response.data);
         });
-    }, []);
+    });
     return selectedBookInfo;
 }

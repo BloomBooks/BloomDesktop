@@ -109,6 +109,11 @@ test("a program locks the open book, changes it and gives it back", async ({
     await expect(lockBook(page, copy)).rejects.toThrow("is a copy of");
     removeFolder(copy);
 
+    // Without a lock, what the person typed would be lost.
+    await expect(sayBookIsChanged(page, bookId)).rejects.toThrow(
+        "it is not locked",
+    );
+
     const lockedFolder = await lockBook(page, folder);
 
     expect(readHtml(lockedFolder)).toContain("Typed by the person");

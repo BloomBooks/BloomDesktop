@@ -620,6 +620,9 @@ namespace Bloom.web.controllers
             );
         }
 
+        /// <summary>Whether we are changing the files of some book for another program.</summary>
+        internal bool IsFinishingABook => _processBookInProgress;
+
         /// <summary>
         /// What Bloom is publishing, uploading or downloading (e.g. "making an ePUB"), or null if nothing.
         /// </summary>
@@ -1172,6 +1175,9 @@ namespace Bloom.web.controllers
         private const string kTakenBackMessage =
             "The person took this book back while you were working on it, and may have changed it since. Bloom did not read it again, and it will save its own copy over your change. Ask the person whether you should go on with this book. If they say yes, lock it again, look at the book as it is then, and make your change again.";
 
+        private const string kNotLockedMessage =
+            "The person has this book open in Bloom's Edit tab, and it is not locked, so they may have typed something that Bloom has not saved. Bloom did not read the book again. Lock it (external/lock-book), look at the book as it is then, and make your change again.";
+
         /// <summary>
         /// Have Bloom show the present state on the disk of a book in the open collection. Call it on
         /// the UI thread.
@@ -1259,6 +1265,18 @@ namespace Bloom.web.controllers
                 if (keepPlace && _bookLocks.WasTakenBack(id))
                 {
                     request.Failed(kTakenBackMessage);
+                    return;
+                }
+                // The lock had Bloom save what the person typed. Without one, we would throw that away. The lock can
+                // have gone because the person opened the collection again meanwhile.
+                if (
+                    keepPlace
+                    && _tabSelection.ActiveTab == WorkspaceTab.edit
+                    && _collectionModel.GetSelectedBookOrNull()?.ID == id
+                    && !_bookLocks.IsLocked(id)
+                )
+                {
+                    request.Failed(kNotLockedMessage);
                     return;
                 }
                 // Before we read the book, because a locked book is not brought up to date.
