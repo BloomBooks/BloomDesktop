@@ -686,55 +686,6 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// Load one page off-screen, let its own code lay it out, and put the result in the book.
-        /// </summary>
-        private static void ProcessOnePage(
-            Book book,
-            OffScreenBrowser browser,
-            IPage page,
-            bool fitImageTextSplits
-        )
-        {
-            LoadPageForEditing(book, browser, page);
-
-            // Ask the bundle to gather the (now browser-processed) page content. It stashes the
-            // result on window for us to poll, rather than posting to the live editView API (which
-            // would feed the live EditingModel and corrupt the live editor's state).
-            // The boolean tells the bundle whether to auto-fit simple image/text origami splits before
-            // capturing (see fitImageOverTextSplits in bloomEditing.ts).
-            // Fire-and-forget: capture is asynchronous (it stashes onto window.__bloomExternalPageContent
-            // when it finishes) and we poll for that below, so there is no result to wait for here.
-            browser.RunJavascriptFireAndForget(
-                $"window.editablePageBundle.captureContentForExternalProcessing({(fitImageTextSplits ? "true" : "false")})"
-            );
-
-            var pageContent = WaitForJavascriptResult(
-                browser,
-                "window.__bloomExternalPageContent || ''",
-                "the page content to be captured",
-                page.Id
-            );
-
-            if (pageContent.StartsWith("ERROR:", StringComparison.Ordinal))
-            {
-                throw new ApplicationException(
-                    $"process-book: failed to capture page {page.Id}: {pageContent}"
-                );
-            }
-
-            var editedDom = EditingModel.GetEditedPageDomFromBrowserContent(pageContent);
-            // Force a full update so shared/derived data (titles, metadata) is sucked in, matching
-            // what the live editor does when leaving a page that changed such data. We delay the
-            // actual write to disk until a single Book.Save() after all pages are processed.
-            book.UpdateDomFromEditedPage(
-                editedDom,
-                out _,
-                needToDoFullSave: true,
-                anythingChanged: out _
-            );
-        }
-
-        /// <summary>
         /// Load one page off-screen as the Edit tab would show it, and wait until its own code has laid
         /// it out.
         /// </summary>
@@ -788,6 +739,55 @@ namespace Bloom.Book
         }
 
         /// <summary>
+        /// Load one page off-screen, let its own code lay it out, and put the result in the book.
+        /// </summary>
+        private static void ProcessOnePage(
+            Book book,
+            OffScreenBrowser browser,
+            IPage page,
+            bool fitImageTextSplits
+        )
+        {
+            LoadPageForEditing(book, browser, page);
+
+            // Ask the bundle to gather the (now browser-processed) page content. It stashes the
+            // result on window for us to poll, rather than posting to the live editView API (which
+            // would feed the live EditingModel and corrupt the live editor's state).
+            // The boolean tells the bundle whether to auto-fit simple image/text origami splits before
+            // capturing (see fitImageOverTextSplits in bloomEditing.ts).
+            // Fire-and-forget: capture is asynchronous (it stashes onto window.__bloomExternalPageContent
+            // when it finishes) and we poll for that below, so there is no result to wait for here.
+            browser.RunJavascriptFireAndForget(
+                $"window.editablePageBundle.captureContentForExternalProcessing({(fitImageTextSplits ? "true" : "false")})"
+            );
+
+            var pageContent = WaitForJavascriptResult(
+                browser,
+                "window.__bloomExternalPageContent || ''",
+                "the page content to be captured",
+                page.Id
+            );
+
+            if (pageContent.StartsWith("ERROR:", StringComparison.Ordinal))
+            {
+                throw new ApplicationException(
+                    $"process-book: failed to capture page {page.Id}: {pageContent}"
+                );
+            }
+
+            var editedDom = EditingModel.GetEditedPageDomFromBrowserContent(pageContent);
+            // Force a full update so shared/derived data (titles, metadata) is sucked in, matching
+            // what the live editor does when leaving a page that changed such data. We delay the
+            // actual write to disk until a single Book.Save() after all pages are processed.
+            book.UpdateDomFromEditedPage(
+                editedDom,
+                out _,
+                needToDoFullSave: true,
+                anythingChanged: out _
+            );
+        }
+
+        /// <summary>
         /// Polls a javascript expression (which evaluates to a non-empty string when "ready") against the
         /// given off-screen browser until it is non-empty or we time out, returning the result.
         ///
@@ -806,19 +806,6 @@ namespace Bloom.Book
             string whatWeAreWaitingFor,
             string pageId,
             int timeoutMs = kReadyTimeoutMs
-        ) =>
-            PollForJavascriptResult(browser, script, timeoutMs)
-            ?? throw new ApplicationException(
-                $"process-book: timed out waiting for {whatWeAreWaitingFor} on page {pageId}."
-            );
-
-        /// <summary>
-        /// As <see cref="WaitForJavascriptResult"/>, but returns null if we time out.
-        /// </summary>
-        internal static string PollForJavascriptResult(
-            OffScreenBrowser browser,
-            string script,
-            int timeoutMs
         )
         {
             var timer = Stopwatch.StartNew();
@@ -829,7 +816,9 @@ namespace Bloom.Book
                     return result;
                 Thread.Sleep(20);
             }
-            return null;
+            throw new ApplicationException(
+                $"process-book: timed out waiting for {whatWeAreWaitingFor} on page {pageId}."
+            );
         }
     }
 }

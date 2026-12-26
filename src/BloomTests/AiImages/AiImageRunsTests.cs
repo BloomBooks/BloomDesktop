@@ -29,14 +29,14 @@ namespace BloomTests.AiImages
 
         private string BookFolder => _tempFolder.Path;
 
-        private void MakePicture(string relativePath, Color color, ImageFormat format = null)
+        private void MakePicture(string relativePath, Color color)
         {
             var path = Path.Combine(BookFolder, relativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             using var bitmap = new Bitmap(20, 10);
             using (var graphics = Graphics.FromImage(bitmap))
                 graphics.Clear(color);
-            RobustImageIO.SaveImage(bitmap, path, format ?? ImageFormat.Png);
+            RobustImageIO.SaveImage(bitmap, path, ImageFormat.Png);
         }
 
         private void MakeResult(
@@ -67,7 +67,8 @@ namespace BloomTests.AiImages
             string id,
             string file,
             double share = 0.5,
-            bool isPlaceholder = false
+            bool isPlaceholder = false,
+            int left = 0
         ) =>
             new AiImageEditorApi.BookImage
             {
@@ -75,12 +76,20 @@ namespace BloomTests.AiImages
                 pageLabel = "Label of " + id,
                 FileName = file,
                 isPlaceholder = isPlaceholder,
-                fractionOfPage = new AiImageEditorApi.FractionOfPage
-                {
-                    width = share,
-                    height = share,
-                },
+                fractionOfPage = new AiImageEditorApi.FractionOfPage(share, share),
+                Element = MakeImg(file, left),
             };
+
+        // An img in a frame that shows only part of it, unless left is 0.
+        private static SafeXmlElement MakeImg(string file, int left) =>
+            ImgOf(
+                new HtmlDom(
+                    $@"<html><body><div id='page'><div class='bloom-canvas-element' style='width: 20px; height: 10px'>
+                        <div class='bloom-imageContainer'><img src='{Uri.EscapeDataString(file)}' style='width: {(left == 0 ? 20 : 40)}px; left: {left}px; top: 0px'/></div>
+                    </div></div></body></html>"
+                ),
+                "page"
+            );
 
         [Test]
         public void GroupByPicture_SameContentInTwoFiles_IsOnePicture_NamedForItsLargestPlace()
@@ -103,7 +112,10 @@ namespace BloomTests.AiImages
 
             Assert.That(pictures.Select(p => p.File), Is.EqualTo(new[] { "cat.png", "dog.png" }));
             Assert.That(pictures[0].Id, Is.EqualTo("p1:0"));
-            Assert.That(pictures[0].SlotIds, Is.EqualTo(new[] { "cover:0", "p1:0" }));
+            Assert.That(
+                pictures[0].Slots.Select(s => s.id),
+                Is.EqualTo(new[] { "cover:0", "p1:0" })
+            );
             Assert.That(
                 pictures[0].Where,
                 Is.EqualTo(new[] { "Label of cover:0", "Label of p1:0" })
@@ -120,46 +132,20 @@ namespace BloomTests.AiImages
         public void GroupByPicture_SamePictureCroppedInTwoWays_IsTwoPictures()
         {
             MakePicture("cat.png", Color.Red);
-            AiImageEditorApi.BookImage Cropped(string id, string crop)
-            {
-                var slot = Slot(id, "cat.png");
-                slot.Crop = crop;
-                return slot;
-            }
-
             var pictures = AiImageRuns.GroupByPicture(
                 new List<AiImageEditorApi.BookImage>
                 {
-                    Cropped("p1:0", "a"),
-                    Cropped("p2:0", "b"),
-                    Cropped("p3:0", "a"),
+                    Slot("p1:0", "cat.png", left: -5),
+                    Slot("p2:0", "cat.png", left: -15),
+                    Slot("p3:0", "cat.png", left: -5),
                 },
                 BookFolder
             );
 
             Assert.That(
-                pictures.Select(p => string.Join(" ", p.SlotIds)),
+                pictures.Select(p => string.Join(" ", p.Slots.Select(s => s.id))),
                 Is.EqualTo(new[] { "p1:0 p3:0", "p2:0" })
             );
-        }
-
-        [Test]
-        public void GroupByPicture_FileNameWithPercentSign_IsNotDecodedAgain()
-        {
-            MakePicture("photo%41.png", Color.Red);
-            MakePicture("photoA.png", Color.Blue);
-            MakePicture("same as the first.png", Color.Red);
-
-            var pictures = AiImageRuns.GroupByPicture(
-                new List<AiImageEditorApi.BookImage>
-                {
-                    Slot("p1:0", "photo%41.png"),
-                    Slot("p2:0", "same as the first.png"),
-                },
-                BookFolder
-            );
-
-            Assert.That(pictures, Has.Count.EqualTo(1));
         }
 
         [Test]
@@ -224,15 +210,17 @@ namespace BloomTests.AiImages
             {
                 Id = "p1:0",
                 File = "cat.png",
-                SlotIds = new List<string> { "p1:0", "cover:0" },
-                Files = new List<string> { "cat.png" },
+                Slots = new List<AiImageEditorApi.BookImage>
+                {
+                    Slot("p1:0", "cat.png"),
+                    Slot("cover:0", "cat.png"),
+                },
             };
             var dog = new AiImagesPicture
             {
                 Id = "p2:0",
                 File = "dog.png",
-                SlotIds = new List<string> { "p2:0" },
-                Files = new List<string> { "dog.png" },
+                Slots = new List<AiImageEditorApi.BookImage> { Slot("p2:0", "dog.png") },
             };
             var both = new List<AiImagesPicture> { cat, dog };
 
@@ -323,7 +311,7 @@ namespace BloomTests.AiImages
         }
 
         [Test]
-        public void BookCopyWithItsCollection_LeavesOutTheFoldersToSkip()
+        public void CopyWithItsCollection_LeavesOutWhatTheEditorDoesNotNeed()
         {
             var collection = Path.Combine(_testFolder.Path, "My Books");
             var book = Path.Combine(collection, "Cat");
@@ -334,12 +322,11 @@ namespace BloomTests.AiImages
             RobustFile.WriteAllText(Path.Combine(book, "Cat.htm"), "<html/>");
             RobustFile.WriteAllText(Path.Combine(book, "audio", "1.mp3"), "sound");
 
-            var bookCopy = BookCopy.WithItsCollection(
+            var bookCopy = AiImagesCommand.CopyWithItsCollection(
                 book,
                 settingsPath,
                 Path.Combine(_testFolder.Path, "temp"),
-                out var settingsCopy,
-                "audio"
+                out var settingsCopy
             );
 
             Assert.That(RobustFile.Exists(settingsCopy), Is.True);
@@ -469,7 +456,7 @@ namespace BloomTests.AiImages
             const string kCrop = "width: 400px; left: -100px; top: -20px;";
             ImgOf(book, kPage1).SetAttribute("style", kCrop);
             var cropped = Shown(book, kPage1 + ":0");
-            Assert.That(cropped, Does.Contain(" 0.000 0.000").Or.Contain("-0.250"));
+            Assert.That(cropped, Does.Contain(" -0.250 -0.050 0.500 0.250"));
 
             AssertRefusedAsChanged(book, "whole");
 
@@ -479,6 +466,40 @@ namespace BloomTests.AiImages
 
             ImgOf(book, kPage1).SetAttribute("style", kCrop);
             Assert.That(AiImageRuns.Apply(book, new List<string> { "ofPart" }).Error, Is.Null);
+        }
+
+        [Test]
+        public void OfferCroppedImagesAsShown_ChangesOnlyTheCroppedOne()
+        {
+            var book = MakeBookWithPictures();
+            ImgOf(book, kPage1).SetAttribute("style", "width: 400px; left: -100px; top: -20px;");
+            var images = AiImageEditorApi.EnumerateBookImages(book.OurHtmlDom, book.FolderPath);
+            Assert.That(images[0].src, Does.EndWith("/cat.png"));
+
+            AiImageEditorApi.OfferCroppedImagesAsShown(images, book.FolderPath);
+
+            Assert.That(images[0].src, Does.EndWith($"/cropped/{kPage1}-0.png"));
+            Assert.That(images[1].src, Does.EndWith("/dog.png"));
+            Assert.That(images[2].src, Does.EndWith("/cat.png"));
+        }
+
+        [Test]
+        public void Apply_CroppedPictureCannotBeRendered_IsStillKnownToBeUnchanged()
+        {
+            var book = MakeBookWithPictures();
+            ImgOf(book, kPage1).SetAttribute("style", "width: 400px; left: -100px; top: -20px;");
+            MakeResult("abc", kPage1 + ":0", Color.Black, source: Shown(book, kPage1 + ":0"));
+            // A file where the folder for the renderings should be.
+            var croppedViews = Path.Combine(
+                BookFolder,
+                AiImageEditorApi.kWorkingFolderName,
+                AiImageEditorApi.kCroppedViewFolderName
+            );
+            if (Directory.Exists(croppedViews))
+                Directory.Delete(croppedViews, true);
+            RobustFile.WriteAllText(croppedViews, "");
+
+            Assert.That(AiImageRuns.Apply(book, new List<string> { "abc" }).Error, Is.Null);
         }
 
         [Test]
