@@ -50,10 +50,10 @@ node <package>/tools/bloom/bloom.mjs make-pictures "<book>" --tool change_style 
 node <package>/tools/bloom/bloom.mjs use-pictures "<book>" <result id>...
 ```
 
-- **Estimate the whole job first.** The person's own account pays for it. When it comes to 1 US dollar or less, go on. When
-  it is more, tell them the total and wait for their yes: [talking-with-the-person.md](talking-with-the-person.md),
-  "Money and other people's services". `make-pictures` refuses more than 1 dollar unless you add `--max-cost <dollars>`
-  with the amount that they agreed to. Do not split a job to stay below it.
+- **Estimate the whole job first**, which spends nothing. The person's own account pays for the pictures, so tell them the
+  total and wait for their yes: [talking-with-the-person.md](talking-with-the-person.md), "Money and other people's
+  services". `make-pictures` refuses more than 1 US dollar unless you add `--max-cost <dollars>` with the amount that they
+  agreed to. Do not split a job to stay below it.
 - **`make-pictures` leaves the book as it is** and prints the file of each new picture. For more than a few pictures, make
   one first with `--picture <file>`, look at it beside the old one, and then make the others.
 - **`use-pictures` puts them in**, on every page that shows the picture, and carries over the artist, the copyright and

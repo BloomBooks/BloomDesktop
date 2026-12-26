@@ -8,9 +8,11 @@ description: Make a black and white version of a color Bloom book that looks goo
 The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs`, and work on that. Read
 [../../core/working-safely.md](../../core/working-safely.md) first.
 
-**Have Bloom's AI Image Editor redraw the pictures.** Its style "Black & White for Printing" gives ink drawings, which
-print best. You run it yourself, and it costs the person a cent or two for each picture. Follow "Redraw the pictures". Only
-when that is not possible, or the person wants it free, follow "Convert the pictures to gray".
+**There are two ways, and the person chooses before you make anything.** Bloom's AI Image Editor can redraw the pictures: its
+style "Black & White for Printing" gives ink drawings, which print best, and you run it yourself. The person pays for it, a
+cent or two for each picture. Or you only take the color out, which is free and prints less well. So get the price of this
+book (`estimate-pictures`, step 3 below), and send one message with both ways, the price, and the one that you would take. For
+a phone-shaped book, add that you will make it for A4 paper unless they want another. If the editor cannot be used, say why.
 
 ## Redraw the pictures
 
@@ -21,8 +23,8 @@ rule about the cost.
    gray already, put the color files back first.
    `node <package>/tools/copy-book/copy-book.mjs "<book>" --name "<title> - black and white" --write`
 2. **Settle the page size before any picture is made**, because each is made at the size of its place on the page, and
-   pictures made for a phone are too small for paper. If the book is phone-shaped, ask the person now which paper they will
-   print on, and change the copy first ([../big-book/SKILL.md](../big-book/SKILL.md)).
+   pictures made for a phone are too small for paper. So change a phone-shaped copy to its paper first
+   ([../big-book/SKILL.md](../big-book/SKILL.md)).
 3. `bloom.mjs finish "<the copy>"`, then
    `bloom.mjs estimate-pictures "<the copy>" --tool change_style --set styleId=print-black-and-white`.
 4. **Make one picture first**, with `make-pictures`, the same options and `--picture <file>`. Look at the old and the new
@@ -56,8 +58,7 @@ node <package>/skills/black-and-white/to-gray.mjs "<book>" --out <work folder>/t
 
 Open `compare.html` in each folder. Things without an outline, such as faces and clothes, vanish at `--mix 0`. Raise it
 until people are whole again: the four books that we converted needed 0, 0, 35 and 70. Use one setting for all the
-pictures of a book, or it looks patched together. Show the person one picture of each kind in two settings, and let them
-choose.
+pictures of a book, or it looks patched together.
 
 ### 3. Make the copy gray
 

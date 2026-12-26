@@ -50,8 +50,14 @@ answers it ([core/tools.md](core/tools.md)) are enough: do not search the books'
 
 **Before you tell the person that Bloom cannot do something, or guess how a feature works or where it is, look it up:**
 `node <package>/tools/features/find-feature.mjs "<what they want, in English>"`. It says where the thing is in Bloom's
-window, whether you can do it yourself, and which subscription it needs. If the person quotes a label from their Bloom,
-add `--label "<the label>" --ui-lang <code>`, and you get the labels back as their Bloom shows them.
+window, whether you can do it yourself, which subscription it needs, and what to tell the person when you cannot. If the
+person quotes a label from their Bloom, add `--label "<the label>" --ui-lang <code>`, and you get the labels back as their
+Bloom shows them.
+
+**Then decide: talk first, or just do it?** When two sensible people would do the request quite differently ("add a quiz"),
+or it is unclear, big or costs money, talk with the person before you make anything. Otherwise ("make a landscape version")
+just do it. [core/talking-with-the-person.md](core/talking-with-the-person.md), "Talk first, or just do it", says how. Read it
+before your first answer to any request for something new.
 
 **A small change that the person named exactly** (remove this page, change this word, in one book) needs none of the
 steps below. Say in one sentence what you will do, run `bloom.mjs lock "<book>"`, save a copy (step 3), make the change,
@@ -65,8 +71,7 @@ does not come with a line from Bloom that says what that is, `bloom.mjs find` te
 The steps are for a job that covers many books, or whose effects spread: layout, page size, styles, pictures.
 If the job changes nothing (a list, a count, a question), do steps 1, 2 and 8 only.
 
-1. **Say back what you understood, in the person's words**, with what you will leave alone. Ask only what you cannot
-   find out from the books and what would change the work.
+1. **Say back what you understood, in the person's words**, with what you will leave alone, or talk first, as above.
 2. **Look before you change.** Count what the request covers, and sort it: clearly yes, unclear, clearly no. Tell the
    person the numbers, and show one or two of the unclear cases. A request made from memory rarely fits all the books,
    and now is the cheapest time to find out. You are done when you can say how many books and places will change, which
@@ -91,9 +96,7 @@ If the job changes nothing (a list, a count, a question), do steps 1, 2 and 8 on
    themselves, the oddest first; and what you could not check. A forecast or a guess is reported as one.
 
 **Uploading to bloomlibrary.org and checking in to a Team Collection wait** until the person has seen the result and
-asks for that step. They reach other people at once and cannot be taken back. **Spending more than 1 US dollar of the
-person's money on a job waits for their yes**; a job that costs less needs no question
-([core/talking-with-the-person.md](core/talking-with-the-person.md), "Money and other people's services").
+asks for that step. They reach other people at once and cannot be taken back. **Spending the person's money waits for their yes.**
 
 ## The core pages
 

@@ -82,7 +82,7 @@ is the same editor: the same tools, prices and account.
   time, so run it in the background for a whole book. The person can go on working in Bloom.
   - Without `--picture`, it does all the pictures of the book, except logos, QR codes and empty places. Name one or more
     with `--picture <file name>`.
-  - It refuses a job above 1 US dollar unless `--max-cost <dollars>` says what the person agreed to. If the pictures turn
+  - Run it only after the person's yes to the cost. It refuses a job above 1 US dollar unless `--max-cost <dollars>` says what the person agreed to. If the pictures turn
     out to cost more than estimated, it stops at that amount.
   - A picture that failed is listed, and the others are kept. Run it again for the ones that are missing.
 - **`use-pictures`** puts results into the book, each on every page that shows that picture, with the artist, copyright and

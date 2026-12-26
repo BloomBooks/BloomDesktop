@@ -317,7 +317,8 @@
                 "lexicon for children"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Picture Dictionary](TemplateBooks.BookName.Picture Dictionary) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
-            "agent": "person",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs puts its page, Picture Dictionary Page, into any book, such as a copy of one. A new book straight from the template is made in Bloom's window",
             "note": "Bloom calls it experimental."
         },
         {
@@ -347,7 +348,8 @@
                 "ASL stories"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Sources For New Books](CollectionTab.BookSourceHeading) > [Sign Language](TemplateBooks.BookName.Sign Language) > [Make a book using this source](CollectionTab.MakeBookUsingThisTemplate)",
-            "agent": "person"
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs puts its pages into any book. A new book straight from the template is made in Bloom's window"
         },
         {
             "id": "template-comic",

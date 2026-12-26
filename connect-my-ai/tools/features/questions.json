@@ -265,6 +265,11 @@
         "wants": "android-app"
     },
     {
+        "person": "Make a dictionary app for my language.",
+        "words": "make a dictionary app for a language",
+        "wants": "android-app"
+    },
+    {
         "person": "All the drawings are by the same man and I don't want to type his name 30 times.",
         "words": "apply same illustrator to every image",
         "wants": "credit-all-pictures"

@@ -38,7 +38,7 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
 
    `done` tells the snapshots that these changes were yours and not the person's. Undoing depends on it. Run it before
    anything else touches the books, and again after Bloom has finished them.
-6. **Show the person, and wait for the answer.** Pictures of before and after are quickest. If they want to look in
+6. **If more books are to follow, show the person, and wait for the answer.** Pictures of before and after are quickest. If they want to look in
    Bloom instead, they can once you have run `refresh`. Lock the book again before you go on.
 7. **Do the rest, and repeat step 5** for each stage, so that you can undo the last stage and keep the ones before it.
 

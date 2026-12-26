@@ -88,8 +88,8 @@ Bloom has no credits of its own for this. The feature needs the same subscriptio
 
 - **The person's AI never gets the key.** Bloom gives it to the editor's page, as it does for the window. It is in no reply and no file. A
   program that runs as the person can still decrypt it, as `ServiceKeyStore` explains; this changes nothing there.
-- **John's rule** of 24 December 2026: a job of 1 US dollar or less needs no question, and a job that costs more waits for the person's
-  yes. `estimate` gives the total and says whether `run` would refuse it.
+- **John's rule**: the AI asks before it spends the person's money, whatever the amount. When the person has told it to stop asking, it
+  asks only about a job above 1 US dollar. `estimate` gives the total and says whether `run` would refuse it.
 - **Bloom enforces the amount, and not the yes.** `run` refuses a job whose estimate is above 1 dollar unless the request names a higher
   `maxCostUsd`. While it runs, it checks the limit before every request to OpenRouter, also when one picture asks again after an answer
   without a picture, and it counts what each answer cost. A price is known only from the answer. So the four requests that are under way

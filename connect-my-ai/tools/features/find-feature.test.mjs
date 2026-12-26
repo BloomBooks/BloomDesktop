@@ -102,6 +102,22 @@ test("an entry that says what Bloom cannot do says so", () => {
     );
 });
 
+test("an entry says what to tell the person when the AI or Bloom cannot do it", () => {
+    const advice = (id) => {
+        const { advice } = run("--id", id, "--json").json().entries[0];
+        const { out } = run("--id", id);
+        if (advice) assert.ok(out.includes(advice), out);
+        else assert.doesNotMatch(out, /What to tell them/);
+        return advice;
+    };
+    assert.match(advice("android-app"), /cannot do this for them yet/);
+    assert.match(advice("android-app"), /no substitute/);
+    assert.match(advice("no-live-coediting"), /Bloom does not do this/);
+    assert.match(advice("no-live-coediting"), /no substitute/);
+    assert.match(advice("no-spell-check"), /offer what you can do/);
+    assert.equal(advice("text-size"), undefined);
+});
+
 test("--areas works when the tool is started through a link to its folder", (t) => {
     const { code, err } = runCli(
         linkToPackage(t),

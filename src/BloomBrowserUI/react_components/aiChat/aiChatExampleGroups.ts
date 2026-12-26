@@ -25,7 +25,7 @@ export const kAiChatExampleGroups: {
             "Make a landscape version of this book",
             "Make a big book for reading to a class",
             "Make a black and white version for printing",
-            "Make a practice version with a word missing on each page",
+            "Make a fill-in-the-blank version of this book",
         ],
     },
     {

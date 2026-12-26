@@ -9,18 +9,18 @@ The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs
 [../../core/what-bloom-does.md](../../core/what-bloom-does.md) and
 [../../core/working-safely.md](../../core/working-safely.md) first.
 
-## Before you begin
+## Settle these yourself before you begin
 
 - **Which book**, if the person leaves it to you: few words on a page, phrases that come back, bold pictures that are
   sharp enough, and a license that allows changes (no `-nd`). The survey gives the numbers.
-- **What paper they have.** Bloom's own Big Book template uses A4, and advises to have a print shop enlarge the A4 PDF
-  to A3. That is the cheap way to a true big book. (Enlarging the PDF of the *phone* book is no use: its margins and
+- **The paper** is A4, if they named none. Bloom's own Big Book template uses that, and advises to have a print shop
+  enlarge the A4 PDF to A3. That is the cheap way to a true big book. (Enlarging the PDF of the *phone* book is no use: its margins and
   page numbers grow with it.) Keep the page upright or sideways as it was, because each page was laid out for it.
 - **The front and back pages.** Look at `front/back pages` in the survey. If the collection uses `Device`, Bloom will
   give this paper book the pages for phones, with title and credits at the back. Only a setting of the collection
-  changes that, for all its books. Tell the person now.
-- **Logos.** If the survey says CAREFUL about the branding, Bloom will take the sponsors' logos off the new book. Ask
-  the person whether the sponsors require them.
+  changes that, for all its books. Tell the person when the book is done.
+- **Logos.** If the survey says CAREFUL about the branding, Bloom will take the sponsors' logos off the new book. Tell
+  the person, because sponsors often require them.
 
 ## What to change in the copy
 
@@ -34,13 +34,13 @@ The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs
    whole book. Give the cover title a size too (48 points fitted there). Credits can stay near 12.
 4. **The division between picture and text.** A4 is wider for its height than a phone page, so the picture needs another
    share of the page. One division for the ordinary pages, and another for the few with more text, is enough.
-5. **What works only on screens**: quizzes, videos, music, buttons. Say which pages have them, and ask whether to leave
-   them out.
+5. **What works only on screens**: leave out the pages with quizzes, games and videos, and say so when the book is done.
 6. **The note for Bloom** that the layout changed (`layoutAgainEdit`), and then `bloom.mjs finish`.
 
-**The pictures** stay. List those that are too coarse for the new size with `list-pictures.mjs --below 150`. A picture
-that is seen from a few steps away can do with less. Making a file larger adds no detail; Bloom's AI Image Editor can
-([../../core/pictures-and-sound.md](../../core/pictures-and-sound.md), its tool `improve_quality`).
+**The pictures** stay. `list-pictures.mjs --below 210` on the finished A4 book names those that will look a bit soft from
+near by when it is enlarged to A3, which is fine from a few steps away. Say so in a "by the way" at the end, and offer to have
+Bloom's AI Image Editor redraw them sharper ([../../core/pictures-and-sound.md](../../core/pictures-and-sound.md), its tool
+`improve_quality`), with the price from `estimate-pictures`.
 
 ## Finding the right size
 

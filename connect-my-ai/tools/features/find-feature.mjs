@@ -46,6 +46,18 @@ const kAgent = {
     command: "You can do it, with a command",
     person: "Only the person can do it, in Bloom's window",
 };
+const kNoSubstitute =
+    "Build no substitute of your own unless they ask for one, knowing this.";
+/** What the AI should do about an entry that it cannot do by itself, or that Bloom does not do. */
+function adviceFor({ bloomCannot, agent }) {
+    if (bloomCannot)
+        return agent === "person"
+            ? `Say that Bloom does not do this, and what they can do instead. ${kNoSubstitute}`
+            : "Say that Bloom does not do this, and offer what you can do.";
+    return agent === "person"
+        ? `Say that you cannot do this for them yet, and that it may come later. Tell them in a sentence or two how they do it in Bloom, and offer what you can do towards it. ${kNoSubstitute}`
+        : "";
+}
 const kTiers = {
     Pro: "Pro",
     LocalCommunity: "Local Community",
@@ -88,7 +100,9 @@ function describe(entry, printLabel) {
     const lines = [
         entry.bloomCannot ? "Bloom itself does not do this." : "",
         `${entry.bloomCannot ? "Instead" : "Where"}: ${show(entry.where)}`,
-        `Who: ${kAgent[entry.agent]}${entry.how ? `: ${entry.how}` : ""}.`,
+        entry.bloomCannot && entry.agent === "person"
+            ? ""
+            : `Who: ${kAgent[entry.agent]}${entry.how ? `: ${entry.how}` : ""}.`,
         entry.stores ? `Stored: ${entry.stores}.` : "",
         needs.length || entry.since
             ? [
@@ -100,6 +114,7 @@ function describe(entry, printLabel) {
             : "",
         entry.note ? `Note: ${show(entry.note)}` : "",
         entry.see ? `More: ${entry.see}` : "",
+        adviceFor(entry) && `What to tell them: ${adviceFor(entry)}`,
         entry.unchecked
             ? `NOT CHECKED in Bloom's source: ${entry.unchecked.join(", ")}.`
             : "",
@@ -125,7 +140,7 @@ function asJson(entry, printLabel) {
     const labels = kFieldsWithLabels
         .flatMap((field) => labelsIn(entry[field]))
         .map((label) => ({ ...label, ...printLabel(label) }));
-    return { ...plain, labels };
+    return { ...plain, advice: adviceFor(entry) || undefined, labels };
 }
 
 /** Looks up a quoted label and the person's words together. */
@@ -166,7 +181,7 @@ export function findFeatures({
 }
 
 const kNothing = `This does NOT mean that Bloom cannot do it. Try other English words, or look through an area: --areas, then --area <area>.
-Do not tell the person that Bloom cannot do it unless an entry says so.`;
+If you still find nothing, tell the person that you do not know whether Bloom can do this, before you try anything.`;
 
 function main(positionals, options) {
     const areas = readAreas();
