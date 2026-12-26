@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Bloom.SubscriptionAndFeatures;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace Bloom.AiChat
@@ -14,6 +15,7 @@ namespace Bloom.AiChat
         /// <summary>
         /// Random, so it says nothing about the person. It connects the events about one request.
         /// </summary>
+        [JsonProperty]
         public readonly string RequestId = Guid.NewGuid().ToString();
 
         /// <summary>Also random. It connects the requests of one conversation.</summary>
@@ -35,9 +37,14 @@ namespace Bloom.AiChat
         /// <summary>
         /// Null until the AI program has told us, which for Codex can be after the work began.
         /// </summary>
-        public string Plan => _assistant?.Plan;
+        public string Plan
+        {
+            get => _assistant?.Plan ?? _savedPlan;
+            set => _savedPlan = value;
+        }
+        private string _savedPlan;
 
-        /// <summary>See AiAssistant.FindSessionFile.</summary>
+        /// <summary>See AiAssistant.FindSessionFile. Null for a request from before the chat was opened again.</summary>
         public string FindSessionFile() => _assistant?.FindSessionFile();
 
         public AiWork(
@@ -62,14 +69,25 @@ namespace Bloom.AiChat
     /// What the person has asked for in one conversation, for analytics and for the developers. Not safe
     /// for several threads.
     /// </summary>
+    [JsonObject(MemberSerialization.OptIn)]
     internal class AiRequestLog
     {
         /// <summary>See AiWork.ConversationId.</summary>
+        [JsonProperty]
         public readonly string ConversationId = Guid.NewGuid().ToString();
+
+        // See EndedConversation.secret.
+        [JsonProperty]
+        private readonly string _secret = EndedConversation.MakeSecret();
+
+        [JsonProperty]
         private readonly List<AiWork> _requests = new List<AiWork>();
 
         // What the AI has reported about the latest one. See AiChatAnalytics.RemoveHelpedReport.
         private string _helped;
+
+        // Whether there was a request since the developers could have the conversation.
+        private bool _hasNewRequest;
 
         /// <summary>The latest request, or null before the first one.</summary>
         public AiWork Latest => _requests.LastOrDefault();
@@ -82,6 +100,7 @@ namespace Bloom.AiChat
         {
             _requests.Add(request);
             IsRequestUnderway = true;
+            _hasNewRequest = true;
             _helped = null;
         }
 
@@ -112,30 +131,35 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// The conversation for the developers, or null if there was no request, since then nobody has said anything.
+        /// The conversation for the developers, or null if there was no request since the last time that we were asked, because
+        /// then nobody has said anything new.
         /// </summary>
-        public EndedConversation Describe(IEnumerable<AiChatMessage> messages) =>
-            !_requests.Any()
-                ? null
-                : new EndedConversation
+        public EndedConversation Describe(IEnumerable<AiChatMessage> messages)
+        {
+            if (!_hasNewRequest)
+                return null;
+            _hasNewRequest = false;
+            return new EndedConversation
+            {
+                conversationId = ConversationId,
+                secret = _secret,
+                sessionFile = Latest.FindSessionFile(),
+                messages = messages.ToList(),
+                record = new JObject
                 {
-                    conversationId = ConversationId,
-                    sessionFile = Latest.FindSessionFile(),
-                    messages = messages.ToList(),
-                    record = new JObject
-                    {
-                        ["bloomVersion"] = Shell.GetShortVersionInfo(),
-                        ["conversationId"] = ConversationId,
-                        ["requests"] = new JArray(
-                            _requests.Select(r => new JObject
-                            {
-                                ["requestId"] = r.RequestId,
-                                ["aiApp"] = r.App,
-                                ["model"] = r.Model,
-                                ["feeling"] = r.Feeling,
-                            })
-                        ),
-                    },
-                };
+                    ["bloomVersion"] = Shell.GetShortVersionInfo(),
+                    ["conversationId"] = ConversationId,
+                    ["requests"] = new JArray(
+                        _requests.Select(r => new JObject
+                        {
+                            ["requestId"] = r.RequestId,
+                            ["aiApp"] = r.App,
+                            ["model"] = r.Model,
+                            ["feeling"] = r.Feeling,
+                        })
+                    ),
+                },
+            };
+        }
     }
 }

@@ -82,6 +82,16 @@ namespace Bloom.AiChat
         public override void UseAccount(IDictionary<string, string> environment, string folder) =>
             SetAccountFolder(environment, kFolderVariable, UsualFolder, folder);
 
+        /// <summary>See AiProgram.HasConversation. Codex has a file for each: sessions/2026/12/25/rollout-(time)-(id).jsonl.</summary>
+        public override bool HasConversation(string folder, string sessionId)
+        {
+            var sessions = Path.Combine(folder, "sessions");
+            return Directory.Exists(sessions)
+                && Directory
+                    .EnumerateFiles(sessions, $"*{sessionId}.jsonl*", SearchOption.AllDirectories)
+                    .Any();
+        }
+
         // Prefer the kind of protection that needs no administrator, on computers that have it.
         internal const string kPreferredProtection = "features.prefer_mxc=true";
 

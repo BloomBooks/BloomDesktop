@@ -17,15 +17,13 @@ namespace Bloom.AiChat
         private const int kAccountRequest = 4;
         private int _lastRequestId = kAccountRequest;
 
+        // The conversation once this Codex has opened it. SessionId is the same, but can be there before that.
         private string _threadId;
         private string _turnId;
 
         // Whether the person pressed Stop before Codex had told us the id of the turn, which stopping needs.
         private bool _mustInterruptAtStart;
         private readonly object _lock = new object();
-
-        // The conversation that a Codex which we have started again must open, or null.
-        private string _threadToGoOnWith;
 
         // Whether Codex has told us its models, so that it has one that it can use.
         private bool _isReady;
@@ -106,11 +104,11 @@ namespace Bloom.AiChat
             };
             if (!_keysAreHidden.Value)
                 thread["sandbox"] = "workspace-write";
-            if (_threadToGoOnWith != null)
-                thread["threadId"] = _threadToGoOnWith;
+            if (SessionId != null)
+                thread["threadId"] = SessionId;
             Request(
                 kStartThreadRequest,
-                _threadToGoOnWith == null ? "thread/start" : "thread/resume",
+                SessionId == null ? "thread/start" : "thread/resume",
                 thread
             );
         }
@@ -120,7 +118,6 @@ namespace Bloom.AiChat
         {
             lock (_lock)
             {
-                _threadToGoOnWith = _threadId;
                 _threadId = null;
                 _turnId = null;
                 _isReady = false;
@@ -255,7 +252,7 @@ namespace Bloom.AiChat
                 case kStartThreadRequest:
                     lock (_lock)
                     {
-                        _threadId = (string)result["thread"]["id"];
+                        SessionId = _threadId = (string)result["thread"]["id"];
                         _isOpeningThread = false;
                         _sendWhenThreadIsOpen?.Invoke();
                         _sendWhenThreadIsOpen = null;
@@ -328,7 +325,7 @@ namespace Bloom.AiChat
                 case "item/completed":
                     var item = parameters["item"];
                     if ((string)item["type"] == "agentMessage")
-                        Listener.OnText(this, (string)item["id"], (string)item["text"]);
+                        Listener.OnText(this, IdPrefix + item["id"], (string)item["text"]);
                     break;
                 case "turn/completed":
                     _turnId = null;

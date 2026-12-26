@@ -52,8 +52,13 @@ namespace BloomTests.AiChat
         {
             public readonly List<string> Asked = new List<string>();
 
-            public FakeAssistant()
-                : base(AiProgram.Get("claude"), null) { }
+            public FakeAssistant(string program = "claude")
+                : base(AiProgram.Get(program), null) { }
+
+            public volatile bool HasStarted;
+
+            protected override void OnStarted(string collectionFolder, string workFolder) =>
+                HasStarted = true;
 
             public void HasPlan(string plan) => Plan = plan;
 
@@ -73,10 +78,15 @@ namespace BloomTests.AiChat
         }
 
         private string _featuresBefore;
+        private string _workFoldersBefore;
+        private TemporaryFolder _workFolders;
 
         [SetUp]
         public void Setup()
         {
+            _workFoldersBefore = AiChatApi.WorkFolders;
+            _workFolders = new TemporaryFolder("AiChatApiTests_WorkFolders");
+            AiChatApi.WorkFolders = _workFolders.FolderPath;
             _featuresBefore = Settings.Default.EnabledExperimentalFeatures;
             TurnOn(true);
             _webSocketServer = new BloomWebSocketServer();
@@ -151,6 +161,8 @@ namespace BloomTests.AiChat
             _api.Dispose();
             _bookLocks.Dispose();
             _webSocketServer.Dispose();
+            AiChatApi.WorkFolders = _workFoldersBefore;
+            _workFolders.Dispose();
             Settings.Default.EnabledExperimentalFeatures = _featuresBefore;
             Settings.Default.Save();
         }
@@ -807,6 +819,7 @@ namespace BloomTests.AiChat
                 var name in new[]
                 {
                     "start",
+                    "openChat",
                     "choose",
                     "send",
                     "useModel",
@@ -1204,6 +1217,7 @@ namespace BloomTests.AiChat
                 Settings.Default.AiChatAssistant = "claude";
                 await Post("useModel", new { model = "opus", thinking = "max" });
                 Settings.Default.AiChatAssistant = "gemini";
+                _api.AssistantForTests = _assistant = new FakeAssistant("gemini");
                 await Post("useModel", new { model = "helium", thinking = "low" });
 
                 Assert.That((_assistant.Model, _assistant.Thinking), Is.EqualTo(("helium", "low")));
@@ -1734,24 +1748,6 @@ namespace BloomTests.AiChat
             }
         }
 
-        [Test]
-        public void DeleteOldWorkFolders_KeepsThoseOfRecentConversations()
-        {
-            using var folder = new TemporaryFolder("AiChatApiTests_WorkFolders");
-            var old = Path.Combine(folder.FolderPath, "old");
-            var recent = Path.Combine(folder.FolderPath, "recent");
-            foreach (var path in new[] { old, recent })
-            {
-                Directory.CreateDirectory(path);
-                File.WriteAllText(Path.Combine(path, "pasted.png"), "x");
-            }
-            Directory.SetCreationTimeUtc(old, DateTime.UtcNow.AddDays(-31));
-
-            AiChatApi.DeleteOldWorkFolders(folder.FolderPath, TimeSpan.FromDays(30));
-
-            Assert.That(Directory.GetDirectories(folder.FolderPath), Is.EqualTo(new[] { recent }));
-        }
-
         [TestCase(true)]
         [TestCase(false)]
         public void ProblemReportAboutARequest_LeavesOutWhatWasPostedToTheChat(bool toChat)
@@ -1958,19 +1954,7 @@ namespace BloomTests.AiChat
                 File.WriteAllText(Path.Combine(collection, "cat", "meta.json"), "{}");
                 File.WriteAllText(Path.Combine(collection, "cat", "cat.htm"), "<html/>");
                 UseCollection(null, SubscriptionTier.Pro, settings);
-                using (
-                    var process = Process.Start(
-                        SnapshotTool.GetStartInfo(
-                            "snapshot/snapshot.mjs",
-                            new[] { "take", collection, "a job" }
-                        )
-                    )
-                )
-                {
-                    var errors = process.StandardError.ReadToEnd();
-                    process.WaitForExit();
-                    Assert.That(process.ExitCode, Is.EqualTo(0), errors);
-                }
+                RunSnapshotTool("take", collection, "a job");
                 await AskForSomething();
                 _api.OnText(_assistant, "a", "Done");
                 await action();
@@ -2060,6 +2044,328 @@ namespace BloomTests.AiChat
                 await Request("deleteSnapshots?which=this", HttpMethods.Post);
                 Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
             });
+
+        // The assistants that WithSavedChats has made, the latest last.
+        private readonly List<FakeAssistant> _made = new List<FakeAssistant>();
+
+        // The file in which the pretend Claude Code keeps the conversation "s1".
+        private string _sessionFile;
+
+        /// <summary>
+        /// Do something with a collection in which each new chat gets a pretend AI, whose program runs and says nothing.
+        /// Claude Code is the chosen one, with an account in a scratch folder.
+        /// </summary>
+        private async Task WithSavedChats(Func<string, Task> action)
+        {
+            var assistantBefore = Settings.Default.AiChatAssistant;
+            var accountsBefore = Settings.Default.AiChatAccounts;
+            using var folder = new TemporaryFolder("AiChatApiTests_SavedChats");
+            try
+            {
+                _made.Clear();
+                Settings.Default.AiChatAssistant = "claude";
+                AiProgram.Get("claude").ChosenAccount = folder.FolderPath;
+                _sessionFile = folder.Combine("projects", "books", "s1.jsonl");
+                Directory.CreateDirectory(Path.GetDirectoryName(_sessionFile));
+                File.WriteAllText(_sessionFile, "{}");
+                var collection = folder.Combine("animals");
+                Directory.CreateDirectory(collection);
+                await RestartBloom(collection);
+                await action(collection);
+            }
+            finally
+            {
+                _api.Dispose();
+                Settings.Default.AiChatAssistant = assistantBefore;
+                Settings.Default.AiChatAccounts = accountsBefore;
+                Settings.Default.Save();
+            }
+        }
+
+        /// <summary>Close the collection, open one in a new Bloom, and open the panel.</summary>
+        private async Task RestartBloom(string collection)
+        {
+            UseCollection(
+                null,
+                SubscriptionTier.Pro,
+                Path.Combine(collection, Path.GetFileName(collection) + ".bloomCollection")
+            );
+            _api.FindExe = program => Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            _api.CreateAssistant = (program, listener) =>
+            {
+                _made.Add(_assistant = new FakeAssistant(program.Id));
+                return _assistant;
+            };
+            await OpenChat(null);
+        }
+
+        private async Task OpenChat(string id)
+        {
+            await Post("openChat", new { id });
+            _api.OnReady(_assistant);
+        }
+
+        /// <summary>Have the AI answer a request, in the conversation that the program calls "s1".</summary>
+        private async Task AskAndAnswer(string text, string answer)
+        {
+            await Ask(text);
+            _assistant.SessionId = "s1";
+            _api.OnText(_assistant, Guid.NewGuid().ToString(), answer);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+        }
+
+        private async Task<string[]> GetTexts() =>
+            (await GetMessages()).Select(m => (string)m["text"]).ToArray();
+
+        private async Task<JArray> GetChats() =>
+            JArray.Parse(await Request("chats", HttpMethods.Get));
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public Task Restart_ShowsTheLastChat_AndItsAiGoesOnOnlyWhenThePersonAsks(
+            bool programHasTheConversation
+        ) =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                if (!programHasTheConversation)
+                    File.Delete(_sessionFile);
+
+                await RestartBloom(collection);
+
+                Assert.That(await GetTexts(), Is.EqualTo(new[] { "Make it blue", "It is blue" }));
+                Assert.That(_assistant.Asked, Is.EqualTo(new[] { "usage" }), "nothing for a model");
+                Assert.That(
+                    _assistant.SessionId,
+                    Is.EqualTo(programHasTheConversation ? "s1" : null)
+                );
+
+                await Ask("And bigger");
+
+                var sent = _assistant.Asked.Last();
+                Assert.That(sent, Does.EndWith("And bigger"));
+                Assert.That(sent.Contains(kGuide), Is.EqualTo(!programHasTheConversation));
+                Assert.That(sent.Contains("It is blue"), Is.EqualTo(!programHasTheConversation));
+                Assert.That(
+                    sent.Contains("I have opened this chat again"),
+                    Is.EqualTo(programHasTheConversation)
+                );
+            });
+
+        [Test]
+        public Task Chats_AreThoseOfThisCollection_WithTheirNames_TheLatestFirst() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue\nplease", "I read.\n<!--name:Blue cat-->");
+                Assert.That(
+                    await GetTexts(),
+                    Is.EqualTo(new[] { "Make it blue\nplease", "I read." })
+                );
+                await Request("start", HttpMethods.Post);
+                _api.OnReady(_assistant);
+                Assert.That(await GetTexts(), Is.Empty);
+                Assert.That((await GetChats()).Count, Is.EqualTo(1), "nothing said in the new one");
+                await AskAndAnswer("Make a quiz\nplease", "I read.");
+
+                async Task<string[]> GetNames() =>
+                    (await GetChats()).Select(c => (string)c["name"]).ToArray();
+                Assert.That(await GetNames(), Is.EqualTo(new[] { "Make a quiz", "Blue cat" }));
+
+                // The first goes on, so it is the latest.
+                await OpenChat((string)(await GetChats())[1]["id"]);
+                Assert.That((string)(await GetConversation())["name"], Is.EqualTo("Blue cat"));
+                Assert.That(await GetNames(), Is.EqualTo(new[] { "Make a quiz", "Blue cat" }));
+                await AskAndAnswer("And bigger", "Done");
+                Assert.That(await GetNames(), Is.EqualTo(new[] { "Blue cat", "Make a quiz" }));
+
+                await RestartBloom(Path.Combine(Path.GetDirectoryName(collection), "plants"));
+                Assert.That(await GetNames(), Is.Empty);
+                Assert.That(await GetTexts(), Is.Empty);
+            });
+
+        [TestCase(true, "claude")]
+        [TestCase(false, "gemini")]
+        public Task OpenChat_OfAnotherAi_UsesThatOneIfItIsStillHere_AndTheChoiceStays(
+            bool isStillHere,
+            string expected
+        ) =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                await Post("choose", new { assistant = "gemini", account = "" });
+                Assert.That(_assistant.Program.Id, Is.EqualTo("gemini"), "sanity check");
+                if (!isStillHere)
+                    _api.FindExe = program =>
+                        program.Id == "claude"
+                            ? null
+                            : Path.Combine(Environment.SystemDirectory, "cmd.exe");
+
+                await OpenChat((string)(await GetChats()).Single()["id"]);
+
+                Assert.That(_assistant.Program.Id, Is.EqualTo(expected));
+                Assert.That(_assistant.SessionId, Is.EqualTo(isStillHere ? "s1" : null));
+                var conversation = await GetConversation();
+                Assert.That((string)conversation["assistant"], Is.EqualTo("gemini"));
+                Assert.That((string)conversation["models"]["assistant"], Is.EqualTo(expected));
+                Assert.That(Settings.Default.AiChatAssistant, Is.EqualTo("gemini"));
+            });
+
+        [Test]
+        public Task OpenChat_TheOneThatIsOpen_StartsItsAiAgainOnlyIfThatHasStopped() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                var id = (string)(await GetChats()).Single()["id"];
+                await OpenChat(id);
+                Assert.That(_made.Count, Is.EqualTo(1));
+
+                _api.EndChat(_assistant, "it crashed", kNoSnapshots, kNoBooks);
+                await OpenChat(null);
+
+                Assert.That(_made.Count, Is.EqualTo(2));
+                Assert.That(
+                    await GetTexts(),
+                    Is.EqualTo(new[] { "Make it blue", "It is blue", "it crashed" })
+                );
+            });
+
+        [Test]
+        public Task Restart_WhileTheAiWaitsForPermission_ItWasRefused() =>
+            WithSavedChats(async collection =>
+            {
+                await Ask("Make it blue");
+                _api.OnPermissionNeeded(_assistant, "p", "Delete x", "del x");
+                await RestartBloom(collection);
+                Assert.That((string)(await GetMessages()).Last()["answer"], Is.EqualTo("refused"));
+            });
+
+        [Test]
+        public Task Restart_KeepsWhatThePersonTypedAndDidNotSend_ForThisCollection() =>
+            WithSavedChats(async collection =>
+            {
+                async Task<string> GetUnsent() =>
+                    (string)(await GetConversation()).SelectToken("unsent.text");
+                await Post(
+                    "unsent",
+                    new
+                    {
+                        id = "u",
+                        text = "Make it bl",
+                        images = new string[0],
+                    }
+                );
+
+                await RestartBloom(Path.Combine(Path.GetDirectoryName(collection), "plants"));
+                Assert.That(await GetUnsent(), Is.Null);
+                await RestartBloom(collection);
+                Assert.That(await GetUnsent(), Is.EqualTo("Make it bl"));
+
+                await Ask("Make it blue");
+                await RestartBloom(collection);
+                Assert.That(await GetUnsent(), Is.Null);
+            });
+
+        [Test]
+        public Task OldChat_GoesToTheDevelopersAgain_OnlyWhenItWentOn_InPlaceOfTheEarlierCopy() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                await RestartBloom(collection);
+                var first = _sent.Single();
+                await RestartBloom(collection);
+                Assert.That(_sent.Count, Is.EqualTo(1), "only looked at");
+
+                await AskAndAnswer("And bigger", "It is bigger");
+                await RestartBloom(collection);
+
+                Assert.That(_sent.Count, Is.EqualTo(2));
+                Assert.That(_sent[1].conversationId, Is.EqualTo(first.conversationId));
+                Assert.That(_sent[1].secret, Is.EqualTo(first.secret));
+                Assert.That(_sent[1].record["requests"].Count(), Is.EqualTo(2));
+            });
+
+        [Test]
+        public Task Feedback_InAnOldChat_IsAboutTheRequestOfThatTime() =>
+            WithSavedChats(async collection =>
+            {
+                await Ask("Make it blue");
+                _assistant.HasPlan("Claude Team");
+                _api.OnText(_assistant, "a", "It is blue");
+                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+                var request = TakeIds(_events.Single().properties);
+                _events.Clear();
+                await RestartBloom(collection);
+
+                await Post("feedback", new { id = "a", feeling = "happy" });
+
+                var (_, properties) = _events.Single();
+                Assert.That(TakeIds(properties), Is.EqualTo(request));
+                Assert.That(properties["aiPlan"], Is.EqualTo("team"));
+            });
+
+        [Test]
+        public Task Undo_InAnOldChat_IsThereAsLongAsTheSnapshotIs() =>
+            WithSavedChats(async _ =>
+                await WithSnapshot(async () =>
+                {
+                    // This chat, unlike that of WithSnapshot, is one that is saved.
+                    var folder = Environment.GetEnvironmentVariable("CONNECT_MY_AI_SNAPSHOTS");
+                    var collection = Path.Combine(Path.GetDirectoryName(folder), "animals");
+                    await RestartBloom(collection);
+                    await Ask("Make it blue");
+                    var chat = (string)(await GetChats()).Single()["id"];
+                    File.WriteAllText(Path.Combine(collection, "cat", "cat.htm"), "<html>b</html>");
+                    RunSnapshotTool("done", collection, "blue", "--chat", chat);
+                    _api.OnText(_assistant, "a", "It is blue");
+                    _api.EndTurn(_assistant, null, SnapshotTool.List(collection, chat), kNoBooks);
+                    async Task<string> GetUndo() =>
+                        (string)(await GetMessages()).Single(m => (string)m["id"] == "a")["undo"];
+                    Assert.That(await GetUndo(), Is.EqualTo("available"));
+
+                    await RestartAndWaitForStart(collection);
+                    Assert.That(await GetUndo(), Is.EqualTo("available"));
+                    int? snapshot = null;
+                    string chatOfWork = null;
+                    _api.PutBooksBack = (message, overwrite) =>
+                    {
+                        (snapshot, chatOfWork) = (message.SnapshotBefore, message.ChatId);
+                        return false;
+                    };
+                    await Post("undo", new { id = "a", overwriteLaterEdits = false });
+                    Assert.That(
+                        SpinWait.SpinUntil(() => chatOfWork != null, TimeSpan.FromSeconds(20)),
+                        Is.True
+                    );
+                    Assert.That(chatOfWork, Is.EqualTo(chat));
+                    Assert.That(snapshot, Is.EqualTo(1));
+
+                    _api.Dispose();
+                    SnapshotTool.Delete("this", collection);
+                    RunSnapshotTool("take", collection, "another job");
+                    await RestartAndWaitForStart(collection);
+                    Assert.That(await GetUndo(), Is.Null);
+                })
+            );
+
+        /// <summary>RestartBloom, and wait until Bloom has looked at the snapshots, which it does before it starts the AI.</summary>
+        private async Task RestartAndWaitForStart(string collection)
+        {
+            await RestartBloom(collection);
+            Assert.That(
+                SpinWait.SpinUntil(() => _assistant.HasStarted, TimeSpan.FromSeconds(20)),
+                Is.True
+            );
+        }
+
+        private static void RunSnapshotTool(params string[] arguments)
+        {
+            using var process = Process.Start(
+                SnapshotTool.GetStartInfo("snapshot/snapshot.mjs", arguments)
+            );
+            var errors = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            Assert.That(process.ExitCode, Is.EqualTo(0), errors);
+        }
 
         [Test]
         public void Refresh_NoBooks_DoesNothing()

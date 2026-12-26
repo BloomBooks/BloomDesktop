@@ -28,9 +28,7 @@ namespace Bloom.AiChat
         /// Whoever sends this again, with the same id, replaces what the server has. It must not get into
         /// the log.
         /// </summary>
-        public string secret = Convert
-            .ToHexString(RandomNumberGenerator.GetBytes(32))
-            .ToLowerInvariant();
+        public string secret = MakeSecret();
         public DateTime endedAt = DateTime.UtcNow;
 
         /// <summary>See AiAssistant.FindSessionFile.</summary>
@@ -39,6 +37,9 @@ namespace Bloom.AiChat
 
         /// <summary>What Bloom knows about the conversation and the AI does not.</summary>
         public JObject record;
+
+        internal static string MakeSecret() =>
+            Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     }
 
     /// <summary>
@@ -149,14 +150,17 @@ namespace Bloom.AiChat
         {
             try
             {
-                var conversation = JsonConvert.DeserializeObject<EndedConversation>(
-                    RobustFile.ReadAllText(path)
-                );
+                var text = RobustFile.ReadAllText(path);
+                var conversation = JsonConvert.DeserializeObject<EndedConversation>(text);
                 // If the person turned this off since, it is only forgotten when it is old. All the Blooms
                 // on this computer share the folder, and another can have other settings.
                 if (
-                    DateTime.UtcNow - conversation.endedAt > kLongestWait
-                    || (IsWanted && await Upload(conversation))
+                    (
+                        DateTime.UtcNow - conversation.endedAt > kLongestWait
+                        || (IsWanted && await Upload(conversation))
+                    )
+                    // Otherwise the chat has gone on and ended again meanwhile.
+                    && RobustFile.ReadAllText(path) == text
                 )
                     RobustFile.Delete(path);
             }

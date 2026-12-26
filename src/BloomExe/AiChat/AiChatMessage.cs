@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Newtonsoft.Json;
 
 namespace Bloom.AiChat
 {
@@ -35,15 +34,12 @@ namespace Bloom.AiChat
         public string answer;
 
         /// <summary>The snapshot that was the latest one before the work that this reports.</summary>
-        [JsonIgnore]
         public int SnapshotBefore;
 
         /// <summary>The conversation whose AI did that work. See BookLock.ChatId.</summary>
-        [JsonIgnore]
         public string ChatId;
 
         /// <summary>The request that this answers, if there is feedback or undo.</summary>
-        [JsonIgnore]
         public AiWork Work;
     }
 }

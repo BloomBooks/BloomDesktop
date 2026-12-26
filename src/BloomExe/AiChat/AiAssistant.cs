@@ -158,6 +158,12 @@ namespace Bloom.AiChat
         public string Account { get; set; }
 
         /// <summary>
+        /// The program's own id for this conversation, or null until there is one. Set it before Start to go on with a
+        /// conversation that the program has. See AiProgram.HasConversation.
+        /// </summary>
+        public string SessionId { get; set; }
+
+        /// <summary>
         /// The file in which the AI program keeps this conversation, or null if there is none that we can
         /// read.
         /// </summary>

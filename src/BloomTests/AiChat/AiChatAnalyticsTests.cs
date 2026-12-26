@@ -24,14 +24,14 @@ namespace BloomTests.AiChat
         // Text without a report stays as it is.
         [TestCase("Is 2 < 3?\n", "Is 2 < 3?\n", null)]
         [TestCase("I put in <!-- a comment -->", "I put in <!-- a comment -->", null)]
-        public void RemoveHelpedReport_GivesTheRestAndAFixedValue(
+        public void RemoveLinesForBloom_GivesTheRestAndAFixedValue(
             string text,
             string expectedText,
             string expectedHelped
         )
         {
             Assert.That(
-                AiChatAnalytics.RemoveHelpedReport(text, out var helped),
+                AiChatAnalytics.RemoveLinesForBloom(text, out var helped, out _),
                 Is.EqualTo(expectedText)
             );
             Assert.That(helped, Is.EqualTo(expectedHelped));
@@ -39,14 +39,35 @@ namespace BloomTests.AiChat
 
         [TestCase("Done.\n\n<!--helped:not-a-request-->")]
         [TestCase("Done.\n\n<!-- helped: yes -->")]
-        public void RemoveHelpedReport_WhileTheTextArrives_NeverShowsAnyOfIt(string text)
+        [TestCase("Done.\n\n<!--name:Los gatos-->")]
+        public void RemoveLinesForBloom_WhileTheTextArrives_NeverShowsAnyOfIt(string text)
         {
             for (var length = "Done.".Length; length <= text.Length; length++)
                 Assert.That(
-                    AiChatAnalytics.RemoveHelpedReport(text.Substring(0, length), out _).TrimEnd(),
+                    AiChatAnalytics
+                        .RemoveLinesForBloom(text.Substring(0, length), out _, out _)
+                        .TrimEnd(),
                     Is.EqualTo("Done."),
                     "after " + length
                 );
+        }
+
+        [TestCase("I read.\n<!--name:Más grande, 2 < 3-->", "I read.", "Más grande, 2 < 3", null)]
+        [TestCase("Done.\n<!--Name: Cats -->\n<!--helped:yes-->", "Done.", "Cats", "yes")]
+        [TestCase("Done.\n<!--name:-->", "Done.", null, null)]
+        public void RemoveLinesForBloom_GivesTheNameOfTheChat(
+            string text,
+            string expectedText,
+            string expectedName,
+            string expectedHelped
+        )
+        {
+            Assert.That(
+                AiChatAnalytics.RemoveLinesForBloom(text, out var helped, out var name),
+                Is.EqualTo(expectedText)
+            );
+            Assert.That(name, Is.EqualTo(expectedName));
+            Assert.That(helped, Is.EqualTo(expectedHelped));
         }
 
         [TestCase("You've hit your session limit · resets 3pm", "usage-limit")]

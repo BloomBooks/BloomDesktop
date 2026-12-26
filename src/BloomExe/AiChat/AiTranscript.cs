@@ -175,7 +175,7 @@ namespace Bloom.AiChat
         }
 
         /// <summary>What the sidebar showed, with the names of the pictures' files.</summary>
-        private static string DescribeConversation(IEnumerable<AiChatMessage> messages) =>
+        internal static string DescribeConversation(IEnumerable<AiChatMessage> messages) =>
             PersonalDetails.Remove(
                 string.Join(
                     "\n\n",

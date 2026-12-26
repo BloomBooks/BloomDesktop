@@ -47,6 +47,8 @@ namespace BloomTests.AiChat
 
             public override AiAssistant CreateAssistant(IAiAssistantListener listener) => null;
 
+            public override bool HasConversation(string folder, string sessionId) => false;
+
             protected override Task<AiAccount> AskForAccount(
                 string exePath,
                 string folder,

@@ -277,6 +277,55 @@ namespace BloomTests.AiChat
             );
 
         [Test]
+        public void Claude_GoesOnWithAnOldConversation()
+        {
+            Assert.That(_claude.Arguments, Has.None.EqualTo("--resume"));
+            _claude.SessionId = "s1";
+            Assert.That(
+                _claude.Arguments.SkipWhile(a => a != "--resume"),
+                Is.EqualTo(new[] { "--resume", "s1" })
+            );
+        }
+
+        [Test]
+        public void Codex_GoesOnWithAnOldConversation_OnlyWhenThereIsAMessage()
+        {
+            _codex.SessionId = "t1";
+            _codex.Receive("{id:0,result:{}}");
+            _codex.Receive("{id:4,result:{account:{type:'chatgpt',planType:'plus'}}}");
+            ReceiveModelsOfCodex("gpt-9-astra*");
+            Assert.That(MethodsWrittenByCodex, Has.None.StartsWith("thread/"));
+
+            _codex.Send("hello", new string[0]);
+
+            Assert.That(MethodsWrittenByCodex.Last(), Is.EqualTo("thread/resume"));
+            Assert.That((string)_codex.Written.Last()["params"]["threadId"], Is.EqualTo("t1"));
+        }
+
+        [TestCase(null, "session/new")]
+        [TestCase("s1", "session/resume")]
+        public void Gemini_GoesOnWithAnOldConversation(string session, string expectedMethod)
+        {
+            _gemini.SessionId = session;
+            _gemini.Receive("{id:0,result:{}}");
+            Assert.That(
+                (string)_gemini.GetWritten(expectedMethod).Single()["sessionId"],
+                Is.EqualTo(session)
+            );
+        }
+
+        [Test]
+        public void ProgramUsesItsIdsAgain_InAnOldConversation_TheyAreOtherMessages()
+        {
+            using var later = new CodexForTest(_listener);
+            foreach (var codex in new[] { _codex, later })
+                codex.Receive(
+                    "{method:'item/completed',params:{item:{type:'agentMessage',id:'item-1',text:'Hello'}}}"
+                );
+            Assert.That(_listener.Texts.Select(t => t.id).Distinct().Count(), Is.EqualTo(2));
+        }
+
+        [Test]
         public void Claude_NoLongerOffersTheChosenModel_UsesTheUsualOne_FromTheFirstMessageOn()
         {
             _claude.Use("claude-opus-3", "low");
@@ -584,16 +633,10 @@ namespace BloomTests.AiChat
                 "{method:'item/completed',params:{item:{type:'agentMessage',id:'a',text:'Hello'}}}"
             );
             Assert.That(
-                _listener.Texts,
-                Is.EqualTo(
-                    new[]
-                    {
-                        (id: "a", text: "Hel"),
-                        (id: "a", text: "Hello"),
-                        (id: "a", text: "Hello"),
-                    }
-                )
+                _listener.Texts.Select(t => t.text),
+                Is.EqualTo(new[] { "Hel", "Hello", "Hello" })
             );
+            Assert.That(_listener.Texts.Select(t => t.id).Distinct().Count(), Is.EqualTo(1));
         }
 
         [TestCase("{status:'completed'}", null)]

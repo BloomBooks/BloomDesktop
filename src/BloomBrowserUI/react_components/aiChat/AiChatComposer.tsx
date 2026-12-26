@@ -10,7 +10,7 @@ import {
     kDarkestBackground,
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
-import { post } from "../../utils/bloomApi";
+import { post, postJson } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { AiChatStatus, IUnsent, sendToAi } from "./aiChatConversation";
 import { kChatBorder, kChatQuietText } from "./aiChatTheme";
@@ -20,9 +20,10 @@ const kPictureTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 // What the person has typed and pasted and not sent. It is kept out here because the composer goes away
 // while the settings show, and with the sidebar.
+// Bloom keeps it too, for after a restart.
 let unsent: { text: string; images: string[] } = { text: "", images: [] };
 
-// The id of what Bloom has given back and we have put into unsent.
+// The id of what Bloom has, which is in unsent already.
 let idOfTakenBack: string | undefined;
 
 // Put what no AI got before anything that the person has typed since. Does so only once.
@@ -41,7 +42,8 @@ let showUnsent: (() => void) | undefined;
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
     status: AiChatStatus;
-    // Bloom gives this back only while the choice of AIs shows, so it is there when this appears.
+    // Bloom gives this back only while the choice of AIs shows or when it has just started, so it is there when this
+    // appears.
     unsent?: IUnsent | null;
 }> = (props) => {
     const [text, setText] = React.useState(() => {
@@ -64,6 +66,15 @@ export const AiChatComposer: React.FunctionComponent<{
             showUnsent = undefined;
         };
     });
+
+    // An effect with a timer, so that Bloom hears of it when the person has stopped typing for a moment.
+    React.useEffect(() => {
+        const timer = setTimeout(() => {
+            idOfTakenBack ??= crypto.randomUUID();
+            postJson("aiChat/unsent", { id: idOfTakenBack, text, images });
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [text, images]);
 
     // While no AI is running, there is nobody to send it to; what the person typed stays here.
     const canSend =

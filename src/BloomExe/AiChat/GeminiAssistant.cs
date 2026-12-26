@@ -30,7 +30,7 @@ namespace Bloom.AiChat
 
         private readonly object _lock = new object();
 
-        // Null until Gemini has opened the conversation.
+        // Null until Gemini has opened the conversation. SessionId is the same, but can be there before that.
         private string _sessionId;
 
         // The settings that Gemini does not have yet. It gets each when it has replied to the one before, because it
@@ -251,11 +251,16 @@ namespace Bloom.AiChat
         protected override void HandleResult(int id, JObject result)
         {
             if (id == kInitializeRequest)
+            {
+                var session = DescribeSession(CollectionFolder, WorkFolder);
+                if (SessionId != null)
+                    session["sessionId"] = SessionId;
                 Request(
                     kNewSessionRequest,
-                    "session/new",
-                    DescribeSession(CollectionFolder, WorkFolder)
+                    SessionId == null ? "session/new" : "session/resume",
+                    session
                 );
+            }
             else if (id == kNewSessionRequest)
                 HandleNewSession(result);
             else if (id == kSettingRequest)
@@ -290,7 +295,7 @@ namespace Bloom.AiChat
                 return;
             lock (_lock)
             {
-                _sessionId = (string)session["sessionId"];
+                SessionId = _sessionId = (string)session["sessionId"];
                 var mode = CanJudgeSteps(session) ? kModeThatJudges : kModeThatAsks;
                 Set(
                     SettingsOfModel.Prepend(("session/set_mode", new JObject { ["modeId"] = mode }))
@@ -354,7 +359,7 @@ namespace Bloom.AiChat
             // Never one of the options that also allow or refuse whatever comes later.
             JToken FindAnswer(string kind) =>
                 parameters["options"].First(o => (string)o["kind"] == kind)["optionId"];
-            var permissionId = "permission-" + id;
+            var permissionId = IdPrefix + "permission-" + id;
             PermissionRequests[permissionId] = new JObject
             {
                 ["id"] = id,

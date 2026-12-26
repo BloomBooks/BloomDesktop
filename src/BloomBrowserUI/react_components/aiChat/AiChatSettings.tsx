@@ -72,8 +72,10 @@ export const AiChatSettings: React.FunctionComponent<{
     const inUse = getKey(props.chosen, props.chosenAccount);
     const { selected, select } = useChoiceThatSettles(inUse, props.choose);
     // If the AI could not start, it will not tell us its models. The chat says what is wrong.
+    // It will not either while an old chat with another AI is open.
     const willTellModels =
-        props.status !== "off" || props.models.models.length > 0;
+        (props.models.assistant ?? props.chosen) === props.chosen &&
+        (props.status !== "off" || props.models.models.length > 0);
 
     return (
         <div

@@ -43,40 +43,46 @@ namespace Bloom.AiChat
         // What the AI can report about a request. ConnectMyAi.GetWordsForSidebar tells it when to use which.
         private static readonly string[] kHelpedValues = { "yes", "partly", "no", "not-a-request" };
 
-        private const string kStartOfHelpedReport = "<!--helped";
+        private static readonly string[] kStartsOfLinesForBloom = { "<!--helped", "<!--name" };
 
         // An AI may add spaces, or mark the line as code. While the line is still arriving, it has no end.
-        private static readonly Regex kHelpedReport = new Regex(
-            @"\s*`*<!--\s*helped\b\s*[:=]?\s*(?<value>[^\n]*?)\s*(-->`*|(?=\n)|$)",
+        private static readonly Regex kLineForBloom = new Regex(
+            @"\s*`*<!--\s*(?<what>helped|name)\b\s*[:=]?\s*(?<value>[^\n]*?)\s*(-->`*|(?=\n)|$)",
             RegexOptions.IgnoreCase
         );
 
         /// <summary>
-        /// Remove from something that the AI says the line that tells Bloom whether the AI could help,
-        /// which the person must never see. The text can be incomplete, and so can that line.
+        /// Remove from something that the AI says the lines that tell Bloom whether the AI could help and what to call the
+        /// chat, which the person must never see. The text can be incomplete, and so can those lines.
         /// </summary>
         /// <param name="helped">one of kHelpedValues, "unknown" if the line says something else, or null
         /// if there is no such line</param>
-        public static string RemoveHelpedReport(string text, out string helped)
+        /// <param name="name">what to call the chat, or null if there is no such line</param>
+        public static string RemoveLinesForBloom(string text, out string helped, out string name)
         {
-            helped = null;
-            var reports = kHelpedReport.Matches(text);
-            if (reports.Any())
+            helped = name = null;
+            foreach (Match line in kLineForBloom.Matches(text))
             {
-                var value = reports.Last().Groups["value"].Value;
-                helped =
-                    kHelpedValues.FirstOrDefault(v =>
-                        v.Equals(value, StringComparison.OrdinalIgnoreCase)
-                    ) ?? kUnknown;
-                text = kHelpedReport.Replace(text, "").TrimEnd();
+                var value = line.Groups["value"].Value;
+                if (line.Groups["what"].Value.Equals("name", StringComparison.OrdinalIgnoreCase))
+                    name = value == "" ? null : value;
+                else
+                    helped =
+                        kHelpedValues.FirstOrDefault(v =>
+                            v.Equals(value, StringComparison.OrdinalIgnoreCase)
+                        ) ?? kUnknown;
             }
+            if (kLineForBloom.IsMatch(text))
+                text = kLineForBloom.Replace(text, "").TrimEnd();
             // It may be the beginning of the line that is arriving.
             var start = text.LastIndexOf('<');
             if (
                 start >= 0
-                && kStartOfHelpedReport.StartsWith(
-                    text.Substring(start).Replace(" ", ""),
-                    StringComparison.OrdinalIgnoreCase
+                && kStartsOfLinesForBloom.Any(s =>
+                    s.StartsWith(
+                        text.Substring(start).Replace(" ", ""),
+                        StringComparison.OrdinalIgnoreCase
+                    )
                 )
             )
                 text = text.Substring(0, start).TrimEnd();
@@ -86,7 +92,7 @@ namespace Bloom.AiChat
         /// <summary>The properties of the event for a request that has ended.</summary>
         /// <param name="outcome">"finished", "failed" or "stopped"</param>
         /// <param name="problemCategory">if it failed, from CategorizeProblem or "program-ended"</param>
-        /// <param name="helped">from RemoveHelpedReport; null if the AI reported nothing</param>
+        /// <param name="helped">from RemoveLinesForBloom; null if the AI reported nothing</param>
         public static Dictionary<string, string> GetRequestProperties(
             string outcome,
             string problemCategory,

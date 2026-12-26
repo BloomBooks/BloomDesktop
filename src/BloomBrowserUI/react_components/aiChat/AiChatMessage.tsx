@@ -11,7 +11,6 @@ import {
 } from "../../bloomMaterialUITheme";
 import {
     getBloomLocalFileUrl,
-    post,
     postJson,
     postString,
 } from "../../utils/bloomApi";
@@ -22,7 +21,7 @@ import {
     kChatProblemText,
     kChatQuietText,
 } from "./aiChatTheme";
-import { IAiChatMessage, splitIntoParts } from "./aiChatConversation";
+import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
 
 // markdown.tsx explains this way of getting the constructor.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -130,10 +129,7 @@ export const AiChatMessage = React.memo<{
                     {message.text || "The AI program stopped."}
                     {props.canStartAgain && (
                         <div>
-                            <Button
-                                size="small"
-                                onClick={() => post("aiChat/start")}
-                            >
+                            <Button size="small" onClick={() => openChat()}>
                                 Start again
                             </Button>
                         </div>

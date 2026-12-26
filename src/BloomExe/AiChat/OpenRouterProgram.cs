@@ -139,33 +139,7 @@ namespace Bloom.AiChat
         ) => throw new NotSupportedException("OpenRouter needs a key");
 
         /// <inheritdoc />
-        public override void DeleteOldConversations(TimeSpan age) =>
-            DeleteOldConversations(Folder, age);
-
-        /// <summary>
-        /// Delete the files in which Codex keeps conversations, with their pictures: sessions/2026/12/25/*.jsonl.
-        /// </summary>
-        internal static void DeleteOldConversations(string folder, TimeSpan age)
-        {
-            var sessions = Path.Combine(folder, "sessions");
-            if (!Directory.Exists(sessions))
-                return;
-            foreach (
-                var path in Directory
-                    .EnumerateFiles(sessions, "*", SearchOption.AllDirectories)
-                    .Where(path => DateTime.UtcNow - new FileInfo(path).LastWriteTimeUtc > age)
-                    .ToList()
-            )
-            {
-                try
-                {
-                    RobustFile.Delete(path);
-                }
-                catch (Exception e)
-                {
-                    Logger.WriteError("AI chat could not delete an old conversation", e);
-                }
-            }
-        }
+        public override bool HasConversation(string folder, string sessionId) =>
+            base.HasConversation(Folder, sessionId);
     }
 }

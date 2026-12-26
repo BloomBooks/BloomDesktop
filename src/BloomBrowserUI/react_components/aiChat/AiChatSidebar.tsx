@@ -12,11 +12,16 @@ import {
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
 import { post, postJson } from "../../utils/bloomApi";
-import { AiAssistantId, useAiChatConversation } from "./aiChatConversation";
+import {
+    AiAssistantId,
+    openChat,
+    useAiChatConversation,
+} from "./aiChatConversation";
 import { ExperimentalBadge } from "../experimentalBadge";
 import { useGetFeatureStatus } from "../featureStatus";
 import { RequiresSubscriptionNotice } from "../requiresSubscription";
 import { AiChatComposer } from "./AiChatComposer";
+import { AiChatList } from "./AiChatList";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
@@ -115,13 +120,14 @@ const NotInTeamCollections: React.FunctionComponent = () => (
 const OpenSidebar: React.FunctionComponent = () => {
     const conversation = useAiChatConversation();
     const [settingsOpen, setSettingsOpen] = React.useState(false);
+    const [listOpen, setListOpen] = React.useState(false);
     const featureStatus = useGetFeatureStatus(kFeatureName);
     const canUseAi =
         !!featureStatus?.enabled &&
         !!conversation &&
         !conversation.inTeamCollection;
 
-    // Start the AI's program when the person opens the sidebar, so that it is ready when they have typed something, and so that
+    // Open the latest chat and start its AI's program when the person opens the sidebar, so that it is ready when they have typed something, and so that
     // they learn at once if nobody is signed in. That costs nothing, because the AI gets no message before theirs. This
     // is an effect because it reacts to the state that we get from C#. After a problem, the person has to start it again.
     const shouldStart =
@@ -130,7 +136,7 @@ const OpenSidebar: React.FunctionComponent = () => {
         conversation.status === "off" &&
         !conversation.messages.some((m) => m.kind === "problem");
     React.useEffect(() => {
-        if (shouldStart) post("aiChat/start");
+        if (shouldStart) openChat();
     }, [shouldStart]);
 
     if (!conversation || !featureStatus) return null;
@@ -145,6 +151,12 @@ const OpenSidebar: React.FunctionComponent = () => {
     };
     const showSettings = settingsOpen || !conversation.assistant;
     const settingsShowing = canUseAi && showSettings;
+    const chatShowing = canUseAi && !showSettings && !listOpen;
+    // Until the person has said something, a new chat would be the same as this one.
+    const hasBegun = conversation.messages.some((m) => m.kind === "person");
+    const title =
+        (chatShowing && conversation.name) ||
+        (listOpen && !showSettings ? "Chats" : "Assistant");
 
     let content: React.ReactNode;
     if (conversation.inTeamCollection) {
@@ -172,6 +184,15 @@ const OpenSidebar: React.FunctionComponent = () => {
                 models={conversation.models}
                 status={conversation.status}
                 choose={choose}
+            />
+        );
+    } else if (listOpen) {
+        content = (
+            <AiChatList
+                open={(id) => {
+                    openChat(id);
+                    setListOpen(false);
+                }}
             />
         );
     } else {
@@ -226,12 +247,31 @@ const OpenSidebar: React.FunctionComponent = () => {
                     css={css`
                         display: flex;
                         align-items: center;
-                        padding: 8px 6px 4px 16px;
+                        padding: 8px 6px 4px ${chatShowing ? 6 : 16}px;
                     `}
                 >
+                    {chatShowing && (
+                        <IconButton
+                            size="small"
+                            title="All chats"
+                            data-testid="ai-chat-list-button"
+                            // Only one chat works at a time.
+                            disabled={
+                                conversation.status === "working" ||
+                                conversation.status === "undoing"
+                            }
+                            onClick={() => setListOpen(true)}
+                            css={css`
+                                margin-right: 4px;
+                            `}
+                        >
+                            <ArrowBackIcon fontSize="small" />
+                        </IconButton>
+                    )}
                     <div
                         css={css`
                             flex: 1;
+                            min-width: 0;
                             display: flex;
                             align-items: center;
                             gap: 10px;
@@ -242,10 +282,21 @@ const OpenSidebar: React.FunctionComponent = () => {
                                 : kChatText};
                         `}
                     >
-                        Assistant
+                        <span
+                            title={title}
+                            data-testid="ai-chat-title"
+                            css={css`
+                                overflow: hidden;
+                                text-overflow: ellipsis;
+                                white-space: nowrap;
+                            `}
+                        >
+                            {title}
+                        </span>
                         {/* Straight and small, since the heading is low and has buttons beside it.
-                            The settings do without it, so that nothing competes with the way back. */}
-                        {!settingsShowing && (
+                            The settings do without it, so that nothing competes with the way back. The name of a chat needs
+                            the room. */}
+                        {title === "Assistant" && !settingsShowing && (
                             <ExperimentalBadge
                                 css={css`
                                     transform: none;
@@ -273,21 +324,19 @@ const OpenSidebar: React.FunctionComponent = () => {
                             Back to chat
                         </Button>
                     )}
-                    {/* Until the person has said something, a new chat would be the same as this one. */}
-                    {canUseAi &&
-                        !showSettings &&
-                        conversation.messages.some(
-                            (m) => m.kind === "person",
-                        ) && (
-                            <IconButton
-                                size="small"
-                                title="Start a new chat"
-                                data-testid="ai-chat-new"
-                                onClick={() => post("aiChat/start")}
-                            >
-                                <NewChatIcon fontSize="small" />
-                            </IconButton>
-                        )}
+                    {canUseAi && !showSettings && (hasBegun || listOpen) && (
+                        <IconButton
+                            size="small"
+                            title="Start a new chat"
+                            data-testid="ai-chat-new"
+                            onClick={() => {
+                                if (hasBegun) post("aiChat/start");
+                                setListOpen(false);
+                            }}
+                        >
+                            <NewChatIcon fontSize="small" />
+                        </IconButton>
+                    )}
                     {canUseAi && !showSettings && (
                         <IconButton
                             size="small"

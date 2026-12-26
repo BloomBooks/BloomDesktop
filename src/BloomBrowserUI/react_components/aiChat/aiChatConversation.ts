@@ -75,6 +75,8 @@ interface IAiModel {
 }
 
 export interface IAiModels {
+    // The AI of this conversation. In an old chat, it can be another than the person uses now.
+    assistant?: AiAssistantId | null;
     // Empty until the AI has told us.
     models: IAiModel[];
     // The id of the one in use, and how much it thinks.
@@ -92,7 +94,7 @@ export interface IAiUsageLimit {
 // See _status in AiChatApi.cs.
 export type AiChatStatus = "off" | "starting" | "working" | "undoing" | "idle";
 
-// What the person said and no AI got, because they had to choose another one.
+// What the person said and no AI got, because they had to choose another one, or what they typed and did not send.
 export interface IUnsent {
     id: string;
     text: string;
@@ -109,6 +111,8 @@ export interface IAiChatConversation {
     notice?: string | null;
     unsent?: IUnsent | null;
     status: AiChatStatus;
+    // What the list of chats calls this one. Null before the person has said something.
+    name?: string | null;
     messages: IAiChatMessage[];
     // Empty until we know it, and for an account that has no limits.
     usage: IAiUsageLimit[];
@@ -155,6 +159,8 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         account: string | null;
         notice?: string | null;
         unsent?: IUnsent | null;
+        name?: string | null;
+        messages: IAiChatMessage[];
     }>(kWebSocketContext, "conversationStarted", (data) =>
         apply((old) => ({
             ...old,
@@ -164,13 +170,16 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
             unsent: data.unsent,
             // Those that we have are of the other one. Bloom sends the new ones when it knows them.
             models: { models: [], model: "", thinking: "" },
-            messages: [],
+            name: data.name,
+            // Of an old chat that goes on.
+            messages: data.messages,
         })),
     );
-    useSubscribeToWebSocketForObject<{ status: AiChatStatus }>(
-        kWebSocketContext,
-        "status",
-        (data) => apply((old) => ({ ...old, status: data.status })),
+    useSubscribeToWebSocketForObject<{
+        status: AiChatStatus;
+        name?: string | null;
+    }>(kWebSocketContext, "status", (data) =>
+        apply((old) => ({ ...old, status: data.status, name: data.name })),
     );
     useSubscribeToWebSocketForObject<{ message: IAiChatMessage }>(
         kWebSocketContext,
@@ -206,6 +215,11 @@ function addOrReplace(
     return messages.some((m) => m.id === message.id)
         ? messages.map((m) => (m.id === message.id ? message : m))
         : [...messages, message];
+}
+
+// Go back to a chat. Without an id, it is the one that is open, or else the latest, or else a new one.
+export function openChat(id?: string) {
+    postJson("aiChat/openChat", { id });
 }
 
 // Returns whether Bloom took the message. If not, the chat says why.

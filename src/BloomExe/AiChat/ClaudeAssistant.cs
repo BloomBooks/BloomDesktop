@@ -26,9 +26,6 @@ namespace Bloom.AiChat
         private int _requestCount;
         private volatile bool _interrupted;
 
-        // Claude Code's name for this conversation.
-        private volatile string _sessionId;
-
         private readonly object _lock = new object();
 
         // Whether Claude Code has told us its models, so that it has one that it can use.
@@ -45,7 +42,7 @@ namespace Bloom.AiChat
 
         protected override IEnumerable<string> GetArguments(string workFolder)
         {
-            return new[]
+            var arguments = new List<string>
             {
                 "-p",
                 "--input-format",
@@ -73,6 +70,9 @@ namespace Bloom.AiChat
                 Path.GetDirectoryName(ConnectMyAi.GuidePath),
                 workFolder,
             };
+            if (SessionId != null)
+                arguments.AddRange(new[] { "--resume", SessionId });
+            return arguments;
         }
 
         protected override void AdjustEnvironment(IDictionary<string, string> environment)
@@ -203,11 +203,11 @@ namespace Bloom.AiChat
 
         /// <inheritdoc />
         public override string FindSessionFile() =>
-            AiTranscript.FindClaudeSessionFile(_sessionId, Account);
+            AiTranscript.FindClaudeSessionFile(SessionId, Account);
 
         protected override void HandleOutput(JObject line)
         {
-            _sessionId = (string)line["session_id"] ?? _sessionId;
+            SessionId = (string)line["session_id"] ?? SessionId;
             // Something that a helper of Claude's says is not for the person.
             if (line["parent_tool_use_id"]?.Type == JTokenType.String)
                 return;

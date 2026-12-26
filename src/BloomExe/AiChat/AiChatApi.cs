@@ -31,8 +31,8 @@ namespace Bloom.AiChat
     /// The person pays for all that the AI reads, so nothing goes to a model until they ask for something. Bloom's words
     /// go with their first request.
     ///
-    /// The conversation is kept here, not in the browser, so that it survives when the page reloads. It
-    /// ends when the collection closes.
+    /// The conversation is kept here, not in the browser, so that it survives when the page reloads. It is also in a file
+    /// (see SavedAiChat), so that the person can go back to it at any time.
     ///
     /// This is an experimental feature. While it is off, nothing here does anything.
     /// </summary>
@@ -136,7 +136,8 @@ namespace Bloom.AiChat
         private string _notice;
 
         // What the person said and no AI got, because they had to choose again: { id, text, images }, or null. The
-        // sidebar puts it back into the box for messages, once for each id.
+        // sidebar puts it back into the box for messages, once for each id. It is also what the person has typed and not sent,
+        // which the sidebar tells us, so that it is there again after a restart.
         private JObject _unsent;
 
         // The model that the person chose some time ago, and that we do not offer anymore. Null when they know that.
@@ -148,6 +149,11 @@ namespace Bloom.AiChat
         internal Action<string, string, JObject> Send;
         internal Func<bool> SaveOpenPage;
         internal Func<AiProgram, Task<AiAssistantInfo>> Describe = program => program.Describe();
+        internal Func<AiProgram, string> FindExe = program => program.FindExe();
+        internal Func<AiProgram, IAiAssistantListener, AiAssistant> CreateAssistant = (
+            program,
+            listener
+        ) => program.CreateAssistant(listener);
 
         /// <summary>Takes the id of the conversation. See ExternalApi.StopAiImagesFor.</summary>
         internal Action<string> StopPictures;
@@ -158,17 +164,13 @@ namespace Bloom.AiChat
         internal Action<EndedConversation> SendTranscript = conversation =>
             AiTranscriptSender.Default.Send(conversation);
 
-        // How far the AI of this conversation is with Bloom's own words, which tell it to read the guide.
-        private enum Introduction
-        {
-            Needed,
+        private AiIntroduction _introduction;
 
-            // The AI has the words. It may have been stopped before it had read the guide.
-            Given,
-            Read,
-        }
+        // What the AI called this chat, or null.
+        private string _name;
 
-        private Introduction _introduction;
+        // When the person last asked for something in this chat.
+        private DateTime _lastUsed;
 
         // Something that happened outside of the conversation, to tell the AI with the next message.
         private string _noteForAi = "";
@@ -235,6 +237,8 @@ namespace Bloom.AiChat
             // Not asked for each request, because the sidebar still talks to us while the collection closes
             // after the person has turned the feature off.
             var isTurnedOn = IsTurnedOn;
+            if (isTurnedOn && RobustFile.Exists(UnsentFile))
+                _unsent = JToken.Parse(RobustFile.ReadAllText(UnsentFile)) as JObject;
             // None of these needs the API lock, and an AI at work calls the API itself.
             void Register(string name, EndpointHandler handler, bool onUiThread = false)
             {
@@ -375,7 +379,7 @@ namespace Bloom.AiChat
                     {
                         _assistant.Use((string)data["model"], (string)data["thinking"]);
                         // We remember one choice for each AI.
-                        SaveModelChoice(Settings.Default.AiChatAssistant, data);
+                        SaveModelChoice(_program.Id, data);
                         SendToSidebar("models", DescribeModels());
                     }
                     request.PostSucceeded();
@@ -397,7 +401,34 @@ namespace Bloom.AiChat
                     request.PostSucceeded();
                 }
             );
-            // POST to start a conversation, dropping the one that there is.
+            // GET the chats of this collection, the latest first: [{id, name, lastUsed}].
+            Register(
+                "chats",
+                request =>
+                    request.ReplyWithJson(
+                        FindSavedChats()
+                            .Select(c => new
+                            {
+                                id = Path.GetFileName(c.Folder),
+                                c.name,
+                                lastUsed = new DateTimeOffset(c.lastUsed).ToUnixTimeMilliseconds(),
+                            })
+                    )
+            );
+            // POST {id} to go back to a chat. Without an id, it is the one that we have, or else the latest, or else a new one.
+            RegisterForAi("openChat", HandleOpenChat);
+            // POST {id, text, images}: what the person has typed and not sent. See _unsent.
+            Register(
+                "unsent",
+                request =>
+                {
+                    var data = JObject.Parse(request.RequiredPostJson());
+                    lock (_lock)
+                        SetUnsent(data);
+                    request.PostSucceeded();
+                }
+            );
+            // POST to start a new conversation.
             RegisterForAi(
                 "start",
                 request =>
@@ -489,7 +520,7 @@ namespace Bloom.AiChat
                     }
                     OnExited(
                         assistant,
-                        "The AI did not stop when you asked, so Bloom ended it. Start a new chat to go on."
+                        "The AI did not stop when you asked, so Bloom ended it. You can start it again to go on."
                     );
                 });
         }
@@ -527,6 +558,7 @@ namespace Bloom.AiChat
                         notice = _notice,
                         unsent = _unsent,
                         status = _status,
+                        name = ChatName,
                         messages = _messages,
                         usage = _usage,
                         credit = _credit,
@@ -792,6 +824,8 @@ namespace Bloom.AiChat
         private JObject DescribeModels() =>
             new JObject
             {
+                // The one of this conversation. In an old chat, it can be another than the person uses now.
+                ["assistant"] = _program?.Id,
                 ["models"] = JArray.FromObject(_models),
                 ["model"] = _assistant?.Model,
                 ["thinking"] = _assistant?.Thinking,
@@ -842,7 +876,9 @@ namespace Bloom.AiChat
         /// Start the program of the AI that the person chose. That costs them nothing, because the AI gets no message before
         /// they ask for something. It tells us which models there are, and whether they are signed in.
         /// </summary>
-        internal void StartConversation()
+        /// <param name="saved">The chat to go on with, or null for a new one. Its own AI goes on with it, if that is still here.
+        /// If that has lost the conversation, or another AI has to go on, it gets the text of the chat.</param>
+        internal void StartConversation(SavedAiChat saved = null)
         {
             // The sidebar offers this only with a subscription that includes it.
             if (!SubscriptionIncludesAiChat)
@@ -878,9 +914,16 @@ namespace Bloom.AiChat
                 _isChangingConversation = false;
                 if (_isDisposed)
                     return;
-                var id = Settings.Default.AiChatAssistant;
-                var program = AiProgram.Get(id);
-                var account = program.ChosenAccount;
+                var program = FindProgramOf(saved);
+                var account = program == null ? null : saved.account;
+                var canGoOn =
+                    program != null
+                    && saved.sessionId != null
+                    // The programs keep a conversation for the folder that it is about.
+                    && saved.collectionFolder == _collectionSettings.FolderPath
+                    && program.HasConversation(account, saved.sessionId);
+                program ??= ChosenProgram;
+                account ??= program.ChosenAccount;
                 if (account == null)
                 {
                     HavePersonChooseAgain(
@@ -890,23 +933,34 @@ namespace Bloom.AiChat
                     );
                     return;
                 }
-                LeaveConversation(snapshots, unfinished);
-                Task.Run(() =>
+                LeaveConversation(snapshots, unfinished, saved);
+                if (canGoOn)
+                    _noteForAi =
+                        $"[I have opened this chat again after some time. Bloom now runs at {BloomServer.ServerUrl}, and the books can have changed since.]\n";
+                else if (saved != null)
                 {
-                    DeleteOldWorkFolders(WorkFolders, AiTranscriptSender.kLongestWait);
-                    foreach (var one in AiProgram.All)
-                        one.DeleteOldConversations(AiTranscriptSender.kLongestWait);
-                });
-                _workFolder = Path.Combine(
-                    WorkFolders,
-                    Guid.NewGuid().ToString("N").Substring(0, 8)
-                );
+                    _introduction = AiIntroduction.Needed;
+                    _noteForAi =
+                        "[This chat has begun already, but you do not have what was said. Here it is:\n"
+                        + AiTranscript.DescribeConversation(saved.messages)
+                        + "\nThat was the chat so far.]\n";
+                }
+                _workFolder =
+                    saved?.Folder
+                    ?? Path.Combine(WorkFolders, Guid.NewGuid().ToString("N").Substring(0, 8));
                 Directory.CreateDirectory(_workFolder);
 
-                var assistant = program.CreateAssistant(this);
+                var assistant = CreateAssistant(program, this);
                 assistant.Account = account;
-                UseSavedModel(id, assistant);
+                assistant.SessionId = canGoOn ? saved.sessionId : null;
+                UseSavedModel(program.Id, assistant);
                 _assistant = assistant;
+                if (program != _program)
+                {
+                    // What we have is about the other one.
+                    SetUsage(new List<AiUsageLimit>());
+                    SetCredit(null);
+                }
                 _program = program;
                 SetModels(new List<AiModel>());
                 var workFolder = _workFolder;
@@ -915,46 +969,107 @@ namespace Bloom.AiChat
                 {
                     try
                     {
-                        _bookChanges.SkipToNow(chatId);
+                        var snapshotsNow = _bookChanges.SkipToNow(chatId);
+                        IfCurrent(assistant, () => TakeAwayUndoOfDeletedSnapshots(snapshotsNow));
                         assistant.Start(
-                            program.FindExe(),
+                            FindExe(program),
                             _collectionSettings.FolderPath,
                             workFolder
                         );
                     }
                     catch (Exception e)
                     {
-                        Logger.WriteError("AI chat could not start " + id, e);
+                        Logger.WriteError("AI chat could not start " + program.Id, e);
                         OnExited(assistant, e.Message);
                     }
                 });
             }
         }
 
-        /// <summary>Holds the folder of each conversation.</summary>
-        internal static string WorkFolders => Path.Combine(Path.GetTempPath(), "BloomAiChat");
-
         /// <summary>
-        /// Delete the folders of old conversations, with the pictures that the person pasted and what the AI
-        /// put there. A folder that some program still uses stays for the next time.
+        /// Holds the folder of each conversation, with its SavedAiChat, the pictures that the person pasted and what the AI
+        /// put there. Bloom never deletes them. Tests replace this.
         /// </summary>
-        /// <param name="age">how long ago the conversation must have begun</param>
-        internal static void DeleteOldWorkFolders(string workFolders, TimeSpan age)
+        internal static string WorkFolders = Path.Combine(Path.GetTempPath(), "BloomAiChat");
+
+        private List<SavedAiChat> FindSavedChats() =>
+            SavedAiChat.FindAll(
+                WorkFolders,
+                _collectionSettings.CollectionId,
+                _collectionSettings.FolderPath
+            );
+
+        private void HandleOpenChat(ApiRequest request)
         {
-            if (!Directory.Exists(workFolders))
-                return;
-            foreach (var folder in Directory.GetDirectories(workFolders))
+            var id = (string)JObject.Parse(request.RequiredPostJson())["id"];
+            string openChat;
+            lock (_lock)
             {
-                try
+                openChat = _workFolder;
+                // It is open already, and its AI has not stopped.
+                if ((id ?? ChatId) == ChatId && _status != "off")
                 {
-                    if (DateTime.UtcNow - Directory.GetCreationTimeUtc(folder) > age)
-                        RobustIO.DeleteDirectoryAndContents(folder);
-                }
-                catch (Exception e)
-                {
-                    Logger.WriteError("AI chat could not delete an old work folder", e);
+                    request.PostSucceeded();
+                    return;
                 }
             }
+            var folder = id == null ? openChat : Path.Combine(WorkFolders, id);
+            StartConversation(
+                folder == null ? FindSavedChats().FirstOrDefault() : SavedAiChat.Load(folder)
+            );
+            request.PostSucceeded();
+        }
+
+        /// <summary>The program of a saved chat, or null if there is no such chat, or if the program or the account is gone.</summary>
+        private AiProgram FindProgramOf(SavedAiChat chat)
+        {
+            if (chat == null)
+                return null;
+            var program = AiProgram.Get(chat.assistant);
+            return FindExe(program) != null && program.GetAccountFolders().Contains(chat.account)
+                ? program
+                : null;
+        }
+
+        /// <summary>What the person sees as the name of this chat. Null before they have said something.</summary>
+        private string ChatName =>
+            _name ?? _messages.FirstOrDefault(m => m.kind == "person")?.text.Split('\n')[0];
+
+        /// <summary>Keep the chat for later, if the person has said something in it. Call it inside the lock.</summary>
+        private void SaveChat()
+        {
+            // There is no assistant for a moment while the person goes to another chat, and then this one is saved already.
+            if (_isDisposed || _workFolder == null || _assistant == null || ChatName == null)
+                return;
+            new SavedAiChat
+            {
+                Folder = _workFolder,
+                collectionId = _collectionSettings.CollectionId,
+                collectionFolder = _collectionSettings.FolderPath,
+                name = ChatName,
+                lastUsed = _lastUsed,
+                assistant = _program.Id,
+                account = _assistant.Account,
+                sessionId = _assistant.SessionId,
+                introduction = _introduction,
+                requests = _requests,
+                messages = _messages,
+            }.Save();
+        }
+
+        // Holds _unsent. There is one for each collection.
+        private string UnsentFile =>
+            Path.Combine(
+                WorkFolders,
+                $"unsent in {Path.GetFileName(_collectionSettings.FolderPath)}.json"
+            );
+
+        /// <summary>Change _unsent, also in its file. Call it inside the lock.</summary>
+        private void SetUnsent(JObject unsent)
+        {
+            _unsent = unsent;
+            Directory.CreateDirectory(WorkFolders);
+            RobustFile.WriteAllText(UnsentFile, unsent?.ToString() ?? "null");
         }
 
         /// <summary>
@@ -964,11 +1079,20 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="snapshots">from RecordWork, or empty if the AI was not at work</param>
         /// <param name="unfinished">see RecordWork</param>
-        internal void LeaveConversation(List<JObject> snapshots, List<string> unfinished)
+        /// <param name="next">the chat to show now, or null for a new one</param>
+        internal void LeaveConversation(
+            List<JObject> snapshots,
+            List<string> unfinished,
+            SavedAiChat next = null
+        )
         {
             EndLocks();
             SendTranscriptOfConversation();
             _messages.Clear();
+            if (next != null)
+                _messages.AddRange(next.messages);
+            _name = next?.name;
+            _lastUsed = next?.lastUsed ?? default;
             _latestReply = null;
             _waiting.Clear();
             _noteForAi = "";
@@ -980,13 +1104,15 @@ namespace Bloom.AiChat
                     ["account"] = ChosenProgram?.ChosenAccount,
                     ["notice"] = _notice,
                     ["unsent"] = _unsent,
+                    ["name"] = ChatName,
+                    ["messages"] = JArray.FromObject(_messages),
                 }
             );
             _wasStopped = true;
             ReportEndOfRequest("stopped");
             OfferUndo(snapshots, unfinished);
-            _requests = new AiRequestLog();
-            _introduction = Introduction.Needed;
+            _requests = next?.requests ?? new AiRequestLog();
+            _introduction = next?.introduction ?? AiIntroduction.Needed;
         }
 
         /// <summary>
@@ -1027,6 +1153,7 @@ namespace Bloom.AiChat
                     return;
                 }
                 var images = data["images"].Values<string>().Select(SavePastedImage).ToList();
+                _lastUsed = DateTime.UtcNow;
                 AddOrUpdate(
                     new AiChatMessage
                     {
@@ -1037,7 +1164,7 @@ namespace Bloom.AiChat
                     }
                 );
                 _waiting.Enqueue((showing + "\n\n" + text, text, images));
-                _unsent = null;
+                SetUnsent(null);
                 if (_status == "idle")
                     SendNextWaiting();
             }
@@ -1081,12 +1208,12 @@ namespace Bloom.AiChat
         {
             switch (_introduction)
             {
-                case Introduction.Needed:
+                case AiIntroduction.Needed:
                     return ConnectMyAi.GetWordsForSidebar(
                             _collectionSettings.FolderPath,
                             _workFolder
                         ) + "\n\n";
-                case Introduction.Given:
+                case AiIntroduction.Given:
                     return "[You did not finish what the person asked before. If you have not read Bloom's guide yet, read it before you go on.]\n";
                 default:
                     return "";
@@ -1226,7 +1353,7 @@ namespace Bloom.AiChat
                         lock (_lock)
                         {
                             TakeUndoButtonsAway();
-                            if (_introduction != Introduction.Needed)
+                            if (_introduction != AiIntroduction.Needed)
                                 _noteForAi +=
                                     "[The person has deleted all the snapshots that you saved of this collection. Nothing from before this can be undone. Save a new snapshot before your next change.]\n";
                         }
@@ -1273,10 +1400,12 @@ namespace Bloom.AiChat
         {
             var data = JObject.Parse(request.RequiredPostJson());
             AiWork work;
+            string sessionFile;
             List<AiChatMessage> messages;
             lock (_lock)
             {
                 work = _messages.Single(m => m.id == (string)data["id"]).Work;
+                sessionFile = work.FindSessionFile() ?? _assistant?.FindSessionFile();
                 messages = _messages.ToList();
             }
             request.PostSucceeded();
@@ -1288,7 +1417,7 @@ namespace Bloom.AiChat
                 try
                 {
                     files = AiTranscript.MakeFiles(
-                        work.FindSessionFile(),
+                        sessionFile,
                         messages,
                         folder.FolderPath,
                         kMaxBytesOfTranscript
@@ -1376,7 +1505,7 @@ namespace Bloom.AiChat
                 );
                 // Otherwise an earlier AI did that work, and this one knows nothing of it.
                 if (message.Work.ConversationId == _requests.ConversationId)
-                    _noteForAi =
+                    _noteForAi +=
                         "[The person pressed Undo, and Bloom has put the books back as they were "
                         + $"before the work that you reported with \"{message.text}\"]\n";
             }
@@ -1415,12 +1544,17 @@ namespace Bloom.AiChat
                 from,
                 () =>
                 {
-                    if (_introduction == Introduction.Needed)
-                        _introduction = Introduction.Given;
-                    var text = AiChatAnalytics.RemoveHelpedReport(textSoFar, out var helped);
+                    if (_introduction == AiIntroduction.Needed)
+                        _introduction = AiIntroduction.Given;
+                    var text = AiChatAnalytics.RemoveLinesForBloom(
+                        textSoFar,
+                        out var helped,
+                        out var name
+                    );
                     if (helped != null)
                         _requests.NoteHelped(helped);
-                    // The AI can send that line by itself.
+                    _name = name ?? _name;
+                    // The AI can send those lines by themselves.
                     if (text == "")
                         return;
                     _latestReply = new AiChatMessage
@@ -1496,7 +1630,7 @@ namespace Bloom.AiChat
                     else
                         NoteSignedIn(from.Program.Id, true);
                     if (problem == null && !_wasStopped)
-                        _introduction = Introduction.Read;
+                        _introduction = AiIntroduction.Read;
                     if (
                         _requests.IsRequestUnderway
                         && problem == null
@@ -1570,13 +1704,30 @@ namespace Bloom.AiChat
             AddOrUpdate(report);
         }
 
-        private void TakeUndoButtonsAway()
+        private void TakeUndoButtonsAway(Func<AiChatMessage, bool> fromWhich = null)
         {
             foreach (
-                var message in _messages.Where(m => m.undo != null && m.undo != "undone").ToList()
+                var message in _messages
+                    .Where(m =>
+                        m.undo != null && m.undo != "undone" && fromWhich?.Invoke(m) != false
+                    )
+                    .ToList()
             )
                 SetUndo(message, null);
         }
+
+        /// <summary>Of a chat that the person has opened again, the snapshots can be gone.</summary>
+        /// <param name="snapshots">all of the collection's, as SnapshotTool.List has them for this chat</param>
+        private void TakeAwayUndoOfDeletedSnapshots(List<JObject> snapshots) =>
+            TakeUndoButtonsAway(m =>
+                m.ChatId == ChatId
+                && !snapshots.Any(s =>
+                    // The numbers begin with 1 again after the person has deleted them all, so it must also be of this chat.
+                    (int)s["snapshot"]
+                        == m.SnapshotBefore + 1
+                    && (bool?)s["byOther"] != true
+                )
+            );
 
         /// <summary>What to call these books at the start of a sentence.</summary>
         private static string NameBooks(List<string> names) =>
@@ -1645,14 +1796,16 @@ namespace Bloom.AiChat
         {
             _notice = why;
             if (_waiting.Any())
-                _unsent = new JObject
-                {
-                    ["id"] = Guid.NewGuid().ToString(),
-                    ["text"] = string.Join("\n\n", _waiting.Select(w => w.typed)),
-                    ["images"] = new JArray(
-                        _waiting.SelectMany(w => w.images).Select(ReadPastedImage)
-                    ),
-                };
+                SetUnsent(
+                    new JObject
+                    {
+                        ["id"] = Guid.NewGuid().ToString(),
+                        ["text"] = string.Join("\n\n", _waiting.Select(w => w.typed)),
+                        ["images"] = new JArray(
+                            _waiting.SelectMany(w => w.images).Select(ReadPastedImage)
+                        ),
+                    }
+                );
             Settings.Default.AiChatAssistant = "";
             Settings.Default.Save();
             LeaveConversation(snapshots, unfinished);
@@ -1743,6 +1896,7 @@ namespace Bloom.AiChat
         private void AddOrUpdate(AiChatMessage message)
         {
             Keep(message);
+            SaveChat();
             SendMessageToSidebar(message);
         }
 
@@ -1759,7 +1913,8 @@ namespace Bloom.AiChat
         private void SetStatus(string status)
         {
             _status = status;
-            SendToSidebar("status", new JObject { ["status"] = status });
+            SaveChat();
+            SendToSidebar("status", new JObject { ["status"] = status, ["name"] = ChatName });
         }
 
         // An answer arrives in hundreds of pieces, and each time the sidebar gets all of the text so far, so
@@ -1812,6 +1967,7 @@ namespace Bloom.AiChat
             _bookChanges.Dispose();
             lock (_lock)
             {
+                SaveChat();
                 _isDisposed = true;
                 _assistant?.Dispose();
                 // The person closed the collection.

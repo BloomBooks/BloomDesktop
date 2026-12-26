@@ -168,10 +168,14 @@ namespace Bloom.AiChat
                 .ToList();
         }
 
-        /// <summary>Whatever snapshots there are now are none of the AI's new work.</summary>
+        /// <summary>Whatever snapshots there are now are none of the AI's new work. Returns them (see SnapshotTool.List).</summary>
         /// <param name="chatId">see BookLock.ChatId</param>
-        public void SkipToNow(string chatId) =>
-            _latestSnapshot = GetLatest(SnapshotTool.List(_collectionSettings.FolderPath, chatId));
+        public List<JObject> SkipToNow(string chatId)
+        {
+            var snapshots = SnapshotTool.List(_collectionSettings.FolderPath, chatId);
+            _latestSnapshot = GetLatest(snapshots);
+            return snapshots;
+        }
 
         /// <summary>SkipToNow after the person has had the snapshots of this collection deleted. Returns whether there are any left.</summary>
         /// <param name="chatId">see BookLock.ChatId</param>

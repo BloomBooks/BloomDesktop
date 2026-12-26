@@ -50,7 +50,7 @@ export const AiChatMessages: React.FunctionComponent<{
         .reverse()
         .find((m) => m.undo && m.undo !== "undone");
 
-    const isClaude = props.conversation.assistant === "claude";
+    const isClaude = props.conversation.models.assistant === "claude";
     const waitingForPerson = messages.some((m) => m.answer === "asking");
     return (
         <div

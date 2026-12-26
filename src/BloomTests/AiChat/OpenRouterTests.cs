@@ -140,29 +140,5 @@ namespace BloomTests.AiChat
                 Is.EqualTo("unreachable")
             );
         }
-
-        [Test]
-        public void DeleteOldConversations_LeavesRecentOnesAndEverythingElse()
-        {
-            using var folder = new TemporaryFolder("OpenRouterTests");
-            string MakeFile(string path, int daysOld)
-            {
-                path = Path.Combine(folder.FolderPath, path);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, "x");
-                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-daysOld));
-                return path;
-            }
-            OpenRouterProgram.DeleteOldConversations(folder.FolderPath, TimeSpan.FromDays(3));
-            var old = MakeFile("sessions/2026/12/01/old.jsonl", 9);
-            var recent = MakeFile("sessions/2026/12/09/recent.jsonl", 1);
-            var other = MakeFile("state_5.sqlite", 9);
-
-            OpenRouterProgram.DeleteOldConversations(folder.FolderPath, TimeSpan.FromDays(3));
-
-            Assert.That(File.Exists(old), Is.False);
-            Assert.That(File.Exists(recent), Is.True);
-            Assert.That(File.Exists(other), Is.True);
-        }
     }
 }

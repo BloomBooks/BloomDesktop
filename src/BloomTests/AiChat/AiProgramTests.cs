@@ -285,88 +285,20 @@ namespace BloomTests.AiChat
             Assert.That(codex.CanHideFiles(""), Is.True, "it is not asked again");
         }
 
-        [Test]
-        public void Gemini_DeleteOldConversations_LeavesRecentOnesAndEverythingElse()
+        [TestCase("claude", "projects/C--books/{0}.jsonl")]
+        [TestCase("codex", "sessions/2026/12/25/rollout-2026-12-25T09-46-43-{0}.jsonl")]
+        public void HasConversation_OnlyWhileTheProgramHasItsFile(string program, string file)
         {
-            const string kOld = "0f663c75-1135-45aa-a02f-88010eb3780d";
-            const string kRecent = "2f672567-c81b-41b2-9c2b-e7b26615ef8f";
-            const string kStillUsed = "8e39c1da-20e6-403b-9156-44c9b6807376";
-            var root = _folder.Combine("antigravity-cli");
-            var longAgo = DateTime.UtcNow.AddDays(-31);
-            string Make(string path, bool isOld)
-            {
-                path = Path.Combine(root, path);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, "x");
-                if (isOld)
-                    File.SetLastWriteTimeUtc(path, longAgo);
-                return path;
-            }
-            void MakeConversation(string id, bool isOld)
-            {
-                Make($"conversations/{id}.db", isOld);
-                Make($"annotations/{id}.pbtxt", isOld);
-                Make($"brain/{id}/.user_uploaded/picture.png", isOld);
-                if (isOld)
-                    Directory.SetLastWriteTimeUtc(Path.Combine(root, "brain", id), longAgo);
-            }
-            MakeConversation(kOld, true);
-            Make($"conversations/{kOld}.db-wal", true);
-            MakeConversation(kRecent, false);
-            // Its database is old, but not what is not in the database yet.
-            MakeConversation(kStillUsed, true);
-            Make($"conversations/{kStillUsed}.db-wal", false);
-            // Old, but no conversations.
-            Make("settings.json", true);
-            Make("conversation_summaries.db", true);
-            Make("conversations/notes.txt", true);
-            Make($"implicit/{kOld}.pb", true);
-
-            GeminiProgram.DeleteOldConversations(_folder.FolderPath, TimeSpan.FromDays(30));
-
-            Assert.That(
-                Directory
-                    .EnumerateFiles(root, "*", SearchOption.AllDirectories)
-                    .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')),
-                Is.EquivalentTo(
-                    new[] { kRecent, kStillUsed }
-                        .SelectMany(id =>
-                            new[]
-                            {
-                                $"conversations/{id}.db",
-                                $"annotations/{id}.pbtxt",
-                                $"brain/{id}/.user_uploaded/picture.png",
-                            }
-                        )
-                        .Concat(
-                            new[]
-                            {
-                                $"conversations/{kStillUsed}.db-wal",
-                                "settings.json",
-                                "conversation_summaries.db",
-                                "conversations/notes.txt",
-                                $"implicit/{kOld}.pb",
-                            }
-                        )
-                )
-            );
-            Assert.That(
-                Directory.Exists(Path.Combine(root, "brain", kOld)),
-                Is.False,
-                "the folder too"
-            );
+            const string kId = "0f663c75-1135-45aa-a02f-88010eb3780d";
+            bool HasConversation() =>
+                AiProgram.Get(program).HasConversation(_folder.FolderPath, kId);
+            Assert.That(HasConversation(), Is.False);
+            var path = _folder.Combine(string.Format(file, kId));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            Assert.That(HasConversation(), Is.False);
+            File.WriteAllText(path, "{}");
+            Assert.That(HasConversation(), Is.True);
         }
-
-        [Test]
-        public void Gemini_DeleteOldConversations_NobodyHasUsedGemini_DoesNothing() =>
-            Assert.That(
-                () =>
-                    GeminiProgram.DeleteOldConversations(
-                        _folder.Combine("none"),
-                        TimeSpan.FromDays(30)
-                    ),
-                Throws.Nothing
-            );
 
         /// <summary>
         /// Make a stand-in for an AI program, which answers each request with what the JavaScript function
