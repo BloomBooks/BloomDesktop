@@ -1,4 +1,4 @@
-// Run Bloom.exe's command-line verbs ("upload", "login"), as a person or a script does from a
+// Run Bloom.exe's command-line verbs ("upload", "login", "processBook"), as a person or a script does from a
 // terminal, and read what they print and the exit code they end with.
 //
 // Such a run has no window and opens no collection for a page to attach to, so a test of one imports
@@ -24,6 +24,8 @@ export interface ICommandLineResult {
     exitCode: number | null;
     /** Everything it printed, standard output and standard error together. */
     output: string;
+    /** What it printed on standard output alone, for a command that prints JSON there. */
+    standardOutput: string;
 }
 
 /** A command-line Bloom that is running. */
@@ -60,7 +62,13 @@ function startBloomCommand(
         { env: { ...environmentForBloom(), TEMP: tempDir, TMP: tempDir } },
     );
     let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
+    let standardOutput = "";
+    // So that a character whose bytes arrive in two chunks is read right.
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+        output += chunk;
+        standardOutput += chunk;
+    });
     child.stderr.on("data", (chunk) => (output += chunk));
     const finished = new Promise<ICommandLineResult>((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -77,7 +85,7 @@ function startBloomCommand(
         });
         child.on("close", (exitCode) => {
             clearTimeout(timer);
-            resolve({ exitCode, output });
+            resolve({ exitCode, output, standardOutput });
         });
     });
     return { process: child, output: () => output, finished };
