@@ -180,11 +180,22 @@ export async function movePageToSlotOf(
     }
 
     await dragPageOntoSlotOf(page, pageId, targetPageId);
+    await waitForPageInSlot(page, pageId, targetIndex);
+}
 
+/**
+ * Wait until Bloom lists the page with this id at `index` among the book's pages, as it does once
+ * it has moved the page there, and until the Edit tab has settled after the move.
+ */
+export async function waitForPageInSlot(
+    page: Page,
+    pageId: string,
+    index: number,
+): Promise<void> {
     await expect
-        .poll(async () => (await getPages(page))[targetIndex]?.id, {
+        .poll(async () => (await getPages(page))[index]?.id, {
             timeout: slowed(60000),
-            message: `Bloom never listed page ${pageId} in the slot of ${targetPageId}.`,
+            message: `Bloom never listed page ${pageId} at index ${index}.`,
         })
         .toBe(pageId);
     await waitForEditTabSettled(page);
