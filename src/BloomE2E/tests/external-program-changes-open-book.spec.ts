@@ -29,6 +29,7 @@ import {
     sayBookIsChanged,
 } from "../helpers/externalProgram";
 import { readMetaJsonText } from "../helpers/files";
+import { copyFolder, removeFolder } from "../helpers/folders";
 import { typeWithKeys } from "../helpers/keys";
 import {
     publishDestinationTab,
@@ -101,6 +102,12 @@ test("a program locks the open book, changes it and gives it back", async ({
     await typeInGroup(page, kTextGroup, "en", "Typed by the person");
     const pageId = await getShownPageId(page);
     expect(readHtml(folder), "test setup").not.toContain("Typed by the person");
+
+    // A copy has the id of the book, so to lock it would keep Bloom from saving the open one.
+    const copy = `${folder} copy`;
+    copyFolder(folder, copy);
+    await expect(lockBook(page, copy)).rejects.toThrow("is a copy of");
+    removeFolder(copy);
 
     const lockedFolder = await lockBook(page, folder);
 

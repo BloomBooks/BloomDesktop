@@ -135,6 +135,9 @@ namespace Bloom.ExternalPrograms
                         ?? BookMetaData.FromFolder(folder)?.Id;
                 if (id == null)
                     return "There is no book at " + folder;
+                // Locks go by id, so this one would keep Bloom from saving what the person types in the original.
+                if (!isSelected && id == selected?.ID && Directory.Exists(selected.FolderPath))
+                    return $"The book in {folder} is a copy of the one that is selected in Bloom, {selected.FolderPath}, with the same id. Bloom does not have the copy open, so you can change it without a lock.";
                 if (_bookLocks.IsLockedByAnother(id, processId))
                     return $"Another AI is changing the book in {folder} at this moment. Do not change it, and tell the person.";
                 if (isSelected)
