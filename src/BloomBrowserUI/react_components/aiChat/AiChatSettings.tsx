@@ -1,7 +1,5 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import CheckIcon from "@mui/icons-material/Check";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import {
     Button,
     Checkbox,
@@ -11,7 +9,7 @@ import {
 import { get, postJson, useApiBoolean } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
-import { AiAssistantCard } from "./AiAssistantCard";
+import { AiAssistantCard, OutsideBloomCard } from "./AiAssistantCard";
 import {
     AiAssistantId,
     AiChatStatus,
@@ -166,6 +164,7 @@ export const AiChatSettings: React.FunctionComponent<{
                             }),
                         )}
                     </div>
+                    <OutsideBloomCard />
                     <Button
                         size="small"
                         disabled={stillLooking}
@@ -179,7 +178,6 @@ export const AiChatSettings: React.FunctionComponent<{
                 </>
             )}
             {props.chosen && <SendTranscripts />}
-            <AnotherAi />
             <SnapshotStorage
                 aiIsBusy={props.status !== "idle" && props.status !== "off"}
             />
@@ -283,53 +281,6 @@ const SendTranscripts: React.FunctionComponent = () => {
                 This helps us improve the Assistant by seeing where it struggled
                 so that we can teach it to do better.
             </div>
-        </div>
-    );
-};
-
-// For an AI that Bloom cannot run itself. Bloom composes the prompt (ConnectMyAi.cs), in English,
-// because it is for the AI.
-const AnotherAi: React.FunctionComponent = () => {
-    const [copied, setCopied] = React.useState(false);
-
-    const copyPrompt = () =>
-        get("external/connect-my-ai", (result) => {
-            postJson("common/clipboardText", { text: result.data.words });
-            setCopied(true);
-        });
-
-    return (
-        <div
-            css={css`
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 8px;
-                margin-top: 8px;
-                padding-top: 20px;
-                border-top: 1px solid ${kChatBorder};
-            `}
-        >
-            <Heading>Do you use a different AI?</Heading>
-            <Explanation>
-                Any other AI app can work on your books too, if it is installed
-                on this computer and can run commands here. Copy this prompt,
-                paste it into that app, and talk with your AI there.
-            </Explanation>
-            <Button
-                size="small"
-                variant="outlined"
-                data-testid="ai-chat-copy-prompt"
-                startIcon={copied ? <CheckIcon /> : <ContentCopyIcon />}
-                onClick={copyPrompt}
-            >
-                {copied ? "Copied" : "Copy prompt"}
-            </Button>
-            <Explanation>
-                <b>An AI in your web browser will not work.</b> Websites such as
-                gemini.google.com, claude.ai and chatgpt.com cannot reach the
-                books on your computer.
-            </Explanation>
         </div>
     );
 };

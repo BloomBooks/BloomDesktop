@@ -513,6 +513,35 @@ describe("AiChatSettings", () => {
         },
     );
 
+    it("copies the prompt for an AI outside Bloom, from a card that nobody can choose", () => {
+        vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+            if (url === "aiChat/assistants") callback({ data: [] } as never);
+            if (url === "external/connect-my-ai")
+                callback({ data: { words: "Please help" } } as never);
+        });
+        const postJson = vi
+            .spyOn(bloomApi, "postJson")
+            .mockResolvedValue(undefined);
+        const page = show(
+            <AiChatSettings
+                chosen=""
+                chosenAccount=""
+                models={{ models: [], model: "", thinking: "" }}
+                status="off"
+                choose={vi.fn()}
+            />,
+        );
+        const card = page.querySelector(
+            '[data-testid="ai-chat-card-outside-bloom"]',
+        )!;
+        expect(card.querySelector("input")).toBeNull();
+        act(() => card.querySelector("button")!.click());
+        expect(postJson.mock.calls).toEqual([
+            ["common/clipboardText", { text: "Please help" }],
+        ]);
+        expect(card.textContent).toContain("Copied");
+    });
+
     describe("snapshots", () => {
         const showSnapshots = (
             sizes: Record<string, string | null | undefined>,
