@@ -1,6 +1,6 @@
 // Answer the WinForms "JPEG Warning" box (Bloom.Edit.JpegWarningDialog), which Bloom shows when a
 // picture that it adds is a JPEG that looks like black-and-white line art
-// (JpegWarningDialog.ShouldWarnAboutJpeg). It is a native window, out of CDP's reach, so this goes
+// (JpegLineArtDetector.LooksLikeLineArt). It is a native window, out of CDP's reach, so this goes
 // through Windows UI Automation, which reads and presses its controls with no pointer or keystroke.
 //
 // The box and its controls are found by window handle (uiaWindowsByHandle.ts), and told apart by

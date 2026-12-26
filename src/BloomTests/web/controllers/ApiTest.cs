@@ -45,6 +45,18 @@ namespace BloomTests
             }
         }
 
+        /// <summary>
+        /// Issues a GET to the given endpoint and returns the response body as bytes, for an
+        /// endpoint that replies with something other than text, such as a picture.
+        /// </summary>
+        public static byte[] GetBytes(BloomServer server, string endPoint, string query)
+        {
+            server.EnsureListening();
+            return new WebClientWithTimeout(3000).DownloadData(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endPoint + "?" + query
+            );
+        }
+
         public static string PostString(
             BloomServer server,
             string endPoint,
