@@ -21,6 +21,7 @@ import {
     waitForEditTabSettled,
 } from "../helpers/bookMaking";
 import { readBookId, selectBook } from "../helpers/collection";
+import { lockBook, sayBookIsChanged } from "../helpers/externalProgram";
 import { typeWithKeys } from "../helpers/keys";
 import {
     publishDestinationTab,
@@ -53,27 +54,6 @@ async function makeBookAndOpenItsText(
     const folder = await makeBasicBookWithText(page, title);
     await goToPage(page, (await getContentPages(page))[0].id);
     return folder;
-}
-
-/** Lock a book as another program does, and return the folder that it has then. */
-async function lockBook(page: Page, bookFolder: string): Promise<string> {
-    const reply = await apiPost(
-        page,
-        "external/lock-book",
-        JSON.stringify({ paths: [bookFolder] }),
-        "application/json",
-    );
-    return JSON.parse(reply.body).books[0].newBookFolder;
-}
-
-/** Say, as another program does, that it has changed the book. */
-async function sayBookIsChanged(page: Page, bookId: string): Promise<void> {
-    await apiPost(
-        page,
-        "external/update-book",
-        JSON.stringify({ id: bookId, keepPlace: true }),
-        "application/json",
-    );
 }
 
 const kCoverColor = "#12ab34";
