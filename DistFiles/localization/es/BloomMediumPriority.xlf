@@ -5,34 +5,34 @@
       <note>We are in the process of moving strings from Bloom.xlf to BloomMediumPriority.xlf and BloomLowPriority.xlf while trying very hard to preserve translations and approval status.</note>
     </header>
     <body>
-      <trans-unit id="AvailableWithSubscription">
+      <trans-unit id="AvailableWithSubscription" approved="yes">
         <source xml:lang="en">Available with your Bloom Subscription</source>
-        <target xml:lang="es-ES" state="translated">Disponible con su suscripción a Bloom</target>
+        <target xml:lang="es-ES" state="final">Disponible con su suscripción a Bloom</target>
         <note>ID: AvailableWithSubscription</note>
       </trans-unit>
-      <trans-unit id="CopyrightAndLicense.ReuseMetadataShortcutLabel">
+      <trans-unit id="CopyrightAndLicense.ReuseMetadataShortcutLabel" approved="yes">
         <source xml:lang="en">Shortcuts:</source>
-        <target xml:lang="es-ES" state="needs-translation">Shortcuts:</target>
+        <target xml:lang="es-ES" state="final">Atajos:</target>
         <note>ID: CopyrightAndLicense.ReuseMetadataShortcutLabel</note>
       </trans-unit>
-      <trans-unit id="CopyrightAndLicense.FromThisBook">
+      <trans-unit id="CopyrightAndLicense.FromThisBook" approved="yes">
         <source xml:lang="en">Copyright and license from this book</source>
-        <target xml:lang="es-ES" state="needs-translation">Copyright and license from this book</target>
+        <target xml:lang="es-ES" state="final">Derechos de autor y licencia de este libro</target>
         <note>ID: CopyrightAndLicense.FromThisBook</note>
       </trans-unit>
-      <trans-unit id="Common.Gathering">
+      <trans-unit id="Common.Gathering" approved="yes">
         <source xml:lang="en">Gathering…</source>
-        <target xml:lang="es-ES" state="needs-translation">Gathering…</target>
+        <target xml:lang="es-ES" state="final">Recopilando…</target>
         <note>ID: Common.Gathering</note>
       </trans-unit>
-      <trans-unit id="CopyrightAndLicense.CopyToAllImages">
+      <trans-unit id="CopyrightAndLicense.CopyToAllImages" approved="yes">
         <source xml:lang="en">Add this info to all images in this book</source>
-        <target xml:lang="es-ES" state="needs-translation">Add this info to all images in this book</target>
+        <target xml:lang="es-ES" state="final">Agregar esta información a todas las imágenes de este libro</target>
         <note>ID: CopyrightAndLicense.CopyToAllImages</note>
       </trans-unit>
-      <trans-unit id="Common.Working">
+      <trans-unit id="Common.Working" approved="yes">
         <source xml:lang="en">Working…</source>
-        <target xml:lang="es-ES" state="needs-translation">Working…</target>
+        <target xml:lang="es-ES" state="final">Procesando…</target>
         <note>ID: Common.Working</note>
       </trans-unit>
       <trans-unit id="Common.ClickHereForHelp" translate="no">
@@ -125,9 +125,9 @@
         <target xml:lang="es-ES" state="needs-translation">Example: regional language</target>
         <note>ID: CollectionSettingsDialog.LanguagesPage.WrittenLanguage3.Description</note>
       </trans-unit>
-      <trans-unit id="Feature.AiImageEditing">
+      <trans-unit id="Feature.AiImageEditing" approved="yes">
         <source xml:lang="en">Edit Images with AI</source>
-        <target xml:lang="es-ES" state="needs-translation">Edit Images with AI</target>
+        <target xml:lang="es-ES" state="final">Editar imágenes con IA</target>
         <note>ID: Feature.AiImageEditing</note>
       </trans-unit>
       <trans-unit id="EditTab.CopyrightThisDerivedVersion" translate="no">
@@ -175,9 +175,9 @@
         <target xml:lang="es-ES" state="needs-translation">Rotate</target>
         <note>ID: EditTab.Toolbox.ComicTool.Handle.Rotate</note>
       </trans-unit>
-      <trans-unit id="EditTab.Image.EditWithAI">
+      <trans-unit id="EditTab.Image.EditWithAI" approved="yes">
         <source xml:lang="en">Edit with AI...</source>
-        <target xml:lang="es-ES" state="needs-translation">Edit with AI...</target>
+        <target xml:lang="es-ES" state="final">Editar con IA...</target>
         <note>ID: EditTab.Image.EditWithAI</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.SlotLabel.CanvasBackground">
@@ -190,9 +190,9 @@
         <target xml:lang="es-ES" state="needs-translation">Unlock to edit</target>
         <note>ID: EditTab.FrontMatter.UnlockOriginalCopyrightAndLicenseTooltip</note>
       </trans-unit>
-      <trans-unit id="EditTab.TextContextMenu.NoIndent">
+      <trans-unit id="EditTab.TextContextMenu.NoIndent" approved="yes">
         <source xml:lang="en">Do Not Indent This Paragraph</source>
-        <target xml:lang="es-ES" state="needs-translation">Do Not Indent This Paragraph</target>
+        <target xml:lang="es-ES" state="final">No aplicar sangría a este párrafo</target>
         <note>ID: EditTab.TextContextMenu.NoIndent</note>
       </trans-unit>
       <trans-unit id="EditTab.PageView.OnePage.Tooltip" translate="no">
@@ -221,44 +221,44 @@
         <note>ID: EditTab.InlineImage.InsertImage</note>
       </trans-unit>
       <!-- Drag Activity Tool -->
-      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound">
+      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound" approved="yes">
         <source xml:lang="en">Choose...</source>
-        <target xml:lang="es-ES" state="translated">Elegir...</target>
+        <target xml:lang="es-ES" state="final">Elegir...</target>
         <note>ID: EditTab.Toolbox.DragActivity.ChooseSound</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound.Help">
+      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound.Help" approved="yes">
         <source xml:lang="en">You can use elevenlabs.io to create sound effects if your book is non-commercial. Make sure to give credit to “elevenlabs.io”.</source>
-        <target xml:lang="es-ES" state="needs-translation">You can use elevenlabs.io to create sound effects if your book is non-commercial. Make sure to give credit to “elevenlabs.io”.</target>
+        <target xml:lang="es-ES" state="final">Puede usar elevenlabs.io para crear efectos de sonido si su libro no es comercial. Asegúrese de dar crédito a “elevenlabs.io”.</target>
         <note>ID: EditTab.Toolbox.DragActivity.ChooseSound.Help</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSoundFile">
+      <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSoundFile" approved="yes">
         <source xml:lang="en">Choose Sound File</source>
-        <target xml:lang="es-ES" state="translated">Elegir archivo de sonido</target>
+        <target xml:lang="es-ES" state="final">Elegir archivo de sonido</target>
         <note>ID: EditTab.Toolbox.DragActivity.ChooseSoundFile</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.Correct">
+      <trans-unit id="EditTab.Toolbox.DragActivity.Correct" approved="yes">
         <source xml:lang="en">Correct</source>
-        <target xml:lang="es-ES" state="translated">Correcto</target>
+        <target xml:lang="es-ES" state="final">Correcto</target>
         <note>ID: EditTab.Toolbox.DragActivity.Correct</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.CorrectInstructions">
+      <trans-unit id="EditTab.Toolbox.DragActivity.CorrectInstructions" approved="yes">
         <source xml:lang="en">Add items that will show when the learner gets the correct answer. For example, you might add a text that says “Correct!” with a GIF of a dancing chicken.</source>
-        <target xml:lang="es-ES" state="translated">Añadir elementos que se mostrarán cuando el estudiante reciba la respuesta correcta. Por ejemplo, puedes añadir un texto que dice “Correcto!” con un GIF de un pollo bailando.</target>
+        <target xml:lang="es-ES" state="final">Añadir elementos que se mostrarán cuando el estudiante reciba la respuesta correcta. Por ejemplo, puedes añadir un texto que dice “Correcto!” con un GIF de un pollo bailando.</target>
         <note>ID: EditTab.Toolbox.DragActivity.CorrectInstructions</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.ObjectsToDrag">
+      <trans-unit id="EditTab.Toolbox.DragActivity.ObjectsToDrag" approved="yes">
         <source xml:lang="en">Objects to Drag</source>
-        <target xml:lang="es-ES" state="translated">Objetos para arrastrar</target>
+        <target xml:lang="es-ES" state="final">Objetos para arrastrar</target>
         <note>ID: EditTab.Toolbox.DragActivity.ObjectsToDrag</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.Draggability">
+      <trans-unit id="EditTab.Toolbox.DragActivity.Draggability" approved="yes">
         <source xml:lang="en">Draggable</source>
-        <target xml:lang="es-ES" state="translated">Arrastrable</target>
+        <target xml:lang="es-ES" state="final">Arrastrable</target>
         <note>ID: EditTab.Toolbox.DragActivity.Draggability</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.DraggabilityMore">
+      <trans-unit id="EditTab.Toolbox.DragActivity.DraggabilityMore" approved="yes">
         <source xml:lang="en">During game play, this item can be moved around.</source>
-        <target xml:lang="es-ES" state="needs-translation">During game play, this item can be moved around.</target>
+        <target xml:lang="es-ES" state="final">Durante el juego, este elemento se puede mover.</target>
         <note>ID: EditTab.Toolbox.DragActivity.DraggabilityMore</note>
       </trans-unit>
       <!-- <trans-unit id="EditTab.Toolbox.DragActivity.DragImageHeading">
@@ -277,24 +277,24 @@
         <source xml:lang="en">Place the images anywhere on the scene, and the targets where the student should put them.</source>
         <note>ID: EditTab.Toolbox.DragActivity.DragImageInstructions</note>
       </trans-unit> -->
-      <trans-unit id="EditTab.Toolbox.DragActivity.DraggableTarget">
+      <trans-unit id="EditTab.Toolbox.DragActivity.DraggableTarget" approved="yes">
         <source xml:lang="en">Draggable Target</source>
-        <target xml:lang="es-ES" state="translated">Objetivo arrastrable</target>
+        <target xml:lang="es-ES" state="final">Objetivo arrastrable</target>
         <note>ID: EditTab.Toolbox.DragActivity.DraggableTarget</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.FixedInPlace">
+      <trans-unit id="EditTab.Toolbox.DragActivity.FixedInPlace" approved="yes">
         <source xml:lang="en">Objects that do not Move</source>
-        <target xml:lang="es-ES" state="translated">Objetos que no se mueven</target>
+        <target xml:lang="es-ES" state="final">Objetos que no se mueven</target>
         <note>ID: EditTab.Toolbox.DragActivity.FixedInPlace</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.EditWordToSpell">
+      <trans-unit id="EditTab.Toolbox.DragActivity.EditWordToSpell" approved="yes">
         <source xml:lang="en">Edit Word to Spell</source>
-        <target xml:lang="es-ES" state="translated">Editar palabra para escribir</target>
+        <target xml:lang="es-ES" state="final">Editar palabra para escribir</target>
         <note>ID: EditTab.Toolbox.DragActivity.EditWordToSpell</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.Text">
+      <trans-unit id="EditTab.Toolbox.DragActivity.Text" approved="yes">
         <source xml:lang="en">Text</source>
-        <target xml:lang="es-ES" state="translated">Texto</target>
+        <target xml:lang="es-ES" state="final">Texto</target>
         <note>ID: EditTab.Toolbox.DragActivity.Text</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.Letter" approved="yes">
@@ -302,9 +302,9 @@
         <target xml:lang="es-ES" state="final">M</target>
         <note>ID: EditTab.Toolbox.DragActivity.Letter</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.None">
+      <trans-unit id="EditTab.Toolbox.DragActivity.None" approved="yes">
         <source xml:lang="en">None</source>
-        <target xml:lang="es-ES" state="translated">Ninguno</target>
+        <target xml:lang="es-ES" state="final">Ninguno</target>
         <note>ID: EditTab.Toolbox.DragActivity.None</note>
       </trans-unit>
       <!-- <trans-unit id="EditTab.Toolbox.DragActivity.OrderSentenceHeading">
@@ -315,9 +315,9 @@
         <source xml:lang="en">Type a sentence. Bloom will shuffle the words for the student to fix.</source>
         <note>ID: EditTab.Toolbox.DragActivity.OrderSentenceInstructions</note>
       </trans-unit> -->
-      <trans-unit id="EditTab.Toolbox.DragActivity.Options">
+      <trans-unit id="EditTab.Toolbox.DragActivity.Options" approved="yes">
         <source xml:lang="en">Options</source>
-        <target xml:lang="es-ES" state="translated">Opciones</target>
+        <target xml:lang="es-ES" state="final">Opciones</target>
         <note>ID: EditTab.Toolbox.DragActivity.Options</note>
       </trans-unit>
       <!-- <trans-unit id="EditTab.Toolbox.DragActivity.OrderCircle">
@@ -328,14 +328,14 @@
         <source xml:lang="en">Put the Order Circles in the correct order. Bloom will shuffle them when it is time to play.</source>
         <note>ID: EditTab.Toolbox.DragActivity.OrderCircleInstructions</note>
       </trans-unit> -->
-      <trans-unit id="EditTab.Toolbox.DragActivity.PartOfRightAnswer">
+      <trans-unit id="EditTab.Toolbox.DragActivity.PartOfRightAnswer" approved="yes">
         <source xml:lang="en">Part of the right answer</source>
-        <target xml:lang="es-ES" state="translated">Parte de la respuesta correcta</target>
+        <target xml:lang="es-ES" state="final">Parte de la respuesta correcta</target>
         <note>ID: EditTab.Toolbox.DragActivity.PartOfRightAnswer</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.PartOfRightAnswerMore.v2">
         <source xml:lang="en">This item comes with a “target” to which it must be dragged. If you want to have more items than targets, turn this off for some of them.</source>
-        <target xml:lang="es-ES" state="needs-translation">This item comes with a “target” to which it must be dragged. If you want to have more items than targets, turn this off for some of them.</target>
+        <target xml:lang="es-ES" state="translated">Este elemento viene con un “objetivo” al que debe arrastrarse. Si desea tener más elementos que objetivos, desactive esta opción en algunos de ellos.</target>
         <note>ID: EditTab.Toolbox.DragActivity.PartOfRightAnswerMore.v2</note>
       </trans-unit>
       <!-- This string is not currently used. It was added (commit 472b7f6f6, July 2024) as a
@@ -430,22 +430,22 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DecodableReaderTool.GenerateReport" sil:dynamic="true">
         <source xml:lang="en">Generate Report</source>
-        <target xml:lang="es-ES" state="needs-translation">Generate Report</target>
+        <target xml:lang="es-ES" state="translated">Generar informe</target>
         <note>ID: EditTab.Toolbox.DecodableReaderTool.GenerateReport</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DecodableReaderTool.GenerateReport.ToolTip" sil:dynamic="true">
         <source xml:lang="en">Create and open a text file listing the letters and words available at each decodable stage.</source>
-        <target xml:lang="es-ES" state="needs-translation">Create and open a text file listing the letters and words available at each decodable stage.</target>
+        <target xml:lang="es-ES" state="translated">Crear y abrir un archivo de texto con la lista de las letras y palabras disponibles en cada etapa descifrable.</target>
         <note>ID: EditTab.Toolbox.DecodableReaderTool.GenerateReport.ToolTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DecodableReaderTool.StageNumber" sil:dynamic="true">
         <source xml:lang="en">Stage {0}</source>
-        <target xml:lang="es-ES" state="needs-translation">Stage {0}</target>
+        <target xml:lang="es-ES" state="translated">Etapa {0}</target>
         <note>ID: EditTab.Toolbox.DecodableReaderTool.StageNumber</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.ReaderTools.OfCount" sil:dynamic="true">
         <source xml:lang="en">of {0}</source>
-        <target xml:lang="es-ES" state="needs-translation">of {0}</target>
+        <target xml:lang="es-ES" state="translated">de {0}</target>
         <note>ID: EditTab.Toolbox.ReaderTools.OfCount</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Theme">
@@ -475,12 +475,12 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.garden-path">
         <source xml:lang="en">Garden Path</source>
-        <target xml:lang="es-ES" state="needs-translation">Garden Path</target>
+        <target xml:lang="es-ES" state="translated">Sendero del jardín</target>
         <note>ID: EditTab.Toolbox.Games.Themes.garden-path</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.cherry-blossom">
         <source xml:lang="en">Cherry Blossom</source>
-        <target xml:lang="es-ES" state="needs-translation">Cherry Blossom</target>
+        <target xml:lang="es-ES" state="translated">Flor de cerezo</target>
         <note>ID: EditTab.Toolbox.Games.Themes.cherry-blossom</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.coral-reef">
@@ -490,7 +490,7 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.arctic-dawn">
         <source xml:lang="en">Arctic Dawn</source>
-        <target xml:lang="es-ES" state="needs-translation">Arctic Dawn</target>
+        <target xml:lang="es-ES" state="translated">Amanecer ártico</target>
         <note>ID: EditTab.Toolbox.Games.Themes.arctic-dawn</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.DragLettersInstructions">
@@ -540,32 +540,32 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.CheckboxQuizHeading">
         <source xml:lang="en">Checkbox Quiz</source>
-        <target xml:lang="es-ES" state="needs-translation">Checkbox Quiz</target>
+        <target xml:lang="es-ES" state="translated">Cuestionario con casillas</target>
         <note>ID: EditTab.Toolbox.GameTool.CheckboxQuizHeading</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.CheckboxQuizInstructions">
         <source xml:lang="en">Check the box next to each correct answer.</source>
-        <target xml:lang="es-ES" state="needs-translation">Check the box next to each correct answer.</target>
+        <target xml:lang="es-ES" state="translated">Marque la casilla junto a cada respuesta correcta.</target>
         <note>ID: EditTab.Toolbox.GameTool.CheckboxQuizInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseImageFromWordHeading">
         <source xml:lang="en">Choose Image from Word</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose Image from Word</target>
+        <target xml:lang="es-ES" state="translated">Elegir la imagen según la palabra</target>
         <note>ID: EditTab.Toolbox.GameTool.ChooseImageFromWordHeading</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseImageFromWordInstructions">
         <source xml:lang="en">Place the correct image in the highlighted button, put other images in the other buttons. When it is time to play, Bloom will shuffle the order of buttons.</source>
-        <target xml:lang="es-ES" state="needs-translation">Place the correct image in the highlighted button, put other images in the other buttons. When it is time to play, Bloom will shuffle the order of buttons.</target>
+        <target xml:lang="es-ES" state="translated">Coloque la imagen correcta en el botón resaltado y ponga otras imágenes en los demás botones. A la hora de jugar, Bloom cambiará al azar el orden de los botones.</target>
         <note>ID: EditTab.Toolbox.GameTool.ChooseImageFromWordInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseWordFromImageHeading">
         <source xml:lang="en">Choose Word from Image</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose Word from Image</target>
+        <target xml:lang="es-ES" state="translated">Elegir la palabra según la imagen</target>
         <note>ID: EditTab.Toolbox.GameTool.ChooseWordFromImageHeading</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseWordFromImageInstructions">
         <source xml:lang="en">Type the correct word in the highlighted button, put other words in the other buttons. When it is time to play, Bloom will shuffle the order of buttons.</source>
-        <target xml:lang="es-ES" state="needs-translation">Type the correct word in the highlighted button, put other words in the other buttons. When it is time to play, Bloom will shuffle the order of buttons.</target>
+        <target xml:lang="es-ES" state="translated">Escriba la palabra correcta en el botón resaltado y ponga otras palabras en los demás botones. A la hora de jugar, Bloom cambiará al azar el orden de los botones.</target>
         <note>ID: EditTab.Toolbox.GameTool.ChooseWordFromImageInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.BookIsLeveled" sil:dynamic="true" approved="yes">
@@ -580,27 +580,27 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.LevelNumber" sil:dynamic="true">
         <source xml:lang="en">Level {0}</source>
-        <target xml:lang="es-ES" state="needs-translation">Level {0}</target>
+        <target xml:lang="es-ES" state="translated">Nivel {0}</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.LevelNumber</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.Measure" sil:dynamic="true">
         <source xml:lang="en">Measure</source>
-        <target xml:lang="es-ES" state="needs-translation">Measure</target>
+        <target xml:lang="es-ES" state="translated">Medida</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.Measure</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.OverLevel" sil:dynamic="true">
         <source xml:lang="en">Over level</source>
-        <target xml:lang="es-ES" state="needs-translation">Over level</target>
+        <target xml:lang="es-ES" state="translated">Por encima del nivel</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.OverLevel</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.OverLevelWarning" sil:dynamic="true">
         <source xml:lang="en">This book reads above Level {0}</source>
-        <target xml:lang="es-ES" state="needs-translation">This book reads above Level {0}</target>
+        <target xml:lang="es-ES" state="translated">Este libro está por encima del Nivel {0}</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.OverLevelWarning</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.WithinLevel" sil:dynamic="true">
         <source xml:lang="en">Within level</source>
-        <target xml:lang="es-ES" state="needs-translation">Within level</target>
+        <target xml:lang="es-ES" state="translated">Dentro del nivel</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.WithinLevel</note>
       </trans-unit>
       <!-- Talking Book Advanced -->
@@ -636,37 +636,37 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.EditTimingsFile.Extra" sil:dynamic="true">
         <source xml:lang="en">Use an external tool like Audacity. When you're done, use "Apply Timings File..."</source>
-        <target xml:lang="es-ES" state="needs-translation">Use an external tool like Audacity. When you're done, use "Apply Timings File..."</target>
+        <target xml:lang="es-ES" state="translated">Utilice una herramienta externa como Audacity. Cuando termine, use "Aplicar archivo de tiempo..."</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.EditTimingsFile.Extra</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings" sil:dynamic="true">
         <source xml:lang="en">Adjust Timings...</source>
-        <target xml:lang="es-ES" state="needs-translation">Adjust Timings...</target>
+        <target xml:lang="es-ES" state="translated">Ajustar tiempos...</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas" sil:dynamic="true">
         <source xml:lang="en">Use Aeneas to guess timings</source>
-        <target xml:lang="es-ES" state="needs-translation">Use Aeneas to guess timings</target>
+        <target xml:lang="es-ES" state="translated">Usar Aeneas para estimar los tiempos</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas.Extra" sil:dynamic="true">
         <source xml:lang="en">If Bloom's timing guesses based on pauses aren't accurate enough, you can use this more advanced tool instead. Keep in mind that this will erase any changes you've made. Check [here] for more details.</source>
-        <target xml:lang="es-ES" state="needs-translation">If Bloom's timing guesses based on pauses aren't accurate enough, you can use this more advanced tool instead. Keep in mind that this will erase any changes you've made. Check [here] for more details.</target>
+        <target xml:lang="es-ES" state="translated">Si los tiempos que Bloom estima según las pausas no son lo bastante precisos, puede usar esta herramienta más avanzada. Tenga en cuenta que esto borrará los cambios que haya hecho. Haga clic [aquí] para obtener más detalles.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas.Extra</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun" sil:dynamic="true">
         <source xml:lang="en">Re-run pause-based timing guesses</source>
-        <target xml:lang="es-ES" state="needs-translation">Re-run pause-based timing guesses</target>
+        <target xml:lang="es-ES" state="translated">Volver a estimar los tiempos según las pausas</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun.Extra" sil:dynamic="true">
         <source xml:lang="en">This will remove any adjustments you have made.</source>
-        <target xml:lang="es-ES" state="needs-translation">This will remove any adjustments you have made.</target>
+        <target xml:lang="es-ES" state="translated">Esto eliminará los ajustes que haya hecho.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun.Extra</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Title" sil:dynamic="true">
         <source xml:lang="en">Adjust Timings</source>
-        <target xml:lang="es-ES" state="needs-translation">Adjust Timings</target>
+        <target xml:lang="es-ES" state="translated">Ajustar tiempos</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Title</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.InsertSegmentMarkerTip" sil:dynamic="true" approved="yes">
@@ -742,52 +742,52 @@
       <!-- Canvas (was Overlay) -->
       <trans-unit id="EditTab.Toolbox.CanvasTool.BookGrid" sil:dynamic="true">
         <source xml:lang="en">A grid of buttons that jump you to books in your app</source>
-        <target xml:lang="es-ES" state="needs-translation">A grid of buttons that jump you to books in your app</target>
+        <target xml:lang="es-ES" state="translated">Una cuadrícula de botones que lo llevan a los libros de su aplicación</target>
         <note>ID: EditTab.Toolbox.CanvasTool.BookGrid</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ClickToSetLinkDest" sil:dynamic="true">
         <source xml:lang="en">Choose link target</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose link target</target>
+        <target xml:lang="es-ES" state="translated">Elegir el destino del enlace</target>
         <note>ID: EditTab.Toolbox.CanvasTool.ClickToSetLinkDest</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.DragInstructions" sil:dynamic="true">
         <source xml:lang="en">Drag any of these onto a canvas:</source>
-        <target xml:lang="es-ES" state="needs-translation">Drag any of these onto a canvas:</target>
+        <target xml:lang="es-ES" state="translated">Arrastre cualquiera de estos a un lienzo:</target>
         <note>ID: EditTab.Toolbox.CanvasTool.DragInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ImageFit" sil:dynamic="true">
         <source xml:lang="en">Image Fit</source>
-        <target xml:lang="es-ES" state="needs-translation">Image Fit</target>
+        <target xml:lang="es-ES" state="translated">Ajuste de la imagen</target>
         <note>ID: EditTab.Toolbox.CanvasTool.ImageFit</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ImageFit.Margin" sil:dynamic="true">
         <source xml:lang="en">Fit with Margin</source>
-        <target xml:lang="es-ES" state="needs-translation">Fit with Margin</target>
+        <target xml:lang="es-ES" state="translated">Ajustar con margen</target>
         <note>ID: EditTab.Toolbox.CanvasTool.ImageFit.Margin</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ImageFit.FitToEdge" sil:dynamic="true">
         <source xml:lang="en">Fit to Edge</source>
-        <target xml:lang="es-ES" state="needs-translation">Fit to Edge</target>
+        <target xml:lang="es-ES" state="translated">Ajustar al borde</target>
         <note>ID: EditTab.Toolbox.CanvasTool.ImageFit.FitToEdge</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ImageFit.Fill" sil:dynamic="true">
         <source xml:lang="en">Fill</source>
-        <target xml:lang="es-ES" state="needs-translation">Fill</target>
+        <target xml:lang="es-ES" state="translated">Rellenar</target>
         <note>Fill up the button with the image, leaving no margin, cropping if necessary</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.LinkGrid.ChooseBooks" sil:dynamic="true">
         <source xml:lang="en">Choose books...</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose books...</target>
+        <target xml:lang="es-ES" state="translated">Elegir libros...</target>
         <note>ID: EditTab.Toolbox.CanvasTool.LinkGrid.ChooseBooks</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.NavButtons" sil:dynamic="true">
         <source xml:lang="en">A button that jumps you to a page or book in your app</source>
-        <target xml:lang="es-ES" state="needs-translation">A button that jumps you to a page or book in your app</target>
+        <target xml:lang="es-ES" state="translated">Un botón que lo lleva a una página o un libro de su aplicación</target>
         <note>ID: EditTab.Toolbox.CanvasTool.NavButtons</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.Navigation" sil:dynamic="true">
         <source xml:lang="en">Navigation</source>
-        <target xml:lang="es-ES" state="needs-translation">Navigation</target>
+        <target xml:lang="es-ES" state="translated">Navegación</target>
         <note>ID: EditTab.Toolbox.CanvasTool.Navigation</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.Table">
@@ -955,6 +955,11 @@
         <target xml:lang="es-ES" state="translated">Dividir</target>
         <note>ID: EditTab.Table.CellMenu.Split</note>
       </trans-unit>
+      <trans-unit id="EditTab.Table.Menu.DragHandle.Tooltip" translate="no">
+        <source xml:lang="en">Click and drag to move the menu out of the way</source>
+        <target xml:lang="es-ES" state="needs-translation">Click and drag to move the menu out of the way</target>
+        <note>ID: EditTab.Table.Menu.DragHandle.Tooltip</note>
+      </trans-unit>
       <trans-unit id="EditTab.Table.PaintFormat.Command">
         <source xml:lang="en">Paint format</source>
         <target xml:lang="es-ES" state="translated">Copiar formato</target>
@@ -970,164 +975,174 @@
         <target xml:lang="es-ES" state="translated">Dejar de copiar el formato (Esc)</target>
         <note>ID: EditTab.Table.PaintFormat.EndWithShortcut</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Label">
+      <trans-unit id="EditTab.Table.Size.Label" approved="yes">
         <source xml:lang="en">Size</source>
-        <target xml:lang="es-ES" state="translated">Tamaño</target>
+        <target xml:lang="es-ES" state="final">Tamaño</target>
         <note>ID: EditTab.Table.Size.Label</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Grow">
-        <source xml:lang="en">Grow</source>
-        <target xml:lang="es-ES" state="translated">Expandir</target>
-        <note>ID: EditTab.Table.Size.Grow</note>
+      <trans-unit id="EditTab.Table.Size.Expand" translate="no">
+        <source xml:lang="en">Expand</source>
+        <target xml:lang="es-ES" state="needs-translation">Expand</target>
+        <note>ID: EditTab.Table.Size.Expand</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Hug">
-        <source xml:lang="en">Hug</source>
-        <target xml:lang="es-ES" state="translated">Ajustar al contenido</target>
-        <note>ID: EditTab.Table.Size.Hug</note>
+      <trans-unit id="EditTab.Table.Size.Expand.Tooltip" translate="no">
+        <source xml:lang="en">Grow if possible</source>
+        <target xml:lang="es-ES" state="needs-translation">Grow if possible</target>
+        <note>ID: EditTab.Table.Size.Expand.Tooltip</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Fixed">
-        <source xml:lang="en">Fixed size</source>
-        <target xml:lang="es-ES" state="translated">Tamaño fijo</target>
-        <note>ID: EditTab.Table.Size.Fixed</note>
+      <trans-unit id="EditTab.Table.Size.Shrink" translate="no">
+        <source xml:lang="en">Shrink</source>
+        <target xml:lang="es-ES" state="needs-translation">Shrink</target>
+        <note>ID: EditTab.Table.Size.Shrink</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.FixedButton">
-        <source xml:lang="en">mm</source>
-        <target xml:lang="es-ES" state="needs-translation">mm</target>
-        <note>ID: EditTab.Table.Size.FixedButton</note>
+      <trans-unit id="EditTab.Table.Size.Shrink.Tooltip" translate="no">
+        <source xml:lang="en">Fit to contents</source>
+        <target xml:lang="es-ES" state="needs-translation">Fit to contents</target>
+        <note>ID: EditTab.Table.Size.Shrink.Tooltip</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Units.Pixels">
+      <trans-unit id="EditTab.Table.Size.DragToSize" translate="no">
+        <source xml:lang="en">Drag to size</source>
+        <target xml:lang="es-ES" state="needs-translation">Drag to size</target>
+        <note>ID: EditTab.Table.Size.DragToSize</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize.Tooltip" translate="no">
+        <source xml:lang="en">Drag the divider to change the size</source>
+        <target xml:lang="es-ES" state="needs-translation">Drag the divider to change the size</target>
+        <note>ID: EditTab.Table.Size.DragToSize.Tooltip</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Units.Pixels" approved="yes">
         <source xml:lang="en">{0}px</source>
-        <target xml:lang="es-ES" state="translated">{0} px</target>
+        <target xml:lang="es-ES" state="final">{0} px</target>
         <note>ID: EditTab.Table.Units.Pixels</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Units.Millimetres">
+      <trans-unit id="EditTab.Table.Units.Millimetres" approved="yes">
         <source xml:lang="en">{0}mm</source>
-        <target xml:lang="es-ES" state="translated">{0} mm</target>
+        <target xml:lang="es-ES" state="final">{0} mm</target>
         <note>ID: EditTab.Table.Units.Millimetres</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Label">
+      <trans-unit id="EditTab.Table.ContentType.Label" approved="yes">
         <source xml:lang="en">Content Type</source>
-        <target xml:lang="es-ES" state="translated">Tipo de contenido</target>
+        <target xml:lang="es-ES" state="final">Tipo de contenido</target>
         <note>ID: EditTab.Table.ContentType.Label</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Text">
+      <trans-unit id="EditTab.Table.ContentType.Text" approved="yes">
         <source xml:lang="en">Text</source>
-        <target xml:lang="es-ES" state="translated">Texto</target>
+        <target xml:lang="es-ES" state="final">Texto</target>
         <note>ID: EditTab.Table.ContentType.Text</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Table">
+      <trans-unit id="EditTab.Table.ContentType.Table" approved="yes">
         <source xml:lang="en">Table</source>
-        <target xml:lang="es-ES" state="translated">Tabla</target>
+        <target xml:lang="es-ES" state="final">Tabla</target>
         <note>ID: EditTab.Table.ContentType.Table</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Image">
+      <trans-unit id="EditTab.Table.ContentType.Image" approved="yes">
         <source xml:lang="en">Image</source>
-        <target xml:lang="es-ES" state="translated">Imagen</target>
+        <target xml:lang="es-ES" state="final">Imagen</target>
         <note>ID: EditTab.Table.ContentType.Image</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.ContentType.Video">
+      <trans-unit id="EditTab.Table.ContentType.Video" approved="yes">
         <source xml:lang="en">Video</source>
-        <target xml:lang="es-ES" state="translated">Video</target>
+        <target xml:lang="es-ES" state="final">Video</target>
         <note>ID: EditTab.Table.ContentType.Video</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Heading">
+      <trans-unit id="EditTab.Table.Format.Heading" approved="yes">
         <source xml:lang="en">Format</source>
-        <target xml:lang="es-ES" state="translated">Formato</target>
+        <target xml:lang="es-ES" state="final">Formato</target>
         <note>ID: EditTab.Table.Format.Heading</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Alignment">
+      <trans-unit id="EditTab.Table.Format.Alignment" approved="yes">
         <source xml:lang="en">Alignment</source>
-        <target xml:lang="es-ES" state="translated">Alineación</target>
+        <target xml:lang="es-ES" state="final">Alineación</target>
         <note>ID: EditTab.Table.Format.Alignment</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Align.Left">
+      <trans-unit id="EditTab.Table.Format.Align.Left" approved="yes">
         <source xml:lang="en">Left</source>
-        <target xml:lang="es-ES" state="translated">Izquierda</target>
+        <target xml:lang="es-ES" state="final">Izquierda</target>
         <note>ID: EditTab.Table.Format.Align.Left</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Align.Center">
+      <trans-unit id="EditTab.Table.Format.Align.Center" approved="yes">
         <source xml:lang="en">Center</source>
-        <target xml:lang="es-ES" state="translated">Centro</target>
+        <target xml:lang="es-ES" state="final">Centro</target>
         <note>ID: EditTab.Table.Format.Align.Center</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Align.Right">
+      <trans-unit id="EditTab.Table.Format.Align.Right" approved="yes">
         <source xml:lang="en">Right</source>
-        <target xml:lang="es-ES" state="translated">Derecha</target>
+        <target xml:lang="es-ES" state="final">Derecha</target>
         <note>ID: EditTab.Table.Format.Align.Right</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.VAlign.Top">
+      <trans-unit id="EditTab.Table.Format.VAlign.Top" approved="yes">
         <source xml:lang="en">Top</source>
-        <target xml:lang="es-ES" state="translated">Arriba</target>
+        <target xml:lang="es-ES" state="final">Arriba</target>
         <note>ID: EditTab.Table.Format.VAlign.Top</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.VAlign.Middle">
+      <trans-unit id="EditTab.Table.Format.VAlign.Middle" approved="yes">
         <source xml:lang="en">Middle</source>
-        <target xml:lang="es-ES" state="translated">Medio</target>
+        <target xml:lang="es-ES" state="final">Medio</target>
         <note>ID: EditTab.Table.Format.VAlign.Middle</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.VAlign.Bottom">
+      <trans-unit id="EditTab.Table.Format.VAlign.Bottom" approved="yes">
         <source xml:lang="en">Bottom</source>
-        <target xml:lang="es-ES" state="translated">Abajo</target>
+        <target xml:lang="es-ES" state="final">Abajo</target>
         <note>ID: EditTab.Table.Format.VAlign.Bottom</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Text">
+      <trans-unit id="EditTab.Table.Format.Padding.Text" approved="yes">
         <source xml:lang="en">Padding between border and text</source>
-        <target xml:lang="es-ES" state="translated">Margen entre el borde y el texto</target>
+        <target xml:lang="es-ES" state="final">Margen entre el borde y el texto</target>
         <note>ID: EditTab.Table.Format.Padding.Text</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Image">
+      <trans-unit id="EditTab.Table.Format.Padding.Image" approved="yes">
         <source xml:lang="en">Padding between border and image</source>
-        <target xml:lang="es-ES" state="translated">Margen entre el borde y la imagen</target>
+        <target xml:lang="es-ES" state="final">Margen entre el borde y la imagen</target>
         <note>ID: EditTab.Table.Format.Padding.Image</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Video">
+      <trans-unit id="EditTab.Table.Format.Padding.Video" approved="yes">
         <source xml:lang="en">Padding between border and video</source>
-        <target xml:lang="es-ES" state="translated">Margen entre el borde y el video</target>
+        <target xml:lang="es-ES" state="final">Margen entre el borde y el video</target>
         <note>ID: EditTab.Table.Format.Padding.Video</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Table">
+      <trans-unit id="EditTab.Table.Format.Padding.Table" approved="yes">
         <source xml:lang="en">Padding between border and table</source>
-        <target xml:lang="es-ES" state="translated">Margen entre el borde y la tabla</target>
+        <target xml:lang="es-ES" state="final">Margen entre el borde y la tabla</target>
         <note>ID: EditTab.Table.Format.Padding.Table</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Padding.Cell">
+      <trans-unit id="EditTab.Table.Format.Padding.Cell" approved="yes">
         <source xml:lang="en">Padding inside the cell</source>
-        <target xml:lang="es-ES" state="translated">Margen interior de la celda</target>
+        <target xml:lang="es-ES" state="final">Margen interior de la celda</target>
         <note>ID: EditTab.Table.Format.Padding.Cell</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Fill">
+      <trans-unit id="EditTab.Table.Format.Fill" approved="yes">
         <source xml:lang="en">Fill</source>
-        <target xml:lang="es-ES" state="translated">Relleno</target>
+        <target xml:lang="es-ES" state="final">Relleno</target>
         <note>ID: EditTab.Table.Format.Fill</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.Corners">
+      <trans-unit id="EditTab.Table.Format.Corners" approved="yes">
         <source xml:lang="en">Corners</source>
-        <target xml:lang="es-ES" state="translated">Esquinas</target>
+        <target xml:lang="es-ES" state="final">Esquinas</target>
         <note>ID: EditTab.Table.Format.Corners</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Format.CornerRadius">
+      <trans-unit id="EditTab.Table.Format.CornerRadius" approved="yes">
         <source xml:lang="en">Corner radius {0}</source>
-        <target xml:lang="es-ES" state="translated">Radio de las esquinas {0}</target>
+        <target xml:lang="es-ES" state="final">Radio de las esquinas {0}</target>
         <note>ID: EditTab.Table.Format.CornerRadius</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.ScopeTabs">
+      <trans-unit id="EditTab.Table.Border.ScopeTabs" approved="yes">
         <source xml:lang="en">Which borders to change</source>
-        <target xml:lang="es-ES" state="translated">Bordes que se van a cambiar</target>
+        <target xml:lang="es-ES" state="final">Bordes que se van a cambiar</target>
         <note>ID: EditTab.Table.Border.ScopeTabs</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Scope.All">
+      <trans-unit id="EditTab.Table.Border.Scope.All" approved="yes">
         <source xml:lang="en">All</source>
-        <target xml:lang="es-ES" state="translated">Todos</target>
+        <target xml:lang="es-ES" state="final">Todos</target>
         <note>ID: EditTab.Table.Border.Scope.All</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Scope.Outer">
+      <trans-unit id="EditTab.Table.Border.Scope.Outer" approved="yes">
         <source xml:lang="en">Outer</source>
-        <target xml:lang="es-ES" state="translated">Exteriores</target>
+        <target xml:lang="es-ES" state="final">Exteriores</target>
         <note>ID: EditTab.Table.Border.Scope.Outer</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Scope.Inner">
+      <trans-unit id="EditTab.Table.Border.Scope.Inner" approved="yes">
         <source xml:lang="en">Inner</source>
-        <target xml:lang="es-ES" state="translated">Interiores</target>
+        <target xml:lang="es-ES" state="final">Interiores</target>
         <note>ID: EditTab.Table.Border.Scope.Inner</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Border.Scope.Brush">
@@ -1205,24 +1220,24 @@
         <target xml:lang="es-ES" state="translated">Estilo del borde</target>
         <note>ID: EditTab.Table.Border.Style.Label</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Style.None">
+      <trans-unit id="EditTab.Table.Border.Style.None" approved="yes">
         <source xml:lang="en">None</source>
-        <target xml:lang="es-ES" state="translated">Ninguno</target>
+        <target xml:lang="es-ES" state="final">Ninguno</target>
         <note>ID: EditTab.Table.Border.Style.None</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Style.Solid">
+      <trans-unit id="EditTab.Table.Border.Style.Solid" approved="yes">
         <source xml:lang="en">Solid</source>
-        <target xml:lang="es-ES" state="translated">Continuo</target>
+        <target xml:lang="es-ES" state="final">Continuo</target>
         <note>ID: EditTab.Table.Border.Style.Solid</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Style.Dashed">
+      <trans-unit id="EditTab.Table.Border.Style.Dashed" approved="yes">
         <source xml:lang="en">Dashed</source>
-        <target xml:lang="es-ES" state="translated">Discontinuo</target>
+        <target xml:lang="es-ES" state="final">Discontinuo</target>
         <note>ID: EditTab.Table.Border.Style.Dashed</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Border.Style.Dotted">
+      <trans-unit id="EditTab.Table.Border.Style.Dotted" approved="yes">
         <source xml:lang="en">Dotted</source>
-        <target xml:lang="es-ES" state="translated">Punteado</target>
+        <target xml:lang="es-ES" state="final">Punteado</target>
         <note>ID: EditTab.Table.Border.Style.Dotted</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Border.Style.Double">
@@ -1242,7 +1257,7 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.SetDest" sil:dynamic="true">
         <source xml:lang="en">Set Destination</source>
-        <target xml:lang="es-ES" state="needs-translation">Set Destination</target>
+        <target xml:lang="es-ES" state="translated">Establecer destino</target>
         <note>ID: EditTab.Toolbox.CanvasTool.SetDest</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.OverlayTool.KeyHints.Drag" sil:dynamic="true" approved="yes">
@@ -1347,7 +1362,7 @@
       </trans-unit>
       <trans-unit id="Topic.Missing">
         <source xml:lang="en">Missing</source>
-        <target xml:lang="es-ES" state="needs-translation">Missing</target>
+        <target xml:lang="es-ES" state="translated">Falta</target>
         <note>ID: Topic.Missing</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.Visibility" approved="yes">
@@ -1442,67 +1457,67 @@
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource">
         <source xml:lang="en">Import .bloomSource File(s)</source>
-        <target xml:lang="es-ES" state="needs-translation">Import .bloomSource File(s)</target>
+        <target xml:lang="es-ES" state="translated">Importar archivo(s) .bloomSource</target>
         <note>ID: CollectionTab.ImportBloomSource</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.ChoiceTitle">
         <source xml:lang="en">Import books</source>
-        <target xml:lang="es-ES" state="needs-translation">Import books</target>
+        <target xml:lang="es-ES" state="translated">Importar libros</target>
         <note>ID: CollectionTab.ImportBloomSource.ChoiceTitle</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.EditChoice">
         <source xml:lang="en">Import for editing</source>
-        <target xml:lang="es-ES" state="needs-translation">Import for editing</target>
+        <target xml:lang="es-ES" state="translated">Importar para editar</target>
         <note>ID: CollectionTab.ImportBloomSource.EditChoice</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.EditChoiceDescription">
         <source xml:lang="en">Preserve everything.</source>
-        <target xml:lang="es-ES" state="needs-translation">Preserve everything.</target>
+        <target xml:lang="es-ES" state="translated">Conservar todo.</target>
         <note>ID: CollectionTab.ImportBloomSource.EditChoiceDescription</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.DerivativeChoice">
         <source xml:lang="en">Import as derivatives — new books based on the originals</source>
-        <target xml:lang="es-ES" state="needs-translation">Import as derivatives — new books based on the originals</target>
+        <target xml:lang="es-ES" state="translated">Importar como derivados: libros nuevos basados en los originales</target>
         <note>ID: CollectionTab.ImportBloomSource.DerivativeChoice</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.DerivativeChoiceDescription">
         <source xml:lang="en">Use a new book ID &amp; make room for new copyright and credits while preserving those of the original.</source>
-        <target xml:lang="es-ES" state="needs-translation">Use a new book ID &amp; make room for new copyright and credits while preserving those of the original.</target>
+        <target xml:lang="es-ES" state="translated">Usar un nuevo ID de libro y dejar espacio para nuevos derechos de autor y créditos, conservando los del original.</target>
         <note>ID: CollectionTab.ImportBloomSource.DerivativeChoiceDescription</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.DuplicatePrompt">
         <source xml:lang="en">Some of these books are already in this collection.</source>
-        <target xml:lang="es-ES" state="needs-translation">Some of these books are already in this collection.</target>
+        <target xml:lang="es-ES" state="translated">Algunos de estos libros ya están en esta colección.</target>
         <note>ID: CollectionTab.ImportBloomSource.DuplicatePrompt</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.Replace">
         <source xml:lang="en">Replace the existing books</source>
-        <target xml:lang="es-ES" state="needs-translation">Replace the existing books</target>
+        <target xml:lang="es-ES" state="translated">Reemplazar los libros existentes</target>
         <note>ID: CollectionTab.ImportBloomSource.Replace</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.ReplaceDescription">
         <source xml:lang="en">The current copies will be overwritten.</source>
-        <target xml:lang="es-ES" state="needs-translation">The current copies will be overwritten.</target>
+        <target xml:lang="es-ES" state="translated">Las copias actuales se sobrescribirán.</target>
         <note>ID: CollectionTab.ImportBloomSource.ReplaceDescription</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.ReplaceNeedsCheckout">
         <source xml:lang="en">All books must be checked out</source>
-        <target xml:lang="es-ES" state="needs-translation">All books must be checked out</target>
+        <target xml:lang="es-ES" state="translated">Todos los libros deben estar retirados por usted</target>
         <note>ID: CollectionTab.ImportBloomSource.ReplaceNeedsCheckout</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.AddCopy">
         <source xml:lang="en">Add them as new copies</source>
-        <target xml:lang="es-ES" state="needs-translation">Add them as new copies</target>
+        <target xml:lang="es-ES" state="translated">Agregarlos como copias nuevas</target>
         <note>ID: CollectionTab.ImportBloomSource.AddCopy</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.AddCopyDescription">
         <source xml:lang="en">The existing books stay as they are.</source>
-        <target xml:lang="es-ES" state="needs-translation">The existing books stay as they are.</target>
+        <target xml:lang="es-ES" state="translated">Los libros existentes se quedan como están.</target>
         <note>ID: CollectionTab.ImportBloomSource.AddCopyDescription</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.Importing">
         <source xml:lang="en">Importing Books</source>
-        <target xml:lang="es-ES" state="needs-translation">Importing Books</target>
+        <target xml:lang="es-ES" state="translated">Importando libros</target>
         <note>ID: CollectionTab.ImportBloomSource.Importing</note>
       </trans-unit>
       <trans-unit id="BookSettings.LockedByBranding" sil:dynamic="true" approved="yes">
@@ -1517,7 +1532,7 @@
       </trans-unit>
       <trans-unit id="BookAndPageSettings.Title" sil:dynamic="true">
         <source xml:lang="en">Book and Page Settings</source>
-        <target xml:lang="es-ES" state="needs-translation">Book and Page Settings</target>
+        <target xml:lang="es-ES" state="translated">Configuración del libro y de la página</target>
         <note>ID: BookAndPageSettings.Title</note>
       </trans-unit>
       <trans-unit id="BookAndPageSettings.BookArea" sil:dynamic="true">
@@ -1537,7 +1552,7 @@
       </trans-unit>
       <trans-unit id="BookAndPageSettings.PageArea.Description" sil:dynamic="true">
         <source xml:lang="en">Page settings apply to the current page.</source>
-        <target xml:lang="es-ES" state="needs-translation">Page settings apply to the current page.</target>
+        <target xml:lang="es-ES" state="translated">La configuración de la página se aplica a la página actual.</target>
         <note>ID: BookAndPageSettings.PageArea.Description</note>
       </trans-unit>
       <trans-unit id="BookAndPageSettings.Colors" sil:dynamic="true">
@@ -1582,12 +1597,12 @@
       </trans-unit>
       <trans-unit id="BookSettings.FullBleed" sil:dynamic="true">
         <source xml:lang="en">Use full bleed page layout</source>
-        <target xml:lang="es-ES" state="needs-translation">Use full bleed page layout</target>
+        <target xml:lang="es-ES" state="translated">Usar diseño de página a sangre</target>
         <note>BookSettings.FullBleed</note>
       </trans-unit>
       <trans-unit id="BookSettings.FullBleed.Description" sil:dynamic="true">
         <source xml:lang="en">Enable full bleed layout for printing. This turns on the [Print Bleed](https://en.wikipedia.org/wiki/Bleed_%28printing%29) indicators on paper layouts. See [Full Bleed Layout](https://docs.bloomlibrary.org/full-bleed) for more information.</source>
-        <target xml:lang="es-ES" state="needs-translation">Enable full bleed layout for printing. This turns on the [Print Bleed](https://en.wikipedia.org/wiki/Bleed_%28printing%29) indicators on paper layouts. See [Full Bleed Layout](https://docs.bloomlibrary.org/full-bleed) for more information.</target>
+        <target xml:lang="es-ES" state="translated">Habilita el diseño a sangría completa para la impresión. Esto activa los indicadores de [sangría de impresión](https://en.wikipedia.org/wiki/Bleed_%28printing%29) en los diseños para papel. Consulte [Diseño a sangría completa](https://docs.bloomlibrary.org/full-bleed) para obtener más información.</target>
         <note>BookSettings.FullBleed.Description</note>
       </trans-unit>
       <trans-unit id="BookSettings.FullBleed.Description.EdgeToEdge" sil:dynamic="true">
@@ -1597,12 +1612,12 @@
       </trans-unit>
       <trans-unit id="BookSettings.ThemeAndLayoutGroupLabel" sil:dynamic="true">
         <source xml:lang="en">Theme &amp; Layout</source>
-        <target xml:lang="es-ES" state="needs-translation">Theme &amp; Layout</target>
+        <target xml:lang="es-ES" state="translated">Tema y diseño</target>
         <note>ID: BookSettings.ThemeAndLayoutGroupLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.LanguagesGroupLabel" sil:dynamic="true">
         <source xml:lang="en">Languages</source>
-        <target xml:lang="es-ES" state="needs-translation">Languages</target>
+        <target xml:lang="es-ES" state="translated">Idiomas</target>
         <note>ID: BookSettings.LanguagesGroupLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.PrintPublishingGroupLabel" sil:dynamic="true">
@@ -1637,7 +1652,7 @@
       </trans-unit>
       <trans-unit id="BookSettings.AllCoverPagesGroupLabel" sil:dynamic="true">
         <source xml:lang="en">All Cover Pages</source>
-        <target xml:lang="es-ES" state="needs-translation">All Cover Pages</target>
+        <target xml:lang="es-ES" state="translated">Todas las páginas de portada</target>
         <note>ID: BookSettings.AllCoverPagesGroupLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.ShowContentLanguage" sil:dynamic="true" approved="yes">
@@ -1662,7 +1677,7 @@
       </trans-unit>
       <trans-unit id="BookSettings.ShowCredits" sil:dynamic="true">
         <source xml:lang="en">Show Credits</source>
-        <target xml:lang="es-ES" state="needs-translation">Show Credits</target>
+        <target xml:lang="es-ES" state="translated">Mostrar créditos</target>
         <note>BookSettings.ShowCredits</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers" sil:dynamic="true" approved="yes">
@@ -1672,32 +1687,32 @@
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Automatic" sil:dynamic="true">
         <source xml:lang="en">(Automatic)</source>
-        <target xml:lang="es-ES" state="needs-translation">(Automatic)</target>
+        <target xml:lang="es-ES" state="translated">(Automático)</target>
         <note>BookSettings.PageNumbers.Automatic</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Left" sil:dynamic="true">
         <source xml:lang="en">Left</source>
-        <target xml:lang="es-ES" state="needs-translation">Left</target>
+        <target xml:lang="es-ES" state="translated">Izquierda</target>
         <note>BookSettings.PageNumbers.Left</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Center" sil:dynamic="true">
         <source xml:lang="en">Center</source>
-        <target xml:lang="es-ES" state="needs-translation">Center</target>
+        <target xml:lang="es-ES" state="translated">Centro</target>
         <note>BookSettings.PageNumbers.Center</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Right" sil:dynamic="true">
         <source xml:lang="en">Right</source>
-        <target xml:lang="es-ES" state="needs-translation">Right</target>
+        <target xml:lang="es-ES" state="translated">Derecha</target>
         <note>BookSettings.PageNumbers.Right</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Hidden" sil:dynamic="true">
         <source xml:lang="en">Hidden</source>
-        <target xml:lang="es-ES" state="needs-translation">Hidden</target>
+        <target xml:lang="es-ES" state="translated">Oculto</target>
         <note>BookSettings.PageNumbers.Hidden</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumberLocationNote" sil:dynamic="true">
         <source xml:lang="en">Note: some Page Themes may not know how to change the location of the Page Number.</source>
-        <target xml:lang="es-ES" state="needs-translation">Note: some Page Themes may not know how to change the location of the Page Number.</target>
+        <target xml:lang="es-ES" state="translated">Nota: es posible que algunos temas de página no puedan cambiar la ubicación del número de página.</target>
         <note>BookSettings.PageNumberLocationNote</note>
       </trans-unit>
       <trans-unit id="BookSettings.Resolution" sil:dynamic="true" approved="yes">
@@ -1737,7 +1752,7 @@
       </trans-unit>
       <trans-unit id="BookSettings.ThemeDisablesOptionsNoticeWithLink" sil:dynamic="true">
         <source xml:lang="en">The selected [Page Theme] does not support the following settings.</source>
-        <target xml:lang="es-ES" state="needs-translation">The selected [Page Theme] does not support the following settings.</target>
+        <target xml:lang="es-ES" state="translated">El [tema de página] seleccionado no admite los siguientes ajustes.</target>
         <note>BookSettings.ThemeDisablesOptionsNoticeWithLink</note>
       </trans-unit>
       <trans-unit id="BookSettings.EdgeToEdgeNeedsFullBleed" sil:dynamic="true" translate="no">
@@ -1747,7 +1762,7 @@
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.Custom.DisabledForLegacyTheme.Message" sil:dynamic="true">
         <source xml:lang="en">This feature requires a newer [Page Theme].</source>
-        <target xml:lang="es-ES" state="needs-translation">This feature requires a newer [Page Theme].</target>
+        <target xml:lang="es-ES" state="translated">Esta función requiere un [tema de página] más reciente.</target>
         <note>ID: EditTab.CustomCover.Custom.DisabledForLegacyTheme.Message</note>
       </trans-unit>
       <trans-unit id="BookSettings.AdvancedLayoutLabel" sil:dynamic="true">
@@ -1757,17 +1772,17 @@
       </trans-unit>
       <trans-unit id="BookSettings.Gutter.DefaultLabel" sil:dynamic="true">
         <source xml:lang="en">Default (set by Theme)</source>
-        <target xml:lang="es-ES" state="needs-translation">Default (set by Theme)</target>
+        <target xml:lang="es-ES" state="translated">Por defecto (establecido por tema)</target>
         <note>BookSettings.Gutter.DefaultLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.Gutter.Description" sil:dynamic="true">
         <source xml:lang="en">Extra space between pages near the book spine. Increase this for books with many pages to ensure text isn't lost in the binding. This gap is applied to each side of the spine.</source>
-        <target xml:lang="es-ES" state="needs-translation">Extra space between pages near the book spine. Increase this for books with many pages to ensure text isn't lost in the binding. This gap is applied to each side of the spine.</target>
+        <target xml:lang="es-ES" state="translated">Espacio adicional entre las páginas cerca del lomo del libro. Auméntelo en libros con muchas páginas para que el texto no se pierda en la encuadernación. Este espacio se aplica a cada lado del lomo.</target>
         <note>BookSettings.Gutter.Description</note>
       </trans-unit>
       <trans-unit id="BookSettings.Gutter.Label" sil:dynamic="true">
         <source xml:lang="en">Page Gutter</source>
-        <target xml:lang="es-ES" state="needs-translation">Page Gutter</target>
+        <target xml:lang="es-ES" state="translated">Medianil</target>
         <note>BookSettings.Gutter.Label</note>
       </trans-unit>
       <trans-unit id="BookSettings.TopLevelTextPaddingLabel" sil:dynamic="true">
@@ -1797,12 +1812,12 @@
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.OtherLanguages">
         <source xml:lang="en">Other Languages</source>
-        <target xml:lang="es-ES" state="needs-translation">Other Languages</target>
+        <target xml:lang="es-ES" state="translated">Otros idiomas</target>
         <note>ID: BookSettings.Fonts.OtherLanguages</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.MaybeProblematic">
         <source xml:lang="en">The Bloom file for this book also has some text in other languages. Please ignore any warnings here unless you plan to publish the book with these languages.</source>
-        <target xml:lang="es-ES" state="needs-translation">The Bloom file for this book also has some text in other languages. Please ignore any warnings here unless you plan to publish the book with these languages.</target>
+        <target xml:lang="es-ES" state="translated">El archivo de Bloom de este libro también tiene algo de texto en otros idiomas. Ignore cualquier advertencia que aparezca aquí, a menos que piense publicar el libro con estos idiomas.</target>
         <note>ID: BookSettings.Fonts.MaybeProblematic</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.TableDescription" sil:dynamic="true">
@@ -1842,7 +1857,7 @@
       </trans-unit>
       <trans-unit id="PageLayout.CustomXMatterPage">
         <source xml:lang="en">Customized Front and Back Matter Page Layout</source>
-        <target xml:lang="es-ES" state="needs-translation">Customized Front and Back Matter Page Layout</target>
+        <target xml:lang="es-ES" state="translated">Diseño de página personalizado del material preliminar y final</target>
         <note>ID: PageLayout.CustomXMatterPage</note>
       </trans-unit>
       <trans-unit id="AppearanceTheme.default" sil:dynamic="true" approved="yes">
@@ -1886,282 +1901,282 @@
       </trans-unit>
       <trans-unit id="UseTalkingBookTool">
         <source xml:lang="en">Use Talking Book Tool</source>
-        <target xml:lang="es-ES" state="needs-translation">Use Talking Book Tool</target>
+        <target xml:lang="es-ES" state="translated">Usar la Herramienta de Audiolibros</target>
         <note>ID: UseTalkingBookTool</note>
       </trans-unit>
       <trans-unit id="ARecording">
         <source xml:lang="en">A Recording</source>
-        <target xml:lang="es-ES" state="needs-translation">A Recording</target>
+        <target xml:lang="es-ES" state="translated">Una grabación</target>
         <note>ID: ARecording</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ChooseBooksDialog.Title">
         <source xml:lang="en">Choose Books</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose Books</target>
+        <target xml:lang="es-ES" state="translated">Elegir libros</target>
         <note>ID: PublishTab.Apps.ChooseBooksDialog.Title</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.CustomizeButton">
         <source xml:lang="en">Customize...</source>
-        <target xml:lang="es-ES" state="needs-translation">Customize...</target>
+        <target xml:lang="es-ES" state="translated">Personalizar...</target>
         <note>ID: PublishTab.Apps.CustomizeButton</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.CustomizeButton.ValidationMessage">
         <source xml:lang="en">Required or invalid settings: %0.</source>
-        <target xml:lang="es-ES" state="needs-translation">Required or invalid settings: %0.</target>
+        <target xml:lang="es-ES" state="translated">Configuraciones obligatorias o no válidas: %0.</target>
         <note>ID: PublishTab.Apps.CustomizeButton.ValidationMessage</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareButton">
         <source xml:lang="en">Prepare</source>
-        <target xml:lang="es-ES" state="needs-translation">Prepare</target>
+        <target xml:lang="es-ES" state="translated">Preparar</target>
         <note>ID: PublishTab.Apps.PrepareButton</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.BuildToolsInstalled">
         <source xml:lang="en">Install build tools</source>
-        <target xml:lang="es-ES" state="needs-translation">Install build tools</target>
+        <target xml:lang="es-ES" state="translated">Instalar las herramientas de compilación</target>
         <note>ID: PublishTab.Apps.PrepareStepper.BuildToolsInstalled</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.InstallerAvailable">
         <source xml:lang="en">Get installer</source>
-        <target xml:lang="es-ES" state="needs-translation">Get installer</target>
+        <target xml:lang="es-ES" state="translated">Obtener el instalador</target>
         <note>ID: PublishTab.Apps.PrepareStepper.InstallerAvailable</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.ProjectCreated">
         <source xml:lang="en">Create project</source>
-        <target xml:lang="es-ES" state="needs-translation">Create project</target>
+        <target xml:lang="es-ES" state="translated">Crear el proyecto</target>
         <note>ID: PublishTab.Apps.PrepareStepper.ProjectCreated</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.RabInstalled">
         <source xml:lang="en">Run installer</source>
-        <target xml:lang="es-ES" state="needs-translation">Run installer</target>
+        <target xml:lang="es-ES" state="translated">Ejecutar el instalador</target>
         <note>ID: PublishTab.Apps.PrepareStepper.RabInstalled</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.SigningKeyReady">
         <source xml:lang="en">Create signing key</source>
-        <target xml:lang="es-ES" state="needs-translation">Create signing key</target>
+        <target xml:lang="es-ES" state="translated">Crear la clave de firma</target>
         <note>ID: PublishTab.Apps.PrepareStepper.SigningKeyReady</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.CheckingDevice">
         <source xml:lang="en">Checking for connected phone</source>
-        <target xml:lang="es-ES" state="needs-translation">Checking for connected phone</target>
+        <target xml:lang="es-ES" state="translated">Comprobando si hay un teléfono conectado</target>
         <note>ID: PublishTab.Apps.Progress.CheckingDevice</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.InstallingOnPhone">
         <source xml:lang="en">Installing app on phone</source>
-        <target xml:lang="es-ES" state="needs-translation">Installing app on phone</target>
+        <target xml:lang="es-ES" state="translated">Instalando la aplicación en el teléfono</target>
         <note>ID: PublishTab.Apps.Progress.InstallingOnPhone</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.LaunchingOnPhone">
         <source xml:lang="en">Launching app on phone</source>
-        <target xml:lang="es-ES" state="needs-translation">Launching app on phone</target>
+        <target xml:lang="es-ES" state="translated">Abriendo la aplicación en el teléfono</target>
         <note>ID: PublishTab.Apps.Progress.LaunchingOnPhone</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingHelpLink">
         <source xml:lang="en">How to set up your Android phone</source>
-        <target xml:lang="es-ES" state="needs-translation">How to set up your Android phone</target>
+        <target xml:lang="es-ES" state="translated">Cómo configurar su teléfono Android</target>
         <note>ID: PublishTab.Apps.UsbDebuggingHelpLink</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.WhatsNext">
         <source xml:lang="en">What&apos;s Next?</source>
-        <target xml:lang="es-ES" state="needs-translation">What's Next?</target>
+        <target xml:lang="es-ES" state="translated">¿Qué sigue?</target>
         <note>ID: PublishTab.Apps.WhatsNext</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.WhatsNext.Explanation">
         <source xml:lang="en">Actually publishing your app to the Android App Store requires several more steps. In the near future we hope to expand Bloom to help with that part of the process.</source>
-        <target xml:lang="es-ES" state="needs-translation">Actually publishing your app to the Android App Store requires several more steps. In the near future we hope to expand Bloom to help with that part of the process.</target>
+        <target xml:lang="es-ES" state="translated">Para publicar su aplicación en la tienda de aplicaciones de Android se requieren varios pasos más. En un futuro próximo, esperamos ampliar Bloom para ayudarle con esa parte del proceso.</target>
         <note>ID: PublishTab.Apps.WhatsNext.Explanation</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.Title">
         <source xml:lang="en">App Settings</source>
-        <target xml:lang="es-ES" state="needs-translation">App Settings</target>
+        <target xml:lang="es-ES" state="translated">Configuración de la aplicación</target>
         <note>ID: PublishTab.Apps.SettingsDialog.Title</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.BasicsGroup">
         <source xml:lang="en">Basics</source>
-        <target xml:lang="es-ES" state="needs-translation">Basics</target>
+        <target xml:lang="es-ES" state="translated">Datos básicos</target>
         <note>ID: PublishTab.Apps.SettingsDialog.BasicsGroup</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.AppearanceGroup">
         <source xml:lang="en">Appearance</source>
-        <target xml:lang="es-ES" state="needs-translation">Appearance</target>
+        <target xml:lang="es-ES" state="translated">Apariencia</target>
         <note>ID: PublishTab.Apps.SettingsDialog.AppearanceGroup</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.AppName">
         <source xml:lang="en">App Name</source>
-        <target xml:lang="es-ES" state="needs-translation">App Name</target>
+        <target xml:lang="es-ES" state="translated">Nombre de la aplicación</target>
         <note>ID: PublishTab.Apps.SettingsDialog.AppName</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.ColorScheme">
         <source xml:lang="en">Color Scheme</source>
-        <target xml:lang="es-ES" state="needs-translation">Color Scheme</target>
+        <target xml:lang="es-ES" state="translated">Combinación de colores</target>
         <note>ID: PublishTab.Apps.SettingsDialog.ColorScheme</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.PackageName">
         <source xml:lang="en">Package Name</source>
-        <target xml:lang="es-ES" state="needs-translation">Package Name</target>
+        <target xml:lang="es-ES" state="translated">Nombre del paquete</target>
         <note>ID: PublishTab.Apps.SettingsDialog.PackageName</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.Icon">
         <source xml:lang="en">Icon</source>
-        <target xml:lang="es-ES" state="needs-translation">Icon</target>
+        <target xml:lang="es-ES" state="translated">Ícono</target>
         <note>ID: PublishTab.Apps.SettingsDialog.Icon</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.Icon.Current">
         <source xml:lang="en">Current icon</source>
-        <target xml:lang="es-ES" state="needs-translation">Current icon</target>
+        <target xml:lang="es-ES" state="translated">Ícono actual</target>
         <note>ID: PublishTab.Apps.SettingsDialog.Icon.Current</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.Copyright">
         <source xml:lang="en">Copyright</source>
-        <target xml:lang="es-ES" state="needs-translation">Copyright</target>
+        <target xml:lang="es-ES" state="translated">Derechos de autor</target>
         <note>ID: PublishTab.Apps.SettingsDialog.Copyright</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.About">
         <source xml:lang="en">About</source>
-        <target xml:lang="es-ES" state="needs-translation">About</target>
+        <target xml:lang="es-ES" state="translated">Acerca de</target>
         <note>ID: PublishTab.Apps.SettingsDialog.About</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.IconChooseTitle">
         <source xml:lang="en">Choose App Icon</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose App Icon</target>
+        <target xml:lang="es-ES" state="translated">Elegir el ícono de la aplicación</target>
         <note>ID: PublishTab.Apps.SettingsDialog.IconChooseTitle</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.PackageName.Description">
         <source xml:lang="en">Template: org.&lt;yourorg&gt;.&lt;language-code&gt;.&lt;appname&gt;. E.g. org.sil.xyz.stories. For additional help please contact the Digital Publishing Department of your organization.</source>
-        <target xml:lang="es-ES" state="needs-translation">Template: org.&lt;yourorg&gt;.&lt;language-code&gt;.&lt;appname&gt;. E.g. org.sil.xyz.stories. For additional help please contact the Digital Publishing Department of your organization.</target>
+        <target xml:lang="es-ES" state="translated">Plantilla: org.&lt;suorganización&gt;.&lt;código-de-idioma&gt;.&lt;nombredelaaplicación&gt;. Por ejemplo: org.sil.xyz.stories. Si necesita más ayuda, póngase en contacto con el Departamento de Publicación Digital de su organización.</target>
         <note>ID: PublishTab.Apps.SettingsDialog.PackageName.Description</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.PackageName.Invalid">
         <source xml:lang="en">Use a lowercase dot-separated package name with no spaces, like org.sil.sample.</source>
-        <target xml:lang="es-ES" state="needs-translation">Use a lowercase dot-separated package name with no spaces, like org.sil.sample.</target>
+        <target xml:lang="es-ES" state="translated">Use un nombre de paquete en minúsculas, separado por puntos y sin espacios, como org.sil.sample.</target>
         <note>ID: PublishTab.Apps.SettingsDialog.PackageName.Invalid</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.ReadingAppBuilder">
         <source xml:lang="en">Reading App Builder</source>
-        <target xml:lang="es-ES" state="needs-translation">Reading App Builder</target>
+        <target xml:lang="es-ES" state="translated">Reading App Builder</target>
         <note>ID: PublishTab.Apps.SettingsDialog.ReadingAppBuilder</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.MoreSettings">
         <source xml:lang="en">More Settings</source>
-        <target xml:lang="es-ES" state="needs-translation">More Settings</target>
+        <target xml:lang="es-ES" state="translated">Más ajustes</target>
         <note>ID: PublishTab.Apps.SettingsDialog.MoreSettings</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.StartingReadingAppBuilder">
         <source xml:lang="en">Starting Reading App Builder...</source>
-        <target xml:lang="es-ES" state="needs-translation">Starting Reading App Builder...</target>
+        <target xml:lang="es-ES" state="translated">Iniciando Reading App Builder...</target>
         <note>ID: PublishTab.Apps.SettingsDialog.StartingReadingAppBuilder</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.RunRAB.Description">
         <source xml:lang="en">Use this to do more customization of your app. Make sure to click Save and quit Reading App Builder before returning to Bloom.</source>
-        <target xml:lang="es-ES" state="needs-translation">Use this to do more customization of your app. Make sure to click Save and quit Reading App Builder before returning to Bloom.</target>
+        <target xml:lang="es-ES" state="translated">Use esto para personalizar más su aplicación. Asegúrese de guardar los cambios (Save) y salir de Reading App Builder antes de regresar a Bloom.</target>
         <note>ID: PublishTab.Apps.SettingsDialog.RunRAB.Description</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ShowApkInFileExplorer">
         <source xml:lang="en">Show App (.apk) in File Explorer</source>
-        <target xml:lang="es-ES" state="needs-translation">Show App (.apk) in File Explorer</target>
+        <target xml:lang="es-ES" state="translated">Mostrar la aplicación (.apk) en el Explorador de Archivos</target>
         <note>ID: PublishTab.Apps.ShowApkInFileExplorer</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.BannerTitle">
         <source xml:lang="en">Build Android Apps</source>
-        <target xml:lang="es-ES" state="needs-translation">Build Android Apps</target>
+        <target xml:lang="es-ES" state="translated">Generar aplicaciones Android</target>
         <note>ID: PublishTab.Apps.BannerTitle</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps">
         <source xml:lang="en">Apps</source>
-        <target xml:lang="es-ES" state="needs-translation">Apps</target>
+        <target xml:lang="es-ES" state="translated">Aplicaciones</target>
         <note>ID: PublishTab.Apps</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps-tooltip" sil:dynamic="true">
         <source xml:lang="en">Create an app that you can install on your Android phone, share with others, and publish on the Google Play Store.</source>
-        <target xml:lang="es-ES" state="needs-translation">Create an app that you can install on your Android phone, share with others, and publish on the Google Play Store.</target>
+        <target xml:lang="es-ES" state="translated">Cree una aplicación que puede instalar en su teléfono Android, compartir con otras personas y publicar en Google Play Store.</target>
         <note>ID: PublishTab.Apps-tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Build">
         <source xml:lang="en">Build</source>
-        <target xml:lang="es-ES" state="needs-translation">Build</target>
+        <target xml:lang="es-ES" state="translated">Compilar</target>
         <note>ID: PublishTab.Apps.Build</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Build.DoneTooltip">
         <source xml:lang="en">The app is already up to date. You only need to build again after you change books or settings.</source>
-        <target xml:lang="es-ES" state="needs-translation">The app is already up to date. You only need to build again after you change books or settings.</target>
+        <target xml:lang="es-ES" state="translated">La aplicación ya está actualizada. Solo necesita generarla de nuevo después de cambiar los libros o la configuración.</target>
         <note>ID: PublishTab.Apps.Build.DoneTooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Build.NeedsPrepareTooltip">
         <source xml:lang="en">Run Prepare before building the app.</source>
-        <target xml:lang="es-ES" state="needs-translation">Run Prepare before building the app.</target>
+        <target xml:lang="es-ES" state="translated">Ejecute "Preparar" antes de generar la aplicación.</target>
         <note>ID: PublishTab.Apps.Build.NeedsPrepareTooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Build.Tooltip">
         <source xml:lang="en">Build a new APK from the current settings and selected books.</source>
-        <target xml:lang="es-ES" state="needs-translation">Build a new APK from the current settings and selected books.</target>
+        <target xml:lang="es-ES" state="translated">Generar un nuevo APK con la configuración actual y los libros seleccionados.</target>
         <note>ID: PublishTab.Apps.Build.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ChooseBooks">
         <source xml:lang="en">Choose Books...</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose Books...</target>
+        <target xml:lang="es-ES" state="translated">Elegir libros...</target>
         <note>ID: PublishTab.Apps.ChooseBooks</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ChooseBooks.Tooltip">
         <source xml:lang="en">Choose which books to include in the app and the order they should appear.</source>
-        <target xml:lang="es-ES" state="needs-translation">Choose which books to include in the app and the order they should appear.</target>
+        <target xml:lang="es-ES" state="translated">Elija qué libros incluir en la aplicación y el orden en que deben aparecer.</target>
         <note>ID: PublishTab.Apps.ChooseBooks.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.BuildingAndroidApp">
         <source xml:lang="en">Building Android app</source>
-        <target xml:lang="es-ES" state="needs-translation">Building Android app</target>
+        <target xml:lang="es-ES" state="translated">Generando la aplicación Android</target>
         <note>ID: PublishTab.Apps.Progress.BuildingAndroidApp</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.Complete">
         <source xml:lang="en">Done</source>
-        <target xml:lang="es-ES" state="needs-translation">Done</target>
+        <target xml:lang="es-ES" state="translated">Terminado</target>
         <note>ID: PublishTab.Apps.Progress.Complete</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.CreatingProject">
         <source xml:lang="en">Creating Reading App Builder project</source>
-        <target xml:lang="es-ES" state="needs-translation">Creating Reading App Builder project</target>
+        <target xml:lang="es-ES" state="translated">Creando el proyecto de Reading App Builder</target>
         <note>ID: PublishTab.Apps.Progress.CreatingProject</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.ExportingBloompubs">
         <source xml:lang="en">Creating BloomPUBs</source>
-        <target xml:lang="es-ES" state="needs-translation">Creating BloomPUBs</target>
+        <target xml:lang="es-ES" state="translated">Creando BloomPUBs</target>
         <note>ID: PublishTab.Apps.Progress.ExportingBloompubs</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.FinalizingApk">
         <source xml:lang="en">Finalizing APK</source>
-        <target xml:lang="es-ES" state="needs-translation">Finalizing APK</target>
+        <target xml:lang="es-ES" state="translated">Finalizando el APK</target>
         <note>ID: PublishTab.Apps.Progress.FinalizingApk</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.GeneratingSigningKey">
         <source xml:lang="en">Generating signing key</source>
-        <target xml:lang="es-ES" state="needs-translation">Generating signing key</target>
+        <target xml:lang="es-ES" state="translated">Generando la clave de firma</target>
         <note>ID: PublishTab.Apps.Progress.GeneratingSigningKey</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.PreparingBuild">
         <source xml:lang="en">Preparing build</source>
-        <target xml:lang="es-ES" state="needs-translation">Preparing build</target>
+        <target xml:lang="es-ES" state="translated">Preparando la generación de la aplicación</target>
         <note>ID: PublishTab.Apps.Progress.PreparingBuild</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.PreparingWorkspace">
         <source xml:lang="en">Preparing workspace</source>
-        <target xml:lang="es-ES" state="needs-translation">Preparing workspace</target>
+        <target xml:lang="es-ES" state="translated">Preparando el espacio de trabajo</target>
         <note>ID: PublishTab.Apps.Progress.PreparingWorkspace</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.UpdatingProject">
         <source xml:lang="en">Updating Reading App Builder project</source>
-        <target xml:lang="es-ES" state="needs-translation">Updating Reading App Builder project</target>
+        <target xml:lang="es-ES" state="translated">Actualizando el proyecto de Reading App Builder</target>
         <note>ID: PublishTab.Apps.Progress.UpdatingProject</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ReadingAppBuilderSite">
         <source xml:lang="en">Reading App Builder website</source>
-        <target xml:lang="es-ES" state="needs-translation">Reading App Builder website</target>
+        <target xml:lang="es-ES" state="translated">Sitio web de Reading App Builder</target>
         <note>ID: PublishTab.Apps.ReadingAppBuilderSite</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsButton.Tooltip">
         <source xml:lang="en">Edit the Reading App Builder app settings for this collection.</source>
-        <target xml:lang="es-ES" state="needs-translation">Edit the Reading App Builder app settings for this collection.</target>
+        <target xml:lang="es-ES" state="translated">Editar la configuración de la aplicación de Reading App Builder para esta colección.</target>
         <note>ID: PublishTab.Apps.SettingsButton.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareRequiredTooltip">
         <source xml:lang="en">Run Prepare before using this step.</source>
-        <target xml:lang="es-ES" state="needs-translation">Run Prepare before using this step.</target>
+        <target xml:lang="es-ES" state="translated">Ejecute "Preparar" antes de usar este paso.</target>
         <note>ID: PublishTab.Apps.PrepareRequiredTooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.RabUpdateNeeded" translate="no">
@@ -2171,162 +2186,157 @@
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Prepare.DoneTooltip">
         <source xml:lang="en">The Reading App Builder project is already prepared for this collection.</source>
-        <target xml:lang="es-ES" state="needs-translation">The Reading App Builder project is already prepared for this collection.</target>
+        <target xml:lang="es-ES" state="translated">El proyecto de Reading App Builder ya está preparado para esta colección.</target>
         <note>ID: PublishTab.Apps.Prepare.DoneTooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Prepare.TooltipBloomAppData">
         <source xml:lang="en">Create the Reading App Builder project in this collection's Bloom App Data folder.</source>
-        <target xml:lang="es-ES" state="needs-translation">Create the Reading App Builder project in this collection's Bloom App Data folder.</target>
+        <target xml:lang="es-ES" state="translated">Crear el proyecto de Reading App Builder en la carpeta Bloom App Data de esta colección.</target>
         <note>ID: PublishTab.Apps.Prepare.TooltipBloomAppData</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.TryOnPhone">
         <source xml:lang="en">Try on phone</source>
-        <target xml:lang="es-ES" state="needs-translation">Try on phone</target>
+        <target xml:lang="es-ES" state="translated">Probar en el teléfono</target>
         <note>ID: PublishTab.Apps.TryOnPhone</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.TryOnPhone.Tooltip">
         <source xml:lang="en">Load and run the app on your phone. First enable USB Debugging on the phone and connect it with a USB cable.</source>
-        <target xml:lang="es-ES" state="needs-translation">Load and run the app on your phone. First enable USB Debugging on the phone and connect it with a USB cable.</target>
+        <target xml:lang="es-ES" state="translated">Cargue y ejecute la aplicación en su teléfono. Primero active la Depuración por USB en el teléfono y conéctelo con un cable USB.</target>
         <note>ID: PublishTab.Apps.TryOnPhone.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ApkSize.Text">
         <source xml:lang="en">Actual app size is %0.</source>
-        <target xml:lang="es-ES" state="needs-translation">Actual app size is %0.</target>
+        <target xml:lang="es-ES" state="translated">El tamaño real de la aplicación es %0.</target>
         <note>ID: PublishTab.Apps.ApkSize.Text</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.OverheadLabel">
         <source xml:lang="en">App overhead</source>
-        <target xml:lang="es-ES" state="needs-translation">App overhead</target>
+        <target xml:lang="es-ES" state="translated">Tamaño base de la aplicación</target>
         <note>ID: PublishTab.Apps.SizeEstimate.OverheadLabel</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimit">
         <source xml:lang="en">This estimate is above the %0 Android app size limit. Choose fewer books or smaller books.</source>
-        <target xml:lang="es-ES" state="needs-translation">This estimate is above the %0 Android app size limit. Choose fewer books or smaller books.</target>
+        <target xml:lang="es-ES" state="translated">Esta estimación supera el límite de tamaño de %0 para aplicaciones Android. Elija menos libros o libros más pequeños.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.OverLimit</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.Total">
         <source xml:lang="en">Apps have a maximum size of about %1. The current estimate for this app is %0.</source>
-        <target xml:lang="es-ES" state="needs-translation">Apps have a maximum size of about %1. The current estimate for this app is %0.</target>
+        <target xml:lang="es-ES" state="translated">Las aplicaciones tienen un tamaño máximo de aproximadamente %1. La estimación actual para esta aplicación es %0.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.Total</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimitWithEstimates">
         <source xml:lang="en">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</source>
-        <target xml:lang="es-ES" state="needs-translation">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</target>
+        <target xml:lang="es-ES" state="translated">Esta estimación supera el límite de tamaño de %0 para aplicaciones Android, pero los tamaños de algunos libros son solo estimaciones. Mida los libros para saberlo con certeza, o elija menos libros o libros más pequeños.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.OverLimitWithEstimates</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.MeasuredCount">
         <source xml:lang="en">%0 of %1 books have been measured. The striped ones are estimates.</source>
-        <target xml:lang="es-ES" state="needs-translation">%0 of %1 books have been measured. The striped ones are estimates.</target>
+        <target xml:lang="es-ES" state="translated">Se han medido %0 de %1 libros. Los que tienen rayas son estimaciones.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.MeasuredCount</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.ActualSuffix">
         <source xml:lang="en">(actual)</source>
-        <target xml:lang="es-ES" state="needs-translation">(actual)</target>
+        <target xml:lang="es-ES" state="translated">(real)</target>
         <note>ID: PublishTab.Apps.SizeEstimate.ActualSuffix</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.EstimateSuffix">
         <source xml:lang="en">(estimate)</source>
-        <target xml:lang="es-ES" state="needs-translation">(estimate)</target>
+        <target xml:lang="es-ES" state="translated">(estimado)</target>
         <note>ID: PublishTab.Apps.SizeEstimate.EstimateSuffix</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.MeasureBooks">
         <source xml:lang="en">Measure exact sizes</source>
-        <target xml:lang="es-ES" state="needs-translation">Measure exact sizes</target>
+        <target xml:lang="es-ES" state="translated">Medir los tamaños exactos</target>
         <note>ID: PublishTab.Apps.MeasureBooks</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.MeasureBooks.Tooltip">
         <source xml:lang="en">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</source>
-        <target xml:lang="es-ES" state="needs-translation">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</target>
+        <target xml:lang="es-ES" state="translated">Cree ahora los archivos BloomPUB de los libros de la aplicación para que se muestren sus tamaños exactos. "Generar" también los usará.</target>
         <note>ID: PublishTab.Apps.MeasureBooks.Tooltip</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.FailedToAddImage">
         <source xml:lang="en">Sorry, there was a problem adding the image.</source>
-        <target xml:lang="es-ES" state="needs-translation">Sorry, there was a problem adding the image.</target>
+        <target xml:lang="es-ES" state="translated">Lo sentimos, hubo un problema al agregar la imagen.</target>
         <note>ID: ImageLibrary.FailedToAddImage</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.AboutOpenVerse">
-        <source xml:lang="en">About Openverse</source>
-        <target xml:lang="es-ES" state="needs-translation">About Openverse</target>
-        <note>ID: ImageLibrary.AboutOpenVerse</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.Disclaimer">
         <source xml:lang="en">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</source>
-        <target xml:lang="es-ES" state="needs-translation">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</target>
+        <target xml:lang="es-ES" state="translated">Estas imágenes no son de Bloom ni de SIL. Esta herramienta solicita imágenes aptas para todo público. Sin embargo, no podemos garantizar que todas las imágenes sean inofensivas.</target>
         <note>ID: ImageLibrary.Disclaimer</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.MoreInfo">
-        <source xml:lang="en">More info</source>
-        <target xml:lang="es-ES" state="needs-translation">More info</target>
-        <note>ID: ImageLibrary.MoreInfo</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.OpenVerseDescription">
-        <source xml:lang="en">Openverse searches multiple public repositories for CC-licensed and public domain works.</source>
-        <target xml:lang="es-ES" state="needs-translation">Openverse searches multiple public repositories for CC-licensed and public domain works.</target>
-        <note>ID: ImageLibrary.OpenVerseDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutArtOfReading">
         <source xml:lang="en">About Art of Reading</source>
-        <target xml:lang="es-ES" state="needs-translation">About Art of Reading</target>
+        <target xml:lang="es-ES" state="translated">Acerca de Art of Reading</target>
         <note>ID: ImageLibrary.AboutArtOfReading</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutPixabay">
         <source xml:lang="en">About Pixabay</source>
-        <target xml:lang="es-ES" state="needs-translation">About Pixabay</target>
+        <target xml:lang="es-ES" state="translated">Acerca de Pixabay</target>
         <note>ID: ImageLibrary.AboutPixabay</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ArtOfReadingDescription">
         <source xml:lang="en">International Illustrations: Art of Reading 3.0 is a collection of over 11,000 images. The collection is designed for use in the preparation of a wide variety of literacy and educational materials, such as shellbooks, primers, news-sheets, posters, and other culturally appropriate materials. These images are black and white line drawings collected from SIL and national artists from around the world.</source>
-        <target xml:lang="es-ES" state="needs-translation">International Illustrations: Art of Reading 3.0 is a collection of over 11,000 images. The collection is designed for use in the preparation of a wide variety of literacy and educational materials, such as shellbooks, primers, news-sheets, posters, and other culturally appropriate materials. These images are black and white line drawings collected from SIL and national artists from around the world.</target>
+        <target xml:lang="es-ES" state="translated">International Illustrations: Art of Reading 3.0 es una colección de más de 11,000 imágenes. La colección está diseñada para usarse en la preparación de una amplia variedad de materiales educativos y de alfabetización, como libros prediseñados, cartillas, boletines, afiches y otros materiales culturalmente apropiados. Estas imágenes son dibujos de líneas en blanco y negro recopilados de artistas de SIL y artistas nacionales de todo el mundo.</target>
         <note>ID: ImageLibrary.ArtOfReadingDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ArtOfReadingNotReadyInstructions">
         <source xml:lang="en">To get Art of Reading images, you need to:</source>
-        <target xml:lang="es-ES" state="needs-translation">To get Art of Reading images, you need to:</target>
+        <target xml:lang="es-ES" state="translated">Para obtener las imágenes de Art of Reading, necesita:</target>
         <note>ID: ImageLibrary.ArtOfReadingNotReadyInstructions</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.DownloadArtOfReading">
         <source xml:lang="en">Download and install the Art of Reading Installer</source>
-        <target xml:lang="es-ES" state="needs-translation">Download and install the Art of Reading Installer</target>
+        <target xml:lang="es-ES" state="translated">Descargar e instalar el instalador de Art of Reading</target>
         <note>ID: ImageLibrary.DownloadArtOfReading</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ImageCount">
         <source xml:lang="en">{0} images</source>
-        <target xml:lang="es-ES" state="needs-translation">{0} images</target>
+        <target xml:lang="es-ES" state="translated">{0} imágenes</target>
         <note>ID: ImageLibrary.ImageCount</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.NoMatchesFound">
         <source xml:lang="en">No matches found</source>
-        <target xml:lang="es-ES" state="needs-translation">No matches found</target>
+        <target xml:lang="es-ES" state="translated">No se encontraron coincidencias</target>
         <note>ID: ImageLibrary.NoMatchesFound</note>
+      </trans-unit>
+      <trans-unit id="Account.SignInToUseFeature">
+        <source xml:lang="en">To use this feature you need to be signed into Bloom.</source>
+        <target xml:lang="es-ES" state="translated">Para usar esta función, debe haber iniciado sesión en Bloom.</target>
+        <note>ID: Account.SignInToUseFeature</note>
+      </trans-unit>
+      <trans-unit id="Account.SignIn">
+        <source xml:lang="en">Sign In</source>
+        <target xml:lang="es-ES" state="translated">Iniciar sesión</target>
+        <note>ID: Account.SignIn</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PhotogrIllustrator">
         <source xml:lang="en">Photographer/Illustrator:</source>
-        <target xml:lang="es-ES" state="needs-translation">Photographer/Illustrator:</target>
+        <target xml:lang="es-ES" state="translated">Fotógrafo/Ilustrador:</target>
         <note>ID: ImageLibrary.PhotogrIllustrator</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayDescription">
         <source xml:lang="en">Pixabay is a large collection of images that may be used for free without attribution.</source>
-        <target xml:lang="es-ES" state="needs-translation">Pixabay is a large collection of images that may be used for free without attribution.</target>
+        <target xml:lang="es-ES" state="translated">Pixabay es una gran colección de imágenes que se pueden usar gratis sin atribución.</target>
         <note>ID: ImageLibrary.PixabayDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.QuitAndRerunBloom">
         <source xml:lang="en">Quit and re-run Bloom</source>
-        <target xml:lang="es-ES" state="needs-translation">Quit and re-run Bloom</target>
+        <target xml:lang="es-ES" state="translated">Salir de Bloom y volver a ejecutarlo</target>
         <note>ID: ImageLibrary.QuitAndRerunBloom</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.Refresh">
         <source xml:lang="en">Refresh</source>
-        <target xml:lang="es-ES" state="needs-translation">Refresh</target>
+        <target xml:lang="es-ES" state="translated">Actualizar</target>
         <note>ID: ImageLibrary.Refresh</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.Source">
         <source xml:lang="en">Source</source>
-        <target xml:lang="es-ES" state="needs-translation">Source</target>
+        <target xml:lang="es-ES" state="translated">Fuente</target>
         <note>ID: ImageLibrary.Source</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ThisPage">
         <source xml:lang="en">this page</source>
-        <target xml:lang="es-ES" state="needs-translation">this page</target>
+        <target xml:lang="es-ES" state="translated">esta página</target>
         <note>ID: ImageLibrary.ThisPage</note>
       </trans-unit>
       <trans-unit id="Common.Dimensions" translate="no">
@@ -2341,7 +2351,7 @@
       </trans-unit>
       <trans-unit id="BookProcessor.HousekeepingMessage">
         <source xml:lang="en">Please wait while Bloom does some housekeeping on your book...</source>
-        <target xml:lang="es-ES" state="needs-translation">Please wait while Bloom does some housekeeping on your book...</target>
+        <target xml:lang="es-ES" state="translated">Espere mientras Bloom hace algunas tareas de mantenimiento en su libro...</target>
         <note>ID: BookProcessor.HousekeepingMessage</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.AppTitle" approved="yes">
@@ -2458,6 +2468,11 @@
         <source xml:lang="en">Pixel Toy</source>
         <target xml:lang="es-ES" state="translated">Juego de píxeles</target>
         <note>ID: AiImageEditor.ArtStyle.pixel-toy.Name</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.ArtStyle.print-black-and-white.Name">
+        <source xml:lang="en">Black &amp; White for Printing</source>
+        <target xml:lang="es-ES" state="translated">Para impresión en blanco y negro</target>
+        <note>ID: AiImageEditor.ArtStyle.print-black-and-white.Name</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.ArtStyle.realistic-illustration.Name">
         <source xml:lang="en">Realistic Illustration Style</source>
@@ -2584,15 +2599,30 @@
         <target xml:lang="es-ES" state="translated">Bueno para modificar una imagen. Deja intactas las partes que no se pidió cambiar. No sigue instrucciones tan bien como Gemini 3 Pro.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description">
+        <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
+        <target xml:lang="es-ES" state="translated">Más rápido que GPT Image 2.5 Sunburst, pero cuesta más.</target>
+        <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-3.Description">
+        <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It can make a background truly transparent.</source>
+        <target xml:lang="es-ES" state="translated">Ideal para editar una imagen. Deja intactas las partes que no le pediste que cambie. Puede hacer que el fondo sea realmente transparente.</target>
+        <note>ID: AiImageEditor.Model.google-gemini-nano-banana-3.Description</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
-        <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It follows your instructions better than the others here, but it costs more.</source>
+        <source xml:lang="en">Follows your instructions better than the others here, but costs more.</source>
         <target xml:lang="es-ES" state="translated">Bueno para modificar una imagen. Deja intactas las partes que no se pidió cambiar. Sigue instrucciones mejor que los demás de esta lista, pero cuesta más.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-pro-image.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-5-sunburst.Description" approved="yes">
-        <source xml:lang="en">Good with small details. Slower than the Gemini models.</source>
+        <source xml:lang="en">Good with small details. Slower than Nano Banana 3.</source>
         <target xml:lang="es-ES" state="final">Bueno con los detalles pequeños. Más lento que los modelos Gemini.</target>
         <note>ID: AiImageEditor.Model.openai-gpt-image-2-5-sunburst.Description</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description">
+        <source xml:lang="en">Makes animated GIFs itself. Good with small details.</source>
+        <target xml:lang="es-ES" state="translated">Genera GIF animados. Bueno con pequeños detalles.</target>
+        <note>ID: AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.AccountLink">
         <source xml:lang="en">OpenRouter account</source>
@@ -3043,6 +3073,41 @@
         <source xml:lang="en">Make the image sharp, clean, and large enough for this page.</source>
         <target xml:lang="es-ES" state="translated">Deja la imagen nítida, limpia y con el tamaño suficiente para esta página.</target>
         <note>ID: AiImageEditor.Tool.improve_quality.Description</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount">
+        <source xml:lang="en">How Much to Do</source>
+        <target xml:lang="es-ES" state="needs-translation">How Much to Do</target>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen">
+        <source xml:lang="en">Just sharpen</source>
+        <target xml:lang="es-ES" state="needs-translation">Just sharpen</target>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description">
+        <source xml:lang="en">Makes the picture larger and sharper, and changes nothing else. Stains, specks and paper color stay as they are.</source>
+        <target xml:lang="es-ES" state="needs-translation">Makes the picture larger and sharper, and changes nothing else. Stains, specks and paper color stay as they are.</target>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up">
+        <source xml:lang="en">Sharpen and clean up</source>
+        <target xml:lang="es-ES" state="needs-translation">Sharpen and clean up</target>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description">
+        <source xml:lang="en">Sharpens the picture and removes what printing or scanning added, such as specks, stains, yellowed paper and blur. Keeps everything in the picture as it is.</source>
+        <target xml:lang="es-ES" state="needs-translation">Sharpens the picture and removes what printing or scanning added, such as specks, stains, yellowed paper and blur. Keeps everything in the picture as it is.</target>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate">
+        <source xml:lang="en">Recreate</source>
+        <target xml:lang="es-ES" state="needs-translation">Recreate</target>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description">
+        <source xml:lang="en">Makes the picture again, clean and crisp, in the same style. Best for very rough or tiny pictures. Check faces and small details afterward.</source>
+        <target xml:lang="es-ES" state="needs-translation">Makes the picture again, clean and crisp, in the same style. Best for very rough or tiny pictures. Check faces and small details afterward.</target>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.imageKind">
         <source xml:lang="en">Image Kind</source>

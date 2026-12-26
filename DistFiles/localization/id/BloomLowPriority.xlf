@@ -4,12 +4,12 @@
     <body>
       <trans-unit id="CollectionTab.VelopackUpdateFailed">
         <source xml:lang="en">Bloom failed to update from version {0} to version {1}. If this continues to happen, try restarting your computer. If it still happens, please Report a Problem.</source>
-        <target xml:lang="id" state="needs-translation">Bloom failed to update from version {0} to version {1}. If this continues to happen, try restarting your computer. If it still happens, please Report a Problem.</target>
+        <target xml:lang="id" state="translated">Bloom gagal memperbarui dari versi {0} ke versi {1}. Jika ini terus terjadi, coba nyalakan ulang komputer Anda. Jika masih terjadi, silakan Laporkan Masalah.</target>
         <note>ID: CollectionTab.VelopackUpdateFailed</note>
       </trans-unit>
       <trans-unit id="Installer.InstallationInProgress">
         <source xml:lang="en">Installing...</source>
-        <target xml:lang="id" state="needs-translation">Installing...</target>
+        <target xml:lang="id" state="translated">Memasang...</target>
         <note>This isn't used by code, but rather we harvest some of these for use in making the GIF that shows when the software is installing.</note>
       </trans-unit>
       <trans-unit id="Errors.FolderPartlyBlocked" translate="no">
@@ -29,7 +29,7 @@
       </trans-unit>
       <trans-unit id="Errors.CorruptImageFile">
         <source xml:lang="en">The image file {0} is corrupt and needs to be replaced. ({1})</source>
-        <target xml:lang="id" state="needs-translation">The image file {0} is corrupt and needs to be replaced. ({1})</target>
+        <target xml:lang="id" state="translated">Berkas gambar {0} rusak dan perlu diganti. ({1})</target>
         <note>ID: Errors.CorruptImageFile</note>
       </trans-unit>
       <trans-unit id="ErrorReport.Details">
@@ -39,7 +39,7 @@
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.NoBookshelvesFromServer" sil:dynamic="true">
         <source xml:lang="en">Bloom could not reach the server to get the list of bookshelves.</source>
-        <target xml:lang="id" state="needs-translation">Bloom could not reach the server to get the list of bookshelves.</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat menghubungi server untuk mendapatkan daftar rak buku.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.NoBookshelvesFromServer</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.LanguagesPage.ReaderTools.Unreadable" translate="no">
@@ -47,160 +47,160 @@
         <target xml:lang="id" state="needs-translation">Bloom cannot read the reader tools' settings file for this language, so these cannot be changed here.</target>
         <note>ID: CollectionSettingsDialog.LanguagesPage.ReaderTools.Unreadable</note>
       </trans-unit>
-      <trans-unit id="EditTab.ImageMetadata.CouldNotSaveBecauseFileInUse" translate="no">
+      <trans-unit id="EditTab.ImageMetadata.CouldNotSaveBecauseFileInUse">
         <source xml:lang="en">Bloom could not save the copyright and license information you just entered, because the picture's file was busy. Please wait a moment, then open Copyright and License for this picture again and enter the information again. If this keeps happening, restarting your computer may help. (The picture's file is {0}.)</source>
         <target xml:lang="id" state="needs-translation">Bloom could not save the copyright and license information you just entered, because the picture's file was busy. Please wait a moment, then open Copyright and License for this picture again and enter the information again. If this keeps happening, restarting your computer may help. (The picture's file is {0}.)</target>
         <note>ID: EditTab.ImageMetadata.CouldNotSaveBecauseFileInUse</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ESpeakPreview.ConversionFileUsed">
         <source xml:lang="en">Conversion file used:</source>
-        <target xml:lang="id" state="needs-translation">Conversion file used:</target>
+        <target xml:lang="id" state="translated">Berkas konversi yang digunakan:</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ESpeakPreview.ConversionFileUsed</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ESpeakPreview.Error">
         <source xml:lang="en">eSpeak failed.</source>
-        <target xml:lang="id" state="needs-translation">eSpeak failed.</target>
+        <target xml:lang="id" state="translated">eSpeak gagal.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ESpeakPreview.Error</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ESpeakPreview.LanguageUsed">
         <source xml:lang="en">eSpeak language:</source>
-        <target xml:lang="id" state="needs-translation">eSpeak language:</target>
+        <target xml:lang="id" state="translated">Bahasa eSpeak:</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ESpeakPreview.LanguageUsed</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ESpeakPreview.ResultOfOrthographyConversion">
         <source xml:lang="en">Result of orthography conversion:</source>
-        <target xml:lang="id" state="needs-translation">Result of orthography conversion:</target>
+        <target xml:lang="id" state="translated">Hasil konversi ortografi:</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ESpeakPreview.ResultOfOrthographyConversion</note>
       </trans-unit>
       <trans-unit id="Errors.CannotConnectToBloomServer.2">
         <source xml:lang="en">Bloom was unable to start its own HTTP listener that it uses to talk to its embedded Web browser. If this happens even if you just restarted your computer, then ask someone to investigate if you have an aggressive firewall product installed, which may need to be uninstalled before you can use Bloom.</source>
-        <target xml:lang="id" state="needs-translation">Bloom was unable to start its own HTTP listener that it uses to talk to its embedded Web browser. If this happens even if you just restarted your computer, then ask someone to investigate if you have an aggressive firewall product installed, which may need to be uninstalled before you can use Bloom.</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat memulai HTTP listener miliknya, yang digunakan untuk berkomunikasi dengan browser web di dalamnya. Jika ini terjadi padahal Anda baru saja menyalakan ulang komputer, mintalah seseorang memeriksa apakah ada firewall ketat yang terpasang, yang mungkin perlu dicopot sebelum Anda dapat menggunakan Bloom.</target>
         <note>ID: Errors.CannotConnectToBloomServer.2</note>
       </trans-unit>
       <trans-unit id="OpenCreateCloneControl.InZipFileMessage">
         <source xml:lang="en">It looks like you are trying to open a Bloom Collection from inside of a ZIP file. You need to first unzip the ZIP file, and then open the collection.</source>
-        <target xml:lang="id" state="needs-translation">It looks like you are trying to open a Bloom Collection from inside of a ZIP file. You need to first unzip the ZIP file, and then open the collection.</target>
+        <target xml:lang="id" state="translated">Tampaknya Anda mencoba membuka Koleksi Bloom dari dalam berkas ZIP. Ekstrak dulu berkas ZIP itu, lalu buka koleksinya.</target>
         <note>ID: OpenCreateCloneControl.InZipFileMessage</note>
       </trans-unit>
       <trans-unit id="OpenCreateCloneControl.InvalidFileTypeMessage">
         <source xml:lang="en">Please select a .bloomCollection file.</source>
-        <target xml:lang="id" state="needs-translation">Please select a .bloomCollection file.</target>
+        <target xml:lang="id" state="translated">Silakan pilih berkas .bloomCollection.</target>
         <note>ID: OpenCreateCloneControl.InvalidFileTypeMessage</note>
       </trans-unit>
       <!-- Link Target Chooser -->
       <trans-unit id="LinkTargetChooser.Dialog.Title">
         <source xml:lang="en">Choose Link Target</source>
-        <target xml:lang="id" state="needs-translation">Choose Link Target</target>
+        <target xml:lang="id" state="translated">Pilih Tujuan Tautan</target>
         <note>ID: LinkTargetChooser.Dialog.Title</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.PageList.SelectBookPrompt">
         <source xml:lang="en">Select a book to see its pages</source>
-        <target xml:lang="id" state="needs-translation">Select a book to see its pages</target>
+        <target xml:lang="id" state="translated">Pilih buku untuk melihat halamannya</target>
         <note>ID: LinkTargetChooser.PageList.SelectBookPrompt</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.PageList.LoadingMessage">
         <source xml:lang="en">Loading pages...</source>
-        <target xml:lang="id" state="needs-translation">Loading pages...</target>
+        <target xml:lang="id" state="translated">Memuat halaman...</target>
         <note>ID: LinkTargetChooser.PageList.LoadingMessage</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.PageList.LoadFailed">
         <source xml:lang="en">Failed to load pages</source>
-        <target xml:lang="id" state="needs-translation">Failed to load pages</target>
+        <target xml:lang="id" state="translated">Gagal memuat halaman</target>
         <note>ID: LinkTargetChooser.PageList.LoadFailed</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.URLSection.Heading">
         <source xml:lang="en">URL</source>
-        <target xml:lang="id" state="needs-translation">URL</target>
+        <target xml:lang="id" state="translated">URL</target>
         <note>ID: LinkTargetChooser.URLSection.Heading</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.URLSection.InfoIcon.Tooltip">
         <source xml:lang="en">The URL can be a website or one generated by selecting a book and/or page above</source>
-        <target xml:lang="id" state="needs-translation">The URL can be a website or one generated by selecting a book and/or page above</target>
+        <target xml:lang="id" state="translated">URL dapat berupa situs web atau URL yang dibuat dengan memilih buku dan/atau halaman di atas</target>
         <note>ID: LinkTargetChooser.URLSection.InfoIcon.Tooltip</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.URLSection.Input.Placeholder">
         <source xml:lang="en">Paste or enter a URL</source>
-        <target xml:lang="id" state="needs-translation">Paste or enter a URL</target>
+        <target xml:lang="id" state="translated">Tempelkan atau masukkan URL</target>
         <note>ID: LinkTargetChooser.URLSection.Input.Placeholder</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.URLSection.OptionsButton.Label">
         <source xml:lang="en">More options</source>
-        <target xml:lang="id" state="needs-translation">More options</target>
+        <target xml:lang="id" state="translated">Pilihan lainnya</target>
         <note>ID: LinkTargetChooser.URLSection.OptionsButton.Label</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.URLSection.OptionsMenu.Back.Tooltip">
         <source xml:lang="en">Go back in link history</source>
-        <target xml:lang="id" state="needs-translation">Go back in link history</target>
+        <target xml:lang="id" state="translated">Kembali dalam riwayat tautan</target>
         <note>ID: LinkTargetChooser.URLSection.OptionsMenu.Back.Tooltip</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.URLSection.OptionsMenu.Back.Label">
         <source xml:lang="en">Back</source>
-        <target xml:lang="id" state="needs-translation">Back</target>
+        <target xml:lang="id" state="translated">Kembali</target>
         <note>ID: LinkTargetChooser.URLSection.OptionsMenu.Back.Label</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.URLSection.PasteButton.Tooltip">
         <source xml:lang="en">Paste from clipboard</source>
-        <target xml:lang="id" state="needs-translation">Paste from clipboard</target>
+        <target xml:lang="id" state="translated">Tempelkan dari clipboard</target>
         <note>ID: LinkTargetChooser.URLSection.PasteButton.Tooltip</note>
       </trans-unit>
       <trans-unit id="LinkTargetChooser.URLSection.OpenButton.Tooltip">
         <source xml:lang="en">Open in browser</source>
-        <target xml:lang="id" state="needs-translation">Open in browser</target>
+        <target xml:lang="id" state="translated">Buka di browser</target>
         <note>ID: LinkTargetChooser.URLSection.OpenButton.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Android.BulkBookshelfColor" sil:dynamic="true">
         <source xml:lang="en">Bookshelf Color</source>
-        <target xml:lang="id" state="needs-translation">Bookshelf Color</target>
+        <target xml:lang="id" state="translated">Warna Rak Buku</target>
         <note>ID: PublishTab.Android.BulkBookshelfColor</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.NoAudioInVideo">
         <source xml:lang="en">Currently, Bloom does not support including audio from embedded videos in video output.</source>
-        <target xml:lang="id" state="needs-translation">Currently, Bloom does not support including audio from embedded videos in video output.</target>
+        <target xml:lang="id" state="translated">Saat ini, Bloom tidak mendukung penyertaan audio dari video yang disematkan ke dalam output video.</target>
         <note>ID: PublishTab.RecordVideo.NoAudioInVideo</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingDialog.Title">
         <source xml:lang="en">How to set up your Android phone to receive apps via USB</source>
-        <target xml:lang="id" state="needs-translation">How to set up your Android phone to receive apps via USB</target>
+        <target xml:lang="id" state="translated">Cara menyiapkan ponsel Android Anda untuk menerima aplikasi melalui USB</target>
         <note>ID: PublishTab.Apps.UsbDebuggingDialog.Title</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingDialog.OpenSettings">
         <source xml:lang="en">Open the Settings on your phone.</source>
-        <target xml:lang="id" state="needs-translation">Open the Settings on your phone.</target>
+        <target xml:lang="id" state="translated">Buka Setelan di ponsel Anda.</target>
         <note>ID: PublishTab.Apps.UsbDebuggingDialog.OpenSettings</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingDialog.OpenAboutPhone">
         <source xml:lang="en">Open &apos;About phone&apos;. On some phones, you may need to then open &apos;Software information&apos; to find the &apos;Build number&apos;.</source>
-        <target xml:lang="id" state="needs-translation">Open 'About phone'. On some phones, you may need to then open 'Software information' to find the 'Build number'.</target>
+        <target xml:lang="id" state="translated">Buka 'Tentang ponsel'. Di beberapa ponsel, Anda mungkin perlu membuka 'Informasi perangkat lunak' untuk menemukan 'Nomor build'.</target>
         <note>ID: PublishTab.Apps.UsbDebuggingDialog.OpenAboutPhone</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingDialog.TapBuildNumber">
         <source xml:lang="en">Find &apos;Build number&apos; and tap it 7 times until Developer options are enabled.</source>
-        <target xml:lang="id" state="needs-translation">Find 'Build number' and tap it 7 times until Developer options are enabled.</target>
+        <target xml:lang="id" state="translated">Cari 'Nomor build' lalu ketuk 7 kali sampai Opsi developer diaktifkan.</target>
         <note>ID: PublishTab.Apps.UsbDebuggingDialog.TapBuildNumber</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingDialog.OpenDeveloperOptions">
         <source xml:lang="en">Go back to Settings and open &apos;Developer options&apos;.</source>
-        <target xml:lang="id" state="needs-translation">Go back to Settings and open 'Developer options'.</target>
+        <target xml:lang="id" state="translated">Kembali ke Setelan dan buka 'Opsi developer'.</target>
         <note>ID: PublishTab.Apps.UsbDebuggingDialog.OpenDeveloperOptions</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingDialog.TurnOnUsbDebugging">
         <source xml:lang="en">Turn on &apos;USB debugging&apos;.</source>
-        <target xml:lang="id" state="needs-translation">Turn on 'USB debugging'.</target>
+        <target xml:lang="id" state="translated">Aktifkan 'Debugging USB'.</target>
         <note>ID: PublishTab.Apps.UsbDebuggingDialog.TurnOnUsbDebugging</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingDialog.ConnectCable">
         <source xml:lang="en">Connect the phone to your computer with a USB cable and allow USB debugging if your phone asks.</source>
-        <target xml:lang="id" state="needs-translation">Connect the phone to your computer with a USB cable and allow USB debugging if your phone asks.</target>
+        <target xml:lang="id" state="translated">Hubungkan ponsel ke komputer Anda dengan kabel USB dan izinkan proses debug USB jika ponsel Anda memintanya.</target>
         <note>ID: PublishTab.Apps.UsbDebuggingDialog.ConnectCable</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingDialog.HowToVideo">
         <source xml:lang="en">How to video</source>
-        <target xml:lang="id" state="needs-translation">How to video</target>
+        <target xml:lang="id" state="translated">Video petunjuk</target>
         <note>ID: PublishTab.Apps.UsbDebuggingDialog.HowToVideo</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.BookshelfError">
         <source xml:lang="en">The collection's bookshelf was not on the list of bookshelves for this Bloom subscription.</source>
-        <target xml:lang="id" state="needs-translation">The collection's bookshelf was not on the list of bookshelves for this Bloom subscription.</target>
+        <target xml:lang="id" state="translated">Rak buku koleksi ini tidak ada dalam daftar rak buku untuk langganan Bloom ini.</target>
         <note>ID: PublishTab.Upload.BookshelfError</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.SignInRejected" translate="no">
@@ -210,102 +210,102 @@
       </trans-unit>
       <trans-unit id="Settings.Subscription.DownloadForEdit" sil:dynamic="true">
         <source xml:lang="en">This collection is in "Download for Edit" mode. The book has the same subscription setting as when it was last uploaded.</source>
-        <target xml:lang="id" state="needs-translation">This collection is in "Download for Edit" mode. The book has the same subscription setting as when it was last uploaded.</target>
+        <target xml:lang="id" state="translated">Koleksi ini dalam mode "Unduh untuk Diedit". Buku ini memiliki pengaturan langganan yang sama seperti saat terakhir kali diunggah.</target>
         <note>ID: Settings.Subscription.DownloadForEdit</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.IntroText">
         <source xml:lang="en">To help cover a portion of the costs associated with providing Bloom, we offer [advanced features](%0) and customizations as a subscription service.</source>
-        <target xml:lang="id" state="needs-translation">To help cover a portion of the costs associated with providing Bloom, we offer [advanced features](%0) and customizations as a subscription service.</target>
+        <target xml:lang="id" state="translated">Untuk membantu menutup sebagian biaya penyediaan Bloom, kami menawarkan [fitur lanjutan](%0) dan penyesuaian sebagai layanan langganan.</target>
         <note>ID: Settings.Subscription.IntroText</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.RequestSubscription">
         <source xml:lang="en">Please contact [%0](%1) to purchase your subscription code.</source>
-        <target xml:lang="id" state="needs-translation">Please contact [%0](%1) to purchase your subscription code.</target>
+        <target xml:lang="id" state="translated">Hubungi [%0](%1) untuk membeli kode langganan Anda.</target>
         <note>ID: Settings.Subscription.RequestSubscription</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.Community.Invitation">
         <source xml:lang="en">If your project is fully funded and managed by your local language community, you may qualify for a free [Bloom Community Subscription](https://bloomlibrary.org/subscriptions).</source>
-        <target xml:lang="id" state="needs-translation">If your project is fully funded and managed by your local language community, you may qualify for a free [Bloom Community Subscription](https://bloomlibrary.org/subscriptions).</target>
+        <target xml:lang="id" state="translated">Jika proyek Anda sepenuhnya didanai dan dikelola oleh komunitas bahasa setempat, Anda mungkin memenuhi syarat untuk mendapatkan [Langganan Komunitas Bloom](https://bloomlibrary.org/subscriptions) gratis.</target>
         <note>ID: Settings.Subscription.Community.Invitation</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.SubscriptionCodeLabel">
         <source xml:lang="en">Subscription Code:</source>
-        <target xml:lang="id" state="needs-translation">Subscription Code:</target>
+        <target xml:lang="id" state="translated">Kode Langganan:</target>
         <note>ID: Settings.Subscription.SubscriptionCodeLabel</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.CheckUpdates">
         <source xml:lang="en">Check for updates</source>
-        <target xml:lang="id" state="needs-translation">Check for updates</target>
+        <target xml:lang="id" state="translated">Periksa pembaruan</target>
         <note>ID: Settings.Subscription.CheckUpdates</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.Expiration">
         <source xml:lang="en">Expires:</source>
-        <target xml:lang="id" state="needs-translation">Expires:</target>
+        <target xml:lang="id" state="translated">Berakhir:</target>
         <note>ID: Settings.Subscription.Expiration</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.Expired">
         <source xml:lang="en">That code has expired.</source>
-        <target xml:lang="id" state="needs-translation">That code has expired.</target>
+        <target xml:lang="id" state="translated">Kode itu sudah kedaluwarsa.</target>
         <note>ID: Settings.Subscription.Expired</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.Incomplete">
         <source xml:lang="en"> The code should look like SOMENAME-123456-7890</source>
-        <target xml:lang="id" state="needs-translation"> The code should look like SOMENAME-123456-7890</target>
+        <target xml:lang="id" state="translated"> Kode seharusnya terlihat seperti SOMENAME-123456-7890</target>
         <note>ID: Settings.Subscription.Incomplete</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.NotValid">
         <source xml:lang="en">That code appears to be incorrect.</source>
-        <target xml:lang="id" state="needs-translation">That code appears to be incorrect.</target>
+        <target xml:lang="id" state="translated">Kode itu tampaknya salah.</target>
         <note>ID: Settings.Subscription.NotValid</note>
       </trans-unit>
       <trans-unit id="Settings.Subscription.UnknownCode">
         <source xml:lang="en">This version of Bloom does not contain any special branding artwork for this subscription.</source>
-        <target xml:lang="id" state="needs-translation">This version of Bloom does not contain any special branding artwork for this subscription.</target>
+        <target xml:lang="id" state="translated">Versi Bloom ini tidak memiliki gambar branding khusus untuk langganan ini.</target>
         <note>ID: Settings.Subscription.UnknownCode</note>
       </trans-unit>
       <!-- Tiers. These don't occur in code in their entirety, but are assembled by appending a particular
       tier to "Subscription.Tier."-->
       <trans-unit id="Subscription.Tier.Basic">
         <source xml:lang="en">Basic</source>
-        <target xml:lang="id" state="needs-translation">Basic</target>
+        <target xml:lang="id" state="translated">Dasar</target>
         <note>ID: Subscription.Tier.Basic</note>
       </trans-unit>
       <trans-unit id="Subscription.Tier.Enterprise">
         <source xml:lang="en">Enterprise</source>
-        <target xml:lang="id" state="needs-translation">Enterprise</target>
+        <target xml:lang="id" state="translated">Enterprise</target>
         <note>ID: Subscription.Tier.Enterprise</note>
       </trans-unit>
       <trans-unit id="Subscription.Tier.LocalCommunity">
         <source xml:lang="en">Local Community</source>
-        <target xml:lang="id" state="needs-translation">Local Community</target>
+        <target xml:lang="id" state="translated">Komunitas Lokal</target>
         <note>ID: Subscription.Tier.LocalCommunity</note>
       </trans-unit>
       <trans-unit id="Subscription.Tier.Pro">
         <source xml:lang="en">Pro</source>
-        <target xml:lang="id" state="needs-translation">Pro</target>
+        <target xml:lang="id" state="translated">Pro</target>
         <note>ID: Subscription.Tier.Pro</note>
       </trans-unit>
       <trans-unit id="Subscription.TierWithColon">
         <source xml:lang="en">Tier:</source>
-        <target xml:lang="id" state="needs-translation">Tier:</target>
+        <target xml:lang="id" state="translated">Tingkat:</target>
         <note>ID: Subscription.TierWithColon</note>
       </trans-unit>
       <!-- Other -->
       <trans-unit id="Subscription.OpenSettings">
         <source xml:lang="en">Subscription Settings</source>
-        <target xml:lang="id" state="needs-translation">Subscription Settings</target>
+        <target xml:lang="id" state="translated">Pengaturan Langganan</target>
         <note>ID: Subscription.OpenSettings</note>
       </trans-unit>
       <!-- Features -->
       <!-- TODO connect with/normalize other places that refer to these things -->
       <trans-unit id="Feature.Canvas">
         <source xml:lang="en">Canvas</source>
-        <target xml:lang="id" state="needs-translation">Canvas</target>
+        <target xml:lang="id" state="translated">Kanvas</target>
         <note>ID: Feature.Canvas</note>
       </trans-unit>
       <trans-unit id="Feature.Spreadsheet">
         <source xml:lang="en">Spreadsheet Import/Export</source>
-        <target xml:lang="id" state="needs-translation">Spreadsheet Import/Export</target>
+        <target xml:lang="id" state="translated">Impor/Ekspor Spreadsheet</target>
         <note>ID: Feature.Spreadsheet</note>
       </trans-unit>
       <trans-unit id="Feature.Table">
@@ -316,17 +316,17 @@
       <!-- TODO: add other features -->
       <trans-unit id="Spreadsheet.DataDivConflictWarning">
         <source xml:lang="en">Export warning: Found differing 'src' attribute and element text for data-div element {0}. The 'src' attribute will be ignored.</source>
-        <target xml:lang="id" state="needs-translation">Export warning: Found differing 'src' attribute and element text for data-div element {0}. The 'src' attribute will be ignored.</target>
+        <target xml:lang="id" state="translated">Peringatan ekspor: Atribut 'src' berbeda dengan teks elemen untuk elemen data-div {0}. Atribut 'src' akan diabaikan.</target>
         <note>ID: Spreadsheet.DataDivConflictWarning</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.DataDivImageMultiple">
         <source xml:lang="en">Export warning: Found multiple elements for image element {0}. Only the first will be exported.</source>
-        <target xml:lang="id" state="needs-translation">Export warning: Found multiple elements for image element {0}. Only the first will be exported.</target>
+        <target xml:lang="id" state="translated">Peringatan ekspor: Ditemukan beberapa elemen untuk elemen gambar {0}. Hanya yang pertama yang akan diekspor.</target>
         <note>ID: Spreadsheet.DataDivImageMultiple</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.ExportFailed">
         <source xml:lang="en">Export failed: {0}</source>
-        <target xml:lang="id" state="needs-translation">Export failed: {0}</target>
+        <target xml:lang="id" state="translated">Ekspor gagal: {0}</target>
         <note>ID: Spreadsheet.ExportFailed</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.ImportFailed" translate="no">
@@ -346,57 +346,57 @@
       </trans-unit>
       <trans-unit id="Spreadsheet.SpreadsheetLocked">
         <source xml:lang="en">Bloom could not write to the spreadsheet because another program has it locked. Do you have it open in another program?</source>
-        <target xml:lang="id" state="needs-translation">Bloom could not write to the spreadsheet because another program has it locked. Do you have it open in another program?</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat menulis ke spreadsheet karena dikunci oleh program lain. Apakah Anda sedang membukanya di program lain?</target>
         <note>ID: Spreadsheet.SpreadsheetLocked</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.MissingImage">
         <source xml:lang="en">Export warning: did not find the image {0}. It will be missing from the export folder.</source>
-        <target xml:lang="id" state="needs-translation">Export warning: did not find the image {0}. It will be missing from the export folder.</target>
+        <target xml:lang="id" state="translated">Peringatan ekspor: gambar {0} tidak ditemukan. Gambar itu tidak akan ada di folder ekspor.</target>
         <note>ID: Spreadsheet.MissingImage</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.MultipleImageChildren">
         <source xml:lang="en">Export warning: Found multiple images in data-book element {0}. Only the first will be exported.</source>
-        <target xml:lang="id" state="needs-translation">Export warning: Found multiple images in data-book element {0}. Only the first will be exported.</target>
+        <target xml:lang="id" state="translated">Peringatan ekspor: Ditemukan beberapa gambar dalam elemen data-book {0}. Hanya yang pertama yang akan diekspor.</target>
         <note>ID: Spreadsheet.MultipleImageChildren</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.Overwrite">
         <source xml:lang="en">You are about to replace the existing folder named {0}</source>
-        <target xml:lang="id" state="needs-translation">You are about to replace the existing folder named {0}</target>
+        <target xml:lang="id" state="translated">Anda akan mengganti folder yang sudah ada bernama {0}</target>
         <note>ID: Spreadsheet.Overwrite</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.OverwriteBook">
         <source xml:lang="en">The folder named {0} already exists and looks like it might be a Bloom book folder!</source>
-        <target xml:lang="id" state="needs-translation">The folder named {0} already exists and looks like it might be a Bloom book folder!</target>
+        <target xml:lang="id" state="translated">Folder bernama {0} sudah ada dan tampaknya merupakan folder buku Bloom!</target>
         <note>ID: Spreadsheet.OverwriteBook</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.TroubleCopying">
         <source xml:lang="en">Bloom had trouble copying the file {0} to the video folder: {1}</source>
-        <target xml:lang="id" state="needs-translation">Bloom had trouble copying the file {0} to the video folder: {1}</target>
+        <target xml:lang="id" state="translated">Bloom kesulitan menyalin berkas {0} ke folder video: {1}</target>
         <note>ID: Spreadsheet.TroubleCopying</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.TroubleCopyingFolder">
         <source xml:lang="en">Bloom had trouble copying the folder {0} to the activities folder: {1}</source>
-        <target xml:lang="id" state="needs-translation">Bloom had trouble copying the folder {0} to the activities folder: {1}</target>
+        <target xml:lang="id" state="translated">Bloom kesulitan menyalin folder {0} ke folder aktivitas: {1}</target>
         <note>ID: Spreadsheet.TroubleCopyingFolder</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.WriteFailed">
         <source xml:lang="en">Bloom had problems writing files to that location ({0}). Check that you have permission to write there.</source>
-        <target xml:lang="id" state="needs-translation">Bloom had problems writing files to that location ({0}). Check that you have permission to write there.</target>
+        <target xml:lang="id" state="translated">Bloom mengalami masalah saat menulis berkas ke lokasi itu ({0}). Periksa apakah Anda memiliki izin untuk menulis di sana.</target>
         <note>ID: Spreadsheet.WriteFailed</note>
       </trans-unit>
       <trans-unit id="Spreadsheet.CannotExportDragAndDropGamePages">
         <source xml:lang="en">Bloom cannot export because {0} pages contain drag-and-drop games.</source>
-        <target xml:lang="id" state="needs-translation">Bloom cannot export because {0} pages contain drag-and-drop games.</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat mengekspor karena {0} halaman berisi permainan seret dan lepas.</target>
         <note>ID: Spreadsheet.CannotExportDragAndDropGamePages</note>
       </trans-unit>
       <trans-unit id="Download.PleaseSendLogFile">
         <source xml:lang="en">Please also send us the latest log file found at {0}.</source>
-        <target xml:lang="id" state="needs-translation">Please also send us the latest log file found at {0}.</target>
+        <target xml:lang="id" state="translated">Kirimkan juga kepada kami berkas log terbaru yang ada di {0}.</target>
         <note>ID: Download.PleaseSendLogFile</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.MicrophoneAccessProblem">
         <source xml:lang="en">Bloom was not able to access a microphone.</source>
-        <target xml:lang="id" state="needs-translation">Bloom was not able to access a microphone.</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat mengakses mikrofon.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.MicrophoneAccessProblem</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.EditTimingsFile.Explanation">
@@ -416,27 +416,27 @@
       </trans-unit>
       <trans-unit id="ReportProblemDialog.OneDriveProblem">
         <source xml:lang="en">OneDrive Problem</source>
-        <target xml:lang="id" state="needs-translation">OneDrive Problem</target>
+        <target xml:lang="id" state="translated">Masalah OneDrive</target>
         <note>ID: ReportProblemDialog.OneDriveProblem</note>
       </trans-unit>
       <trans-unit id="ReportProblemDialog.OneDriveErrorMessage">
         <source xml:lang="en">There is a problem with your Microsoft OneDrive which is preventing Bloom from accessing files.</source>
-        <target xml:lang="id" state="needs-translation">There is a problem with your Microsoft OneDrive which is preventing Bloom from accessing files.</target>
+        <target xml:lang="id" state="translated">Ada masalah dengan Microsoft OneDrive Anda yang membuat Bloom tidak dapat mengakses berkas.</target>
         <note>ID: ReportProblemDialog.OneDriveErrorMessage</note>
       </trans-unit>
       <trans-unit id="ProblemReport.PageStructureProblem">
         <source xml:lang="en">Bloom made a mistake on this page. Please report this to us, then check that nothing was lost.</source>
-        <target xml:lang="id" state="needs-translation">Bloom made a mistake on this page. Please report this to us, then check that nothing was lost.</target>
+        <target xml:lang="id" state="translated">Bloom membuat kesalahan di halaman ini. Laporkan ini kepada kami, lalu periksa bahwa tidak ada yang hilang.</target>
         <note>ID: ProblemReport.PageStructureProblem</note>
       </trans-unit>
       <trans-unit id="TeamCollection.AdministratorEmails">
         <source xml:lang="en">Administrator Emails:</source>
-        <target xml:lang="id" state="needs-translation">Administrator Emails:</target>
+        <target xml:lang="id" state="translated">Email Administrator:</target>
         <note>ID: TeamCollection.AdministratorEmails</note>
       </trans-unit>
       <trans-unit id="TeamCollection.InvalidAdminEmails">
         <source xml:lang="en">Please enter one or more valid administrator email addresses, separated by commas or spaces.</source>
-        <target xml:lang="id" state="needs-translation">Please enter one or more valid administrator email addresses, separated by commas or spaces.</target>
+        <target xml:lang="id" state="translated">Masukkan satu atau beberapa alamat email administrator yang valid, dipisahkan dengan koma atau spasi.</target>
         <note>ID: TeamCollection.InvalidAdminEmails</note>
       </trans-unit>
       <trans-unit id="Common.TryAgainOrRestart" translate="no">
@@ -521,77 +521,97 @@
       </trans-unit>
       <trans-unit id="Common.Preparing">
         <source xml:lang="en">Preparing...</source>
-        <target xml:lang="id" state="needs-translation">Preparing...</target>
+        <target xml:lang="id" state="translated">Menyiapkan...</target>
         <note>Common.Preparing</note>
       </trans-unit>
       <trans-unit id="Common.Finishing">
         <source xml:lang="en">Finishing...</source>
-        <target xml:lang="id" state="needs-translation">Finishing...</target>
+        <target xml:lang="id" state="translated">Menyelesaikan...</target>
         <note>Common.Finishing</note>
       </trans-unit>
       <trans-unit id="Common.Finished">
         <source xml:lang="en">Finished</source>
-        <target xml:lang="id" state="needs-translation">Finished</target>
+        <target xml:lang="id" state="translated">Selesai</target>
         <note>Common.Finished</note>
       </trans-unit>
       <trans-unit id="EditTab.PasteHyperlink.Currently">
         <source xml:lang="en">Currently %0</source>
-        <target xml:lang="id" state="needs-translation">Currently %0</target>
+        <target xml:lang="id" state="translated">Saat ini %0</target>
         <note>ID: EditTab.PasteHyperlink.Currently</note>
       </trans-unit>
       <trans-unit id="CollectionTab.BookMenu.MoveToCurrentCollection">
         <source xml:lang="en">Move into {0}</source>
-        <target xml:lang="id" state="needs-translation">Move into {0}</target>
+        <target xml:lang="id" state="translated">Pindahkan ke {0}</target>
         <note>ID: CollectionTab.BookMenu.MoveToCurrentCollection</note>
       </trans-unit>
       <trans-unit id="EditTab.CopyTextFailed" sil:dynamic="true">
         <source xml:lang="en">Bloom was not able to copy that.</source>
-        <target xml:lang="id" state="needs-translation">Bloom was not able to copy that.</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat menyalin itu.</target>
         <note>ID: EditTab.CopyTextFailed</note>
       </trans-unit>
       <trans-unit id="EditTab.PasteTextFailed" sil:dynamic="true">
         <source xml:lang="en">Bloom was not able to paste.</source>
-        <target xml:lang="id" state="needs-translation">Bloom was not able to paste.</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat menempelkan.</target>
         <note>ID: EditTab.PasteTextFailed</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.CouldNotDownloadImage">
         <source xml:lang="en">Bloom could not download this picture. Check that this computer is connected to the internet, then try again.</source>
-        <target xml:lang="id" state="needs-translation">Bloom could not download this picture. Check that this computer is connected to the internet, then try again.</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat mengunduh gambar ini. Periksa apakah komputer ini terhubung ke internet, lalu coba lagi.</target>
         <note>ID: ImageLibrary.CouldNotDownloadImage</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PreviewTooLarge">
         <source xml:lang="en">This image is too large to preview here, but you can still use it.</source>
-        <target xml:lang="id" state="needs-translation">This image is too large to preview here, but you can still use it.</target>
+        <target xml:lang="id" state="translated">Gambar ini terlalu besar untuk ditampilkan pratinjaunya di sini, tetapi Anda tetap dapat menggunakannya.</target>
         <note>ID: ImageLibrary.PreviewTooLarge</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PreviewUnavailable">
         <source xml:lang="en">This image could not be previewed.</source>
-        <target xml:lang="id" state="needs-translation">This image could not be previewed.</target>
+        <target xml:lang="id" state="translated">Pratinjau gambar ini tidak dapat ditampilkan.</target>
         <note>ID: ImageLibrary.PreviewUnavailable</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.CannotReachSource">
         <source xml:lang="en">Could not reach {0}. Check that this computer is connected to the internet.</source>
-        <target xml:lang="id" state="needs-translation">Could not reach {0}. Check that this computer is connected to the internet.</target>
+        <target xml:lang="id" state="translated">Tidak dapat menghubungi {0}. Periksa apakah komputer ini terhubung ke internet.</target>
         <note>ID: ImageLibrary.CannotReachSource</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ComputerSeemsOffline">
         <source xml:lang="en">This computer seems to be offline. Searching {0} needs an internet connection.</source>
-        <target xml:lang="id" state="needs-translation">This computer seems to be offline. Searching {0} needs an internet connection.</target>
+        <target xml:lang="id" state="translated">Komputer ini tampaknya sedang offline. Pencarian di {0} memerlukan koneksi internet.</target>
         <note>ID: ImageLibrary.ComputerSeemsOffline</note>
+      </trans-unit>
+      <trans-unit id="ImageLibrary.SourceBusy">
+        <source xml:lang="en">{0} is busy. Trying again in {1} seconds…</source>
+        <target xml:lang="id" state="translated">{0} sedang sibuk. Mencoba lagi dalam {1} detik…</target>
+        <note>ID: ImageLibrary.SourceBusy</note>
+      </trans-unit>
+      <trans-unit id="ImageLibrary.SourceStillBusy">
+        <source xml:lang="en">{0} is still busy. Please try again in a few minutes.</source>
+        <target xml:lang="id" state="translated">{0} masih sibuk. Silakan coba lagi beberapa menit lagi.</target>
+        <note>ID: ImageLibrary.SourceStillBusy</note>
+      </trans-unit>
+      <trans-unit id="ImageLibrary.More">
+        <source xml:lang="en">More</source>
+        <target xml:lang="id" state="translated">Lainnya</target>
+        <note>ID: ImageLibrary.More</note>
+      </trans-unit>
+      <trans-unit id="ImageLibrary.ProblemReachingSource">
+        <source xml:lang="en">There was a problem reaching {0}. If this continues, use the option under "More" on the right.</source>
+        <target xml:lang="id" state="translated">Ada masalah saat menghubungi {0}. Jika ini terus terjadi, gunakan pilihan di bawah "Lainnya" di sebelah kanan.</target>
+        <note>ID: ImageLibrary.ProblemReachingSource</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.FieldType.BookTitle">
         <source xml:lang="en">Book Title</source>
-        <target xml:lang="id" state="needs-translation">Book Title</target>
+        <target xml:lang="id" state="translated">Judul Buku</target>
         <note>ID: EditTab.CustomCover.FieldType.BookTitle</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.FieldType.CoverCredits">
         <source xml:lang="en">Cover Credits</source>
-        <target xml:lang="id" state="needs-translation">Cover Credits</target>
+        <target xml:lang="id" state="translated">Pengakuan di Sampul</target>
         <note>ID: EditTab.CustomCover.FieldType.CoverCredits</note>
       </trans-unit>
       <trans-unit id="ImageUtils.ShrinkingImagesFailed">
         <source xml:lang="en">Bloom could not make this book's pictures smaller. It will try again the next time the book is updated.</source>
-        <target xml:lang="id" state="needs-translation">Bloom could not make this book's pictures smaller. It will try again the next time the book is updated.</target>
+        <target xml:lang="id" state="translated">Bloom tidak dapat memperkecil ukuran gambar-gambar di buku ini. Bloom akan mencoba lagi saat buku ini diperbarui nanti.</target>
         <note>ID: ImageUtils.ShrinkingImagesFailed</note>
       </trans-unit>
       <trans-unit id="Shell.SavingBeforeWindowsShutsDown" translate="no">
@@ -976,6 +996,11 @@ This version is specific to the Pashto language and used for digital publishing.
         <source xml:lang="en">Supports full-bleed cover color with images, adds a specific graphic tied to the grade level, which we get from the chosen bookshelf.</source>
         <target xml:lang="id" state="needs-translation">Supports full-bleed cover color with images, adds a specific graphic tied to the grade level, which we get from the chosen bookshelf.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Uzbekistan 2023.Description</note>
+      </trans-unit>
+      <trans-unit id="BookProcessor.UpdateFailedContinuing" translate="no">
+        <source xml:lang="en">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</source>
+        <target xml:lang="id" state="needs-translation">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</target>
+        <note>ID: BookProcessor.UpdateFailedContinuing</note>
       </trans-unit>
     </body>
   </file>
