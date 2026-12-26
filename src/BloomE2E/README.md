@@ -238,6 +238,12 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/realClick.ts` — `realClick`, `realClickAt`, `realRightClick`. Book tiles, Settings, and PREVIEW ignore a
   synthetic `element.click()`. Never hand-roll `Input.dispatchMouseEvent` in a test; add the
   gesture here.
+- `helpers/assistant.ts` — Bloom's Assistant, the panel in which a person talks with their own AI:
+  `openAssistant`, `askAssistant`, `startAssistantAgain`, and its messages, title and Undo button.
+- `helpers/standInAi.ts` — the AI for a test of the Assistant, which the test itself plays, so no real AI
+  runs and nothing costs money: `restartWithStandInAi` starts Bloom with it, `waitForRequest` returns what
+  Bloom sent, and `say`, `lock`, `recordSnapshot` and `endTurn` do what an AI does. A Bloom
+  started this way never starts an AI program that is installed on the computer.
 - `helpers/aiImageEditor.ts` — open the AI image editor from a picture (`openAiImageEditorFromPicture`),
   its look-around notice, `showAllAiImageTools`, `selectAiImageTool` (returns the tool's Go
   button) and `cancelAiImageEditor`.

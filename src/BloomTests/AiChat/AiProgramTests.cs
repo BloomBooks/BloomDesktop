@@ -26,6 +26,41 @@ namespace BloomTests.AiChat
         public void TearDown() => _folder.Dispose();
 
         [Test]
+        public void FindExe_InAnE2eRunWithStandIns_FindsOnlyThose()
+        {
+            var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            var program = new ProgramAt(cmd);
+            Environment.SetEnvironmentVariable(
+                AiProgram.kFolderOfStandInsVariable,
+                _folder.FolderPath
+            );
+            try
+            {
+                Assert.That(program.FindExe(), Is.EqualTo(cmd), "not an e2e run");
+                Program.RunningE2eTests = true;
+                Assert.That(program.FindExe(), Is.Null);
+                var standIn = _folder.Combine("claude.exe");
+                File.WriteAllText(standIn, "");
+                Assert.That(program.FindExe(), Is.EqualTo(standIn));
+            }
+            finally
+            {
+                Program.RunningE2eTests = false;
+                Environment.SetEnvironmentVariable(AiProgram.kFolderOfStandInsVariable, null);
+            }
+        }
+
+        /// <summary>Claude Code, installed in a place that the test chooses.</summary>
+        private class ProgramAt : ClaudeProgram
+        {
+            private readonly string _place;
+
+            public ProgramAt(string place) => _place = place;
+
+            protected override IEnumerable<string> GetPlaces() => new[] { _place };
+        }
+
+        [Test]
         public void ListAccountFolders_EnvironmentFirst_ThenTheUsualOne_ThenWhatThePersonChose()
         {
             var saved = _folder.FolderPath;

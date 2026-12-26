@@ -208,8 +208,27 @@ namespace Bloom.AiChat
         /// <param name="folder">see AiAccount.id. Null leaves things as they are.</param>
         public virtual void UseAccount(IDictionary<string, string> environment, string folder) { }
 
-        /// <summary>The path of the program, or null if it is not on this computer.</summary>
-        public string FindExe() =>
+        /// <summary>
+        /// The environment variable that names a folder with stand-ins for the AI programs. It counts only under --e2e.
+        /// </summary>
+        internal const string kFolderOfStandInsVariable = "BLOOM_E2E_AI_PROGRAMS";
+
+        /// <summary>
+        /// The path of the program, or null if it is not on this computer. In an e2e run that names a folder with stand-ins,
+        /// only one of those counts, so that the test cannot start a real AI, which would cost the developer money.
+        /// </summary>
+        public string FindExe()
+        {
+            var standIns = Program.RunningE2eTests
+                ? Environment.GetEnvironmentVariable(kFolderOfStandInsVariable)
+                : null;
+            if (standIns == null)
+                return FindInstalledExe();
+            var standIn = Path.Combine(standIns, ExeName);
+            return RobustFile.Exists(standIn) ? standIn : null;
+        }
+
+        private string FindInstalledExe() =>
             GetPlaces()
                 .Append(Path.Combine(LocalAppData, "Microsoft", "WinGet", "Links", ExeName))
                 .Concat(GetPlacesOnPath(ExeName))
