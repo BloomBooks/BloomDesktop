@@ -3,6 +3,8 @@
 // the Collection tab, Bloom takes the old title out of the settings of such a book and saves them. It must not do
 // that while the book is locked, because it would put back the settings that the program has changed.
 
+import fs from "node:fs";
+import Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     getContentPages,
@@ -10,12 +12,9 @@ import {
     makeBookFromSourceBook,
     typeInGroup,
 } from "../helpers/bookMaking";
-
 import { lockBook } from "../helpers/externalProgram";
 import { readMetaJsonText } from "../helpers/files";
 import { switchTab } from "../helpers/workspace";
-import fs from "node:fs";
-import Path from "node:path";
 
 test.use({
     collectionSpec: {
