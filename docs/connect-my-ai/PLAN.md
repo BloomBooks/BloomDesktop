@@ -178,6 +178,13 @@ below.
 - **The person pays for what the AI reads, so nothing goes to a model until they ask for something.** The tab is closed each time that Bloom
   starts. Opening it starts the AI's program, which says at no cost who is signed in and which models there are, and Bloom itself shows a
   short greeting. Bloom's words for the AI, which name the guide, go in the same message as the person's first request.
+- **The person can go back to earlier chats.** Before, a chat was gone when Bloom restarted, when another collection was opened, and at "New
+  chat". Now an arrow in the header opens a list of all chats about the open collection. The AI names each chat in a line for Bloom in its
+  first words, so the name costs no request of its own. After a restart the tab shows the latest chat, and what the person had typed and not
+  sent. To show a chat sends nothing to a model. When the person asks for something in it, the AI program that had the chat goes on with its
+  own record of the conversation. If that is gone (Claude Code deletes its own after 30 days), or the AI is not on the computer anymore, an
+  AI gets the text of the chat with the request. Each chat is a folder in `%TEMP%\SIL\Bloom\AssistantChats`, and Bloom never deletes one. It
+  cannot be a folder in `%TEMP%` whose name begins with "bloom", because Bloom deletes those when it quits.
 - The settings also show how much space the snapshots use, of the open collection, of deleted ones and of all, and can delete them. The snapshots are in
   `%LOCALAPPDATA%\SIL\Bloom\snapshots`.
 - **It is an experimental feature, and off until the person ticks Assistant in Settings > Experimental.** While it is off, the tab does not
@@ -202,7 +209,7 @@ below.
 - Analytics about the Assistant: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
   each undo. What the AI said and what is in the book stay out.
 - "Send Assistant chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the
-  chat ends. The server for it is not live yet, so until then the chats wait on the computer.
+  person leaves it or closes the collection. A chat that goes on later is sent again, in place of the earlier copy. The server for it is not live yet, so until then the chats wait on the computer.
 - `Bloom.exe processBook`, new on this branch, does with no window what `external/process-book` does in a running Bloom.
 - `Bloom.exe aiImages` and `external/ai-images`, also new, run the AI Image Editor's tools on a book.
 - `external/process-book` now works from any tab, except on a book that is open in the Edit or Publish tab. On master it needs the
