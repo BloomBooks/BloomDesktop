@@ -90,6 +90,14 @@ div.bloom-page {
     background-color: white;
 }
 
+// The Collections tab's preview does not draw the content of a page that Bloom marked as deferred
+// (Book.DeferPreviewOfLaterPages) until deferredPreviewPages.ts removes the mark. The page keeps
+// its own box, whose size comes from its page size class, so the preview's scrollbar already has
+// the whole book's length.
+.preview div.bloom-page.bloom-previewDeferred {
+    content-visibility: hidden;
+}
+
 @media print {
     div.bloom-page {
         /*This invisible border is needed to make wkhtml 0.10.0 lay out the pages correctly*/
