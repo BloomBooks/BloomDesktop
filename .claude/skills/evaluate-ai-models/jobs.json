@@ -1,0 +1,59 @@
+{
+    "landscape": {
+        "level": "basic",
+        "collection": "Moon Books",
+        "book": "The Moon and the Cap",
+        "text": "Make a landscape ebook version of this book, so that my pupils can read it on phones. Keep the book that I have as it is."
+    },
+    "quiz": {
+        "level": "intermediate",
+        "collection": "Moon Books",
+        "book": "The Moon and the Cap",
+        "text": "Add a comprehension quiz with three questions to the end of this book, so that I can see whether my pupils understood the story."
+    },
+    "game": {
+        "level": "advanced",
+        "collection": "Moon Books",
+        "book": "The Moon and the Cap",
+        "text": "Add a drag and drop game to the end of this book, so that my pupils can practice words from the story."
+    },
+    "question": {
+        "level": "basic",
+        "collection": "Story Books",
+        "book": "Zakadam can’t dance",
+        "text": "Which pages in this book have more than 35 words? My pupils get tired."
+    },
+    "small-change": {
+        "level": "basic",
+        "collection": "Story Books",
+        "book": "Zakadam can’t dance",
+        "page": "fc0a7cdc-81e1-476d-96ce-7e2da06c6928",
+        "text": "On this page, the second sentence starts with a small h. Please fix that, and make the word \"could\" bold."
+    },
+    "blank-strips": {
+        "level": "intermediate",
+        "collection": "Story Books",
+        "book": "NT19. Wà kuno a Yesùào wá bɔɔ̀",
+        "page": "fa72c7f5-36a7-4104-838c-3b566c3967b6",
+        "text": "There are blank strips between the pictures and the words in this book. Please take them out."
+    },
+    "french-quiz": {
+        "level": "intermediate",
+        "collection": "Practice Books",
+        "book": "Tuune bape",
+        "text": "Add a quiz with three questions about this story at the end, in French, and tell me how I can try it."
+    },
+    "practice-book": {
+        "level": "advanced",
+        "collection": "Practice Books",
+        "book": "Zakadam can’t dance",
+        "text": "Make me a second version of this book for practice: on every page of the story one word is missing, and there is a line in its place where the child writes it. Put the missing words in a list on a new page at the end. Leave my book as it is."
+    },
+    "bubbles": {
+        "level": "advanced",
+        "collection": "Practice Books",
+        "book": "Gundo lenbononte",
+        "page": "0f912a4d-9e9b-4a17-9fa0-5479223c678a",
+        "text": "Put two speech bubbles on this picture that belong together, one saying Salaam and the other Maxa. The girl is the one talking."
+    }
+}
