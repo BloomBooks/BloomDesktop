@@ -461,7 +461,14 @@ describe("AiChatSidebar's settings", () => {
         const radio = (index: number) =>
             page.querySelectorAll<HTMLElement>('input[type="radio"]')[index];
 
+        const hasBadge = () =>
+            !!page
+                .querySelector("header")!
+                .textContent?.includes("Experimental");
+
+        expect(hasBadge()).toBe(true);
         click("ai-chat-settings");
+        expect(hasBadge()).toBe(false);
         expect(find("ai-chat-messages")).toBeNull();
         expect(find("ai-chat-settings")).toBeNull();
         act(() => radio(1).click());
@@ -472,6 +479,7 @@ describe("AiChatSidebar's settings", () => {
         expect(find("ai-chat-messages")).toBeNull();
 
         click("ai-chat-settings-done");
+        expect(hasBadge()).toBe(true);
         expect(find("ai-chat-messages")).not.toBeNull();
         expect(find("ai-chat-settings")).not.toBeNull();
         vi.useRealTimers();
