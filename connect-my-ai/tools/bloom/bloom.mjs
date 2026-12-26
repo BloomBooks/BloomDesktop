@@ -2,7 +2,7 @@
 // Has Bloom do the parts of a job that only Bloom can do, whichever version of Bloom is here. Run it
 // without arguments for help. It needs Node 20 or later on Windows, and no installation.
 
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,6 +23,11 @@ import {
     plural,
     ToolError,
 } from "../lib/command.mjs";
+import {
+    aiProgramAmong,
+    runPowerShellForJson,
+    runningPrograms,
+} from "../lib/programs.mjs";
 import {
     kAskToBeLetOut,
     localAppData,
@@ -166,17 +171,6 @@ async function ask(httpPort, endpoint, body, timeout = 20000) {
     } catch {
         return text;
     }
-}
-
-/** Run a script of PowerShell that prints JSON, and return that. */
-function runPowerShellForJson(script) {
-    const utf8 = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ";
-    const out = execFileSync(
-        "powershell",
-        ["-NoProfile", "-Command", utf8 + script],
-        { encoding: "utf8", windowsHide: true, maxBuffer: 50 * 1024 * 1024 },
-    );
-    return JSON.parse(out || "[]");
 }
 
 /**
@@ -718,35 +712,6 @@ function groupByCollection(books) {
     return groups;
 }
 
-/**
- * The id of the AI program that runs us from a terminal, so that Bloom can unlock the person's books if it
- * ends without doing so. Undefined if we do not know it: then only the person can take their books back.
- */
-function aiProgramId() {
-    const list = runPowerShellForJson(
-        "ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine)",
-    );
-    const processes = new Map(list.map((p) => [p.ProcessId, p]));
-    const seen = new Set();
-    for (
-        let p = processes.get(process.pid);
-        p && !seen.has(p);
-        p = processes.get(p.ParentProcessId)
-    ) {
-        seen.add(p);
-        // Not just any program above us, since that can be a script that ends long before the AI does.
-        if (
-            /^(claude|codex|gemini|agy\b|cursor|copilot|opencode)/i.test(
-                p.Name,
-            ) ||
-            (/^node/i.test(p.Name) &&
-                /claude-code|codex|gemini-cli/i.test(p.CommandLine ?? ""))
-        )
-            return p.ProcessId;
-    }
-    return undefined;
-}
-
 /** Ask Bloom something, and again for up to ten seconds while it says that it is busy. */
 async function askWhenFree(httpPort, endpoint, body) {
     const giveUpAt = Date.now() + 10000;
@@ -785,7 +750,11 @@ async function lock(folders) {
         const reply = await askWhenFree(bloom.httpPort, "external/lock-book", {
             paths: books,
             chat,
-            processId: chat ? undefined : aiProgramId(),
+            // So that Bloom can unlock the person's books if the AI ends without doing so. If we do not know it,
+            // only the person can take their books back.
+            processId: chat
+                ? undefined
+                : aiProgramAmong(runningPrograms())?.ProcessId,
         });
         for (const { bookFolder, newBookFolder } of reply.books) {
             lines.push(

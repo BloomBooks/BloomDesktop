@@ -130,6 +130,12 @@ changes in Bloom is outside this effort.
 **Decided and built.** The AI locks a book in Bloom before it changes the files (`external/lock-book`). Until the AI has Bloom read the
 book again, neither the person nor Bloom can change it, and the person can take it back.
 
+**Decided and built.** Two AIs can work in one collection at the same time, each on its own books, and each can undo its own work. When
+an AI locks or refreshes a book, Bloom notes that beside the snapshots, with the process ids of the AI and of Bloom and when each started
+(`LockRecords.cs`). A snapshot leaves out a book that another running AI has locked. Once that AI or Bloom has ended, the next
+snapshot has the book again, but what the AI left in it counts as nobody else's work. Two AIs in terminals keep each other's books out
+of their snapshots too, but `restore` cannot tell what one of them recorded from what the other did.
+
 **A known risk, not addressed.** Any program or web page on the computer can call Bloom's local API. As more abilities go behind that API,
 this matters more. One answer is a key that travels in the words that the person pastes. It is not built, and it is an open question
 below.
@@ -250,13 +256,6 @@ These came to John's mind as examples. **We use them as tests. They are not a li
   change their books, and the person must check the book out and work in Bloom. Nothing stops an AI from changing the files directly, which can lose the work.
 - **What about Mac and Linux?** Bloom, `node.exe` and `tools/bloom/bloom.mjs` are for Windows today. Some of the package's other scripts
   allow for the other systems, but they have been run only on Windows.
-- **What if two AIs work in one collection at the same moment?** `snapshot.mjs` keeps the state of the whole collection. When an AI in a
-  terminal saves one while the sidebar's AI is in the middle of a book, that half of the work is recorded as the other AI's, or as the
-  person's, and the sidebar offers no Undo for it. Nothing is lost: the earlier snapshot can still be put back by its number. To
-  fix it, the tool must know which AI has which book locked. Today only the running Bloom knows. `bloom.mjs lock` and `refresh`
-  could write that in the store, so that `take` and `done` leave out books that another AI has locked. The hard part is a lock whose
-  AI has crashed: a snapshot must not go on leaving out that book, because then the person's own work in it would have no copy. The
-  record therefore needs the AI's process id, as Bloom's locks have. An estimate is 100 lines with tests.
 - **Do the four scenario skills meet the bar?** We need to learn which requests real users make often. The analytics of the AI Helper will
   help with that.
 
