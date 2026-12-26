@@ -18,7 +18,7 @@ namespace Bloom.web.controllers
     /// collection at a time. Written for https://github.com/BloomBooks/branding-viewer, which
     /// screenshots each combination and presents them side by side.
     ///
-    /// These live under the "external/" url space alongside ExternalApi, which is where Bloom
+    /// These live under the "external/" url space alongside ExternalApi and ProcessBookApi, which is where Bloom
     /// offers services to tools outside itself, and like those they are registered
     /// unconditionally. There is deliberately no flag to turn them on: the people who need this
     /// are testers running an installed build, and a launch flag is a thing they would have to

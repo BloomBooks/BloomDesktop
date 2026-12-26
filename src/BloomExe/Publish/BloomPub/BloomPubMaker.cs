@@ -604,7 +604,7 @@ namespace Bloom.Publish.BloomPub
             string creator = kCreatorBloom
         )
         {
-            // The Publish tab's preview comes straight here, not through CreateBloomPub. ExternalApi relies
+            // The Publish tab's preview comes straight here, not through CreateBloomPub. ProcessBookApi relies
             // on this mark to keep process-book from moving the file locator that we are about to set.
             using var _longOperation = FreezeDoctorSupport.LongOperation("making a BloomPUB");
 

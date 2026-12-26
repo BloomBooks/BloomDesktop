@@ -19,6 +19,7 @@ namespace Bloom.ExternalPrograms
     {
         private readonly BookLocks _bookLocks;
         private readonly ExternalApi _externalApi;
+        private readonly ProcessBookApi _processBookApi;
         private readonly CollectionModel _collectionModel;
         private readonly EditingModel _editingModel;
         private readonly BookSelection _bookSelection;
@@ -27,6 +28,7 @@ namespace Bloom.ExternalPrograms
         public BookLockApi(
             BookLocks bookLocks,
             ExternalApi externalApi,
+            ProcessBookApi processBookApi,
             CollectionModel collectionModel,
             EditingModel editingModel,
             BookSelection bookSelection
@@ -34,6 +36,7 @@ namespace Bloom.ExternalPrograms
         {
             _bookLocks = bookLocks;
             _externalApi = externalApi;
+            _processBookApi = processBookApi;
             _collectionModel = collectionModel;
             _editingModel = editingModel;
             _bookSelection = bookSelection;
@@ -121,14 +124,14 @@ namespace Bloom.ExternalPrograms
             locked = new List<(string id, string asked, string folder)>();
             if (_collectionModel.IsEditableCollectionATeamCollection)
                 return "Using an AI to change the books of a Team Collection does not work yet.";
-            if (_externalApi.IsFinishingABook)
+            if (_processBookApi.IsFinishingABook)
                 return "Bloom is busy finishing a book. Try again when it has finished.";
             var books = _collectionModel.TheOneEditableCollection.GetBookInfos().ToList();
             var selected = _collectionModel.GetSelectedBookOrNull();
             foreach (var asked in folders)
             {
                 var folder = Path.GetFullPath(asked).TrimEnd('\\', '/');
-                bool IsIt(string f) => ExternalApi.AreSameFolder(f, asked);
+                bool IsIt(string f) => ProcessBookApi.AreSameFolder(f, asked);
                 var isSelected = IsIt(selected?.FolderPath);
                 // The AI may have made the book, or have given it this name, since Bloom read the collection.
                 var id = isSelected
@@ -164,7 +167,7 @@ namespace Bloom.ExternalPrograms
         /// </summary>
         private string WhyNotLockSelectedBook(Book.Book selected)
         {
-            if (ExternalApi.OtherWork is { } otherWork)
+            if (ProcessBookApi.OtherWork is { } otherWork)
                 return $"Bloom is busy {otherWork}. Try again when it has finished.";
             if (
                 _editingModel.NavigatingSoSuspendSaving
