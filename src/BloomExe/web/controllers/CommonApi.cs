@@ -295,7 +295,6 @@ namespace Bloom.web.controllers
             // Read each of these once: this is not the UI thread, so they can change as we go.
             var collection = CurrentCollectionSettings;
             var whatUserSees = ExternalPrograms.WhatUserSees.Current;
-            var activeTab = whatUserSees?.ActiveTab;
             var selectedBookFolder = _bookSelection.CurrentSelection?.FolderPath;
             request.ReplyWithJson(
                 new
@@ -305,18 +304,18 @@ namespace Bloom.web.controllers
                     externalEndpoints = _apiHandler.GetRegisteredEndpoints(
                         BloomApiHandler.kExternalPrefix
                     ),
-                    activeTab = activeTab?.ToString(),
+                    // Where in Bloom the user is: the tab, and the tool if the Publish tab has one open,
+                    // such as "edit" or "publish/epub". Null when no collection is open.
+                    path = whatUserSees?.Path,
                     isTeamCollection = collection?.FolderPath != null
                         && CollectionChooserApi.IsTeamCollectionFolder(collection.FolderPath),
                     selectedBookFolder,
                     // While this is true, Bloom has its own copy of that book's pages and will save it
                     // over a change made to the files.
-                    selectedBookIsOpenInEditTab = activeTab == WorkspaceTab.edit
+                    selectedBookIsOpenInEditTab = whatUserSees?.ActiveTab == WorkspaceTab.edit
                         && selectedBookFolder != null,
-                    // The id of the page that is open in the Edit tab, and the tool that the Publish
-                    // tab is showing; null when that tab is not active.
+                    // The id of the page that is open in the Edit tab; null when that tab is not active.
                     openPageId = whatUserSees?.PageId,
-                    publishTool = whatUserSees?.PublishTool,
                     processId = Process.GetCurrentProcess().Id,
                     executablePath,
                     executableDirectory = Path.GetDirectoryName(executablePath),

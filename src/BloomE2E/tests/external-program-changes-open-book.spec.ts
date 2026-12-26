@@ -123,9 +123,11 @@ test("a program locks the open book, changes it and gives it back", async ({
     await typeWithKeys(page, "lost");
     await expect(textBox(page)).toHaveText("Typed by the person");
     const instance = await apiGetJson<{
+        path: string;
         openPageId: string;
         selectedBookIsOpenInEditTab: boolean;
     }>(page, "common/instanceInfo");
+    expect(instance.path).toBe("edit");
     expect(instance.openPageId).toBe(pageId);
     expect(instance.selectedBookIsOpenInEditTab).toBe(true);
 
@@ -236,6 +238,9 @@ test("a program changes a book in the Publish tab, which then no longer offers w
     await selectPublishDestination(page, "PDF & Print");
     const pdfTool = publishDestinationTab(page, "PDF & Print");
     await expect(pdfTool).toHaveAttribute("aria-selected", "true");
+    const pathInBloom = async () =>
+        (await apiGetJson<{ path: string }>(page, "common/instanceInfo")).path;
+    expect(await pathInBloom()).toBe("publish/pdf");
 
     const locked = await lockBook(page, folder);
     await expect(lockBar(page)).toBeVisible();
@@ -245,6 +250,7 @@ test("a program changes a book in the Publish tab, which then no longer offers w
     await waitForActiveTab(page, "publish");
     await expect(lockBar(page)).toBeHidden();
     await expect(pdfTool).toHaveAttribute("aria-selected", "false");
+    expect(await pathInBloom()).toBe("publish");
 });
 
 test("a book keeps its own style sheet when a program has changed only its text", async ({

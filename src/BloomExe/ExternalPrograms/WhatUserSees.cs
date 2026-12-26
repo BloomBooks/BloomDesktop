@@ -33,9 +33,8 @@ namespace Bloom.ExternalPrograms
             ActiveTab == WorkspaceTab.edit ? _pageSelection.CurrentSelection?.Id : null;
 
         /// <summary>
-        /// The tool that the Publish tab is showing, or null if that tab is not showing.
+        /// Where in Bloom the person is, such as "collection", "edit" or "publish/epub".
         /// </summary>
-        public string PublishTool =>
-            ActiveTab == WorkspaceTab.publish ? _tabSelection.PublishToolLastChosen : null;
+        public string Path => _tabSelection.Path;
     }
 }
