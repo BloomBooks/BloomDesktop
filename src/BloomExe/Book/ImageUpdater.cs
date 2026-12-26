@@ -11,7 +11,6 @@ using SIL.IO;
 using SIL.Progress;
 using SIL.Reporting;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace Bloom.Book
 {
@@ -149,12 +148,12 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// Gets the PalasoImage info from the image's filename and folder. If there is a problem, it will return null.
+        /// Gets the BloomImage info from the image's filename and folder. If there is a problem, it will return null.
         /// </summary>
         /// <param name="folderPath"></param>
         /// <param name="imageFilePath"></param>
         /// <returns></returns>
-        public static PalasoImage GetImageInfoSafelyFromFilePath(
+        public static BloomImage GetImageInfoSafelyFromFilePath(
             string folderPath,
             string imageFilePath
         )
@@ -165,7 +164,7 @@ namespace Bloom.Book
             var path = Path.Combine(folderPath, imageFilePath);
             try
             {
-                return PalasoImage.FromFileRobustly(path);
+                return BloomImage.FromFileRobustly(path);
             }
             catch (Exception e)
             {
@@ -201,7 +200,7 @@ namespace Bloom.Book
             return !String.IsNullOrEmpty(metadata.CollectionUri);
         }
 
-        internal static bool ImageHasMetadata(PalasoImage imageInfo)
+        internal static bool ImageHasMetadata(BloomImage imageInfo)
         {
             return !(imageInfo.Metadata == null || imageInfo.Metadata.IsEmpty);
         }

@@ -14,6 +14,7 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.ErrorReporter;
 using Bloom.FontProcessing;
+using Bloom.ImageProcessing;
 using Bloom.MiscUI;
 using Bloom.SafeXml;
 using Bloom.ToPalaso.Experimental;
@@ -27,7 +28,6 @@ using SIL.IO;
 using SIL.Progress;
 using SIL.Reporting;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 using SIL.Windows.Forms.Miscellaneous;
 
 namespace Bloom.Edit
@@ -2624,7 +2624,7 @@ namespace Bloom.Edit
         public bool ChangePicture(
             string imageId,
             UrlPathString priorImageSrc,
-            PalasoImage imageInfo,
+            BloomImage imageInfo,
             string source,
             string pageBackgroundColor = null
         )

@@ -21,7 +21,6 @@ using SIL.IO;
 using SIL.Progress;
 using SIL.Reporting;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace Bloom.web.controllers
 {
@@ -129,7 +128,7 @@ namespace Bloom.web.controllers
         };
 
         // The subset of AllowedImageExtensions that Bloom's import processing can actually
-        // open. PalasoImage decodes through GDI+, which has no WebP codec, so handing it a
+        // open. BloomImage decodes through GDI+, which has no WebP codec, so handing it a
         // .webp throws every time — those are copied verbatim instead (see
         // ImportImageIntoBookFolder). Kept as its own list rather than "everything but webp"
         // so that adding a format above is a deliberate decision here too.
@@ -2136,7 +2135,7 @@ namespace Bloom.web.controllers
             {
                 try
                 {
-                    using (var imageInfo = PalasoImage.FromFileRobustly(sourceBytesPath))
+                    using (var imageInfo = BloomImage.FromFileRobustly(sourceBytesPath))
                     {
                         processedName = ImageUtils.ProcessAndSaveImageIntoFolder(
                             imageInfo,
@@ -2276,8 +2275,8 @@ namespace Bloom.web.controllers
             bool keepTheJpeg;
             try
             {
-                // Dispose before touching the PNG again: PalasoImage owns a decoded copy of it.
-                using (var image = PalasoImage.FromFileRobustly(newPath))
+                // Dispose before touching the PNG again: BloomImage owns a decoded copy of it.
+                using (var image = BloomImage.FromFileRobustly(newPath))
                 {
                     // A JPEG has no alpha channel, so re-encoding a PNG that has any
                     // see-through areas would flatten them onto a solid background — and we
@@ -2303,7 +2302,7 @@ namespace Bloom.web.controllers
                     ex
                 );
                 // GraphicsMagick may already have written the JPEG before we got here — the throw
-                // can come from disposing the PalasoImage, after the conversion itself succeeded —
+                // can come from disposing the BloomImage, after the conversion itself succeeded —
                 // and we are about to walk away from it, so clean it up like the declined case
                 // below rather than leaving it unreferenced in the book folder.
                 try
