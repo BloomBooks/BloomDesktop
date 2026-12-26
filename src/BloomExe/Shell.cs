@@ -106,7 +106,12 @@ namespace Bloom
                 if (_workspaceView.InCollectionTab)
                     _workspaceView.CheckForCollectionUpdates();
             };
-            Deactivate += (sender, args) => signLanguageApi.DeactivateTime = DateTime.Now;
+            Deactivate += (sender, args) =>
+            {
+                // Only the Edit tab looks for videos changed while the window was inactive.
+                if (_workspaceView.InEditMode)
+                    signLanguageApi.RecordVideosOnDeactivate();
+            };
 
             //bring the application to the front (will normally be behind the user's web browser)
             bookDownloadStartingEvent.Subscribe(

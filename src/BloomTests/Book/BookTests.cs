@@ -2694,9 +2694,25 @@ namespace BloomTests.Book
                 Directory.CreateDirectory(videoFolder);
                 var videoFilePath = Path.Combine(videoFolder, "Crow.mp4");
                 File.WriteAllText(videoFilePath, "This is a fake video");
+                // The book already has a video with the name that a copy of Crow.mp4 would get
+                // first, so the paste must pick another name and leave that one alone.
+                var targetVideoFolder = Path.Combine(book.FolderPath, "video");
+                Directory.CreateDirectory(targetVideoFolder);
+                var existingVideoPath = Path.Combine(targetVideoFolder, "Crow-1.mp4");
+                File.WriteAllText(existingVideoPath, "The book's own video");
+                File.SetLastWriteTimeUtc(existingVideoPath, DateTime.UtcNow.AddHours(-1));
+                // The videos of the book as they were when Bloom's window was deactivated: the
+                // paste must not look like an edit of one of them made in another program
+                // (BL-17570), which would lose the pasted video's trim.
+                var videosBeforePaste = VideoFolderSnapshot.Take(book.FolderPath);
 
                 book.InsertPageAfter(existingPage, sourcePage);
 
+                Assert.That(videosBeforePaste.ChangedFiles(), Is.Empty);
+                Assert.That(
+                    File.ReadAllText(existingVideoPath),
+                    Is.EqualTo("The book's own video")
+                );
                 AssertPageCount(book, original + 1);
 
                 var newPage = book.GetPages().Last();
