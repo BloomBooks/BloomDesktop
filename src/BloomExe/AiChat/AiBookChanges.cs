@@ -54,7 +54,6 @@ namespace Bloom.AiChat
         private readonly CollectionSettings _collectionSettings;
         private readonly CollectionModel _collectionModel;
         private readonly BookLocks _bookLocks;
-        private readonly LockRecords _lockRecords;
         private readonly BookLockApi _bookLockApi;
         private readonly BookSelection _bookSelection;
 
@@ -92,7 +91,6 @@ namespace Bloom.AiChat
             _bookSelection = bookSelection;
             _bookSelection.SelectionChanged += NoteOpenBook;
             _bookLocks.Changed += NoteLockedBooks;
-            _lockRecords = new LockRecords(bookLocks, collectionSettings.FolderPath);
         }
 
         /// <summary>The AI begins with something new. Quick.</summary>
@@ -414,7 +412,6 @@ namespace Bloom.AiChat
         {
             _bookSelection.SelectionChanged -= NoteOpenBook;
             _bookLocks.Changed -= NoteLockedBooks;
-            _lockRecords.Dispose();
         }
     }
 }

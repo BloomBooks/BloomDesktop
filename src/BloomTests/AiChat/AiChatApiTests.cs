@@ -288,35 +288,29 @@ namespace BloomTests.AiChat
             private const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
             private readonly TemporaryFolder _folder = new TemporaryFolder("AiChatApiTests_Work");
             private readonly string _storesBefore = Environment.GetEnvironmentVariable(kStores);
+            private string Book => Path.Combine(Collection, "cat", "cat.htm");
             public string Collection => _folder.Combine("animals");
             public string SettingsFile => Path.Combine(Collection, "animals.bloomCollection");
 
             public InterruptedWork()
             {
                 Environment.SetEnvironmentVariable(kStores, _folder.Combine("stores"));
-                Directory.CreateDirectory(Collection);
+                Directory.CreateDirectory(Path.GetDirectoryName(Book));
                 File.WriteAllText(SettingsFile, "<Collection/>");
+                File.WriteAllText(
+                    Path.Combine(Collection, "cat", "meta.json"),
+                    "{\"bookInstanceId\":\"cat\"}"
+                );
                 Write("before");
             }
 
-            private string FileOf(string book) => Path.Combine(Collection, book, book + ".htm");
-
-            /// <summary>Make a book that has only this text, or give it this text.</summary>
-            public void Write(string text, string book = "cat")
-            {
-                Directory.CreateDirectory(Path.Combine(Collection, book));
+            public void Write(string text) =>
                 File.WriteAllText(
-                    Path.Combine(Collection, book, "meta.json"),
-                    $"{{\"bookInstanceId\":\"{book}\"}}"
-                );
-                File.WriteAllText(
-                    FileOf(book),
+                    Book,
                     $"<html><body><div class='bloom-page' id='p'><div class='bloom-translationGroup'><div class='bloom-editable' lang='en'><p>{text}</p></div></div></div></body></html>"
                 );
-            }
 
-            public bool Has(string text, string book = "cat") =>
-                File.ReadAllText(FileOf(book)).Contains($"<p>{text}</p>");
+            public bool Has(string text) => File.ReadAllText(Book).Contains($"<p>{text}</p>");
 
             /// <summary>Run the snapshot tool as the AI of a conversation does.</summary>
             public void Snapshot(string command, string chat = kChat)
@@ -470,62 +464,6 @@ namespace BloomTests.AiChat
                 Is.EqualTo(2),
                 "nothing was recorded"
             );
-        }
-
-        [TestCase(true)]
-        [TestCase(false)]
-        public void TwoAisAtTheSameTime_UndoIsOfferedForTheSidebarsWork_AndOnlyForThat(
-            bool otherAiCrashes
-        )
-        {
-            using var work = new InterruptedWork();
-            work.Write("before", "dog");
-            BeginWork(work);
-            // A program that waits for input that never comes, in place of an AI in a terminal.
-            using var otherAi = Process.Start(
-                new ProcessStartInfo("cmd.exe", "/c pause")
-                {
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true,
-                }
-            );
-            _bookLocks.Lock(
-                new[] { ("dog", Path.Combine(work.Collection, "dog")) },
-                null,
-                otherAi.Id
-            );
-            // While the cat is half done.
-            work.Snapshot("take", "another");
-            work.Write("half of the other", "dog");
-            if (otherAiCrashes)
-            {
-                otherAi.Kill();
-                Assert.That(() => LockedBooks, Is.EqualTo(new[] { "cat" }).After(10000, 20));
-            }
-
-            var snapshots = _api.BookChangesForTests.RecordWork(
-                InterruptedWork.kChat,
-                out var unfinished
-            );
-
-            Assert.That(unfinished, Is.EqualTo(new[] { "cat" }));
-            var recorded = snapshots.Single(s => (string)s["kind"] == "done");
-            Assert.That((bool)recorded["byOther"], Is.False);
-            var undone = SnapshotTool.Restore(
-                work.Collection,
-                InterruptedWork.kChat,
-                (int)recorded["snapshot"] - 1,
-                false
-            );
-            Assert.That(
-                undone["restored"].Select(b => (string)b["book"]),
-                Is.EqualTo(new[] { "cat" })
-            );
-            Assert.That(work.Has("before"), Is.True);
-            Assert.That(work.Has("half of the other", "dog"), Is.True);
-            if (!otherAi.HasExited)
-                otherAi.Kill();
         }
 
         [TestCase(true)]

@@ -84,8 +84,7 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// Record as the AI's work what it changed since the latest snapshot and did not record itself,
-        /// so that it can be undone. Returns the names of those books' folders. A book that another AI has locked, or
-        /// left in the middle of its work, is not among them.
+        /// so that it can be undone. Returns the names of those books' folders.
         /// </summary>
         /// <param name="isOfAi">whether a change to the book with this folder name must be the AI's</param>
         public static List<string> RecordUnfinishedWork(
@@ -103,14 +102,13 @@ namespace Bloom.AiChat
             var books = FindWorkOfAi(JObject.Parse(output), isOfAi);
             if (!books.Any())
                 return books;
-            output = RunToolOrThrow(
+            RunToolOrThrow(
                 "snapshot/snapshot.mjs",
-                new[] { "done", collectionFolder, "Not finished", "--chat", chatId, "--json" }
+                new[] { "done", collectionFolder, "Not finished", "--chat", chatId }
                     .Concat(books.SelectMany(b => new[] { "--only", b }))
                     .ToArray()
             );
-            var recorded = JObject.Parse(output)["changedByYou"].Values<string>();
-            return books.Intersect(recorded).ToList();
+            return books;
         }
 
         /// <summary>

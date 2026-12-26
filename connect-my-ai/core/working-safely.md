@@ -27,8 +27,7 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
    ```
 
    The first time takes about 20 seconds for each gigabyte, and nearly as much disk space as the books. After that it
-   takes a second or two. If it lists something as not saved, leave that alone. Leave a book alone too when it says that
-   another AI is changing it at this moment: this copy does not have that AI's changes.
+   takes a second or two. If it lists something as not saved, leave that alone.
 4. **Change two or three books that differ**: a simple one, a long one, one with recordings or an unusual layout.
 5. **Record what you did, then check it:**
 
@@ -38,9 +37,7 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
    ```
 
    `done` tells the snapshots that these changes were yours and not the person's. Undoing depends on it. Run it before
-   anything else touches the books, and again after Bloom has finished them. If another AI had locked a book and left it
-   half done, `done` says that it does not record that book as yours, and an undo of your work will not cover it. To
-   avoid that, run `take` after you lock a book, as in step 3.
+   anything else touches the books, and again after Bloom has finished them.
 6. **Show the person, and wait for the answer.** Pictures of before and after are quickest. If they want to look in
    Bloom instead, they can once you have run `refresh`. Lock the book again before you go on.
 7. **Do the rest, and repeat step 5** for each stage, so that you can undo the last stage and keep the ones before it.
@@ -82,12 +79,10 @@ node <package>/tools/snapshot/snapshot.mjs restore "<collection>" <number> ["<bo
   its folder after the title, does not count as their edit. For a very old book that Bloom updated for the first time since,
   it can still name Bloom's work as theirs.
 - If the person worked on a book while you worked on others, name it in `done` with `--except "<book>"`, so that their
-  work is never undone as if it were yours.
+  work is never undone as if it were yours. Do the same with a book that another AI changed meanwhile.
 - In Bloom's AI Helper, "yours" means the work of this chat. When the person wants the work of an earlier chat undone,
   `list` shows which chat did it: add `--chat <id>` to `restore`. An AI outside of Bloom does the same to undo the work of
   a chat.
-- While another AI has one of the books locked, `restore` puts nothing back and says so. Name the other books, or try again
-  when that AI has finished.
 - It saves the present state first, so an undo can itself be undone.
 - Run `bloom.mjs lock` for the books before you put them back, and `bloom.mjs refresh` afterwards.
 - The copies are on this computer only, so they are no backup against a lost or broken computer. `snapshot.mjs where

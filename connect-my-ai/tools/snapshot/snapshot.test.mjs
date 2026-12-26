@@ -1,6 +1,7 @@
 // Run with: node --test connect-my-ai/tools/snapshot/snapshot.test.mjs
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1028,6 +1029,42 @@ test("the AI of a chat gets the same without naming its chat, and can undo an ea
     assert.match(stdout, /by chat aaaa1111/);
     assert.match(stdout, /by chat bbbb2222/);
 });
+
+test("an AI in a terminal does not undo a chat's work unless it names the chat", () => {
+    const chat = { chat: "aaaa1111" };
+    take(collection, "before the job", chat);
+    write("Cat/Cat.htm", "by the chat");
+    done(collection, "the chat's work", chat);
+    assert.equal(list(collection).snapshots.at(-1).byOther, true);
+
+    assert.deepEqual(restore(collection, 1).restored, []);
+    assert.equal(read("Cat/Cat.htm"), "by the chat");
+    restore(collection, 1, [], chat);
+    assert.equal(read("Cat/Cat.htm"), "<html>Cat original</html>\r\n");
+});
+
+test(
+    "commands at the same moment wait for each other, and none is lost",
+    { skip: process.platform !== "win32" },
+    async () => {
+        take(collection, "first");
+        const names = ["a", "b", "c", "d"];
+        const run = async (name) =>
+            (
+                await once(
+                    spawn(process.execPath, [script, "take", collection, name]),
+                    "exit",
+                )
+            )[0];
+        assert.deepEqual(await Promise.all(names.map(run)), [0, 0, 0, 0]);
+        assert.deepEqual(
+            list(collection)
+                .snapshots.map((s) => s.description)
+                .sort(),
+            [...names, "first"],
+        );
+    },
+);
 
 test("a chat does not undo its work under what another AI did to the same book", () => {
     const chat = { chat: "aaaa1111" };

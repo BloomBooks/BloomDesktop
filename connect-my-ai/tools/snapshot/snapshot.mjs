@@ -8,9 +8,6 @@
 // `done` says "the AI made these changes"; whatever `take` finds was changed by the person or by
 // Bloom, and compare/persons-changes.mjs tells which. `restore` puts back only what the AI changed, and
 // refuses when the person has changed the same book since.
-//
-// Two AIs can work in one collection at the same time, each on its own books. A book that another running AI has locked
-// is left out: the snapshot has it as the snapshot before did. See findOthersBooks.
 
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -33,8 +30,11 @@ import {
     realFolderOf,
     ToolError,
 } from "../lib/command.mjs";
-import { runThroughBloom } from "../lib/sandbox.mjs";
-import { findLocks, samePath, storesRoot } from "./locks.mjs";
+import {
+    isShutInByWindows,
+    kAskToBeLetOut,
+    runThroughBloom,
+} from "../lib/sandbox.mjs";
 
 const kUsage = `Keeps copies of a Bloom collection so that changes can be undone.
 
@@ -61,7 +61,7 @@ const kUsage = `Keeps copies of a Bloom collection so that changes can be undone
 recognised; --chat <id>, see below.
 
 What a chat in Bloom's AI Helper did is that chat's. For any other chat or AI it counts like the person's edits, so
-restore leaves it alone, or refuses. A book that another running AI has locked is left out of take and done. To put back the work of an earlier chat, give
+restore leaves it alone, or refuses. To put back the work of an earlier chat, give
 restore that chat's id with --chat; list shows the ids. Exit code: 0 done, 1 failed, 2 refused in order to protect the person's edits.`;
 
 // ---------------------------------------------------------------------------------------------
@@ -162,6 +162,29 @@ function collectionId(folder) {
 // ---------------------------------------------------------------------------------------------
 // Where the copies are kept
 // ---------------------------------------------------------------------------------------------
+
+/** The folder that holds every collection's copies. It must never be in a synchronized folder. */
+export function storesRoot() {
+    if (process.env.CONNECT_MY_AI_SNAPSHOTS)
+        return path.resolve(process.env.CONNECT_MY_AI_SNAPSHOTS);
+    // What we write in the folder that we would take would be gone when this command ends.
+    if (isShutInByWindows()) throw new ToolError(kAskToBeLetOut);
+    const parent =
+        process.platform === "win32"
+            ? (process.env.LOCALAPPDATA ??
+              path.join(os.homedir(), "AppData", "Local"))
+            : process.platform === "darwin"
+              ? path.join(os.homedir(), "Library", "Application Support")
+              : (process.env.XDG_DATA_HOME ??
+                path.join(os.homedir(), ".local", "share"));
+    return path.join(parent, "BloomConnectMyAI", "snapshots");
+}
+
+// Windows and Mac folder names ignore case.
+const samePath = (a, b) =>
+    process.platform === "linux"
+        ? a === b
+        : a.toLowerCase() === b.toLowerCase();
 
 function readStores() {
     const root = storesRoot();
@@ -677,47 +700,6 @@ export function openSnapshots(given, { create = false, movedFrom, chat } = {}) {
 // The commands
 // ---------------------------------------------------------------------------------------------
 
-/**
- * The folders of the books that are another AI's affair, as they are called in any of the given states: those that a
- * running AI has `locked`, and those that an AI `left` in a state that no snapshot has yet. Call it when the state of
- * the files has been stored: what an AI changed before that, it had locked before that. When a snapshot of that has
- * been made, call `noteSnapshot`.
- */
-function findOthersBooks(snapshots, trees) {
-    const locks = findLocks(snapshots.collection, snapshots.owner);
-    const others = locks.filter((l) => !l.isMine);
-    const all = others.length
-        ? trees.flatMap((tree) => [...snapshots.bookIds(tree)])
-        : [];
-    const foldersOf = (some) =>
-        new Set(
-            all
-                .filter(([, id]) => some.some((l) => l.book === id))
-                .map(([folder]) => folder),
-        );
-    const held = others.filter((l) => l.isHeld);
-    const isFree = (l) => !l.isHeld && !held.some((h) => h.book === l.book);
-    return {
-        locked: foldersOf(held),
-        left: foldersOf(others.filter(isFree)),
-        noteSnapshot: () =>
-            locks
-                .filter(isFree)
-                .forEach((l) => fs.rmSync(l.file, { force: true })),
-    };
-}
-
-/** The state `to`, but with some books as they are in the state `from`. */
-function leaveOut(snapshots, from, to, books) {
-    if (!books.size) return to;
-    return applyChanges(
-        snapshots,
-        from,
-        to,
-        snapshots.diff(from, to).filter((c) => !books.has(unitOf(c.path))),
-    );
-}
-
 /** Groups the files that differ between two states by book: [{ book, files: [{status, path}] }]. */
 function groupByBook(changes) {
     const books = new Map();
@@ -759,19 +741,13 @@ function personsChanges(snapshots, from, to, changes, isOfInterest) {
 export function take(given, description, options = {}) {
     const snapshots = openSnapshots(given, { ...options, create: true });
     const previous = snapshots.all().at(-1);
-    const now = snapshots.storeCurrentState();
-    const others = findOthersBooks(snapshots, [previous?.tree ?? now, now]);
-    // The first snapshot has everything, since without a book, it would say that the book was not there.
-    const locked = previous ? others.locked : new Set();
-    const tree = leaveOut(snapshots, previous?.tree, now, locked);
+    const tree = snapshots.storeCurrentState();
     const books = previous
         ? findWhoChanged(snapshots, previous.tree, tree)
         : [];
     const saved = snapshots.commit(tree, "before", description);
-    others.noteSnapshot();
     return result(snapshots, {
         snapshot: saved.number,
-        lockedByAnotherAi: [...locked],
         changedByOthers: books
             .filter((b) => !b.onlyWrittenByBloom)
             .map((b) => b.book),
@@ -784,9 +760,7 @@ export function take(given, description, options = {}) {
 export function done(given, description, options = {}) {
     const snapshots = openSnapshots(given, options);
     const previous = snapshots.find("latest");
-    const now = snapshots.storeCurrentState();
-    const others = findOthersBooks(snapshots, [previous.tree, now]);
-    const tree = leaveOut(snapshots, previous.tree, now, others.locked);
+    let tree = snapshots.storeCurrentState();
     let books = groupByBook(snapshots.diff(previous.tree, tree));
     // A book that got a new folder differs under both names, and either of them means the book.
     const renamed = [...matchRenamedBooks(snapshots, previous.tree, tree)];
@@ -799,21 +773,17 @@ export function done(given, description, options = {}) {
         return result(snapshots, {
             snapshot: previous.number,
             changedByYou: [],
-            lockedByAnotherAi: [...others.locked],
-            leftByAnotherAi: [],
         });
-    const named = only.length
+    const except = only.length
         ? books.map((b) => b.book).filter((name) => !only.includes(name))
         : foldersOf(options.except);
-    for (const name of named)
+    for (const name of except)
         if (!books.some((b) => b.book === name))
             throw new ToolError(
                 `--except ${name}: no such book has changed since snapshot ${previous.number}`,
             );
-    const left = books.map((b) => b.book).filter((b) => others.left.has(b));
-    const except = [...named, ...left];
     if (except.length) {
-        // The books of the person and of other AIs get a snapshot of their own first, so that the next one is all yours.
+        // The person's books get a snapshot of their own first, so that the next one is all yours.
         const theirs = books
             .filter((b) => except.includes(b.book))
             .flatMap((b) => b.files);
@@ -821,17 +791,14 @@ export function done(given, description, options = {}) {
         snapshots.commit(
             theirTree,
             "person",
-            `Changed by the person${left.length ? " or another AI" : ""} during: ${description}`,
+            `Changed by the person during: ${description}`,
         );
         books = books.filter((b) => !except.includes(b.book));
     }
     const saved = snapshots.commit(tree, "done", description);
-    others.noteSnapshot();
     return result(snapshots, {
         snapshot: saved.number,
         changedByYou: books.map((b) => b.book),
-        lockedByAnotherAi: [...others.locked],
-        leftByAnotherAi: left,
     });
 }
 
@@ -962,14 +929,6 @@ export function restore(given, name, only = [], options = {}) {
         }
 
     const books = groupByBook(plan);
-    const othersBooks = findOthersBooks(snapshots, [all.at(-1).tree, now]);
-    const locked = books
-        .map((b) => b.book)
-        .filter((name) => othersBooks.locked.has(name));
-    if (locked.length)
-        throw new ToolError(
-            `Nothing was put back, because another AI is changing ${locked.map((name) => `"${name}"`).join(", ")} at this moment. Try again when it has finished.`,
-        );
     const inTheWay = findPersonsWork(
         snapshots,
         others,
@@ -998,13 +957,11 @@ export function restore(given, name, only = [], options = {}) {
     if (!plan.length) return result(snapshots, summary);
 
     // Everything as it is now is saved first, so a restore can itself be undone.
-    const saved = leaveOut(snapshots, all.at(-1).tree, now, othersBooks.locked);
     const before = snapshots.commit(
-        saved,
+        now,
         "before",
         `Going back to snapshot ${target.number}`,
     );
-    othersBooks.noteSnapshot();
     checkForLinks(snapshots.collection, plan);
     keepBloomsOwnFiles(snapshots.collection, sameBook, plan);
     writeFiles(snapshots, target.tree, plan);
@@ -1013,10 +970,8 @@ export function restore(given, name, only = [], options = {}) {
     const failed = snapshots
         .diff(after, target.tree)
         .filter((c) => isWanted(c.path));
-    // What anybody else changed in the meantime is not in it, since we did not do that.
-    const ours = snapshots.diff(saved, after).filter((c) => isWanted(c.path));
     snapshots.commit(
-        applyChanges(snapshots, saved, after, ours),
+        after,
         "restored",
         `Went back to snapshot ${target.number}`,
     );
@@ -1223,12 +1178,6 @@ function lines(items, max = 30) {
     return shown.join("\n");
 }
 
-/** What the AI has to know about the books of another AI that are not in its snapshot. */
-const describeLocked = (r) =>
-    r.lockedByAnotherAi.length
-        ? `\nAnother AI is changing these at this moment. Leave them alone. This snapshot does not have what it has changed since the one before:\n${lines(r.lockedByAnotherAi)}`
-        : "";
-
 const describe = {
     take: (r) =>
         `Snapshot ${r.snapshot} is saved. You can start.` +
@@ -1237,14 +1186,9 @@ const describe = {
             : "") +
         (r.rewrittenByBloom.length
             ? `\nBloom itself wrote ${plural(r.rewrittenByBloom.length, "book")} anew since then, with no change by the person.`
-            : "") +
-        describeLocked(r),
+            : ""),
     done: (r) =>
-        `Snapshot ${r.snapshot} is saved. It records ${plural(r.changedByYou.length, "book or file")} as changed by you:\n${lines(r.changedByYou)}\nIf that is more than you changed, the person was editing too.` +
-        (r.leftByAnotherAi.length
-            ? `\nNot recorded as yours, because another AI had locked them before and did not record what it did. An undo of your work will not cover them, so tell the person if you changed them too:\n${lines(r.leftByAnotherAi)}`
-            : "") +
-        describeLocked(r),
+        `Snapshot ${r.snapshot} is saved. It records ${plural(r.changedByYou.length, "book or file")} as changed by you:\n${lines(r.changedByYou)}\nIf that is more than you changed, the person was editing too.`,
     list: (r) =>
         r.snapshots
             .map(

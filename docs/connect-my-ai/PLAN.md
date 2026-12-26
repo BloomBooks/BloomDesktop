@@ -130,13 +130,14 @@ changes in Bloom is outside this effort.
 **Decided and built.** The AI locks a book in Bloom before it changes the files (`external/lock-book`). Until the AI has Bloom read the
 book again, neither the person nor Bloom can change it, and the person can take it back.
 
-**Decided and built.** Two AIs can work in one collection at the same time, each on its own books, and each can undo its own work. When
-an AI locks or refreshes a book, Bloom notes that beside the snapshots, with the process ids of the AI and of Bloom and when each started
-(`LockRecords.cs`). A snapshot leaves out a book that another running AI has locked. Once that AI or Bloom has ended, the next
-snapshot has the book again, but what the AI left in it counts as nobody else's work. Two AIs in terminals keep each other's books out
-of their snapshots too, but `restore` cannot tell what one of them recorded from what the other did.
-
 **A known risk, not addressed.** Any program or web page on the computer can call Bloom's local API. As more abilities go behind that API,
+**Decided: no Undo for work that two AIs do at once.** `snapshot.mjs` keeps the state of the whole collection. When an AI in a
+terminal saves one while the AI Helper's AI is in the middle of a book, that half of the work is recorded as the other AI's, or as the
+person's, and the AI Helper offers no Undo for it. Nothing is lost: the earlier snapshot can still be put back by its number. We built a
+way for each AI's snapshots to leave out the books that another AI has locked, and took it out again, because we know of nobody who works this way and
+it cost several hundred lines. Two snapshot commands on one collection do wait for each other, and an AI in a terminal must
+name the chat whose work it wants to undo.
+
 this matters more. One answer is a key that travels in the words that the person pastes. It is not built, and it is an open question
 below.
 
