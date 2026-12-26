@@ -62,6 +62,11 @@ namespace BloomTests.AiChat
 
             public void HasPlan(string plan) => Plan = plan;
 
+            public override string FindSessionFile() =>
+                Program.Id == "claude"
+                    ? AiTranscript.FindClaudeSessionFile(SessionId, Account)
+                    : null;
+
             protected override IEnumerable<string> GetArguments(string workFolder) => new string[0];
 
             public override void Send(string text, IReadOnlyList<string> imagePaths) =>
@@ -1857,6 +1862,81 @@ namespace BloomTests.AiChat
             Assert.That(attached, Does.Contain(kRequestText).And.Contain("Done"));
         }
 
+        /// <summary>Click on the sad face of the last answer, and return what the report would have.</summary>
+        private async Task<(string details, string[] texts)> ReportLastAnswer()
+        {
+            var id = (string)(await GetMessages()).Last()["id"];
+            (string, string[]) report = default;
+            using var shown = new ManualResetEventSlim();
+            _api.ShowProblemReport = (details, files) =>
+            {
+                report = (details, files.Select(File.ReadAllText).ToArray());
+                shown.Set();
+            };
+            await Post("reportProblem", new { id });
+            Assert.That(shown.Wait(TimeSpan.FromSeconds(20)), Is.True);
+            return report;
+        }
+
+        [Test]
+        public Task ReportProblem_CannotMakeTheTranscript_TheReportSaysWhy() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                using var locked = File.Open(
+                    _sessionFile,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.None
+                );
+
+                var report = await ReportLastAnswer();
+
+                Assert.That(report.texts, Is.Empty);
+                Assert.That(report.details, Does.Match(@"\nThe transcript is missing: \S+"));
+            });
+
+        [Test]
+        public Task ReportProblem_NothingUsableInTheProgramsFile_HasWhatTheSidebarShowed() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                File.WriteAllText(_sessionFile, "not JSON");
+
+                var report = await ReportLastAnswer();
+
+                Assert.That(report.texts.Single(), Does.Contain("It is blue"));
+            });
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public Task ReportProblem_InAChatThatWasOpenedAgain_HasThatChat(
+            bool programHasTheConversation
+        ) =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                File.WriteAllText(
+                    _sessionFile,
+                    "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"from s1\"}}"
+                );
+                if (!programHasTheConversation)
+                    File.Delete(_sessionFile);
+                var id = (string)(await GetChats()).Single()["id"];
+                await Request("start", HttpMethods.Post);
+                _api.OnReady(_assistant);
+                Assert.That(await GetTexts(), Is.Empty, "sanity check: a new chat");
+                await OpenChat(id);
+
+                var report = await ReportLastAnswer();
+
+                Assert.That(
+                    report.texts.Single(),
+                    Does.Contain(programHasTheConversation ? "from s1" : "It is blue")
+                );
+                Assert.That(report.details, Does.Not.Contain("missing"));
+            });
+
         [TestCase(true)]
         [TestCase(false)]
         public async Task ConversationEnds_GoesToTheDevelopersOnce_WithIdsAndFeedback(bool newChat)
@@ -2058,7 +2138,6 @@ namespace BloomTests.AiChat
         private async Task WithSavedChats(Func<string, Task> action)
         {
             var assistantBefore = Settings.Default.AiChatAssistant;
-            var accountsBefore = Settings.Default.AiChatAccounts;
             using var folder = new TemporaryFolder("AiChatApiTests_SavedChats");
             try
             {
@@ -2077,7 +2156,9 @@ namespace BloomTests.AiChat
             {
                 _api.Dispose();
                 Settings.Default.AiChatAssistant = assistantBefore;
-                Settings.Default.AiChatAccounts = accountsBefore;
+                // Not what it was before: test runs at the same time share the settings file, so that can be
+                // the scratch folder of another run.
+                Settings.Default.AiChatAccounts = "";
                 Settings.Default.Save();
             }
         }

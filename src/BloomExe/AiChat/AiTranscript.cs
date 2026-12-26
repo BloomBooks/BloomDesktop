@@ -48,8 +48,8 @@ namespace Bloom.AiChat
         /// <summary>
         /// Write the files about a conversation, and return their paths.
         /// </summary>
-        /// <param name="sessionFile">where Claude Code keeps the conversation, or null. Without it, we
-        /// write what the sidebar showed.</param>
+        /// <param name="sessionFile">where Claude Code keeps the conversation, or null. Without it, or if
+        /// it has nothing that we can use, we write what the sidebar showed.</param>
         /// <param name="maxBytes">If the files would be larger together, pictures are left out. See
         /// WriteTrimmedCopy. Without a session file, that is the oldest first.</param>
         public static string[] MakeFiles(
@@ -63,7 +63,12 @@ namespace Bloom.AiChat
             {
                 var transcript = Path.Combine(folder, "Assistant transcript.jsonl");
                 WriteTrimmedCopy(sessionFile, transcript, maxBytes);
-                return new[] { transcript };
+                if (new FileInfo(transcript).Length > 0)
+                    return new[] { transcript };
+                Logger.WriteEvent(
+                    $"AI transcript: Bloom found nothing it can use in {sessionFile}"
+                );
+                RobustFile.Delete(transcript);
             }
             var pictures = new Queue<string>(
                 messages
