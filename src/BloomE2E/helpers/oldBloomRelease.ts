@@ -283,6 +283,32 @@ export async function stopEverythingInReleaseFolder(): Promise<void> {
     killProcessTree(output.split(/\s+/).filter(Boolean).map(Number));
 }
 
+/** One process as Windows lists it: `started` tells it apart from a later process with its id. */
+export interface IWindowsProcess {
+    pid: number;
+    /** When Windows started it, as an ISO time in UTC. */
+    started: string;
+    name: string;
+    exe: string;
+}
+
+/**
+ * The process that has the id `pid` now, or undefined when none has. Windows gives the id of a
+ * process that has ended to a process that starts later, so a check by id alone (isRunning) can
+ * take another process for one that has ended; compare `started` to tell them apart.
+ */
+export async function processWithId(
+    pid: number,
+): Promise<IWindowsProcess | undefined> {
+    const output = await runPowerShell(
+        `$p = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$env:BLOOM_E2E_PID)"
+if ($p) { ConvertTo-Json -Compress -InputObject @{ pid = [int]$p.ProcessId; started = $p.CreationDate.ToUniversalTime().ToString('o'); name = "$($p.Name)"; exe = "$($p.ExecutablePath)" } }`,
+        { BLOOM_E2E_PID: String(pid) },
+        slowed(30000),
+    );
+    return output ? (JSON.parse(output) as IWindowsProcess) : undefined;
+}
+
 /**
  * What every process in the release's folder is and shows, as JSON: its id, exe, command line, and
  * the title and UI Automation id (a WinForms form's Name) of each of its visible top-level windows.

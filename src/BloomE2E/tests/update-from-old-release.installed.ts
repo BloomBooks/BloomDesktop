@@ -32,7 +32,9 @@ import {
     describeReleaseProcesses,
     installOldRelease,
     keepReleaseLogs,
+    IWindowsProcess,
     newestPublishedRelease,
+    processWithId,
     releaseFolder,
     saveScreenPicture,
     squirrelBloomExe,
@@ -103,12 +105,17 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
     fs.writeFileSync(collectionFile, makeCollectionXml(["en"]));
 
     const oldExe = squirrelBloomExe(kOldRelease);
-    const oldPid =
+    const oldBloom =
         await test.step(`Start Bloom ${kOldRelease} on a collection and accept its license`, async () => {
             const pid = startBloomOn(oldExe, collectionFile);
             const title = await acceptOldLicenseDialog(pid, slowed(180000));
             expect(title).toBe(`Bloom ${kOldRelease}.0`);
-            return pid;
+            const started = await processWithId(pid);
+            expect(
+                started,
+                `Bloom ${kOldRelease} (process ${pid}) should be running`,
+            ).toBeDefined();
+            return started!;
         });
 
     await test.step(`Bloom ${kOldRelease} opens the collection`, async () => {
@@ -132,12 +139,26 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
             // Bloom 6.2.8 starts Velopack's Update.exe and then calls Environment.Exit, which
             // can take a few seconds to end the process; Update.exe may meanwhile start the
             // newest release, whose window can therefore show before the old process is gone.
+            // Once it has ended, Windows may give its id to another process, which may run for
+            // minutes, so the test checks for this process, by its id and the time it started,
+            // and not for any process with its id.
+            let holder: IWindowsProcess | undefined;
             await expect
-                .poll(() => isRunning(oldPid), {
-                    timeout: slowed(60000),
-                    message: `Bloom ${kOldRelease} should have quit for the update`,
-                })
+                .poll(
+                    async () => {
+                        holder = await processWithId(oldBloom.pid);
+                        return holder?.started === oldBloom.started;
+                    },
+                    {
+                        timeout: slowed(60000),
+                        message: `Bloom ${kOldRelease} should have quit for the update`,
+                    },
+                )
                 .toBe(false);
+            if (holder)
+                console.log(
+                    `Bloom ${kOldRelease} quit, and its process id ${oldBloom.pid} now belongs to another process: ${JSON.stringify(holder)}`,
+                );
             return newBloom;
         });
 
