@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { checkUsage, linkToPackage, runCli } from "../lib/testing.mjs";
-import { compareStrings } from "./changed-strings.mjs";
 import { allEntries, searchEntries } from "./feature-index.mjs";
 import { findFeatures } from "./find-feature.mjs";
 import {
@@ -44,7 +43,6 @@ function makeLocalization(t, languages) {
 
 test("the tools answer --help and refuse what they do not know", () => {
     checkUsage(import.meta.url, "./find-feature.mjs");
-    checkUsage(import.meta.url, "./changed-strings.mjs");
     assert.equal(run().code, 1);
     assert.match(run("--area", "nothing").err, /no area "nothing"/);
     assert.match(run("--id", "nothing").err, /no entry "nothing"/);
@@ -227,20 +225,4 @@ test("a label is read as the person sees it", () => {
     assert.equal(labelText("&amp;Print..."), "Print...");
     assert.equal(labelText("PDF &amp; Print"), "PDF & Print");
     assert.equal(labelText("What&apos;s <g id='1'>Next</g>?"), "What's Next?");
-});
-
-test("the strings of two versions are compared, and an obsolete one counts as gone", () => {
-    const { added, gone, reworded } = compareStrings(
-        readXlf(unit("A", "One") + unit("B", "Two") + unit("C", "Three")),
-        readXlf(
-            unit("A", "Uno") +
-                unit("B", "Two", "", true, "Obsolete as of 6.6") +
-                unit("D", "Four"),
-        ),
-    );
-    const ids = (units) => units.map(({ id }) => id);
-    assert.deepEqual(
-        [ids(added), ids(gone).sort(), ids(reworded)],
-        [["D"], ["B", "C"], ["A"]],
-    );
 });

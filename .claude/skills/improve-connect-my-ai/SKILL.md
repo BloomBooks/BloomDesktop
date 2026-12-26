@@ -1,7 +1,7 @@
 ---
 name: improve-connect-my-ai
 description: Improve the connect-my-ai guide from the transcripts of sessions in which a person's own AI worked on Bloom books.
-argument-hint: "nothing, for every session not yet reviewed; or a session id; or 'only propose'; or 'source lookups'"
+argument-hint: "nothing, for every session not yet reviewed; or a session id; or 'only propose'"
 disable-model-invocation: true
 ---
 
@@ -156,13 +156,3 @@ Then tell the developer, briefly:
 - faults in Bloom to look at, with how each showed.
 
 The changes stay uncommitted. This skill does not commit or push by itself, so follow the standing rules for that.
-
-## Another source: the developer's own sessions
-
-Only when the developer asks for it ("source lookups"). In their sessions in Bloom's source tree the AI answers questions
-about books and features by reading the source, and each such answer is something that an end user's AI could not have
-found. `R source-lookups --days 30` lists them: the question, the files, and the start of the answer. It finds them by
-pattern, and most are about developing Bloom.
-
-**This gives candidates for the developer to choose from, and no changes.** Drop those that no maker of books would need,
-drop those that the guide answers already, and show the rest as a numbered list with the page where each would go.

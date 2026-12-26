@@ -8,7 +8,6 @@ import { after, test } from "node:test";
 import { analyzeSession, formatDigest } from "./digest.mjs";
 import { Ledger } from "./ledger.mjs";
 import { pathsIn, placeOf } from "./places.mjs";
-import { asksAboutBooks, findSourceLookups } from "./source-lookups.mjs";
 import { findSessions, openings, readConnectWords } from "./transcripts.mjs";
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "improve-connect-my-ai-"));
@@ -228,25 +227,4 @@ test("a session that grew after its review is digested from there", async () => 
         ["second request"],
     );
     assert.equal(rest.collection, collection, "the words are still known");
-});
-
-test("a lookup in Bloom's source counts when it answered a question and changed nothing", async () => {
-    const reading = { file_path: "D:\\bloom\\src\\BloomExe\\Book\\Book.cs" };
-    const file = writeSession("developer", [
-        person("When does Bloom renumber the pages?", 0),
-        calls("a", "Read", reading, 1),
-        result("a", "…", 2),
-        says("When it saves the book.", 3),
-        person("Can you make Bloom number the pages from 0?", 10),
-        calls("b", "Read", reading, 11),
-        result("b", "…", 12),
-        calls("c", "Edit", reading, 13),
-        result("c", "…", 14),
-        says("Done.", 15),
-    ]);
-    const found = await findSourceLookups(file, 0);
-    assert.equal(found.length, 1);
-    assert.equal(found[0].answer, "When it saves the book.");
-    assert.deepEqual(found[0].files, ["src/BloomExe/Book/Book.cs"]);
-    assert.ok(!asksAboutBooks("Is the build green?"));
 });

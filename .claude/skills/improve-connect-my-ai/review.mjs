@@ -3,15 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import {
-    analyzeSession,
-    clip,
-    formatDigest,
-    oneLine,
-    stamp,
-} from "./digest.mjs";
+import { analyzeSession, formatDigest, stamp } from "./digest.mjs";
 import { Ledger } from "./ledger.mjs";
-import { findSourceLookups } from "./source-lookups.mjs";
 import { findSessions, formats } from "./transcripts.mjs";
 
 const usage = `node review.mjs find [--all]
@@ -22,8 +15,6 @@ node review.mjs mark <session id> "<outcome in one line>"
     Records that the findings of that session's digest have been dealt with or written down.
 node review.mjs add-folder <Claude config folder>
     Searches this folder too, from now on. For sessions that ran with CLAUDE_CONFIG_DIR.
-node review.mjs source-lookups [--days 14] [--project <regular expression>]
-    Lists questions in the developer's own sessions that the AI answered by reading Bloom's source.
 
 --home <folder> keeps the settings, ledger and digests there instead of ~/.claude/bloom-connect-my-ai.`;
 
@@ -32,8 +23,6 @@ const { positionals, values } = parseArgs({
     options: {
         all: { type: "boolean" },
         whole: { type: "boolean" },
-        days: { type: "string", default: "14" },
-        project: { type: "string", default: "^d--bloom(-|$)" },
         home: { type: "string" },
     },
 });
@@ -46,7 +35,6 @@ else if (command === "mark" && target && outcome) {
     ledger.markReviewed(target, outcome);
     console.log(`Session ${target} is recorded as reviewed.`);
 } else if (command === "add-folder" && target) ledger.addConfigFolder(target);
-else if (command === "source-lookups") await sourceLookups();
 else {
     console.error(usage);
     process.exitCode = 1;
@@ -133,36 +121,5 @@ async function digest() {
     );
     console.log(
         `${saved}  (${Math.round(fs.statSync(saved).size / 1024)} KB, from ${Math.round(fs.statSync(file).size / 1024)} KB)`,
-    );
-}
-
-async function sourceLookups() {
-    const since = Date.now() - Number(values.days) * 24 * 60 * 60_000;
-    const project = new RegExp(values.project, "i");
-    const asked = new Set(); // a session that was forked repeats the questions of the one it came from
-    for (const folder of ledger.configFolders())
-        for (const format of formats)
-            for (const session of format.sessionFiles(folder)) {
-                if (
-                    !project.test(session.project) ||
-                    fs.statSync(session.file).mtimeMs < since
-                )
-                    continue;
-                for (const one of await findSourceLookups(
-                    session.file,
-                    since,
-                )) {
-                    if (asked.has(one.question)) continue;
-                    asked.add(one.question);
-                    console.log(
-                        `\n${asked.size}. ${stamp(one.time)}, ${session.project}/${session.id}, line ${one.line}\n` +
-                            `   Asked: ${clip(oneLine(one.question), 300)}\n` +
-                            `   Read:  ${clip(one.files.join(", "), 400)}\n` +
-                            `   Said:  ${clip(oneLine(one.answer), 500)}`,
-                    );
-                }
-            }
-    console.log(
-        `\n${asked.size} questions that were answered from Bloom's source.`,
     );
 }

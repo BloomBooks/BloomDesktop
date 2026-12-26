@@ -21,5 +21,4 @@ other tools. It only reads. Node 20 or later, nothing to install.
   that say so, in the area `not-in-bloom`.
 - The translations are those of the Bloom that this package came with, or else of an installed one.
 
-`changed-strings.mjs` is for Bloom's developers: see `features/README.md`.
 `node --test "*.test.mjs"` runs the tests. `questions.json` holds the questions that must find their entry.

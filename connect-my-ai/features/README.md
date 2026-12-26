@@ -58,18 +58,10 @@ The index is in English only. The AI translates what the person said before it s
 
 ## At each release
 
-1. See what changed since the last version, with its branch or tag:
-
-   ```
-   node connect-my-ai/tools/features/changed-strings.mjs origin/Version6.5
-   ```
-
-   It lists the string ids that were added, removed, made obsolete or reworded, the entries that name them, and the areas
-   whose `sources` changed.
-2. For each new string, decide whether a feature without an entry is behind it. For each area that changed, read
-   `git diff <version> -- <its sources>`, and look for controls that moved, disappeared or got a new condition. Check the
-   entries of that area again.
-3. Do the same for the pages: `node build/guide-pages-to-review.mjs origin/Version6.5` lists those whose source has changed since
-   that version. Read each change, and correct the page.
+1. Run the tests. They name each label whose English changed or that is obsolete.
+2. `node build/guide-pages-to-review.mjs origin/Version6.5` lists the areas of the index, and the pages, whose source has changed since
+   that version. Read each change, and correct the entries and the page. Look for controls that moved, disappeared or got a new condition.
+3. `git diff origin/Version6.5 -- DistFiles/localization/en` shows the new strings. For each, decide whether a feature without an
+   entry is behind it.
 4. Run the tests, and correct what they report.
 5. Set `bloomVersion` in `index.json`. A test fails until it is the version in `build/Bloom.proj`.
