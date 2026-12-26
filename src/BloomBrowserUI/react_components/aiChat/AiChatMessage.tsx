@@ -28,6 +28,9 @@ import { IAiChatMessage, splitIntoParts } from "./aiChatConversation";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const MarkdownIt = (MarkdownItNS as any).default || MarkdownItNS;
 const markdown = new MarkdownIt({ breaks: true, linkify: true });
+// What an AI says can come from a web page or a book that it read, and a link can name a program or a script. So any
+// other link shows as the text that the AI wrote. (Bloom refuses to open one too: ExternalLinkController.MayOpen.)
+markdown.validateLink = (url: string) => /^(https?|mailto):/i.test(url);
 
 // One thing in the conversation, without the avatar beside it.
 //

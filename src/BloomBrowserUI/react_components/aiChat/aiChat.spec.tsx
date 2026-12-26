@@ -128,6 +128,33 @@ describe("AiChatMessages", () => {
         );
     });
 
+    it("makes links only of web pages and email addresses in what an AI says", () => {
+        const post = vi
+            .spyOn(bloomApi, "postString")
+            .mockImplementation(() => undefined as never);
+        const page = showMessages([
+            message("a", "assistant", {
+                text: [
+                    "See [this](https://example.com/a), www.example.com, <mailto:a@example.com>",
+                    "or [this](C:/Windows/System32/calc.exe), [this](<C:\\work\\a.bat>), <C:/work/a.lnk>,",
+                    "[this](file:///C:/work/a.cmd), [this](\\\\server\\share\\a.exe), [this](//server/share/a.exe),",
+                    "[this](ms-settings:display), [this](a.exe), [this][1] and ![this](C:/work/a.exe).",
+                    "",
+                    "[1]: C:/work/b.exe",
+                ].join("\n"),
+            }),
+        ]);
+        const links = Array.from(page.querySelectorAll("a"));
+        expect(links.map((a) => a.getAttribute("href"))).toEqual([
+            "https://example.com/a",
+            "http://www.example.com",
+            "mailto:a@example.com",
+        ]);
+        expect(page.querySelectorAll("img[src*='exe']").length).toBe(0);
+        act(() => links[0].click());
+        expect(post.mock.calls).toEqual([["link", "https://example.com/a"]]);
+    });
+
     it("offers Undo only for the latest change that is not undone", () => {
         const post = vi
             .spyOn(bloomApi, "postJson")
