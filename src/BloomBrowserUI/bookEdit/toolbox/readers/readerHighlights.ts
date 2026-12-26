@@ -5,6 +5,7 @@ import {
     TextOffsetMap,
 } from "../../js/textHighlightManager";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
+import { kTableInTextClass } from "../../js/tableInTextConstants";
 
 // The decodable and leveled reader tools mark up violations (a word that is not decodable at
 // this stage, a sentence that is too long for this level, ...). They used to do that by wrapping
@@ -68,9 +69,10 @@ const allReaderHighlightNames = readerHighlightLayers.map(
 );
 
 // True for elements inside a bloom-editable whose text the reader tools must not analyze:
-// transient Bloom UI, CKEditor's hidden selection bookmarks, and the Talking Book tool's
-// zero-width phrase markers. This replaces what the reader tools' old regex-based HTML
-// stripper used to remove from the markup.
+// transient Bloom UI, CKEditor's hidden selection bookmarks, the Talking Book tool's
+// zero-width phrase markers, and a table in the box's text, whose cells are boxes of their own.
+// This replaces what the reader tools' old regex-based HTML stripper used to remove from the
+// markup.
 function shouldSkipElementForReaderText(element: Element): boolean {
     // Covers Bloom's transient in-page UI generally, including the format cog (StyleEditor
     // creates it as <div id="formatButton" class="bloom-ui">).
@@ -87,6 +89,11 @@ function shouldSkipElementForReaderText(element: Element): boolean {
     // CKEditor's bookmarks are hidden spans with ids like cke_bm_123S, holding a placeholder
     // character that would otherwise break a word in two.
     if (element.id.startsWith("cke_")) {
+        return true;
+    }
+    // A table in a box's text: its cells' text boxes are analyzed as boxes of their own, so
+    // reading the table here as well would count its text twice.
+    if (element.classList.contains(kTableInTextClass)) {
         return true;
     }
     const style = element.getAttribute("style");
