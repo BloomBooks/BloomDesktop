@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.AiChat;
+using Bloom.Properties;
 using BloomTemp;
 using NUnit.Framework;
 
@@ -20,6 +21,7 @@ namespace BloomTests.AiChat
         private TemporaryFolder _folder;
         private FakeProgram _program;
         private AiSetup _setup;
+        private string _accountsBefore;
 
         // What the sidebar gets: the step, with the problem if there is one, or "none".
         private List<string> _changes;
@@ -73,6 +75,9 @@ namespace BloomTests.AiChat
         [SetUp]
         public void Setup()
         {
+            // All test runs on this computer share the saved settings, and _program has the id of a real one.
+            _accountsBefore = Settings.Default.AiChatAccounts;
+            Settings.Default.AiChatAccounts = "";
             _folder = new TemporaryFolder("AiSetupTests");
             _program = new FakeProgram { Place = _folder.Combine("program.exe") };
             _changes = new List<string>();
@@ -142,6 +147,7 @@ namespace BloomTests.AiChat
         {
             _setup.Dispose();
             _folder.Dispose();
+            Settings.Default.AiChatAccounts = _accountsBefore;
         }
 
         private Task PretendToInstall(AiInstaller installer)
