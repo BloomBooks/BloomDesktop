@@ -23,6 +23,7 @@ import {
 import { readBookId, selectBook } from "../helpers/collection";
 import { typeWithKeys } from "../helpers/keys";
 import { getTabs, switchTab, waitForActiveTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -71,7 +72,9 @@ async function sayBookIsChanged(page: Page, bookId: string): Promise<void> {
     );
 }
 
-/** Change the text of the book on the disk, and a setting of the book, as another program does. */
+const kCoverColor = "#12ab34";
+
+/** Change the text and two settings of the book on the disk, as another program does. */
 function changeFiles(bookFolder: string, from: string, to: string): void {
     const html = readHtml(bookFolder);
     expect(html, "what the person typed was not saved").toContain(from);
@@ -80,6 +83,35 @@ function changeFiles(bookFolder: string, from: string, to: string): void {
     const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
     meta.summary = to;
     fs.writeFileSync(metaPath, JSON.stringify(meta));
+    const appearancePath = Path.join(bookFolder, "appearance.json");
+    const appearance = JSON.parse(fs.readFileSync(appearancePath, "utf8"));
+    appearance["cover-background-color"] = kCoverColor;
+    fs.writeFileSync(appearancePath, JSON.stringify(appearance));
+}
+
+/** Have Bloom finish a book, by its id, as another program does, and return the folder that it has then. */
+async function finishBook(page: Page, bookId: string): Promise<string> {
+    const { jobId } = JSON.parse(
+        (
+            await apiPost(
+                page,
+                "external/process-book",
+                JSON.stringify({ id: bookId }),
+                "application/json",
+            )
+        ).body,
+    );
+    const getStatus = () =>
+        apiGetJson<{ state: string; error?: string; bookFolderPath?: string }>(
+            page,
+            `external/process-book-status?jobId=${jobId}`,
+        );
+    await expect
+        .poll(async () => (await getStatus()).state, { timeout: slowed(60000) })
+        .not.toBe("running");
+    const status = await getStatus();
+    expect(status.error ?? "").toBe("");
+    return status.bookFolderPath!;
 }
 
 const readSummary = (bookFolder: string): string =>
@@ -120,7 +152,13 @@ test("a program locks the open book, changes it and gives it back", async ({
     await expect(lockBar(page)).toBeHidden();
     expect((await getTabs(page)).tabStates.publish).toBe("enabled");
 
+    // Leaving the page without a change keeps what the program did, with the new color in the file too.
+    await switchTab(page, "collection");
+    expect(readHtml(lockedFolder)).toContain("Changed by the program");
+    expect(readHtml(lockedFolder)).toContain(kCoverColor);
+
     // The person can go on, and the next save keeps what the program did.
+    await switchTab(page, "edit");
     await typeInGroup(page, kTextGroup, "en", "Changed by the program, and me");
     await switchTab(page, "collection");
     expect(readHtml(lockedFolder)).toContain("Changed by the program, and me");
@@ -170,12 +208,18 @@ test("while a program changes a book, the person can go on with another one", as
     locked = await lockBook(page, locked);
     changeFiles(locked, "Before the program", "After the program");
 
+    changeFiles(locked, "Locked Meanwhile", "Renamed Meanwhile");
+
     // Leaving the Edit tab, and selecting another book, would each save the open book.
     await switchTab(page, "collection");
     const other = await makeBookFromTemplate(page, "Basic Book");
     await expect(lockBar(page)).toBeHidden();
     await typeInGroup(page, ".bookTitle", "en", "The Other Book");
     const otherPageId = await getShownPageId(page);
+
+    // Bloom may finish the locked book for the program, and gives its folder the name of its new title.
+    locked = await finishBook(page, lockedId);
+    expect(Path.basename(locked)).toBe("Renamed Meanwhile");
     expect(readHtml(locked)).toContain("After the program");
     expect(readHtml(locked)).not.toContain("Before the program");
 
@@ -193,5 +237,5 @@ test("while a program changes a book, the person can go on with another one", as
     await switchTab(page, "edit");
     await switchTab(page, "collection");
     expect(readHtml(locked)).toContain("After the program");
-    expect(readSummary(locked)).toBe("After the program");
+    expect(readSummary(locked)).toBe("Renamed Meanwhile");
 });

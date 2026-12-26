@@ -57,9 +57,8 @@ namespace Bloom.Workspace
         /// </summary>
         public bool PublishTabLocked =>
             _bookSelection.CurrentSelection != null
-            && ExternalPrograms.BookLocks.Current?.IsLocked(
-                _bookSelection.CurrentSelection.FolderPath
-            ) == true;
+            && ExternalPrograms.BookLocks.Current?.IsLocked(_bookSelection.CurrentSelection.ID)
+                == true;
 
         public bool ShowPublishTab
         {

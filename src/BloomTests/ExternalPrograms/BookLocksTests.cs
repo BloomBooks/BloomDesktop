@@ -35,8 +35,7 @@ namespace BloomTests.ExternalPrograms
             _locks.Dispose();
         }
 
-        private void Lock(string id, int? processId = null) =>
-            _locks.Lock(new[] { (id, @"C:\books\" + id) }, processId);
+        private void Lock(string id, int? processId = null) => _locks.Lock(new[] { id }, processId);
 
         [Test]
         public void IsNewsAbout_OnlyWhenTheLockOfThatBookBeganOrEnded()
@@ -72,22 +71,13 @@ namespace BloomTests.ExternalPrograms
         [Test]
         public void Lock_LocksOnlyThoseBooks()
         {
-            Assert.That(_locks.IsLocked(@"C:\books\cat"), Is.False, "sanity check");
+            Assert.That(_locks.IsLocked("cat"), Is.False, "sanity check");
 
             Lock("cat");
 
-            Assert.That(_locks.IsLocked(@"C:\Books\Cat"), Is.True, "Windows ignores case");
-            Assert.That(_locks.IsLocked(@"C:\books\dog"), Is.False);
+            Assert.That(_locks.IsLocked("cat"), Is.True);
+            Assert.That(_locks.IsLocked("dog"), Is.False);
             Assert.That(_changes, Is.EqualTo(1));
-        }
-
-        [Test]
-        public void Lock_SameBookUnderANewFolderName_ReplacesTheOldLock()
-        {
-            Lock("cat");
-            _locks.Lock(new[] { ("cat", @"C:\books\kitten") });
-
-            Assert.That(_locks.All.Single().FolderPath, Is.EqualTo(@"C:\books\kitten"));
         }
 
         [Test]
@@ -139,10 +129,10 @@ namespace BloomTests.ExternalPrograms
             BookLocks.Current = _locks;
             Assert.That(info.IsSaveable, Is.True, "sanity check: no book is locked");
 
-            _locks.Lock(new[] { ("cat", folder) });
+            Lock(info.Id);
             Assert.That(info.IsSaveable, Is.False);
 
-            _locks.ReleaseToReadAgain("cat");
+            _locks.ReleaseToReadAgain(info.Id);
             Assert.That(info.IsSaveable, Is.True);
         }
     }

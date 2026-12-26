@@ -7,9 +7,8 @@ namespace Bloom.ExternalPrograms
     /// <summary>A book that an AI is changing.</summary>
     public class BookLock
     {
-        /// <summary>The book's instance id, by which to find it when its folder gets another name.</summary>
+        /// <summary>The book's instance id, which stays the same when its folder gets another name.</summary>
         public string Id;
-        public string FolderPath;
 
         // The program of the AI, if we know it, so that we can tell two of them apart.
         internal int? ProcessId;
@@ -55,13 +54,11 @@ namespace Bloom.ExternalPrograms
             }
         }
 
-        /// <summary>Whether an AI is changing the book in this folder.</summary>
-        public bool IsLocked(string folderPath)
+        /// <summary>Whether an AI is changing the book with this id.</summary>
+        public bool IsLocked(string id)
         {
             lock (_syncRoot)
-                return _locks.Any(l =>
-                    string.Equals(l.FolderPath, folderPath, StringComparison.OrdinalIgnoreCase)
-                );
+                return _locks.Any(l => l.Id == id);
         }
 
         /// <summary>
@@ -80,25 +77,18 @@ namespace Bloom.ExternalPrograms
         }
 
         /// <summary>
-        /// Lock some books, given as (id, folder).
+        /// Lock the books with these ids.
         /// </summary>
         /// <param name="processId">the program of the AI, if known</param>
-        public void Lock(IEnumerable<(string id, string folderPath)> books, int? processId = null)
+        public void Lock(IEnumerable<string> ids, int? processId = null)
         {
             lock (_syncRoot)
             {
-                foreach (var (id, folderPath) in books)
+                foreach (var id in ids)
                 {
                     _takenBack.Remove(id);
                     Remove(id);
-                    _locks.Add(
-                        new BookLock
-                        {
-                            Id = id,
-                            FolderPath = folderPath,
-                            ProcessId = processId,
-                        }
-                    );
+                    _locks.Add(new BookLock { Id = id, ProcessId = processId });
                 }
             }
             Changed?.Invoke();

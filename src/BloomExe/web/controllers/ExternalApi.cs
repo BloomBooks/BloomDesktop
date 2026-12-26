@@ -9,6 +9,7 @@ using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.ExternalPrograms;
 using Bloom.FreezeDoctor;
+using Bloom.Publish.Video;
 using Bloom.web;
 using Bloom.WebLibraryIntegration;
 using Bloom.Workspace;
@@ -366,16 +367,29 @@ namespace Bloom.web.controllers
                 );
                 return;
             }
-            var aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
-                request.RequiredPostJson()
-            );
+            AiImagesRequest aiRequest;
+            AiImageRuns.RefusedException refusal;
+            try
+            {
+                aiRequest = Newtonsoft.Json.JsonConvert.DeserializeObject<AiImagesRequest>(
+                    request.RequiredPostJson()
+                );
+                refusal = aiRequest.Action == "apply" ? WhyNotApplyAiImagesNow(aiRequest) : null;
+            }
+            catch (Exception e)
+            {
+                Logger.WriteError("external/ai-images failed to start", e);
+                request.Failed("external/ai-images failed: " + e.Message);
+                return;
+            }
+            // Nothing between here and Start may throw: a job that never starts would look as if it were
+            // running, and we would refuse every later request.
             var job = new AiImagesJob();
             _aiImagesJob = job;
             if (aiRequest.Action != "apply")
                 job.Start(() => job.RunCommand(aiRequest));
             else
             {
-                var refusal = WhyNotApplyAiImagesNow(aiRequest);
                 // Holds off external/process-book, as our progress dialog holds off the user.
                 if (refusal == null)
                     _processBookInProgress = true;
@@ -404,10 +418,11 @@ namespace Bloom.web.controllers
                 return new AiImageRuns.RefusedException(
                     "Bloom is busy finishing a book. Try again when it has finished."
                 );
+            var selected = _collectionModel.GetSelectedBookOrNull();
             var isOpenForEditing =
                 _tabSelection.ActiveTab == WorkspaceTab.edit
-                && AreSameFolder(_collectionModel.GetSelectedBookOrNull()?.FolderPath, folderPath);
-            if (isOpenForEditing && !_bookLocks.IsLocked(folderPath))
+                && AreSameFolder(selected?.FolderPath, folderPath);
+            if (isOpenForEditing && !_bookLocks.IsLocked(selected.ID))
                 return new AiImageRuns.RefusedException(
                     "This book is open in Bloom's Edit tab, and Bloom would save its older copy over the pictures. Lock the book first (external/lock-book), then try again.",
                     reason: "needs-lock"
@@ -449,7 +464,7 @@ namespace Bloom.web.controllers
                         );
                     }
                     // The AI that locked a book has us read it again when it has finished with it.
-                    if (!_bookLocks.IsLocked(aiRequest.BookFolder))
+                    if (!_bookLocks.IsLocked(bookId))
                         InvokeOnUiThread(() => ReadBookAgain(bookId, keepPlace: true));
                     return reply;
                 });
@@ -609,17 +624,30 @@ namespace Bloom.web.controllers
                         ? selected.ID == id
                         : AreSameFolder(selected.FolderPath, folderPath)
                 );
-            var otherWork =
-                FreezeDoctorSupport.LongOperationDepth > 0
-                    ? FreezeDoctorSupport.StatedActivity
-                    : null;
             return WhyNotProcessBookNow(
                 _tabSelection.ActiveTab,
                 isSelectedBook,
-                otherWork,
+                OtherWork,
                 Shell.GetShellOrNull()?.NavigationLocked == true
                     || BookProcessor.IsPageLayoutUpdateUnderway(selected)
             );
+        }
+
+        /// <summary>
+        /// What Bloom is publishing, uploading or downloading (e.g. "making an ePUB"), or null if nothing.
+        /// </summary>
+        /// <remarks>Recording a video is not a LongOperation (see RecordVideoWindow).</remarks>
+        internal static string OtherWork
+        {
+            get
+            {
+                var activity = FreezeDoctorSupport.StatedActivity;
+                return
+                    FreezeDoctorSupport.LongOperationDepth > 0
+                    || activity == RecordVideoWindow.RecordingActivity
+                    ? activity
+                    : null;
+            }
         }
 
         /// <summary>
@@ -980,6 +1008,11 @@ namespace Bloom.web.controllers
                     "external/process-book could not find a book with id " + id
                 );
             }
+
+            // The collection's BookInfo refuses to save a locked book, but the AI that locked it may have
+            // us process it, as it may by path.
+            if (_bookLocks.IsLocked(id))
+                bookInfo = new BookInfo(bookInfo.FolderPath, true, new AlwaysEditSaveContext());
 
             // Process a fresh Book read from disk rather than any in-memory selection, so we
             // don't disturb the state of the currently-selected book object.

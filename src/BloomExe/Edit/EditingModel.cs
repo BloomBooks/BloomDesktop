@@ -1282,7 +1282,11 @@ namespace Bloom.Edit
             // As when the person changes them in the Book Settings dialog. Otherwise the pages would keep
             // the old color of the cover, for example, until something else updates the book.
             if (book.BookInfo.AppearanceSettings.Json != appearanceBefore)
+            {
                 book.SettingsUpdated();
+                // It puts the color of the cover into the book's HTML too, which only a full save writes.
+                NoteBookChangedOutsideThePage();
+            }
         }
 
         /// <summary>
@@ -2186,7 +2190,7 @@ namespace Bloom.Edit
         /// must not be saved, and which is read again when the AI has finished (see BookLocks).
         /// </summary>
         private bool IsCurrentBookLockedByAi =>
-            ExternalPrograms.BookLocks.Current?.IsLocked(CurrentBook.FolderPath) == true;
+            ExternalPrograms.BookLocks.Current?.IsLocked(CurrentBook.ID) == true;
 
         // We set this true for the interval between starting to navigate to a new
         // page and when it is loaded. This prevents trying to save when things are in an unstable state

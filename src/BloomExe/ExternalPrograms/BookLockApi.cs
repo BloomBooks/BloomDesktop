@@ -6,10 +6,10 @@ using Bloom.Api;
 using Bloom.Book;
 using Bloom.CollectionTab;
 using Bloom.Edit;
-using Bloom.FreezeDoctor;
 using Bloom.web.controllers;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using SIL.Reporting;
 
 namespace Bloom.ExternalPrograms
 {
@@ -86,12 +86,25 @@ namespace Bloom.ExternalPrograms
 
         private void HandleLockBooks(ApiRequest request)
         {
-            var data = JObject.Parse(request.RequiredPostJson());
-            var whyNot = LockBooks(
-                data["paths"].Values<string>(),
-                (int?)data["processId"],
-                out var books
-            );
+            string whyNot;
+            List<(string id, string asked, string folder)> books;
+            try
+            {
+                var data = JObject.Parse(request.RequiredPostJson());
+                if (data["paths"] is not JArray paths)
+                {
+                    request.Failed("external/lock-book requires the 'paths' of the books");
+                    return;
+                }
+                whyNot = LockBooks(paths.Values<string>(), (int?)data["processId"], out books);
+            }
+            catch (Exception e)
+            {
+                // The program that asked must hear about this. The person has done nothing wrong.
+                Logger.WriteError("external/lock-book failed", e);
+                request.Failed("external/lock-book failed: " + e.Message);
+                return;
+            }
             if (whyNot != null)
                 request.Failed(whyNot);
             else
@@ -154,7 +167,7 @@ namespace Bloom.ExternalPrograms
                     return reason;
                 locked.Add((id, asked, folder));
             }
-            _bookLocks.Lock(locked.Select(b => (b.id, b.folder)), processId);
+            _bookLocks.Lock(locked.Select(b => b.id), processId);
             return null;
         }
 
@@ -164,8 +177,8 @@ namespace Bloom.ExternalPrograms
         /// </summary>
         private string WhyNotLockSelectedBook(Book.Book selected)
         {
-            if (FreezeDoctorSupport.LongOperationDepth > 0)
-                return $"Bloom is busy {FreezeDoctorSupport.StatedActivity}. Try again when it has finished.";
+            if (ExternalApi.OtherWork is { } otherWork)
+                return $"Bloom is busy {otherWork}. Try again when it has finished.";
             if (
                 _editingModel.NavigatingSoSuspendSaving
                 || BookProcessor.IsPageLayoutUpdateUnderway(selected)

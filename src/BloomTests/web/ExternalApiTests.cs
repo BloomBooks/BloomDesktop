@@ -2,6 +2,8 @@ using System.Threading.Tasks;
 using Bloom;
 using Bloom.Api;
 using Bloom.Book;
+using Bloom.ExternalPrograms;
+using Bloom.FreezeDoctor;
 using Bloom.web.controllers;
 using Bloom.Workspace;
 using NUnit.Framework;
@@ -28,6 +30,63 @@ namespace BloomTests.web
         {
             var whyNot = ExternalApi.WhyNotProcessBookNow(tab, isSelectedBook, otherWork, busy);
             Assert.That(whyNot, expected == null ? Is.Null : Does.Contain(expected));
+        }
+
+        [Test]
+        public void OtherWork_IncludesARecording_WhichIsNoLongOperation()
+        {
+            // Bloom goes on saying this after it has started.
+            FreezeDoctorSupport.SetActivity("starting up");
+            try
+            {
+                Assert.That(FreezeDoctorSupport.LongOperationDepth, Is.EqualTo(0), "sanity check");
+                Assert.That(ExternalApi.OtherWork, Is.Null);
+                FreezeDoctorSupport.SetActivity("recording a video");
+                Assert.That(ExternalApi.OtherWork, Is.EqualTo("recording a video"));
+            }
+            finally
+            {
+                FreezeDoctorSupport.SetActivity("");
+            }
+        }
+
+        [TestCase("ai-images", "null")]
+        [TestCase("ai-images", "not json")]
+        [TestCase("lock-book", "{}")]
+        [TestCase("lock-book", "not json")]
+        public void RequestThatWeCannotRead_FailsEachTime_AndReportsNothing(
+            string endpoint,
+            string body
+        )
+        {
+            using var server = new BloomServer(new BookSelection());
+            new ExternalApi(null, null, null, null, null, null, null, null).RegisterWithApiHandler(
+                server.ApiHandler
+            );
+            using var locks = new BookLocks();
+            using var lockApi = new BookLockApi(locks, null, null, null, null, null);
+            lockApi.RegisterWithApiHandler(server.ApiHandler);
+            NonFatalProblem.LastNonFatalProblemReported = null;
+            // The second one shows that the first did not leave an ai-images job that seems to be running.
+            for (var i = 0; i < 2; i++)
+            {
+                var request = new PretendRequestInfo(
+                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/external/" + endpoint,
+                    HttpMethods.Post
+                )
+                {
+                    RequestContentType = "application/json",
+                };
+                request.SetPostJson(body);
+
+                server
+                    .ApiHandler.ProcessRequestAsync(request, "api/external/" + endpoint)
+                    .GetAwaiter()
+                    .GetResult();
+
+                Assert.That(request.StatusDescription, Does.StartWith("external/" + endpoint));
+            }
+            Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
         }
 
         [Test]
