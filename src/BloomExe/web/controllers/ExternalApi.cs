@@ -505,7 +505,7 @@ namespace Bloom.web.controllers
             if (!AiChatApi.IsTurnedOn)
             {
                 request.Failed(
-                    "The Assistant, with which a person uses their own AI on their books, is an experimental feature, and it is turned off. A person can turn it on in Bloom: click Settings in the Collections tab, then Experimental, and tick Assistant."
+                    "The Assistant, with which a person uses their own AI on their books, is an experimental feature, and it is turned off. A person can turn it on in Bloom: click Settings in the Collections tab, then Experimental, and tick AI Assistant."
                 );
                 return;
             }

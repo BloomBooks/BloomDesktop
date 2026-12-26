@@ -91,7 +91,7 @@ namespace BloomTests
         [TestCase(true, SubscriptionTier.Pro, false, null)]
         [TestCase(true, SubscriptionTier.Pro, true, "Team Collection")]
         [TestCase(true, SubscriptionTier.Basic, true, "Team Collection")]
-        [TestCase(false, SubscriptionTier.Pro, false, "tick Assistant")]
+        [TestCase(false, SubscriptionTier.Pro, false, "tick AI Assistant")]
         public async Task HandleConnectMyAi_NeedsTheFeatureOn_ASubscriptionAndNoTeamCollection(
             bool isTurnedOn,
             SubscriptionTier tier,

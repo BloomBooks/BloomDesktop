@@ -66,9 +66,14 @@
         <note>Label of a checkbox in the Experimental Features list of the Advanced tab of Collection Settings. Turning it on lets the user add a table to a custom page.</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.Assistant" translate="no">
-        <source xml:lang="en">Assistant</source>
+        <source xml:lang="en">AI Assistant</source>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Assistant</note>
         <note>Label of a checkbox on the Experimental page of the Collection Settings dialog. Turning it on adds a panel at the right side of Bloom's window, in which the user chats with an AI (artificial intelligence) that can work on the user's books.</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description" translate="no">
+        <source xml:lang="en">Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. You will need an account with Claude, ChatGPT, Gemini or OpenRouter.</source>
+        <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description</note>
+        <note>Explanation below the "AI Assistant" checkbox on the Experimental page of the Collection Settings dialog. "Claude", "ChatGPT", "Gemini" and "OpenRouter" are product names and must not be translated.</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BloomLibraryPage.Bookshelf" translate="no">
         <source xml:lang="en">Bookshelf</source>

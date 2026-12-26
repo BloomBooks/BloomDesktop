@@ -16,6 +16,7 @@ const kAssistantFeatureToken = "assistant";
 // the badge for the subscription feature it needs.
 const ExperimentalFeatureSetting: React.FunctionComponent<{
     label: string;
+    description?: string;
     // The feature's token in ExperimentalFeatures.cs, which is its key in values.experimental.
     featureToken: string;
     // The feature name features/status knows it by. We assume every experimental feature needs a
@@ -29,6 +30,7 @@ const ExperimentalFeatureSetting: React.FunctionComponent<{
     >
         <ConfigrBoolean
             label={props.label}
+            description={props.description}
             path={`experimental.${props.featureToken}`}
             disabled={props.disabled}
         />
@@ -55,8 +57,12 @@ export function useExperimentalPage(
         "CollectionSettingsDialog.AdvancedTab.Experimental.Tables",
     );
     const assistantLabel = useL10n(
-        "Assistant",
+        "AI Assistant",
         "CollectionSettingsDialog.AdvancedTab.Experimental.Assistant",
+    );
+    const assistantDescription = useL10n(
+        "Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. You will need an account with Claude, ChatGPT, Gemini or OpenRouter.",
+        "CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description",
     );
 
     // Asked when the dialog opens, not when Config-R mounts this page (it mounts only the page
@@ -90,6 +96,7 @@ export function useExperimentalPage(
                 />
                 <ExperimentalFeatureSetting
                     label={assistantLabel}
+                    description={assistantDescription}
                     featureToken={kAssistantFeatureToken}
                     subscriptionFeature="AiChat"
                     disabled={assistantStatus?.enabled !== true}

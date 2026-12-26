@@ -28,7 +28,7 @@
                 "talk to artificial intelligence",
                 "have a robot edit for me"
             ],
-            "where": "The tab Assistant at the right edge of the window, once the feature is turned on: the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage) > [Assistant](CollectionSettingsDialog.AdvancedTab.Experimental.Assistant). The gear in it is for the settings",
+            "where": "The tab Assistant at the right edge of the window, once the feature is turned on: the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage) > [AI Assistant](CollectionSettingsDialog.AdvancedTab.Experimental.Assistant). The gear in it is for the settings",
             "agent": "person",
             "feature": "AiChat",
             "tier": "Pro",
