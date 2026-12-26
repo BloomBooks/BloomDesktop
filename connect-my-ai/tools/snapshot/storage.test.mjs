@@ -146,6 +146,27 @@ test(
     },
 );
 
+test("snapshots go although another program reads one of their files, and their space is free after that", async (t) => {
+    const { open } = begin(t);
+    const store = storeOf(open);
+    const file = fs.openSync(path.join(store, "git", "HEAD"));
+    try {
+        await deleteSnapshots("this", open);
+        assert.throws(() => list(open), /no snapshots/);
+        assert.equal(sizeOfSnapshots("this", open), 0);
+        if (process.platform === "win32")
+            assert.ok(fs.existsSync(store), "test setup: it cannot be moved");
+        assert.equal(take(open, "again").snapshot, 1);
+        finishDeleting();
+    } finally {
+        fs.closeSync(file);
+    }
+    finishDeleting();
+    assert.ok(!fs.existsSync(store));
+    assert.deepEqual(fs.readdirSync(folderToDelete()), []);
+    assert.equal(list(open).snapshots.length, 1);
+});
+
 test("what a link leads to neither counts nor goes", async (t) => {
     const { root, open } = begin(t);
     const elsewhere = path.join(root, "elsewhere");
