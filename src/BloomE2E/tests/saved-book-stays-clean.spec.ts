@@ -37,8 +37,17 @@ import {
     findEditorLeftovers,
     readBookIgnoringOrder,
 } from "../helpers/bookHtml";
+import {
+    holdCkEditorStartup,
+    waitForEditorsToBeReady,
+} from "../helpers/ckeditorStartup";
 import { selectBook } from "../helpers/collection";
-import { selectPage } from "../helpers/pageThumbnails";
+import { clickPageThumbnail } from "../helpers/pageList";
+import {
+    readUnlessDocumentReplaced,
+    selectPage,
+    waitForThumbnailSelected,
+} from "../helpers/pageThumbnails";
 import { expandReaderTool } from "../helpers/readerTools";
 import { openToolboxWithTalkingBook } from "../helpers/talkingBook";
 import { enableToolForBook, expandTool } from "../helpers/toolbox";
@@ -62,46 +71,138 @@ const BL_9992_CLASSES = [
 
 let bookFolder: string;
 
+/** Select a page in the Edit tab and wait for it to settle. */
+async function selectAndSettle(page: Page, bookPage: IBookPage) {
+    await selectPage(page, bookPage.id);
+    await waitForPageToSettle(page);
+}
+
 /**
- * Visit `pagesToVisit` twice, touching nothing, and check that the second round leaves the book file
- * as it was: nothing in it changes, and Bloom does not write it at all. The first round is allowed
- * to settle things that legitimately change once when a page is first shown (the cover's title
- * padding, for example). Each round starts and ends on a content page, so that entering and
+ * Visit `pagesToVisit` in the Edit tab, touching nothing, then go back to the Collection tab. Each of
+ * them is visited by `visitPage`. The round starts and ends on a content page, so that entering and
  * leaving the Edit tab only ever leaves a page that is being visited.
+ */
+async function visitPages(
+    page: Page,
+    pagesToVisit: (pages: IBookPage[]) => IBookPage[],
+    visitPage: (
+        page: Page,
+        bookPage: IBookPage,
+    ) => Promise<void> = selectAndSettle,
+) {
+    await switchTab(page, "edit");
+    const pages = await getPages(page);
+    const [firstContentPage] = pages.filter((p) => p.isContentPage);
+    await selectAndSettle(page, firstContentPage);
+    for (const p of pagesToVisit(pages)) await visitPage(page, p);
+    await selectAndSettle(page, firstContentPage);
+    await switchTab(page, "collection");
+}
+
+/**
+ * Check that `visit` leaves the book file as it was: nothing in it changes, and Bloom does not
+ * write it at all. `what` names what was looked at, for the failure messages.
+ */
+async function expectLookingToWriteNothing(
+    page: Page,
+    what: string,
+    visit: () => Promise<void>,
+) {
+    const before = await readBookIgnoringOrder(page, bookFolder);
+    const writtenBefore = fs.statSync(bookHtmlPath(bookFolder)).mtimeMs;
+    await visit();
+    expect(
+        await readBookIgnoringOrder(page, bookFolder),
+        `Looking at ${what} changed what the book says.`,
+    ).toBe(before);
+    expect(
+        fs.statSync(bookHtmlPath(bookFolder)).mtimeMs,
+        `Looking at ${what} made Bloom write the book file, though nothing in it changed.`,
+    ).toBe(writtenBefore);
+}
+
+/**
+ * Visit `pagesToVisit` twice, and check that the second round leaves the book file as it was. The
+ * first round is allowed to settle things that legitimately change once when a page is first
+ * shown (the cover's title padding, for example).
  */
 async function expectVisitingWritesNothing(
     page: Page,
     pagesToVisit: (pages: IBookPage[]) => IBookPage[],
 ) {
-    const round = async () => {
-        await switchTab(page, "edit");
-        const pages = await getPages(page);
-        const [firstContentPage] = pages.filter((p) => p.isContentPage);
-        for (const p of [
-            firstContentPage,
-            ...pagesToVisit(pages),
-            firstContentPage,
-        ]) {
-            await selectPage(page, p.id);
-            await waitForPageToSettle(page);
-        }
-        await switchTab(page, "collection");
-    };
     await selectBook(page, bookFolder);
-    await round();
+    await visitPages(page, pagesToVisit);
+    await expectLookingToWriteNothing(page, "the pages", () =>
+        visitPages(page, pagesToVisit),
+    );
+}
 
-    const before = await readBookIgnoringOrder(page, bookFolder);
-    const writtenBefore = fs.statSync(bookHtmlPath(bookFolder)).mtimeMs;
-    await round();
+/**
+ * Whether the front cover being edited has its picture fitted to the room that the picture has
+ * now: "fitted" when its bloom-canvas's record of the size it was fitted to matches the size it
+ * has, and otherwise a description of what is wrong.
+ */
+async function readCoverPictureFit(page: Page): Promise<string> {
+    const frame = page.frame({ name: "page" });
+    if (!frame) return "no page frame";
+    const fit = await readUnlessDocumentReplaced(() =>
+        frame.evaluate(() => {
+            const cover = document.querySelector(
+                ".bloom-page.outsideFrontCover",
+            );
+            if (!cover) return "not the front cover";
+            const canvas = cover.querySelector<HTMLElement>(".bloom-canvas");
+            if (!canvas) return "no bloom-canvas";
+            const size = `${canvas.clientWidth},${canvas.clientHeight}`;
+            const fittedTo = canvas.getAttribute("data-imgsizebasedon");
+            return fittedTo === size
+                ? "fitted"
+                : `fitted to ${fittedTo}, but has ${size}`;
+        }),
+    );
+    return fit ?? "page frame changing";
+}
 
+async function expectCoverPictureToBeFitted(page: Page, message: string) {
+    await expect
+        .poll(() => readCoverPictureFit(page), {
+            timeout: slowed(30000),
+            message,
+        })
+        .toBe("fitted");
+}
+
+/**
+ * Visit the front cover, holding CKEditor back until the cover has fitted its picture, and check
+ * that once the editors are ready the picture is fitted to the room it has then.
+ */
+async function visitCoverWithEditorsHeld(page: Page, cover: IBookPage) {
+    const hold = await holdCkEditorStartup(page);
+    // Not selectPage(), which waits for the page's load event: CKEditor may ask for its config file
+    // before that event, and then the hold keeps the event from coming.
+    await clickPageThumbnail(page, cover.id);
+    await waitForThumbnailSelected(page, cover.id);
+    await hold.requested;
+    await expectCoverPictureToBeFitted(
+        page,
+        "test setup: the front cover should fit its picture before its editors are ready",
+    );
     expect(
-        await readBookIgnoringOrder(page, bookFolder),
-        "Looking at the pages changed what the book says.",
-    ).toBe(before);
-    expect(
-        fs.statSync(bookHtmlPath(bookFolder)).mtimeMs,
-        "Looking at the pages made Bloom write the book file, though nothing in it changed.",
-    ).toBe(writtenBefore);
+        await page
+            .frame({ name: "page" })
+            ?.locator(
+                ".outsideFrontCover .bookTitle .bloom-editable.cke_editable",
+            )
+            .count(),
+        "test setup: CKEditor should still be held back from the cover's title",
+    ).toBe(0);
+    await hold.release();
+    await waitForEditorsToBeReady(page);
+    await waitForPageToSettle(page);
+    await expectCoverPictureToBeFitted(
+        page,
+        "Once the front cover's editors were ready, its picture was not fitted to the room it has.",
+    );
 }
 
 test.describe("the saved book stays clean", () => {
@@ -126,6 +227,26 @@ test.describe("the saved book stays clean", () => {
             pages.filter(
                 (p, index) => p.isContentPage || index === 0, // index 0 is the front cover
             ),
+        );
+    });
+
+    // The front cover's picture shares the page's height with the title above it. The picture is
+    // fitted when the page is set up, while the empty title holds an empty paragraph; then CKEditor
+    // gets ready and gives that paragraph a line break, which makes the title a line taller. A
+    // picture left fitted to the room it had before makes a later visit that fits it again
+    // rewrite the book (BL-17574). This test holds CKEditor back until the picture has been fitted,
+    // so that the editors get ready afterwards on every run.
+    test("visiting the cover fits its picture again when its editors get ready, and does not rewrite the book [Test Case ID 842]", async ({
+        page,
+    }) => {
+        test.setTimeout(slowed(300000));
+        await selectBook(page, bookFolder);
+        // A first visit settles the cover, in case anything about it legitimately changes once.
+        const coverOnly = (pages: IBookPage[]) => [pages[0]];
+        await visitPages(page, coverOnly);
+
+        await expectLookingToWriteNothing(page, "the cover", () =>
+            visitPages(page, coverOnly, visitCoverWithEditorsHeld),
         );
     });
 
