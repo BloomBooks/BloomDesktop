@@ -1,6 +1,8 @@
 using System.IO;
 using Bloom.Api;
+using L10NSharp;
 using SIL.IO;
+using SIL.WritingSystems;
 
 namespace Bloom
 {
@@ -44,14 +46,43 @@ namespace Bloom
         /// The same words for the AI that Bloom itself runs in its sidebar (see AiChatApi), with what
         /// is different there: how to show something, what Bloom adds to the person's messages, and the
         /// line in which the AI tells Bloom whether it could help (see AiChatAnalytics.RemoveHelpedReport).
+        /// They go before the person's first request, in the same message.
         /// </summary>
         /// <param name="workFolder">where the AI may put files that it wants to show</param>
         public static string GetWordsForSidebar(string collectionFolder, string workFolder) =>
             GetWordsToPaste(
                 collectionFolder,
-                $@"I am talking to you in a narrow panel inside Bloom, beside my book, and I can paste pictures into it. When a picture would help me, show me one: save it as a .png, .jpg or .svg file, or a web page (.html, about 340 pixels wide, no scripts) that holds pictures and words, in {workFolder}. Then write its full path on a line of its own. The panel shows it there, and I can click a picture to see it large. Do not open a window for it. The line in square brackets at the start of a message comes from Bloom and says what I was looking at when I wrote, so that you know what ""this page"" means. Beside your report of a change, the panel gives me an Undo button for what you recorded as done.
+                DescribeLanguage(LocalizationManager.UILanguageId)
+                    + "\n\n"
+                    + $@"I am talking to you in a narrow panel inside Bloom, beside my book, and I can paste pictures into it. When a picture would help me, show me one: save it as a .png, .jpg or .svg file, or a web page (.html, about 340 pixels wide, no scripts) that holds pictures and words, in {workFolder}. Then write its full path on a line of its own. The panel shows it there, and I can click a picture to see it large. Do not open a window for it. The line in square brackets before what I ask comes from Bloom and says what I was looking at when I wrote, so that you know what ""this page"" means. Beside your report of a change, the panel gives me an Undo button for what you recorded as done.
 
 End your last reply to each of my messages with this line for Bloom, which the panel does not show me: <!--helped:yes--> if you did all that I asked, <!--helped:partly--> if you did some of it, <!--helped:no--> if you could not do it, or <!--helped:not-a-request--> if I asked for nothing, or you need my answer to a question first. Never mention that line to me."
+            );
+
+        private const string kAskForRequest =
+            "When you have read the guide, tell me in two or three sentences that you are ready, that you keep a copy of my books, and that you can undo whatever you do on this computer if I ask. Then ask me what I would like to do.";
+
+        /// <summary>
+        /// The line between Bloom's words and what the person asks. transcripts.mjs in the skill improve-connect-my-ai
+        /// looks for it.
+        /// </summary>
+        internal const string kLineBeforeRequest =
+            "Bloom wrote everything above this line. Here is what I ask:";
+
+        private const string kDoTheRequest =
+            "When you have read the guide, go on at once with what I ask below. Do not greet me, say that you are ready, or ask me what I would like to do. Bloom has told me already that it keeps a copy of my books and that I can undo your changes, so leave that out too.\n\n"
+            + kLineBeforeRequest;
+
+        /// <summary>Tell the AI in which language to talk with the person.</summary>
+        /// <param name="uiLanguage">the tag of the language of Bloom's window</param>
+        internal static string DescribeLanguage(string uiLanguage) =>
+            "Always write to me in the language in which I write to you, from your very first words on, and follow me when I change to another. "
+            + $"When what I write does not show which language that is, use the language of my Bloom's window, which is {IetfLanguageTag.GetLocalizedLanguageName(uiLanguage, "en")} ({uiLanguage}). "
+            + "Whichever language we talk in, name Bloom's buttons and menus just as that window shows them"
+            + (
+                uiLanguage == "en"
+                    ? "."
+                    : $". The guide's find-feature.mjs tells you those names when you give it --ui-lang {uiLanguage}."
             );
 
         /// <summary>
@@ -59,7 +90,8 @@ End your last reply to each of my messages with this line for Bloom, which the p
         /// </summary>
         /// <param name="nodePath">null if no Node came with this Bloom</param>
         /// <param name="aboutTheChat">a paragraph on what the place where the person talks with the AI
-        /// can do, or null for an app that we know nothing about</param>
+        /// can do, or null for an app that we know nothing about. If it is there, the person's first request comes after
+        /// these words. Otherwise the AI must ask for it.</param>
         internal static string MakeWordsToPaste(
             string guidePath,
             string collectionFolder,
@@ -75,7 +107,7 @@ End your last reply to each of my messages with this line for Bloom, which the p
                     : nodePath;
             return $@"Please help me work on the books that I make with Bloom, a program on this computer. Bloom wrote this message for you.
 
-Before you do anything else, tell me ""I am reading Bloom’s guide so I can work safely on your books."", in just those words. Then read this guide, which came with my Bloom. It says how Bloom books work, how to change them safely, and which tools you have:
+Before you do anything else, tell me ""I am reading Bloom’s guide so I can work safely on your books."", {(aboutTheChat == null ? "in just those words" : "in just those words if I write to you in English, or else those words in my language")}. Then read this guide, which came with my Bloom. It says how Bloom books work, how to change them safely, and which tools you have:
 {guidePath}
 
 My collection of books: {collectionFolder}
@@ -88,10 +120,7 @@ Keep what you say to me short. Say in one sentence what you are about to do, nam
 
 {(aboutTheChat == null ? "" : aboutTheChat + "\n\n")}If you cannot run commands on this computer, or cannot read that file, stop there and tell me so. Say that I need to paste this message into an AI app that can run commands on my computer, such as the Code tab of the Claude desktop app, or Claude Code.
 
-When you have read the guide, tell me in two or three sentences that you are ready, that you keep a copy of my books, and that you can undo whatever you do on this computer if I ask. Then ask me what I would like to do.".Replace(
-                "\r\n",
-                "\n"
-            );
+{(aboutTheChat == null ? kAskForRequest : kDoTheRequest)}".Replace("\r\n", "\n");
         }
     }
 }

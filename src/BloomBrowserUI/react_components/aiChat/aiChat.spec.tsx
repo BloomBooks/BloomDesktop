@@ -101,7 +101,6 @@ describe("AiChatMessages", () => {
             <AiChatMessages
                 conversation={{
                     assistant,
-                    assistantName: "Some AI",
                     account: "",
                     status,
                     messages,
@@ -122,6 +121,24 @@ describe("AiChatMessages", () => {
             },
         );
     });
+
+    it.each<[AiChatStatus, IAiChatMessage[], boolean]>([
+        ["off", [], false],
+        ["starting", [], false],
+        ["idle", [], false],
+        // The person did not wait for the AI's program.
+        ["starting", [message("a", "person")], true],
+        ["working", [message("a", "person")], true],
+    ])(
+        "greets the person while the AI is %s with %o, and shows that it is at work: %s",
+        (status, messages, isAtWork) => {
+            const page = showMessages(messages, "claude", status);
+            expect(
+                page.querySelector('[data-testid="ai-chat-greeting"]'),
+            ).not.toBeNull();
+            expect(!!page.querySelector('[role="status"]')).toBe(isAtWork);
+        },
+    );
 
     it("makes links only of web pages and email addresses in what an AI says", () => {
         const post = vi
@@ -216,7 +233,7 @@ describe("AiChatMessages", () => {
                 .spyOn(bloomApi, "postJson")
                 .mockImplementation(() => undefined as never);
             const page = showMessages([
-                message("greeting", "assistant"),
+                message("earlier", "assistant"),
                 message("a", "assistant", { feedback: "offered" }),
             ]);
             expect(

@@ -24,9 +24,12 @@ namespace Bloom.AiChat
 {
     /// <summary>
     /// The sidebar in which a person talks with their own AI about the books of the open collection.
-    /// It runs an AI program that is already on the computer (see AiAssistant), and starts it with the
+    /// It runs an AI program that is already on the computer (see AiAssistant), and gives it the
     /// same words that the person could paste into any AI (ConnectMyAi), so all that the AI knows about
     /// Bloom and about how to behave is in the guide that those words name.
+    ///
+    /// The person pays for all that the AI reads, so nothing goes to a model until they ask for something. Bloom's words
+    /// go with their first request.
     ///
     /// The conversation is kept here, not in the browser, so that it survives when the page reloads. It
     /// ends when the collection closes.
@@ -65,6 +68,11 @@ namespace Bloom.AiChat
             }
         }
 
+        internal string StatusForTests
+        {
+            set => _status = value;
+        }
+
         internal string WorkFolderForTests
         {
             set => _workFolder = value;
@@ -72,9 +80,8 @@ namespace Bloom.AiChat
 
         private readonly List<AiChatMessage> _messages = new List<AiChatMessage>();
 
-        // "off" before the conversation, "starting" until the AI has read the guide and greeted the
-        // person, then "working", "undoing" (when we put books back, so the AI must not change them) or
-        // "idle".
+        // "off" before the conversation, "starting" until the AI's program can take a message, then "idle", "working", or
+        // "undoing" (when we put books back, so the AI must not change them).
         private string _status = "off";
 
         // What _status was before "undoing", and will be again.
@@ -150,6 +157,18 @@ namespace Bloom.AiChat
         internal Action<string, string[]> ShowProblemReport = ShowProblemReportDialog;
         internal Action<EndedConversation> SendTranscript = conversation =>
             AiTranscriptSender.Default.Send(conversation);
+
+        // How far the AI of this conversation is with Bloom's own words, which tell it to read the guide.
+        private enum Introduction
+        {
+            Needed,
+
+            // The AI has the words. It may have been stopped before it had read the guide.
+            Given,
+            Read,
+        }
+
+        private Introduction _introduction;
 
         // Something that happened outside of the conversation, to tell the AI with the next message.
         private string _noteForAi = "";
@@ -487,7 +506,6 @@ namespace Bloom.AiChat
                     new
                     {
                         assistant = Settings.Default.AiChatAssistant,
-                        assistantName = ChosenProgram?.Name,
                         account = ChosenProgram?.ChosenAccount,
                         notice = _notice,
                         unsent = _unsent,
@@ -771,7 +789,10 @@ namespace Bloom.AiChat
             Settings.Default.Save();
         }
 
-        /// <summary>Start the AI that the person chose, and send it the words that name the guide.</summary>
+        /// <summary>
+        /// Start the program of the AI that the person chose. That costs them nothing, because the AI gets no message before
+        /// they ask for something. It tells us which models there are, and whether they are signed in.
+        /// </summary>
         internal void StartConversation()
         {
             // The sidebar offers this only with a subscription that includes it.
@@ -832,8 +853,6 @@ namespace Bloom.AiChat
                     Guid.NewGuid().ToString("N").Substring(0, 8)
                 );
                 Directory.CreateDirectory(_workFolder);
-                // It looks around before the person asks for anything.
-                _guideTools.Allow(_workFolder, _collectionSettings.FolderPath);
 
                 var assistant = program.CreateAssistant(this);
                 assistant.Account = account;
@@ -852,13 +871,6 @@ namespace Bloom.AiChat
                             program.FindExe(),
                             _collectionSettings.FolderPath,
                             workFolder
-                        );
-                        assistant.Send(
-                            ConnectMyAi.GetWordsForSidebar(
-                                _collectionSettings.FolderPath,
-                                workFolder
-                            ),
-                            new List<string>()
                         );
                     }
                     catch (Exception e)
@@ -916,7 +928,6 @@ namespace Bloom.AiChat
                 new JObject
                 {
                     ["assistant"] = Settings.Default.AiChatAssistant,
-                    ["assistantName"] = ChosenProgram?.Name,
                     ["account"] = ChosenProgram?.ChosenAccount,
                     ["notice"] = _notice,
                     ["unsent"] = _unsent,
@@ -926,6 +937,7 @@ namespace Bloom.AiChat
             ReportEndOfRequest("stopped");
             OfferUndo(snapshots, unfinished);
             _requests = new AiRequestLog();
+            _introduction = Introduction.Needed;
         }
 
         /// <summary>
@@ -956,7 +968,11 @@ namespace Bloom.AiChat
             {
                 // The present conversation is about to end, and the next has not begun. Or the AI had stopped before the
                 // person pressed Undo, and they have to start a new conversation.
-                if (_mustStartAfterUndo || (_status == "undoing" && _statusBeforeUndo == "off"))
+                if (
+                    _isChangingConversation
+                    || _mustStartAfterUndo
+                    || (_status == "undoing" && _statusBeforeUndo == "off")
+                )
                 {
                     request.ReplyWithBoolean(false);
                     return;
@@ -1007,8 +1023,25 @@ namespace Bloom.AiChat
             _guideTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
             _requests.Begin(DescribeRequest(next.typed, next.images.Count));
-            _assistant.Send(_noteForAi + next.text, next.images);
+            _assistant.Send(Introduce() + _noteForAi + next.text, next.images);
             _noteForAi = "";
+        }
+
+        /// <summary>What Bloom has to say to the AI before the next request, so that it reads the guide.</summary>
+        private string Introduce()
+        {
+            switch (_introduction)
+            {
+                case Introduction.Needed:
+                    return ConnectMyAi.GetWordsForSidebar(
+                            _collectionSettings.FolderPath,
+                            _workFolder
+                        ) + "\n\n";
+                case Introduction.Given:
+                    return "[You did not finish what the person asked before. If you have not read Bloom's guide yet, read it before you go on.]\n";
+                default:
+                    return "";
+            }
         }
 
         private void HandleAnswerPermission(ApiRequest request)
@@ -1252,12 +1285,28 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
+        public void OnReady(AiAssistant from) =>
+            IfCurrent(
+                from,
+                () =>
+                {
+                    if (_status != "starting")
+                        return;
+                    SetStatus("idle");
+                    from.AskForUsage();
+                    SendNextWaiting();
+                }
+            );
+
+        /// <inheritdoc />
         public void OnText(AiAssistant from, string textId, string textSoFar)
         {
             IfCurrent(
                 from,
                 () =>
                 {
+                    if (_introduction == Introduction.Needed)
+                        _introduction = Introduction.Given;
                     var text = AiChatAnalytics.RemoveHelpedReport(textSoFar, out var helped);
                     if (helped != null)
                         _requests.NoteHelped(helped);
@@ -1336,6 +1385,8 @@ namespace Bloom.AiChat
                         NoteNotSignedIn(from.Program);
                     else
                         NoteSignedIn(from.Program.Id, true);
+                    if (problem == null && !_wasStopped)
+                        _introduction = Introduction.Read;
                     if (
                         _requests.IsRequestUnderway
                         && problem == null

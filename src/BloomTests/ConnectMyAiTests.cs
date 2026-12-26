@@ -47,7 +47,7 @@ namespace BloomTests
         }
 
         [Test]
-        public void MakeWordsToPaste_SaysWhatTheChatCanDoOnlyWhenWeKnowIt()
+        public void MakeWordsToPaste_AsksForTheRequest_OrLeadsToTheOneThatFollows()
         {
             string MakeWords(string aboutTheChat) =>
                 ConnectMyAi.MakeWordsToPaste(
@@ -60,9 +60,31 @@ namespace BloomTests
                 );
             var plain = MakeWords(null);
             const string about = "The panel shows pictures.";
+            const string question = "Then ask me what I would like to do.";
             Assert.That(plain, Does.Not.Contain(about));
-            // Nothing else may differ, since the AI should behave the same everywhere.
-            Assert.That(MakeWords(about).Replace(about + "\n\n", ""), Is.EqualTo(plain));
+            Assert.That(plain, Does.EndWith(question));
+            Assert.That(plain, Does.Not.Contain(ConnectMyAi.kLineBeforeRequest));
+
+            var inTheChat = MakeWords(about);
+            Assert.That(inTheChat, Does.Contain(about));
+            Assert.That(inTheChat, Does.EndWith("\n\n" + ConnectMyAi.kLineBeforeRequest));
+            Assert.That(inTheChat, Does.Not.Contain(question));
+        }
+
+        [TestCase("fr", "French (fr)", "--ui-lang fr")]
+        [TestCase("en", "English (en)", null)]
+        public void DescribeLanguage_NamesThatOfTheWindow_AndHowToGetItsLabels(
+            string uiLanguage,
+            string expectedName,
+            string expectedOption
+        )
+        {
+            var words = ConnectMyAi.DescribeLanguage(uiLanguage);
+            Assert.That(words, Does.Contain(expectedName));
+            if (expectedOption == null)
+                Assert.That(words, Does.Not.Contain("--ui-lang"));
+            else
+                Assert.That(words, Does.Contain(expectedOption));
         }
 
         [TestCase(true, SubscriptionTier.Basic, false, "Pro tier")]

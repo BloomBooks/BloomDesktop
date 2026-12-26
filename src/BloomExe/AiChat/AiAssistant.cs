@@ -79,6 +79,12 @@ namespace Bloom.AiChat
         void OnTurnEnded(AiAssistant from, string problem, string category = null);
 
         /// <summary>
+        /// The program has started, as far as it can without a message, and a message can be sent to it. Nothing has gone to
+        /// a model yet. The program can say this again later, such as after a change of its settings.
+        /// </summary>
+        void OnReady(AiAssistant from);
+
+        /// <summary>
         /// The models that the person can choose from. By now the assistant's Model and Thinking are set.
         /// </summary>
         void OnModels(AiAssistant from, List<AiModel> models);
@@ -241,7 +247,10 @@ namespace Bloom.AiChat
                 environment["CONNECT_MY_AI_BLOOM"] = BloomServer.ServerUrl;
         }
 
-        /// <summary>For a program that needs some conversation before the first message.</summary>
+        /// <summary>
+        /// For a program that needs some conversation before the first message. None of that may reach a model, because
+        /// the person has not asked for anything yet, and pays for it.
+        /// </summary>
         protected virtual void OnStarted(string collectionFolder, string workFolder) { }
 
         /// <summary>Send what the person said, with the pictures that they pasted.</summary>
@@ -300,12 +309,19 @@ namespace Bloom.AiChat
             Listener.OnExited(this, problem, category);
         }
 
+        /// <summary>The program says that nobody is signed in to it, so a message would only fail.</summary>
+        protected void EndBecauseNobodyIsSignedIn() =>
+            EndBecauseItCannotStart(
+                $"You are not signed in to {Program.Name}. You can sign in from the settings.",
+                "not-signed-in"
+            );
+
         /// <summary>Stop working on the last message, but keep the conversation.</summary>
         public abstract void Interrupt();
 
         /// <summary>
-        /// Ask how much of the person's plan is used. OnUsage gets the answer. Call it only after the
-        /// program has finished with a message.
+        /// Ask how much of the person's plan is used, which costs nothing. OnUsage gets the answer. Call it only when the
+        /// program is ready, and not while it works on a message.
         /// </summary>
         public abstract void AskForUsage();
 

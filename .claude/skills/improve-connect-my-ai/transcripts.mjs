@@ -15,25 +15,35 @@ export const openings = [
     "Please help me work on the books that I make with Bloom, a program on this computer.",
 ];
 
+/**
+ * The line after which, in the AI Helper, the person's first request stands in the same message (kLineBeforeRequest in
+ * ConnectMyAi.cs).
+ */
+export const lineBeforeRequest =
+    "Bloom wrote everything above this line. Here is what I ask:";
+
 // The words did not exist before this day, so an older transcript need not be opened.
 const wordsFirstWritten = Date.parse("2026-12-24T00:00:00Z");
 
 /**
  * What the words that Bloom composed say, or undefined when `text` is not those words. A person may put
  * a greeting before them, but a long text that quotes them further on is a developer's brief about them.
+ * `request` is what the person asked in the same message, or undefined.
  */
 export function readConnectWords(text) {
     const start = openings
         .map((opening) => text.indexOf(opening))
         .find((at) => at >= 0 && at < 300);
     if (start === undefined) return undefined;
-    const words = text
+    const [words, request] = text
         .slice(start)
-        .replace(/\s*<\/pasted_content[^>]*>\s*$/, "");
+        .replace(/\s*<\/pasted_content[^>]*>\s*$/, "")
+        .split(`\n${lineBeforeRequest}\n`);
     const guide = words.match(/^(.*connect-my-ai)[\\/]SKILL\.md\s*$/m);
     if (!guide) return undefined;
     return {
         words,
+        request: request?.trim(),
         guideFolder: guide[1].trim(),
         collection: words.match(/^My collection of books: (.+)$/m)?.[1].trim(),
     };
@@ -228,7 +238,7 @@ async function readSession(format, session) {
         if (event.kind !== "person") continue;
         const connect = readConnectWords(event.text);
         if (connect) details.connect ??= connect;
-        else details.requests++;
+        if (!connect || connect.request) details.requests++;
         details.byProgram ||= event.byProgram;
     }
     return details;

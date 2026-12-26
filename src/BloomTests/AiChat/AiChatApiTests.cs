@@ -1267,7 +1267,7 @@ namespace BloomTests.AiChat
         }
 
         /// <summary>
-        /// Let the AI finish its greeting, on a plan and with a model, then ask it for something.
+        /// Let the AI's program start, on a plan and with a model, then ask the AI for something.
         /// </summary>
         private async Task AskForSomething()
         {
@@ -1283,9 +1283,7 @@ namespace BloomTests.AiChat
                     new AiModel { id = "opus", exactId = "claude-opus-5-6" },
                 }
             );
-            _api.OnText(_assistant, "greeting", "I am ready.\n<!--helped:no-->");
-            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
-            Assert.That(_events, Is.Empty, "the greeting is not a request");
+            LetProgramStart();
             await Post("send", new { text = kRequestText, images = new string[0] });
             Assert.That(
                 _assistant.Asked.Last(),
@@ -1294,6 +1292,114 @@ namespace BloomTests.AiChat
             );
             Assert.That(_events, Is.Empty, "it has not ended");
         }
+
+        private void LetProgramStart()
+        {
+            _api.StatusForTests = "starting";
+            _api.OnReady(_assistant);
+        }
+
+        private Task<string> Ask(string text) => Post("send", new { text, images = new string[0] });
+
+        // Only the words that name the guide have this.
+        private const string kGuide = "SKILL.md";
+
+        [Test]
+        public async Task ProgramIsReady_TheAiGetsNothing_UntilThePersonAsks_ThenAllInOneMessage()
+        {
+            LetProgramStart();
+            Assert.That(_assistant.Asked, Is.EqualTo(new[] { "usage" }));
+            Assert.That(await GetMessages(), Is.Empty);
+            Assert.That((string)(await GetConversation())["status"], Is.EqualTo("idle"));
+            _assistant.Asked.Clear();
+
+            await Ask(kRequestText);
+
+            var sent = _assistant.Asked.Single();
+            Assert.That(sent, Does.Contain(kGuide));
+            Assert.That(
+                sent.Substring(
+                    sent.IndexOf(ConnectMyAi.kLineBeforeRequest, StringComparison.Ordinal)
+                ),
+                Does.Contain("[In Bloom now:").And.EndsWith("\n\n" + kRequestText)
+            );
+            Assert.That(
+                (string)(await GetMessages()).Single()["text"],
+                Is.EqualTo(kRequestText),
+                "the person does not see Bloom's words"
+            );
+
+            _api.OnText(_assistant, "a", "Done");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            await Ask("again");
+            Assert.That(_assistant.Asked.Last(), Does.StartWith("send [In Bloom now:"));
+
+            _api.LeaveConversation(kNoSnapshots, kNoBooks);
+            LetProgramStart();
+            await Ask("in a new chat");
+            Assert.That(_assistant.Asked.Last(), Does.Contain(kGuide));
+        }
+
+        [Test]
+        public async Task AskedBeforeTheProgramIsReady_WaitsForThat()
+        {
+            _api.StatusForTests = "starting";
+            await Ask("one");
+            await Ask("two");
+            Assert.That(_assistant.Asked, Is.Empty);
+
+            _api.OnReady(_assistant);
+
+            Assert.That(
+                _assistant.Asked.Last(),
+                Does.Contain(kGuide).And.EndsWith("one").And.Not.Contains("two")
+            );
+            // It says that again after a change of its settings.
+            _api.OnReady(_assistant);
+            Assert.That(
+                _assistant.Asked.Count(a => a.StartsWith("send ", StringComparison.Ordinal)),
+                Is.EqualTo(1)
+            );
+        }
+
+        [TestCase(null, true, TestName = "StoppedBeforeTheAiSaidAnything_GetsBloomsWordsAgain")]
+        [TestCase(
+            "I am reading",
+            false,
+            TestName = "StoppedWhileTheAiReadTheGuide_IsToldToReadItFirst"
+        )]
+        public async Task StoppedDuringTheFirstRequest(string said, bool getsWordsAgain)
+        {
+            await AskForSomething();
+            if (said != null)
+                _api.OnText(_assistant, "a", said);
+            await Request("stop", HttpMethods.Post);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+            await Ask("something else");
+
+            var sent = _assistant.Asked.Last();
+            Assert.That(sent, Does.EndWith("something else"));
+            Assert.That(sent.Contains(kGuide), Is.EqualTo(getsWordsAgain));
+            Assert.That(
+                sent.Contains("If you have not read Bloom's guide yet"),
+                Is.EqualTo(!getsWordsAgain)
+            );
+        }
+
+        [Test]
+        public Task Send_WhileAnotherConversationBegins_TheSidebarKeepsTheMessage() =>
+            WithoutTheChosenAccount(async () =>
+            {
+                string taken = null;
+                _api.Send = (context, eventId, data) =>
+                {
+                    if (eventId == "status" && (string)data["status"] == "starting")
+                        taken = Ask("Hello").GetAwaiter().GetResult();
+                };
+                await Request("start", HttpMethods.Post);
+                Assert.That(taken, Is.EqualTo("false"));
+            });
 
         private static Dictionary<string, string> PropertiesOfWork =>
             new Dictionary<string, string>
@@ -1354,7 +1460,7 @@ namespace BloomTests.AiChat
             ExpectOneRequestEvent("finished", "partly");
             Assert.That(
                 (await GetMessages()).Select(m => (string)m["text"]),
-                Is.EqualTo(new[] { "I am ready.", kRequestText, "Done with C:\\books\\cat" })
+                Is.EqualTo(new[] { kRequestText, "Done with C:\\books\\cat" })
             );
 
             // The end of the program that comes later is not the end of another request.
@@ -1480,8 +1586,7 @@ namespace BloomTests.AiChat
             if (fromNewChat)
             {
                 _api.LeaveConversation(Snapshots("before", "done"), kNoBooks);
-                // The greeting of the new chat.
-                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+                LetProgramStart();
             }
             else
                 _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
@@ -1663,7 +1768,6 @@ namespace BloomTests.AiChat
             _api.OnText(_assistant, "b", "Done");
             Assert.That(await GetFeedback("b"), Is.Null, "it has not finished");
             _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
-            Assert.That(await GetFeedback("greeting"), Is.Null);
             Assert.That(await GetFeedback("a"), Is.Null);
             Assert.That(await GetFeedback("b"), Is.EqualTo("offered"));
             var request = TakeIds(_events.Single().properties);
@@ -1740,7 +1844,7 @@ namespace BloomTests.AiChat
             Assert.That(sent.conversationId, Is.EqualTo(ids.conversation));
             Assert.That(
                 sent.messages.Select(m => m.text),
-                Is.EqualTo(new[] { "I am ready.", kRequestText, "Done" })
+                Is.EqualTo(new[] { kRequestText, "Done" })
             );
             Assert.That((string)sent.record["conversationId"], Is.EqualTo(ids.conversation));
             Assert.That(
@@ -1761,8 +1865,7 @@ namespace BloomTests.AiChat
         [Test]
         public void ConversationWithoutARequestEnds_NothingGoesToTheDevelopers()
         {
-            _api.OnText(_assistant, "greeting", "I am ready.");
-            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            LetProgramStart();
             _api.LeaveConversation(kNoSnapshots, kNoBooks);
             Assert.That(_sent, Is.Empty);
         }

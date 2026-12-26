@@ -121,9 +121,9 @@ const OpenSidebar: React.FunctionComponent = () => {
         !!conversation &&
         !conversation.inTeamCollection;
 
-    // Start the AI when the person opens the sidebar, so that it can read the guide while they are still
-    // thinking about what to say. This is an effect because it reacts to the state that we get from C#. After a
-    // problem, the person has to start it again.
+    // Start the AI's program when the person opens the sidebar, so that it is ready when they have typed something, and so that
+    // they learn at once if nobody is signed in. That costs nothing, because the AI gets no message before theirs. This
+    // is an effect because it reacts to the state that we get from C#. After a problem, the person has to start it again.
     const shouldStart =
         canUseAi &&
         !!conversation.assistant &&
