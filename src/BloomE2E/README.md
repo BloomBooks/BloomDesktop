@@ -187,6 +187,8 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/spreadsheet.ts` — `exportSelectedBookToSpreadsheet` and
   `importSpreadsheetIntoSelectedBook`, the More submenu's spreadsheet commands, with their choosers
   answered through Bloom's e2e hook and what the progress box said.
+- `helpers/commandLine.ts` — `runBloomCommand` runs one of Bloom.exe's command-line verbs and returns
+  its output and exit code; `runLoginCommand` runs `login` and signs in as the website would.
 - `helpers/bloomLibraryDownload.ts` — `downloadBookFromBloomLibrary`: copy a public book's files
   from bloomlibrary.org, or from its sandbox dev.bloomlibrary.org, as Bloom's own download does,
   for a test that needs a real book.
@@ -216,6 +218,11 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   under test keeps its user settings, and what it has saved there.
 - `helpers/installedBloom.ts` — an installed Bloom that updates itself from the real feed
   (see "Testing an installed Bloom").
+- `helpers/velopackDialogs.ts` — the installer's own dialogs, which Bloom's fork of Velopack
+  shows in the language of Windows' culture: `readAndCancelSetupDialog` runs an installer with no
+  `--silent`, reads its first dialog over UI Automation and closes it as Cancel does;
+  `velopackStrings` reads a language's `DistFiles/localization/<language>/velopack.xlf`; and
+  `dialogShows` checks a dialog for one of those strings.
 - `helpers/updates.ts` — Bloom's update code: `fakeUpdateServer`, the environment for a restart
   that gives Bloom a fake update server answering as a test chooses; `updateToastStrings`, the
   words of the update toasts; and `setAutomaticUpdates`, which turns "Automatically Update Bloom"
@@ -582,6 +589,17 @@ suite follows the same rule.
 
 The first launch of a run logs which it chose.
 
+### Whether you hear the run: `BLOOM_E2E_MUTE_AUDIO`
+
+Under `--e2e` Bloom mutes its browsers, so narration, music and videos play without reaching your
+speakers. To hear a run, turn that off:
+
+```bash
+BLOOM_E2E_MUTE_AUDIO=0 pnpm exec playwright test tests/<file>.spec.ts
+```
+
+A Bloom that a test starts without `--e2e` is not muted.
+
 The suite needs a built `Bloom.exe` under `output/{Debug,Release}/{x64,AnyCPU,}/` and the test
 inputs at `output/testing-inputs`, fetched by `node build/get-testing-inputs.mjs` at the commit
 `build/testing-inputs.pin` names.
@@ -665,8 +683,15 @@ each on a runner of its own that makes its own build, because one runner could n
 suite into the night's job. A shard's tests stop shortly before its job's time limit
 (`--global-timeout`, from a deadline set at the job's start), which leaves room for the uploads
 after them, so even a shard that runs long uploads its results.
-A shard with a failing test uploads Playwright's HTML report and traces as the
-`e2e-report-shard-<n>` artifact. A manual run of
+The nightly retries a failed test once (`--retries=1`), in a fresh Bloom, and a shard fails only
+when a test fails both times. A run on your machine never retries (`retries: 0` in
+`playwright.config.ts`). A test that passed only on its retry is still a failure to fix: the
+nightly's Slack report lists it under "Passed only on a retry:", and the nightly-triage skill
+records it on a "Nightly Failure" card. `scripts/retriedTests.mjs` finds those tests in the json
+reporter's output, because the junit file writes such a test as a plain pass.
+A shard with a failing test, or with a test that passed only on its retry, uploads Playwright's
+HTML report and traces as the `e2e-report-shard-<n>` artifact; a failed try's evidence is in
+`test-results/<test>/`, and its retry's in `test-results/<test>-retry1/`. A manual run of
 that workflow can tick this suite alone, which is the quick way to see how a test behaves on the
 runner rather than on your machine.
 

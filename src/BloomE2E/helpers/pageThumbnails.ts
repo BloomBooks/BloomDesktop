@@ -158,6 +158,9 @@ export async function selectPage(
     await waitForEditTabSettled(page);
     const thumbnail = pageThumbnail(page, pageId);
     await thumbnail.waitFor({ timeout: timeoutMs });
+    // The page list draws a thumbnail, and the cover that takes its clicks, only once it has
+    // been scrolled into view; until then it holds an empty lazyload placeholder.
+    await thumbnail.scrollIntoViewIfNeeded({ timeout: timeoutMs });
     await thumbnail
         .locator(".invisibleThumbnailCover")
         .click({ timeout: timeoutMs });

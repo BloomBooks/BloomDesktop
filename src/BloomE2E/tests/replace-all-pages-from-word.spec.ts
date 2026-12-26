@@ -31,8 +31,9 @@ import {
 } from "../helpers/bookMaking";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import { copyToClipboard, pasteFromClipboard } from "../helpers/clipboard";
-import { getProcessTreePrivateMegabytes } from "../helpers/processMemory";
+import { getMegabytesAfterGarbageCollection } from "../helpers/processMemory";
 import * as fs from "node:fs";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "replace-all-pages-from-word", languages: ["en"] },
@@ -172,7 +173,7 @@ async function replaceTextOnPage(
     await pasteFromClipboard(page);
     await expect(box, "The paste did not replace the box's text.").toHaveText(
         plainText(pasted),
-        { timeout: 15000, useInnerText: true },
+        { timeout: slowed(15000), useInnerText: true },
     );
     expect(await getShownFormatting(box, pasted)).toEqual(RIGHTLY_FORMATTED);
     await waitForSnapshotStreamIdle(page);
@@ -256,24 +257,6 @@ async function readSavedTexts(
     );
 }
 
-/**
- * The private memory of Bloom and the processes it started, read once the page's JavaScript has
- * had its garbage collected. Without the collection, what the browser has not yet freed swings
- * the reading by 50 MB or more from one pass to the next, which hides how much each pass kept.
- */
-async function getMegabytesAfterGarbageCollection(
-    page: Page,
-    bloomPid: number,
-): Promise<number> {
-    const cdp = await page.context().newCDPSession(page);
-    try {
-        await cdp.send("HeapProfiler.collectGarbage");
-    } finally {
-        await cdp.detach();
-    }
-    return getProcessTreePrivateMegabytes(bloomPid);
-}
-
 function average(values: number[]): number {
     return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
@@ -283,7 +266,7 @@ test("replacing every page's text with formatted text from Word keeps each paste
     bloomApp,
     step,
 }) => {
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
     let bookFolder = "";
     let pages: IBookPage[] = [];
 

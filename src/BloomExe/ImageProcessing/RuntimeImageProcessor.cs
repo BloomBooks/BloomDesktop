@@ -8,6 +8,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Bloom.Publish;
+using BloomTemp;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.Windows.Forms.ImageToolbox;
@@ -30,15 +32,15 @@ namespace Bloom.ImageProcessing
         // using a ConcurrentDictionary because there isn't a thread-safe List in .Net 4.0
         private ConcurrentDictionary<string, bool> _imageFilesToReturnUnprocessed;
 
-        private string _cacheFolder;
+        // This processor's own folder of cached files, made by GetCacheFolder. PublishStaging says why
+        // each user of the temp folder gets a folder of its own.
+        private TemporaryFolder _cacheFolder;
 
         public RuntimeImageProcessor(BookRenamedEvent bookRenamedEvent)
         {
             _bookRenamedEvent = bookRenamedEvent;
             _originalPathToProcessedVersionPath = new ConcurrentDictionary<string, string>();
             _imageFilesToReturnUnprocessed = new ConcurrentDictionary<string, bool>();
-            // Use a dedicated subfolder so we can safely delete the whole folder on cleanup.
-            _cacheFolder = Path.Combine(Path.GetTempPath(), "Bloom", "ImageCache");
             _bookRenamedEvent.Subscribe(OnBookRenamed);
         }
 
@@ -64,19 +66,35 @@ namespace Bloom.ImageProcessing
             if (_originalPathToProcessedVersionPath == null)
                 return;
 
-            TryToDeleteCachedImages();
+            // Every cached file is in the folder, so deleting the folder deletes them all.
+            _cacheFolder?.Dispose();
             _originalPathToProcessedVersionPath = null;
-
-            // Try to delete the entire cache folder (catches files from previous sessions
-            // that weren't tracked in _originalPathToProcessedVersionPath).
-            // This might be redundant. Bloom seems to normally delete the whole %temp%/Bloom folder on exit.
-            if (Directory.Exists(_cacheFolder))
-                RobustFileIO.TryDeleteDirectory(_cacheFolder, recursive: true);
 
             GC.SuppressFinalize(this);
         }
 
-        // This might be redundant. Bloom seems to normally delete the whole %temp%/Bloom folder on exit.
+        /// <summary>
+        /// The path of this processor's cache folder, which this makes the first time. Null when it cannot
+        /// be made now, for example because the disk is full; a later call tries again.
+        /// </summary>
+        private string GetCacheFolder()
+        {
+            lock (this)
+            {
+                try
+                {
+                    _cacheFolder ??= PublishStaging.CreateFolder();
+                    return _cacheFolder.FolderPath;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    Logger.WriteError("Could not make a folder for cached pictures", e);
+                    return null;
+                }
+            }
+        }
+
+        // Deletes the files that this processor has made, but not the folder, which it goes on using.
         private void TryToDeleteCachedImages()
         {
             lock (this)
@@ -93,7 +111,9 @@ namespace Bloom.ImageProcessing
                     }
                     catch (Exception e)
                     {
-                        Debug.WriteLine("RuntimeImageProcessor Dispose(): " + e.Message);
+                        Debug.WriteLine(
+                            "RuntimeImageProcessor could not delete a cached image: " + e.Message
+                        );
                     }
                 }
                 _originalPathToProcessedVersionPath.Clear();
@@ -133,11 +153,21 @@ namespace Bloom.ImageProcessing
             if (_imageFilesToReturnUnprocessed.TryGetValue(cacheFileName, out test))
                 return originalPath;
 
+            var cacheFolder = GetCacheFolder();
+            if (cacheFolder == null)
+                return originalPath;
+
             if (getThumbnail)
-                return GetPathToThumbnail(originalPath, cacheFileName, transparencyMode);
+                return GetPathToThumbnail(
+                    originalPath,
+                    cacheFolder,
+                    cacheFileName,
+                    transparencyMode
+                );
 
             return GetPathToAdjustedImageUnlocked(
                 originalPath,
+                cacheFolder,
                 cacheFileName,
                 transparencyMode,
                 transparencyOnly
@@ -151,6 +181,7 @@ namespace Bloom.ImageProcessing
         /// </summary>
         private string GetPathToAdjustedImageUnlocked(
             string originalPath,
+            string cacheFolder,
             string cacheFileName,
             ImageTransparencyMode transparencyMode,
             bool transparencyOnly
@@ -177,7 +208,7 @@ namespace Bloom.ImageProcessing
             // Step 2: process OUTSIDE the lock — different images run concurrently.
             var processedPath = ImageUtils.AdjustImageForDisplay(
                 originalPath,
-                _cacheFolder,
+                cacheFolder,
                 transparencyMode,
                 transparencyOnly: transparencyOnly
             );
@@ -211,6 +242,7 @@ namespace Bloom.ImageProcessing
         /// </summary>
         private string GetPathToThumbnail(
             string originalPath,
+            string cacheFolder,
             string cacheFileName,
             ImageTransparencyMode transparencyMode
         )
@@ -235,12 +267,7 @@ namespace Bloom.ImageProcessing
             // BL-1112: page thumbnail div is 80px wide, so resize to 80px.
             // Always use .png so the thumbnail file can carry an alpha channel; JPEG cannot.
             // ApplyBloomTransparencyToFile (called below) also requires a .png path.
-            var pathToProcessedImage = Path.Combine(
-                _cacheFolder,
-                Path.GetRandomFileName() + ".png"
-            );
-            if (!Directory.Exists(Path.GetDirectoryName(pathToProcessedImage)))
-                Directory.CreateDirectory(Path.GetDirectoryName(pathToProcessedImage));
+            var pathToProcessedImage = Path.Combine(cacheFolder, Path.GetRandomFileName() + ".png");
 
             if (!GenerateThumbnail(originalPath, pathToProcessedImage, 80))
             {

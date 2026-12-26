@@ -45,7 +45,8 @@ namespace Bloom.WebLibraryIntegration
         /// for a script or test to read instead of the log's wording: the tallies, and one entry per
         /// book with its folder, what happened to it, and, for a book that was uploaded, where its
         /// files went. The location matters because each upload goes to a new place, and the book's
-        /// record on the server can later point somewhere else (BL-16921).
+        /// record on the server can later point somewhere else (BL-16921). For a dry run, "dryRun" is true,
+        /// and the rest says what would have happened.
         /// </summary>
         public const string ResultsFileName = "BloomBulkUploadResults.json";
 
@@ -62,7 +63,7 @@ namespace Bloom.WebLibraryIntegration
             public string Outcome;
 
             // Where the book's files were uploaded (a baseUrl, as the book's record holds one);
-            // null unless the outcome is "new" or "updated".
+            // null unless the outcome is "new" or "updated", and always null in a dry run.
             [JsonProperty("baseUrl")]
             public string BaseUrl;
         }
@@ -219,9 +220,24 @@ namespace Bloom.WebLibraryIntegration
                         progress.WriteError("Did not find any collections to upload.");
                     }
 
-                    progress.WriteMessage("Uploaded {0} new books.", _newBooksUploaded);
-                    progress.WriteMessage("Updated {0} books that had changed.", _booksUpdated);
-                    progress.WriteMessage("Skipped {0} books that had not changed.", _booksSkipped);
+                    if (BookUpload.IsDryRun)
+                    {
+                        progress.WriteMessage(
+                            "Would upload {0} new books, update {1} books that have changed, and skip {2} books that have not changed.",
+                            _newBooksUploaded,
+                            _booksUpdated,
+                            _booksSkipped
+                        );
+                    }
+                    else
+                    {
+                        progress.WriteMessage("Uploaded {0} new books.", _newBooksUploaded);
+                        progress.WriteMessage("Updated {0} books that had changed.", _booksUpdated);
+                        progress.WriteMessage(
+                            "Skipped {0} books that had not changed.",
+                            _booksSkipped
+                        );
+                    }
                     if (_booksSkipped > 0)
                     {
                         progress.WriteMessage(
@@ -251,6 +267,7 @@ namespace Bloom.WebLibraryIntegration
                         JsonConvert.SerializeObject(
                             new
                             {
+                                dryRun = BookUpload.IsDryRun,
                                 newBooks = _newBooksUploaded,
                                 updated = _booksUpdated,
                                 skipped = _booksSkipped,
@@ -322,6 +339,19 @@ namespace Bloom.WebLibraryIntegration
                 {
                     progress.WriteError(
                         $"Skipping {uploadParams.Folder} because bulk upload requires a Bloom subscription tier of at least \"{featureStatus.SubscriptionTier}\". "
+                    );
+                    ++_collectionsWithErrors;
+                    return context;
+                }
+                var bookshelfProblem = await SubscriptionBookshelves.GetProblemWithDefaultBookshelf(
+                    settings,
+                    progress
+                );
+                if (bookshelfProblem != null)
+                {
+                    progress.WriteError(
+                        "{0}",
+                        $"Skipping {uploadParams.Folder}. {bookshelfProblem}"
                     );
                     ++_collectionsWithErrors;
                     return context;
@@ -489,17 +519,20 @@ namespace Bloom.WebLibraryIntegration
                 context = container.CreateProjectContext(collectionPath);
                 Program.SetProjectContext(context);
             }
-            var server = context.BookServer;
-            var bookInfo = new BookInfo(
-                uploadParams.Folder,
-                true,
-                context.TeamCollectionManager.CurrentCollectionEvenIfDisconnected
-                    ?? new AlwaysEditSaveContext() as ISaveContext
+            var book = OpenBookForUpload(
+                context,
+                GetBookInfoForUpload(context, uploadParams.Folder)
             );
-            var book = server.GetBookFromBookInfo(bookInfo);
-            book.BringBookUpToDate(new NullProgress());
+            if (book.HasFatalError)
+            {
+                progress.WriteError(
+                    "{0} was not uploaded because Bloom could not read the book.",
+                    uploadParams.Folder
+                );
+                RecordBook(uploadParams.Folder, "failed");
+                return context;
+            }
             uploadParams.Folder = book.FolderPath; // BringBookUpToDate can change the title and folder (see BL-10330)
-            book.Storage.CleanupUnusedSupportFiles(isForPublish: false); // we are publishing, but this is the real folder not a copy, so play safe.
 
             var existingBook = _singleBookUploader.GetBookOnServer(
                 book.BookInfo.Id,
@@ -581,34 +614,13 @@ namespace Bloom.WebLibraryIntegration
             // save local copy of hashes file: it will be uploaded with the other book files
             RobustFile.WriteAllText(pathToLocalHashInfoFromLastUpload, currentHashes);
 
-            bookInfo.Bookshelf = book.CollectionSettings.DefaultBookshelf;
+            book.BookInfo.Bookshelf = book.CollectionSettings.DefaultBookshelf;
             var bookshelfName = String.IsNullOrWhiteSpace(book.CollectionSettings.DefaultBookshelf)
                 ? "(none)"
                 : book.CollectionSettings.DefaultBookshelf;
             progress.WriteMessage($"Bookshelf is '{bookshelfName}'");
 
-            // Assemble the various arguments needed to make the objects normally involved in an upload.
-            // We leave some constructor arguments not actually needed for this purpose null.
-            var bookSelection = new BookSelection();
-            bookSelection.SelectBook(book);
-            var currentEditableCollectionSelection = new CurrentEditableCollectionSelection();
-
-            var collection = new BookCollection(
-                collectionPath,
-                BookCollection.CollectionType.SourceCollection,
-                bookSelection,
-                context.TeamCollectionManager
-            );
-            currentEditableCollectionSelection.SelectCollection(collection);
-
-            var publishModel = new PublishModel(
-                bookSelection,
-                new PdfMaker(),
-                currentEditableCollectionSelection,
-                context.Settings,
-                server,
-                _thumbnailer
-            );
+            var publishModel = MakePublishModel(context, book, _thumbnailer);
             var blPublishModel = new BloomLibraryPublishModel(
                 _singleBookUploader,
                 book,
@@ -636,26 +648,21 @@ namespace Bloom.WebLibraryIntegration
             )
             {
                 bool updatingBook = existingBook != null; // this is a live value, so make local copy.
-                if (updatingBook)
+                if (updatingBook && !BookUpload.IsDryRun)
                 {
                     var msg = $"Overwriting the copy of {uploadParams.Folder} on the server...";
                     progress.WriteWarning(msg);
                 }
                 var uploadResult = "";
-                using (
-                    var tempFolder = new TemporaryFolder(
-                        Path.Combine("BloomUpload", Path.GetFileName(book.FolderPath))
-                    )
-                )
+                using (var tempFolder = BookUpload.MakeFolderForPreparedBook(book))
                 {
                     BookUpload.PrepareBookForUpload(
                         ref book,
-                        server,
+                        context.BookServer,
                         tempFolder.FolderPath,
                         progress
                     );
 
-                    // On success, returns the book objectId; on failure, returns empty string
                     uploadResult = await _singleBookUploader.FullUpload(
                         book,
                         progress,
@@ -672,11 +679,12 @@ namespace Bloom.WebLibraryIntegration
                 }
                 else
                 {
-                    progress.WriteMessageWithColor(
-                        "Green",
-                        "{0} has been uploaded",
-                        uploadParams.Folder
-                    );
+                    var message = "{0} has been uploaded";
+                    if (BookUpload.IsDryRun)
+                        message = updatingBook
+                            ? "Would upload {0}, replacing the copy on the site"
+                            : "Would upload {0} as a new book";
+                    progress.WriteMessageWithColor("Green", message, uploadParams.Folder);
                     RecordBook(
                         uploadParams.Folder,
                         updatingBook ? "updated" : "new",
@@ -693,6 +701,69 @@ namespace Bloom.WebLibraryIntegration
             }
 
             return context;
+        }
+
+        /// <summary>
+        /// The BookInfo of a book in the collection that is open, for uploading the book. Its
+        /// IsSaveable says whether the book is checked out here, if this is a Team Collection.
+        /// </summary>
+        internal static BookInfo GetBookInfoForUpload(ProjectContext context, string bookFolder)
+        {
+            return new BookInfo(
+                bookFolder,
+                true,
+                context.TeamCollectionManager.CurrentCollectionEvenIfDisconnected
+                    ?? new AlwaysEditSaveContext() as ISaveContext
+            );
+        }
+
+        /// <summary>
+        /// Open a book in order to upload it, with its files brought up to date. That can rename the
+        /// book's folder, so afterwards use the FolderPath of the book that this returns.
+        /// If the book could not be read (HasFatalError), its files are left alone.
+        /// </summary>
+        internal static Book.Book OpenBookForUpload(ProjectContext context, BookInfo bookInfo)
+        {
+            var book = context.BookServer.GetBookFromBookInfo(bookInfo);
+            // A book that could not be read has no pages, so every picture in its folder would look
+            // unused, and the cleanup would delete them all.
+            if (book.HasFatalError)
+                return book;
+            book.BringBookUpToDate(new NullProgress());
+            book.Storage.CleanupUnusedSupportFiles(isForPublish: false); // we are publishing, but this is the real folder not a copy, so play safe.
+            return book;
+        }
+
+        /// <summary>
+        /// Assemble the objects normally involved in an upload, which the Publish tab would otherwise
+        /// provide, and return the PublishModel that has this book selected.
+        /// </summary>
+        internal static PublishModel MakePublishModel(
+            ProjectContext context,
+            Book.Book book,
+            BookThumbNailer thumbnailer
+        )
+        {
+            var bookSelection = new BookSelection();
+            bookSelection.SelectBook(book);
+            var currentEditableCollectionSelection = new CurrentEditableCollectionSelection();
+
+            var collection = new BookCollection(
+                context.SettingsPath,
+                BookCollection.CollectionType.SourceCollection,
+                bookSelection,
+                context.TeamCollectionManager
+            );
+            currentEditableCollectionSelection.SelectCollection(collection);
+
+            return new PublishModel(
+                bookSelection,
+                new PdfMaker(),
+                currentEditableCollectionSelection,
+                context.Settings,
+                context.BookServer,
+                thumbnailer
+            );
         }
 
         /// <summary>

@@ -10,8 +10,9 @@
 // with may be the one that another test left, so the test first restarts Bloom with the real
 // update server and turns "Automatically Update Bloom" on there.
 //
-// The case's other steps stay manual: setting the operating system's culture to es-MX, and what
-// Velopack does once Bloom has quit (installing the new version and starting it).
+// The case's other steps, setting the operating system's culture to es-MX and what Velopack does
+// once Bloom has quit (installing the new version and starting it), need an installed Bloom:
+// update-applies-automatically.installed.ts tests them.
 
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";

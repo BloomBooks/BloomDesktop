@@ -426,6 +426,10 @@ namespace Bloom.Publish.Video
                 //+ $"-i title=\"desktop\" " // identifies the window for gdigrab
 
                 + videoArgs
+                // A constant kFrameRate frames a second, whatever gdigrab manages: ffmpeg repeats a
+                // frame where gdigrab missed one. Otherwise ffmpeg encodes at a rate guessed from
+                // the first frames grabbed, which on a busy computer can be well below kFrameRate.
+                + $"-fps_mode cfr -r {kFrameRate} "
                 + "\""
                 + _videoOnlyPath
                 + "\""; // the intermediate output file for the recording.

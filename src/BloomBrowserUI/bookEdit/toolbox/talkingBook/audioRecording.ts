@@ -3698,7 +3698,8 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     // Asynchronously works out how to update the markup on the specified text box, but only if the operation is currently allowed.
-    // Returns a function which will actually do the update (but should only be executed if no further edits happened in the meantime).
+    // Returns a function which will actually do the update. A caller may drop it if further edits happened in the meantime;
+    // run late, it marks up the text as it is then.
     // Exception: it corrects a wrong saved recording mode at once, since that does not affect the markup.
     private async tryGetUpdateMarkupForTextBoxActionAsync(
         textBox: HTMLElement,
@@ -4099,8 +4100,8 @@ export default class AudioRecording implements IAudioRecorder {
     // special cases); this root method scans down and does it for each such child
     // in a root (possibly the root itself, if it has no children).
     // To facilitate dynamic updates during typing, this doesn't usually change the elements itself.
-    // Rather, it returns a function which, if no further keystrokes have been received or we
-    // are not responding to typing, should be executed immediately to make the change.
+    // Rather, it returns a function which makes the change. Typing drops it if another keystroke
+    // came first; run late, it marks up the text as it is then.
     // A few kinds of change that don't happen during typing are made immediately.
     public getActionToMakeAudioSentenceElements(
         rootElementList: JQuery,
@@ -4258,8 +4259,12 @@ export default class AudioRecording implements IAudioRecorder {
     // We also attempt to use any sentence IDs specified by this.sentenceToIdListMap.
     // N.B. If Bloom comes in here with spans that have no audio-sentence class, we may end up wrapping spans in spans.
     // public to allow unit testing.
-    // Returns an action to actually make the change, if it is not obsolete by then.
+    // Returns an action to actually make the change. If elt's content has changed by the time the
+    // action runs, the action works the markup out again from the content as it is then.
     public getActionToMakeAudioSentenceElementsLeaf(elt: JQuery): () => void {
+        // Another pass (typing, say) may mark elt up before the action runs, and its ids may
+        // already name recordings; markup worked out from older content would replace them.
+        const htmlWhenCopied = elt.html();
         const copy = elt.clone(); // don't modify elt except in the function we return
         // When all text is deleted, we get in a temporary state with no paragraph elements, so the root editable div
         // may be processed...and if this happens during editing, transient UI elements (marked with the bloom-ui
@@ -4380,9 +4385,11 @@ export default class AudioRecording implements IAudioRecorder {
         }
 
         return () => {
-            // set the html (if this function gets called, that is, if there hasn't already been another keystroke)
-            //
-            // But only if it actually differs from what is already there. newPageReady fires
+            if (elt.html() !== htmlWhenCopied) {
+                this.getActionToMakeAudioSentenceElementsLeaf(elt)();
+                return;
+            }
+            // Set the html, but only if it actually differs from what is already there. newPageReady fires
             // twice for each page change (a known toolbox behavior), so this action typically
             // runs a second time with markup identical to what the first run just produced.
             // Unconditionally re-setting innerHTML re-creates the audio-sentence spans, which

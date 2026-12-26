@@ -3,9 +3,10 @@
 // its script variants, its Customize dialog, the right-to-left setting it gives each language, and
 // its strings in another UI language.
 //
-// The card's route "from Create New Collection" is not here: the New Collection wizard is a
-// WinForms surface that CDP cannot reach (AUTOMATION-DEBT.md, "WinForms surfaces are invisible to
-// CDP").
+// The card's route "from Create New Collection" is not here: the New Collection wizard's language
+// page is out of CDP's reach (AUTOMATION-DEBT.md, "The New Collection wizard's language page is out
+// of CDP's reach"). new-collection-right-to-left.spec.ts (Test Case ID 863) checks what the wizard
+// does with the right-to-left setting that the chooser gives it.
 //
 // One Bloom serves every test in this file, so every test but the last two leaves the collection's
 // settings as it found them, by cancelling the Settings dialog.
@@ -182,7 +183,7 @@ test("gives Ladino a different tag for each of its three scripts [Test Case ID 7
     await cancelCollectionSettings(page);
 });
 
-test("lists Cree first, then the Cree macrolanguage, then other Cree languages, then other names that match [Test Case ID 761]", async ({
+test("lists Cree first, then the Cree macrolanguage, then other Cree languages, then other names that match, such as the Creoles [Test Case ID 761] [Test Case ID 863]", async ({
     page,
 }) => {
     await openLanguagesPage(page);
@@ -197,7 +198,11 @@ test("lists Cree first, then the Cree macrolanguage, then other Cree languages, 
 
     // Muscogee (Creek), "Mvskoke" in its own name, matches only by a part of an alternative name,
     // so it comes after the languages with Cree in their name, such as Moose Cree and Swampy Cree.
+    // The Creoles, such as Haitian Creole and Leeward Caribbean English Creole, match only by a
+    // part of "cree", so they come after those too. The list keeps the cards above as it renders
+    // more, so the codes read after scrolling down to Haitian Creole still start at the top.
     await scrollToLanguage(page, "mus");
+    await scrollToLanguage(page, "hat");
     const listed = await getListedLanguageCodes(page);
     const position = (code: string) => {
         const index = listed.indexOf(code);
@@ -208,6 +213,23 @@ test("lists Cree first, then the Cree macrolanguage, then other Cree languages, 
     expect(position("csw")).toBeGreaterThan(1);
     expect(position("mus")).toBeGreaterThan(position("crm"));
     expect(position("mus")).toBeGreaterThan(position("csw"));
+    const languagesNamedCree = [
+        "cwd",
+        "cre",
+        "crj",
+        "crk",
+        "crl",
+        "crm",
+        "csw",
+    ];
+    for (const creole of ["aig", "hat"]) {
+        for (const cree of languagesNamedCree) {
+            expect(
+                position(creole),
+                `the Creole ${creole} comes after ${cree}, whose name has Cree in it`,
+            ).toBeGreaterThan(position(cree));
+        }
+    }
 
     await cancelLanguageChooser(page);
     await cancelCollectionSettings(page);
