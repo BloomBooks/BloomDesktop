@@ -37,30 +37,44 @@ interface IRunningCommand {
     finished: Promise<ICommandLineResult>;
 }
 
+// A program for Node that runs the command in its arguments, and passes on what it prints and its exit code.
+const kRunCommand = `const [exe, ...args] = process.argv.slice(1);
+require("node:child_process")
+    .spawn(exe, args, { stdio: "inherit" })
+    .on("close", (code) => process.exit(code));`;
+
 /**
  * Start Bloom.exe with these arguments. `workFolder` is a folder of the test's own: Bloom keeps its
  * user settings and its temporary files in it, so commands that are given the same one share a login.
+ *
+ * With `withoutConsole`, the program that starts Bloom has no console, as when a Bloom that a person
+ * uses starts another one for a command.
  */
 function startBloomCommand(
     workFolder: string,
     args: string[],
     timeoutMs = slowed(90000),
+    withoutConsole = false,
 ): IRunningCommand {
     const exe = findBloomExe();
     assertBuildIsNotStale(exe);
     const tempDir = Path.join(workFolder, "temp");
     fs.mkdirSync(tempDir, { recursive: true });
-    const child = spawn(
+    const command = [
         exe,
-        [
-            ...args,
-            "--e2e",
-            "--dont-disturb",
-            "--user-settings-folder",
-            Path.join(workFolder, "settings"),
-        ],
-        { env: { ...environmentForBloom(), TEMP: tempDir, TMP: tempDir } },
-    );
+        ...args,
+        "--e2e",
+        "--dont-disturb",
+        "--user-settings-folder",
+        Path.join(workFolder, "settings"),
+    ];
+    // Bloom uses the console of the program that starts it, if that has one. On Windows, a program that is
+    // started "detached" has none.
+    if (withoutConsole) command.unshift(process.execPath, "-e", kRunCommand);
+    const child = spawn(command[0], command.slice(1), {
+        env: { ...environmentForBloom(), TEMP: tempDir, TMP: tempDir },
+        detached: withoutConsole,
+    });
     let output = "";
     let standardOutput = "";
     // So that a character whose bytes arrive in two chunks is read right.
@@ -95,9 +109,14 @@ function startBloomCommand(
 export async function runBloomCommand(
     workFolder: string,
     args: string[],
-    timeoutMs?: number,
+    options?: { timeoutMs?: number; withoutConsole?: boolean },
 ): Promise<ICommandLineResult> {
-    return startBloomCommand(workFolder, args, timeoutMs).finished;
+    return startBloomCommand(
+        workFolder,
+        args,
+        options?.timeoutMs,
+        options?.withoutConsole,
+    ).finished;
 }
 
 /**
