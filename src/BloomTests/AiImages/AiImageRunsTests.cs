@@ -193,7 +193,10 @@ namespace BloomTests.AiImages
             Directory.CreateDirectory(history);
             foreach (var extension in new[] { ".json", ".png" })
             {
-                RobustFile.WriteAllText(Path.Combine(history, id + extension), "x");
+                RobustFile.WriteAllText(
+                    Path.Combine(history, id + extension),
+                    "{\"sourceFingerprint\":\"x\"}"
+                );
                 File.SetLastWriteTimeUtc(Path.Combine(history, id + extension), when);
             }
             return Path.Combine(history, id + ".png");
@@ -248,14 +251,40 @@ namespace BloomTests.AiImages
         }
 
         [Test]
+        public void AddResults_OneFileIsMissing_NamesTheOthersAndSaysSo()
+        {
+            var book = MakeBookFolder("Moon", "the-id");
+            var there = SaveInHistory(book, "there", DateTime.UtcNow);
+            var reply = new AiImagesReply();
+
+            AiImageRuns.AddResults(
+                reply,
+                JObject.Parse(
+                    "{'results':[{'resultId':'there'},{'resultId':'lost'}],'failures':[]}"
+                ),
+                book
+            );
+
+            Assert.That(
+                reply.ResultFiles,
+                Is.EqualTo(new Dictionary<string, string> { ["there"] = there })
+            );
+            Assert.That(reply.Error, Does.Contain("not in the history"));
+        }
+
+        [Test]
         public void MakeReplyToBrokenRun_NamesThePicturesThatWereFinished()
         {
             var started = DateTime.UtcNow;
             var book = MakeBookFolder("Moon", "the-id");
             SaveInHistory(book, "old", started.AddDays(-1));
             var finished = SaveInHistory(book, "new", started.AddSeconds(5));
-            // What is left of a picture that could not be saved.
-            RobustFile.WriteAllText(Path.ChangeExtension(finished, "png.tmp"), "x");
+            // What is left of a picture that was not saved to the end.
+            var halfSaved = SaveInHistory(book, "half", started.AddSeconds(5));
+            RobustFile.Delete(Path.ChangeExtension(halfSaved, "json"));
+            // One that the person made in the editor's window meanwhile.
+            var ofWindow = SaveInHistory(book, "window", started.AddSeconds(5));
+            RobustFile.WriteAllText(Path.ChangeExtension(ofWindow, "json"), "{}");
 
             var reply = AiImageRuns.MakeReplyToBrokenRun(
                 new ApplicationException("It stopped."),

@@ -241,13 +241,17 @@ namespace Bloom.AiImages
             var history = GetHistoryFolder(folder);
             if (!Directory.Exists(history))
                 return reply;
-            var finished = Directory
-                .EnumerateFiles(history)
-                .Where(path =>
-                    AiImageEditorApi.IsImageFileName(path)
-                    && RobustFile.GetLastWriteTimeUtc(path) >= started
-                )
-                .ToDictionary(Path.GetFileNameWithoutExtension);
+            // By the .json files, which "apply" needs. Those of the editor's window have no fingerprint.
+            var finished = FindResultFiles(
+                folder,
+                Directory
+                    .EnumerateFiles(history, "*.json")
+                    .Where(path =>
+                        RobustFile.GetLastWriteTimeUtc(path) >= started
+                        && ReadSidecar(path)?.sourceFingerprint != null
+                    )
+                    .Select(Path.GetFileNameWithoutExtension)
+            );
             if (finished.Count > 0)
                 reply.ResultFiles = finished;
             return reply;
@@ -272,15 +276,36 @@ namespace Bloom.AiImages
         /// <summary>
         /// Add to the reply what a run made and what it could not make.
         /// </summary>
-        private static void AddResults(AiImagesReply reply, JObject answer, string bookFolder)
+        internal static void AddResults(AiImagesReply reply, JObject answer, string bookFolder)
         {
-            reply.ResultFiles = answer["results"]
-                .Select(result => (string)result["resultId"])
-                .ToDictionary(id => id, id => FindResultFile(bookFolder, id));
+            var ids = answer["results"].Select(result => (string)result["resultId"]).ToList();
+            reply.ResultFiles = FindResultFiles(bookFolder, ids);
             var failures = answer["failures"].Count();
             if (failures > 0)
                 reply.Error =
                     $"{failures} of {reply.Pictures.Count} pictures could not be made. See editor.failures.";
+            else if (reply.ResultFiles.Count < ids.Count)
+                reply.Error =
+                    "Some pictures were made, but are not in the history of the book. See editor.results.";
+        }
+
+        /// <summary>The image files, by id, of those results that a book has in its history.</summary>
+        private static Dictionary<string, string> FindResultFiles(
+            string bookFolder,
+            IEnumerable<string> resultIds
+        )
+        {
+            var files = new Dictionary<string, string>();
+            foreach (var id in resultIds)
+                if (
+                    AiImageEditorApi.TryFindHistoryResultFile(
+                        Path.Combine(bookFolder, AiImageEditorApi.kWorkingFolderName),
+                        id,
+                        out var path
+                    )
+                )
+                    files[id] = path;
+            return files;
         }
 
         /// <summary>
@@ -554,18 +579,11 @@ namespace Bloom.AiImages
         }
 
         /// <summary>The image file of a result in a book's history. Throws if it is not there.</summary>
-        private static string FindResultFile(string bookFolder, string resultId)
-        {
-            if (
-                AiImageEditorApi.TryFindHistoryResultFile(
-                    Path.Combine(bookFolder, AiImageEditorApi.kWorkingFolderName),
-                    resultId,
-                    out var path
-                )
-            )
-                return path;
-            throw new RefusedException($"This book has no result \"{resultId}\" in its history.");
-        }
+        private static string FindResultFile(string bookFolder, string resultId) =>
+            FindResultFiles(bookFolder, new[] { resultId }).GetValueOrDefault(resultId)
+            ?? throw new RefusedException(
+                $"This book has no result \"{resultId}\" in its history."
+            );
 
         /// <summary>The part of a history entry's .json that says where the result belongs.</summary>
         private class ResultSidecar

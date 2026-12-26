@@ -869,7 +869,7 @@ namespace Bloom.web.controllers
             RegexOptions.Compiled
         );
 
-        internal static bool IsImageFileName(string name) =>
+        private static bool IsImageFileName(string name) =>
             AllowedImageExtensions.Contains(Path.GetExtension(name));
 
         /// <summary>
