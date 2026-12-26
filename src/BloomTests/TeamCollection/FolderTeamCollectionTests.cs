@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -238,7 +240,8 @@ namespace BloomTests.TeamCollection
                 newBookName = args.BookFileName;
                 newbookRaised.Set();
             };
-            RobustFile.WriteAllText(newBookPath, @"Newly added book"); // no, not a zip at all
+            // Not RobustFile, which renames a temp file into place; PutBook creates a new book's file directly.
+            File.WriteAllText(newBookPath, @"Newly added book"); // no, not a zip at all
             var waitSucceeded = newbookRaised.WaitOne(1000);
             _collection.StopMonitoring();
             RobustFile.Delete(newBookPath);
@@ -247,8 +250,9 @@ namespace BloomTests.TeamCollection
             Assert.That(newBookName, Is.EqualTo("A new book.bloom"));
         }
 
-        [Test]
-        public void ChangedBook_RaisesBookChangedEvent()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ChangedBook_RaisesBookChangedEvent(bool replacedByRename)
         {
             var bloomBookPath = Path.Combine(
                 _repoFolder.FolderPath,
@@ -271,10 +275,11 @@ namespace BloomTests.TeamCollection
             _collection.BookRepoChange += monitorFunction;
 
             // sut (at least, triggers it and waits for it)
-            RobustFile.WriteAllText(
-                bloomBookPath,
-                XmlHtmlConverter.CreateHtmlString(@"This is changed")
-            ); // no, not a zip at all
+            // Not RobustFile.WriteAllText, which always renames a temp file into place.
+            var pathToWrite = replacedByRename ? bloomBookPath + ".tmp" : bloomBookPath;
+            File.WriteAllText(pathToWrite, XmlHtmlConverter.CreateHtmlString(@"This is changed")); // no, not a zip at all
+            if (replacedByRename)
+                RobustFile.Move(pathToWrite, bloomBookPath, true);
 
             var waitSucceeded = bookChangedRaised.WaitOne(1000);
 
@@ -372,6 +377,160 @@ namespace BloomTests.TeamCollection
             Assert.That(waitSucceeded, "OnChanged was not called");
             Assert.That(bookChangedWasCalled, Is.False, "BookChanged wrongly called");
             Assert.That(bookDeletedWasCalled, Is.False, "BookDeleted wrongly called");
+        }
+
+        /// <summary>
+        /// Make a change in the local collection folder while monitoring it, and return the names of
+        /// the files that caused a sync of the collection files, up to and including the last one
+        /// expected. Fails if that one never comes.
+        /// </summary>
+        private List<string> GetFilesThatQueueSync(Action makeChange, string lastExpected)
+        {
+            var queuedBy = new ConcurrentQueue<string>();
+            using (var lastOneCame = new ManualResetEventSlim())
+            {
+                _collection.OnSyncOfCollectionFilesQueued = name =>
+                {
+                    queuedBy.Enqueue(name);
+                    if (name == lastExpected)
+                        lastOneCame.Set();
+                };
+                _collection.StartMonitoring();
+                try
+                {
+                    makeChange();
+                    Assert.That(
+                        lastOneCame.Wait(10000),
+                        $"{lastExpected} did not queue a sync; these did: {string.Join(", ", queuedBy)}"
+                    );
+                }
+                finally
+                {
+                    _collection.StopMonitoring();
+                    _collection.OnSyncOfCollectionFilesQueued = null;
+                }
+            }
+            return queuedBy.Distinct().ToList();
+        }
+
+        [Test]
+        public void LocalCollectionFile_SavedByRobustFile_QueuesSyncForThatFileOnly()
+        {
+            var path = Path.Combine(_collectionFolder.FolderPath, "customCollectionStyles.css");
+            RobustFile.WriteAllText(path, "old");
+
+            var queuedBy = GetFilesThatQueueSync(
+                () => RobustFile.WriteAllText(path, "new"),
+                "customCollectionStyles.css"
+            );
+
+            Assert.That(File.ReadAllText(path), Is.EqualTo("new"));
+            RobustFile.Delete(path);
+            Assert.That(queuedBy, Is.EqualTo(new[] { "customCollectionStyles.css" }));
+        }
+
+        [Test]
+        public void LocalFolderRename_WithNoNewName_IsIgnored()
+        {
+            var queued = new List<string>();
+            _collection.OnSyncOfCollectionFilesQueued = queued.Add;
+            try
+            {
+                // What the watcher delivers when a rename's new name fell outside its buffer.
+                var renameWithNoNewName = new RenamedEventArgs(
+                    WatcherChangeTypes.Renamed,
+                    _collectionFolder.FolderPath,
+                    null,
+                    "customCollectionStyles.css.tmp"
+                );
+                Assert.That(renameWithNoNewName.Name, Is.Null, "test setup");
+
+                Assert.DoesNotThrow(() =>
+                    _collection.OnLocalFolderChanged(null, renameWithNoNewName)
+                );
+            }
+            finally
+            {
+                _collection.OnSyncOfCollectionFilesQueued = null;
+            }
+            Assert.That(queued, Is.Empty);
+        }
+
+        [Test]
+        public void RecordOfLastSync_Written_DoesNotQueueAnotherSync()
+        {
+            var syncRecordPath = Path.Combine(
+                _collectionFolder.FolderPath,
+                "lastCollectionFileSyncData.txt"
+            );
+            var configurationPath = Path.Combine(_collectionFolder.FolderPath, "configuration.txt");
+
+            var queuedBy = GetFilesThatQueueSync(
+                () =>
+                {
+                    RobustFile.WriteAllText(syncRecordPath, "some sync data");
+                    // The events come in order, so once this one has come, any for the file above have.
+                    RobustFile.WriteAllText(configurationPath, "something");
+                },
+                "configuration.txt"
+            );
+
+            RobustFile.Delete(syncRecordPath);
+            RobustFile.Delete(configurationPath);
+            Assert.That(queuedBy, Is.EqualTo(new[] { "configuration.txt" }));
+        }
+
+        [TestCase("My Collection.bloomCollection", true)]
+        [TestCase("customCollectionStyles.css", true)]
+        [TestCase("configuration.txt", true)]
+        [TestCase("ReaderToolsWords-en.json", true)]
+        [TestCase("colorPalettes.json", true)]
+        [TestCase("Allowed Words/words.txt", true)]
+        [TestCase("Sample Texts/story.txt", true)]
+        [TestCase("Sample Texts/story.txt.1234.abcd.tmp", false)]
+        [TestCase("configuration.txt.1234.abcd.tmp", false)]
+        [TestCase("lastCollectionFileSyncData.txt", false)]
+        [TestCase("notes.txt", false)]
+        [TestCase("My Book/My Book.htm", false)]
+        [TestCase("My Book", false)]
+        public void IsCollectionFile_AcceptsOnlyFilesTheSyncCopies(
+            string relativePath,
+            bool expected
+        )
+        {
+            var path = relativePath.Replace('/', Path.DirectorySeparatorChar);
+            Assert.That(
+                Bloom.TeamCollection.TeamCollection.IsCollectionFile(path),
+                Is.EqualTo(expected)
+            );
+        }
+
+        [Test]
+        public void LocalFolderChanges_QueueSyncOnlyForCollectionFiles()
+        {
+            var folder = _collectionFolder.FolderPath;
+            var unrelatedPath = Path.Combine(folder, "notes.txt");
+            var allowedWordsFolder = Path.Combine(folder, "Allowed Words");
+            Directory.CreateDirectory(allowedWordsFolder);
+            var wordListPath = Path.Combine(allowedWordsFolder, "words.txt");
+            var configurationPath = Path.Combine(folder, "configuration.txt");
+            var wordListName = Path.Combine("Allowed Words", "words.txt");
+
+            var queuedBy = GetFilesThatQueueSync(
+                () =>
+                {
+                    RobustFile.WriteAllText(unrelatedPath, "not a collection file");
+                    RobustFile.WriteAllText(wordListPath, "cat dog");
+                    // The events come in order, so once this one has come, any for the files above have.
+                    RobustFile.WriteAllText(configurationPath, "something");
+                },
+                "configuration.txt"
+            );
+
+            RobustFile.Delete(unrelatedPath);
+            Directory.Delete(allowedWordsFolder, true);
+            RobustFile.Delete(configurationPath);
+            Assert.That(queuedBy, Is.EqualTo(new[] { wordListName, "configuration.txt" }));
         }
 
         [Test]
