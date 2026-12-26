@@ -990,7 +990,14 @@ namespace Bloom.AiChat
         /// Holds the folder of each conversation, with its SavedAiChat, the pictures that the person pasted and what the AI
         /// put there. Bloom never deletes them. Tests replace this.
         /// </summary>
-        internal static string WorkFolders = Path.Combine(Path.GetTempPath(), "BloomAiChat");
+        /// <remarks>Whatever is directly in the temp folder and begins with "bloom" goes when Bloom quits (TempFile.NamePrefix in
+        /// Program.cs), so this must not be there.</remarks>
+        internal static string WorkFolders = Path.Combine(
+            Path.GetTempPath(),
+            "SIL",
+            "Bloom",
+            "AssistantChats"
+        );
 
         private List<SavedAiChat> FindSavedChats() =>
             SavedAiChat.FindAll(
