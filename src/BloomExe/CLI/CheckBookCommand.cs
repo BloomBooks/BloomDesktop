@@ -21,6 +21,15 @@ namespace Bloom.CLI
     /// checkBook "C:\Users\Me\Documents\Bloom\My Books\The Moon"
     /// </summary>
     /// <remarks>
+    /// This is for a person's AI, or any other program, that has added a page or a language to a book.
+    /// Publishing leaves some pages out, and the book's files give no sign of it. For example, a page
+    /// whose only text is French, with no picture or video, is not published unless French is ticked
+    /// under Text Languages in the Publish tab, and neither is a page of a kind for which the
+    /// collection's subscription is too low. The program can tell the person, or put it right.
+    ///
+    /// CreateArtifactsCommand makes the published book. This command compares that with the original,
+    /// and gives the reason for each missing page from Bloom's own rules.
+    ///
     /// Publishing changes things that belong to the whole program, such as which book's files
     /// BloomServer looks in, so a running Bloom does it only in its Publish tab. In a process of its own
     /// it can happen whatever the user is doing.
