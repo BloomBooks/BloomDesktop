@@ -281,15 +281,12 @@ namespace Bloom.Api
                             : null
                     )
                     {
-                        // Note: If the user is still interacting with the application, openForms could change and become empty.
-                        // We'd prefer the Bloom shell, if it's open, so we concat that list onto the list of any others and take
-                        // the last.
-                        var forms = Application.OpenForms.Cast<Form>().ToList();
-                        var shells = forms.Where(x => x is Bloom.Shell);
-                        var formForSynchronizing = forms.Concat(shells).LastOrDefault();
+                        // This runs on the server thread, while the UI thread may be opening or closing forms.
+                        var formForSynchronizing = endpointRegistration.HandleOnUIThread
+                            ? Bloom.Shell.GetShellOrOtherOpenForm()
+                            : null;
                         if (
-                            endpointRegistration.HandleOnUIThread
-                            && formForSynchronizing != null
+                            formForSynchronizing != null
                             && !formForSynchronizing.IsDisposed
                             && formForSynchronizing.InvokeRequired
                         )
