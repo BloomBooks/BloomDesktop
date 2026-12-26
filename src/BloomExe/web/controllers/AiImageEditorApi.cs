@@ -415,8 +415,7 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Starts an AI image editor session for the selected book: mints the session token,
-        /// ensures the .ai-image-editor folders exist, and replies with everything the overlay
+        /// Starts an AI image editor session for the selected book, and replies with everything the overlay
         /// JS needs to boot the AI image editor's iframe (its URL, book image list, history,
         /// credentials).
         /// </summary>
@@ -1363,13 +1362,6 @@ namespace Bloom.web.controllers
             public string FileName { get; set; }
 
             /// <summary>
-            /// The file that <see cref="src"/> offers, relative to the book folder. Differs from
-            /// <see cref="FileName"/> when the page shows only part of the picture.
-            /// </summary>
-            [JsonIgnore]
-            public string ServedRelativePath { get; set; }
-
-            /// <summary>
             /// Which part of the picture the page shows, and how it is turned, as
             /// <see cref="DescribeCrop"/> says it. Empty when the page shows the whole picture.
             /// </summary>
@@ -1461,7 +1453,6 @@ namespace Bloom.web.controllers
                                 }
                                 : null,
                             FileName = relativePath,
-                            ServedRelativePath = servedRelativePath,
                             Crop = servedRelativePath == relativePath ? "" : DescribeCrop(element),
                         }
                     );
@@ -1954,7 +1945,8 @@ namespace Bloom.web.controllers
                     foreach (var result in results.Where(r => r.ok && !r.isCurrentPage))
                     {
                         result.ok = false;
-                        result.error = "Bloom could not save the book";
+                        result.error =
+                            "Bloom could not save the book. The picture will go into it the next time that Bloom can save it.";
                         appliedCount--;
                     }
                 }

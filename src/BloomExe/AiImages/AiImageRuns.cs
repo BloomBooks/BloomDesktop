@@ -14,6 +14,7 @@ using Bloom.WebLibraryIntegration;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
+using SIL.Reporting;
 
 namespace Bloom.AiImages
 {
@@ -83,17 +84,19 @@ namespace Bloom.AiImages
         /// </summary>
         internal static void CheckBookFolder(AiImagesRequest request)
         {
-            var folder = request.BookFolder;
+            var folder = string.IsNullOrEmpty(request.BookFolder)
+                ? null
+                : Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.BookFolder));
             if (
-                string.IsNullOrEmpty(folder)
+                folder == null
                 || !CommandLineBookUploader.IsBookFolder(folder)
                 || !RobustFile.Exists(Path.Combine(folder, BookInfo.MetaDataFileName))
                 || GetCollectionSettingsPath(folder) == null
             )
                 throw new RefusedException(
-                    $"{folder} is not the folder of a book in a collection."
+                    $"\"{request.BookFolder}\" is not the folder of a book in a collection."
                 );
-            request.BookFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            request.BookFolder = folder;
             var changesTheFolder = request.Action == "run" || request.Action == "apply";
             if (
                 changesTheFolder
@@ -139,9 +142,10 @@ namespace Bloom.AiImages
             if (useFreeTestModel)
                 launch.apiKey = null;
             var pictures = GroupByPicture(launch.bookImages, book.FolderPath);
-            var fingerprints = pictures.SelectMany(p => p.Fingerprints).ToDictionary();
             foreach (var image in launch.bookImages)
-                image.fingerprint = fingerprints.GetValueOrDefault(image.id);
+                image.fingerprint = pictures
+                    .Find(picture => picture.SlotIds.Contains(image.id))
+                    ?.Fingerprint;
             var init = JObject.FromObject(launch);
 
             using var browser = new OffScreenBrowser(contactsOnlyBloomServer: false);
@@ -152,7 +156,17 @@ namespace Bloom.AiImages
             }
             var editorRequest = MakeEditorRequest(request, init, pictures);
             editorRequest["useFreeTestModel"] = useFreeTestModel;
-            var answer = AskEditorPage(browser, launch.editorUrl, editorRequest, reportProgress);
+            JObject answer;
+            try
+            {
+                answer = AskEditorPage(browser, launch.editorUrl, editorRequest, reportProgress);
+            }
+            catch (Exception) when (request.Action == "run")
+            {
+                // Some pictures may be finished, and paid for.
+                FollowRenamedBook(request.BookFolder, book.ID);
+                throw;
+            }
             TrackEditorEvents(answer, book.ID);
 
             var reply = new AiImagesReply { Pictures = pictures, Editor = answer };
@@ -291,16 +305,17 @@ namespace Bloom.AiImages
             string bookFolder
         )
         {
-            // Compare the content of the files, because after a run each slot has a file of its own.
             // An image element can name a file that is not there.
             return images
-                .Where(image => !image.isPlaceholder)
-                .Select(image => (image, path: Path.Combine(bookFolder, image.ServedRelativePath)))
-                .Where(entry => RobustFile.Exists(entry.path))
-                .GroupBy(entry => GetHash(entry.path))
+                .Where(image =>
+                    !image.isPlaceholder
+                    && RobustFile.Exists(Path.Combine(bookFolder, image.FileName))
+                )
+                // Not by the name of the file, because after "apply" each slot has a file of its own.
+                .GroupBy(image => GetFingerprint(image, bookFolder))
                 .Select(group =>
                 {
-                    var slots = group.Select(entry => entry.image).ToList();
+                    var slots = group.ToList();
                     // The largest place wants the most pixels.
                     var largest = slots.MaxBy(slot =>
                         slot.fractionOfPage == null
@@ -314,10 +329,7 @@ namespace Bloom.AiImages
                         Where = slots.Select(slot => slot.pageLabel).ToList(),
                         SlotIds = slots.Select(slot => slot.id).ToList(),
                         Files = slots.Select(slot => slot.FileName).Distinct().ToList(),
-                        Fingerprints = slots.ToDictionary(
-                            slot => slot.id,
-                            slot => GetFingerprint(slot, bookFolder)
-                        ),
+                        Fingerprint = group.Key,
                     };
                 })
                 .ToList();
@@ -368,10 +380,15 @@ namespace Bloom.AiImages
         {
             // All the pages of a book are the same size.
             BookProcessor.LoadPageForEditing(book, browser, book.GetPages().First());
+            var images = browser.RunJavascript(
+                $"window.editablePageBundle.getBookImagesWithSuggestedTargets({init["bookImages"].ToString(Formatting.None)}, {init["digitalScreen"].ToString(Formatting.None)})"
+            );
+            // The browser gives null for a script that throws.
             return JArray.Parse(
-                browser.RunJavascript(
-                    $"window.editablePageBundle.getBookImagesWithSuggestedTargets({init["bookImages"].ToString(Formatting.None)}, {init["digitalScreen"].ToString(Formatting.None)})"
-                )
+                images
+                    ?? throw new ApplicationException(
+                        "Bloom could not work out how large the pictures of this book should be."
+                    )
             );
         }
 
@@ -603,13 +620,22 @@ namespace Bloom.AiImages
             foreach (var _ in commit.results.Where(result => result.ok))
                 AnalyticsApi.TrackChangePicture("ai-editor", book.ID);
 
-            RecordPlacedFingerprints(
-                book,
-                commit
-                    .results.Zip(replacements)
-                    .Where(pair => pair.First.ok)
-                    .Select(pair => (pair.First.incomingId, pair.Second.resultId))
-            );
+            try
+            {
+                RecordPlacedFingerprints(
+                    book,
+                    commit
+                        .results.Zip(replacements)
+                        .Where(pair => pair.First.ok)
+                        .Select(pair => (pair.First.incomingId, pair.Second.resultId))
+                );
+            }
+            catch (Exception e)
+            {
+                // The pictures are in the book, and the reply must say so. All that is lost is that a
+                // later result of the same picture then needs the person's word to take its place.
+                Logger.WriteError("aiImages could not record what it put into the book", e);
+            }
 
             var labels = images.ToDictionary(image => image.id, image => image.pageLabel);
             var problems = commit
@@ -664,7 +690,7 @@ namespace Bloom.AiImages
                     );
                 var slotId = sidecar.incomingSlotId;
                 var isAsWeLeftIt = IsAsWeLeftIt(
-                    picture.Fingerprints[slotId],
+                    picture.Fingerprint,
                     sidecar.sourceFingerprint,
                     history.Value
                 );

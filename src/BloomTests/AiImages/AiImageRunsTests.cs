@@ -74,7 +74,6 @@ namespace BloomTests.AiImages
                 id = id,
                 pageLabel = "Label of " + id,
                 FileName = file,
-                ServedRelativePath = file,
                 isPlaceholder = isPlaceholder,
                 fractionOfPage = new AiImageEditorApi.FractionOfPage
                 {
@@ -115,6 +114,33 @@ namespace BloomTests.AiImages
                     AiImageRuns.ChoosePictures(pictures, new List<string> { file }),
                     Is.EqualTo(new[] { pictures[0] })
                 );
+        }
+
+        [Test]
+        public void GroupByPicture_SamePictureCroppedInTwoWays_IsTwoPictures()
+        {
+            MakePicture("cat.png", Color.Red);
+            AiImageEditorApi.BookImage Cropped(string id, string crop)
+            {
+                var slot = Slot(id, "cat.png");
+                slot.Crop = crop;
+                return slot;
+            }
+
+            var pictures = AiImageRuns.GroupByPicture(
+                new List<AiImageEditorApi.BookImage>
+                {
+                    Cropped("p1:0", "a"),
+                    Cropped("p2:0", "b"),
+                    Cropped("p3:0", "a"),
+                },
+                BookFolder
+            );
+
+            Assert.That(
+                pictures.Select(p => string.Join(" ", p.SlotIds)),
+                Is.EqualTo(new[] { "p1:0 p3:0", "p2:0" })
+            );
         }
 
         [Test]
@@ -270,6 +296,18 @@ namespace BloomTests.AiImages
                 "<Collection/>"
             );
             Assert.DoesNotThrow(() => AiImageRuns.CheckBookFolder(request));
+            Assert.That(request.BookFolder, Is.EqualTo(book));
+            var currentDirectory = Environment.CurrentDirectory;
+            try
+            {
+                Environment.CurrentDirectory = collection;
+                request.BookFolder = "Cat";
+                AiImageRuns.CheckBookFolder(request);
+            }
+            finally
+            {
+                Environment.CurrentDirectory = currentDirectory;
+            }
             Assert.That(request.BookFolder, Is.EqualTo(book));
 
             RobustFile.WriteAllText(Path.Combine(collection, "TeamCollectionLink.txt"), "there");

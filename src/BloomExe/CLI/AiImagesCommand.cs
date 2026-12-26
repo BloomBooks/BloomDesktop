@@ -60,25 +60,26 @@ namespace Bloom.CLI
                     case "run":
                         return await AskEditorAboutCopy(request, settingsPath);
                     case "apply":
-                        if (new CollectionLock(settingsPath).IsOpenInAnotherBloom())
-                            throw new AiImageRuns.RefusedException(
-                                "Bloom has this collection open. Ask the person to close Bloom first.",
-                                personMustAct: true
-                            );
+                        RefuseIfOpen(new CollectionLock(settingsPath).IsOpenInAnotherBloom());
                         return await InCollection(
                             settingsPath,
                             context =>
-                                AiImageRuns.Apply(
-                                    context.BookServer.GetBookFromBookInfo(
-                                        new BookInfo(
-                                            request.BookFolder,
-                                            true,
-                                            new AlwaysEditSaveContext()
-                                        )
-                                    ),
+                            {
+                                var book = context.BookServer.GetBookFromBookInfo(
+                                    new BookInfo(
+                                        request.BookFolder,
+                                        true,
+                                        new AlwaysEditSaveContext()
+                                    )
+                                );
+                                // Somebody can have opened it since, and that Bloom does not know of us.
+                                RefuseIfOpen(context.IsCollectionOpenInAnotherBloom);
+                                return AiImageRuns.Apply(
+                                    book,
                                     request.Results,
                                     request.ReplaceChanged
-                                )
+                                );
+                            }
                         );
                     default:
                         throw new AiImageRuns.RefusedException(
@@ -96,6 +97,18 @@ namespace Bloom.CLI
                 Console.Error.WriteLine(e);
                 return new AiImagesReply { Error = e.Message };
             }
+        }
+
+        /// <summary>
+        /// Refuse to change a book that another Bloom could save its own older copy over.
+        /// </summary>
+        private static void RefuseIfOpen(bool isOpenInAnotherBloom)
+        {
+            if (isOpenInAnotherBloom)
+                throw new AiImageRuns.RefusedException(
+                    "Bloom has this collection open. Ask the person to close Bloom first.",
+                    personMustAct: true
+                );
         }
 
         /// <summary>

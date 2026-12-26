@@ -84,10 +84,10 @@ namespace Bloom.AiImages
         public List<string> Files;
 
         /// <summary>
-        /// What each of those places shows, by its id; see AiImageRuns.GetFingerprint.
+        /// What each of those places shows; see AiImageRuns.GetFingerprint.
         /// </summary>
         [JsonIgnore]
-        public Dictionary<string, string> Fingerprints;
+        public string Fingerprint;
     }
 
     /// <summary>
