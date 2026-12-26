@@ -420,6 +420,30 @@ namespace BloomTests.AiChat
             Assert.That(arguments.SkipWhile(a => a != "--effort").ElementAt(1), Is.EqualTo("low"));
         }
 
+        /// <summary>Claude whose program ends at once.</summary>
+        private class EndedClaude : ClaudeAssistant
+        {
+            public EndedClaude(IAiAssistantListener listener)
+                : base(AiProgram.Get("claude"), listener) { }
+
+            protected override IEnumerable<string> GetArguments(string workFolder) =>
+                new[] { "/c", "exit" };
+        }
+
+        [Test]
+        public void Claude_UseAfterItsProgramHasEnded_IsKept()
+        {
+            _listener.Exits = new List<string>();
+            using var claude = new EndedClaude(_listener);
+            var folder = System.IO.Path.GetTempPath();
+            claude.Start("cmd.exe", folder, folder);
+            Assert.That(() => _listener.Exits.Count, Is.EqualTo(1).After(20000, 20));
+
+            Assert.That(() => claude.Use("opus", "high"), Throws.Nothing);
+
+            Assert.That((claude.Model, claude.Thinking), Is.EqualTo(("opus", "high")));
+        }
+
         [Test]
         public void Claude_Usage_GivesTheLimitsThatThereAre()
         {
@@ -442,6 +466,23 @@ namespace BloomTests.AiChat
                     + "response:{rate_limits:null}}}"
             );
             Assert.That(_listener.Usage, Is.Empty);
+        }
+
+        [Test]
+        public void Codex_UsesTheIdOfAQuestionAgain_IsAnotherQuestion()
+        {
+            const string kQuestion =
+                "{id:0,method:'item/commandExecution/requestApproval',params:{command:'del x'}}";
+            _codex.Receive(kQuestion);
+            _codex.AnswerPermission(_listener.Permissions.Single().id, false);
+            _codex.Receive(kQuestion);
+
+            var ids = _listener.Permissions.Select(p => p.id).ToList();
+            Assert.That(ids.Distinct().Count(), Is.EqualTo(2));
+            _codex.AnswerPermission(ids[1], true);
+            var answer = _codex.Written.Last();
+            Assert.That((int)answer["id"], Is.EqualTo(0), "Codex knows it by its own id");
+            Assert.That((string)answer["result"]["decision"], Is.EqualTo("accept"));
         }
 
         [Test]

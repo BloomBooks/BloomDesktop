@@ -1323,6 +1323,28 @@ describe("what the person has typed and not sent", () => {
         );
     });
 
+    it.each([true, false])(
+        "comes back if Bloom refuses it after the composer has gone (another has come already: %s)",
+        async (anotherHasCome) => {
+            let answer: (result: unknown) => void;
+            vi.spyOn(bloomApi, "postJson").mockReturnValue(
+                new Promise((resolve) => (answer = resolve)) as never,
+            );
+            let page = show(<Composer status="idle" />);
+            type(page, "hello");
+            act(() =>
+                page.querySelector<HTMLElement>('[aria-label="Send"]')!.click(),
+            );
+            expect(page.querySelector("textarea")!.value).toBe("");
+            act(() => root!.unmount());
+            if (anotherHasCome) page = show(<Composer status="idle" />);
+            await act(async () => answer({ data: false }));
+            if (!anotherHasCome) page = show(<Composer status="idle" />);
+            expect(page.querySelector("textarea")!.value).toBe("hello");
+            type(page, "");
+        },
+    );
+
     it("does not take Stop away while the AI works", () => {
         const page = show(<Composer status="working" />);
         const buttons = () =>

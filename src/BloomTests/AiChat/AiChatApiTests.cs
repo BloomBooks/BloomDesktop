@@ -216,6 +216,20 @@ namespace BloomTests.AiChat
             Assert.That(_assistant.Asked, Is.EqualTo(new[] { "answer p False", "interrupt" }));
         }
 
+        [TestCase("p", TestName = "AnswerPermission_AnsweredAlready_DoesNothing")]
+        [TestCase("gone", TestName = "AnswerPermission_OfAnotherConversation_DoesNothing")]
+        public async Task AnswerPermission_NoLongerAsked_DoesNothing(string id)
+        {
+            _api.OnPermissionNeeded(_assistant, "p", "Delete x", "del x");
+            await Request("stop", HttpMethods.Post);
+            _assistant.Asked.Clear();
+
+            await Post("answerPermission", new { id, allow = true });
+
+            Assert.That((string)(await GetMessages()).Single()["answer"], Is.EqualTo("refused"));
+            Assert.That(_assistant.Asked, Is.Empty);
+        }
+
         [Test]
         public async Task Stop_StopsThePicturesOfThisChatToo()
         {
@@ -1180,6 +1194,27 @@ namespace BloomTests.AiChat
                     Is.True
                 );
             });
+
+        [Test]
+        public async Task Send_WhileBloomUndoes_AndTheAiHasStopped_TheSidebarKeepsTheMessage()
+        {
+            _api.OnText(_assistant, "a", "Done");
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
+            using var mayFinish = new ManualResetEventSlim();
+            _api.PutBooksBack = (message, overwrite) => mayFinish.Wait(20000);
+            Assert.That(
+                (string)(await GetConversation())["status"],
+                Is.EqualTo("off"),
+                "sanity check"
+            );
+            await Post("undo", new { id = "a", overwriteLaterEdits = false });
+
+            var taken = await Post("send", new { text = "Hello", images = new string[0] });
+
+            mayFinish.Set();
+            Assert.That(taken, Is.EqualTo("false"));
+            Assert.That((await GetMessages()).Count, Is.EqualTo(1));
+        }
 
         [Test]
         public Task Start_WhileBloomUndoes_CollectionCloses_NothingStarts() =>

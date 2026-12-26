@@ -248,7 +248,8 @@ namespace Bloom.AiChat
                 && method != "item/fileChange/requestApproval"
             )
                 return false;
-            var permissionId = id.ToString();
+            // Codex counts its questions from 0 again after GoOnInNewProgram, and the chat still shows the earlier ones.
+            var permissionId = Guid.NewGuid().ToString();
             PermissionRequests[permissionId] = id;
             Listener.OnPermissionNeeded(
                 this,

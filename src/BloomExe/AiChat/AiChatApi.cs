@@ -75,6 +75,9 @@ namespace Bloom.AiChat
         // "idle".
         private string _status = "off";
 
+        // What _status was before "undoing", and will be again.
+        private string _statusBeforeUndo;
+
         // What the person can choose from, once the AI has told us.
         private List<AiModel> _models = new List<AiModel>();
 
@@ -1011,8 +1014,9 @@ namespace Bloom.AiChat
             var showing = _whatBloomShows.DescribeForAi();
             lock (_lock)
             {
-                // The present conversation is about to end, and the next has not begun.
-                if (_mustStartAfterUndo)
+                // The present conversation is about to end, and the next has not begun. Or the AI had stopped before the
+                // person pressed Undo, and they have to start a new conversation.
+                if (_mustStartAfterUndo || (_status == "undoing" && _statusBeforeUndo == "off"))
                 {
                     request.ReplyWithBoolean(false);
                     return;
@@ -1072,7 +1076,14 @@ namespace Bloom.AiChat
             var data = JObject.Parse(request.RequiredPostJson());
             var allow = (bool)data["allow"];
             lock (_lock)
-                AnswerPermission(_messages.Single(m => m.id == (string)data["id"]), allow);
+            {
+                // It can be answered already, or gone, such as when the person has just pressed Stop.
+                var message = _messages.FirstOrDefault(m =>
+                    m.id == (string)data["id"] && m.answer == "asking"
+                );
+                if (message != null)
+                    AnswerPermission(message, allow);
+            }
             request.PostSucceeded();
         }
 
@@ -1097,7 +1108,6 @@ namespace Bloom.AiChat
             }
             AiChatMessage message;
             string undoBefore;
-            string statusBefore;
             lock (_lock)
             {
                 // The sidebar does not offer it then, but the AI can have started in this moment.
@@ -1106,7 +1116,7 @@ namespace Bloom.AiChat
                     request.PostSucceeded();
                     return;
                 }
-                statusBefore = _status;
+                _statusBeforeUndo = _status;
                 SetStatus("undoing");
                 message = _messages.Single(m => m.id == (string)data["id"]);
                 undoBefore = message.undo;
@@ -1136,8 +1146,8 @@ namespace Bloom.AiChat
                     // Otherwise the AI has stopped.
                     if (_status == "undoing")
                     {
-                        SetStatus(statusBefore);
-                        if (statusBefore == "idle" && !mustStart)
+                        SetStatus(_statusBeforeUndo);
+                        if (_status == "idle" && !mustStart)
                             SendNextWaiting();
                     }
                 }

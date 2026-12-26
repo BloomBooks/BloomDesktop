@@ -315,15 +315,25 @@ namespace Bloom.AiChat
         /// <summary>Handle one line that the program wrote.</summary>
         protected abstract void HandleOutput(JObject line);
 
-        /// <summary>Send the program one line, unless we have been disposed.</summary>
+        /// <summary>
+        /// Send the program one line, unless we have been disposed. Does nothing if the program has ended, which the
+        /// listener hears from ReadOutput.
+        /// </summary>
         protected virtual void Write(JObject message)
         {
             if (_disposed)
                 return;
-            lock (_writeLock)
+            try
             {
-                _process.StandardInput.WriteLine(message.ToString(Formatting.None));
-                _process.StandardInput.Flush();
+                lock (_writeLock)
+                {
+                    _process.StandardInput.WriteLine(message.ToString(Formatting.None));
+                    _process.StandardInput.Flush();
+                }
+            }
+            catch (IOException e)
+            {
+                Logger.WriteError("AI chat could not write to the AI program", e);
             }
         }
 

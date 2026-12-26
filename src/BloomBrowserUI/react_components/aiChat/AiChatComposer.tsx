@@ -11,6 +11,7 @@ import {
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
 import { post } from "../../utils/bloomApi";
+import { useMountEffect } from "../../utils/useMountEffect";
 import { AiChatStatus, IUnsent, sendToAi } from "./aiChatConversation";
 import { kChatBorder, kChatQuietText } from "./aiChatTheme";
 
@@ -34,6 +35,9 @@ function takeBack(givenBack: IUnsent | null | undefined) {
     };
 }
 
+// Shows what is in unsent now. Undefined while there is no composer.
+let showUnsent: (() => void) | undefined;
+
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
     status: AiChatStatus;
@@ -53,6 +57,18 @@ export const AiChatComposer: React.FunctionComponent<{
     unsent = { text, images };
     const textArea = React.useRef<HTMLTextAreaElement>(null);
 
+    // An effect, because Bloom's answer to a message can come when another composer has taken the place of the one that
+    // sent it.
+    useMountEffect(() => {
+        showUnsent = () => {
+            setText(unsent.text);
+            setImages(unsent.images);
+        };
+        return () => {
+            showUnsent = undefined;
+        };
+    });
+
     // While no AI is running, there is nobody to send it to; what the person typed stays here.
     const canSend =
         props.status !== "off" && (text.trim() !== "" || images.length > 0);
@@ -62,11 +78,15 @@ export const AiChatComposer: React.FunctionComponent<{
         if (!canSend) return;
         setText("");
         setImages([]);
+        unsent = { text: "", images: [] };
         textArea.current!.focus();
         if (await sendToAi(text.trim(), images)) return;
         // Give it back, before anything that the person has typed since.
-        setText((newer) => text + newer);
-        setImages((newer) => [...images, ...newer]);
+        unsent = {
+            text: text + unsent.text,
+            images: [...images, ...unsent.images],
+        };
+        showUnsent?.();
     };
 
     // Returns whether there were any pictures.
