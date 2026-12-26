@@ -513,19 +513,24 @@ describe("AiChatSettings", () => {
         },
     );
 
-    describe("copies for Undo", () => {
-        const showCopies = (size: string | null, status: AiChatStatus) => {
+    describe("snapshots", () => {
+        const showSnapshots = (
+            sizes: Record<string, string | null | undefined>,
+            status: AiChatStatus,
+        ) => {
             vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([
                 false,
                 vi.fn(),
             ]);
             vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
-                if (url === "aiChat/undoCopies")
-                    callback({ data: { size } } as never);
+                const which = url.split("snapshotStorage?which=")[1];
+                // Undefined is for one that is not measured yet.
+                if (which && sizes[which] !== undefined)
+                    callback({ data: { size: sizes[which] } } as never);
             });
-            const postJson = vi.spyOn(bloomApi, "postJson").mockResolvedValue({
-                data: { size: null, problem: null },
-            } as never);
+            const postJson = vi
+                .spyOn(bloomApi, "postJson")
+                .mockResolvedValue(undefined);
             const page = show(
                 <AiChatSettings
                     chosen="claude"
@@ -535,54 +540,60 @@ describe("AiChatSettings", () => {
                     choose={vi.fn()}
                 />,
             );
-            const find = (testId: string) =>
-                page.querySelector<HTMLButtonElement>(
-                    `[data-testid="${testId}"]`,
+            const row = (which: string) =>
+                page.querySelector(
+                    `[data-testid="ai-chat-snapshots-${which}"]`,
                 );
-            return { page, postJson, find };
+            const button = (which: string, name: string) =>
+                Array.from(row(which)!.querySelectorAll("button")).find(
+                    (b) => b.textContent === name,
+                );
+            return { postJson, row, button };
         };
 
-        it("are deleted only after the person has confirmed it, and then the size is that of what is left", async () => {
-            const { page, postJson, find } = showCopies("1.2 GB", "idle");
-            expect(find("ai-chat-undo-copies")!.textContent).toContain(
-                "1.2 GB",
-            );
-            act(() => find("ai-chat-delete-copies")!.click());
-            expect(find("ai-chat-delete-copies")).toBeNull();
-            act(() =>
-                Array.from(page.querySelectorAll("button"))
-                    .find((b) => b.textContent === "Cancel")!
-                    .click(),
-            );
+        it("are deleted only after the person has confirmed it, and then all the sizes are measured again", async () => {
+            const sizes = {
+                this: "5 MB",
+                deleted: "1 MB",
+                all: "8 MB",
+            } as Record<string, string | null>;
+            const { postJson, row, button } = showSnapshots(sizes, "idle");
+            act(() => button("this", "Delete")!.click());
+            act(() => button("this", "Cancel")!.click());
+            expect(button("this", "Cancel")).toBeUndefined();
+            act(() => button("this", "Delete")!.click());
             expect(postJson).not.toHaveBeenCalled();
 
-            act(() => find("ai-chat-delete-copies")!.click());
-            await act(async () =>
-                find("ai-chat-confirm-delete-copies")!.click(),
-            );
+            Object.assign(sizes, { this: null, all: "3 MB" });
+            await act(async () => button("this", "Delete")!.click());
+
             expect(postJson.mock.calls).toEqual([
-                ["aiChat/deleteUndoCopies", {}],
+                ["aiChat/deleteSnapshots?which=this", {}],
             ]);
-            expect(find("ai-chat-undo-copies")!.textContent).not.toContain(
-                "1.2 GB",
-            );
-            expect(find("ai-chat-delete-copies")).toBeNull();
+            expect(row("this")!.textContent).toContain("None");
+            expect(button("this", "Delete")).toBeUndefined();
+            expect(row("all")!.textContent).toContain("3 MB");
         });
 
-        it.each<[string | null, AiChatStatus, boolean | undefined]>([
-            ["1.2 GB", "off", true],
-            ["1.2 GB", "working", false],
-            ["1.2 GB", "undoing", false],
-            [null, "idle", undefined],
-        ])(
-            "of size %s can be deleted while the AI is %s: %s",
-            (size, status, canDelete) => {
-                const button = showCopies(size, status).find(
-                    "ai-chat-delete-copies",
-                );
-                expect(button ? !button.disabled : undefined).toBe(canDelete);
-            },
-        );
+        it("have a row for deleted collections only if there are any, and each row waits for its own size", () => {
+            const { row, button } = showSnapshots(
+                { deleted: null, all: "8 MB" },
+                "idle",
+            );
+            expect(row("deleted")).toBeNull();
+            expect(row("this")!.textContent).toContain("…");
+            expect(button("this", "Delete")).toBeUndefined();
+            expect(button("all", "Delete")).toBeTruthy();
+        });
+
+        it.each<[AiChatStatus, boolean]>([
+            ["off", true],
+            ["working", false],
+            ["undoing", false],
+        ])("can be deleted while the AI is %s: %s", (status, canDelete) => {
+            const { button } = showSnapshots({ this: "5 MB" }, status);
+            expect(!button("this", "Delete")!.disabled).toBe(canDelete);
+        });
     });
 
     describe("cards", () => {

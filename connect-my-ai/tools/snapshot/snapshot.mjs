@@ -189,7 +189,7 @@ const samePath = (a, b) =>
         ? a === b
         : a.toLowerCase() === b.toLowerCase();
 
-function readStores() {
+export function readStores() {
     const root = storesRoot();
     if (!fs.existsSync(root)) return [];
     return fs
@@ -212,6 +212,11 @@ function writeStoreInfo(store) {
     );
 }
 
+/** Whether the collection of a store is no longer where it was. One on a drive that is not connected is not gone. */
+export const isGone = (store) =>
+    fs.existsSync(path.parse(store.collection).root) &&
+    !fs.existsSync(store.collection);
+
 /** Whether a folder is in the computer's folder for temporary files, as the scratch copies of a test are. */
 const isTemporary = (folder) =>
     isInside(folder, fs.realpathSync.native(os.tmpdir()));
@@ -222,14 +227,11 @@ const isTemporary = (folder) =>
  * the original, so the id counts only when the old folder is gone (and its drive is present, so
  * that an unplugged drive is not mistaken for a move).
  */
-function findStore(collection, movedFrom, notes) {
+export function findStore(collection, movedFrom, notes) {
     const stores = readStores();
     const byPath = stores.find((s) => samePath(s.collection, collection));
     if (byPath && !movedFrom) return byPath;
     const id = collectionId(collection);
-    const isGone = (s) =>
-        fs.existsSync(path.parse(s.collection).root) &&
-        !fs.existsSync(s.collection);
     let moved;
     if (movedFrom) {
         const old = path.resolve(movedFrom);

@@ -100,7 +100,7 @@ commands all work on local files. **Measured:** all its tests pass with only thi
 as with a full Git, about 1.2 seconds after the first.
 
 **An update of Bloom while that Node or Git is running (tried).** Bloom's updater stops every program that runs from Bloom's folder, and then replaces
-the folder. So an AI that works in its own window loses the command that it was running, and can run it again. The copies for Undo are
+the folder. So an AI that works in its own window loses the command that it was running, and can run it again. The snapshots are
 in another place, and work after the update.
 
 **Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. An unsigned installer of
@@ -178,7 +178,7 @@ below.
 - **The person pays for what the AI reads, so nothing goes to a model until they ask for something.** The tab is closed each time that Bloom
   starts. Opening it starts the AI's program, which says at no cost who is signed in and which models there are, and Bloom itself shows a
   short greeting. Bloom's words for the AI, which name the guide, go in the same message as the person's first request.
-- The settings also show how much space the copies for Undo use, of all collections, and can delete them. The copies are in
+- The settings also show how much space the snapshots use, of the open collection, of deleted ones and of all, and can delete them. The snapshots are in
   `%LOCALAPPDATA%\SIL\Bloom\snapshots`.
 - **It is an experimental feature, and off until the person ticks Assistant in Settings > Experimental.** While it is off, the tab does not
   show, and Bloom starts no AI, looks for none, sends no waiting chats and no analytics about it. `external/connect-my-ai` then answers

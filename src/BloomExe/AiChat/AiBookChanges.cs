@@ -173,9 +173,9 @@ namespace Bloom.AiChat
         public void SkipToNow(string chatId) =>
             _latestSnapshot = GetLatest(SnapshotTool.List(_collectionSettings.FolderPath, chatId));
 
-        /// <summary>SkipToNow after the person has had copies deleted. Returns whether this collection has any left.</summary>
+        /// <summary>SkipToNow after the person has had the snapshots of this collection deleted. Returns whether there are any left.</summary>
         /// <param name="chatId">see BookLock.ChatId</param>
-        public bool StillHasCopies(string chatId)
+        public bool StillHasSnapshots(string chatId)
         {
             SkipToNow(chatId);
             return _latestSnapshot > 0;

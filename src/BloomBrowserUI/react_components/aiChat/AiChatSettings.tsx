@@ -180,7 +180,7 @@ export const AiChatSettings: React.FunctionComponent<{
             )}
             {props.chosen && <SendTranscripts />}
             <AnotherAi />
-            <CopiesForUndo
+            <SnapshotStorage
                 aiIsBusy={props.status !== "idle" && props.status !== "off"}
             />
         </div>
@@ -334,101 +334,119 @@ const AnotherAi: React.FunctionComponent = () => {
     );
 };
 
-// Shows how much space the copies for Undo take, of all collections, and lets the person delete them.
-const CopiesForUndo: React.FunctionComponent<{ aiIsBusy: boolean }> = (
+// Shows how much space the snapshots take, and lets the person delete them.
+const SnapshotStorage: React.FunctionComponent<{ aiIsBusy: boolean }> = (
     props,
 ) => {
-    // The size is null when there are none. Undefined until Bloom has worked it out.
-    const [copies, setCopies] = React.useState<{
-        size: string | null;
-        problem?: string | null;
-    }>();
-    const [step, setStep] = React.useState<"rest" | "asking" | "deleting">(
-        "rest",
+    // Another number here has all the rows measure again.
+    const [timesDeleted, setTimesDeleted] = React.useState(0);
+    const row = (which: string, label: string, warning?: string) => (
+        <SnapshotRow
+            key={which + timesDeleted}
+            which={which}
+            label={label}
+            warning={warning}
+            aiIsBusy={props.aiIsBusy}
+            onDeleted={() => setTimesDeleted((old) => old + 1)}
+        />
     );
-    // An effect, because this gets the initial state from outside of React.
-    useMountEffect(() =>
-        get("aiChat/undoCopies", (result) => setCopies(result.data)),
-    );
-
-    const deleteCopies = async () => {
-        setStep("deleting");
-        const result = await postJson("aiChat/deleteUndoCopies", {});
-        if (result) setCopies(result.data);
-        setStep("rest");
-    };
-
-    let text = "Bloom is working out how much space they use…";
-    if (step === "deleting") text = "Deleting…";
-    else if (copies)
-        text = copies.size
-            ? `Copies for Undo use ${copies.size} on this computer.`
-            : "There are no copies for Undo on this computer.";
-
     return (
         <div
-            data-testid="ai-chat-undo-copies"
+            data-testid="ai-chat-snapshot-storage"
             css={css`
                 display: flex;
                 flex-direction: column;
-                align-items: flex-start;
                 gap: 8px;
                 margin-top: 8px;
                 padding-top: 20px;
                 border-top: 1px solid ${kChatBorder};
             `}
         >
-            <Heading>Copies for Undo</Heading>
-            <Explanation>{text}</Explanation>
-            {copies?.problem && step === "rest" && (
-                <div
-                    role="alert"
+            <Heading>Snapshot Storage</Heading>
+            <Explanation>
+                Bloom keeps snapshots of your books so that the Assistant can
+                undo its changes. You can delete them if you’re sure you won’t
+                want to undo what it has done so far.
+            </Explanation>
+            {row(
+                "this",
+                "This collection",
+                "The Assistant will no longer be able to undo its earlier changes to this collection. Your books stay as they are.",
+            )}
+            {row("deleted", "Deleted collections")}
+            {row(
+                "all",
+                "All collections",
+                "The Assistant will no longer be able to undo its earlier changes in any collection. Your books stay as they are.",
+            )}
+        </div>
+    );
+};
+
+const SnapshotRow: React.FunctionComponent<{
+    which: string;
+    label: string;
+    warning?: string;
+    aiIsBusy: boolean;
+    onDeleted: () => void;
+}> = (props) => {
+    // Null when there are none. Undefined until Bloom has measured them.
+    const [size, setSize] = React.useState<string | null>();
+    const [isAsking, setIsAsking] = React.useState(false);
+    // An effect, because this gets the initial state from outside of React.
+    useMountEffect(() =>
+        get(`aiChat/snapshotStorage?which=${props.which}`, (result) =>
+            setSize(result.data.size),
+        ),
+    );
+    if (size === null && props.which === "deleted") return null;
+    const deleteThem = async () => {
+        await postJson(`aiChat/deleteSnapshots?which=${props.which}`, {});
+        props.onDeleted();
+    };
+    return (
+        <div data-testid={`ai-chat-snapshots-${props.which}`}>
+            <div
+                css={css`
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    min-height: 31px;
+                `}
+            >
+                <span
                     css={css`
-                        color: ${kChatProblemText};
+                        flex-grow: 1;
                     `}
                 >
-                    {copies.problem}
-                </div>
-            )}
-            {copies?.size && step === "rest" && (
-                <Button
-                    size="small"
-                    variant="outlined"
-                    data-testid="ai-chat-delete-copies"
-                    disabled={props.aiIsBusy}
-                    onClick={() => setStep("asking")}
+                    {props.label}
+                </span>
+                <span
+                    css={css`
+                        color: ${kChatQuietText};
+                    `}
                 >
-                    Delete copies
-                </Button>
-            )}
-            {step === "asking" && (
-                <>
-                    <div>
-                        You will not be able to undo anything that the Assistant
-                        has done up to now, in any collection. Your books stay
-                        as they are.
-                    </div>
-                    <div
-                        css={css`
-                            display: flex;
-                            gap: 8px;
-                        `}
+                    {size === undefined ? "…" : (size ?? "None")}
+                </span>
+                {size && (
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={props.aiIsBusy}
+                        onClick={
+                            isAsking ? deleteThem : () => setIsAsking(true)
+                        }
                     >
-                        <Button
-                            size="small"
-                            variant="outlined"
-                            data-testid="ai-chat-confirm-delete-copies"
-                            disabled={props.aiIsBusy}
-                            onClick={deleteCopies}
-                        >
-                            Delete
-                        </Button>
-                        <Button size="small" onClick={() => setStep("rest")}>
-                            Cancel
-                        </Button>
-                    </div>
-                </>
-            )}
+                        Delete
+                    </Button>
+                )}
+                {isAsking && (
+                    <Button size="small" onClick={() => setIsAsking(false)}>
+                        Cancel
+                    </Button>
+                )}
+            </div>
+            {isAsking && props.warning}
         </div>
     );
 };

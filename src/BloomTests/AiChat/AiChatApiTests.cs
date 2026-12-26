@@ -1906,14 +1906,14 @@ namespace BloomTests.AiChat
         }
 
         /// <summary>
-        /// Do something with a collection that has a copy for Undo, all in a scratch folder, and with an answer in the chat that
+        /// Do something with a collection that has a snapshot, all in a scratch folder, and with an answer in the chat that
         /// offers Undo.
         /// </summary>
-        private async Task WithCopies(Func<Task> action)
+        private async Task WithSnapshot(Func<Task> action)
         {
             const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
             var storesBefore = Environment.GetEnvironmentVariable(kStores);
-            using var folder = new TemporaryFolder("AiChatApiTests_Copies");
+            using var folder = new TemporaryFolder("AiChatApiTests_Snapshots");
             Environment.SetEnvironmentVariable(kStores, folder.Combine("stores"));
             try
             {
@@ -1947,45 +1947,84 @@ namespace BloomTests.AiChat
             }
         }
 
-        private async Task<string> GetSizeOfCopies() =>
-            (string)JObject.Parse(await Request("undoCopies", HttpMethods.Get))["size"];
+        private async Task<string> GetSizeOfSnapshots() =>
+            (string)
+                JObject.Parse(await Request("snapshotStorage?which=this", HttpMethods.Get))["size"];
+
+        private static string FolderToDelete =>
+            Path.Combine(Path.GetDirectoryName(SnapshotTool.StoresFolder), "snapshots to delete");
+
+        // While this waits, the environment variable of WithSnapshot still keeps us away from the developer's own snapshots.
+        private static void WaitUntilDeleted() =>
+            Assert.That(
+                SpinWait.SpinUntil(
+                    () => !Directory.EnumerateDirectories(FolderToDelete).Any(),
+                    20000
+                ),
+                Is.True
+            );
+
+        private async Task DeleteSnapshots(string which)
+        {
+            await Request("deleteSnapshots?which=" + which, HttpMethods.Post);
+            WaitUntilDeleted();
+        }
 
         [Test]
-        public Task DeleteUndoCopies_TheyAreGone_AndSoIsUndo() =>
-            WithCopies(async () =>
+        public Task DeleteSnapshots_OfDeletedCollections_LeavesThisOneAndUndo() =>
+            WithSnapshot(async () =>
+            {
+                _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+                // So that this can wait for the process that FinishDeleting starts.
+                Directory.CreateDirectory(Path.Combine(FolderToDelete, "Dogs-abc123"));
+                await DeleteSnapshots("deleted");
+                Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
+            });
+
+        [Test]
+        public Task SnapshotStorageOfAll_DeletesWhatWasCutOff() =>
+            WithSnapshot(async () =>
+            {
+                Directory.CreateDirectory(Path.Combine(FolderToDelete, "Dogs-abc123", "git"));
+                await Request("snapshotStorage?which=all", HttpMethods.Get);
+                WaitUntilDeleted();
+                Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
+            });
+
+        [Test]
+        public Task DeleteSnapshots_TheyAreGone_AndSoIsUndo() =>
+            WithSnapshot(async () =>
             {
                 _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
                 Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
-                Assert.That(await GetSizeOfCopies(), Is.EqualTo("less than 1 MB"));
+                Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
 
-                var reply = JObject.Parse(await Request("deleteUndoCopies", HttpMethods.Post));
+                await DeleteSnapshots("this");
 
-                Assert.That((string)reply["problem"], Is.Null);
-                Assert.That((string)reply["size"], Is.Null);
-                Assert.That(await GetSizeOfCopies(), Is.Null);
+                Assert.That(await GetSizeOfSnapshots(), Is.Null);
                 Assert.That((string)(await GetMessages()).Last()["undo"], Is.Null);
                 Assert.That((string)(await GetConversation())["status"], Is.EqualTo("idle"));
                 await Ask("more");
-                Assert.That(_assistant.Asked.Last(), Does.Contain("deleted all the copies"));
+                Assert.That(_assistant.Asked.Last(), Does.Contain("deleted all the snapshots"));
                 // Their numbers begin again.
                 _api.OnText(_assistant, "b", "Done again");
                 _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
                 Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
             });
 
-        [TestCase(true, TestName = "DeleteUndoCopies_WhileTheAiWorks_IsRefused")]
-        [TestCase(false, TestName = "DeleteUndoCopies_WhileAnotherAiHasABook_IsRefused")]
-        public Task DeleteUndoCopies_WhileAnAiNeedsThem_IsRefused(bool isOurs) =>
-            WithCopies(async () =>
+        [TestCase(true, TestName = "DeleteSnapshots_WhileTheAiWorks_DeletesNothing")]
+        [TestCase(false, TestName = "DeleteSnapshots_WhileAnotherAiHasABook_DeletesNothing")]
+        public Task DeleteSnapshots_WhileAnAiNeedsThem_DeletesNothing(bool isOurs) =>
+            WithSnapshot(async () =>
             {
                 if (!isOurs)
                 {
                     _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
                     _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null);
                 }
-                var reply = JObject.Parse(await Request("deleteUndoCopies", HttpMethods.Post));
-                Assert.That((string)reply["problem"], Does.Contain("is working on your books"));
-                Assert.That((string)reply["size"], Is.EqualTo("less than 1 MB"));
+                await Request("deleteSnapshots?which=this", HttpMethods.Post);
+                Assert.That(await GetSizeOfSnapshots(), Is.EqualTo("less than 1 MB"));
             });
 
         [Test]

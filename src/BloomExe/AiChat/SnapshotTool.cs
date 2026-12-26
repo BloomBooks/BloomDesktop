@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using SIL.Reporting;
 
 namespace Bloom.AiChat
 {
@@ -122,29 +124,29 @@ namespace Bloom.AiChat
                 .Select(b => (string)b["book"])
                 .ToList();
 
-        /// <summary>How many bytes the copies of all collections take on the disk. This can take seconds.</summary>
-        public static long MeasureCopies()
-        {
-            if (!Directory.Exists(StoresFolder))
-                return 0;
-            // What a link leads to is not ours.
-            var ownOnly = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
-            var withSubfolders = new EnumerationOptions
-            {
-                AttributesToSkip = FileAttributes.ReparsePoint,
-                RecurseSubdirectories = true,
-            };
-            return new DirectoryInfo(StoresFolder)
-                .EnumerateDirectories("*", ownOnly)
-                .Sum(store => store.EnumerateFiles("*", withSubfolders).Sum(file => file.Length));
-        }
+        /// <summary>How many bytes some snapshots take on the disk. This can take seconds.</summary>
+        /// <param name="which">"this" for those of this collection, "deleted" for those of collections that are gone, or "all"</param>
+        public static long GetSize(string which, string collectionFolder) =>
+            long.Parse(RunToolOrThrow("snapshot/storage.mjs", "size", which, collectionFolder));
 
         /// <summary>
-        /// Delete the copies of all collections, except those that a snapshot command is using, perhaps of another AI. Returns
-        /// of how many collections those are. The books stay as they are.
+        /// Delete some snapshots, except any that are in use. The books stay as they are. Nothing finds the snapshots after
+        /// this, but their space is free only after FinishDeleting.
         /// </summary>
-        public static int DeleteCopies() =>
-            (int)JObject.Parse(RunToolOrThrow("snapshot/delete-copies.mjs"))["inUse"];
+        /// <param name="which">see GetSize</param>
+        public static void Delete(string which, string collectionFolder) =>
+            RunToolOrThrow("snapshot/storage.mjs", "delete", which, collectionFolder);
+
+        /// <summary>
+        /// Free the space of deleted snapshots, on another thread. If Bloom quits meanwhile, the next call does the rest.
+        /// </summary>
+        public static void FinishDeleting() =>
+            Task.Run(() =>
+            {
+                var (code, _, errors) = RunTool("snapshot/storage.mjs", "finish");
+                if (code != 0)
+                    Logger.WriteEvent("Some deleted snapshots still take space: " + errors);
+            });
 
         /// <summary>Have this Bloom read again some books that changed on the disk.</summary>
         public static void Refresh(IReadOnlyCollection<string> bookFolders)

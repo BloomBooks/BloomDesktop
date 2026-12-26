@@ -418,14 +418,22 @@ namespace Bloom.AiChat
             RegisterForAi("answerPermission", HandleAnswerPermission);
             // On the UI thread because it saves the page that is open.
             RegisterForAi("undo", HandleUndo, onUiThread: true);
-            // GET how much space the copies for Undo take, of all collections: {size}, in the person's own format, or null if
-            // there are none. POST deleteUndoCopies to delete them. That replies {size, problem}, where the problem
-            // is what to tell the person, or null.
+            // GET ?which=... how much space some snapshots take: {size}, in the person's own format, or null if there are
+            // none. See SnapshotTool.GetSize.
             Register(
-                "undoCopies",
-                request => request.ReplyWithJson(new { size = DescribeSizeOfCopies() })
+                "snapshotStorage",
+                request =>
+                {
+                    var which = request.RequiredParam("which");
+                    // The settings ask for this when they open. An earlier Bloom can have quit before it was done.
+                    if (which == "all")
+                        SnapshotTool.FinishDeleting();
+                    var size = SnapshotTool.GetSize(which, _collectionSettings.FolderPath);
+                    request.ReplyWithJson(new { size = DescribeSize(size) });
+                }
             );
-            Register("deleteUndoCopies", HandleDeleteUndoCopies);
+            // POST ?which=...
+            Register("deleteSnapshots", HandleDeleteSnapshots);
             // POST {id, feeling} when the person says that they are "happy" or "sad" about an answer.
             Register("feedback", HandleFeedback);
             // POST the id of an answer, to send the developers a problem report about it.
@@ -1154,8 +1162,6 @@ namespace Bloom.AiChat
                 StartConversation();
         }
 
-        private static string DescribeSizeOfCopies() => DescribeSize(SnapshotTool.MeasureCopies());
-
         /// <summary>Such as "1.2 GB", as the person writes numbers. Null for nothing.</summary>
         internal static string DescribeSize(long bytes)
         {
@@ -1170,42 +1176,34 @@ namespace Bloom.AiChat
                 : (megabytes / 1024).ToString("N1", UserCulture.Current) + " GB";
         }
 
-        private void HandleDeleteUndoCopies(ApiRequest request)
+        private void HandleDeleteSnapshots(ApiRequest request)
         {
-            string problem = null;
+            var which = request.RequiredParam("which");
             bool mayDelete;
             lock (_lock)
-                // Any AI that has a book locked relies on the copy that it made before.
+                // Any AI that has a book locked relies on the snapshot that it made before.
                 mayDelete = !_bookLocks.All.Any() && BeginUndoing();
-            if (!mayDelete)
-                problem = "An AI is working on your books. Please try again when it is done.";
-            else
+            if (mayDelete)
             {
                 try
                 {
-                    if (SnapshotTool.DeleteCopies() > 0)
-                        problem =
-                            "Some copies are still there, because another AI is using them. Please try again later.";
-                    if (!_bookChanges.StillHasCopies(ChatId))
+                    SnapshotTool.Delete(which, _collectionSettings.FolderPath);
+                    SnapshotTool.FinishDeleting();
+                    if (which != "deleted" && !_bookChanges.StillHasSnapshots(ChatId))
                         lock (_lock)
                         {
                             TakeUndoButtonsAway();
                             if (_introduction != Introduction.Needed)
                                 _noteForAi +=
-                                    "[The person has deleted all the copies that you saved for undoing. Nothing from before this can be undone. Save a new copy before your next change.]\n";
+                                    "[The person has deleted all the snapshots that you saved of this collection. Nothing from before this can be undone. Save a new snapshot before your next change.]\n";
                         }
-                }
-                catch (Exception e)
-                {
-                    Logger.WriteError("AI chat could not delete the copies for Undo", e);
-                    problem = "Bloom could not delete all of the copies. Please try again later.";
                 }
                 finally
                 {
                     EndUndoing();
                 }
             }
-            request.ReplyWithJson(new { size = DescribeSizeOfCopies(), problem });
+            request.PostSucceeded();
         }
 
         private void HandleFeedback(ApiRequest request)
