@@ -34,20 +34,33 @@ index 20310df8db..d17dd645e6 100644
              };
          }
 diff --git a/src/BloomExe/AiChat/GeminiProgram.cs b/src/BloomExe/AiChat/GeminiProgram.cs
-index 770d2fc9e2..463c5f4405 100644
+index 627e1358d0..463c5f4405 100644
 --- a/src/BloomExe/AiChat/GeminiProgram.cs
 +++ b/src/BloomExe/AiChat/GeminiProgram.cs
 @@ -92,7 +92,7 @@ internal static string[] GetArguments()
          }
  
          private static string Folder =>
--            Path.Combine(ProjectContext.AppDataPath, "Gemini for the AI Helper");
+-            Path.Combine(ProjectContext.AppDataPath, "Gemini for the Assistant");
 +            Path.Combine(Environment.GetEnvironmentVariable("BLOOM_EVALS_FOLDER"), "gemini");
  
          /// <inheritdoc />
          public override void DeleteOldConversations(TimeSpan age) =>
+diff --git a/src/BloomExe/AiChat/OpenRouterAssistant.cs b/src/BloomExe/AiChat/OpenRouterAssistant.cs
+index 5431dd9cff..f50a8c37e3 100644
+--- a/src/BloomExe/AiChat/OpenRouterAssistant.cs
++++ b/src/BloomExe/AiChat/OpenRouterAssistant.cs
+@@ -26,7 +26,7 @@ protected override IEnumerable<string> GetArguments(string workFolder)
+             {
+                 "model_provider='openrouter'",
+                 $"{kProvider}.name='OpenRouter'",
+-                $"{kProvider}.base_url='{OpenRouterClient.BaseUrl}'",
++                $"{kProvider}.base_url='{Environment.GetEnvironmentVariable("BLOOM_EVALS_OPENROUTER")}'",
+                 // Codex can also take the key from a variable by itself, but then it does not ask OpenRouter what it needs
+                 // to know about the models, such as how much they can remember.
+                 $"{kProvider}.auth.command='{Path.Combine(Environment.SystemDirectory, "cmd.exe")}'",
 diff --git a/src/BloomExe/AiChat/OpenRouterProgram.cs b/src/BloomExe/AiChat/OpenRouterProgram.cs
-index 05fc016203..1fb9d97b25 100644
+index 5d0ce58bc9..1fb9d97b25 100644
 --- a/src/BloomExe/AiChat/OpenRouterProgram.cs
 +++ b/src/BloomExe/AiChat/OpenRouterProgram.cs
 @@ -50,6 +50,14 @@ public class OpenRouterProgram : CodexProgram
@@ -80,7 +93,7 @@ index 05fc016203..1fb9d97b25 100644
  
          // One of our own, so that the person's sign-in and settings for Codex stay as they are, and have no effect here.
          private static string Folder =>
--            Path.Combine(ProjectContext.AppDataPath, "OpenRouter for the AI Helper");
+-            Path.Combine(ProjectContext.AppDataPath, "OpenRouter for the Assistant");
 +            Path.Combine(Environment.GetEnvironmentVariable("BLOOM_EVALS_FOLDER"), "openrouter");
  
          /// <inheritdoc />
