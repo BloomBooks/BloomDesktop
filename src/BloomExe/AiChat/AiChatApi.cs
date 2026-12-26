@@ -30,6 +30,8 @@ namespace Bloom.AiChat
     ///
     /// The conversation is kept here, not in the browser, so that it survives when the page reloads. It
     /// ends when the collection closes.
+    ///
+    /// This is an experimental feature. While it is off, nothing here does anything.
     /// </summary>
     public class AiChatApi : IAiAssistantListener, IDisposable
     {
@@ -221,12 +223,24 @@ namespace Bloom.AiChat
         /// <summary>Register the endpoints that the sidebar uses.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
+            // Not asked for each request, because the sidebar still talks to us while the collection closes
+            // after the person has turned the feature off.
+            var isTurnedOn = IsTurnedOn;
             // None of these needs the API lock, and an AI at work calls the API itself.
             void Register(string name, EndpointHandler handler, bool onUiThread = false)
             {
                 var registration = apiHandler.RegisterEndpointHandler(
                     "aiChat/" + name,
-                    handler,
+                    request =>
+                    {
+                        if (isTurnedOn)
+                            handler(request);
+                        else
+                            request.Failed(
+                                HttpStatusCode.Forbidden,
+                                "The AI Helper is turned off."
+                            );
+                    },
                     onUiThread,
                     requiresSync: false
                 );
@@ -622,8 +636,14 @@ namespace Bloom.AiChat
                 .GetFeatureStatus(_collectionSettings.Subscription, FeatureName.AiChat)
                 .Enabled;
 
+        /// <summary>Whether the person has turned on this experimental feature.</summary>
+        internal static bool IsTurnedOn =>
+            ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kAiHelper);
+
         private bool WorksInThisCollection =>
-            SubscriptionIncludesAiChat && !_collectionModel.IsEditableCollectionATeamCollection;
+            IsTurnedOn
+            && SubscriptionIncludesAiChat
+            && !_collectionModel.IsEditableCollectionATeamCollection;
 
         /// <summary>Remember whether somebody is signed in to an AI. Call it inside the lock.</summary>
         private void NoteSignedIn(string id, bool signedIn)
@@ -767,7 +787,8 @@ namespace Bloom.AiChat
                 problemCategory,
                 _collectionSettings.Subscription
             );
-            if (properties != null)
+            // The person can have turned the AI Helper off, which closes the collection.
+            if (properties != null && IsTurnedOn)
                 Track(AiChatAnalytics.kRequestEvent, properties);
         }
 

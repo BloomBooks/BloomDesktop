@@ -165,8 +165,8 @@ below.
 - Tools for looking: the survey of a collection, text and word lists, pictures of pages, a check that text fits and a check of picture
   credits.
 - `tools/copy-book`, which makes a new book from an existing one.
-- `tools/bloom/bloom.mjs`, the script that chooses between a running Bloom and the command. `find` says which Blooms are here and what
-  each can do. `finish` lays out changed books. `lock` and `refresh` keep a running Bloom off a book and make it read the book again.
+- `tools/bloom/bloom.mjs`, the script that chooses between a running Bloom and the command. `find` says which Blooms are here, and which are too
+  old. `finish` lays out changed books. `lock` and `refresh` keep a running Bloom off a book and make it read the book again.
   `check` has Bloom publish a temporary copy, and reports the pages and languages that a reader would get. It does not say why a page is
   left out: the guide lists the reasons. The four commands for pictures
   run the AI Image Editor without its window: [IMAGE-API.md](IMAGE-API.md).
@@ -176,6 +176,9 @@ below.
 - The AI Helper tab, a chat with the Claude Code, ChatGPT/Codex or Gemini (Google's Antigravity CLI) that is on the computer. Its settings,
   behind the gear, list them with each account, install a missing one, and have the person sign in. They also have "Copy prompt" for people
   who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
+- **It is an experimental feature, and off until the person ticks AI Helper in Settings > Experimental.** While it is off, the tab does not
+  show, and Bloom starts no AI, looks for none, sends no waiting chats and no analytics about it. `external/connect-my-ai` then answers
+  how to turn it on. `external/lock-book` and the other `external/` endpoints work all the same, since they do nothing until a program calls them.
 - OpenRouter in the same list, for people who have no subscription to an AI and want to pay by use. They enter a key, or Bloom uses the one
   that the AI Image Editor has. OpenRouter has no program of its own, so Bloom runs OpenAI's Codex with OpenRouter as its provider, which
   both document. Claude Code would work only with Claude's models: Anthropic does not support others, and its judgment of which steps are
@@ -264,7 +267,7 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 
 ## Before any of this merges
 
-This work targets Bloom 6.7. **Nothing merges to `master` until John says that `master` is open for 6.7.** Before a merge, these must happen:
+This work ships in Bloom 6.6, as an experimental feature. **Each PR merges only when John says so in his own words.** Before a merge, these must happen:
 
 - Build the remaining abilities that the first version needs.
 - Answer the question above about the API key.

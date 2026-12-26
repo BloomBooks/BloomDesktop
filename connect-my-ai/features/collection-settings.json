@@ -325,9 +325,9 @@
                 "enable something new",
                 "checkbox is gray"
             ],
-            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage): [Team Collections](TeamCollection.TeamCollections) and [Tables](CollectionSettingsDialog.AdvancedTab.Experimental.Tables)",
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage): [Team Collections](TeamCollection.TeamCollections), [Tables](CollectionSettingsDialog.AdvancedTab.Experimental.Tables) and [AI Helper](CollectionSettingsDialog.AdvancedTab.Experimental.AiHelper)",
             "agent": "person",
-            "note": "The boxes are gray without the subscription: Local Community for Team Collections, Pro for tables."
+            "note": "The boxes are gray without the subscription: Local Community for Team Collections, Pro for tables and the AI Helper."
         },
         {
             "id": "collection-styles",

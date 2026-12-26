@@ -15,6 +15,8 @@
                 "chat with AI in Bloom",
                 "ask the AI",
                 "where is Claude in Bloom",
+                "turn on the AI Helper",
+                "the AI Helper tab is missing",
                 "let an AI do the work",
                 "chatbot assistant",
                 "ChatGPT or Codex",
@@ -24,12 +26,13 @@
                 "talk to artificial intelligence",
                 "have a robot edit for me"
             ],
-            "where": "The tab AI Helper at the right edge of the window. The gear in it is for the settings",
+            "where": "The tab AI Helper at the right edge of the window, once the feature is turned on: the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage) > [AI Helper](CollectionSettingsDialog.AdvancedTab.Experimental.AiHelper). The gear in it is for the settings",
             "agent": "person",
             "feature": "AiChat",
             "tier": "Pro",
-            "since": "6.7",
-            "note": "It does not work in a Team Collection. It uses Claude Code, ChatGPT (Codex) or Gemini on this computer, with the person's own account, or OpenRouter, for which one enters a key and pays by use. Claude and ChatGPT need a paid plan. The settings list them all, with a button that installs one or signs in. For another AI app, the settings have words to copy."
+            "experimental": "ai-helper",
+            "since": "6.6",
+            "note": "If the person sees no such tab, the feature is off, as it is until they turn it on. Bloom opens the collection again when they do. The box is gray without the subscription. It does not work in a Team Collection. It uses Claude Code, ChatGPT (Codex) or Gemini on this computer, with the person's own account, or OpenRouter, for which one enters a key and pays by use. Claude and ChatGPT need a paid plan. The settings list them all, with a button that installs one or signs in. For another AI app, the settings have words to copy."
         },
         {
             "id": "send-ai-chats",
@@ -45,6 +48,8 @@
             "agent": "person",
             "feature": "AiChat",
             "tier": "Pro",
+            "experimental": "ai-helper",
+            "since": "6.6",
             "note": "It is off until the person turns it on, and shows once they have chosen an AI. A chat is sent when it ends. A person can also send the developers one chat, with the sad face under an answer."
         },
         {

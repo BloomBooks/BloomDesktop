@@ -289,9 +289,9 @@ describe("AiChatSidebar", () => {
             .spyOn(bloomApi, "post")
             .mockImplementation(() => undefined as never);
         vi.spyOn(bloomApi, "get").mockImplementation(() => undefined as never);
-        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue(
-            undefined,
-        );
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+        } as featureStatus.FeatureStatus);
         setAiChatOpen(true);
         show(<AiChatSidebar />);
         expect(post).not.toHaveBeenCalled();
@@ -327,6 +327,7 @@ describe("AiChatSidebar", () => {
             } as never),
         );
         vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
             enabled: true,
         } as featureStatus.FeatureStatus);
         setAiChatOpen(true);
@@ -342,6 +343,60 @@ describe("AiChatSidebar", () => {
         expect(post.mock.calls.map((call) => call[0])).toEqual(
             inTeamCollection ? [] : ["aiChat/start"],
         );
+    });
+});
+
+describe("AiChatSidebar as an experimental feature", () => {
+    it.each<[string, Partial<featureStatus.FeatureStatus> | undefined]>([
+        ["Bloom has not said whether it is on", undefined],
+        ["it is off", { visible: false, enabled: true }],
+        ["it is off, without the subscription", {}],
+    ])("shows and asks nothing while %s", (_, status) => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        const get = vi
+            .spyOn(bloomApi, "get")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue(
+            status as featureStatus.FeatureStatus,
+        );
+        // The person had it open before they turned it off.
+        setAiChatOpen(true);
+
+        expect(show(<AiChatSidebar />).childElementCount).toBe(0);
+        expect(get).not.toHaveBeenCalled();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it("that is on says which subscription it needs, and starts no AI without it", () => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+            callback({
+                data: {
+                    assistant: "claude",
+                    status: "off",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                },
+            } as never),
+        );
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+            enabled: false,
+        } as featureStatus.FeatureStatus);
+        setAiChatOpen(true);
+        const page = show(<AiChatSidebar />);
+
+        expect(
+            page.querySelector('[data-testid="ai-chat-sidebar"]')?.textContent,
+        ).toContain("Subscription.RequiredTierForFeatureSentence");
+        expect(page.querySelector("textarea")).toBeNull();
+        expect(post).not.toHaveBeenCalled();
     });
 });
 
@@ -374,6 +429,7 @@ describe("AiChatSidebar that was left open", () => {
             } as never),
         );
         vi.spyOn(status, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
             enabled: true,
         } as featureStatus.FeatureStatus);
         return [
@@ -465,6 +521,7 @@ describe("AiChatSidebar's settings", () => {
                 } as never);
         });
         vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
             enabled: true,
         } as featureStatus.FeatureStatus);
         // jsdom has none.
@@ -1197,6 +1254,7 @@ it("shows the choice of AIs, and why, when Bloom cannot use the one that the per
             } as never);
     });
     vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+        visible: true,
         enabled: true,
     } as featureStatus.FeatureStatus);
     setAiChatOpen(true);

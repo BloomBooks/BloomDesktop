@@ -13,6 +13,7 @@ import {
 } from "../../bloomMaterialUITheme";
 import { post, postJson } from "../../utils/bloomApi";
 import { AiAssistantId, useAiChatConversation } from "./aiChatConversation";
+import { ExperimentalBadge } from "../experimentalBadge";
 import { useGetFeatureStatus } from "../featureStatus";
 import { RequiresSubscriptionNotice } from "../requiresSubscription";
 import { AiChatComposer } from "./AiChatComposer";
@@ -37,6 +38,11 @@ const kFeatureName = "AiChat";
 // ChatGPT/Codex, Gemini, or a model of OpenRouter) about their books. AiChatApi.cs runs the AI and keeps the conversation.
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
+    // Nothing shows until the person has turned on this experimental feature in the settings.
+    return useGetFeatureStatus(kFeatureName)?.visible ? <TabOrSidebar /> : null;
+};
+
+const TabOrSidebar: React.FunctionComponent = () => {
     const open = useAiChatOpen();
     if (open === undefined) return null;
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
@@ -238,11 +244,23 @@ const OpenSidebar: React.FunctionComponent = () => {
                     <div
                         css={css`
                             flex: 1;
+                            display: flex;
+                            align-items: center;
+                            gap: 10px;
                             font-size: 15px;
                             font-weight: 600;
                         `}
                     >
                         AI Helper
+                        {/* Straight and small, since the heading is low and has buttons beside it. */}
+                        <ExperimentalBadge
+                            css={css`
+                                transform: none;
+                                margin-left: 0;
+                                padding: 1px 6px;
+                                font-size: 11px;
+                            `}
+                        />
                     </div>
                     {/* This takes the place of the buttons that belong to the chat. */}
                     {canUseAi && showSettings && !!conversation.assistant && (

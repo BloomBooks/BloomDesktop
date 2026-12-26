@@ -504,6 +504,15 @@ namespace Bloom.web.controllers
             get => ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kTables);
             set => ExperimentalFeatures.SetValue(ExperimentalFeatures.kTables, value);
         }
+
+        // AiChatApi and the window ask for this only when the collection opens.
+        [JsonProperty(ExperimentalFeatures.kAiHelper)]
+        [RequiresRestart]
+        public bool AiHelper
+        {
+            get => ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kAiHelper);
+            set => ExperimentalFeatures.SetValue(ExperimentalFeatures.kAiHelper, value);
+        }
     }
 
     /// <summary>

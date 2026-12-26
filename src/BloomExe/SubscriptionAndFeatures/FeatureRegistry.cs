@@ -216,6 +216,7 @@ namespace Bloom.SubscriptionAndFeatures
             {
                 Feature = FeatureName.AiChat,
                 SubscriptionTier = SubscriptionTier.Pro,
+                ExperimentalFeatureToken = Bloom.ExperimentalFeatures.kAiHelper,
                 // The AI can change every book in the collection, so a selected Playground book must
                 // not unlock it.
                 UnlockedByPlayground = false,

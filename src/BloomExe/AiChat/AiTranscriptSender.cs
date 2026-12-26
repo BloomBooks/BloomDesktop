@@ -61,7 +61,7 @@ namespace Bloom.AiChat
                 BookUpload.UseSandbox
                     ? "https://staging-api.bloomlibrary.org"
                     : BloomLibraryBookApiClient.kHost,
-            () => Settings.Default.SendAiTranscripts
+            () => AiChatApi.IsTurnedOn && Settings.Default.SendAiTranscripts
         );
 
         private readonly Func<string> _getFolder;
@@ -77,7 +77,7 @@ namespace Bloom.AiChat
 
         /// <param name="getFolder">where conversations wait. It need not exist.</param>
         /// <param name="getHost">the beginning of the server's address</param>
-        /// <param name="isWanted">whether the person has turned this on</param>
+        /// <param name="isWanted">whether the person has turned this on, and the AI Helper too</param>
         internal AiTranscriptSender(
             Func<string> getFolder,
             Func<string> getHost,
@@ -89,7 +89,7 @@ namespace Bloom.AiChat
             _isWanted = isWanted;
         }
 
-        /// <summary>Whether the person has turned this on.</summary>
+        /// <summary>Whether the person has turned this on, and the AI Helper too.</summary>
         internal bool IsWanted => _isWanted();
 
         /// <summary>

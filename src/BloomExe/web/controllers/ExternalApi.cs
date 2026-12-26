@@ -328,8 +328,8 @@ namespace Bloom.web.controllers
             );
 
             // GET the words that the user pastes into their own AI so that it can work on the books in
-            // this collection (see ConnectMyAi). The AI Helper sidebar copies them, and connect-my-ai's
-            // bloom.mjs prints them. This needs the same subscription as the sidebar.
+            // this collection (see ConnectMyAi). The AI Helper sidebar copies them. This needs the same
+            // subscription as the sidebar, and it is off when that is.
             apiHandler.RegisterEndpointHandler(
                 "external/connect-my-ai",
                 request =>
@@ -502,6 +502,13 @@ namespace Bloom.web.controllers
             bool inTeamCollection
         )
         {
+            if (!AiChatApi.IsTurnedOn)
+            {
+                request.Failed(
+                    "The AI Helper, with which a person uses their own AI on their books, is an experimental feature, and it is turned off. A person can turn it on in Bloom: click Settings in the Collections tab, then Experimental, and tick AI Helper."
+                );
+                return;
+            }
             // The AI Helper sidebar is off there for the same reason (see AiChatApi).
             if (inTeamCollection)
             {

@@ -72,9 +72,13 @@ namespace BloomTests.AiChat
             protected override void HandleOutput(JObject line) { }
         }
 
+        private string _featuresBefore;
+
         [SetUp]
         public void Setup()
         {
+            _featuresBefore = Settings.Default.EnabledExperimentalFeatures;
+            TurnOn(true);
             _webSocketServer = new BloomWebSocketServer();
             _bookSelection = new BookSelection();
             _handler = new BloomApiHandler(_bookSelection);
@@ -147,6 +151,80 @@ namespace BloomTests.AiChat
             _api.Dispose();
             _bookLocks.Dispose();
             _webSocketServer.Dispose();
+            Settings.Default.EnabledExperimentalFeatures = _featuresBefore;
+            Settings.Default.Save();
+        }
+
+        private static void TurnOn(bool isOn) =>
+            ExperimentalFeatures.SetValue(ExperimentalFeatures.kAiHelper, isOn);
+
+        [TestCase("conversation", HttpMethods.Get)]
+        [TestCase("isOpen", HttpMethods.Get)]
+        [TestCase("assistants", HttpMethods.Get)]
+        [TestCase("opened", HttpMethods.Post)]
+        [TestCase("start", HttpMethods.Post)]
+        [TestCase("send", HttpMethods.Post)]
+        public async Task TurnedOff_RefusesEverythingAndDoesNothing(string name, HttpMethods method)
+        {
+            TurnOn(false);
+            UseCollection(null, SubscriptionTier.Pro);
+            _api.Describe = program => throw new ApplicationException("looked for an AI");
+
+            var request = await Send(name, method);
+
+            Assert.That(request.StatusCode, Is.EqualTo(403));
+            Assert.That(_events, Is.Empty);
+            Assert.That(_assistant.Asked, Is.Empty);
+        }
+
+        [Test]
+        public async Task TurnedOff_WhatAnAiWasDoingWhenBloomClosed_IsOfferedWhenItIsOnAgain()
+        {
+            using var work = new InterruptedWork();
+            BeginWork(work);
+            TurnOn(false);
+            await Reopen(work);
+            TurnOn(true);
+            await Reopen(work);
+            Assert.That((string)(await GetMessages()).Single()["undo"], Is.EqualTo("available"));
+        }
+
+        [TestCase(true, 1)]
+        [TestCase(false, 0)]
+        public async Task TurnedOffDuringARequest_TellsAnalyticsNothing(
+            bool isOn,
+            int expectedEvents
+        )
+        {
+            await AskForSomething();
+
+            TurnOn(isOn);
+            _api.Dispose();
+
+            Assert.That(_events.Count, Is.EqualTo(expectedEvents));
+        }
+
+        [TestCase(true, true, true)]
+        [TestCase(true, false, false)]
+        [TestCase(false, true, false)]
+        public void ChatsGoToTheDevelopers_OnlyWhileTheAiHelperIsOnToo(
+            bool isOn,
+            bool sendChats,
+            bool expected
+        )
+        {
+            var before = Settings.Default.SendAiTranscripts;
+            try
+            {
+                Settings.Default.SendAiTranscripts = sendChats;
+                TurnOn(isOn);
+                Assert.That(AiTranscriptSender.Default.IsWanted, Is.EqualTo(expected));
+            }
+            finally
+            {
+                Settings.Default.SendAiTranscripts = before;
+                Settings.Default.Save();
+            }
         }
 
         private async Task<PretendRequestInfo> Send(
