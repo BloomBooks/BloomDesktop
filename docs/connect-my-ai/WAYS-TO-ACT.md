@@ -122,8 +122,8 @@ which shows what reliable driving costs.
 ### Bloom's HTTP API
 
 A program finds Bloom by trying ports 8089, 8092, 8095 and so on, and asking each for `common/instanceInfo`. The reply names
-the open collection and all the ports. On master it does not give Bloom's version, the active tab, or whether the collection is a Team
-Collection. On this branch it gives all three, and also the selected book and the list of `external/` endpoints.
+the open collection and all the ports. On master it does not give the active tab, or whether the collection is a Team
+Collection. On this branch it gives both, and also the selected book and the list of `external/` endpoints.
 
 `external/process-book` finishes a book anywhere on disk, using the open collection's settings, and may rename the folder.
 `external/update-book`, `add-book` and `select-book` keep Bloom's list and memory in step with the disk.
@@ -259,8 +259,8 @@ the installer is not verified.
 ## The scenarios
 
 **These requests are examples that we use as tests. They are not a list of things to build.** The table says which way fits each and what is
-missing from Bloom or the package. "Nothing" means that no code is missing. "Finish" means `bloom.mjs finish`, which needs Bloom 6.5 or
-later when Bloom is open, and the `processBook` command of this branch when it is closed.
+missing from Bloom or the package. "Nothing" means that no code is missing. "Finish" means `bloom.mjs finish`, which needs the
+Bloom of this branch, open or closed.
 
 | Request | Way | Missing today |
 |---|---|---|

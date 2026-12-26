@@ -365,11 +365,6 @@ namespace Bloom.Api
                 {
                     return await ProcessRequestAsync(epRegistration, info, localPathLc);
                 }
-                if (endpointPath.StartsWith(kExternalPrefix, StringComparison.Ordinal))
-                {
-                    WriteMissingExternalEndpointError(info, endpointPath);
-                    return true;
-                }
                 if (exactCount <= appLevelCount)
                 {
                     // There is some history (BL-15716) of a request...specifically api/edit/pageControls/cleanup... (now removed in BL-15934)
@@ -405,35 +400,6 @@ namespace Bloom.Api
         // Endpoints that programs other than Bloom call.
         internal const string kExternalPrefix = "external/";
 
-        /// <summary>
-        /// Tell a program that asked for an external/ endpoint we don't have that there is no such
-        /// thing. Unlike a missing endpoint that Bloom's own code asked for, this is not a bug in
-        /// Bloom: an outside program may be guessing, or written for another version of Bloom, or
-        /// early (these endpoints exist only while a collection is open). So the user hears nothing.
-        /// </summary>
-        private static void WriteMissingExternalEndpointError(
-            IRequestInfo info,
-            string endpointPath
-        )
-        {
-            SIL.Reporting.Logger.WriteEvent($"No such external API endpoint: {endpointPath}");
-            info.ResponseContentType = "application/json";
-            // WriteError also sends this as the HTTP status description, which must be short.
-            info.WriteError(
-                404,
-                Newtonsoft.Json.JsonConvert.SerializeObject(
-                    new
-                    {
-                        error = "No such endpoint",
-                        endpoint = endpointPath.Length > 100
-                            ? endpointPath.Substring(0, 100)
-                            : endpointPath,
-                        help = "GET common/instanceInfo lists externalEndpoints",
-                    }
-                )
-            );
-        }
-
         private static bool ShouldReportMissingApiEndpoint(string endpointPath)
         {
             // There are older books out in the wild in which the src for branding images included
@@ -441,7 +407,11 @@ namespace Bloom.Api
             // Note that this will eventually result in a 404. That's ok because
             // the docs in the wild have `onerror="this.style.display='none'"`,
             // so we don't get the missing image indicator in the preview. See BL-16300.
-            return endpointPath != "branding/image";
+            if (endpointPath == "branding/image")
+                return false;
+            // An outside program may be guessing, or written for another version of Bloom, or early
+            // (these endpoints exist only while a collection is open), so this is no bug in Bloom.
+            return !endpointPath.StartsWith(kExternalPrefix, StringComparison.Ordinal);
         }
 
         private static void ReportMissingApiEndpoint(IRequestInfo info, string localPath)

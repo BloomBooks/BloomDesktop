@@ -279,8 +279,8 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Describe this running Bloom to a program outside it: which version and process it is, its
-        /// ports, and what the user has open. Every Bloom answers this one, so what a newer Bloom adds
+        /// Describe this running Bloom to a program outside it: which process it is, its ports, and
+        /// what the user has open. Every Bloom answers this one, so what a newer Bloom adds
         /// belongs here, where a program can see that a field is missing, rather than in a new endpoint,
         /// since most Blooms answer a call to an endpoint they lack by showing the user a problem.
         /// </summary>
@@ -305,8 +305,6 @@ namespace Bloom.web.controllers
                 new
                 {
                     instanceKind = "running-bloom",
-                    version = Shell.GetShortVersionInfo(),
-                    channel = ApplicationUpdateSupport.ChannelName,
                     // Which external/ endpoints this Bloom has. Empty until a collection is open.
                     externalEndpoints = _apiHandler.GetRegisteredEndpoints(
                         BloomApiHandler.kExternalPrefix

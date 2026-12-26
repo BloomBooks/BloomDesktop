@@ -1,9 +1,6 @@
-using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using Bloom.AiChat;
 using Bloom.Book;
 using BloomTemp;
@@ -29,11 +26,7 @@ namespace BloomTests.AiChat
             _changes = 0;
             _toReadAgain = new List<string>();
             _locks.Changed += () => _changes++;
-            _locks.MustReadAgain += ids =>
-            {
-                lock (_toReadAgain)
-                    _toReadAgain.AddRange(ids);
-            };
+            _locks.MustReadAgain += ids => _toReadAgain.AddRange(ids);
         }
 
         [TearDown]
@@ -62,7 +55,7 @@ namespace BloomTests.AiChat
             Assert.That(api.IsNewsAbout("dog"), Is.True, "its lock ended");
         }
 
-        // 1 and 2 stand for the programs of two AIs that run in terminals. Windows gives no program such an id.
+        // 1 and 2 stand for the programs of two AIs that run in terminals.
         [TestCase(null, 1, null, 1, false, TestName = "IsLockedByAnother_SameProgram")]
         [TestCase(null, 1, null, 2, true, TestName = "IsLockedByAnother_AnotherProgram")]
         [TestCase(null, null, null, 2, false, TestName = "IsLockedByAnother_WeCannotTell")]
@@ -170,51 +163,6 @@ namespace BloomTests.AiChat
 
             Assert.That(_locks.All.Select(l => l.Id), Is.EqualTo(new[] { "dog" }));
             Assert.That(_toReadAgain, Is.EqualTo(new[] { "cat" }));
-        }
-
-        [Test]
-        public void ProgramOfTheAiEnds_EndsItsLock()
-        {
-            // A program that waits for input that never comes.
-            using var program = Process.Start(
-                new ProcessStartInfo("cmd.exe", "/c pause")
-                {
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true,
-                }
-            );
-            Lock("cat", processId: program.Id);
-            Lock("dog");
-            Assert.That(_locks.All.Count, Is.EqualTo(2), "sanity check");
-
-            program.Kill();
-
-            Assert.That(
-                SpinWait.SpinUntil(() => _locks.All.Count == 1, TimeSpan.FromSeconds(20)),
-                Is.True,
-                "the lock should end with the program"
-            );
-            Assert.That(_locks.All.Single().Id, Is.EqualTo("dog"));
-            Assert.That(
-                SpinWait.SpinUntil(
-                    () =>
-                    {
-                        lock (_toReadAgain)
-                            return _toReadAgain.Contains("cat");
-                    },
-                    TimeSpan.FromSeconds(20)
-                ),
-                Is.True
-            );
-        }
-
-        [Test]
-        public void ProgramOfTheAiIsGoneAlready_LocksAllTheSame()
-        {
-            // Windows gives a process an id that is a multiple of four.
-            Assert.That(Lock("cat", processId: 3), Is.True);
-            Assert.That(_locks.All.Count, Is.EqualTo(1));
         }
 
         [Test]

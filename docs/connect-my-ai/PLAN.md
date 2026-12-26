@@ -201,7 +201,7 @@ below.
 - `external/process-book` now works from any tab, except on a book that is open in the Edit or Publish tab. On master it needs the
   Collection tab.
 - Neither `processBook` nor `external/process-book` says whether the text fits. The package's `check-fit.mjs` measures that.
-- `common/instanceInfo` now also gives Bloom's version, its `external/` endpoints, the active tab, the selected book, and whether the
+- `common/instanceInfo` now also gives Bloom's `external/` endpoints, the active tab, the selected book, and whether the
   collection is a Team Collection.
 - A call to an `external/` endpoint that does not exist now gets a 404 reply and shows the person nothing. On master, developer, alpha
   and beta builds show a dialog.

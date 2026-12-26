@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using Bloom.Book;
-using SIL.Reporting;
 
 namespace Bloom.AiChat
 {
@@ -22,9 +20,8 @@ namespace Bloom.AiChat
         /// </summary>
         public string ChatId;
 
-        // The program of an AI that runs somewhere else, if we know it, so that the lock ends with it.
+        // The program of an AI that runs somewhere else, if we know it, so that we can tell two of them apart.
         internal int? ProcessId;
-        internal Process Program;
     }
 
     /// <summary>
@@ -33,8 +30,8 @@ namespace Bloom.AiChat
     ///
     /// The AI says when it begins with a book (external/lock-book), and ends the lock when it has Bloom
     /// read the book again (external/update-book). A lock also ends when the person says so, when the
-    /// turn or the conversation of the sidebar's AI ends, when the program of another AI ends, and with
-    /// the collection, since we keep the list only here.
+    /// turn or the conversation of the sidebar's AI ends, and with the collection, since we keep the list
+    /// only here. When an AI that runs somewhere else ends without a word, the person takes the book back.
     /// </summary>
     public class BookLocks : IDisposable
     {
@@ -164,37 +161,19 @@ namespace Bloom.AiChat
                 {
                     _takenBack.Remove(id);
                     Remove(l => l.Id == id);
-                    var bookLock = new BookLock
-                    {
-                        Id = id,
-                        FolderPath = folderPath,
-                        ChatId = chatId,
-                        ProcessId = processId,
-                    };
-                    _locks.Add(bookLock);
-                    if (processId != null)
-                        EndWithProgram(bookLock, processId.Value);
+                    _locks.Add(
+                        new BookLock
+                        {
+                            Id = id,
+                            FolderPath = folderPath,
+                            ChatId = chatId,
+                            ProcessId = processId,
+                        }
+                    );
                 }
             }
             Changed?.Invoke();
             return true;
-        }
-
-        /// <summary>Have a lock end when a program does.</summary>
-        private void EndWithProgram(BookLock bookLock, int processId)
-        {
-            try
-            {
-                bookLock.Program = Process.GetProcessById(processId);
-                bookLock.Program.Exited += (sender, args) => Release(l => l == bookLock);
-                // This raises the event at once if the program has ended already.
-                bookLock.Program.EnableRaisingEvents = true;
-            }
-            catch (Exception e)
-            {
-                // It ended before we looked, or we may not watch it. The person can still take the book back.
-                Logger.WriteError("Could not watch the AI's program", e);
-            }
         }
 
         /// <summary>
@@ -248,11 +227,7 @@ namespace Bloom.AiChat
         private List<BookLock> Remove(Func<BookLock, bool> which)
         {
             var removed = _locks.Where(which).ToList();
-            foreach (var bookLock in removed)
-            {
-                _locks.Remove(bookLock);
-                bookLock.Program?.Dispose();
-            }
+            _locks.RemoveAll(removed.Contains);
             return removed;
         }
 

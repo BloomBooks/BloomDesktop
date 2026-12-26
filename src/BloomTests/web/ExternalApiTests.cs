@@ -51,7 +51,7 @@ namespace BloomTests.web
         }
 
         [Test]
-        public async Task MissingExternalEndpoint_Answers404WithJson_AndReportsNothing()
+        public async Task MissingExternalEndpoint_Answers404_AndReportsNothing()
         {
             var handler = new BloomApiHandler(new BookSelection());
             handler.RegisterEndpointHandler("external/real", r => r.PostSucceeded(), false);
@@ -64,7 +64,6 @@ namespace BloomTests.web
             await handler.ProcessRequestAsync(request, "api/external/guess");
 
             Assert.That(request.StatusCode, Is.EqualTo(404));
-            Assert.That(request.StatusDescription, Does.Contain("\"endpoint\":\"external/guess\""));
             Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
             Assert.That(
                 handler.GetRegisteredEndpoints("external/"),
