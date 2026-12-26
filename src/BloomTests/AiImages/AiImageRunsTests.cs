@@ -5,6 +5,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using Bloom.AiImages;
+using Bloom.Book;
 using Bloom.CLI;
 using Bloom.SafeXml;
 using Bloom.web.controllers;
@@ -385,7 +386,10 @@ namespace BloomTests.AiImages
             );
 
         private static SafeXmlElement ImgOf(Bloom.Book.Book book, string pageId) =>
-            book.OurHtmlDom.SelectSingleNode($"//div[@id='{pageId}']//img");
+            ImgOf(book.OurHtmlDom, pageId);
+
+        private static SafeXmlElement ImgOf(HtmlDom dom, string pageId) =>
+            dom.SelectSingleNode($"//div[@id='{pageId}']//img");
 
         private static void AssertRefusedAsChanged(Bloom.Book.Book book, string resultId)
         {
@@ -459,6 +463,67 @@ namespace BloomTests.AiImages
             ImgOf(book, kPage2).RemoveAttribute("style");
             MakePicture(reply.Applied.Single().NewFile, Color.Green);
             AssertRefusedAsChanged(book, "abc");
+        }
+
+        [Test]
+        public void ApplyReplacements_BookCannotBeSaved_SaysSo_AndKeepsTheFilesThatItNames()
+        {
+            // Bloom deletes a picture with such a name once the book no longer uses it.
+            SetDom(
+                $@"<div class='bloom-page numberedPage' id='{kPage1}'><div class='marginBox'>
+                    <div class='bloom-imageContainer'><img src='ai-image1.png'/></div></div></div>"
+            );
+            MakePicture("ai-image1.png", Color.Red);
+            MakeResult("abc", kPage1 + ":0", Color.Black);
+            var oldPicture = Path.Combine(BookFolder, "ai-image1.png");
+            AiImageEditorApi.CommitReply Commit(Bloom.Book.Book book) =>
+                AiImageEditorApi.ApplyReplacements(
+                    book,
+                    new List<AiImageEditorApi.CommitReplacement>
+                    {
+                        new AiImageEditorApi.CommitReplacement
+                        {
+                            incomingId = kPage1 + ":0",
+                            resultId = "abc",
+                        },
+                    },
+                    currentPageId: null
+                );
+
+            _storage.Setup(storage => storage.Save()).Throws(new UnauthorizedAccessException());
+            var reply = Commit(CreateBook());
+
+            Assert.That(reply.ok, Is.False);
+            Assert.That(reply.appliedCount, Is.EqualTo(0));
+            Assert.That(reply.results.Single().ok, Is.False);
+            Assert.That(reply.results.Single().error, Does.Contain("could not save"));
+            Assert.That(RobustFile.Exists(oldPicture), Is.True);
+
+            // The same commit when the book can be saved, to see that the old picture then goes.
+            ImgOf(_bookDom, kPage1).SetAttribute("src", "ai-image1.png");
+            _storage.Setup(storage => storage.Save());
+            Assert.That(Commit(CreateBook()).ok, Is.True);
+            Assert.That(RobustFile.Exists(oldPicture), Is.False);
+        }
+
+        [Test]
+        public void Apply_ReadOnlyBook_IsRefusedAtOnce()
+        {
+            var book = MakeBookWithPictures();
+            MakeResult("abc", kPage1 + ":0", Color.Black, source: Shown(book, kPage1 + ":0"));
+            var htm = book.GetPathHtmlFile();
+            File.SetAttributes(htm, FileAttributes.ReadOnly);
+            try
+            {
+                var refusal = Assert.Throws<AiImageRuns.RefusedException>(() =>
+                    AiImageRuns.Apply(book, new List<string> { "abc" })
+                );
+                Assert.That(refusal.Message, Does.Contain("cannot write"));
+            }
+            finally
+            {
+                File.SetAttributes(htm, FileAttributes.Normal); // so that TearDown can delete it
+            }
         }
 
         [Test]

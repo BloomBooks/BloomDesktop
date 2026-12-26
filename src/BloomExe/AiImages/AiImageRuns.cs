@@ -576,6 +576,11 @@ namespace Bloom.AiImages
         {
             if (resultIds == null || resultIds.Count == 0)
                 throw new RefusedException("Say which results to put into the book.");
+            // Bloom would show a dialog about it, which nobody sees when Bloom has no window.
+            if (SIL.IO.RobustIO.IsFileLocked(book.GetPathHtmlFile()))
+                throw new RefusedException(
+                    "Bloom cannot write to this book's .htm file. It is read-only, or some program has it open."
+                );
             var workingFolder = Path.Combine(book.FolderPath, AiImageEditorApi.kWorkingFolderName);
             // Listing the images renders the cropped ones.
             AiImageEditorApi.EmptyTheCroppedViewFolder(workingFolder);
