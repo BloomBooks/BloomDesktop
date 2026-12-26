@@ -37,6 +37,9 @@ namespace Bloom.AiChat
         /// </summary>
         public List<string> books = new List<string>();
 
+        /// <summary>See AiBookChanges.AnotherAiWorked.</summary>
+        public bool anotherAiWorked;
+
         /// <summary>
         /// Whether we have recorded what the AI did, after Bloom had closed. What has changed since then is not the AI's, but
         /// the person has not seen the offer to undo its work.
@@ -72,6 +75,12 @@ namespace Bloom.AiChat
         // Whether the file, if there is one, is about our AI, or about one whose Bloom has closed.
         private bool _workUnderwayIsOurs;
         private readonly object _workUnderwayLock = new object();
+
+        /// <summary>
+        /// Whether an AI that is not the sidebar's had a book locked while ours did its latest work. A snapshot keeps the
+        /// state of all the books, so what that one did can then be among what ours recorded as its own.
+        /// </summary>
+        public bool AnotherAiWorked { get; private set; }
 
         // Recording is done one at a time, because Stop and the end of the turn can come together.
         private readonly object _recordingLock = new object();
@@ -111,7 +120,7 @@ namespace Bloom.AiChat
                     latestSnapshot = _latestSnapshot,
                 };
                 _workUnderwayIsOurs = true;
-                SaveWorkUnderway();
+                NoteLockedBooks();
             }
         }
 
@@ -140,6 +149,8 @@ namespace Bloom.AiChat
                     .All.Where(l => l.ChatId == _workUnderway.chatId)
                     .Select(l => Path.GetFileName(l.FolderPath))
                     .ToList();
+                _workUnderway.anotherAiWorked |= _bookLocks.All.Any(l => l.ChatId == null);
+                AnotherAiWorked = _workUnderway.anotherAiWorked;
                 SaveWorkUnderway();
             }
         }
@@ -207,6 +218,7 @@ namespace Bloom.AiChat
                 return null;
             _workUnderwayIsOurs = true;
             _latestSnapshot = work.latestSnapshot;
+            AnotherAiWorked = work.anotherAiWorked;
             var before = SnapshotTool.List(_collectionSettings.FolderPath, work.chatId);
             // If another AI has recorded the state of the books since, what has changed after that can be its work.
             if ((bool?)before.LastOrDefault()?["byOther"] != false)

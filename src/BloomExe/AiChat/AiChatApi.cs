@@ -1432,14 +1432,7 @@ namespace Bloom.AiChat
             var lastRestored = newOnes.FindLastIndex(s => (string)s["kind"] == "restored");
             if (lastRestored >= 0)
             {
-                foreach (
-                    var message in _messages
-                        .Where(m => m.undo != null && m.undo != "undone")
-                        .ToList()
-                )
-                {
-                    SetUndo(message, null);
-                }
+                TakeUndoButtonsAway();
                 newOnes = newOnes.Skip(lastRestored + 1).ToList();
             }
             var firstDone = newOnes.FirstOrDefault(s =>
@@ -1447,6 +1440,12 @@ namespace Bloom.AiChat
             );
             if (firstDone == null)
                 return;
+            if (_bookChanges.AnotherAiWorked)
+            {
+                // Any of these buttons would put back this work too, and with it the other AI's.
+                TakeUndoButtonsAway();
+                return;
+            }
             // When the person pressed Stop, the AI may have changed something and not said so. What it did
             // say must not get this button, since it reports something else, such as what it was about
             // to do.
@@ -1468,6 +1467,14 @@ namespace Bloom.AiChat
             report.Work = _requests.Latest ?? DescribeRequest();
             report.undo = "available";
             AddOrUpdate(report);
+        }
+
+        private void TakeUndoButtonsAway()
+        {
+            foreach (
+                var message in _messages.Where(m => m.undo != null && m.undo != "undone").ToList()
+            )
+                SetUndo(message, null);
         }
 
         /// <summary>What to call these books at the start of a sentence.</summary>

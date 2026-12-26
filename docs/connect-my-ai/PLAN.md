@@ -133,7 +133,8 @@ book again, neither the person nor Bloom can change it, and the person can take 
 
 **Decided: no Undo for work that two AIs do at once.** `snapshot.mjs` keeps the state of the whole collection. When an AI in a
 terminal saves one while the AI Helper's AI is in the middle of a book, that half of the work is recorded as the other AI's, or as the
-person's, and the AI Helper offers no Undo for it. Nothing is lost: the earlier snapshot can still be put back by its number. We built a
+person's, and the AI Helper offers no Undo for it. Neither does it when another AI had a book locked while its own AI worked, because
+an Undo could then put back that AI's work too. Nothing is lost: the earlier snapshot can still be put back by its number. We built a
 way for each AI's snapshots to leave out the books that another AI has locked, and took it out again, because we know of nobody who works this way and
 it cost several hundred lines. Two snapshot commands on one collection do wait for each other, and an AI in a terminal must
 name the chat whose work it wants to undo.

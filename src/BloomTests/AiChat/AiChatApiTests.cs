@@ -772,6 +772,55 @@ namespace BloomTests.AiChat
             Assert.That((string)(await GetMessages()).Single()["undo"], Is.Null);
         }
 
+        [TestCase(true, TestName = "OfferUndo_AnotherAiHadABookLockedAtTheStart_IsNotOffered")]
+        [TestCase(false, TestName = "OfferUndo_AnotherAiLockedABookMeanwhile_IsNotOffered")]
+        public async Task OfferUndo_AnotherAiWorkedAtTheSameTime_IsNotOffered(bool atTheStart)
+        {
+            using var work = new InterruptedWork();
+            UseCollection(null, SubscriptionTier.Pro, work.SettingsFile);
+            void LockForAnother() =>
+                _bookLocks.Lock(new[] { ("dog", Path.Combine(work.Collection, "dog")) }, null);
+            var changes = _api.BookChangesForTests;
+            changes.NoteStartOfWork("chat", "codex");
+            _api.OnText(_assistant, "a", "Done");
+            _api.OfferUndo(Snapshots("before", "done"), kNoBooks);
+            async Task<string[]> GetUndos() =>
+                (await GetMessages()).Select(m => (string)m["undo"]).ToArray();
+            Assert.That(await GetUndos(), Is.EqualTo(new[] { "available" }), "sanity check");
+
+            if (atTheStart)
+                LockForAnother();
+            changes.NoteStartOfWork("chat", "codex");
+            if (!atTheStart)
+                LockForAnother();
+            _bookLocks.ReleaseToReadAgain("dog");
+            _api.OnText(_assistant, "b", "Done again");
+            _api.OfferUndo(Snapshots("before", "done", "before", "done"), kNoBooks);
+            Assert.That(
+                await GetUndos(),
+                Is.EqualTo(new string[] { null, null }),
+                "the earlier one would put back the later work too"
+            );
+
+            changes.NoteStartOfWork("chat", "codex");
+            _api.OnText(_assistant, "c", "Done alone");
+            _api.OfferUndo(
+                Snapshots("before", "done", "before", "done", "before", "done"),
+                kNoBooks
+            );
+            Assert.That((await GetUndos()).Last(), Is.EqualTo("available"));
+        }
+
+        [Test]
+        public async Task ClosedWhileTwoAisWereChangingBooks_OffersNothing()
+        {
+            using var work = new InterruptedWork();
+            BeginWork(work);
+            _bookLocks.Lock(new[] { ("dog", Path.Combine(work.Collection, "dog")) }, null);
+            await Reopen(work);
+            Assert.That(await GetMessages(), Is.Empty);
+        }
+
         [Test]
         public async Task OfferUndo_AiPutThingsBack_TakesTheEarlierButtonsAway()
         {
