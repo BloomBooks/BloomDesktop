@@ -44,13 +44,8 @@ function makeCollectionWithBook(): { collection: string; book: string } {
         Path.join(book, `${BOOK_TITLE}.htm`),
         `<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="Generator" content="Bloom"/><meta name="BloomFormatVersion" content="2.1"/><title>${BOOK_TITLE}</title></head><body>
 <div id="bloomDataDiv"><div data-book="contentLanguage1" lang="*">en</div><div data-book="bookTitle" lang="en"><p>${BOOK_TITLE}</p></div></div>
-<div class="bloom-page numberedPage customPage A5Portrait bloom-monolingual" id="${randomUUID()}" data-page-number="1" lang=""><div class="marginBox"><div class="split-pane-component-inner"><div class="bloom-translationGroup bloom-trailingElement"><div class="bloom-editable normal-style" lang="en" contenteditable="true"><p>Hello.</p></div></div></div></div></div>
+<div class="bloom-page numberedPage customPage A5Portrait" id="${randomUUID()}"><div class="marginBox"></div></div>
 </body></html>`,
-        "utf8",
-    );
-    fs.writeFileSync(
-        Path.join(book, "meta.json"),
-        JSON.stringify({ bookInstanceId: randomUUID(), title: BOOK_TITLE }),
         "utf8",
     );
     return { collection, book };

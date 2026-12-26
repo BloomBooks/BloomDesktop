@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -8,6 +7,7 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Properties;
 using Bloom.TeamCollection;
+using Bloom.web.controllers;
 using Bloom.WebLibraryIntegration;
 using CommandLine;
 using L10NSharp;
@@ -39,28 +39,18 @@ namespace Bloom.CLI
         internal class BookResult
         {
             /// <summary>The folder we were given.</summary>
-            [JsonProperty("bookFolder")]
             public string BookFolder;
 
-            [JsonProperty("ok")]
-            public bool Ok;
+            public bool Ok => Error == null;
 
             /// <summary>Why the book was not processed, or null.</summary>
-            [JsonProperty("error")]
             public string Error;
 
             /// <summary>Where the book is now: saving a book renames its folder to match its title.</summary>
-            [JsonProperty("newBookFolder")]
             public string NewBookFolder;
 
-            [JsonProperty("htmPath")]
             public string HtmPath;
-
-            [JsonProperty("pages")]
             public int Pages;
-
-            [JsonProperty("seconds")]
-            public double Seconds;
         }
 
         /// <summary>
@@ -107,8 +97,9 @@ namespace Bloom.CLI
             var allOk = results.Count > 0 && results.All(r => r.Ok);
             output.WriteLine(
                 JsonConvert.SerializeObject(
-                    new { ok = allOk, books = results },
-                    Formatting.Indented
+                    new { Ok = allOk, Books = results },
+                    Formatting.Indented,
+                    CollectionSettingsApi.kCamelCaseSettings
                 )
             );
             return allOk ? 0 : 1;
@@ -135,9 +126,9 @@ namespace Bloom.CLI
                 void Fail(string why) =>
                     failures.Add(new BookResult { BookFolder = folder, Error = why });
 
-                var isCollection = CollectionSettings.GetSettingsFilePath(folder) != null;
+                var settingsPath = CollectionSettings.GetSettingsFilePath(folder);
                 var books = (
-                    isCollection ? Directory.EnumerateDirectories(folder) : new[] { folder }
+                    settingsPath == null ? new[] { folder } : Directory.EnumerateDirectories(folder)
                 )
                     .Where(CommandLineBookUploader.IsBookFolder)
                     .ToList();
@@ -146,8 +137,9 @@ namespace Bloom.CLI
                     Fail("there is no book here, and no collection with books");
                     continue;
                 }
-                var collectionFolder = isCollection ? folder : Path.GetDirectoryName(folder);
-                var settingsPath = CollectionSettings.GetSettingsFilePath(collectionFolder);
+                settingsPath ??= CollectionSettings.GetSettingsFilePath(
+                    Path.GetDirectoryName(folder)
+                );
                 if (settingsPath == null)
                 {
                     Fail("there is no .bloomCollection file beside this book's folder");
@@ -155,7 +147,9 @@ namespace Bloom.CLI
                 }
                 if (
                     RobustFile.Exists(
-                        TeamCollectionManager.GetTcLinkPathFromLcPath(collectionFolder)
+                        TeamCollectionManager.GetTcLinkPathFromLcPath(
+                            Path.GetDirectoryName(settingsPath)
+                        )
                     )
                 )
                 {
@@ -192,7 +186,7 @@ namespace Bloom.CLI
                     results.Add(new BookResult { BookFolder = folder, Error = why });
             }
 
-            if (CollectionLock.IsOpenInAnotherBloom(settingsPath))
+            if (new CollectionLock(settingsPath).IsOpenInAnotherBloom())
             {
                 FailAll(kOpenInBloom);
                 return;
@@ -238,7 +232,6 @@ namespace Bloom.CLI
         private static BookResult ProcessOneBook(ProjectContext projectContext, string folder)
         {
             var result = new BookResult { BookFolder = folder, NewBookFolder = folder };
-            var timer = Stopwatch.StartNew();
             try
             {
                 // We already know that this is not a Team Collection, so there is no checkout to respect.
@@ -258,8 +251,7 @@ namespace Bloom.CLI
                 }
                 // ProcessBook does not throw when it finds that the book itself has errors.
                 var bookErrors = book.CheckForErrors();
-                result.Ok = string.IsNullOrEmpty(bookErrors);
-                if (!result.Ok)
+                if (!string.IsNullOrEmpty(bookErrors))
                     result.Error =
                         "Bloom found errors in the book, so it did not lay out the pages: "
                         + bookErrors;
@@ -269,7 +261,6 @@ namespace Bloom.CLI
                 SIL.Reporting.Logger.WriteError("processBook failed for " + folder, e);
                 result.Error = e.Message;
             }
-            result.Seconds = Math.Round(timer.Elapsed.TotalSeconds, 1);
             return result;
         }
     }

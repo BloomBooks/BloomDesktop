@@ -4,6 +4,7 @@ using System.Linq;
 using Bloom.CLI;
 using Bloom.Collection;
 using BloomTemp;
+using BloomTests.TeamCollection;
 using NUnit.Framework;
 using SIL.IO;
 
@@ -44,16 +45,7 @@ namespace BloomTests.CLI
                     "somewhere"
                 );
             foreach (var book in books)
-                MakeBook(folder, book);
-            return folder;
-        }
-
-        private static string MakeBook(string parent, string name)
-        {
-            var folder = Path.Combine(parent, name);
-            Directory.CreateDirectory(folder);
-            RobustFile.WriteAllText(Path.Combine(folder, "meta.json"), "{}");
-            RobustFile.WriteAllText(Path.Combine(folder, name + ".htm"), "<html/>");
+                SyncAtStartupTests.MakeFakeBook(folder, book, "");
             return folder;
         }
 
@@ -93,7 +85,6 @@ namespace BloomTests.CLI
             );
 
             Assert.That(failures.Single().Error, Does.Contain("Team Collection"));
-            Assert.That(failures.Single().Ok, Is.False);
             Assert.That(found.Values.Single().Single(), Does.EndWith("One"));
         }
 
@@ -107,7 +98,7 @@ namespace BloomTests.CLI
                 {
                     Path.Combine(_root.FolderPath, "Missing"),
                     MakeCollection("Empty", false),
-                    MakeBook(_root.FolderPath, "Staging"),
+                    SyncAtStartupTests.MakeFakeBook(_root.FolderPath, "Staging", ""),
                 },
                 failures
             );
@@ -127,40 +118,19 @@ namespace BloomTests.CLI
         }
 
         [Test]
-        public void IsOpenInAnotherBloom_TrueOnlyWhileSomebodyHasTheFileLocked()
-        {
-            var settings = Path.Combine(MakeCollection("Mine", false), "Mine.bloomCollection");
-            Assert.That(
-                CollectionLock.IsOpenInAnotherBloom(settings),
-                Is.False,
-                "nobody has it yet"
-            );
-            var otherBloom = new CollectionLock(settings);
-            otherBloom.Lock();
-            try
-            {
-                Assert.That(CollectionLock.IsOpenInAnotherBloom(settings), Is.True);
-            }
-            finally
-            {
-                otherBloom.Unlock();
-            }
-            Assert.That(CollectionLock.IsOpenInAnotherBloom(settings), Is.False);
-        }
-
-        [Test]
-        public void IsSharedWithAnotherBloom_LeavesOutOurOwnLock_AndKeepsIt()
+        public void IsOpenInAnotherBloom_LeavesOutOurOwnLock_AndKeepsIt()
         {
             var settings = Path.Combine(MakeCollection("Mine", false), "Mine.bloomCollection");
             var ours = new CollectionLock(settings);
             var theirs = new CollectionLock(settings);
+            Assert.That(ours.IsOpenInAnotherBloom(), Is.False, "nobody has it yet");
             ours.Lock();
             try
             {
-                Assert.That(ours.IsSharedWithAnotherBloom(), Is.False);
-                Assert.That(CollectionLock.IsOpenInAnotherBloom(settings), Is.True, "still locked");
+                Assert.That(ours.IsOpenInAnotherBloom(), Is.False);
+                Assert.That(theirs.IsOpenInAnotherBloom(), Is.True, "we still have it locked");
                 theirs.Lock();
-                Assert.That(ours.IsSharedWithAnotherBloom(), Is.True);
+                Assert.That(ours.IsOpenInAnotherBloom(), Is.True);
             }
             finally
             {
