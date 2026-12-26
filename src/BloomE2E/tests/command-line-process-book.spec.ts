@@ -6,14 +6,15 @@
 // another program can read.
 
 import { expect, test } from "@playwright/test";
-import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { deleteFolderOnceLetGo } from "../fixtures/deleteTempFolder";
-import { writeNewCollection } from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
-import { runBloomCommand } from "../helpers/commandLine";
+import {
+    makeCollectionWithBook,
+    runBloomCommand,
+} from "../helpers/commandLine";
 import { fingerprintFolder } from "../helpers/files";
 
 // With letters that Windows' old code pages lack, which must get through the command's output.
@@ -29,35 +30,9 @@ test.afterEach(async () => {
     await deleteFolderOnceLetGo(workFolder, slowed(30000));
 });
 
-/**
- * Make a collection holding a book of one page, as an AI would write it: straight to disk, with no
- * front or back matter. Returns the two folders.
- */
-function makeCollectionWithBook(): { collection: string; book: string } {
-    const collection = writeNewCollection(workFolder, {
-        name: "command-line",
-        languages: ["en"],
-    });
-    const book = Path.join(collection, BOOK_TITLE);
-    fs.mkdirSync(book);
-    fs.writeFileSync(
-        Path.join(book, `${BOOK_TITLE}.htm`),
-        `<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="Generator" content="Bloom"/><meta name="BloomFormatVersion" content="2.1"/><title>${BOOK_TITLE}</title></head><body>
-<div id="bloomDataDiv"><div data-book="contentLanguage1" lang="*">en</div><div data-book="bookTitle" lang="en"><p>${BOOK_TITLE}</p></div></div>
-<div class="bloom-page numberedPage customPage A5Portrait" id="${randomUUID()}"><div class="marginBox"></div></div>
-</body></html>`,
-        "utf8",
-    );
-    fs.writeFileSync(
-        Path.join(book, "meta.json"),
-        JSON.stringify({ bookInstanceId: randomUUID(), title: BOOK_TITLE }),
-    );
-    return { collection, book };
-}
-
 test("processBook finishes a book, but not while its collection is open", async () => {
     test.setTimeout(slowed(240000));
-    const { collection, book } = makeCollectionWithBook();
+    const { collection, book } = makeCollectionWithBook(workFolder, BOOK_TITLE);
     const htm = Path.join(book, `${BOOK_TITLE}.htm`);
     const processCollection = (withoutConsole: boolean) =>
         runBloomCommand(workFolder, ["processBook", collection], {
