@@ -180,6 +180,9 @@ export const AiChatSettings: React.FunctionComponent<{
             )}
             {props.chosen && <SendTranscripts />}
             <AnotherAi />
+            <CopiesForUndo
+                aiIsBusy={props.status !== "idle" && props.status !== "off"}
+            />
         </div>
     );
 };
@@ -327,6 +330,105 @@ const AnotherAi: React.FunctionComponent = () => {
                 gemini.google.com, claude.ai and chatgpt.com cannot reach the
                 books on your computer.
             </Explanation>
+        </div>
+    );
+};
+
+// Shows how much space the copies for Undo take, of all collections, and lets the person delete them.
+const CopiesForUndo: React.FunctionComponent<{ aiIsBusy: boolean }> = (
+    props,
+) => {
+    // The size is null when there are none. Undefined until Bloom has worked it out.
+    const [copies, setCopies] = React.useState<{
+        size: string | null;
+        problem?: string | null;
+    }>();
+    const [step, setStep] = React.useState<"rest" | "asking" | "deleting">(
+        "rest",
+    );
+    // An effect, because this gets the initial state from outside of React.
+    useMountEffect(() =>
+        get("aiChat/undoCopies", (result) => setCopies(result.data)),
+    );
+
+    const deleteCopies = async () => {
+        setStep("deleting");
+        const result = await postJson("aiChat/deleteUndoCopies", {});
+        if (result) setCopies(result.data);
+        setStep("rest");
+    };
+
+    let text = "Bloom is working out how much space they use…";
+    if (step === "deleting") text = "Deleting…";
+    else if (copies)
+        text = copies.size
+            ? `Copies for Undo use ${copies.size} on this computer.`
+            : "There are no copies for Undo on this computer.";
+
+    return (
+        <div
+            data-testid="ai-chat-undo-copies"
+            css={css`
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 8px;
+                margin-top: 8px;
+                padding-top: 20px;
+                border-top: 1px solid ${kChatBorder};
+            `}
+        >
+            <Heading>Copies for Undo</Heading>
+            <Explanation>{text}</Explanation>
+            {copies?.problem && step === "rest" && (
+                <div
+                    role="alert"
+                    css={css`
+                        color: ${kChatProblemText};
+                    `}
+                >
+                    {copies.problem}
+                </div>
+            )}
+            {copies?.size && step === "rest" && (
+                <Button
+                    size="small"
+                    variant="outlined"
+                    data-testid="ai-chat-delete-copies"
+                    disabled={props.aiIsBusy}
+                    onClick={() => setStep("asking")}
+                >
+                    Delete copies
+                </Button>
+            )}
+            {step === "asking" && (
+                <>
+                    <div>
+                        You will not be able to undo anything that the AI has
+                        done up to now, in any collection. Your books stay as
+                        they are.
+                    </div>
+                    <div
+                        css={css`
+                            display: flex;
+                            gap: 8px;
+                        `}
+                    >
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            data-testid="ai-chat-confirm-delete-copies"
+                            disabled={props.aiIsBusy}
+                            onClick={deleteCopies}
+                        >
+                            Delete
+                        </Button>
+                        <Button size="small" onClick={() => setStep("rest")}>
+                            Cancel
+                        </Button>
+                    </div>
+                </>
+            )}
         </div>
     );
 };

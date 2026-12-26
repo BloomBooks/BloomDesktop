@@ -122,6 +122,30 @@ namespace Bloom.AiChat
                 .Select(b => (string)b["book"])
                 .ToList();
 
+        /// <summary>How many bytes the copies of all collections take on the disk. This can take seconds.</summary>
+        public static long MeasureCopies()
+        {
+            if (!Directory.Exists(StoresFolder))
+                return 0;
+            // What a link leads to is not ours.
+            var ownOnly = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
+            var withSubfolders = new EnumerationOptions
+            {
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                RecurseSubdirectories = true,
+            };
+            return new DirectoryInfo(StoresFolder)
+                .EnumerateDirectories("*", ownOnly)
+                .Sum(store => store.EnumerateFiles("*", withSubfolders).Sum(file => file.Length));
+        }
+
+        /// <summary>
+        /// Delete the copies of all collections, except those that a snapshot command is using, perhaps of another AI. Returns
+        /// of how many collections those are. The books stay as they are.
+        /// </summary>
+        public static int DeleteCopies() =>
+            (int)JObject.Parse(RunToolOrThrow("snapshot/delete-copies.mjs"))["inUse"];
+
         /// <summary>Have this Bloom read again some books that changed on the disk.</summary>
         public static void Refresh(IReadOnlyCollection<string> bookFolders)
         {

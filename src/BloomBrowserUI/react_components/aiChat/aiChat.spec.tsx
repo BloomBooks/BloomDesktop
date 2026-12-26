@@ -513,6 +513,78 @@ describe("AiChatSettings", () => {
         },
     );
 
+    describe("copies for Undo", () => {
+        const showCopies = (size: string | null, status: AiChatStatus) => {
+            vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([
+                false,
+                vi.fn(),
+            ]);
+            vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+                if (url === "aiChat/undoCopies")
+                    callback({ data: { size } } as never);
+            });
+            const postJson = vi.spyOn(bloomApi, "postJson").mockResolvedValue({
+                data: { size: null, problem: null },
+            } as never);
+            const page = show(
+                <AiChatSettings
+                    chosen="claude"
+                    chosenAccount=""
+                    models={{ models: [], model: "", thinking: "" }}
+                    status={status}
+                    choose={vi.fn()}
+                />,
+            );
+            const find = (testId: string) =>
+                page.querySelector<HTMLButtonElement>(
+                    `[data-testid="${testId}"]`,
+                );
+            return { page, postJson, find };
+        };
+
+        it("are deleted only after the person has confirmed it, and then the size is that of what is left", async () => {
+            const { page, postJson, find } = showCopies("1.2 GB", "idle");
+            expect(find("ai-chat-undo-copies")!.textContent).toContain(
+                "1.2 GB",
+            );
+            act(() => find("ai-chat-delete-copies")!.click());
+            expect(find("ai-chat-delete-copies")).toBeNull();
+            act(() =>
+                Array.from(page.querySelectorAll("button"))
+                    .find((b) => b.textContent === "Cancel")!
+                    .click(),
+            );
+            expect(postJson).not.toHaveBeenCalled();
+
+            act(() => find("ai-chat-delete-copies")!.click());
+            await act(async () =>
+                find("ai-chat-confirm-delete-copies")!.click(),
+            );
+            expect(postJson.mock.calls).toEqual([
+                ["aiChat/deleteUndoCopies", {}],
+            ]);
+            expect(find("ai-chat-undo-copies")!.textContent).not.toContain(
+                "1.2 GB",
+            );
+            expect(find("ai-chat-delete-copies")).toBeNull();
+        });
+
+        it.each<[string | null, AiChatStatus, boolean | undefined]>([
+            ["1.2 GB", "off", true],
+            ["1.2 GB", "working", false],
+            ["1.2 GB", "undoing", false],
+            [null, "idle", undefined],
+        ])(
+            "of size %s can be deleted while the AI is %s: %s",
+            (size, status, canDelete) => {
+                const button = showCopies(size, status).find(
+                    "ai-chat-delete-copies",
+                );
+                expect(button ? !button.disabled : undefined).toBe(canDelete);
+            },
+        );
+    });
+
     describe("cards", () => {
         const assistant = (
             id: AiAssistantId,

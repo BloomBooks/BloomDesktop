@@ -1289,31 +1289,42 @@ function parseArguments(argv) {
 }
 
 /**
+ * Takes the turn on a collection, given by its folder as findCollection returns it. Returns a function that ends the turn,
+ * or undefined when another command has it.
+ */
+export async function takeTurn(collection) {
+    // Only one program can have a pipe with this name, and Windows removes it when that program ends in any way.
+    if (process.platform !== "win32") return () => {};
+    const id = crypto
+        .createHash("sha256")
+        .update(collection.toLowerCase())
+        .digest("hex");
+    const server = net.createServer();
+    const error = await new Promise((resolve) => {
+        server.once("error", resolve);
+        server.listen(`\\\\.\\pipe\\bloom-snapshot-${id}`, () => resolve());
+    });
+    if (!error) return () => server.close();
+    if (error.code !== "EADDRINUSE") throw error;
+    return undefined;
+}
+
+/**
  * Does the work of a command when no other command is at work on the same collection. Each reads the latest snapshot
  * first and adds one at the end, so of two at the same time, one would undo what the other recorded.
  */
 async function inTurn(collection, work) {
-    // Only one program can have a pipe with this name, and Windows removes it when that program ends in any way.
-    if (process.platform !== "win32") return work();
-    const id = crypto
-        .createHash("sha256")
-        .update(findCollection(collection).toLowerCase())
-        .digest("hex");
+    const folder = findCollection(collection);
     const giveUpAt = Date.now() + 5 * 60 * 1000;
     for (;;) {
-        const server = net.createServer();
-        const error = await new Promise((resolve) => {
-            server.once("error", resolve);
-            server.listen(`\\\\.\\pipe\\bloom-snapshot-${id}`, () => resolve());
-        });
-        if (!error) {
+        const endTurn = await takeTurn(folder);
+        if (endTurn) {
             try {
                 return work();
             } finally {
-                server.close();
+                endTurn();
             }
         }
-        if (error.code !== "EADDRINUSE") throw error;
         if (Date.now() > giveUpAt)
             throw new ToolError(
                 "Another snapshot command has been at work on this collection for minutes. Try again later.",

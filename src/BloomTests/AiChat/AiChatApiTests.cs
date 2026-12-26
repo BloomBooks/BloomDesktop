@@ -93,7 +93,8 @@ namespace BloomTests.AiChat
         /// </summary>
         private void UseCollection(
             TeamCollectionManager tcManager,
-            SubscriptionTier tier = SubscriptionTier.Basic
+            SubscriptionTier tier = SubscriptionTier.Basic,
+            string settingsFilePath = null
         )
         {
             _api?.Dispose();
@@ -120,6 +121,7 @@ namespace BloomTests.AiChat
                 new CollectionSettings
                 {
                     Subscription = Subscription.CreateTempSubscriptionForTier(tier),
+                    SettingsFilePath = settingsFilePath,
                 },
                 collectionModel,
                 null,
@@ -1883,6 +1885,108 @@ namespace BloomTests.AiChat
             Assert.That(properties["subscriptionTier"], Is.EqualTo("Basic"));
             Assert.That(properties["readiness"], Is.EqualTo("no-subscription"));
         }
+
+        [TestCase(0, null)]
+        [TestCase(1, "less than 1 MB")]
+        [TestCase(300L * 1024 * 1024, "300 MB")]
+        [TestCase(1024L * 1024 * 1024 * 1229, "1.229,0 GB")]
+        [TestCase(1024L * 1024 * 1229, "1,2 GB")]
+        public void DescribeSize_IsInThePersonsOwnFormat(long bytes, string expected)
+        {
+            var original = UserCulture.Current;
+            try
+            {
+                UserCulture.SetForTests(new System.Globalization.CultureInfo("de-DE"));
+                Assert.That(AiChatApi.DescribeSize(bytes), Is.EqualTo(expected));
+            }
+            finally
+            {
+                UserCulture.SetForTests(original);
+            }
+        }
+
+        /// <summary>
+        /// Do something with a collection that has a copy for Undo, all in a scratch folder, and with an answer in the chat that
+        /// offers Undo.
+        /// </summary>
+        private async Task WithCopies(Func<Task> action)
+        {
+            const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
+            var storesBefore = Environment.GetEnvironmentVariable(kStores);
+            using var folder = new TemporaryFolder("AiChatApiTests_Copies");
+            Environment.SetEnvironmentVariable(kStores, folder.Combine("stores"));
+            try
+            {
+                var collection = folder.Combine("animals");
+                Directory.CreateDirectory(Path.Combine(collection, "cat"));
+                var settings = Path.Combine(collection, "animals.bloomCollection");
+                File.WriteAllText(settings, "<Collection/>");
+                File.WriteAllText(Path.Combine(collection, "cat", "meta.json"), "{}");
+                File.WriteAllText(Path.Combine(collection, "cat", "cat.htm"), "<html/>");
+                UseCollection(null, SubscriptionTier.Pro, settings);
+                using (
+                    var process = Process.Start(
+                        SnapshotTool.GetStartInfo(
+                            "snapshot/snapshot.mjs",
+                            new[] { "take", collection, "a job" }
+                        )
+                    )
+                )
+                {
+                    var errors = process.StandardError.ReadToEnd();
+                    process.WaitForExit();
+                    Assert.That(process.ExitCode, Is.EqualTo(0), errors);
+                }
+                await AskForSomething();
+                _api.OnText(_assistant, "a", "Done");
+                await action();
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(kStores, storesBefore);
+            }
+        }
+
+        private async Task<string> GetSizeOfCopies() =>
+            (string)JObject.Parse(await Request("undoCopies", HttpMethods.Get))["size"];
+
+        [Test]
+        public Task DeleteUndoCopies_TheyAreGone_AndSoIsUndo() =>
+            WithCopies(async () =>
+            {
+                _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
+                Assert.That(await GetSizeOfCopies(), Is.EqualTo("less than 1 MB"));
+
+                var reply = JObject.Parse(await Request("deleteUndoCopies", HttpMethods.Post));
+
+                Assert.That((string)reply["problem"], Is.Null);
+                Assert.That((string)reply["size"], Is.Null);
+                Assert.That(await GetSizeOfCopies(), Is.Null);
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.Null);
+                Assert.That((string)(await GetConversation())["status"], Is.EqualTo("idle"));
+                await Ask("more");
+                Assert.That(_assistant.Asked.Last(), Does.Contain("deleted all the copies"));
+                // Their numbers begin again.
+                _api.OnText(_assistant, "b", "Done again");
+                _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
+            });
+
+        [TestCase(true, TestName = "DeleteUndoCopies_WhileTheAiWorks_IsRefused")]
+        [TestCase(false, TestName = "DeleteUndoCopies_WhileAnotherAiHasABook_IsRefused")]
+        public Task DeleteUndoCopies_WhileAnAiNeedsThem_IsRefused(bool isOurs) =>
+            WithCopies(async () =>
+            {
+                if (!isOurs)
+                {
+                    _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+                    _bookLocks.Lock(new[] { ("dog", @"C:\books\dog") }, null);
+                }
+                var reply = JObject.Parse(await Request("deleteUndoCopies", HttpMethods.Post));
+                Assert.That((string)reply["problem"], Does.Contain("is working on your books"));
+                Assert.That((string)reply["size"], Is.EqualTo("less than 1 MB"));
+            });
 
         [Test]
         public void Refresh_NoBooks_DoesNothing()
