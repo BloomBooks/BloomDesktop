@@ -1,14 +1,91 @@
 # Retiring CKEditor from Bloom's edit mode (BL-6681)
 
-**Status:** plan, reviewed once (§10 records what that review changed), BL-6681's own content
-folded in (§11). Live state in [PROGRESS.md](PROGRESS.md).
+**Status:** Stages 0 and 1 are on `master`. The plan was brought up to date on 2026-12-18 (§0 says
+what changed and what comes next; §12 holds the experiments that check it). John answered its
+questions on 2026-12-25, and the answers are decisions 11 to 15 in §10; three questions are still
+open there, under "Still open on 2026-12-25". Experiments 12.1 to 12.4 are done, and their
+results are in the sections that they concern; experiment 12.5 needs a person. Live state is in
+[PROGRESS.md](PROGRESS.md).
+
+**How this plan cites code.** It names files and functions, not line numbers: `master` takes about
+30 commits a day and a line number is wrong within a week. A few older sections still carry line
+numbers from August to October 2026; read those as "near here, at the time".
+
+## 0. Where the project stands (2026-12-25)
+
+### What is done, and on `master`
+
+| What | Where |
+| --- | --- |
+| **Stage 0**: the behaviour inventory, tests that pin the selection functions, and the seam for keeping the caret through a markup pass (`toolbox/markupSelectionPreservation.ts`) | PR 8153, card BL-16878, merged 2026-09-21 |
+| **Stage 1**: one undo stack in the page frame (`bookEdit/undo/`), with the four older undo mechanisms wrapped as legacy providers, and Bloom Tables' structural operations as entries on it | PR 8387, card BL-16900, merged 2026-10-13 |
+| Inline (Word-style) image operations are entries on the stack, with redo | BL-16822, merged 2026-10 and 2026-11 |
+| Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z go to the stack ahead of CKEditor whenever the next undo or redo is the stack's (`undo/undoKeys.ts`), and typing is undone in time order across text boxes (`undo/ckeditorChanges.ts`) | PR 8629, card BL-16900, merged 2026-11-30 |
+| A page is saved from a snapshot that the browser volunteers, without reloading it (`js/pageSnapshot.ts`) | PR 8209, card BL-13502, merged 2026-11-04 |
+
+So the stack that Stage 1 built has now carried real entries (tables, inline images) for two
+months, which is what Stage 2 was meant to prove. What the stack still does not hold is typing and
+formatting: those are still undone by CKEditor's own history, one history per text box, and the
+stack only arbitrates between that history and its own entries (§3).
+
+### What changed around the project since October
+
+- **The e2e suite grew from a handful of specs to about 620 spec files** (`src/BloomE2E/tests`), about 50
+  of them about typing, formatting, paste, undo, the reader tools' marks and Talking Book markup.
+  In October the plan had to budget for hand-run checks over CDP. Now the suite is the acceptance
+  test for the replacement: a Bloom started with the new editor on must pass the same specs (§7).
+  The fixture can already start Bloom with an experimental feature on (`--experimental-features`).
+- **More code now leans on CKEditor than in October**, each piece a workaround for something that
+  CKEditor does to the page: §2.1 lists them. Tables in text (BL-17178, draft PR 8932) is the
+  sharpest: CKEditor rebuilds a table when it loads a box, so that work has to hide each table from
+  CKEditor behind a placeholder.
+- **A second undo engine exists on branches and is not merged**: BL-17020, the "page history"
+  (§4.15). It records every change to the page with a `MutationObserver` and replaces the stack
+  outright. Its four draft PRs were last touched on 2026-10-31 and conflict with `master` in 39
+  files. The comment on BL-6681 of 2026-11-05 expected that work to land first; it has not, and
+  `master` has kept building on the stack instead. On 2026-12-25 John decided that the new editor
+  records typing on the stack (§10 decision 11).
+- **Collection Settings is all React now.** The experimental features have a page of their own
+  (`collection/settingsPages/ExperimentalPage.tsx`), so §4.12's instructions for the flag changed.
+
+### What is in progress
+
+| Branch | What | State |
+| --- | --- | --- |
+| `BL-17003-undo-delete-canvas-element` (John) | Stage 2b: undo deleting a canvas element. Draft PR 8451 | Parked from 2026-10-13 to 2026-12-25. Rebased onto `master` as one commit, pushed on 2026-12-25, and PR 8451 now targets `master`; it waits for John's review (§10 decision 15) |
+| `BL-17020-*` (Hatton) | The page history: draft PRs 8520, 8525, 8526, 8527, and the preparation PR 8521 | Not touched since 2026-10-31; not ours to rebase (§4.15). This project redoes the changes of PR 8521 on `master` (§10 decision 13) |
+| `BL-17305-undo-pasted-picture` (Greenhouse) | Undo of a pasted picture, through `ImageUndoManager`. PR 9045 | Open, in review; independent of this plan |
+| `BL-6681-spike-no-ckeditor` | The experiment branch of §12: a flag that starts the Edit tab without CKEditor, and the throwaway slice of §12.3 | Not for merging, and no PR. Local only: its copy on GitHub was deleted on 2026-12-25, after the CI run of §12.4. It is kept for the hour at the keyboard of §12.5 |
+
+### What comes next
+
+**Stage 3, the replacement itself**, cut into seven slices (§6), each of which merges to `master`
+by itself, switched off, after John's review (§10 decision 12). The first slice, 3.0, is the flag
+and a measured list of what breaks when CKEditor is not loaded.
+
+**The experiments that check the design are done, except the one that needs a person** (§12).
+On 2026-12-25 the throwaway slice of typing and undo (§12.3) showed that offset anchors keep the
+caret through the markup pass and that box snapshots on the stack undo typing correctly, and it
+found that the new editor must split the text node at the caret before a Backspace or Delete,
+as CKEditor does, because an edit inside a Devanagari conjunct goes wrong without the split. On
+the same day the whole e2e suite ran on CI with CKEditor not loaded (§12.4): 138 of 624 spec
+files failed only without CKEditor, 101 of them behind the guards of slice 3.0. Two failures
+that the CI run did not explain were then traced on a developer's machine to one thing that
+CKEditor does without being asked: it keeps a filler `<br>` in every empty paragraph (§4.14
+item 27). One of the two has a second cause, the attributes that CKEditor sets on every box
+(§4.14 item 25). The hour at the keyboard of §12.5 waits for John.
+
+**No slice is started until John says so.** His answers of 2026-12-25 allowed the experiments of
+§12.3 and §12.4 and nothing of Stage 3 itself. The next step is his review of the plan as those
+two experiments changed it (PR 9325); slice 3.0 follows that review.
 
 ## 1. Goals
 
 1. **Remove CKEditor 4** (a 2015-era, hand-patched, 1.5 MB vendored copy) from Bloom's edit
    mode, replacing it with our own code. No replacement library.
-2. **Give Bloom one consistent Undo stack.** Today there are five poorly-coordinated undo
-   mechanisms. We want a single, ordered stack covering changes to the current page, **as it is
+2. **Give Bloom one consistent Undo stack.** In August 2026 there were five poorly-coordinated
+   undo mechanisms. Stage 1 put one stack in front of them (§3); typing and formatting are the
+   part that is still CKEditor's. We want a single, ordered stack covering changes to the current page, **as it is
    currently loaded**: a page change or a same-page reload starts it empty (§4.2, §10 decision 7).
    Priority is on operations that are *hard to reverse by hand* (delete a canvas element) over
    ones that are easy (add a canvas element — just delete it).
@@ -19,8 +96,8 @@ folded in (§11). Live state in [PROGRESS.md](PROGRESS.md).
 Non-goals (out of scope, but the design must not obstruct them): widening undo beyond the current
 page, including undoing a page deletion; undo that survives a reload of the same page (§4.2 says
 what it would take); undo across a Bloom restart; a rich-text editor usable outside Bloom's edit mode; the C#
-multi-format clipboard write that would close BL-16459 (§10 q3). **Redo is in scope** — Ctrl+Y only,
-no toolbar button (§10 q1).
+multi-format clipboard write that would close BL-16459 (§10 decision 3). **Redo is in scope** — Ctrl+Y only,
+no toolbar button (§10 decision 1).
 
 ### Target environment
 
@@ -79,82 +156,94 @@ asynchronously after `CKEDITOR.inline()` returns:
   unwanted...".
 
 **Artifact scrubbing**
-- ZWSP filling char: `EditableDivUtils.removeCkEditorFillingChars` (BL-12391, BL-16490),
-  `PublishHelper.cs:382`.
+- ZWSP filling char: `EditableDivUtils.removeTrackedCkEditorFillingChar` (BL-12391, BL-16490),
+  called from `showInvisibles.ts` and `toolbox/pageEditingMarkup.ts`; `PublishHelper.cs`.
 - `cke_bm_*` bookmark spans: `EditableDivUtils.isNodeCkEditorBookmark` /
   `fixUpEmptyishParagraphs` / `safelyReplaceContentWithCkEditorData`,
-  `toolbox.ts setCkeditorBookmarkContent` + `cleanUpNbsps`, `jquery.text-markup.ts` `ckeRegex`,
+  `setCkeditorBookmarkContent` and `cleanUpNbsps` in `toolbox/pageEditingMarkup.ts`,
+  `removeCkEditorMarkup` in `jquery.text-markup.ts` and the skip in `readerHighlights.ts`,
   `BookData.IsCkEditorBookmarkSpan` + `NormalizeEditableInnerXml` (BL-16065).
-- `cke_*` classes in saved HTML: `HtmlDom.RemoveCkEditorMarkup`.
+- `cke_*` classes in saved HTML: stripped in the browser by `js/editorChromeCleanup.ts`.
 - `data-cke-saved-href`: `HtmlDom.CleanupAnchorElements`.
 - `<br>` before `</p>`: `XmlHtmlConverter.cs` regex (BL-2557).
-- HTML comments injected on paste: `toolbox.removeCommentsFromEditableHtml` (BL-4775).
+- HTML comments injected on paste: `removeCommentsFromEditableHtml` in
+  `toolbox/pageEditingMarkup.ts` (BL-4775).
 - Caret normalization suspected in TBT fragment splitting (`Book.cs:1334`).
 - `BookProcessor.cs:179-182` strips the `<script>` tag so off-screen page processing works.
 - `BloomServer.cs:1041` special-cases `ckeditor/skins/flat/icons`; `ProjectContext.cs:597`
   registers the skin folder.
 
-### Two pieces of dead or misleading code — do not port
+### 2.1 What has been built on top of CKEditor since October 2026
 
-- **The BL-3125 `.bloom-canvas` guard is dead.** `bloomEditing.ts:1216`'s
-  `if ($(this).find(".bloom-canvas").length) return;` never fires: `bootstrap` is a
-  strict-mode module function called as `bootstrap()`, so `this` is `undefined` and
-  `$(undefined).find(...)` is empty. Canvas-element editables *do* get CKEditor, via
-  `CanvasElementManager.addEventsToFocusableElements` (`CanvasElementManager.ts:951`). Verify
-  and delete.
-- **`toolbox.ts:1530-1537`'s comment is stale.** It claims ArithmeticTemplate / numeric boxes
-  get no editor "because the logic that invokes WireToCKEditor is looking for classes like
-  bloom-content1". Not so: `utils/shared.ts:16-19` explicitly includes
-  `.Equation-style[contenteditable='true']` in `ckeditableSelector`, added for that very
-  template. The only "no editor" case is a field that does not match `ckeditableSelector`
-  (a computed `cursor: not-allowed` no longer marks a field as locked, BL-17105). Don't preserve a
-  behaviour that doesn't exist.
+Surveyed on 2026-12-18. Each of these is code that Stage 3 must give a path without CKEditor, or
+that Stage 5 deletes. None of them was in the plan before, and the list will keep growing until
+CKEditor is gone, so check `git log -- src/BloomBrowserUI/lib/ckeditor` and a search for
+`CKEDITOR` again at the start of each slice.
 
-## 3. Current Undo: five mechanisms
-
-`workspaceRoot.handleUndo()` / `canUndo()` consult them in a fixed order:
-
-| Mechanism | What it really is | Notes |
+| Where | What it does | What happens to it |
 | --- | --- | --- |
-| `origamiCanUndo`/`origamiUndo` (`origami.ts:277-294`) | A stack of **jQuery `clone(true)` copies of `.marginBox`** — DOM plus attached handlers and data — restored with `replaceWith` | Only while Change Layout mode is active. Has its **own** `keydown.origami` Ctrl+Z/Ctrl+Y handler on `html` (`origami.ts:137`), and its own Redo. Safe today partly *because* layout mode strips `contentEditable` (`origami.ts:132`), so there are no live CKEditor instances to orphan. |
-| `toolboxWindow.canUndo/undo` → `readerToolsModel` | A per-editable **text-typing** undo: `{html, text, caretOffset}` snapshots, seeded on focus (`noteFocus`, :557-568, from `decodableReaderTool.tsx:155`) and pushed on every markup-changing keystroke inside `doMarkup` (:753-764) | Gated on `shouldHandleUndo()` — `currentMarkupType !== None` (:570). It is consulted *before* CKEditor **deliberately**: when a reader tool is active it must shadow CKEditor's undo, which would restore stale decodable/leveled markup. Not "reader-setup changes". |
-| `imageOperationCanUndo`/`imageOperationUndo` (`ImageUndoManager.ts`) | Restores an image's `src` / copyright / crop | Clean two-phase prepare/commit; already page-id-scoped; gated on the active element being an image container. |
-| `ckeditorCanUndo`/`ckeditorUndo` | `CKEDITOR.currentInstance.undoManager`, **per editable div** | An "implementation secret". Ordering across boxes is already wrong. |
-| bloom-table's history (added 2026-10, BL-16818) | The library's own per-table history of structural operations | Since §10 decision 8, entries on the one stack rather than a legacy mechanism (`undo/tableUndo.ts`). |
-| Inline (Word-style) images (BL-16822) | Each operation on a block's pictures (insert, delete, dock, move, resize, picture change), recorded as the markup of the pictures in every language's editable before and after | Entries on the one stack from the start (`js/inlineImages.ts`), with redo. `inlineImageCanUndo` and `inlineImageUndo` let a Ctrl+Z handler in the text, which CKEditor would otherwise take, send the key to them. |
-| Browser-native undo | Invisible | Called directly in `BloomField.PreventRemovalOfSomeElements` (`BloomField.ts:810-825`); also fed implicitly by every `document.execCommand("insertHTML"/"formatBlock"/"justify*"/"insertText")` in `bloomEditing.ts` and `GamePromptDialog.tsx`, and by plain typing in any contenteditable. |
+| `js/pageSnapshot.ts`, `EditableDivUtils.copyCkEditorDataToClone`, `js/editorChromeCleanup.ts` (BL-13502) | The save clones the page and copies each live editor's `getData()` into the clone; the `cke_` classes are stripped in the browser now, and `HtmlDom.RemoveCkEditorMarkup` is gone from C#. `onlyPutTextBack` in `pageSnapshot.ts` ignores the text changes that `getData()` makes around the filling character (BL-17292). | With no editors the clone's own HTML is already clean (§4.7). Check that `copyCkEditorDataToClone` does nothing when no box has an editor; delete it and `onlyPutTextBack` in Stage 5. |
+| `js/keepTypingWhenCkEditorLoads.ts`, the page-content delay in `attachToCkEditor` (BL-17022, BL-17139) | Keeps text typed while CKEditor is still loading, by marking the caret around CKEditor's rewrite of the box. | Nothing to keep: the new editor attaches synchronously and rewrites nothing. Delete in Stage 5 with its e2e spec `typing-before-ckeditor-is-ready`. |
+| `OverflowChecker.ckEditorsStillLoading` (BL-17164) | Waits for every editor's `instanceReady` before checking overflow. It is the fourth copy of the readiness wait, after `doWhenCkEditorReady`, `StyleEditor.AttachToBox` and `PlaceholderProvider`. | Already answers "none loading" when CKEditor is absent. Delete in Stage 5. |
+| `js/translationGroupLanguages.ts` `setUpBoxesBuiltAfterLoad` (BL-17105) | One setup for a text box added after page load; it calls `attachToCkEditor`. That makes four call sites: `bootstrap`, `CanvasElementManager.addEventsToFocusableElements`, this, and `imageDescription.tsx`. | No edit: the dispatch goes inside `attachToCkEditor` (§5.7). |
+| `js/inlineImages.ts`, `js/inlineImageInteractions.ts`, `js/inlineImagePaste.ts` (BL-16822, BL-17014) | Pictures inside the text. They strip `data-cke-*` attributes, keep the picture's selection class out of CKEditor's undo snapshots, reset CKEditor's undo history after each picture change (`restartTypingHistories`), read `CKEDITOR.plugins` unguarded, and take a picture paste in the capture phase ahead of CKEditor. | A picture in the text is an *island* for the new editor (§4.6): typing undo must put the same node back, formatting and paste must go round it. `restartTypingHistories` has nothing to reset once typing is on the stack. That changes what a user sees: on `master`, typing that was done before a picture change cannot be undone, and with typing on the stack Ctrl+Z will walk back through typing and picture changes in the order in which they were made (§12.3). The specs that assert the old limit get new expectations in slice 3.2 (§6). |
+| `js/tableEditing.ts` (BL-16818, BL-17337) | Attaches CKEditor to each cell of a Bloom Table and orders the attach against undo recording. | Cells attach through `attachToCkEditor` like any box. |
+| `tablesOutOfCkeditor.ts` (BL-17178, **not merged**: draft PR 8932) | Hides each table in a text box from CKEditor behind a placeholder, because CKEditor rebuilds a table when it loads the box and the cells' text is lost. | With the new editor a table in the text is an island like a picture, and needs no placeholder. If BL-17178 merges first, its placeholder code is a Stage 5 deletion. |
+| `EditableDivUtils`, about 135 lines (BL-17288) | Keeps the split that CKEditor makes in the text node at the caret, which editing a Devanagari conjunct needs. CKEditor makes that split in two places: in its bookmark, and in its key handler, which splits the text node at the caret before every Backspace and Delete. | **Port.** Offset anchors (§4.3) make no split, and the experiment of §12.3 showed that the edit of BL-17288 goes wrong without one. So `mergeAdjacentTextNodes` and `caretSplitToKeep` stay after Stage 5, apart from their handling of CKEditor's filling character, and the new editor makes the split itself (§4.3). The comment on `caretSplitToKeep` says that backspacing inside a word leaves the split; it is CKEditor's key handler that leaves it, and slice 3.2 corrects the comment. `devanagariConjunctTyping.browser.spec.ts` is the test on `master`; the spike branch's `spike-devanagari-caret.spec.ts` and `devanagariOffsetAnchors.browser.spec.ts` are the models for slice 3.2's tests. |
+| `decodableReaderTool.tsx`, `LeveledReaderToolControls.tsx` (BL-16916) | Work around CKEditor locking the selection when the box loses focus, which made the caret jump. | Moot without CKEditor; `reader-tool-keeps-caret.spec.ts` says whether anything is left. |
+| `bloomEditing.ts` `afterCommandExec` list, and a patch to `lib/ckeditor/plugins/colorbutton/plugin.js` that fires `bloomTextColorApplied` (BL-17304) | Repaint the reader tools' marks after each formatting command. This is the only change under `lib/ckeditor/` since 2026-08-01. | `inlineFormat.ts` commands call `updateMarkupAfterEditorAction` themselves. |
+| `js/ckeditorToolbarPlacement.ts` (BL-17442), `CanvasElementClickOutside.ts` (BL-17205), `markupSelectionPreservation.ts` (BL-17244) | Place the selection toolbar, count a click on it as inside the canvas element, and keep the canvas element selected through the bookmark pass. | `FormatToolbar.tsx` needs the same three behaviours; their e2e specs are `canvas-bubble-toolbar-at-page-top`, `canvas-bubble-text-formatting` and `canvas-selection-survives-markup-pass`. |
+| `undo/ckeditorChanges.ts`, `undo/changeOrder.ts`, `undo/undoKeys.ts`, the CKEditor and reader-tools providers in `undo/legacyUndoProviders.ts` (BL-16900) | Order CKEditor's per-box typing history against the stack's entries, and route the undo keys between them (§3). | All of it exists only because typing is not on the stack. Stage 3.2 bypasses it with the flag on; Stage 4 keeps it for the `old-text-editor` path only, and Stage 5 deletes it. |
+| `lib/errorHandler.ts` (BL-16587) | Swallows an error from CKEditor's `resourceManager.load`. | Stage 5 deletion. |
+| `src/BloomE2E/helpers/selectionToolbar.ts`, `undo.ts`, `canvasElements.ts`, `ckeditorStartup.ts`, `inlineImages.ts` (`blockCkeditorCanUndo`) | The e2e helpers read `CKEDITOR.instances` or a box's `bloomCkEditor`, wait for editors, and find the toolbar by its `cke_` classes. One spec, `reader-tool-keeps-caret`, reads `bloomCkEditor._.savedSelection` itself. | Each helper gets a path for the new editor in the slice that replaces what it drives (§7), and that spec's read moves into a helper. The helpers are then the one place where the suite knows which editor is in use. |
 
-**Correction, verified 2026-08-06 — the table above is the *button* path, not the keyboard path.**
-`handleUndo()` has exactly one caller: `topBarButtonClick` (`bloomEditing.ts:1633-1648`), reached
-when the user clicks the toolbar Undo button. There is **no Ctrl+Z handler anywhere in the workspace
-frame**, and C#'s `UndoCommand.Implementer` is an empty lambda (`WebView2Browser.cs:890`) that exists
-only so the button's `Enabled` can be set. So Ctrl+Z is handled entirely in the **page** frame, by
-whichever of these claims it first:
+## 3. Undo as it is on `master` today
 
-| Ctrl+Z handler | Where | When it wins |
+One stack, `theOneUndoStack` (`undo/UndoStack.ts`), lives in the page frame and is set up on each
+page load (`undo/pageUndo.ts`). Everything that asks for an undo goes through it. It holds entries
+of its own, and it consults four older mechanisms, wrapped as *legacy providers*
+(`undo/legacyUndoProviders.ts`), for the changes that are not entries yet.
+
+| What is undone | How | Redo |
 | --- | --- | --- |
-| `keydown.origami` on `html` | page frame (`origami.ts:137`) | Change Layout mode only |
-| per-editable `keydown` in the reader tools | page frame (`decodableReaderTool.tsx:158-178`) | any editable, whenever `currentMarkupType !== None`; `preventDefault`s and returns false |
-| CKEditor's own keystroke handling | inside each editable | otherwise |
-| browser-native contenteditable undo | — | when nothing above claims it |
+| A Bloom Table's structural operations | Entries on the stack (`undo/tableUndo.ts`), each asking the bloom-table library to undo it | No (§10 decision 8) |
+| Inline image operations (insert, delete, dock, move, resize, change picture) | Entries on the stack (`js/inlineImages.ts`), holding the pictures' markup in every language's box before and after | Yes |
+| Anything wrapped in `runUndoable` | One compound entry of everything pushed inside it (§4.13) | If every part can |
+| **Typing, formatting, cut and paste in a text box** | **CKEditor's own history, one per box**, through the `ckeditor` provider. `undo/ckeditorChanges.ts` listens to each editor's `change` event to know which box was typed in last and when, on a counter shared with the stack's entries (`undo/changeOrder.ts`), so "add a table row, then type" undoes the typing first. | CKEditor's own, per box |
+| Typing while a reader tool's markup is on | The reader tools' own history of `{html, text, caretOffset}` per box (`readerToolsModel`), through the `toolbox` provider. It comes before CKEditor's on purpose. | Its own |
+| A picture's file, copyright or crop | `ImageUndoManager`, through the `image` provider | No |
+| Change Layout mode | Origami's stack of jQuery `clone(true)` copies of `.marginBox`, through the `origami` provider | Its own |
 
-Two consequences the plan depended on and got half right. First, the deliberate
-reader-tools-before-CKEditor precedence is enforced for the keyboard by that `preventDefault`, not by
-`handleUndo`'s ordering — so with a reader tool active, Ctrl+Z in a text box never reaches the shared
-stack at all. Second, that is *why* Stage 1 is behaviour-neutral: it changes only the button path.
-The keyboard path is not unified until those page-frame handlers are converted (Stages 3–4), and
-until then a single consistent Undo exists for the button but not for the keystroke.
+**Who gets the keys.** The Undo button reaches the stack from C# (`topBarButtonClick("undo")` in
+the page frame), and C# polls `canUndo()` for its enabled state. There is no Redo button. Ctrl+Z,
+Ctrl+Y and Ctrl+Shift+Z are taken by `undo/undoKeys.ts`, a capture-phase listener on the page's
+document that runs before CKEditor's. It takes Ctrl+Z when the next undo is one of the stack's own
+entries, or is typing in a box other than the focused one; it takes the redo keys when the stack
+can redo and the focused box's CKEditor cannot. Otherwise it leaves the key alone, and then
+CKEditor undoes typing in the focused box. It always leaves the keys to origami in Change Layout
+mode, to the reader tools in a text box while one of their markup tools is on, and to a form field.
 
-Two further corrections to the folklore:
-- `workspaceRoot.ts:125`'s "*See also Browser.Undo; if all else fails we ask the C# browser
-  object to Undo*" is **stale** — no such fallback exists in the WebView2 code. The Undo
-  button's enabled state comes purely from `workspaceBundle.canUndo()` returning `"yes"`
-  (`WebView2Browser.CanUndoAsync`, polled on a timer from `UpdateEditButtonsAsync`).
-- `config.undoStackSize = 0` in `config.js` claims to prevent a crash; CKEditor 4 reads
-  `config.undoStackSize || 20`, so it silently means 20. Don't preserve the intent blindly.
+So the user now sees one order of undo across tables, pictures and typing. But it is held together
+by arbitration between histories that know nothing of each other, and each new feature that
+changes a text box from outside has had to add its own repair: a picture change resets the typing
+history of every box in its group (`restartTypingHistories`), a table undo that rebuilds a cell
+leaves that cell's editor out. That arbitration is what Stage 3.2 removes, by making typing an
+entry like any other.
 
-**Not undoable at all today:** deleting a canvas element, deleting a page, style changes, most
-toolbox operations — i.e. precisely the hard-to-reverse things.
+**Still not undoable:** deleting a canvas element (Stage 2b, parked), moving or resizing one,
+Format dialog changes, Talking Book's splitting, most toolbox operations.
+
+**The browser's own undo is still there underneath.** Chromium keeps a history for every
+`contenteditable`, fed by plain typing and by every `document.execCommand` call in Bloom. CKEditor's
+undo plugin is what keeps Ctrl+Z from reaching it inside a box. The experiment of 2026-12-18 (§12)
+showed it plainly: with CKEditor not loaded, Ctrl+Z after a cut or an underline is carried out by
+Chromium, and the e2e test of exactly that (Test Case 380) passes. That history knows nothing of
+the stack, so the new editor has to fence it off (§4.4).
+
+**Two defects of the reader tools' history, found on 2026-09-07 and not re-checked since:** its
+snapshots can hold one of CKEditor's bookmark spans, which an undo then puts into the book; and
+with a reader tool on, Ctrl+Z ran both its undo and CKEditor's. Stage 3.2 removes that history, so
+neither was filed.
 
 ## 4. Design decisions
 
@@ -197,7 +286,18 @@ Two rules for writing an entry (also in `undoTypes.ts`, where entries are define
 Bound the stack by **entry count** (~50). Skip byte accounting until something proves it
 necessary; 50 page-HTML strings is single-digit MB worst case.
 
-**Redo is in scope (§10 q1), so the stack is index-based, not pop-based.** Keep `entries[]` plus a
+**Whether 50 is the right limit once typing is on the stack is an open question for John** (§10,
+"Still open on 2026-12-25"). The limit was sized for page snapshots. On `master` the stack keeps
+50 entries (`kMaxUndoEntries`) and typing is not among them. From slice 3.2, each typing step
+will be an entry, and a typing step ends at every pause of a second, every arrow key and every
+click that moves the caret (§4.6). Fifty typing steps can therefore be a minute or two of careful typing, after which
+the oldest typing can no longer be undone. The choices are to raise the limit, or to count
+typing entries apart from the other entries. A typing entry is small: in the experiment of
+§12.3, the snapshot of a box of 1,450 characters was 1,500 to 4,800 characters of HTML. This
+concern comes from reasoning and not from a run: no run of §12.3 reached the limit, and item 11
+of the checklist of §12.5 asks a person whether 50 feels like too little.
+
+**Redo is in scope (§10 decision 1), so the stack is index-based, not pop-based.** Keep `entries[]` plus a
 `currentIndex`: undo steps the index back, redo steps it forward, and any new push truncates
 everything above the index (so typing after an undo discards the redo branch — standard, expected
 behaviour). Two things keep the cost genuinely small:
@@ -227,7 +327,8 @@ This is what the old Undo already did: every pre-existing mechanism dies with th
 rules out undoing a page deletion, which would have to outlive the page (§10 decision 7).
 
 **Things that reload the current page**, and so empty the stack, without changing page (traced
-2026-10-06; BL-13502 may remove some of the save-only ones): leaving Change Layout mode; choosing
+2026-10-06, before BL-13502 stopped a save from reloading the page, so trace again before relying
+on any one of them): leaving Change Layout mode; choosing
 a different layout for the page, or switching it to or from a custom layout; importing a video;
 turning a canvas text box into a read-only data field; the image copyright and credits dialog,
 including "copy to all images"; the book's copyright and license dialog; opening the AI Image
@@ -249,22 +350,37 @@ Avoiding CKEditor-style bookmark spans is realistic, but be honest about what ex
 the **consume** side (`EditableDivUtils.makeSelectionIn`, which already takes a `divBrCount` for
 disambiguating around `<br>`s) and a partial **capture** side
 (`getElementSelectionIndex`, `editableDivUtils.ts:30-46`, which returns only a character offset
-and resolves the editable via `$(anchorNode).closest("div")`). Nothing computes `brCount` /
-`atStart` on capture — in-tree callers pass `-1` (`readerToolsModel.ts:587-592`). **The capture
-function is new code and needs hard testing.**
+and resolves the editable via `$(anchorNode).closest("div")`). Nothing on `master` computes, on
+capture, the counts that the anchor below holds: in-tree callers pass `-1` for `divBrCount`
+(`readerToolsModel.ts:587-592`). **The capture function is new code and needs hard testing.**
 
 ```ts
 export interface ISelectionAnchor {
     editable: IEditableLocator; // structural: page-relative index, or translationGroup index + lang
     textOffset: number;         // characters of text content before the caret
-    brCount: number;            // line-break elements to step past after that offset
-    atStart: boolean;           // tie-break at a node boundary
+    atomCount: number;          // "atoms" before the caret: paragraph starts, <br>,
+                                // span.bloom-linebreak, and elements that are not editable
+    atStartOfTextNode: boolean; // tie-break at a node boundary
 }
 ```
 
 Locate the editable **structurally**, not by `id`: ordinary `.bloom-editable` divs have no
 `id` (only the talking-book tool assigns them, `audioRecording.ts:1380, 3681`), and after a
 restore or reload the element object is new anyway.
+
+**An anchor counts characters and "atoms", because characters and line breaks alone do not place
+every caret.** With a count of characters and a count of `<br>` elements, the end of one
+paragraph and an empty paragraph after it have the same anchor, and so have the two sides of a
+picture in the text. The throwaway slice of §12.3 therefore recorded, for each end of the
+selection, the characters of text before it and the atoms before it, where an atom is a
+paragraph start, a `<br>`, a `span.bloom-linebreak` or an element that is not editable, with a
+flag for the start of a text node. That form passed the e2e tests of paragraphs and of pictures
+in the text. The form with characters and `<br>` counts alone was not tried, so the case against
+it is reasoning and not a measurement, and `selectionApi.ts`'s specs include the two cases
+(slice 3.1). The slice wrote its capture and its restore as new code, about 200 lines
+(`selectionOffsets.ts` on the spike branch), which is the size to expect for `selectionApi.ts`.
+It did not try `makeSelectionIn` and `getElementSelectionIndex`, which record a caret as one
+character count, so whether those two functions could have done the work is not known.
 
 Why this beats bookmarks — and the case got **stronger** while this plan was being written.
 Originally: the bookmark approach's own documented bug is that inserting a marker mid-word makes
@@ -288,6 +404,35 @@ That makes DOM-mutating bookmarks actively hostile to the current architecture, 
 inelegant — inserting and removing marker spans around the caret is exactly the kind of node
 churn those Ranges cannot survive. It also imposes a new obligation on *our* work; see §4.11.
 
+**One thing that the bookmark did must be kept: the text node is split at the caret.** Chromium
+does not leave a caret inside a grapheme cluster, except at the end of a text node, so an edit
+inside a Devanagari conjunct needs a text node to end at the caret (BL-17288). On `master`
+CKEditor makes that split in two places: in its bookmark, and in its key handler, which splits
+the text node at the caret before every Backspace and Delete. An offset anchor adds no element
+to the box, but it makes no split either. In the experiment of §12.3 the edit of BL-17288 went
+wrong with offset anchors alone, and came out right, with the same text nodes as CKEditor
+leaves, once the slice made the split itself. So the new editor splits the text node at the
+caret in two places:
+
+- **before a Backspace or Delete lands.** This split is what made the edit of BL-17288 pass in
+  the running Bloom;
+- **after it puts the caret back from an anchor in a box that was rewritten**, where
+  `EditableDivUtils.caretSplitToKeep` says that typing needs the split. This split was shown to
+  work only in plain Chromium (`devanagariOffsetAnchors.browser.spec.ts` on the spike branch).
+  No tool rewrote the box during the edit in the running Bloom, so the split after a restore is
+  not yet tested there, and slice 3.2 tests it.
+
+`mergeAdjacentTextNodes` and `caretSplitToKeep` are therefore kept after Stage 5, apart from
+their handling of CKEditor's filling character (§2.1).
+
+**When nothing can rewrite the box, the markup pass records no anchor.** `master` already skips
+the bookmark when no tool is running and the box needs no cleanup (`boxMightBeRewritten` in
+`saveSelectionForMarkup`), and the new editor keeps that rule. With a reader tool open, the
+caret is saved and restored after every key; with offset anchors that costs one walk of the box
+for each key and changes nothing in the box. The first change of PR 8521 (§6, "Preparation from
+PR 8521") will remove even that walk for the reader tools. The experiment of §12.3 ran without
+that change and every test of the caret that ran passed, so slice 3.2 does not depend on it.
+
 **Anchors must cover a selected range, not just a caret.** Three consumers need a range: undo,
 which restores the selection each step had, so undoing bold re-selects the text (§4.14 item 20);
 the colour dialog, which runs in the workspace frame and must apply to the selection the user made
@@ -302,10 +447,27 @@ Offsets then only have to serve the toolbox-markup case and the dialogs.
 For the new editor the modern primitive is `beforeinput`/`input` (with
 `InputEvent.getTargetRanges()`), not `keydown`/`keypress`. It fires uniformly for typing, paste,
 drop, IME commit, autocorrect **and the browser's own undo**, and `inputType` says which. That
-gives one place to open/close typing transactions, one place to substitute our own DOM op, and
+gives one place to open typing transactions, one place to substitute our own DOM op, and
 correct behaviour under composition (suspend DOM meddling between `compositionstart` and
 `compositionend`) — important for the languages Bloom serves, and an area where the current
 `keydown` code has had trouble (BL-3900, BL-5215 with longpress).
+
+**`beforeinput` opens a typing transaction, but it cannot close one alone.** In the throwaway
+slice of §12.3, closing a transaction by the rules of §4.6 took these listeners as well:
+
+- `keydown` on the box: for the caret keys, for keys with Ctrl or Alt, and for Shift+Enter, where
+  Bloom's own handler inserts the line break and the browser sends no `beforeinput` (§12.2);
+- `input` on the box: to learn whether a Backspace or Delete changed anything, because one that
+  changes nothing must not end the step;
+- `mousedown` and `mouseup` on the document: because a click that moves the caret ends the step,
+  and a click that does not move the caret keeps the step open;
+- `focusout` on the box, and `blur` on the window;
+- `compositionstart` and `compositionend` on the box.
+
+Each of these listeners serves a rule that a test of `undo-typing.spec.ts` asserts, and those
+tests passed with all of the listeners in place (§12.3). The listeners were not removed one at a
+time to see each test fail, so that every one of them is needed is not yet tested.
+`typingTransactions.ts` (slice 3.2) starts from this list.
 
 **Native undo does not go away when CKEditor does.** Plain typing in a contenteditable feeds
 Chromium's own undo stack, and today CKEditor's undo plugin is what intercepts Ctrl+Z inside a
@@ -331,20 +493,111 @@ For colour, use Bloom's **existing** `colorPickerDialog` (already exposed cross-
 UX improvement, and it deletes the palette-caching hack and the `labelForDefaultColor`
 plumbing in `attachToCkEditor`.
 
-### 4.6 Typing transactions
+### 4.6 Typing transactions: one entry per burst of typing, a snapshot of one box
 
-One undo entry per keystroke is useless. Close the current transaction on a word boundary
-(space / punctuation / Enter), a switch between inserting and deleting, a caret move or focus
-change, an idle timeout (~1 s), or any non-typing command. A transaction that leaves the content
-as it found it records nothing, and each entry restores the selection as well as the text (§4.14
-items 20–22). This approximates CKEditor's `undoManager` and matches user expectation. A
-transaction holds the snapshot taken when it opened; closing it commits that entry.
+One undo entry per keystroke is useless, so typing is grouped into *transactions*. A transaction
+opens at the first `beforeinput` that will change a text box. It closes at a pause of about a
+second, at a Backspace or Delete that follows typing (typing that follows a delete joins the
+delete's step), at the key that types after an Enter at
+the end of a line, at a key or a click that moves the caret, at a key with Ctrl or Alt, when the
+focus leaves, at the end of a composition, and at any command that is not typing. A word
+boundary does not close a transaction: a run of typing is one step however many words it has,
+and an Enter at the end of a line belongs to the step before it. A transaction that leaves the
+box as it found it records nothing (§4.14 item 22; item 21 says where these rules differ from
+CKEditor's).
+
+**Take the grouping rules from BL-17020 rather than deriving them again.** That branch measured in
+Edge how Chromium groups its own typing undo and wrote the rules down
+(`docs/undo/TYPING-STEPS.md` on `origin/BL-17020-replace-undo`), and its `TypingRun`
+(`pageHistory/pageHistoryInput.ts`) implements them from `keydown` and `beforeinput`, with the
+input method cases (keyCode 229, `compositionend`). Users' sense of what one Ctrl+Z takes back
+comes from Chromium, so those rules plus the one-second pause are the target, whichever undo
+engine ends up holding the entries (§4.15). The rules of the paragraph above are those rules.
+The throwaway slice of §12.3 followed them, and 11 of the 12 tests of BL-17020's
+`undo-typing.spec.ts` passed against it; the twelfth asserts an API of BL-17020's engine. Two of
+those tests, "60 characters are one step" and the one that makes each line with its Enter a
+step, would fail by their own assertions if a transaction closed at each word. That second
+statement is reasoning: no run closed a transaction at a word boundary. §4.4 lists the listeners
+that closing a transaction by these rules took.
+
+**What an entry holds: a snapshot of the one `.bloom-editable`, with islands.** When a transaction
+opens it captures the box's content as an HTML string, with the selection written into the string
+as two markers (§4.3). Undo first captures the box as it is now, for redo (§4.1), then puts the
+earlier content and selection back. Nothing outside the box is touched, so no page setup has to
+run again (§4.11 Tier 1).
+
+A plain `innerHTML` snapshot would be wrong for the things that now live inside the text and are
+more than text: a picture in the text (BL-16822) and, when BL-17178 lands, a table in the text,
+whose cells are text boxes with editors, handlers and observers of their own. Restoring those from
+a string is expected to give dead copies; for pictures no test has yet shown it ("Before islands
+are built", below). So the snapshot treats every `contenteditable="false"` element
+directly inside the box's text as an **island**: the string holds a placeholder in its place, and
+the entry keeps the live element itself. A restore parses the string and puts a live element back
+at each placeholder, so whatever is attached to it survives, and an island that the typing
+deleted comes back as the object it was. This is the place where an entry holds references and
+not data (§4.1's second rule), and the code that builds the entry says so.
+
+**Which element goes back at a placeholder: the one in the box now, and the kept one only when the
+box has none.** An island's own undo may replace its element. The pictures' does: on `master`,
+`restoreInlineImageGroupState` (`js/inlineImages.ts`) removes every wrapper and builds new ones
+from the recorded markup. So after "type beside a picture, resize the picture, undo the resize",
+the element that the typing entry kept is detached and still has the resized size, and putting it
+back would undo the picture's undo. The placeholder therefore records the island's id as well (a
+picture in the text has one, `getInlineImageId`; a table in the text gets one under the same
+rule), and a restore looks in the box first: an island with that id that is in the box now is the
+one that moves to the placeholder, in whatever state its own history left it. The kept element is
+used only for an id that the box no longer holds, which is the island that this entry's own edit
+deleted. Undo runs newest first, so by the time this entry is undone every later change to that
+island has been undone, and the kept element is in the state the entry left it in. An island kind
+whose element has no id may not go inside a text box. `boxSnapshot`'s tests include this sequence
+in both directions (undo the resize then undo the typing; redo the typing then redo the resize),
+and the typing that deletes a picture which an earlier entry resized.
+
+**Before islands are built, find the case that fails without them.** The throwaway slice of
+§12.3 had no islands: it restored a box from a plain HTML string, pictures included. The seven
+tests of `inline-images-undo-keyboard` that passed against it select a picture, resize it and
+undo the resize after such a restore. So nothing in today's e2e suite shows that a picture which
+was restored from a string is a dead copy: either the pictures' handlers are not on the
+pictures' own elements, or the suite does not cover what such a restore kills. That result is an
+absence of failure and not a proof. So the first work on `boxSnapshot.ts` (slice 3.1) is to find
+a case that fails when a box that holds a picture is restored from a string, and to make that
+case a test. Tables in the text (BL-17178) are not on `master` and were not tested. If no failing
+case can be found for pictures, whether islands wait for tables in the text is a question for
+John, because §10 decision 9 says that typing entries have islands.
+
+**These entries do not compare the box with what they left before undoing** (§4.1's first rule).
+Replacing the whole content of one box is valid whatever the box holds now, and several things
+change a box after a transaction closes without being recorded: Talking Book's sentence markup,
+which arrives asynchronously, the non-breaking-space cleanup, Show Invisibles. A strict comparison
+would throw the whole history away after nearly every sentence typed with the Talking Book tool
+open. The entry checks only what a restore depends on: the box is still in the page, and every
+island that its placeholders name is either in this box or is the kept element of an island that
+the entry's edit deleted, and is in no other box. If either fails it throws, and the stack
+discards itself (§4.13).
+
+**After a restore**, the entry does what the keystroke pipeline does after typing: it asks the
+toolbox to repaint the reader tools' and Talking Book's highlights
+(`updateMarkupAfterEditorAction`; the Ranges they are painted over died with the old text nodes,
+§4.11), runs the overflow check and a canvas element's auto-height, and reports the change to
+whatever `BloomTextEditor.ts` tells of changes (BL-13779). The save needs no call: the page's
+`MutationObserver` (`js/pageSnapshot.ts`) sees the restore as it sees typing.
+
+**Other commands use the same entry.** A format command, a paste, a cut, a drop within a box and a
+key command that edits (Enter, a block join) each close the open transaction and record one
+snapshot entry of their own for the box, so there is one kind of entry for everything that changes
+a text box, and one restore path to get right.
 
 ### 4.7 `getData()` replacement
 
 Once CKEditor is gone there is no filling char, no bookmark span and no injected comment, so an
 editable's "clean HTML" is `div.innerHTML` plus a small normalizer (`getCleanHtml`). That one
 fact deletes services 4 and 5 above and most of the artifact-scrubbing list.
+
+The normalizer has one job that the follow-up to §12.4 measured: it takes out the filler `<br>`
+that the editor keeps in each empty paragraph, and it writes a box that holds one empty
+paragraph as an empty box (§4.14 item 27). Without that, a page that nobody edited is saved
+differently from how `master` saves it. So the save path uses `getCleanHtml` from slice 3.2 on,
+when the flag is on.
 
 ### 4.8 Paste and drop sanitizing is a safety guarantee — default-deny
 
@@ -435,7 +688,7 @@ What this plan therefore commits to: the new editor **owns `cut` and `copy`** on
 `.bloom-editable` (it must anyway, to replace service 13 above), and structures them so the
 payload is produced as *both* `text/html` and `text/plain` and handed to whoever writes it —
 rather than calling `navigator.clipboard.writeText` and hoping. That makes a safe cut
-*possible*; whether we also build the C# multi-format write is a scope question — now decided as seam-only (§10 q3).
+*possible*; whether we also build the C# multi-format write is a scope question — now decided as seam-only (§10 decision 3).
 Getting this seam right costs nothing now and is expensive to retrofit, so it goes in the
 `clipboard.ts` design from the start even if BL-16459 stays a separate ticket.
 
@@ -474,9 +727,10 @@ So **handlers already accumulate on every canvas-element refresh**, before this 
 restore path. Most of the duplicated commands are near-idempotent (`justifyright` twice looks
 like once), which is presumably why nobody has noticed; F6's
 `insertHTML("<sup>" + selection + "</sup>")` is the one that looks likely to misbehave visibly.
-Found by code reading, **not reproduced** — so Stage 0 should attempt a repro and file it
-separately. It is a real bug independent of CKEditor, and it is the best possible evidence that
-this area needs the design below rather than more discipline.
+It was reproduced on 2026-09-07 (one, then two, then three handlers fire after each extra
+`SetupElements`; the script is `handlerAccumulation.mjs` on branch `BL-6681-bug-repros`) and has
+not been filed. It is a real bug independent of CKEditor, and it is the best possible evidence
+that this area needs the design below rather than more discipline.
 
 #### The design: distributed registration, centralized invocation, teardown by signal
 
@@ -600,6 +854,17 @@ survives an `innerHTML` replacement (checked: no `addEventListener` / `.on()` on
 caret offset. So the cheapest tier is not new machinery — it is the existing reader-tools undo,
 generalized and given a proper caret anchor.
 
+**The cost of Tier 1 was measured on 2026-12-25, in the throwaway slice of §12.3.** On a box of
+1,450 characters of text, which is 4,789 characters of HTML once Talking Book has put each
+sentence in a span, a snapshot took 0.1 ms and a restore with layout forced took 2.1 ms, both at
+the 95th percentile of 200 calls. On a box ten times as long, a snapshot took 0.2 ms and a
+restore 9 ms. The targets were 5 ms and 50 ms. Those numbers leave out the toolbox's re-marking
+of the box, which runs in a later task after a restore and was not timed. The obligation to
+repaint the live-Range highlights was met in the same slice: each entry called
+`updateMarkupAfterEditorAction` after its restore, and the Leveled Reader's mark on a sentence
+that is too long went and came back with Ctrl+Z and Ctrl+Y (a test of
+`undo-reader-tools.spec.ts`).
+
 That is the substantive reason not to reach for page snapshots by default: **typing and formatting
 undo, the overwhelming majority of undos, never leave the page frame.**
 
@@ -621,14 +886,6 @@ appeared to, while adding a whole-book data-div propagation to every undo.
 
 So **Tier 3 does what you described: make the live document what we want from the snapshot, then run
 the normal init as if we had navigated.** No C#, no navigation, no save.
-
-One incidental finding worth keeping, since it inverts a natural assumption: the save/reload
-coupling runs the *opposite* way from the intuition. Saving does not exist to enable the reload —
-**saving forces the reload**, because the save path leaves the page stripped and invalid for
-editing (`State.SavedAndStripped`, whose comment reads "*The page has been saved; in the process,
-we stripped various UI elements from it, so it's not in a valid state for editing. We hope to fix
-this one day (BL-13502)*", `EditingStateMachine.cs:16-21`). Nothing requires a disk write before
-navigating. That is why BL-13502 keeps surfacing below as the same knot.
 
 #### Tier 3 may be empty — don't build it until something needs it
 
@@ -655,96 +912,120 @@ merits — the handler-accumulation bug, and giving the new editor's own handler
 but the undo work no longer waits on a ~90-site migration, and neither does it need the
 reload path.
 
-#### The sharp edge that survives: an in-flight save
+#### Undo and the save: nothing to coordinate
 
-Independent of tiering. An undo arriving while the state machine is in `SavePending` must not let
-the in-flight save merge content we are discarding — the hazard `DiscardInFlightSave()`
-(`EditingStateMachine.cs:367`) was built for on the external-process path. Either discard or defer;
-decide deliberately and test it. This is the concrete form of risk 5, and Tier 1 undos are frequent
-enough that the interleaving will be exercised constantly.
+The save does not ask the browser for the page and wait (BL-13502). The page's
+`MutationObserver` (`js/pageSnapshot.ts`) sends Bloom a cleaned copy of the page shortly after
+each change, and C# saves from the last copy it was sent. An undo is just another change to the
+page, so the observer sends the restored content like any other, and there is no in-flight save
+to discard or defer.
 
-#### Measure before optimizing
+One thing to keep true: a restore must leave the page in a state the cleaned copy can be made
+from. The copy is made by `cleanCloneOfPageForSave`, which today calls
+`EditableDivUtils.copyCkEditorDataToClone` to take each box's content from its CKEditor. With the
+new editor a box's own HTML is already clean (§4.7), so that call must do nothing for a box with no
+editor; slice 3.0 checks that it does.
 
-The hypothesis that most of the reload cost is disk persistence plus HTML↔XML conversion is
-plausible but unmeasured, and the alternative — page-DOM regeneration plus browser parse and
-`bootstrap()` — would not be helped by skipping the save. Bloom has a performance-log feature
-(`performance/PerformanceLogPage.tsx`); use it to attribute the time across: browser-side
-serialize → HTML→XML → disk write → page-DOM regeneration → browser parse + `bootstrap`. Do this
-in Stage 0, since it also sets the baseline for judging whether the project made page loads
-faster.
+### 4.12 The feature flag: an experimental feature, latched by a body class
 
-Two things worth knowing before that measurement:
+Testers need to turn the new editor on and off without devtools, and every Bloom that the e2e suite
+starts needs to be told which editor to use. Bloom's experimental features do both.
 
-- **This project should make page loads faster regardless.** A reload currently waits on
-  CKEditor's async init, and on the workarounds that exist to wait for it (§2). Removing them
-  removes work from every page load, not just from undo.
-- **BL-13502 would decouple save from reload generally.** If the save path stopped leaving the
-  page invalid, `SaveThen` would no longer have to navigate at all — which would make Tier 3
-  cheap and would benefit far more than undo. Out of scope here, but it is the same knot, and
-  worth noting on that ticket that undo is another reason to want it.
+**The switch.** `ExperimentalFeatures.cs` keeps a list of tokens in
+`Settings.Default.EnabledExperimentalFeatures`, per user. Slice 3.0 adds the token,
+`kNewTextEditor = "new-text-editor"`, beside `kTables`, and one way for a developer to turn it on
+without a checkbox: the environment variable `BLOOM_NEW_TEXT_EDITOR=1`, read where the token is
+read. Slice 3.5, when the editor is worth a tester's time, adds the checkbox: a property in
+`ExperimentalValues` (`web/controllers/CollectionSettingsTypes.cs`) and a line on the Experimental
+page of Collection Settings (`collection/settingsPages/ExperimentalPage.tsx`), the place where
+Bloom already puts this kind of thing. The checkbox comes late on purpose, because its string
+starts a deadline (below).
 
-### 4.12 The feature flag: an experimental-feature checkbox, latched by a body class
+**For the e2e suite.** Under `--e2e` Bloom takes its experimental features only from the command
+line (`--experimental-features`), and the fixture already passes them for a spec that asks:
+`test.use({ experimentalFeatures: ["new-text-editor"] })`. What is missing is a way to turn a
+feature on for a whole run without editing 620 files. Add one environment variable that the
+fixture reads, `BLOOM_E2E_EXPERIMENTAL_FEATURES`, whose tokens are added to every launch
+(`fixtures/launchBloom.ts`, about ten lines; the spike of §12 has them). Then
+`BLOOM_E2E_EXPERIMENTAL_FEATURES=new-text-editor pnpm test` is the whole suite on the new editor,
+and the nightly can run it as a second pass.
 
-Testers need to turn the new editor on and off, so a `localStorage` switch (an earlier draft's
-choice) is wrong — it needs devtools. Bloom already has exactly the right mechanism, and using it
-also produces a *stronger* test than a JS-side flag would.
+**How the page reads it: synchronously, fixed for the life of the page.** C# decides when it
+builds the page for editing, in `Book.AddJavaScriptForEditing`, the method that adds the
+CKEditor script tag:
 
-**The switch: `ExperimentalFeatures`.** `ExperimentalFeatures.cs` keeps a token list in
-`Settings.Default.EnabledExperimentalFeatures` (per user, persisted across restarts), surfaced as
-checkboxes in **Collection Settings → Advanced** (`AdvancedSettingsPanel.tsx` +
-`CollectionSettingsDialog.cs`) and readable from JS via `app/enabledExperimentalFeatures`
-(`AppApi.cs:47-52`). Add `kNewTextEditor = "new-text-editor"` alongside `kAppBuilder` and
-`kAiImageEditing`. Testers get a checkbox in a dialog they already know, in the place Bloom already
-puts this kind of thing — which is better than a Help-menu item, since it needs no new menu, no new
-localization surface, and gives testers one place to look.
+- with the feature on, it does **not add `lib/ckeditor/ckeditor.js`**, and it adds the class
+  `bloom-newTextEditor` to the page's body (`AddClassToBody`);
+- `useNewTextEditor()`, in the one new file `textEditor/useNewTextEditor.ts`, is then
+  `document.body.classList.contains("bloom-newTextEditor")`.
 
-**Plus an environment-variable override for developers and automated tests:**
-`BLOOM_NEW_TEXT_EDITOR=1`, read in the same C# place, winning over the setting. There is ample
-precedent (`BLOOM_AI_EDITOR_URL`, `BloomWV2Path`, `BloomSandbox`), and the canvas e2e specs launch
-Bloom themselves, so they need a switch that doesn't involve clicking through a dialog.
+Two properties follow. The flag cannot change while a page is loaded, so a page never has some
+boxes on CKEditor and some on the new editor; a change of the setting takes effect at the next
+page load. And with the flag on CKEditor is **not loaded at all**, so the new path cannot lean on
+it for something that nobody replaced. The spike of 2026-12-18 made exactly these two edits and
+confirmed that the Edit tab loads, takes typing and saves without CKEditor (§12).
 
-**How the page frame reads it — synchronously, latched per page load.** `useNewTextEditor()` is
-called once per editable from `attachToCkEditor`, so it must be synchronous; the experimental-
-features API is async, and reintroducing an async-init ordering problem in *this* project would be
-absurd. Instead, let C# decide at page-generation time, in `Book.AddJavaScriptForEditing` — the
-same method that currently adds the CKEditor script tag (`Book.cs:621-629`):
+**Where the code already copes with CKEditor being absent**, because `BookProcessor` strips the
+script tag when it processes pages off screen: `toolbox.doWhenCkEditorReadyCore` (it runs its
+action at once, which is why whole-page markup still works), `OverflowChecker.ckEditorsStillLoading`,
+`undo/ckeditorChanges.ts` (`window.CKEDITOR?.currentInstance`) and
+`audioRecording.cleanUpCkEditorHtml`. Three more do not throw but cope by doing nothing, which is
+right off screen and wrong in the Edit tab: `bloomEditing.bootstrap`, `StyleEditor.AttachToBox` and
+`markupSelectionPreservation.ts`. They are in the next list.
 
-- flag on → **don't add the `lib/ckeditor/ckeditor.js` script tag at all**, and
-  `dom.RawDom.AddClassToBody("bloom-newTextEditor")` (the `AddClassToBody` helper already exists;
-  `Book.cs:1864` uses it for `template`).
-- `useNewTextEditor()` is then just
-  `document.body.classList.contains("bloom-newTextEditor")` — synchronous, no fetch, no ordering.
+**Where it does not.** The run of 2026-12-18 (§12.1) found each of these by the spec that it
+broke. Slice 3.0 gives each a guard or a dispatch, so that what fails with the flag on fails
+because a behaviour is missing and not because of a `ReferenceError` or an early return:
 
-Two properties fall out of doing it this way, both valuable:
+- **`attachToCkEditor` throws when it is called after page load.** `bootstrap` checks
+  `typeof CKEDITOR` before it attaches the page's boxes, but the later callers do not:
+  `CanvasElementManager.addEventsToFocusableElements` (a new canvas element),
+  `setUpBoxesBuiltAfterLoad` (new table cells, and the canvas text menu) and `imageDescription.tsx`.
+  The throw also cuts off whatever the caller did next: a new bubble does not take typing, and a
+  table's add-row never reaches the undo stack.
+- **`bootstrap`'s guard returns early**, and so also skips the second `activateLongPressFor`,
+  `addScrollbarsToPage`, `trackScrollOffsets` and `setupWheelZooming`. The dispatch has to keep
+  those.
+- **`boxParticipatesInMarkup`** (`markupSelectionPreservation.ts`) answers "does this box have a
+  CKEditor", so with no CKEditor the toolbox's markup pass after typing does nothing, silently:
+  the reader tools do not re-mark and Talking Book does not re-split. Page-load markup still runs.
+- **`StyleEditor.AttachToBox`** returns before it adds the format gear.
+- **`cutSelectionImpl`, `pasteImpl` and the Ctrl+Space handler in `AddEditKeyHandlers`**
+  (`bloomEditing.ts`) read `CKEDITOR.currentInstance` directly, so the Cut and Paste buttons and
+  Ctrl+Space throw. `inlineImageInteractions.ts` reads `CKEDITOR.plugins`. No spec of §12.1
+  reached these; they were found by reading.
 
-1. **The flag is automatically stable for the lifetime of a page load.** This matters more than it
-   sounds: if the flag could change mid-page you could get some editables on the CKEditor path and
-   some on the new one, which would be an unholy mess to debug. Latching it in the generated HTML
-   makes that impossible by construction, and a setting change simply takes effect on the next page
-   load.
-2. **With the flag on, CKEditor is not merely unused — it is not loaded.** That is a far stronger
-   test of the new path than leaving it loaded and bypassed, and it means the flag-on build cannot
-   accidentally lean on CKEditor for something we forgot to replace.
+**What the throwaway slice of §12.3 says about this list.** The slice gave a crude guard to
+each place in the list that its runs reached, which is every place except
+`inlineImageInteractions.ts`'s read of `CKEDITOR.plugins`, and it needed no guard that the
+list does not name. So the list is complete
+as far as those runs went, which is the 49 text-editing spec files and not the whole suite. The
+slice leaves two notes for slice 3.0:
 
-**And the integration is already largely de-risked**, because "CKEditor is absent" is an existing
-supported mode: `BookProcessor` strips the script tag for off-screen page processing, so guards are
-already in place at every one of the main integration points —
-`bloomEditing.bootstrap` (`:1214`), `StyleEditor.AttachToBox` (`:1210-1211`),
-`toolbox.doWhenCkEditorReadyCore` (`:995`), and `editablePage.ckeditorCanUndo` (`:315`). With the
-flag on, those guards already do the right thing; the Stage 3 dispatches become "*also* start the
-new editor" rather than "skip CKEditor".
+- **The format gear and the Format dialog do not depend on CKEditor.** With a crude guard in
+  `StyleEditor.AttachToBox`, `all-format-controls` (11 tests), `text-color-picker` (7 tests) and
+  `reader-quick-test-stage-5-formatting` passed with the flag on.
+- **The e2e helpers need a real signal from the page that the new editor is ready.** On
+  `master` the helpers wait for CKEditor's editors. The slice's stand-in answers "ready" as soon
+  as some box is marked as a box of the new editor, which is too crude to keep. Slice 3.0's
+  page-side function (§6) gives the helpers the real signal.
 
-**The XLF entry is cheap, with one scheduling constraint.** The checkbox label is a localizable
-string, and every existing experimental checkbox is localized via `useL10n` (e.g.
-`CollectionSettingsDialog.AdvancedTab.Experimental.AppBuilder`), so add one following
-`.github/skills/xlf-strings/SKILL.md` — including asking which priority file it belongs in. It gets
-`translate="no"`, which is that skill's default for new entries anyway, so **no translator effort is
-spent on it and removing it later costs nothing.**
+CKEditor also does one thing without being asked that the page's focus depends on: it gives
+every text box `tabindex="0"`, and the focus that a page gets when it loads depends on that
+attribute (§4.14 item 26, found in the experiment of §12.3). `attachBloomTextEditor` sets the attribute, in slice
+3.2. Whether slice 3.0's dispatch in `attachToCkEditor` sets it earlier, so that the baseline
+does not count specs that fail only because no box has the focus when a page loads, is for slice
+3.0 to settle.
 
-The constraint that follows: **the flag must be gone before the Bloom release carrying it goes
-beta**, because that is when strings get picked up for translation. After that point the entry is no
-longer freely removable (the skill's rule: never change the ID or source of a translated entry).
-This is the one hard calendar deadline in the whole project — note it in Stage 5.
+**The string and its deadline.** The checkbox label of slice 3.5 is a localizable string
+(`CollectionSettingsDialog.AdvancedTab.Experimental.NewTextEditor`), added by the `xlf-strings`
+skill with `translate="no"`, so no translator spends time on it and removing it costs nothing. That
+holds only while the release that carries the checkbox has not gone to beta: once its strings are
+sent for translation, the entry can no longer be removed or changed. So **the checkbox must be gone
+(Stage 5) before the beta of the release it first appears in**, which is the project's one
+calendar deadline (the date of that beta is a question still open in §10). Slices 3.0 to 3.4 add
+no string and so start no clock. The obsolete token is deliberately not cleared from testers'
+saved settings when the flag goes; a stale token does nothing.
 
 ### 4.13 `runUndoable` must nest from day one
 
@@ -774,44 +1055,59 @@ up front (`UndoStack.endUndoableScope`, `compoundUndoEntry.ts`):
 (`lib/ckeditor/ckeditor.js` and its `plugins/`), done 2026-10-02, found more that it does
 implicitly, in Chromium, with Bloom's config. None of it is a service Bloom asked for, so none of it
 would be noticed missing until a user hit it. Each item below names the Stage 3 file that owns it.
-Where an item says what Chromium does instead, that is expected behaviour, not a measurement:
-**verify each in WebView2** before building against it.
+Items 1 to 7 and item 23 were measured in WebView2 on 2026-12-18 (§12.2), and each now says what
+was found. Item 26 was found by the experiment of §12.3 on 2026-12-25. For the other items, what
+Chromium does instead is still an expectation: **verify each in WebView2** before building
+against it.
 
 **Enter and Backspace** (owner: `keyCommands.ts`, through `beforeinput` `insertParagraph` and
-`delete*`). Stage 3 must not leave Enter to the browser.
+`delete*`). Measured: inside a `<p>`, Enter can be left to the browser and corrected afterwards;
+joining blocks cannot be left to it.
 1. **Enter always makes a `<p>`**, also at the end of a heading, and wraps bare text in a `<p>`
-   first (`enterkey` plugin, `enterBlock`). Chromium's paragraph separator defaults to `<div>`,
-   which Bloom's paragraph CSS, `kBlockElementSelector`, the reader tools and Talking Book would not
-   treat as a paragraph. At minimum set `defaultParagraphSeparator` to `p` for every page.
+   first (`enterkey` plugin, `enterBlock`). *Measured:* inside a `<p>` Chromium makes a `<p>` too.
+   In text that has no `<p>` it makes a `<div>`, because its paragraph separator defaults to
+   `div`: set `defaultParagraphSeparator` to `p` for every page. A space just before the caret
+   becomes `&nbsp;` at the end of the first paragraph, where CKEditor leaves a space and a `<br>`;
+   turn it back after the event.
 2. **Splitting an element at the caret drops its `id` from the second half** (`range.splitBlock` /
-   `node.clone` without ids). Chromium copies every attribute, so pressing Enter inside a recorded
-   `span.audio-sentence` would give two spans with the same id. The split must remove the id from
-   the new half.
+   `node.clone` without ids). *Measured:* Chromium does the same. Enter inside a recorded
+   `span.audio-sentence` leaves the id on the first half and gives the second half the class and
+   no id. So no code is needed, only a test that keeps it so.
 3. **The new paragraph inherits the inline formatting at the caret as `strong`/`em`/`u`/`sup`**
-   (the elements in `CKEDITOR.dtd.$removeEmpty`; `span` excluded by Bloom's config). Chromium
-   re-applies a "typing style", which tends to produce `<b>`, `<i>` or `<font>`.
+   (the elements in `CKEDITOR.dtd.$removeEmpty`; `span` excluded by Bloom's config). *Measured:*
+   Chromium splits a `<strong>` in two and keeps the new paragraph's text in `<strong>`; it made
+   no `<b>` or `<font>`. No code is needed for existing formatting. (A format that Chromium
+   applies itself is `<b>`: item 7.)
 4. **BL-16649 "Do Not Indent This Paragraph"** removes `bloom-noIndent` from paragraphs that Enter
    creates. It hooks CKEditor's `key` event and its `enter` command (`BloomField.WireToCKEditor`).
-   Without them every paragraph started from a no-indent paragraph stays unindented, so it needs an
-   `insertParagraph` hook of its own.
+   *Measured:* without them the new paragraph keeps the class, so it needs an `insertParagraph`
+   hook of its own.
 5. **Backspace or Delete across a block boundary is done by CKEditor**, not the browser
    (`mergeBlocksCollapsedSelection`, `mergeBlocksNonCollapsedSelection`, "Prevent Webkit/Blink from
-   going rogue when joining blocks"). Blink wraps moved text in `<span style="font-size:…;
-   line-height:…">` to keep its old look, which would then ignore the Format dialog and pollute the
-   saved HTML. Join blocks by moving the nodes ourselves.
+   going rogue when joining blocks"). *Measured:* Chromium wraps the text that moves up in
+   `<span style="text-wrap-mode: initial;">`, and puts the same style on a moved `<strong>`. When
+   the moved text is a `span.audio-sentence`, **the span loses its id and its class**, which would
+   detach a recording without a word. Join blocks by moving the nodes ourselves. The same happens
+   when the user types over a selection that crosses two blocks, and there CKEditor does not step
+   in either: that span is left behind on `master` today. So the join code must cover Backspace,
+   Delete, and an insertion over a selection that crosses blocks.
 
 **Inline formatting** (owner: `inlineFormat.ts`, `keyCommands.ts`, `FormatToolbar.tsx`).
 6. **A format applied to a collapsed caret applies to what is typed next.** Ctrl+B with nothing
    selected, then typing, gives bold text; clear-formatting at a caret inside bold splits the bold
    there. CKEditor inserts an empty element with a ZWSP filling char to hold the caret. Since §4.7
    removes the filling char, the new engine needs a **pending format** applied to the next
-   `insertText` in `beforeinput`, cleared by a caret move.
+   `insertText` in `beforeinput`, cleared by a caret move. *Measured:* Chromium keeps a pending
+   format by itself after Ctrl+B at a caret, but writes `<b>`; so the pending format stays ours.
 7. **Which tags count as the same format, and the toggle rule.** CKEditor writes `strong`/`em`/`u`/
    `sup`, but treats legacy `b`/`i` as bold/italic when checking and removing, and removes a nested
    `b` when applying bold. Whether a click applies or removes depends on the format at the
    selection's *start* (`style.checkActive` on the start path). Adjacent identical elements are
    merged (`mergeSiblings`). Without this, Bold over old `<b>` text nests `<strong>` inside it, and
-   markup fragments into `<strong>a</strong><strong>b</strong>`.
+   markup fragments into `<strong>a</strong><strong>b</strong>`. *Measured:* left alone, Chromium
+   writes `<b>`, `<i>` and `<u>` for Ctrl+B, Ctrl+I and Ctrl+U. Each arrives first as a cancelable
+   `beforeinput` (`formatBold`, `formatItalic`, `formatUnderline`), which is where `keyCommands.ts`
+   takes it over. Ctrl+Space does nothing without CKEditor.
 8. **Toolbar buttons show their state.** Bold, italic, underline and superscript appear pressed
    (`cke_button_on`, `aria-pressed`) when the selection has that format, updated on every selection
    change. `FormatToolbar.tsx` needs the same, from the rule in item 7.
@@ -877,40 +1173,168 @@ Where an item says what Chromium does instead, that is expected behaviour, not a
 20. **Undo restores the selection, ranges included.** Each CKEditor snapshot stores the selection
     (`createBookmarks2`), and one is taken around every command, so undoing bold re-selects the text
     that was bold. See §4.3.
-21. **A switch between inserting and deleting closes a step** (CKEditor's PRINTABLE and FUNCTIONAL
-    key groups). Typing "abc", Backspace twice, then "xy", then Ctrl+Z removes only "xy".
+21. **CKEditor closes a step at every switch between inserting and deleting** (its PRINTABLE and
+    FUNCTIONAL key groups): after typing "abc", Backspace twice, then "xy", Ctrl+Z removes only
+    "xy". The new rules keep half of that (§4.6). A Backspace or Delete that follows typing
+    closes the step, but typing that follows a delete joins the delete's step, as in Chromium's
+    own undo and in BL-17020's rules. So after the same keys, one Ctrl+Z will take back "xy" and
+    the two Backspaces together. The throwaway slice of §12.3 worked that way.
 22. **A step that changes nothing is not recorded** (`equalsContent`), so Ctrl+Z never appears to do
     nothing and the Undo button is never enabled with nothing to undo.
 23. **Ctrl+Shift+Z is Redo today**, as well as Ctrl+Y. It stays (§10 decision 1): the `historyRedo`
-    fence (§4.4) routes it to the stack, and the Stage 1 Ctrl+Y binding (`redoKeyBinding.ts`) gains
-    it when the stack first holds entries (Stage 2).
-24. CKEditor groups typing more coarsely than §4.6 (a step every 25 input events, or on a navigation
-    key or click), so word-level steps will feel finer than today. That is intended, but it is a
-    change testers may notice. It ignores IME keydowns (keyCode 229) and does not count paste or drop
-    as typing; copy that.
+    fence (§4.4) routes it to the stack, and `undo/undoKeys.ts` already takes it as Redo.
+    *Measured:* Ctrl+Z arrives as `beforeinput` `historyUndo`, and Ctrl+Y and Ctrl+Shift+Z both as
+    `historyRedo`, all cancelable, so the fence works. Left alone, Chromium's own undo takes a
+    whole uninterrupted run of typing, several words long, as one step.
+24. CKEditor groups typing differently from §4.6: it closes a step every 25 input events, or on a
+    navigation key or click. §4.6 follows BL-17020's rules, which are Chromium's own plus a pause of a
+    second that is Bloom's addition, and which never close a step at a word boundary. So the
+    steps will not be the ones that users have today.
+    That is intended, but it is a change testers may notice. CKEditor ignores IME keydowns
+    (keyCode 229) and does not count paste or drop as typing; copy that.
 
 **Accessibility attributes** (owner: `BloomTextEditor.ts`).
 25. CKEditor sets `role="textbox"`, `aria-label` (the literal `"false"`, because Bloom sets
     `config.title = false`) and `tabindex` on every inline editable, and they get saved into books.
     `EditableDivUtils.pasteImageCredits` relies on `role=="textbox"` and `aria-label=="false"` to
-    take its Source Bubble path. Change that test to something Bloom owns rather than reproduce the
-    odd `aria-label`.
+    take its Source Bubble path. CKEditor also sets `spellcheck="false"` (BL-12205).
+    **Leaving any of these attributes out changes what Bloom saves for a page that nobody
+    edited.** Bloom builds a book's front and back matter pages again from their template when it
+    brings the book up to date (`Book.BringXmatterHtmlUpToDate`), and the save keeps whatever
+    attributes the box has. So on `master` it is CKEditor's attach that puts them back each
+    time, and the saved page comes out the same (read in the code). *Measured* in the
+    follow-up to §12.4: with CKEditor not loaded, every front and back matter page that was shown
+    and left was saved without `role`, `aria-label` and `spellcheck`.
+    `attachBloomTextEditor` therefore sets `spellcheck="false"` and `tabindex="0"` (item 26)
+    always. Whether it also sets `role="textbox"` and `aria-label="false"` is John's to decide
+    (§10, "Still open on 2026-12-25"). Until he does, it sets them, so that a page that nobody
+    edited is saved as it was, and `pasteImageCredits` keeps its test.
+26. **`tabindex="0"` on every text box is what gives a page its focus.** CKEditor's inline editor
+    sets the attribute. When a page loads, Bloom gives the focus to the first box that jQuery
+    UI's `:focusable` matches (`bloomEditing.ts`), and for a `div` that selector wants a
+    `tabindex`. Without the attribute no box has the focus when a page opens, and the first press
+    in a table cell of a canvas element does nothing, because the canvas element manager
+    swallows the first press in a canvas element whose text is not being edited. The table
+    library's `clickIsOnFocusableContent` reads `tabindex` too. Whether the order that the Tab
+    key follows depends on the attribute was not checked.
+    `attachBloomTextEditor` sets `tabindex="0"` on each box. *Found and measured* in the
+    experiment of §12.3: with the attribute set, `tables-extended` passed 28 of 28 with the flag
+    on, where it had failed one test without it.
+
+**The filler in an empty paragraph** (owner: `BloomTextEditor.ts`, and `getCleanHtml` for the
+save).
+27. **CKEditor keeps a `<br>` in every empty paragraph, and takes it out of what is saved.** An
+    empty box in a page being edited holds `<p><br></p>` on `master`. With CKEditor not loaded,
+    `BloomField.EnsureParagraphsPresent` gives an empty box `<p></p>` with nothing in it. Three
+    things were *measured* to go wrong with the bare paragraph, in the follow-up to §12.4:
+    - **A box whose paragraph is laid out as a table takes no caret and no typing.** In the
+      Choose Word activities, `simple-dom-choice-activities.less` shows a button's text box as
+      `display: flex` and its paragraph as `display: table`. With the bare `<p></p>`, a click
+      gave the box the focus but the selection had no range, and neither real key presses nor
+      `insertText` raised a `beforeinput`. A `<br>` put into the paragraph made the text arrive.
+    - **An empty paragraph is shorter.** In a canvas element's box an empty `<p>` was 32px high
+      where the paragraph with CKEditor's `<br>` was 48px, so a canvas element whose visible
+      box is empty was saved 2 to 4px shorter after a visit to its page.
+    - **The bare paragraph is saved.** Each empty box that was shown gained `<p></p>` in the
+      book's file. On `master`, `copyCkEditorDataToClone` saves CKEditor's `getData()`, and
+      CKEditor is configured to return nothing for a lone empty paragraph
+      (`ignoreEmptyParagraph`); that it does so was read in `ckeditor.js` and not seen in a run.
+
+    So `attachBloomTextEditor` puts a `<br>` into each empty paragraph of its box, the editor
+    puts one back whenever an edit leaves a paragraph empty, and `getCleanHtml` (§4.7) takes the
+    fillers out and writes a box that holds one empty paragraph as an empty box. A filler is
+    recognized by its place: it is a `<br>` that is the only child of its paragraph. This design
+    is reasoning from the three measurements; no code for it has run.
 
 **Not a loss:** CKEditor 4.5.1 does nothing for IME composition, so §4.4 is an improvement there.
 Tab, tables and lists are not used by Bloom. Wrapping a caret left directly in the editable into a
 `<p>` (`fixDom`) is mostly covered by `BloomField.EnsureParagraphsPresent` and
-`ManageWhatHappensIfTheyDeleteEverything`; those keyup fix-ups must not open undo steps of their own.
+`ManageWhatHappensIfTheyDeleteEverything`; those keyup fix-ups must not open undo steps of their
+own. They do not cover the filler of item 27: the paragraph that `EnsureParagraphsPresent` adds
+is empty.
 
 **Found while reading, independent of this project:** `BloomField.reconstituteParagraphsOnPlainTextPaste`
 (BL-9961) wraps each line of a plain-text paste in `<p>` without HTML-encoding it, *after*
 CKEditor's paste filter has run. So a multi-line paste of "a < b" is mangled, and a line such as
 `<img src=x onerror=…>` would run script in the page.
 
+### 4.15 The other undo engine: BL-17020's page history
+
+In October 2026 Hatton built a different answer to "one Undo for the Edit tab", on card BL-17020.
+It is not on `master`. This section records what it is, because the comment on BL-6681 of
+2026-11-05 said that this project should wait for it and then be rethought, and because parts of it
+are worth taking whatever is decided. Surveyed on 2026-12-18 from the branches and PRs.
+
+**What it is.** A `MutationObserver` records every change to the page inside *transactions*; when
+the outermost transaction ends, its net change (attributes, text, child lists, before and after)
+becomes one named step. Undo and redo put the same node objects back, so nothing has to be set up
+again after an undo, and each step restores the selection it had. It takes no snapshots. If the
+page no longer matches a step, the undo is refused and the history is cleared. The code is all new,
+in `bookEdit/pageHistory/` (about 2000 lines in `pageHistory.ts` alone), with a filter
+(`editTimeMarkup.ts`) that keeps markup which a save strips out of the history. It **replaces**
+the stack: its last PR deletes all of `bookEdit/undo/`, `ImageUndoManager`, the reader tools'
+history and the inline images' entries. CKEditor stays loaded, with its undo plugin removed.
+
+**Where it stands.** Four draft PRs in a stack (8520 engine, 8525 markup filter, 8526 input and
+keys, 8527 the switch-over) and a preparation PR (8521), all Hatton's, last touched on 2026-10-30
+and 2026-10-31. The first three add code that nothing calls. Its own documents list where it is
+worse than today (many toolbox and dialog changes, and every API request not on a list, end the
+history; Ctrl+Z undoes the latest change on the page and not in the focused box) and about 40 open
+issues. Against today's `master`, the switch-over branch conflicts in 39 files and the preparation
+branch in 6, largely because `master` has since gained the undo work of §0, which the page history
+deletes. Card BL-17020 is in Ready For Work, unassigned.
+
+**How the two differ where it matters for a text editor.** The stack orders entries that each
+know how to undo one thing; anything that nobody wrote an entry for is simply not undoable, and
+the rest of the history stays valid. The page history records everything by default; anything
+that changes the page outside a transaction ends the history. For typing, the stack needs the
+snapshot entry of §4.6, with its islands; the page history needs nothing, because it records
+typing like any other change and restores the same nodes.
+
+**What this plan does about it.**
+
+- **The new editor does not know which engine records it.** Everything in `textEditor/` that
+  changes a box does it through one small seam, `recordTextEdit(box, label, change)` and
+  the typing-transaction open and close of §4.6, in one new file (`textEditor/textEditHistory.ts`).
+  That file pushes snapshot entries onto the stack, which is the engine that John chose on
+  2026-12-25 (§10 decision 11). The seam stays although the choice is made: if the page history is
+  ever revived, the same file calls its `doTransaction` instead, and nothing else in the editor
+  changes.
+- **Take what is independent of the engine**, with credit in the commit messages: the measured
+  typing-step rules and `TypingRun` (§4.6); the cancelling of `beforeinput`
+  `historyUndo`/`historyRedo` (§4.4); the `beforeinput` guard in `BloomField` that blocks deleting
+  a `bloom-preventRemoval` element (§4.4 planned the same thing); and the e2e specs
+  `undo-typing.spec.ts` and `undo-reader-tools.spec.ts`, most of whose tests test what a user
+  sees and so apply to either engine. The experiment of §12.3 ran both files against the stack,
+  as they are on `origin/BL-17020-replace-undo`, and showed which parts come over:
+  - **As they are:** 11 of the 12 tests of `undo-typing.spec.ts` and 4 of the 5 tests of
+    `undo-reader-tools.spec.ts`, which passed against the stack unchanged, and seven helper
+    functions.
+  - **Rewritten, two tests.** The twelfth test of `undo-typing.spec.ts` asserts events of
+    BL-17020's `pageHistoryRecorder`, and that a click in the box after Ctrl+Z empties redo,
+    which is a property of BL-17020's engine and not something that a snapshot stack needs. The
+    third test of `undo-reader-tools.spec.ts` asserts that a change of the Leveled Reader's
+    level reloads the page and so empties the history; `master` no longer reloads the page for
+    that change (BL-17486), so with typing on the stack the typing can still be undone.
+  - **Written again for the stack, four helpers:** `checkUndoRoundTripAfterEachTest` (in
+    BL-17020's `helpers/undoRoundTrip.ts`), `waitForPageHistory`, `undoWithCtrlZAndExpect` and
+    `redoWithCtrlYAndExpect`, because BL-17020's versions walk its page history. The spike
+    branch's `helpers/spikeStackUndo.ts` is the model: its round-trip check redoes everything,
+    undoes everything and redoes it again, and after each step compares the HTML of every text
+    box on the page with what it was at that point before.
+- **The changes of the preparation PR (8521) are redone on `master` inside this project**, with
+  Hatton credited as co-author on each commit (§10 decision 13). That PR stops the reader tools
+  and Show Invisibles from rewriting text boxes that they only need to read, and stops a canvas
+  element from being resized by a fraction of a pixel each time it is selected. Each such rewrite
+  is an unrecorded change (§4.6), and fewer of them makes snapshot undo safer. The PR itself
+  conflicts with `master` in 6 files and stays Hatton's; §6 ("Preparation from PR 8521") says
+  which of its changes go into which PR here.
+
 ## 5. Keeping up with master
 
 The project runs for months against a fast-moving `master`, and its files are among the most
-frequently edited in the front end (§5.1). The defence is to land small PRs promptly and never keep a
-long-lived branch (§5.2); §5.7 is about keeping each PR's conflicts small in the first place.
+frequently edited in the front end (§5.1). The defence is to land small PRs promptly, each one
+dormant behind the flag (§5.2); §5.7 is about keeping each PR's conflicts small in the first place.
 
 ### 5.1 How much drift there actually is
 
@@ -942,55 +1366,64 @@ And the risk is concentrated — four paths are 74% of it:
 > integration risk was low, not zero, and the BL-16558 change had to be folded into the legacy
 > providers. **When measuring drift, get the paths from `git ls-tree`, not from memory.**
 
+**Measured again on 2026-12-18** (30 days to that date), because `master` now moves three times
+as fast: 1701 commits on `master` (about 57 a day, most of them new e2e specs), and 101 that touch
+a file on this project's list (about 3 a day). The busiest: `talkingBook/audioRecording.ts` 21,
+`bloomEditing.ts` 20, `CanvasElementManager.ts` 16, `bookEdit/editablePage.ts` 14, `toolbox.ts` 10,
+`StyleEditor.ts` 7,
+`pageEditingMarkup.ts` 6, `readerToolsModel.ts` 6, `Book.cs` 6, `workspaceRoot.ts` 5,
+`origami.ts` 3, `BloomField.ts` 2, `bookEdit/undo/` 2, `lib/ckeditor/` 1.
+
 Three things follow directly:
 
-- **1.7 commits a day is a weekly sync, not a daily one.** A month between syncs would mean ~50
-  commits to reconcile at once, which is what made the one Stage 0 rebase painful.
+- **Three commits a day is a weekly sync, not a daily one.** A month between syncs would mean
+  about 100 commits to reconcile at once, which is what made the one Stage 0 rebase painful.
 - **Stage 1's integration risk is low** (not zero — see the correction above). Stages 3 and 6 are
   where the cost lands, because that is where `bloomEditing.ts` and `toolbox.ts` are.
-- **`lib/ckeditor/` is still being actively patched** — 4 commits in 30 days, to the library we are
-  deleting. Each is a behaviour somebody needed. Stage 5 must diff that directory against the
-  project's start point and account for every change, rather than deleting a directory assumed
-  frozen.
+- **`lib/ckeditor/` is patched now and then**: 4 commits in the 30 days to 2026-08-06, and one
+  since (BL-17304, §2.1). Each is a behaviour somebody needed. Stage 5 must diff that directory
+  against the project's start point and account for every change, rather than deleting a
+  directory assumed frozen.
 
-### 5.2 Topology: short stage branches straight off `master`
+### 5.2 Topology: small slices that merge dormant
 
-Each stage is a **short-lived branch off `master`**, PR'd into `master`, squashed to one commit when
-it goes to human review, and merged. The next stage branches from `master` after that merge. This is
-the plan's original defence against drift — land small PRs promptly, never keep a long-lived
-branch — and it is back in force: the `Version6.5` branch was cut on 2026-09-04, John decided on
-2026-09-16 that this project targets `master` (6.6), Stage 0 merged to `master` on 2026-09-21 as
-one squashed commit, and the integration branch `BL-6681-ckeditor` that the 2026-08-06 constraint
-had required is retired (left in place for its history; nothing branches from it).
+Stages 0 and 1 each went to `master` as one squashed PR from a short branch, and Stage 3 goes the
+same way (§10 decision 12): it is cut into slices (§6), and each of slices 3.0 to 3.5 is a PR
+against `master` that merges by itself after John's review, with the flag off, changing nothing a
+user can see. Dormant code on `master` cannot drift, and every other PR's reviewers and tests
+keep it compiling. Slice 3.6 and Stage 4 are decided when they are reached.
 
-Each stage PR gets its own YouTrack card, a subtask of BL-6681 (Stage 0: BL-16878; Stage 1:
-BL-16900), and its branch name starts with that card's id. Preflight reads the card id off the
-branch name, so the card-side steps land on the right card without hand-work.
+A slice's branch is cut from `master` when the slice starts, and never from another slice's
+branch: a chain of slice branches costs one merge per branch at every sync. A slice that needs
+code from an earlier one waits for that one to merge.
 
-### 5.3 Sync procedure — merge, never rebase
+The rules of §5.7 are what keep the cost down: nearly all the code is in new files, and each
+existing file gets a one-line dispatch. Slices 3.1 to 3.5 are almost entirely new files; slice 3.6
+and Stage 5 are the ones that edit busy files, and they are done last and quickly.
 
-A stage branch that lives longer than a few days merges `origin/master` in (`git merge`, never
-rebase, never `--force` over a branch a reviewer has looked at). Keep `git config rerere.enabled
-true` so a conflict resolved once is replayed. The squash at review time is the only history
-rewrite, and `pr-ready-for-human` does it.
+Each slice PR gets its own YouTrack card, a subtask of BL-6681, and its branch name starts with
+that card's id, because preflight reads the card id off the branch name.
 
-### 5.4 Keep every stage boundary shippable
+### 5.3 Sync procedure: merge, never rebase, once a person has reviewed
 
-Every stage PR must be a state that could ship as-is: green, flag-inert, no half-finished dispatch.
-That is what preserves the "if the project stalls, Bloom is still better off" property.
+A branch that lives longer than a few days merges `origin/master` in. It is not rebased once a
+reviewer has looked at it: a rebase discards the review threads and needs a force-push. A branch
+that nobody has reviewed may be rebased, as `BL-17003-undo-delete-canvas-element` was on
+2026-12-18. Keep `git config rerere.enabled true` so that a conflict resolved once is replayed.
+The squash at review time is the only other rewrite of history.
 
-### 5.5 Coverage a stage branch does not get on its own
+### 5.4 Keep every slice boundary shippable
+
+Every slice must be a state that could ship as it is: green with the flag off, and no dispatch
+half finished. If the project stalls, Bloom is then no worse off, and whatever has merged is the
+most valuable part and not an arbitrary one.
+
+### 5.5 Coverage that a branch does not get by itself
 
 The nightly workflow runs against `master` only, and it is the only thing that runs the full C#
-suite and the visual-regression suite. A stage branch gets those the day it merges. For a stage that
-changes editing UI and lives more than a week, run the nightly on the branch by hand:
-`gh workflow run nightly.yml --ref <branch>`.
-
-### 5.6 Stage 0 and the retired integration branch
-
-Stage 0's PR (#8153, card BL-16878) merged to `master` on 2026-09-21. The Stage 1 work was carried
-from the integration-branch topology onto a fresh branch off `master` (`BL-16900-undo-stack`) as one
-squashed commit; the old `BL-6681-stage1-undostack` branch and its PR #8317 are superseded.
+suite, the visual-regression suite and all of the e2e specs. A branch that changes editing and lives
+more than a week runs it by hand: `gh workflow run nightly.yml --ref <branch>`. From slice 3.0 on,
+the nightly also has a pass with the new editor on (§7).
 
 ### 5.7 Keeping the conflicts small in the first place
 
@@ -1008,264 +1441,437 @@ now than they did when stages were landing weekly.
        ...existing body unchanged...
    }
    ```
-   Note the dispatch goes *inside* `attachToCkEditor`, so its two call sites (`bloomEditing.ts:1226`,
-   `CanvasElementManager.ts:951`) need no edit at all.
-3. **One exception, and it needs a prep commit.** The toolbox keystroke pipeline
-   (`toolbox.ts:1509-1607`) interleaves `createBookmarks`, `removeCommentsFromEditableHtml`, the
-   async-updateMarkup double-bookmark dance (BL-10133), `cleanUpNbsps`, and `selectBookmarks`.
-   Swapping bookmarks for anchors there rewrites ~100 lines of the most delicate keystroke code
-   in the app, inside a churn-prone file. So do a **mechanical, behaviour-preserving prep commit
-   early** (Stage 0): extract the save-selection / restore-selection bracket into two small
-   functions with a clean seam. Then the eventual change swaps one function body instead of
-   performing open-heart surgery mid-project.
+   Note the dispatch goes *inside* `attachToCkEditor`, so its four call sites (`bootstrap`,
+   `CanvasElementManager.addEventsToFocusableElements`, `setUpBoxesBuiltAfterLoad` and
+   `imageDescription.tsx`) need no edit at all.
+3. **The one place where a dispatch was not enough already has its seam.** The toolbox keystroke
+   pipeline (`handlePageEditing` in `toolbox/pageEditingMarkup.ts`) interleaves bookmarks, comment
+   removal, the double bookmark around asynchronous markup (BL-10133) and the non-breaking-space
+   cleanup. Stage 0 extracted its save and restore of the selection into the four functions of
+   `toolbox/markupSelectionPreservation.ts`, so slice 3.2 swaps four function bodies and leaves
+   the pipeline alone.
 4. **The flag is read in exactly one function**, `useNewTextEditor()`, in one new file — a
    synchronous body-class check, set by C# at page-generation time from an
-   `ExperimentalFeatures` token (with an env-var override). See **§4.12** for why, and for what
-   falls out of it.
+   `ExperimentalFeatures` token. See **§4.12** for why, and for what falls out of it.
 5. **All deletion is last** (Stage 5), in a few mechanical commits. **Regenerate them, never
    reconcile them** — if a deletion commit conflicts with an incoming master change, throw it away
    and redo it mechanically against the new state. §5.1's finding that `lib/ckeditor/` is still
    being patched makes this concrete rather than theoretical.
-6. **Avoid the churn-prone files** until late: `bloomEditing.ts` (2092 lines),
-   `CanvasElementManager.ts` (3224), `toolbox.ts`, `audioRecording.ts` (5121),
-   `StyleEditor.ts` (2627). §5.1's measurements confirm the guess: `bloomEditing.ts` and
-   `toolbox.ts` alone are 56% of all watchlist churn.
+6. **Avoid the churn-prone files** until late: `bloomEditing.ts` (2367 lines in December 2026),
+   `CanvasElementManager.ts` (3596), `toolbox/pageEditingMarkup.ts`, `audioRecording.ts` (5538),
+   `StyleEditor.ts` (2756). §5.1's measurements confirm the guess: `bloomEditing.ts` and the
+   toolbox's keystroke pipeline alone were 56% of all watchlist churn.
 7. Keep [PROGRESS.md](PROGRESS.md) current so an interrupted session resumes cleanly — and record
    each master-sync SHA there (§5.3).
 
 ## 6. Stages
 
-Stages 1–2 deliver the Undo improvements **without touching CKEditor at all**, and are ordered
-by user value per unit of risk.
+Stages 0 and 1 are done. Stage 2 is parked. **Stage 3 is next**, and it is the replacement itself.
+Every stage and slice ends in a state that could ship as it is (§5.4).
 
-The original reason for that ordering was "if the project stalls, Bloom is still better off",
-which assumed each stage landed as it finished. Under the no-merging constraint (§5) nothing lands
-until the end, so the property has to be maintained deliberately instead: **every stage boundary is
-a green, flag-inert state the integration branch could merge as-is** (§5.4). The ordering then still
-earns its keep — it means that whenever the merge window opens, whatever is finished is the most
-valuable subset, not an arbitrary one.
+### Stage 0: inventory, safety net, and the one prep commit (done)
 
-### Stage 0 — Inventory, safety net, and the one prep commit
+Merged 2026-09-21, PR 8153. It left `BEHAVIOR-INVENTORY.md`, `PASTE-DROP-BASELINE.md`,
+`editableDivUtilsSelectionSpec.ts`, and the caret-preservation seam
+`toolbox/markupSelectionPreservation.ts`, whose four functions are where bookmarks become offset
+anchors in slice 3.2. Two of its checks were never finished and are picked up by Stage 3's exit
+criteria: inventory row G2 (the caret through Talking Book's asynchronous markup, BL-10133) and
+rows G6 and G7 (the reader tools' and Talking Book's highlights survive typing and undo).
 
-*New files, plus one behaviour-preserving refactor.*
+### Stage 1: one entry point for undo (done)
 
-- `docs/retire-ckeditor/BEHAVIOR-INVENTORY.md`: every behaviour that must survive, traced to
-  the code and to the ticket its comment cites — BL-2484, BL-2557, BL-2746, BL-3009, BL-3125,
-  BL-3899, BL-3900, BL-3976, BL-4775, BL-5215, BL-6721, BL-6845, BL-10133, BL-11745, BL-12205,
-  BL-12357, BL-12381, BL-12391, BL-12448, BL-13779, BL-14004, BL-14051, BL-14947, BL-16065,
-  BL-16330, BL-16490. Each row becomes a vitest case or a manual test idea. Include the
-  easily-missed ones: the BL-13779 `data-user-deleted` hook, the BL-11745 qtip z-order juggling,
-  `EnsureCaretNotInsideLineBreakSpan` on selection change, the SetupLink hyperlink command, and
-  `PreventRemovalOfSomeElements`.
-- **The paste/drop sanitizing rows are the most important ones in the inventory** (§4.8), because
-  losing that protection is invisible rather than obviously broken. Write them as adversarial
-  cases with expected outcomes — table, nested `div`, `iframe`, `<script>`, `<img>`, real-web-page
-  `<span>` soup, and a block copied from another Bloom book (BL-3899 duplicate ids) — each one
-  **pasted and dropped**. Capture today's actual behaviour for each before changing anything, so
-  the new sanitizer is measured against reality rather than against the config string.
-- Characterization tests pinning the pure-ish functions before they move.
-- **The toolbox prep commit** from §5.7.3.
-- **Attempt to reproduce the handler-accumulation bug** described in §4.10 (repeated
-  `refreshCanvasElementEditing` → duplicate `document` keydown handlers and duplicate
-  per-editable jQuery handlers; F6 is the likeliest visible symptom). If it reproduces, file it
-  as its own card and fix it separately — it predates this project. Either way, add the CDP
-  listener-count leak test from §4.10, which should fail before the fix and pass after.
-- **Measure where page-reload time actually goes** (§4.11), using the existing performance-log
-  feature: browser-side serialize → HTML→XML → disk write → page-DOM regeneration → browser parse
-  + `bootstrap`. This decides how much Tier 3 really costs, and doubles as the baseline for
-  showing that removing CKEditor made page loads faster.
+Merged 2026-10-13, PR 8387, and extended by PR 8629. §3 describes the result.
 
-Exit criteria: inventory reviewed; `pnpm test` green; prep commit demonstrably behaviour-neutral.
+### Stage 2: the undos the user most wants
 
-### Stage 1 — One entry point, no conversions
+**2a, undo delete page: dropped** (§10 decision 7).
 
-*New:* `bookEdit/undo/UndoStack.ts`, `undoTypes.ts`, `runUndoable.ts`, `compoundUndoEntry.ts`,
-`pageUndo.ts`, `legacyUndoProviders.ts`, `redoKeyBinding.ts`, plus specs.
+**2b, undo delete canvas element: in review**, on branch `BL-17003-undo-delete-canvas-element`,
+draft PR 8451, card BL-17003. It was parked from 2026-10-13, while tables and inline images
+proved the stack instead, until John sent it to review on 2026-12-25 (§10 decision 15). The
+branch is one commit on `master`: `CanvasElementDeleteUndo.ts` with its tests and an e2e spec,
+and a small hook-up in `CanvasElementManager.ts`. The entry puts the
+same element back between the neighbours it had, rejoins its comic family by reversing
+`deleteBubbleFromFamily`, and refuses only if the canvas is gone. It does not depend on Stage 3
+and Stage 3 does not depend on it.
 
-- `UndoStack` in the page frame, set up on each page load (§4.2): push / undo / **redo** /
-  canUndo / **canRedo** / clear. Index-based with truncate-on-push (§4.1), count-bounded,
-  `canUndo` and `canRedo` both O(1).
-- The Undo button's page-frame handler (`topBarButtonClick`) calls the stack directly;
-  `workspaceRoot.canUndo`/`handleUndo` become thin delegations to the page frame. Redo needs no C#
-  counterpart — it is reached only by Ctrl+Y (§10 q1) — so it is a page-frame keydown binding
-  (as both existing Ctrl+Y handlers are), acting only when nothing earlier claimed the key.
-- **Wrap all four existing mechanisms as legacy providers in their current priority order.**
-  No conversions, no behaviour change. (Table undo, which reached master during review, went
-  onto the stack directly instead; §10 decision 8.) **Note precisely what that order governs**, which §3's
-  correction spells out: `handleUndo` is reached only from the top-bar Undo button, so wrapping it
-  reproduces the *button* path exactly and leaves the keyboard path — which is handled per-context in
-  the page frame and never enters `handleUndo` — untouched. Behaviour-neutrality holds, but not
-  because the ordering is preserved; because the keyboard path was never in scope.
-- Redo has no legacy providers to wrap, and there are **two** existing Redos, not one: origami's and
-  the reader tools'. Both keep working via their own page-frame handlers until converted.
-  (**Correction, verified 2026-08-06:** the earlier claim that `readerToolsModel.redo()` is
-  unreachable was wrong — `decodableReaderTool.tsx:170` calls it. Stage 5 must **not** delete it
-  blind; doing so would silently remove a working Ctrl+Y/Ctrl+Shift+Z for reader-tool typing.)
-- `runUndoable(label, fn)` with the nesting semantics of §4.13.
+**2c, undo for style changes: deferred**, not built. A snapshot of `userModifiedStyles` would do
+it, and the entry contract already allows it.
 
-Rationale for doing *no* conversions here: the four existing mechanisms are contextually
-exclusive in practice (origami only in layout mode, reader undo only with an active markup tool,
-image undo only on an image container), so their relative *ordering* only starts to matter once
-text edits enter the shared stack — which is Stage 3. Converting them now would mean maturing
-the riskiest new machinery (in-place snapshot restore) in the worst possible environment: a page
-with live CKEditor instances (see Stage 3's note on `reinitializePageAfterRestore`).
+### Stage 3: the new text editor, behind a flag that is off by default
 
-Exit criteria: one entry point; `pnpm test` green; no user-visible change.
+The new code goes in the new directory `bookEdit/textEditor/`. The stage is cut into seven
+slices. Each is one PR with its own card, each leaves Bloom unchanged with the flag off, and the
+order is by risk: the things most likely to change the design come first.
 
-### Stage 2 — The undos the user actually wants
+**The measure of progress is one number: how many e2e specs fail with the flag on.** Slice 3.0
+makes that number available; every later slice must lower it and must not add a failure with the
+flag off. Stage 3 is finished when a spec fails with the flag on only if it also fails with the
+flag off, for a reason that is not the editor's (the nightly of 2026-12-25 had four such files,
+from one defect on `master`; §12.4). The number with the flag on leaves out the tests whose subject is CKEditor itself, which run only with the
+flag off (slice 3.0 says which, and why).
 
-**2a — Undo delete page: dropped** (2026-10-06, §10 decision 7). Undo is scoped to the page as
-it is currently loaded (§4.2), and a page deletion would have to outlive its page.
+**Where the number stood on 2026-12-25.** The measure is taken over the whole suite. With
+CKEditor not loaded and nothing in its place, 138 of 624 spec files failed that pass with
+CKEditor (§12.4). The 49 text-editing files of §12.1 are the list to run on a developer's
+machine between slices, because they finish in minutes. Of those 49, 35 failed with nothing in
+CKEditor's place (§12.1). With the throwaway slice of typing and undo in place (§12.3), 30
+failed in the one run of all 49, and 29 once `tables-extended` passed after a fix that was made
+after that run. Four of those files fail because of what they assert and not for a missing
+behaviour (slice 3.2 gives them new expectations). The counts of 30 and 29 belong to throwaway
+code on the spike branch and are not a state of `master`. The baseline that the slices are
+measured against will be the whole-suite run that slice 3.0 makes with its guards in, which is
+the second such run after the spike's run of §12.4.
 
-**2b — Undo delete canvas element** (*parked 2026-10-13*: table undo proved the stack instead, so the project went on to Stage 3; the work is on draft PR #8451, BL-17003). Do *not* use a whole-page snapshot. Preferred: an
-inverse-op / narrow-subtree entry that re-inserts the element's `outerHTML` into its
-`.bloom-canvas` and calls the **existing, battle-tested** `refreshCanvasElementEditing` — the
-same path used when adding or duplicating a canvas element
-(`CanvasElementManager.ts:974-1010`; `GamePromptDialog.tsx:428-437` depends on it). The inverse
-of `deleteCanvasElement` (`CanvasElementManager.ts:2747-2799`) tells us what's needed:
-`Comical.update`, `removeDetachedTargets`, `normalizeCoverImageDesignation`.
+| Slice | What it delivers | New files | Edits to existing files |
+| --- | --- | --- | --- |
+| **3.0** The flag and the baseline | With the flag on, Bloom's Edit tab runs without CKEditor loaded, and nothing throws for lack of it. The whole e2e suite can run that way. A committed list of what fails. | `textEditor/useNewTextEditor.ts`; `docs/retire-ckeditor/FLAG-ON-BASELINE.md` | The token and the developer's environment variable (§4.12); `Book.AddJavaScriptForEditing`; a guard or dispatch at each place that §4.12 lists as not coping without CKEditor; the fixture's `BLOOM_E2E_EXPERIMENTAL_FEATURES`; a flag-on job in `nightly.yml` that reports and does not fail the night |
+| **3.1** The pure engines | Functions with no caller yet: formatting over a Range, the paste allow-list, selection anchors, box snapshots with islands, the one-URL autolink | `inlineFormat.ts`, `pasteSanitizer.ts`, `selectionApi.ts`, `boxSnapshot.ts`, `autolink.ts`, with specs | None |
+| **3.2** Typing and undo | With the flag on: every box gets the new editor; typing, and nothing else yet, is recorded on the stack in transactions; the undo keys, pressed in the page, in the toolbox or in the top bar, and the Undo button undo it in order with tables and pictures; the browser's own undo is fenced off; the caret survives the markup pass without bookmarks, and the text node is split at the caret where a Devanagari conjunct needs it | `BloomTextEditor.ts`, `typingTransactions.ts`, `textEditHistory.ts`, `markupSelectionAnchors.ts` | One dispatch in `attachToCkEditor`; one in `pageUndo.setUpPageUndo` (which key handler, which providers); one in each of the four functions of `markupSelectionPreservation.ts`; new expectations in four e2e spec files that assert a limit of the old undo engines |
+| **3.3** Keys | Enter, block joins, Shift+Enter, Ctrl+B/I/U, Ctrl+Space, F6 to F8, Ctrl+Alt+0/1/2, each as one recorded edit | `keyCommands.ts` | A dispatch in `AddEditKeyHandlers` and in `BloomField`'s Shift+Enter and no-indent hooks |
+| **3.4** The toolbar | The floating selection toolbar in React: bold, italic, underline, superscript, colour through Bloom's colour picker, clear formatting, link | `FormatToolbar.tsx`, `formatToolbarPlacement.ts` | e2e `helpers/selectionToolbar.ts` learns the new toolbar; `CanvasElementClickOutside.ts` counts it as inside |
+| **3.5** Clipboard | Copy, cut, paste and drop owned by Bloom: the allow-list on paste and drop, the BloomField paste transforms, the Paste button and a whole-element paste, one undo entry each | `clipboard.ts`, `pasteHandler.ts` | Dispatches in `cutSelectionImpl`, `pasteImpl` and `BloomField`'s paste hooks; the flag's checkbox and string (§4.12) |
+| **3.6** The rest of the surface | Every remaining entry of the flag-on failure list: the format gear's wait, placeholders, pictures and tables in text, Talking Book's cleanup, the reader tools' own history standing down, the save's clean copy | As needed, small | One dispatch per consumer in §2.1's table |
 
-Two things to verify before committing to the inverse-op, because they are the reason this
-isn't trivial: (i) `Comical.deleteBubbleFromFamily` removes the element from a bubble family —
-confirm the family can be re-linked from the restored `data-bubble` spec alone; (ii) a
-drag-activity **target** removed by `removeDetachedTargets` must come back too. If either
-proves messy, fall back to a **`.bloom-canvas`-subtree snapshot** restored through
-`refreshCanvasElementEditing` — still far narrower than a page snapshot.
+#### Preparation from PR 8521
 
-Also honour §4.13: the background-image branch already records an image undo, so the wrapper
-must not double-record.
+Hatton's PR 8521 (§4.15) holds three changes that are right on `master` whatever the flag says.
+They change what Bloom does with the flag off, so they are not part of a dormant slice: each is a
+small PR of its own against `master`, with its own card under BL-6681, reviewed like any other
+change, and Hatton is co-author of its commits (§10 decision 13). Each is redone from his branch
+`BL-17020-undo-prep` against `master` as it is then, with his unit tests, and not cherry-picked:
+`master` has changed the same files since October, the undo keys of a reader tool among them
+(PR 8629), so each change is first checked for what `master` already does.
 
-**Where to put it back.** Order among a .bloom-canvas's children is the stacking order (no
-z-index), and Comical's bubble levels must agree with it (djustCanvasElementOrdering). New
-elements go last; rectangles and background images go first; draggables are kept at the end. So the
-entry records the deleted element's **neighbours**, not its index: put it back just below the
-element that was directly above it, or failing that just above the one below it. An intervening
-create (not undoable) then does no harm, which an index would not survive if anything reordered
-the siblings. Holding the neighbours as element references is the simple way, and acceptable
-under §4.1's preference rule: canvas elements carry no ids to find them by; say so in a comment.
-Comical.deleteBubbleFromFamily rewrites the *other* family members' bubble data, so the entry
-saves and restores theirs too. Per §4.1 it checks before undoing that the canvas still holds what
-the deletion left. That matters most for the subtree-snapshot fallback, which would otherwise
-silently delete any element created since.
+| Change in PR 8521 | Its files there | When it is needed |
+| --- | --- | --- |
+| **The reader tools read the text boxes and paint highlights, and never rewrite a box.** The markup pass records and restores the caret only when a box may be rewritten (Talking Book's asynchronous markup, or a comment or an nbsp to clean up). | `readerToolsModel.ts`, `readerHighlights.ts`, `jquery.text-markup.ts`, `pageEditingMarkup.ts`, `decodableReaderTool.tsx`, `leveledReaderTool.tsx`, with `readerToolsMarkupSpec.ts` and `pageEditingMarkupCaretSpec.ts` | **Best before slice 3.2, which does not depend on it.** A rewrite of the box while a typing transaction is open is exactly the unrecorded change that §4.6 has to survive, and the fewer boxes the markup pass rewrites, the less the offset anchors of §4.3 have to carry. The experiment of §12.3 ran without this change, and every test of the caret that ran passed, so slice 3.2 can be built without it. What the change still buys is fewer unrecorded rewrites of a box, and no walk of the box after each key while a reader tool is open (§4.3). |
+| **Show Invisibles splits only the text nodes that hold invisible characters, and puts the same nodes back.** | `showInvisibles.ts`, with `showInvisibles.test.ts` | **With slice 3.6.** A box snapshot does not need node identity, so nothing earlier depends on it; it removes one more rewrite of a box's HTML by a regex. |
+| **A canvas element's resize ends fitted to its picture, and selecting an element that fits writes nothing**; duplicating an element copies its recording with one request. | `CanvasElementManager.ts`, `CanvasElementHandleDragInteractions.ts`, `CanvasElementDuplication.ts`, with `canvasElementResizeFitSpec.ts` | **At any time; no slice depends on it.** It changes no text box. It matters to canvas entries on the stack (Stage 2b and whatever follows it), which should not see a size change that the user did not make. |
 
-**Ctrl+Shift+Z.** Stage 2 is the first time the stack holds entries, so `redoKeyBinding.ts`'s
-`isRedoKeystroke` must accept Ctrl+Shift+Z as well as Ctrl+Y here (§4.14 item 23), with a test.
+The parts of PR 8521 that exist only for CKEditor's filling character (leaving U+200B out of the
+reader tools' analysis and snapshots) are taken with the first change, because CKEditor stays the
+editor with the flag off until Stage 5.
 
-**2c** *(deferred, documented not built)*: undo for style changes — a snapshot of
-`userModifiedStyles` would cover it, and the entry contract already allows it.
+#### Slice 3.0: the flag and the baseline
 
-Exit criteria: deleting a canvas element is undoable, restored at its old place in the stacking
-order and with its comic family intact; exactly one entry per gesture.
+The edits are those of §4.12, and the spike branch of §12 already has the two that matter. Its
+product is `FLAG-ON-BASELINE.md`: for the whole e2e suite run with
+`BLOOM_E2E_EXPERIMENTAL_FEATURES=new-text-editor`, each failing spec, the first error, and which
+slice is expected to fix it. A spec that fails only because a *helper* reads `CKEDITOR.instances`
+is listed under the helper, once. The list is regenerated at the end of each slice.
 
-### Stage 3 — The new text editor, behind a flag, off by default
+**A flag-on list has the flag-off list of the same build beside it.** Some specs fail for a
+reason that is not the editor's, and only a flag-off run of the same build shows which. On
+2026-12-25, `source-bubble-cursor-focus` failed with the flag off as well as with it on, from a
+defect on `master` ([BL-17619](https://issues.bloomlibrary.org/youtrack/issue/BL-17619)), and
+`keyman-longpress-off` failed both ways when the UI was served by the Vite dev server (§12.3).
+The whole-suite run of §12.4 had such a control, and that section lists what else the run added
+to this slice.
 
-*New directory* `bookEdit/textEditor/`, built roughly in this order:
+**The baseline is this slice's own whole-suite run, made with the guards in.** The run of §12.4
+was made with no guard, and 101 of its 138 failing files stopped at one of the first four
+entries of §4.12's list. Once
+the guards are in, each of those files either passes or fails at its next missing behaviour, and
+that second list is what slices 3.2 to 3.6 are sized against. The run is dispatched on CI in the
+way that §12.4 describes, from this slice's branch.
 
-| File | What |
-| --- | --- |
-| `inlineFormat.ts` | Pure `Range`→DOM formatting engine: bold, italic, underline, superscript, colour, remove-format. **Do this first and test it hard.** Must preserve structural spans (`audio-sentence`, `bloom-highlightSegment`, `bloom-linebreak`) exactly as today's `addRemoveFormatFilter` does. Must also reproduce §4.14 items 6, 7, 9 and 10: a pending format for a collapsed caret, legacy `b`/`i` counted as bold/italic, the start-of-selection toggle rule, merging, non-nesting colours, and clear-formatting's splitting. |
-| `selectionApi.ts` | `getSelectionAnchor` / `restoreSelectionAnchor` (§4.3 — the capture side is new code), `getCleanHtml(div)`. |
-| `pasteSanitizer.ts` | **Default-deny allow-list** replacing `config.pasteFilter` (§4.8) — the project's main safety guarantee, applied to **both paste and drop**. Pure function, so it can be tested adversarially. Build it early (right after `inlineFormat.ts`) rather than late: it is the one piece whose absence is silent. Reproduces §4.14 items 13–15: same-session copies pass, disallowed blocks become paragraphs, pasted HTML is normalized. |
-| `clipboard.ts` | Owns `cut` and `copy` on `.bloom-editable`, replacing CKEditor's interception (service 13). Produces the payload as **both** `text/html` and `text/plain` and keeps the write behind one seam, so a safe cut (§4.9) becomes possible. Read `origin/BL-16459-clipboard-failure-reporting` and PR #8140 first. Also subsumes `bloomEditing.cutSelectionImpl`, which currently uses `undoManager.lock/save` to make the cut one undo step. Serializes the selection itself and marks same-session copies (§4.14 items 13, 18). |
-| `pasteHandler.ts` | Owns the `paste` event **and** the C#-initiated `pasteClipboard` entry point. Must cover *both* existing paths: normal insert-at-selection, and `pasteImpl`'s replace-whole-content path for a canvas element that is selected but not being text-edited (`bloomEditing.ts:1792-1842`: `setData("<p><p>")` + `insertText` under an undo lock, then `updateAutoHeight()` + `scheduleMarkupUpdateAfterPaste()`). Calls the BloomField transforms; pushes **one** undo entry. Merges pasted blocks into the current paragraph, converts plain text the same way for Ctrl+V and the Paste button, and owns drops, including moves and files (§4.14 items 16, 17, 19). |
-| `typingTransactions.ts` | `beforeinput`-driven coalescing (§4.6), composition-aware, plus the `historyUndo`/`historyRedo` fence (§4.4), routing Ctrl+Y and Ctrl+Shift+Z to the stack. Each entry restores the selection, ranges included (§4.14 items 20–24). |
-| `keyCommands.ts` | Enter and block joins (§4.14 items 1–5: always `<p>`, no duplicated ids, inherited formatting as `strong`/`em`, BL-16649's no-indent rule, joins without style spans); Shift+Enter → `span.bloom-linebreak`; F6/F7/F8; Ctrl+Alt+0/1/2; justify; Ctrl+Space (remove-format); Ctrl+B/I/U. Replaces every `execCommand` call **in the page frame** (`readerSetup.ui.ts:454` lives in the reader-setup dialog and is out of scope). |
-| `autolink.ts` | Turns a paste that is exactly one URL (`http`, `https` or `ftp`) or one email address into a link (BL-6845). **Paste only**, as CKEditor's `autolink` plugin is: Bloom has never linked a URL as it is typed. Skips pastes containing markup and copies from within the page. Called from `pasteHandler.ts`. |
-| `FormatToolbar.tsx` | React floating toolbar replacing `.cke_float`, positioned from the selection rect, localized directly (so `localizeCkeditorTooltips` dies), hidden for `bloom-userCannotModifyStyles` (BL-14947). Hosts the SetupLink hyperlink button. Buttons show pressed state; pressing one keeps focus and selection; the toolbar follows scroll, resize and content change (§4.14 items 8, 11, 12). |
-| `BloomTextEditor.ts` | Per-editable attach/detach. **Synchronous** — no `instanceReady`, no async DOM rewrite. Also owns the BL-13779 content-changed hook, the BL-11745 qtip z-order handling, `EnsureCaretNotInsideLineBreakSpan` on `selectionchange`, and the `role`/`aria-label` dependency of `pasteImageCredits` (§4.14 item 25). |
-| `useNewTextEditor.ts` | The one flag read: `document.body.classList.contains("bloom-newTextEditor")` (§4.12). Synchronous by design. |
+**Two failures of §12.4 are not this slice's to fix, and the baseline lists them under slice
+3.2.** With CKEditor not loaded, showing a page of a reference book and leaving it wrote the page
+(`reference-books-survive-a-visit`), and typing into a Choose Word button's text box left the box
+empty (three specs). The follow-up to §12.4 traced both to the filler `<br>` that CKEditor keeps
+in an empty paragraph, and the first also to the attributes that CKEditor sets on every box
+(§4.14 items 25 and 27). No guard of this slice changes either, because the cure is something
+that the new editor does when it attaches to a box.
 
-Plus four small additive edits outside the new directory, all covered by §4.12: a
-`kNewTextEditor` token in `ExperimentalFeatures.cs`; a checkbox in `AdvancedSettingsPanel.tsx` +
-`CollectionSettingsDialog.cs`; and in `Book.AddJavaScriptForEditing` (`Book.cs:621-629`), skip the
-CKEditor script tag and add the body class when the flag is on. That last one is the whole
-mechanism, and it means the flag-on build never loads CKEditor at all.
+The nightly gets a second e2e pass with the variable set. It reports its failures as a count on
+its own check and never fails the night, until Stage 4 makes it the main pass. The pass is added
+only after a dispatched flag-on run has shown that every shard finishes well inside the job's
+time limit: in the run of §12.4 the slowest shard's tests ran for 155 minutes, because each
+failing test waits out its own time limit, and the workflow stops a shard's tests and drops the
+unfinished ones 165 minutes after the shard's job starts, a time that includes the job's setup
+and build. So that shard had fewer than ten minutes to spare.
 
-Also in Stage 3, now that the flag-on path has no CKEditor instances to resurrect:
-`PageSnapshot.ts` + a single `reinitializePageAfterRestore()`, used by every snapshot entry.
+This slice is also where the guards go in (the list is in §4.12), so that from here on a flag-on
+failure means a missing behaviour. With the flag off it changes nothing that a user or a test can
+see. The five e2e helpers that read CKEditor's objects (`selectionToolbar.ts`, `undo.ts`,
+`canvasElements.ts`, `ckeditorStartup.ts`, and `blockCkeditorCanUndo` in `inlineImages.ts`) learn
+to ask Bloom instead, through one page-side function that says whether the focused box is ready
+for typing and has a selection, so that a spec does not fail for the helper's sake. The same
+function is the helpers' signal that the editors are ready; the throwaway slice of §12.3 stood
+in for that signal with "some box is marked", which is too crude to keep (§4.12). The one spec
+that reads `bloomCkEditor` itself, `reader-tool-keeps-caret`, goes through a helper too.
 
-> **Why snapshot restore waits for Stage 3.** Restoring `.marginBox` innerHTML while CKEditor is
-> live orphans every `div.bloomCkEditor` expando (`BloomField.ts:419`), which costs more than a
-> missing toolbar: `doCkEditorCleanup` iterates `div.bloomCkEditor` (`editableDivUtils.ts:350`)
-> and `getBodyContentForSavePage` calls it (`bloomEditing.ts:1483`), so the **save path would
-> silently skip cleanup** for restored divs. Restoring under live CKEditor would mean re-running
-> `attachToCkEditor` and waiting out the very `instanceReady` dance this project exists to kill.
+**Tests whose subject is CKEditor itself run only with the flag off.** No change to a helper can
+make them pass without CKEditor, because what they check does not exist there:
+`typing-before-ckeditor-is-ready.spec.ts` holds back the request for `lib/ckeditor/config.js` to
+type while CKEditor is still loading, and the tests of `undo-routing.spec.ts` that assert which
+CKEditor history a key reached. This slice marks each of them to be skipped when
+`BLOOM_E2E_EXPERIMENTAL_FEATURES` holds `new-text-editor`, with the reason in the skip, and
+`FLAG-ON-BASELINE.md` lists them apart from the failures, so that they are never counted as
+something a slice must fix. They keep running with the flag off, and so keep covering the old
+path, until Stage 5 deletes them with the code they test. The behaviour that a user sees in the
+same places (typing as soon as a page shows, each undo key reaching the newest change) gets a
+spec that does not name an editor, in slice 3.2, and that spec runs both ways.
 
-Integration dispatches (one line each, added as late as possible): `attachToCkEditor`,
-`doWhenCkEditorReady`, `StyleEditor.AttachToBox`'s gate,
-`EditableDivUtils.doCkEditorCleanup` / `restoreSelectionFromCkEditorBookmarks`,
-`audioRecording.cleanUpCkEditorHtml`, `ckeditorCanUndo`/`ckeditorUndo`, and the
-`toolbox.ts` selection bracket extracted in Stage 0.
+Exit: flag off, everything green as before. Flag on, the Edit tab loads, takes typing and saves in
+a Basic Book, a Decodable Reader, a Talking Book and a comic page; the baseline, from a
+whole-suite run with the guards in, is committed.
 
-**One transform that cannot simply be moved.** `BloomField.restoreHtmlMarkupIfNecessary`
-(`BloomField.ts:425-456`, BL-12357 small caps) works by detecting CKEditor-internal copies via
-`dataTransfer.getData("cke/id")` and compensating for CKEditor's *own* span-stripping of
-`dataValue`. With CKEditor gone, nothing stamps `cke/id` and nothing strips the spans, so the
-transform is meaningless as written — and the problem it solves may simply not exist when
-`pasteHandler.ts` reads raw `clipboardData`. **Verify against the BL-12357 repro; don't port.**
-The verse-marker and audio-id transforms move unchanged. The first-`<p>` unwrapping does not move
-on its own: it only makes sense on top of CKEditor's merging of pasted blocks into the current
-paragraph, which `pasteHandler.ts` must now do itself (§4.14 item 16). The transforms also assume
-HTML in CKEditor's normalized form (a bare `<p>`, `<b style="font-weight:normal">`), so they run
-after the sanitizer and normalizer, not on raw clipboard HTML.
+#### Slice 3.1: the pure engines
 
-With the flag on, text edits push onto the **same** stack as everything else — the payoff of the
-whole project. At that point the reader-tools and CKEditor legacy providers become redundant
-(shared-stack snapshots capture markup too) and are deleted in Stage 4/5.
+New files that nothing imports, so this slice cannot break anything and can be written by several
+agents at once, one file each. Each is a function of a DOM fragment or a string, tested in vitest:
+plain specs for the string work, and `*.browser.spec.ts` (which vitest runs in headless Edge)
+wherever a real `Range`, `Selection` or layout is needed.
 
-Exit criteria: with the flag on, the behaviour inventory passes; `pnpm test`, `pnpm lint`,
-`pnpm typecheck`, `build/agent-vite.sh` and the C# suite green with the flag both off and on.
+| File | What | Must reproduce |
+| --- | --- | --- |
+| `inlineFormat.ts` | Bold, italic, underline, superscript, colour and clear-formatting over a `Range`, with no `execCommand` (§4.5) | §4.14 items 6, 7, 9 and 10: a pending format at a collapsed caret, legacy `b`/`i` counted as bold/italic, the toggle rule from the start of the selection, merging of neighbours, colours that never nest, clear-formatting's splitting. It must leave `audio-sentence`, `bloom-highlightSegment` and `bloom-linebreak` spans and every island exactly as they are. |
+| `pasteSanitizer.ts` | The default-deny allow-list that replaces `config.pasteFilter` (§4.8), as a function from an HTML string to an HTML string | §4.14 items 13 to 15. Its tests are the adversarial rows of `PASTE-DROP-BASELINE.md`, asserted on what survives. |
+| `selectionApi.ts` | `getSelectionAnchor` and `restoreSelectionAnchor` for a caret or a range (§4.3), taking a root element and not a hard-coded frame; `getCleanHtml` (§4.7) | A caret and a range through every rewrite that the markup pass makes, and the two cases that characters and `<br>` counts alone cannot tell apart (§4.3): the end of a paragraph against an empty paragraph after it, and the two sides of a picture in the text |
+| `boxSnapshot.ts` | Capture and restore of one box's content with selection markers and islands (§4.6) | Round trips over boxes holding pictures in the text, a nested table with live handlers, `audio-sentence` spans, an empty box, a box of bare text |
+| `autolink.ts` | A paste that is exactly one URL or one email address becomes a link (BL-6845) | Paste only, never on typing |
 
-### Stage 4 — Flip the default and soak
+The undo snapshot is `boxSnapshot.ts` and not `pageSnapshot.ts`, because `js/pageSnapshot.ts` is
+the copy of the page that is sent for saving (BL-13502). The first work on `boxSnapshot.ts` is to
+find a case that fails when a box that holds a picture is restored from a plain string, and to
+make that case a test, because the experiment of §12.3 found no such failure in the e2e suite
+(§4.6).
 
-- Flip `useNewTextEditor()` to true; the old path stays reachable by flag through the dev period
-  only (we control both ends and don't owe legacy support).
-- Delete the reader-tools and CKEditor legacy providers. Retire origami's private `keydown.origami`
-  handler, moving **both** Ctrl+Z and Ctrl+Y onto the shared global handler — origami's Redo must
-  keep working across this change, so convert its entry (Stage 4's first optional cleanup) in the
-  same commit that removes its handler, not after.
-- Optional cleanups, neither of which depends on anything in Stage 3 — so either may be pulled
-  forward into Stage 1 if convenient: convert origami's `clone(true)` stack to shared **custom**
-  entries (**keeping the clone** — it carries the jQuery-bound handlers that make its in-place
-  restore work, §4.11), and convert `ImageUndoManager` commits to shared entries.
-- Real-book soak testing: a talking-book book, a decodable/leveled reader book, a drag-activity
-  book, an RTL book, and a book with an image embedded in a text field.
+Exit: the specs pass; `pnpm lint` and `pnpm typecheck` are clean; nothing imports the files.
+
+#### Slice 3.2: typing and undo
+
+Slice 3.2 rests on two design decisions: offset anchors through the markup pass, and box
+snapshots as undo entries. Both held in the throwaway version of this slice that the experiment
+of §12.3 built on 2026-12-25. Five items of the list below come from that experiment: the
+listeners that closing a typing transaction takes, the undo keys of the other frames, the split
+of the text node at the caret, a `tabindex` on each box, and the specs that assert a limit of
+the old undo engines. Two more come from the follow-up to the whole-suite run of §12.4: the
+filler in an empty paragraph with the attributes that CKEditor sets, and the save of a page.
+
+- `BloomTextEditor.ts`: `attachBloomTextEditor(box)`, synchronous. `attachToCkEditor` begins with
+  `if (useNewTextEditor()) return attachBloomTextEditor(element);`, so its four call sites need no
+  edit. In this slice it sets `spellcheck="false"` (BL-12205) and `tabindex="0"` (§4.14 item
+  26), and `role="textbox"` and `aria-label="false"` unless John decides otherwise (§4.14 item
+  25). It puts a filler `<br>` into each empty paragraph of the box and keeps one there
+  whenever an edit leaves a paragraph empty (§4.14 item 27). It sets the paragraph separator to
+  `p`, starts the typing transactions, and owns what
+  `BloomField.WireToCKEditor` hung on CKEditor's events and that does not belong to a later
+  slice: the BL-13779 content-changed hook, the BL-11745 qtip order on focus and blur, and
+  `EnsureCaretNotInsideLineBreakSpan` on `selectionchange`.
+- The save of a page: with the flag on, `copyCkEditorDataToClone` writes each box through
+  `getCleanHtml` (§4.7), which takes the fillers out and writes a box that holds one empty
+  paragraph as an empty box. This comes forward from slice 3.6, because without it a page that
+  nobody edited is saved differently from how `master` saves it (§12.4). A unit test gives
+  `getCleanHtml` an empty box, a box with text, and a box with an empty paragraph between two
+  paragraphs of text.
+- `typingTransactions.ts`: §4.6. `beforeinput` opens a transaction, and the composition events
+  hold it open through a composition. Closing a transaction takes more listeners than
+  `beforeinput`: `keydown`, `input`, `focusout` and the composition events on the box,
+  `mousedown` and `mouseup` on the document, and `blur` on the window (§4.4 says which rule each
+  one serves). The file cancels `beforeinput` `historyUndo` and `historyRedo` and sends them to
+  the stack (§4.4). It blocks a delete whose target ranges cover a `bloom-preventRemoval`
+  element, which replaces `PreventRemovalOfSomeElements`'s `execCommand("undo")`.
+- `textEditHistory.ts`: the seam of §4.15. It is the only file in `textEditor/` that imports from
+  `undo/`.
+- Undo keys in the page frame: with the flag on, `setUpPageUndo` installs a handler that sends
+  Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z to the stack always (origami in Change Layout mode and form
+  fields excepted), and does not register the `ckeditor` and `toolbox` providers. The reader
+  tools' own history is then redundant, because a box snapshot holds whatever the box held;
+  `readerToolsHandleUndoKeys` answers no with the flag on. Table entries can gain redo here (§10
+  decision 8 said so).
+- Undo keys in the toolbox frame and in the workspace's own window. The handler that
+  `setUpPageUndo` installs is in the page frame. After a click on a control of the toolbox the
+  focus is in the toolbox frame, and after a click on the top bar it is in the workspace window,
+  and a Ctrl+Z that is pressed there does not reach the page frame's handler: in the experiment
+  of §12.3 the first test of `undo-reader-tools.spec.ts` failed with the stack seeing no undo,
+  until the experiment's throwaway code listened in those two windows as well. So with the flag on, a listener on the
+  toolbox frame's window and one on the workspace window send the three undo keys to the page's
+  stack. Three details each cost the experiment a failing run:
+  - **Which controls pass the keys on.** A checkbox, a radio button and a button pass the keys
+    on to the page's stack (a MUI switch is an `input[type=checkbox]`). A text field, a dialog
+    and an open list keep the keys for themselves.
+  - **The listener is replaced when the page changes.** The page frame's stack is new on each
+    page load (§4.2), but the `window` objects of the toolbox frame and of the workspace are the
+    same objects from one page to the next. So "already installed" is decided by the page's
+    `document`, and a listener that was installed for an earlier page is removed. This is the
+    cross-frame half of §4.10, met in practice.
+  - **The toolbox may load after the page.** So the listener is installed again when typing
+    starts.
+- `markupSelectionAnchors.ts`: the four functions of `markupSelectionPreservation.ts`, on offset
+  anchors of the shape that §4.3 gives, and recording nothing when nothing can rewrite the box
+  (§4.3). It splits the text node at the caret after it puts the caret back, where
+  `caretSplitToKeep` wants the split, and `typingTransactions.ts` makes the same split before a
+  Backspace or Delete lands (§4.3, BL-17288). The split before a Backspace or Delete passed in
+  the experiment; the split after a restore has not been tested in a running Bloom, so this
+  slice adds an e2e test of the Devanagari edit in which a tool rewrites the box during the
+  edit.
+- New expectations in four e2e spec files that assert a limit of the old undo engines or read
+  CKEditor's own state. **This is a change that a user will see.** On `master`, typing that was
+  done before a picture change cannot be undone. With typing on the stack, Ctrl+Z will walk back
+  through typing and picture changes in the order in which they were made. Slice 3.2's PR
+  description and its notes for testers say so.
+  - `inline-images-undo-keyboard` (its sixth test) and `inline-images-decodable-reader` (two of
+    its six tests) assert the old limit. Each of those tests gets the new order as its
+    expectation with the flag on, and keeps the old limit as its expectation with the flag off,
+    because no slice may add a failure with the flag off.
+  - `undo-routing`, and the e2e helpers `blockCkeditorCanUndo` and
+    `waitForUndoAvailableFrom(page, "ckeditor" | "readerTools")`, name the engine that an undo
+    comes from. With the flag on there is one engine. Slice 3.0 sets aside the tests of
+    `undo-routing` whose subject is CKEditor; this slice writes the spec of the same behaviour
+    that names no editor.
+  - `reader-tool-keeps-caret`: its first test (switching to another program and back) reads
+    `bloomCkEditor._.savedSelection` in its own setup, and needs a setup that works with the new
+    editor. Its other two tests passed in the experiment.
+
+Not yet in this slice: formatting, Enter, paste. With the flag on those still fall to the browser,
+which is why the flag stays a developer's switch until 3.5.
+
+Exit: with the flag on, the typing, undo, reader-tool and Talking Book specs of the baseline pass
+(the list is in `FLAG-ON-BASELINE.md`). So do the tests of `undo-typing.spec.ts` and
+`undo-reader-tools.spec.ts` that come over from BL-17020: 11 tests and 4 tests as they are, and
+one test of each file rewritten, with four helpers written again for the stack (§4.15). The two
+files cannot pass as they are on BL-17020's branch, because one test of each asserts something
+that is not true of the stack on `master`. The four spec files with new expectations pass with
+the flag on and with it off. With the flag on, `reference-books-survive-a-visit` passes for
+every one of its books, which is the check that a page that nobody edited is saved as `master`
+saves it, and the three Choose Word specs of §12.4 pass. A person has typed with Keyman, a Windows IME and the long-press
+panel, and pressed the physical undo keys (`undo-physical-keys.manual.ts`); the checklist of
+§12.5 is the model for that hour.
+
+#### Slice 3.3: keys
+
+`keyCommands.ts`, through `beforeinput` (`insertParagraph`, `delete*`, `formatBold`,
+`formatItalic`, `formatUnderline`) and `keydown` for the shortcuts that have no input type
+(Ctrl+Space, F6 to F8, Ctrl+Alt+0/1/2). §4.14 items 1 to 7 are its specification, as measured in
+WebView2 (§12.2): only the behaviours where Chromium by itself does the wrong thing get code.
+That makes three pieces. **Enter** is left to the browser and corrected after the event: the
+trailing `&nbsp;`, the `bloom-noIndent` class, and the separator set to `p`. **Joining blocks** is
+Bloom's own code, for Backspace, Delete and an insertion over a selection that crosses blocks,
+because the browser's join strips an `audio-sentence` span of its id and class. **The formatting
+shortcuts** cancel the browser's `beforeinput` and call `inlineFormat.ts`. Shift+Enter is already
+Bloom's own handler and works without CKEditor. The slice replaces every `execCommand` call in
+the page frame, and each command is one `recordTextEdit`.
+
+Exit: the formatting-shortcut and paragraph specs pass with the flag on, and new browser specs
+cover Enter inside an `audio-sentence` span, inside bold, and in a no-indent paragraph, and a join
+across paragraphs by Backspace, by Delete between two `audio-sentence` spans, and by typing over
+a selection that crosses two paragraphs.
+
+#### Slice 3.4: the toolbar
+
+`FormatToolbar.tsx`, a React component placed from the selection's rectangle, localized directly,
+hidden for `bloom-userCannotModifyStyles` (BL-14947), hosting the same hyperlink dialog as today
+(§10 decision 2). §4.14 items 8, 9, 11 and 12 are its specification: pressed states, the colour
+picker's live reports as one undo step, focus and selection kept while a button is pressed. Its
+placement must do what `ckeditorToolbarPlacement.ts` does (BL-17442). The e2e helper
+`helpers/selectionToolbar.ts` finds the toolbar by test ids that both toolbars can carry, so the
+specs do not change.
+
+Exit: `text-formatting-shortcuts`, `all-format-controls`, `text-color-picker`,
+`canvas-bubble-text-formatting`, `canvas-bubble-toolbar-at-page-top`, `copy-formatted-word` and
+`decodable-reader-marks-survive-formatting` pass with the flag on. A person has looked at the
+toolbar beside CKEditor's and at its colours and icons.
+
+#### Slice 3.5: clipboard
+
+`clipboard.ts` owns `copy` and `cut` on a text box and produces `text/html` and `text/plain`
+behind one seam (§4.9, §10 decision 3); read `origin/BL-16459-clipboard-failure-reporting` and
+PR 8140 first. `pasteHandler.ts` owns the `paste` event, drops, and the C#-initiated
+`pasteClipboard`, including the path that replaces the whole content of a canvas element that is
+selected but not being edited, and it leaves a picture paste to `inlineImagePaste.ts`. §4.8 and
+§4.14 items 13 to 19 are the specification. The BloomField transforms (verse markers, audio-span
+ids, first-paragraph unwrapping) move here and run after the sanitizer;
+`restoreHtmlMarkupIfNecessary` (BL-12357) is checked against its repro and not ported, because
+both things it compensates for are CKEditor's.
+
+Exit: the ten paste specs and `talking-book-paste` pass with the flag on; the adversarial rows of
+`PASTE-DROP-BASELINE.md` are an e2e spec that passes for paste and for drop. **From here on the
+flag is worth a tester's time**, and the checkbox is announced to them.
+
+#### Slice 3.6: the rest of the surface
+
+Whatever `FLAG-ON-BASELINE.md` still lists, consumer by consumer from §2.1's table. Expected:
+`StyleEditor.AttachToBox`'s wait, `PlaceholderProvider`, `inlineImageInteractions`
+(`restartTypingHistories`), `tableEditing`'s attach order, `audioRecording.cleanUpCkEditorHtml`,
+the BL-16916 focus workaround, and `pasteImageCredits`, whose test for `role` and `aria-label`
+changes only if John decides that the new editor stops setting them (§4.14 item 25).
+
+Exit, and the exit of Stage 3: **the whole e2e suite passes with the flag on wherever it passes
+with the flag off** (apart from the tests of CKEditor itself that slice 3.0 set aside);
+`pnpm test`, `pnpm lint`, `pnpm typecheck`, `build/agent-vite.sh` and the C# suite are green; the
+behaviour inventory has no open row.
+
+### Stage 4: flip the default and soak
+
+- `Book.AddJavaScriptForEditing` loads CKEditor only when a new token, `old-text-editor`, is on;
+  the nightly's two passes swap. The old path stays reachable through the development period only.
+- The `ckeditor` and `toolbox` providers, `ckeditorChanges.ts`, the CKEditor half of
+  `changeOrder.ts` and the old `undoKeys.ts` stay through this stage, and are used only when
+  `old-text-editor` is on. On the old path, typing is still in CKEditor's own history, and those
+  files are what lets the Undo button and the undo keys reach it and order it against the
+  stack's entries. Without them the old editor would have no working undo, and it could not be
+  compared with the new one during the soak. Stage 5 deletes them with the old path.
+- Convert origami's undo to entries on the stack, **keeping the clone** (it carries the
+  jQuery-bound handlers that make its restore work, §4.11), and retire its own key handler in the
+  same commit, so that its Redo never stops working. Convert `ImageUndoManager`'s commits to
+  entries. `legacyUndoProviders.ts` then holds only the two providers of the old editor.
+- Soak on real books: a Talking Book, a decodable and a leveled reader, a drag-activity book, a
+  right-to-left book, a book with pictures and a table in its text, and typing with Keyman and an
+  input method.
 
 ### Stage 5 — Delete (mechanical; regenerate rather than rebase)
 
 - `src/BloomBrowserUI/lib/ckeditor/**` (1.5 MB) and `typings/ckeditor/`.
-- C#: `Book.cs:629` `AddJavascriptFile` (and the dead commented `:578` line);
-  `ProjectContext.cs:597` skin path; `BloomServer.cs:1041` icon special-case;
-  `BookProcessor.cs:179-182` script-strip.
+- The undo wiring of the old editor, which Stage 4 kept for the `old-text-editor` path:
+  `undo/legacyUndoProviders.ts` (by then only the `ckeditor` and `toolbox` providers),
+  `undo/ckeditorChanges.ts`, the CKEditor half of `undo/changeOrder.ts`, and the old
+  `undo/undoKeys.ts`.
+- C#: the script tag in `Book.AddJavaScriptForEditing` (and the dead commented line above it);
+  the skin path in `ProjectContext.cs`; the icon special case in `BloomServer.cs`; the script
+  strip in `BookProcessor.cs`.
+- Everything in §2.1's table that says so: `keepTypingWhenCkEditorLoads.ts`,
+  `ckeditorToolbarPlacement.ts`, `OverflowChecker.ckEditorsStillLoading`,
+  `copyCkEditorDataToClone`, `onlyPutTextBack`, `restartTypingHistories`, the BL-16916 focus
+  workaround, the `errorHandler.ts` exception, and BL-17178's table placeholders if they have
+  merged. The Devanagari split (BL-17288) is not deleted: `mergeAdjacentTextNodes` and
+  `caretSplitToKeep` stay, and only their handling of CKEditor's filling character goes (§2.1,
+  §4.3).
 - CSS: `.cke_*` rules in `editMode.less`, `audioRecording.less`, `qtipOverrides`; the whole
   `hideAllCKEditors` mechanism (BL-12448 becomes moot — our toolbar simply isn't rendered until
   we want it).
 - TS: `localizeCkeditorTooltips`, `updateCkEditorButtonStatus`, `doWhenCkEditorReady*`,
   `removeCommentsFromEditableHtml` (BL-4775 was a CKEditor artifact), `setCkeditorBookmarkContent`
-  and `cleanUpNbsps`'s bookmark-emptying, `removeCkEditorFillingChars`, `fixUpEmptyishParagraphs`
-  and `safelyReplaceContentWithCkEditorData` (verify first), `ckeRegex` in
-  `jquery.text-markup.ts`, `PlaceholderProvider`'s `instanceReady` branch,
-  `StyleEditor.AttachToBox`'s gate, `bootstrap`'s dead BL-3125 guard and the post-init
-  `activateLongPressFor` re-attach.
-- The **duplicate Ctrl+V `keydown` handler** (`bloomEditing.ts:1764-1770`), which exists only
+  and `cleanUpNbsps`'s bookmark-emptying, `removeTrackedCkEditorFillingChar`,
+  `fixUpEmptyishParagraphs` and `safelyReplaceContentWithCkEditorData` (verify first),
+  `removeCkEditorMarkup` in `jquery.text-markup.ts`, `PlaceholderProvider`'s `instanceReady`
+  branch, `StyleEditor.AttachToBox`'s gate, and the `activateLongPressFor` re-attach after the
+  editors are wired (in `bootstrap` and in `setUpBoxesBuiltAfterLoad`).
+- The **duplicate Ctrl+V `keydown` handler** in `bloomEditing.ts`, which exists only
   because CKEditor swallows `paste` inside editables. Once it doesn't, the document-level
   `paste` listener fires normally. Verify that before deleting — this is exactly the kind of
   workaround whose removal is the payoff.
 - Renames: `ckeditableSelector` → `richTextEditableSelector`, `attachToCkEditor` →
   `attachBloomTextEditor`, and the `ckeditorCanUndo`/`ckeditorUndo` cross-frame exports.
-- **The flag itself** (§4.12): the `kNewTextEditor` token, the Advanced-tab checkbox and its XLF
-  entry, the `BLOOM_NEW_TEXT_EDITOR` override, the body class and `useNewTextEditor()`.
-  **⚠ This must happen before the release carrying the flag goes beta**, while the XLF entry is
-  still `translate="no"` and therefore freely removable (§4.12). It is the project's only hard
-  calendar deadline.
+- **The flag itself** (§4.12): both tokens, the Experimental page's checkbox and its XLF entry,
+  the `BLOOM_NEW_TEXT_EDITOR` variable, the fixture's use of it, the nightly's second pass, the
+  body class and `useNewTextEditor()`.
+  **⚠ This must happen before the release that first carried the checkbox goes beta**, while
+  the XLF entry is still `translate="no"` and therefore freely removable (§4.12). It is the
+  project's only hard calendar deadline.
   Deliberately *not* doing: clearing the obsolete token from users' saved settings. There is
   precedent for it (`MigrateFromOldSettings` does `SetValue("webView2", false)`), but the flag never
   ships beyond in-house testers, so a handful of stale tokens in their settings is harmless and not
   worth the migration code.
 - Specs encoding CKEditor artifacts: `editableDivUtilsSpec.ts`, `toolboxSpec.ts`,
-  `audioRecordingSpec.ts`, `jquery.text-markupSpec.js`.
+  `audioRecordingSpec.ts`, `jquery.text-markupSpec.js`, `ckeditorChangesSpec.ts`,
+  `inlineImagesCkEditor.browser.spec.ts`, `keepTypingWhenCkEditorLoads.test.ts`, and the e2e spec
+  `typing-before-ckeditor-is-ready` with `helpers/ckeditorStartup.ts`.
 - **Keep, but relabel, the legacy-book cleanups.** Books on disk contain `cke_*` classes,
-  `cke_bm_*` spans, `data-cke-saved-href`, ZWSPs and `<br></p>`. Move `HtmlDom.RemoveCkEditorMarkup`,
+  `cke_bm_*` spans, `data-cke-saved-href`, ZWSPs and `<br></p>`. Move the `cke_` class stripping
+  of `editorChromeCleanup.ts`, `HtmlDom.CleanupAnchorElements`'s `data-cke-saved-href` part,
   `BookData.IsCkEditorBookmarkSpan`, `XmlHtmlConverter`'s `<br></p>` regex and `PublishHelper`'s
   ZWSP scrub into one new `LegacyCkEditorCleanup` class, documented as migration-only, and leave
   the call sites. Removing them is a separate future decision (§10 "Still genuinely open").
@@ -1285,27 +1891,38 @@ CKEditor's doing. Measure before touching it.
 
 ## 7. Test strategy
 
-- **Vitest / jsdom** for everything pure or static-DOM-shaped: `inlineFormat`, `pasteSanitizer`,
-  `ISelectionAnchor` round-trips, `getCleanHtml`, `autolink`, `UndoStack` bounds / page-scoping /
-  nesting, `PageSnapshot` capture.
-- **Not testable in jsdom:** `typingTransactions.ts` and `keyCommands.ts`. jsdom has no native
-  editing behaviour and does not emit `beforeinput` or support `getTargetRanges()`. These can
-  only be verified against a live WebView2 — budget for the CDP harness rather than for faking
-  `InputEvent`s.
-- **C# tests** through `build/agent-dotnet.sh` for `LegacyCkEditorCleanup`.
-- **Live-Bloom verification** via the `run-bloom` / `bloom-automation` skills: attach over CDP,
-  exercise a page, read the DOM back. The dev server pushes `.ts`/`.tsx` edits into a running
-  Bloom, so most iteration needs no build.
-- **Manual test ideas** per stage via the `add-test-ideas` skill, posted on the tracker card.
-- A dev-only harness page for the formatting engine (nested formatting, partial selections
-  crossing element boundaries, RTL, structural spans) pays for itself early.
-- **`pasteSanitizer` deserves the most aggressive test suite in the project**, because it is a
-  pure string→string function guarding a safety property (§4.8) whose failure is silent. Treat it
-  the way one treats a sanitizer: adversarial corpus, fail-closed assertions (assert on what
-  *survives*, so an unlisted tag can't slip through by nobody having written a case for it), and
-  a real captured clipboard payload from a live web page rather than hand-written tidy HTML. The
-  drop path needs the live-WebView2 harness, since `DataTransfer` is not meaningfully
-  constructible in jsdom.
+- **The e2e suite with the flag on is the acceptance test.** `src/BloomE2E` has about 620 spec files
+  that drive the real Bloom; about 50 are about text editing, and the rest edit text on the way to
+  something else. Running all of them with `BLOOM_E2E_EXPERIMENTAL_FEATURES=new-text-editor`
+  (§4.12) is what says the new editor does what CKEditor did, and the count of failures is the
+  project's measure of progress (§6). A behaviour of the inventory that no spec covers gets a spec
+  in the slice that replaces it, written to pass on CKEditor first, so that it tests the behaviour
+  and not the new code.
+- **The specs must not know which editor is in use.** Five helpers do know today
+  (`helpers/selectionToolbar.ts`, `undo.ts`, `canvasElements.ts`, `ckeditorStartup.ts`, and
+  `blockCkeditorCanUndo` in `inlineImages.ts`), and so does one spec, `reader-tool-keeps-caret`,
+  which reads `bloomCkEditor._.savedSelection`. Those are the places that change, and the spec's
+  read moves into a helper. A test whose subject is CKEditor itself
+  (`typing-before-ckeditor-is-ready`, and the CKEditor route of `undo-routing`) cannot pass
+  without CKEditor whatever the helpers do. From slice 3.0 it is skipped when the flag is on and
+  keeps running with the flag off, slice 3.2 adds a spec of the same behaviour that names no
+  editor, and Stage 5 deletes it with the code it tests (§6, slice 3.0).
+- **Vitest, plain specs** for what is a function of strings or of a static DOM: `pasteSanitizer`,
+  `autolink`, the anchor arithmetic, `UndoStack`.
+- **Vitest, `*.browser.spec.ts`** for what needs a real browser: `inlineFormat` over real Ranges,
+  `boxSnapshot` round trips, and the `beforeinput` layer (`typingTransactions`, `keyCommands`).
+  `pnpm test` runs these in headless Edge, the same engine as WebView2, so native editing,
+  `beforeinput` and `getTargetRanges()` are real there, and this layer needs no running Bloom.
+- **Input methods.** `helpers/keys.ts` can show and commit an input method's composition over
+  CDP, so the composition path has automated coverage. Keyman, a real Windows IME and the physical
+  undo keys still need a person once per slice that touches typing.
+- **`pasteSanitizer` gets the most aggressive tests in the project**, because it guards a safety
+  property whose failure is silent (§4.8): an adversarial corpus, assertions on what *survives* so
+  that an unlisted tag cannot slip through, and payloads captured from real web pages, Word,
+  LibreOffice and Google Docs (`paste-keeps-text-formatting.spec.ts` already holds such samples).
+- **C# tests** through `build/agent-dotnet.sh` for the flag and, in Stage 5, `LegacyCkEditorCleanup`.
+- **A person looks at what only a person can judge**: the toolbar's look, the feel of undo
+  grouping while typing, and each slice's notes from the `add-human-test-ideas` skill.
 
 ## 8. Risks, ranked
 
@@ -1333,12 +1950,9 @@ CKEditor's doing. Measure before touching it.
 4. **Native browser undo diverging from our stack.** Addressed by the `beforeinput`
    `historyUndo`/`historyRedo` fence (§4.4); listed here because forgetting it is silent and
    corrupting rather than obvious.
-5. **Save interleaving.** Snapshot → save → undo → save must end with the restored HTML on
-   disk. The
-   sharpest case: an undo arriving while the state machine is in `SavePending` must not let the
-   in-flight save merge content we are discarding — `DiscardInFlightSave()`
-   (`EditingStateMachine.cs:367`) exists for this shape of problem; decide discard-vs-defer
-   deliberately and test it (§4.11).
+5. **Save interleaving.** Dissolved by BL-13502: the page sends Bloom a clean copy after every
+   change, an undo included, and there is no in-flight save to collide with (§4.11). What is left
+   is to check that the clean copy is right for a box with no CKEditor.
 6. **IME / longpress / complex scripts.** The current `keydown` code has a history here
    (BL-3900, BL-5215). `beforeinput` plus composition-awareness is the fix, but it needs testing
    with a real IME and with the longpress character map.
@@ -1357,11 +1971,27 @@ CKEditor's doing. Measure before touching it.
 10. **Unrecorded changes.** Much that changes a page will stay unrecorded for a long time (§4.1),
     and any of it can leave the page in a state an older entry does not expect. Mitigated by the
     check-before-undo rule (§4.1) and by keeping entries narrow; tests should interleave recorded
-    and unrecorded changes.
+    and unrecorded changes. Typing entries deliberately do not compare (§4.6), because unrecorded
+    changes to a box are routine; what they risk instead is undoing such a change along with the
+    typing, which is acceptable for markup that the tools put back and must be tested for
+    Talking Book's recordings (risk 8).
+11. **Two undo engines.** John chose the stack on 2026-12-25 (§10 decision 11), but BL-17020 is
+    neither merged nor withdrawn (§4.15), so the choice could be reopened, and work on the stack
+    would then have to be redone on the page history. Mitigated by the seam in
+    `textEditHistory.ts`, which keeps that cost to one file.
+12. **More than text inside the text.** Pictures in a box, and soon tables, are live elements,
+    and a string is not expected to restore what is attached to them (§4.6 says what is shown
+    and what is not). The island rule of §4.6 covers typing undo; formatting, paste,
+    cut and block joins each have to step round an island too, and each needs a test with a
+    picture in the middle of the selection.
+13. **The suite knows the old editor.** Specs that pass on CKEditor for incidental reasons (a
+    wait for `CKEDITOR.instances`, a `cke_` selector) fail with the flag on without saying
+    anything about the new editor. Mitigated by fixing the helpers first, in slice 3.0's
+    baseline, so that the failure count means what it says.
 
 ## 9. Follow-ups this design makes cheap
 
-- **A visible Redo button.** Redo itself is in scope, but Ctrl+Y-only (§10 q1). A toolbar button is
+- **A visible Redo button.** Redo itself is in scope, but Ctrl+Y-only (§10 decision 1). A toolbar button is
   where the remaining cost sits: there is **no Redo plumbing in C# at all** today — no
   `RedoCommand`, no `SetEditingCommands` parameter, nothing in the `updateEditButtons` websocket
   payload, no icon, no XLF entry. All of that is separable and can be added later without touching
@@ -1394,11 +2024,12 @@ Everything here is settled. Recorded with the reasoning so a later session doesn
    "HTML Format" byte-offset header in this project.
 4. ~~Delete-page undo keeps every deletion in the session~~: superseded by decision 7, which drops
    delete-page undo.
-5. **The flag** is an `ExperimentalFeatures` checkbox in Collection Settings → Advanced plus a
-   `BLOOM_NEW_TEXT_EDITOR` env-var override, latched into the page by a body class (§4.12). Its XLF
-   entry is `translate="no"`, so removal is free — **but must happen before that release goes beta**,
-   the project's one hard calendar deadline. Deliberately *not* clearing the obsolete token from
-   testers' settings.
+5. **The flag** is an `ExperimentalFeatures` token, latched into the page by a body class (§4.12).
+   Developers turn it on with `BLOOM_NEW_TEXT_EDITOR`, the e2e suite on the command line, and
+   testers, from slice 3.5, with a checkbox on the Experimental page of Collection Settings. The
+   checkbox's XLF entry is `translate="no"`, so removal is free — **but must happen before the
+   release that first carries it goes beta**, the project's one hard calendar deadline.
+   Deliberately *not* clearing the obsolete token from testers' settings.
 6. **A `runUndoable` gesture is one compound entry of everything pushed inside it** (§4.13),
    decided 2026-10-02 in John's review of Stage 1. Undo reverses all the parts, last first; redo
    replays them in order, and only if every part can. Keeping just one of the pushes would work only
@@ -1428,6 +2059,70 @@ Everything here is settled. Recorded with the reasoning so a later session doesn
    lose typing in its cells since; redo can come when typing joins the stack in Stage 3. A provider whose undo finds nothing passes the turn on, and an entry can be
    unavailable for now (tables in Change Layout mode). The library's own menus offer no Undo or
    Redo in Bloom (checked 2026-10-09), so nothing undoes a table operation behind the stack's back.
+9. **Typing entries are snapshots of one text box, with islands, and are not compared before
+   undoing** (§4.6), proposed 2026-12-18. Decision 11 settles that typing is recorded as snapshot
+   entries; the experiment of §12.3 checked the box snapshot itself on 2026-12-25, without
+   islands, and it undid typing correctly. Whole-page or whole-canvas
+   snapshots stay out; a box is the unit because nothing attaches to the nodes inside one except
+   through an island.
+10. **The plan cites functions, not line numbers**, from 2026-12-18 (the note under the title).
+11. **The new text editor records typing as snapshot entries on the `UndoStack` that is on
+    `master`** (`bookEdit/undo`), decided by John on 2026-12-25. BL-17020's page history (§4.15)
+    is not the engine: it has not moved since 2026-10-31, it conflicts with `master` in 39 files,
+    and `master` has gained three more features on the stack since. Everything in `textEditor/`
+    reaches the stack through the seam `textEditor/textEditHistory.ts` (§4.15), so that a revived
+    page history would cost one file. The parts of BL-17020 that do not depend on its engine are
+    taken, with credit (§4.15 lists them).
+12. **Each slice of Stage 3 from 3.0 to 3.5 is its own PR against `master`**, under its own card
+    that is a subtask of BL-6681, and merges, switched off behind the flag, after John's review,
+    decided by John on 2026-12-25 (§5.2). Slice 3.6 and Stage 4 are decided when they are reached.
+    No agent merges a slice.
+13. **The changes of Hatton's preparation PR 8521 are redone on `master` as part of Stage 3**,
+    with Hatton credited as co-author on those commits (a `Co-authored-by` trailer with the
+    identity on his own commits), decided by John on 2026-12-25. §6, "Preparation from PR 8521",
+    says which change goes with which slice. PR 8521 itself is Hatton's to close.
+14. **The two experiments that an agent can run went ahead on 2026-12-25**, by John's answers of
+    that day: the throwaway slice of §12.3, on the spike branch and with no PR, and the whole e2e
+    suite with CKEditor not loaded, once, on CI (§12.4). Neither is a start on Stage 3.
+15. **BL-17003, undo of a canvas element deletion, goes to review**, decided by John on
+    2026-12-25: the rebased commit was pushed that day, PR 8451 targets `master`, and it stays a
+    draft until John has reviewed it (§6, Stage 2).
+
+### Still open on 2026-12-25
+
+**When does the release that `master` will become go to beta?** Only John knows. The flag's
+checkbox string must be gone before then (§4.12). To keep that deadline far away, the checkbox and
+its string arrive only in slice 3.5, when the editor is worth a tester's time; until then
+developers use the `BLOOM_NEW_TEXT_EDITOR` environment variable and the e2e suite the command
+line. Decision 12 means that dormant code rides in whichever release `master` becomes next.
+
+**How many undo steps does the stack keep once typing is on it?** A question for John, raised by
+the experiment of §12.3. On `master` the stack keeps 50 entries, a limit that was sized for page
+snapshots, and typing is not among them. From slice 3.2 each typing step will be an entry, and a
+step ends at every pause of a second, every arrow key and every click that moves the caret, so
+50 steps can be a
+minute or two of careful typing, after which the oldest typing can no longer be undone. The
+choices that §4.1 names are to raise the limit, or to count typing entries apart from the other
+entries. No run reached the limit, so the concern is reasoning and not a measurement. Item 11 of
+the checklist of §12.5 lets John feel the limit of 50 before he answers.
+
+**Does the new editor go on setting `role="textbox"` and `aria-label="false"` on every text
+box?** A question for John, raised by the follow-up to §12.4. CKEditor sets both, and they are
+saved into every book; `aria-label="false"` is an accident of Bloom's CKEditor configuration
+(`config.title = false`). §4.14 item 25 had planned to stop setting them. The follow-up showed
+what that costs: Bloom builds a book's front and back matter pages again from their template,
+so with the attributes no longer set, each such page of every existing book is saved without
+them the first time it is shown in the Edit tab, although nobody edited it. The change to the
+file is harmless in itself, but it is a change to a book that its user did not make, the e2e
+spec that guards against exactly that (`reference-books-survive-a-visit`) would need new
+reference books, and Stage 4's soak could no longer tell a wanted change from an unwanted one.
+Until John answers, the plan keeps both attributes as they are (§4.14 item 25, slice 3.2), and
+leaves taking them out to a change of its own after Stage 5.
+
+A defect that the experiment of §12.2 found in Bloom as it is now, the styled span that typing
+over a selection across two paragraphs leaves, is card
+[BL-17652](https://issues.bloomlibrary.org/youtrack/issue/BL-17652), filed on 2026-12-25.
+
 ### What the first review changed (2026-08-04)
 
 The first draft of this plan was reviewed by Fable (Claude) against the real source, and every
@@ -1512,4 +2207,717 @@ waiting on the wrong events. Useful background for the Stage 6 page-load simplif
 it's doing for us*", offering character formatting and paste safety and a question mark. §2 is
 that list, eight years later, and it is longer than anyone expected.
 
-**The 2026 comment is the load-bearing one** — the clipboard requirement, now §4.9 and §10 q3.
+**The 2026 comment is the load-bearing one** — the clipboard requirement, now §4.9 and §10 decision 3.
+
+## 12. Validation experiments
+
+Four experiments have been run: two on 2026-12-18, while the plan was being brought up to date,
+and two on 2026-12-25, after John's answers of that day (§10 decision 14). Their results are
+folded into the sections that they concern. A fifth is proposed and waits for John, because it
+needs a person at the keyboard; its checklist is written (§12.5). All of them use the branch
+`BL-6681-spike-no-ckeditor`, which is never to be merged and has been local only since
+2026-12-25. It holds the two edits that turn CKEditor off (§4.12), the fixture's
+`BLOOM_E2E_EXPERIMENTAL_FEATURES`, a probe spec, `tests/zz-spike-native-editing.spec.ts`, and the
+throwaway slice of §12.3.
+
+| | Experiment | State | What it tests in the plan |
+| --- | --- | --- | --- |
+| 12.1 | The text-editing e2e specs with CKEditor not loaded | Done 2026-12-18 | That the flag of §4.12 works, and what slice 3.0's baseline will look like |
+| 12.2 | What WebView2 does by itself in a text box, key by key | Done 2026-12-18 | §4.14's guesses about Chromium, which slices 3.2 and 3.3 build on |
+| 12.3 | A throwaway vertical slice of typing and undo | Done 2026-12-25 | §4.3 and §4.6: offset anchors through the markup pass, and box snapshots as undo entries |
+| 12.4 | The whole e2e suite with CKEditor not loaded | Done 2026-12-25 | That the 49 specs of 12.1 are the whole of the text-editing surface |
+| 12.5 | A person at the keyboard | Proposed, about an hour of John's time; its checklist is written | What no suite can drive: Keyman, a Windows IME, voice typing, the physical undo keys |
+
+### 12.1 The text-editing specs with CKEditor not loaded (done 2026-12-18)
+
+**What was run.** `master` at `e612295d6b` with the two edits of §4.12, so that the Edit tab's
+page loads without `ckeditor.js`. Nothing replaced CKEditor: a text box was a bare
+`contenteditable` plus whatever Bloom code runs without `window.CKEDITOR`. The 49 e2e spec files
+about typing, formatting, paste, undo, the reader tools' marks and Talking Book markup (147 tests)
+were run once with the feature on, and once with it off as the control, headless, on one machine.
+
+**Result.**
+
+| | Spec files passing | Spec files with a failure | Tests passed | Tests failed | Tests not run (a serial file stops at its first failure) |
+| --- | --- | --- | --- | --- | --- |
+| CKEditor not loaded | 14 | 35 | 44 | 42 | 61 |
+| CKEditor loaded (control) | 49 | 0 | 147 | 0 | 0 |
+
+The control run passed every test, so each of the 35 failures is caused by CKEditor's absence and
+none by the machine or the day's `master`.
+
+**What already works with no CKEditor at all** (the 14 files): typing reaches the box and is saved
+on every way of leaving the page (`typing-survives-leaving-the-page`, 7 tests); typing survives a
+change of layout; the long-press panel inserts its characters and stays off under Keyman; inline
+pictures paste, and the Decodable Reader marks around them; hint bubbles and source bubbles; the
+bubble toolbar's placement; the reader tools' marks on pages that already hold text, at every
+stage and level; and `undo-cut-and-underline` (TC-380), where Chromium's own undo does the work.
+So the page, the save and the toolbox do not need CKEditor to stand up. That was the assumption
+behind turning it off in one step (§4.12), and it holds.
+
+**Why the 35 fail.** Each failure was traced to its cause in the code. None is flaky, and none
+has a cause other than CKEditor's absence.
+
+| Cause | Spec files | Where it is | What fixes it |
+| --- | --- | --- | --- |
+| **The markup pass after typing does nothing.** `boxParticipatesInMarkup` asks whether the box has a CKEditor, so the reader tools do not re-mark and Talking Book does not re-split after typing. No error is raised. | 9 | Bloom: `toolbox/markupSelectionPreservation.ts` | Slice 3.0 (the guard), then 3.2 (anchors in place of bookmarks) |
+| **Nothing inserts a paste.** CKEditor's clipboard plugin is the only code that puts pasted content into a text box, and every transform of pasted content hangs on its `paste` event in `BloomField.WireToCKEditor`. | 9 (and 3 more tests of `paste-keeps-text-formatting`) | Bloom | Slice 3.5 |
+| **The e2e helper reads `CKEDITOR`**: `waitForCkEditorToHaveSelection`, `getStatusOfFocusedEditor`, `holdCkEditorStartup` (one test of a ninth file, `reader-tool-keeps-caret`, reads `bloomCkEditor._.savedSelection` itself) | 8 | `src/BloomE2E/helpers` | Slice 3.0. Behind four of them the spec then needs the toolbar and the formatting commands (3.3, 3.4) |
+| **No format gear.** `StyleEditor.AttachToBox` returns when there is no CKEditor. | 3 | Bloom | Slice 3.0 |
+| **`attachToCkEditor` throws when called after page load**, for a new canvas element or new table cells. The throw also stops what follows it, so a new bubble takes no typing and a table's add-row never reaches the undo stack. | 3 | Bloom: `bloomEditing.ts` | Slice 3.0 |
+| **Typing is not tracked for undo.** `trackCkeditorChanges` is attached only to a CKEditor, so typing after an undo does not cut off the redo branch; and `undo-routing` asserts that typing is undone by CKEditor. | 2 | Bloom: `undo/ckeditorChanges.ts`; one spec to rewrite | Slice 3.2 |
+| **No selection toolbar.** It is CKEditor's own. | 1 | Bloom | Slice 3.4 |
+
+**What it changed in the plan.** Slice 3.0's list of guards (§4.12) came from this run, and is
+longer than the four reads of `CKEDITOR` that a search had found: three of the five entries are
+places that do not throw and quietly do nothing. The run also found that `bootstrap`'s guard skips
+long-press activation, the page's scrollbars and Ctrl+wheel zoom along with CKEditor. And it gives
+the first reading of the progress measure of §6: **35 of 49**. With slice 3.0's guards in, 15 of
+those 35 should pass or move on to their next missing behaviour. Experiment 12.3 checked that
+prediction with crude guards and a throwaway slice of typing and undo in place: 22 of the 35
+passed or moved on (§12.3).
+
+**The files, by cause**, as the seed of slice 3.0's `FLAG-ON-BASELINE.md`:
+
+- *Markup pass:* `decodable-reader-hyphen-letter-typing`,
+  `decodable-reader-marks-survive-formatting`, `reader-quick-test-english-allowed-words`,
+  `reader-quick-test-french-digraph`, `reader-quick-test-turka-diacritics`,
+  `reader-tool-keeps-caret`, `talking-book-basics`, `talking-book-no-duplicate-audio-ids`,
+  `word-breaks-without-spaces`.
+- *Paste:* `inline-images-paste`, `leveled-reader-arabic-word-count`,
+  `leveled-reader-thai-zero-width-word-count`, `paste-invalid-xml`,
+  `paste-keeps-paragraph-breaks`, `paste-valid-html`, `replace-all-pages-from-word`,
+  `show-invisible-characters`, `talking-book-paste`.
+- *Helper:* `paste-keeps-text-formatting`, `talking-book-formatted-text`,
+  `talking-book-reparse-after-editing-closed`, `text-formatting-shortcuts` (the selection
+  helper); `paste-large-text-block`, `paste-paratext-scripture` (the editor-ready check);
+  `all-pages-typing-after-a-page-change`, `typing-before-ckeditor-is-ready` (the startup hold; the
+  second of these tests CKEditor's own startup and goes with it in Stage 5).
+- *Format gear:* `all-format-controls`, `reader-quick-test-stage-5-formatting`,
+  `text-color-picker`.
+- *`attachToCkEditor` throws:* `canvas-bubble-text-formatting`,
+  `canvas-selection-survives-markup-pass`, `tables-extended`.
+- *Undo tracking:* `inline-images-undo-keyboard`, `undo-routing`.
+- *Toolbar:* `copy-formatted-word`.
+
+The 14 that pass: `canvas-bubble-toolbar-at-page-top`, `change-layout-keeps-typing`,
+`inline-images-decodable-reader`, `inline-images-paste-picture`, `keyman-longpress-off`,
+`longpress-character-insertion`, `reader-quick-test-french-sight-words`,
+`reader-quick-test-french-stages`, `reader-quick-test-leveled-sentences`,
+`reader-quick-test-leveled-word-lengths`, `source-bubble-cursor-focus`, `text-box-hint-bubbles`,
+`typing-survives-leaving-the-page`, `undo-cut-and-underline`.
+
+### 12.2 What WebView2 does by itself in a text box (done 2026-12-18)
+
+**What was run.** One spec, `zz-spike-native-editing.spec.ts`, on the spike branch. For each of
+29 probes it puts known HTML in a text box of a Basic Book page, places the caret or a selection,
+presses real keys through Playwright, and records the `beforeinput`, `input` and composition
+events that the box saw, the HTML afterwards and the selection. It ran twice: with CKEditor not
+loaded, which shows what WebView2 (Edge 159) and Bloom's own handlers do, and with CKEditor
+loaded, which shows today's behaviour beside it.
+
+One limit: the probes write the box's HTML directly, which CKEditor does not see as a change. So
+the rows about undo mean something only in the run without CKEditor.
+
+**Result, without CKEditor, against what §4.14 expected.**
+
+| Probe | What WebView2 did | What CKEditor does today | For the plan |
+| --- | --- | --- | --- |
+| Enter in the middle of a `<p>` | Two `<p>`s. A space before the caret became `&nbsp;`: `<p>one&nbsp;</p><p>two</p>` | `<p>one <br></p><p>two</p>` | Right block, wrong space. Tidy the space after `insertParagraph`. |
+| Enter in text that has no `<p>` | `<p>one&nbsp;</p><div>two</div>` | Two `<p>`s | As §4.14 item 1 expected: the separator defaults to `div`. Set it to `p`. |
+| Enter inside `<strong>`, then type | `<strong>` split in two, the typing in the second half; at the end of a bold paragraph the new paragraph's text is in `<strong>` | The same, with a `<br>` and a zero-width space as fillers | **Item 3 expected `<b>` or `<font>`; it does not happen.** No code needed. |
+| Enter inside `span.audio-sentence` with an id | The first half keeps the id; **the second half has the class and no id** | The same | **Item 2 expected a duplicated id; it does not happen.** No code needed, and one test to keep it so. |
+| Enter at the end of a `bloom-noIndent` paragraph | The new paragraph is `bloom-noIndent` too | The class is removed (BL-16649) | As item 4 expected. Needs the hook. |
+| Shift+Enter | `<span class="bloom-linebreak"></span>`, and no `beforeinput` | The same | Bloom's own key handler does this and does not need CKEditor. |
+| Backspace at the start of a paragraph | The paragraphs join, and the moved text is wrapped: `<p>one<span style="text-wrap-mode: initial;">two</span></p>`; moved bold becomes `<strong style="…">` | `<p>onetwo</p>` | As item 5 expected (the style differs from the one it named). Join blocks ourselves. |
+| Delete at the end of a paragraph, an `audio-sentence` span on each side | The second sentence's span **loses its id and its class**: `<span style="text-wrap-mode: initial;">Two.</span>` | Both spans survive | Worse than item 5 expected: a join would silently detach a recording. Join blocks ourselves. |
+| Type over a selection that crosses two paragraphs | `<p>onx<span style="text-wrap-mode: initial;">o</span></p>` | **The same span, today, with CKEditor loaded** | A defect that is on `master` now: CKEditor leaves this case to the browser. The new join code must cover a typed-over selection, not only Backspace and Delete. |
+| Ctrl+B, Ctrl+I, Ctrl+U on a selection | `<b>`, `<i>`, `<u>`; each arrives as a cancelable `beforeinput` (`formatBold`, `formatItalic`, `formatUnderline`) | `<strong>`, `<em>`, `<u>`; no `beforeinput` | As item 7 expected. Cancel the `beforeinput` and apply our own. That event is the hook; no `keydown` handler is needed for these three. |
+| Ctrl+B at a caret, then type | The typed letter is bold, in `<b>` | (not measurable by this probe) | Chromium holds a pending format by itself, but with the wrong tag; item 6's pending format stays ours. |
+| Ctrl+B over text that holds a legacy `<b>` | One `<b>` over the whole selection | One `<strong>` | Item 7 as expected. |
+| Ctrl+Space on bold text | Nothing changes. (Bloom's handler for the key reads `CKEDITOR.currentInstance` and throws.) | The bold is removed | It is CKEditor's command; slice 3.0 guards the handler and slice 3.3 owns the command. |
+| Type " two", then Ctrl+Z | " two" is removed; `beforeinput historyUndo`, **cancelable** | | The fence of §4.4 works: the event can be cancelled and sent to the stack. |
+| Type " two three", then Ctrl+Z once | **Both words are removed** | | Chromium's own undo takes a whole run of typing as one step. §4.6 follows it: a word boundary does not close a typing transaction. |
+| Ctrl+Y and Ctrl+Shift+Z after an undo | Both arrive as `historyRedo`, cancelable | | Item 23 holds: one fence covers both keys. |
+| Bold a selection, then Ctrl+Z | The bold is undone | | Without the fence the browser's history would also hold our formatting; with it, nothing reaches that history. |
+| Ctrl+Backspace | One word deleted, as `deleteWordBackward`; the space left behind is `&nbsp;` | The same | The same tidy-up of the space as after Enter. |
+| An input method composing "ni" to "你" | `compositionstart`, then `insertCompositionText` twice, **not cancelable**, then `compositionend` | The same | As §4.4 says: the composition events hold a transaction open from `compositionstart` to `compositionend`; nothing can be prevented in between. |
+| Typing in an empty box; select all, Delete, type | `<p>a</p>` both times | The same | `BloomField`'s own paragraph fix-ups work without CKEditor. |
+
+**What it changed in the plan.** Slice 3.3 is smaller than the earlier drafts made it. Enter can
+be left to the browser inside a `<p>`, with the separator set to `p` and three small corrections
+after the event (the trailing `&nbsp;`, the `bloom-noIndent` class, and a check that ids are not
+duplicated). What must be Bloom's own code is the joining of blocks, in all three forms
+(Backspace, Delete, and typing or pasting over a selection that crosses blocks), and the three
+formatting shortcuts. §4.14 items 1 to 7 now say what was measured.
+
+**One defect on `master` was found on the way**: typing over a selection that crosses two
+paragraphs leaves `<span style="text-wrap-mode: initial;">` around the text that moved up, with
+CKEditor loaded. It is card
+[BL-17652](https://issues.bloomlibrary.org/youtrack/issue/BL-17652); whether the save strips the
+span has not been checked.
+
+### 12.3 A throwaway vertical slice of typing and undo (done 2026-12-25)
+
+**The question.** Slice 3.2 rests on two design decisions that no survey could settle: that the
+caret can be kept through the toolbox's markup pass with offset anchors in place of CKEditor's
+bookmarks (§4.3), and that a snapshot of one box, taken before a burst of typing and pushed as an
+entry on the stack, undoes that typing correctly while the reader tools and Talking Book are
+re-marking the same box (§4.6). Had either been wrong, the plan would have changed: the first
+would have sent it back to marker elements in the DOM, the second to BL-17020's mutation records
+(§4.15).
+
+**The answer.** Both decisions held. Box snapshots on the stack passed 11 of the 12 tests of
+`undo-typing.spec.ts` and 4 of the 5 tests of `undo-reader-tools.spec.ts`, which BL-17020 wrote
+against another engine, and the two tests that failed assert things that are not behaviour of
+typing undo. Offset anchors kept the caret in every test of the caret that ran. One thing that
+the plan had left open turned out to be needed: an edit inside a Devanagari conjunct depends on a
+split in the text node at the caret, which CKEditor makes and offset anchors do not, so the new
+editor must make that split itself (a file of about 40 lines in the slice). Nothing in the
+results sends the plan back to marker elements or to mutation records. However, the success
+criterion that was written before the run, that twelve named spec files pass, was not met: six
+of the twelve pass, five now fail at a behaviour that a later slice owns, and one fails one test
+that reads CKEditor's private state.
+
+**What the criteria were**, as they were set before the run:
+
+- The 49 specs of 12.1 again. Success was that the nine markup-pass files and the three files of
+  the `attachToCkEditor` throw pass, and among them `reader-tool-keeps-caret`, which is the test
+  of the caret through a markup pass.
+- `undo-typing.spec.ts` and `undo-reader-tools.spec.ts`, taken from the BL-17020 branch as they
+  are (§4.15). They were written against another engine, so passing them is a fair test.
+- `inline-images-undo-keyboard` and `tables-extended`: typing, a picture change and a table row,
+  undone in order. These test that typing entries and the stack's other entries keep one order.
+- A timing: the cost of one snapshot and one restore on the longest box that
+  `paste-large-text-block` makes. Success was under 5 ms for the snapshot, which happens while
+  the user types, and under 50 ms for the restore.
+- The Devanagari case of §2.1: type in a Devanagari box with the Decodable Reader open, and
+  check that the caret does not move when the marks are redrawn.
+
+**What was built.** The slice is on the spike branch, `BL-6681-spike-no-ckeditor`, on `master` at
+`cc1665a951`: commits `32b5139867`, `2c2c60703e` and `ab48efe16c`, the last of which is a few
+lines that give each box a `tabindex`. It is about 830 lines of throwaway product code in four new files
+under `bookEdit/textEditor/`, and about 90 lines of edits in six existing files. The estimate
+before the run was 400 lines; the rules for ending a burst of typing, the offsets and the undo
+keys of the other frames each took more code than expected.
+
+1. Slice 3.0's guards (§4.12), each the crudest thing that works: `bootstrap`, `attachToCkEditor`
+   (which attaches the spike editor when CKEditor is absent), the Ctrl+Space handler, Cut, Paste,
+   `StyleEditor.AttachToBox`, and `boxParticipatesInMarkup`. The e2e helpers
+   `ckeditorStartup.ts`, `selectionToolbar.ts` and `canvasElements.ts` got a path for a box of
+   the spike editor.
+2. `selectionOffsets.ts`: a selection recorded as counts, with nothing put in the box. Each end
+   of the selection is two counts of what comes before it in the box (characters of text; and
+   "atoms", which are paragraph starts, `<br>`, `span.bloom-linebreak` and elements that are not
+   editable) and a flag for the start of a text node. `markupSelectionPreservation.ts` saves and
+   restores with these counts when the box has no CKEditor. The capture and the restore are both
+   new code: the functions that `editableDivUtilsSelectionSpec.ts` pins were not used, because
+   they record a caret as one character count.
+3. `spikeTextEditor.ts`: listeners on each box for `beforeinput`, `input`, `keydown`,
+   `compositionstart`, `compositionend` and `focusout`, on the document for `mousedown` and
+   `mouseup`, and on the window for `blur`. They take a snapshot of the box (its HTML without
+   `.bloom-ui`, and the selection as offsets; no islands) when a burst of typing starts, and push
+   one entry on `theOneUndoStack` when the burst ends. A burst ends by BL-17020's rules
+   (`TYPING-STEPS.md`): a pause of a second, a Backspace or Delete after typing, the key that
+   types after an Enter at the end of a line, a key or a click that moves the caret, a key with
+   Ctrl or Alt, the focus leaving, the end of a composition. `beforeinput` `historyUndo` and
+   `historyRedo` are cancelled and sent to the stack. An entry's undo puts the snapshot back and
+   calls `updateMarkupAfterEditorAction`; it captures the box for redo just before it undoes.
+4. With the flag on, `undoKeys.ts` sends Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z in a text box to the
+   stack and nowhere else, and the reader tools' own undo answers that it has nothing.
+5. Three things that the plan did not list, each added because a check failed without it. Each
+   box gets `tabindex="0"`, as CKEditor gives it. The undo keys that are pressed while the focus
+   is in the toolbox or in the top bar are sent to the page's stack
+   (`sendUndoKeysOfOtherFramesToStack`). And the text node is split at the caret before a
+   Backspace or Delete lands, and after the caret is put back from offsets where
+   `EditableDivUtils.caretSplitToKeep` says that typing needs the split (`caretSplit.ts`).
+
+The slice adds no test hook that changes what Bloom does: `window.bloomSpike` exposes the stack,
+the snapshot functions and timing counters, and the e2e helpers read them and change nothing.
+
+**How it was run.** Every e2e run was headless, through the e2e lock, on one machine (WebView2
+159), with the UI served by a Vite dev server from the working tree (`BLOOM_E2E_VITE_PORT`), so
+that the product code under test was the code in the tree. The 49 files ran once, at commit
+`32b5139867`, before the caret split and the `tabindex` were added. After the split was added,
+the files that the criteria name were run again, and their results did not change. After the
+`tabindex` was added, `tables-extended` was run again, and it passed. Twelve other files were
+then run once more with the flag on (`undo-typing`, `undo-reader-tools`,
+`reader-tool-keeps-caret`, `decodable-reader-hyphen-letter-typing`,
+`canvas-selection-survives-markup-pass`, `talking-book-basics`, `spike-devanagari-caret`,
+`typing-survives-leaving-the-page`, `text-box-hint-bubbles`, `change-layout-keeps-typing`,
+`longpress-character-insertion` and `all-format-controls`): 46 tests passed, 3 failed and 2 did
+not run, and the three failures are the ones that those files had before the `tabindex` was
+added, so the change broke nothing in them. The unit tests and the browser tests were not run
+again after the `tabindex` was added. A control run of all 49
+files with the flag off was not made on this build: controls were run only for
+`tables-extended`, for the Devanagari spec, and for the three files that passed on 2026-12-18
+and failed in this run. The runs' logs and traces were kept on the developer's machine and are
+not in the repository; the spike specs that this section names are on the spike branch.
+
+**Result: the 49 specs of 12.1.**
+
+| | Spec files passing | Spec files with a failure | Tests passed | Tests failed | Tests not run |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-18, CKEditor not loaded, nothing in its place | 14 | 35 | 44 | 42 | 61 |
+| 2026-12-25, the slice | 19 | 30 | 87 | 35 | 25 |
+
+The table is the one run of all 49 files. Of the 35 files that failed on 2026-12-18, 8 passed in
+that run and 14 failed later than they had: 11 at a behaviour that a later slice owns, 2 at a
+read of CKEditor in the spec or its helper, and `tables-extended`, which passed once the slice
+gave its boxes a `tabindex`. 12.1 predicted 15 for the files that pass or fail later; it was 22.
+The other 13 failed where they had on 2026-12-18.
+
+- *Now pass (8):* `all-format-controls`, `canvas-selection-survives-markup-pass`,
+  `decodable-reader-hyphen-letter-typing`, `reader-quick-test-french-digraph`,
+  `reader-quick-test-stage-5-formatting`, `reader-quick-test-turka-diacritics`,
+  `talking-book-basics`, `text-color-picker`.
+- *Now fail at formatting (slice 3.3), after the markup pass worked (3):*
+  `decodable-reader-marks-survive-formatting` and `reader-quick-test-english-allowed-words`
+  (the marks are not repainted after the browser's own Ctrl+B), and `word-breaks-without-spaces`
+  (the spec looks for `<strong>`; the browser makes `<b>`).
+- *Now fail at the toolbar (slice 3.4) (5):* `canvas-bubble-text-formatting` (typing now reaches
+  a new bubble), `paste-keeps-text-formatting` (its first test), `talking-book-formatted-text`,
+  `talking-book-reparse-after-editing-closed`, `text-formatting-shortcuts`.
+- *Now fail at a paste (slice 3.5) (3):* `talking-book-no-duplicate-audio-ids`,
+  `paste-large-text-block`, `paste-paratext-scripture`.
+- *Now fail at a read of CKEditor in the spec or its helper (2):* `reader-tool-keeps-caret` (2
+  of 3 tests pass; the third reads CKEditor's private state in the spec itself) and
+  `inline-images-undo-keyboard` (7 of 8 pass; the failing test calls a helper that reads
+  CKEditor, and asserts a limit of CKEditor's undo).
+- *Failed in the run of all 49 for a reason that was found and fixed afterwards (1):*
+  `tables-extended` (25 of 28 in that run, with 2 not run; 28 of 28 after the `tabindex` fix,
+  which is described below).
+- *Unchanged (13):* `copy-formatted-word` (the toolbar); `inline-images-paste`,
+  `leveled-reader-arabic-word-count`, `leveled-reader-thai-zero-width-word-count`,
+  `paste-invalid-xml`, `paste-keeps-paragraph-breaks`, `paste-valid-html`,
+  `replace-all-pages-from-word`, `show-invisible-characters` and `talking-book-paste` (paste);
+  `all-pages-typing-after-a-page-change` (the e2e helper `holdCkEditorStartup`);
+  `typing-before-ckeditor-is-ready` and `undo-routing` (CKEditor is their subject).
+
+Against the success criterion: of the nine markup-pass files, four pass, four fail later at
+formatting or paste, and `reader-tool-keeps-caret` passes two of its three tests and fails
+its first in that test's own setup, where the spec reads `bloomCkEditor._.savedSelection`. Of the three
+files of the `attachToCkEditor` throw, two pass (`tables-extended` since the `tabindex` fix) and
+one fails later at the toolbar. So the criterion as it was written (all twelve files pass) was
+not met. However, no file fails for want of the markup pass, of the caret, or of
+`attachToCkEditor`.
+
+Three files that passed on 2026-12-18 failed in this run. None of the three failures is a defect
+of the slice:
+
+- `inline-images-decodable-reader` (2 of its 6 tests) asserts that three presses of Ctrl+Z after
+  "type, resize a picture, type" take back only the second typing, which was a limit of the
+  reader tools' own undo. With typing on the stack the three presses took back all three changes
+  in order: the text went back to "The cat sat on the mat. The dog sat on the log." With the
+  flag off the file passed 6 of 6 on this build, so its two failures come from the flag, and
+  from what the two tests assert.
+- `keyman-longpress-off` failed in the same way with the flag off on this build. It reads the
+  page's resource-timing entries. The likely cause, which was not verified, is that the dev
+  server's hundreds of module requests fill the browser's buffer of 250 entries, which would
+  make it a limit of running that spec through the dev server.
+- `source-bubble-cursor-focus` failed in the same way with the flag off. Bloom raised
+  `XPathException: 'pfx:.//pfx:*[@id]' has an invalid qualified name` from
+  `BookStarter.RenameComicalSvgIdsForPage` (added by PR 8903, BL-17215) while making a book from
+  a source book. That defect is on `master` at `cc1665a951`. It is card
+  [BL-17619](https://issues.bloomlibrary.org/youtrack/issue/BL-17619), the same defect that
+  fails four files in the control run of §12.4, and its fix,
+  [PR 9453](https://github.com/BloomBooks/BloomDesktop/pull/9453), was still open on 2026-12-25.
+
+**Result: the two specs from BL-17020.** Both files were taken byte for byte from
+`origin/BL-17020-replace-undo`. Two things were changed so that they could run, and neither
+changes what a test does or asserts: the spike branch's commit hook requires every deadline in a
+spec to be wrapped in `slowed()`, which `scripts/checkTimeouts.mjs --fix` did; and the helpers
+that exist only on BL-17020's branch were supplied. Seven helper functions were copied as they
+are (`helpers/spike17020Readers.ts`). Four were written again for the stack, because BL-17020's
+versions walk its page history: `waitForPageHistory`, `undoWithCtrlZAndExpect`,
+`redoWithCtrlYAndExpect`, and the check that runs after every test,
+`checkUndoRoundTripAfterEachTest` (`helpers/spikeStackUndo.ts`). The stack's version of that
+check redoes everything, undoes everything and redoes it again, and after each step compares the
+HTML of every text box on the page, exactly, with what it was at that point before.
+
+- `undo-typing.spec.ts`: **11 of 12 passed**, each with the round-trip check: the three
+  paragraphs, the Enter in mid-line, the pause, 60 characters as one step, the Backspace rules,
+  the click that does and does not move the caret, the arrow key, Shift+Enter, the IME
+  composition, and the three paragraphs typed with Talking Book open, where the tool wraps each
+  sentence in a span while the user types. The twelfth test fails at
+  `workspaceBundle.pageHistoryRecorder.getEvents`, an API of BL-17020's engine; the undo and the
+  redo before that line passed.
+- `undo-reader-tools.spec.ts`: **4 of 5 passed**: typing undone and redone after the Decodable
+  Reader is opened; the Leveled Reader's mark on a sentence that is too long going and coming
+  with Ctrl+Z and Ctrl+Y; undo after a change of stage; undo after a click in the toolbox. The
+  test that failed, the third in the file, asserts that changing the Leveled Reader's level
+  reloads the page and so empties the history. On `master` that change no longer reloads the
+  page (BL-17486), so the typing can still be undone and the test's last assertion fails. The
+  file is serial, so its last two tests ran only in a run that left the failing test out.
+
+**Result: typing, pictures and table rows in one order.** In `tables-extended`, every test of
+order passed: "undoes the typing that came after the row, and then the row", "undoes the typing
+that came before the row", "Ctrl+Z takes back typing in a new row before the row", and the same
+with another cell holding the focus. On 2026-12-18 the file stopped at its fifth test, because
+adding a row never reached the stack. In `inline-images-undo-keyboard`, 7 of 8 passed, among
+them "typing after Ctrl+Z means Ctrl+Y no longer brings the picture change back". The test that
+failed, the sixth in the file, types, resizes a picture and presses Ctrl+Z: the picture change
+was taken back and the typing kept, which is the right order. The test then failed at the helper
+`blockCkeditorCanUndo`, and it would have failed at its last assertion, that a second Ctrl+Z
+must not take back the typing.
+
+**Result: a text box needs a `tabindex`.** One test of `tables-extended` failed with the flag on
+in three runs and passed with it off: "copies a page with a table into another book". On the
+pasted page, one press in the middle of a cell did not select the cell, and the focus stayed on
+the body. The cause was not undo. With CKEditor, every text box has `tabindex="0"`, which
+CKEditor's inline editor sets. When a page loads, Bloom gives the focus to the first box that
+jQuery UI's `:focusable` matches (`bloomEditing.ts`), and for a `div` that selector wants a
+`tabindex`. The slice's boxes had none, so no box had the focus after a page loaded, and the
+canvas element manager swallows the first press in a canvas element whose text is not being
+edited. A probe spec showed both halves: with the flag on, the focus was on the body and a
+`mousedown` never reached the window; with CKEditor, the focus was in the cell's box before any
+press. With `tabindex="0"` set on each box of the slice, the probe's trace matched CKEditor's
+and `tables-extended` passed 28 of 28. The whole list of 49 files was not run again after that
+fix.
+
+**Result: timing.** `spike-snapshot-timing.spec.ts` typed the text of `paste-large-text-block`
+(a short line and four paragraphs, 1,450 characters) with real keys, because paste does not work
+yet with the flag on. In the page it then called the slice's own snapshot function 200 times and
+its restore function 200 times, timed each call with `performance.now()`, whose resolution in
+the page is 0.1 ms, and forced layout after each restore. Each cell is the median, the 95th
+percentile and the slowest of the 200 calls, in milliseconds.
+
+| Box | HTML | Snapshot | Restore, DOM and selection | Restore with the toolbox's call | Restore with layout forced |
+| --- | --- | --- | --- | --- | --- |
+| As typed, toolbox closed | 1,485 chars, 5 elements | 0 / 0.1 / 0.1 | 0.7 / 1.7 / 2.3 | 0.8 / 1.8 / 2.4 | 0.8 / 1.8 / 2.4 |
+| Talking Book open, each sentence in a span | 4,789 chars, 47 elements | 0 / 0.1 / 0.1 | 1.1 / 1.9 / 2.8 | 1.2 / 2.0 / 3.2 | 1.2 / 2.1 / 4.0 |
+| The same with the Decodable Reader open | 4,789 chars | 0 / 0.1 / 0.3 | 0.9 / 1.7 / 3.7 | 1.0 / 1.9 / 4.0 | 1.0 / 1.9 / 4.1 |
+| Ten times the text | 47,890 chars, 470 elements | 0.1 / 0.2 / 0.4 | 0.7 / 1.2 / 2.1 | 0.8 / 1.4 / 2.3 | 5.2 / 9.0 / 12.5 |
+
+The targets were 5 ms for a snapshot and 50 ms for a restore. Both were met by a factor of 20 or
+more on the real box, and by a factor of 5 on a box ten times as long. The six snapshots that
+real typing made took 0.6 ms together, and the restores of one real Ctrl+Z and one real Ctrl+Y
+took 1.4 ms and 1.0 ms. What the numbers leave out: the toolbox re-marks the box a moment after
+a restore, in a later task, and that work was not timed.
+
+**Result: Devanagari.** `spike-devanagari-caret.spec.ts` types in a Hindi box with the Decodable
+Reader open, one key at a time, each as a key event that carries its character. After each key
+it waits until the tool has redrawn its marks, and records the caret after the key and after the
+redraw, the text, and the lengths of the paragraph's text nodes. It was run with the flag on and
+with it off, so that the two traces could be laid side by side.
+
+- *Typing a word that holds a conjunct* (II, SHA, virama, VA, RA, vowel sign II, YA): with
+  offsets alone, each key left the caret after its character and no redraw moved it. The trace
+  is the same as CKEditor's, key for key.
+- *The edit of BL-17288* (after SHA + virama + VA: Backspace twice, then virama, ZWJ, VA):
+  **with offsets alone it failed.** The first Backspace took out VA and the caret went to after
+  RA and its vowel sign, so the second Backspace took out the vowel sign and the three
+  characters landed in the wrong places. The caret moved at the key, not at the redraw. With
+  CKEditor the same Backspace left the paragraph in two text nodes with the caret at the split,
+  and the edit came out right.
+- *Why:* Chromium does not leave a caret inside a grapheme cluster, except at the end of a text
+  node. CKEditor splits the text node at the caret before every Backspace and Delete: its key
+  handler for WebKit calls `range.checkStartOfBlock()` or `checkEndOfBlock()`, and both begin
+  with `range.trim()`, which splits a text node at the range (read in the `ckeditor.js` that
+  Bloom ships). So the split that BL-17288 depends on is made by that key handler as well as by
+  CKEditor's bookmarks. `devanagariOffsetAnchors.browser.spec.ts`, on the spike branch, shows
+  the same in plain Chromium with five ways of keeping the caret: offsets alone and the browser
+  alone go wrong in the same way; offsets with a split before each Backspace, offsets with a
+  split after each restore, and a bookmark all come out right.
+- *With the split added to the slice* (`caretSplit.ts`: before a Backspace or Delete lands, and
+  after a restore from offsets where `caretSplitToKeep` wants it), the edit of BL-17288 passed
+  with the flag on, and its trace matched CKEditor's key for key, text nodes included. The split
+  before a Backspace is what that run exercised; the split after a restore did nothing in it,
+  because the caret was already at the end of a text node.
+
+**What it changed in the plan.**
+
+- The Devanagari split of BL-17288 is ported, where the plan had hoped that offset anchors would
+  make it unnecessary (§2.1): `mergeAdjacentTextNodes` and `caretSplitToKeep` stay, and the new
+  editor splits the text node at the caret before a Backspace or Delete and after a restore from
+  offsets. §4.3 says so, and gives the anchor the shape that the slice used.
+- A word boundary does not close a typing transaction (§4.6). BL-17020's rules, which §4.6
+  adopts, make 60 characters one step, and `undo-typing.spec.ts` asserts it. §4.4 lists the
+  listeners that closing a transaction took.
+- Slice 3.2 gains the undo keys of the toolbox frame and of the workspace's own window, and its
+  exit names the tests of the two BL-17020 specs that cannot pass against the stack (§6, §4.15).
+- Slice 3.2 also takes four spec files that assert a limit of the old undo engines and need new
+  expectations: `inline-images-undo-keyboard` (one test), `inline-images-decodable-reader` (two
+  tests; with the slice this file is no longer among the files of 12.1 that pass),
+  `undo-routing`, and the first test of `reader-tool-keeps-caret`.
+- §4.14 gains an item: CKEditor gives every text box `tabindex="0"`, and the focus that a page
+  gets when it loads depends on it. `attachBloomTextEditor` sets it (slice 3.2).
+- For the 49 files, the count of §6 at the end of this experiment is **30 of 49** in the one run
+  of all 49, and 29 with `tables-extended`, which passed after that run. Four of those files are
+  the files of the bullet about new expectations, which fail because of what they assert and not
+  for a missing behaviour. The measure for the whole suite is in §12.4.
+- The stack's limit of 50 entries is an open question for typing (§4.1, and "Still open" in
+  §10).
+
+**What it could not show.**
+
+- *Islands.* The slice restores a box from its HTML string, pictures included. The seven tests
+  of `inline-images-undo-keyboard` that passed select, resize and undo a picture after such a
+  restore, so nothing in today's suite fails for want of islands for pictures. That is an
+  absence of failure and not a proof that pictures need no islands. Tables in text (BL-17178)
+  are not on `master` and were not tested.
+- *The fence.* The undo keys are taken at `keydown`, so no run reached the cancelling of
+  `beforeinput` `historyUndo`. 12.2 showed that the event can be cancelled; nothing in this
+  experiment showed the cancelling being needed. It is on the checklist of 12.5.
+- *A box rewritten in the middle of the Devanagari edit.* Talking Book rewrites a box only when
+  its sentences change, and the non-breaking-space cleanup only when it replaces one, so neither
+  happened during the edit. The split after a restore was shown only in plain Chromium.
+- *Real input methods.* The IME test sends composition events through the DevTools protocol.
+  Keyman, a Windows IME, voice typing and the emoji panel are for 12.5.
+- *The 50-entry limit of the stack,* formatting, Enter fix-ups and paste: none of them is in the
+  slice.
+- *Whether the existing offset functions would have done.* The slice wrote its own capture and
+  restore and did not try `makeSelectionIn` and `getElementSelectionIndex`.
+- *What the slice does to the specs outside the 49.* No run of the whole suite has been made
+  with the slice in. The whole-suite run of §12.4 was made at commit `f97dc54e48`, the spike
+  branch's first commit, before the slice existed.
+
+**The spike branch after this experiment.** `BL-6681-spike-no-ckeditor` is local only: its copy
+on GitHub was deleted on 2026-12-25, after the CI run of §12.4. With the flag on, six of its spec
+files fail because of what they assert and not for a missing behaviour: `undo-typing` (its
+twelfth test), `undo-reader-tools` (its third test), and the four files that slice 3.2 gives new
+expectations. The branch also holds two spike specs: `spike-snapshot-timing`, which needs the
+flag on, and `spike-devanagari-caret`, which runs either way. Failures that the slice's guards
+cause or uncover outside the 49 files are not known from this experiment. The whole-suite run
+that slice 3.0 will make with the real guards in (§12.4, "What it changes in the plan") is
+where failures of that kind will show.
+
+### 12.4 The whole e2e suite with CKEditor not loaded (done 2026-12-25)
+
+**The question.** 12.1 ran the 49 files that a search by topic picked out. The suite has about 620
+spec files and 1430 tests. Some of the other 570 files type into a text box on their way to
+testing something else, and some lean on CKEditor in ways that nobody had listed. Slice 3.0's
+baseline needs the whole list before the slices are sized. What would count as a surprise was set
+before the run: more than about ten failing files outside the 49, or any failure whose cause is
+not in §4.12's list or §2.1's table.
+
+**What was run.** The suite ran on CI, as John chose on 2026-12-25 (§10 decision 14). `nightly.yml`
+has no input for experimental features and does not pass `BLOOM_E2E_EXPERIMENTAL_FEATURES` to its
+runners, and a dispatch runs the workflow file of the branch that it names. So the spike branch's
+own copy of `nightly.yml` got `BLOOM_E2E_EXPERIMENTAL_FEATURES: new-text-editor` in the `env` of
+the step that runs the e2e shards, and the e2e job alone was dispatched from that branch, with no
+report to Slack
+([run 51862363064](https://github.com/BloomBooks/BloomDesktop/actions/runs/51862363064)). The
+branch was at `f97dc54e48`: `master` at `cc1665a951` plus the two edits of §4.12, with no guard
+and nothing in CKEditor's place, as in 12.1. The control is that day's nightly on `master` at the
+same `cc1665a951`
+([run 51718719506](https://github.com/BloomBooks/BloomDesktop/actions/runs/51718719506)).
+`typing-before-ckeditor-is-ready` failed in the flag-on run and passed in the control, which
+shows that the runners had the feature on. The branch was deleted from GitHub after the run.
+
+**Result.**
+
+| | Spec files | Files with a failure | Tests passed | Tests failed | Flaky | Tests not run |
+| --- | --- | --- | --- | --- | --- | --- |
+| CKEditor not loaded | 624 | 142 | 1041 | 223 | 1 | 166 |
+| CKEditor loaded (control) | 623 | 4 | 1417 | 4 | 3 | 6 |
+
+The four files that fail in the control fail in the flag-on run too. The control's reason is
+BL-17619, an exception in `BookStarter` when a book is made from a source book that has speech
+bubbles, which is not about CKEditor, and three of the four fail for it in both runs. The
+fourth, `basic-plan-feature-tiers`, fails for it in the control, and in the flag-on run fails
+earlier, at typing into a new canvas element, so it is one more file that CKEditor's absence
+stops, and the counts below leave it out. That leaves **138 files that fail only without
+CKEditor: 35 of the 49, and 103 outside them.** The 35 are the same 35 that failed on one machine
+on 2026-12-18 (§12.1), so that run is confirmed on CI.
+
+**It is a surprise in reach, and nearly none in kind.** 103 files outside the 49 is ten times the
+threshold. However, 98 of the 103 fail for a cause that §2, §4.12, §12.1 or §4.14 already names (87
+of them for one of the first four entries of §4.12's list), and one more is the spike's own probe spec. The 49
+were picked as the specs *about* text
+editing. What they left out is every spec that puts a new text box on a page after it has loaded
+(a canvas element with text, or a table), and every spec that opens the Format dialog on its way
+to something else.
+
+| Cause | Files | Outside the 49 | Already in the plan | Fixed by |
+| --- | --- | --- | --- | --- |
+| **`attachToCkEditor` throws for a box made after page load.** The throw at `CanvasElementManager.addEventsToFocusableElements` skips the `SetupElements` call after it, so a new canvas text box is never made `contenteditable`, gets no language tag and is not selected. In a table, the throw in `setUpBoxesBuiltAfterLoad` stops the operation from reaching the undo stack, and every later operation on that table throws again. | 63 | 60 | §4.12 | Slice 3.0 |
+| **No format gear**: `StyleEditor.AttachToBox` returns when there is no CKEditor. | 21 | 18 | §4.12 | Slice 3.0 |
+| **The markup pass after typing does nothing** (`boxParticipatesInMarkup`). A tool marks a page that it opens on, and never again after typing. | 14 | 6 | §4.12 | Slice 3.0 (the guard), then 3.2 (anchors in place of CKEditor bookmarks) |
+| **Nothing inserts a paste.** | 13 | 4 | §12.1 | Slice 3.5 |
+| **An e2e helper reads `CKEDITOR.instances`** (`waitForCkEditorToHaveSelection`). Behind it, the same specs wait for CKEditor's toolbar. | 7 | 3 | §12.1, slice 3.0 | Slice 3.0, then 3.3 and 3.4 |
+| **Specs that hold back or wait for CKEditor's start-up** (`helpers/ckeditorStartup.ts`). | 4 | 0 | §12.1, slice 3.0 | Slice 3.0; two then need paste (3.5) |
+| **`bootstrap`'s guard returns early**, and with it go Ctrl+wheel zoom and the tracking of a scrolled box's offset, which holds the language label at the bottom of what the box shows. | 3 | 3 | §4.12 | Slice 3.0 |
+| **The selection toolbar and the formatting commands** are CKEditor's. | 3 | 1 | §12.1 | Slices 3.3 and 3.4 |
+| **Typing has no undo.** | 3 | 1 | §12.1 | Slice 3.2 |
+| **`pasteImageCredits`** knows its target box by the `role` and `aria-label` that CKEditor sets. | 1 | 1 | §4.14 item 25 | Slice 3.6 |
+| **The focused box's hint bubble is not brought to the front.** The class `active-tooltip` is added and removed only in the CKEditor `focus` and `blur` handlers of `BloomField.WireToCKEditor` (BL-11745). | 1 | 1 | §2 | Slice 3.2 |
+| **Typing into a Choose Word button's text box leaves it empty**: an empty paragraph has no filler `<br>` (below). | 3 | 3 | **New**; now §4.14 item 27 | Slice 3.2 |
+| **A visit to a page writes the page**: no filler `<br>`, and none of the attributes that CKEditor sets (below). | 1 | 1 | **New**; now §4.14 items 25 and 27 | Slice 3.2 |
+| The spike's own probe spec, which could not write its output file on the runner. | 1 | 1 | Test only | Nothing to fix |
+| **Total** | **138** | **103** | | |
+
+Each cause was traced through the code at `f97dc54e48`, except the two marked **New**, which the
+CI run did not explain and which were traced afterwards in a running Bloom (below). A file is
+assigned to its cause by the error and the stack in its test result. The
+run's Bloom logs and traces were not read, so for about twenty files, most of them tables and
+canvas specs in the first row, the assignment is an inference from the error text.
+
+**The two failures that the CI run did not explain, traced on 2026-12-25.** The CI run showed
+that they happen and not why. Both were then reproduced on a developer's machine at the spike
+branch's head, `ab48efe16c`, with the UI served by the Vite dev server: each failed with the flag
+on and passed with it off. Scratch probe specs then read the page in a running Bloom; they were
+deleted afterwards, and their logs are in `%TEMP%\e2e-runs\ck-unexplained-*` on John's machine.
+Both failures come from one thing that CKEditor does without being asked: it keeps a `<br>` in
+every empty paragraph (§4.14 item 27).
+
+- *Choose Word* (`choose-word-picture-activities`, `game-custom-sounds`,
+  `spreadsheet-choice-activity`). The box loaded with the page and is `contenteditable`, the test
+  gives it the focus, presses Ctrl+A and Delete, and inserts text, and the box stays empty.
+  *Seen in the probes:* `simple-dom-choice-activities.less` shows a button's text box as
+  `display: flex` and its paragraph as `display: table`. With CKEditor the empty box held
+  `<p><br></p>`, the caret sat in the paragraph, and the text arrived. With the flag on the box
+  held `<p></p>`, which `BloomField.EnsureParagraphsPresent` had put there. After a click the box
+  had the focus, but the selection had no range, and neither real key presses nor `insertText`
+  raised a `beforeinput`; the Ctrl+A and the Delete played no part. With the flag on, a `<br>`
+  put into that paragraph made the text arrive, and so did `display: block` on the paragraph.
+  Making the box itself a block did not help, and a caret that a script set was dropped. The
+  box of the word to match (`.word-to-match`) has the same CSS and was not probed.
+- *A visit writes the page* (`reference-books-survive-a-visit`). On `master`, showing each page
+  of a reference book and leaving it changes nothing in the book's file. Two of the spec's
+  books were run locally, the widget book and the comic Talking Book; the page ids and
+  the pixel differences matched the CI run's. Its other books were not run locally, so it is
+  not shown that their pages are written for these causes alone. *Seen in the HTML before and
+  after a visit*, three differences:
+  - **Attributes.** The boxes of every front and back matter page lost `role="textbox"`,
+    `aria-label="false"` and `spellcheck="false"`. The widget book's content pages kept them
+    and were not written. *Read in the code, not seen in a run:* CKEditor sets the attributes
+    when it attaches, the save keeps them, and Bloom builds the front and back matter again from
+    its template (`Book.BringXmatterHtmlUpToDate`), so only CKEditor's attach puts them back.
+    The spike sets `tabindex` itself (§12.3); at the CI run's commit, which had no such code,
+    `tabindex` would have gone too.
+  - **Empty boxes.** Each empty box that was shown gained `<p></p>`, on content pages too.
+    *Read in the code, not seen in a run:* `copyCkEditorDataToClone` saves CKEditor's
+    `getData()`, which returns nothing for a lone empty paragraph (`ignoreEmptyParagraph` in
+    `ckeditor.js`); with no editor, the box's `innerHTML` is saved as it is.
+  - **The pixel strips.** A canvas element whose visible box is empty was saved 2 to 4px
+    shorter (45px to 43px, 34px to 30px). A probe showed why: the empty paragraph was 32px high
+    with the flag on and 48px with CKEditor's `<br>` in it, and a `<br>` put into it with the
+    flag on brought back the 48px.
+
+  So with the flag on at that commit, a user's book changes merely by having its pages shown,
+  which Stage 4's soak could not tolerate. The cure is in slice 3.2 (§6): the new editor sets
+  the attributes and the filler when it attaches, and the save takes the filler out again.
+
+**What the run cannot say.** The 13 paste failures show that the *tests* can no longer paste. The
+e2e helper sends the box a `ClipboardEvent` that a script made, and a browser inserts nothing for
+such an event: on `master` it is CKEditor's clipboard plugin that reads the event and inserts its
+content. A person's Ctrl+V without CKEditor is the browser's own paste, with none of Bloom's
+clean-up, and no spec in the suite exercises that. Slice 3.5 therefore has to decide how the
+suite pastes, as well as how Bloom does.
+
+**What it changes in the plan.**
+
+- **Slice 3.0's guards are worth far more than 12.1 showed.** Among the 49 files they stand in
+  front of 14 of the 35 that fail (12.1 counted 15, with one file that this section puts under
+  formatting); in the whole suite they stand in front of 101 of 138. After the guards, a
+  file either passes or fails at its next missing behaviour, and the count that matters for
+  sizing slices 3.2 to 3.6 is the second run's. So slice 3.0 ends with a second whole-suite run,
+  and that run, not this one, is `FLAG-ON-BASELINE.md`.
+- **The progress measure of §6 is the whole suite**: 138 of 624 files failed only without
+  CKEditor in the run of 2026-12-25. The 49 remain the
+  list to run on a developer's machine between slices, because they finish in minutes.
+- **Slice 3.2 gains two jobs, from the two failures that the CI run did not explain** (§6). The
+  new editor keeps a filler `<br>` in each empty paragraph and sets the attributes that CKEditor
+  set (§4.14 items 25 and 27), and with the flag on the save goes through `getCleanHtml`, which
+  comes forward from slice 3.6 (§4.7). Slice 3.2's exit now includes
+  `reference-books-survive-a-visit` and the three Choose Word specs.
+- **One more question for John** (§10): whether the new editor goes on setting `role="textbox"`
+  and `aria-label="false"`, which §4.14 item 25 had planned to drop.
+- **A flag-on pass of the nightly costs more than a normal one while many specs fail**, because
+  each failing test waits out its time limit before it fails. The control's slowest shard was a job
+  of 104 minutes. The flag-on run's slowest was a job of 167 minutes, whose tests ran for 155.
+  The workflow stops a shard's tests 165 minutes after its job starts and drops the tests that
+  have not finished. Those 165 minutes include the job's setup and build, so that shard had
+  fewer than ten minutes to spare. Slice 3.0 plans a second pass
+  in every nightly (§6). That pass starts only when the guards are in and a dispatched run has
+  shown that every shard finishes with time to spare.
+- **Stage 3 needs no further slice.** Every cause found has a slice, or is one of the two that
+  slice 3.0 must first explain.
+
+### 12.5 Proposed: a person at the keyboard
+
+Some of what §4.4 and §4.6 depend on cannot be driven by Playwright, because it happens below the
+events that a test can send: Keyman, a Windows IME, voice typing, the emoji panel, the physical
+undo keys, the browser's own context menu, and spell-check. So a person, John, spends about an
+hour at the keyboard on a build of the throwaway slice of §12.3. The hour has not been spent yet.
+The checklist below was written on 2026-12-25 from what that slice turned out to do.
+
+**Before the hour.** The build is the spike branch, `BL-6681-spike-no-ckeditor`, started with
+`./go.sh`, with `new-text-editor` among the experimental features. The spike has no switch that a
+person can use: Bloom reads the token from the saved setting `EnabledExperimentalFeatures`, and
+the Experimental page of Collection Settings has no checkbox for it. So before the hour an agent
+adds the developer's environment variable of §4.12 (`BLOOM_NEW_TEXT_EDITOR=1`, a few lines in
+`ExperimentalFeatures.cs`) to the spike branch and builds it.
+
+**To check that the flag is on**, look for the class `bloom-newTextEditor` on the page's body, or
+select text: with the flag on, no CKEditor toolbar appears. Open a Basic Book page with one text
+box, and have the Undo button of the top bar in view. Open DevTools on the page frame if you can.
+In its console, `bloomSpike.stack.getEntryCount()` says how many undo steps there are, and
+`monitorEvents($0, ["beforeinput", "compositionstart", "compositionend"])` on the selected box
+prints the events.
+
+**The checklist.** Each item says what to do and what to write down. "One step" means that one
+Ctrl+Z takes it back and one Ctrl+Y puts it back, with the caret where it was.
+
+1. **Plain typing, as the baseline.** Type two sentences without pausing, pause two seconds,
+   type a third. Expect two steps. Ctrl+Z twice empties the box; Ctrl+Y twice puts it all back.
+   If this item fails, stop: the build is not the spike.
+2. **Keyman, a keyboard that rewrites what was typed** (a Devanagari or Ethiopic one).
+   - Type three words. Does every character appear, and is the text right? Keyman replaces
+     characters behind the caret: does a replaced character leave a stray one behind?
+   - Does a word typed without a pause undo as one step? Keyman's replacement may arrive as a
+     delete followed by an insert, and the slice ends a step at a delete that follows typing. So
+     count the steps for one word: more than one is the finding to bring back.
+   - After Ctrl+Z and Ctrl+Y, is the text exactly what was typed?
+   - Is long-press off while Keyman is the active keyboard?
+3. **Devanagari conjuncts, by keyboard** (Keyman or the Windows Hindi layout). With the
+   Decodable Reader open, type ईश्वरीय. Click after श्व, press Backspace twice, type virama, ZWJ,
+   व. Expect the half form of श followed by a full व, as in Bloom 6.4. Then do the same with the
+   toolbox closed, and with Delete in place of Backspace from before व.
+4. **A Windows IME** (Japanese or Chinese).
+   - Compose a word and commit it. Does the candidate window sit at the caret? Is the committed
+     word one step, together with what was typed just before it?
+   - Start a composition, pause more than a second, then commit. Expect still one step.
+   - Press Ctrl+Z **while composing**. Expect the composition alone to react, or nothing; the
+     box must not go back a step under the composition.
+   - Cancel a composition with Escape. Expect no new step and no stray characters.
+   - With Talking Book open, commit a sentence that ends in 。 Expect the sentence to be marked,
+     and one Ctrl+Z to take it back whole.
+5. **Voice typing (Win+H).** Dictate a sentence. Does the text arrive, and in how many steps
+   does it undo? Dictation arrives in pieces with pauses, so several steps are acceptable; text
+   that cannot be undone, or an undo that leaves half a word, is not.
+6. **The emoji panel (Win+.).** Insert an emoji and a symbol. Each should be undoable. Note
+   whether each is its own step or joins the typing before it.
+7. **The physical undo keys.**
+   - Type ten short lines with a pause after each. Hold Ctrl+Z down until it repeats. Expect the
+     box to step back smoothly to empty and stop, with no error and no beep storm. Hold Ctrl+Y
+     the same way; expect all ten lines back.
+   - Ctrl+Shift+Z should redo, the same as Ctrl+Y.
+   - Click the Leveled Reader's switch in the toolbox, so that the focus is in the toolbox, and
+     press Ctrl+Z. Expect the page's typing to be undone. Do the same after a click on the top
+     bar.
+   - Click in a text field of the toolbox (a Talking Book or reader setting that takes typing),
+     type, and press Ctrl+Z. Expect that field's own typing to be undone, and the page left
+     alone.
+8. **The browser's own Undo.** Right-click in the box. If the menu offers Undo or Redo, use
+   them. Expect the same result as Ctrl+Z and Ctrl+Y, and never a state that Ctrl+Z cannot then
+   walk back from. The menu is the only way to reach the cancelling of `historyUndo`, which no
+   automated run reached (§12.3).
+9. **Spell-check and autocorrect.** With CKEditor, each text box gets `spellcheck="false"`
+   (BL-12205). The spike does not set it, so the browser's spell-check may be on in this build:
+   note whether misspelt words get a red underline, which slice 3.2 will remove. Then use the
+   spell-check: type a misspelt word and right-click it. If a replacement is offered, take it:
+   expect one step of its own, and Ctrl+Z to bring the misspelling back. If Windows' own
+   autocorrect or text suggestions (Settings > Time & language > Typing) change a word as you
+   type, note whether the change can be undone separately from the typing.
+10. **Undo across what the tools do.** With Talking Book open by sentence, type three sentences,
+    record nothing, press Ctrl+Z three times and Ctrl+Y three times. Expect the sentence marks
+    to follow the text each time, and the caret to end after the last sentence.
+11. **Fifty steps.** Type 55 short words with a pause of over a second after each. Hold Ctrl+Z.
+    Expect it to stop with the five oldest words still there: the stack keeps 50 entries. Say
+    whether that felt like too little, because the limit for typing is an open question (§4.1,
+    and "Still open" in §10).
+
+**What to bring back.** For each item: passed, or what happened. For items 2, 4, 5 and 6, also
+the `beforeinput` input types that the console printed.

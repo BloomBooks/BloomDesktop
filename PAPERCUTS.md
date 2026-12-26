@@ -19,6 +19,31 @@ House rules:
 
 ---
 
+## 2026-12-25 — The e2e lock cuts a Playwright `-g` pattern at a `|`
+
+- **Cut:** `e2e-lock.mjs -- <command>` runs its command through a shell. So in `pnpm exec playwright test x.spec.ts -g "widget|comic"` the `|` is taken as a pipe, and the run dies. Two runs were lost before the cause was seen.
+- **Workaround:** Give `-g` a pattern without `|` (one run for each alternative), or put the command in a script file and have the lock run that.
+- **Idea:** Have `e2e-lock.mjs` start its command without a shell, with the arguments as it received them.
+- **Context:** BL-6681, tracing two e2e failures of the run without CKEditor. Claude Fable 5.2 following a prompt from John Thomson.
+
+## 2026-12-25 — A passing vitest run ends with jsdom errors in its log
+
+- **Cut:** `vitest related --run` over the canvas element manager's files passes (84 files, 1341 tests, exit 0) and its log ends with several `Error: Uncaught [ReferenceError: Element is not defined]` from jsdom's `mutation-observers.js`, thrown as the environment is torn down. An agent that searches the log for "Error" reads a green run as a failed one, and a real error would hide among them.
+- **Idea:** Find the mutation observer that is still connected at teardown (the stack names none) and disconnect it in `vitest.setup.ts`'s cleanup.
+- **Context:** BL-17003, PR 8451. Claude Fable 5.2 following a prompt from John Thomson.
+
+## 2026-12-25 — Nothing lints an e2e spec
+
+- **Cut:** `src/BloomE2E` has no ESLint of its own (its `typecheck` script is its only check). Run from `src/BloomBrowserUI`, `pnpm exec prettier --check ../BloomE2E/tests/x.spec.ts` works, but `pnpm exec eslint` on the same path answers "File ignored because outside of base path". So no command lints an e2e spec.
+- **Idea:** Give `src/BloomE2E` a `lint` script that uses the front end's ESLint configuration, and run it from lint-staged for `src/BloomE2E/**/*.ts`.
+- **Context:** BL-17003, PR 8451. Claude Fable 5.2 following a prompt from John Thomson.
+
+## 2026-12-18 — `pnpm typecheck` in `src/BloomE2E` fails on `master`
+
+- **Cut:** `pnpm --dir src/BloomE2E typecheck` exits 1 on `master` (`e612295d6b`): `scripts/checkTimeouts.mjs` lists 19 deadlines written as bare numbers, in 2 helpers and 9 specs. So a branch cannot use that command to check its own e2e changes, and has to read the list to see that none of the 19 is its own.
+- **Idea:** Run `node scripts/checkTimeouts.mjs --fix` once on `master`, and run `pnpm typecheck` for `src/BloomE2E` in the PR workflow so that a new bare deadline cannot merge.
+- **Context:** BL-6681, checking the rebase of BL-17003. Claude Fable 5.2 following a prompt from John Thomson.
+
 ## 2026-11-30 — Nightly BloomE2E shards are split by file count, not by time
 
 - **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
