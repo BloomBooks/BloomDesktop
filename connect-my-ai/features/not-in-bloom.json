@@ -18,7 +18,7 @@
             ],
             "where": "Bloom has none",
             "agent": "files",
-            "how": "skills/find-misspellings/SKILL.md finds possible misspellings in any language"
+            "how": "skills/find-misspellings/SKILL.md tells how to find possible misspellings in any language"
         },
         {
             "id": "no-spelling-game",

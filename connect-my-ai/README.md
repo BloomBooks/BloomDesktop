@@ -32,7 +32,7 @@ layout job needs it. Advice for one kind of request does not belong in the core.
 | Skill | What it prevents or saves |
 | --- | --- |
 | `remove-empty-panes` | Text left touching the picture or the paper's edge, while all checks pass. The tools save writing some 300 lines of a pane parser. Their verdicts are suggestions: in a trial 7 of 96 were wrong, and the agent's own rehearsal found it |
-| `find-misspellings` | Hundreds of false finds that are grammar. The tool saves a program that every agent wrote again, and wrote differently |
+| `find-misspellings` | Hundreds of false finds that are grammar, and corrections by guess. No speaker has judged what an agent found with it |
 | `big-book` | Text far too small, front pages for phones in a paper book, logos lost without a word |
 | `black-and-white` | Muddy or broken pictures from the usual conversion, which no command in our first version avoided |
 

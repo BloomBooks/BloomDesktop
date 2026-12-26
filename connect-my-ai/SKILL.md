@@ -115,7 +115,7 @@ job that only reads needs `core/tools.md` and perhaps [format/translation-groups
 
 ## Skills for some common jobs
 
-Each has worked-out steps, and most have a tool of their own. Open one only when the request is that job. No other job
+Each has worked-out steps, and some have a tool of their own. Open one only when the request is that job. No other job
 needs them: the core pages are enough for a request that nobody planned for.
 
 | Skill | Open it when the person wants |

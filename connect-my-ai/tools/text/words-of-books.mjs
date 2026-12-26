@@ -1,4 +1,4 @@
-// The text of one language across books, for the tools in this folder and for skills/find-misspellings.
+// The text of one language across books, for the tools in this folder.
 
 import path from "node:path";
 import { plural, ToolError, writeOutput } from "../lib/command.mjs";
