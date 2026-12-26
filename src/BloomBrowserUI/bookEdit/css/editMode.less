@@ -763,6 +763,16 @@ button.moveButton {
     }
 }
 
+// niceScroll puts a canvas element's scroll bar beside its translationGroup and gives it the
+// z-index of the box it scrolls, or of the nearest element around the box that has one. For the
+// box being edited, that is the 1 that .bloom-editable:focus gives it, which puts the scroll bar
+// under the translationGroup (@canvasElementZIndex in canvasElement.less) and comicaljs's canvas,
+// where it cannot be seen (BL-17233). At the translationGroup's z-index, the scroll bar, which
+// comes after it, is drawn on top of it, as niceScroll arranges for a box that is not being edited.
+.bloom-canvas-element > .nicescroll-rails {
+    z-index: @canvasElementZIndex !important;
+}
+
 textarea.province {
     width: 151px;
     height: 33px;
