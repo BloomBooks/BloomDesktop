@@ -14,7 +14,7 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
    apply.
 2. **Lock the books that you are about to change**: `node <package>/tools/bloom/bloom.mjs lock "<book>" ...`. Bloom saves
    what the person typed, and until you run `bloom.mjs refresh` for the book, neither they nor Bloom can change it. In
-   the AI Helper, the lock also ends with your turn, so lock the book again in the next one. It ends too when the person
+   the Assistant, the lock also ends with your turn, so lock the book again in the next one. It ends too when the person
    takes the book back: then leave the book alone until they ask you to go on. Without the lock, Bloom writes the open
    book back from memory, over your change, without a warning. If Bloom is closed,
    `lock` says so and you go on: [what-bloom-does.md](what-bloom-does.md) says what to ask of the person then. If it ends with
@@ -80,7 +80,7 @@ node <package>/tools/snapshot/snapshot.mjs restore "<collection>" <number> ["<bo
   it can still name Bloom's work as theirs.
 - If the person worked on a book while you worked on others, name it in `done` with `--except "<book>"`, so that their
   work is never undone as if it were yours. Do the same with a book that another AI changed meanwhile.
-- In Bloom's AI Helper, "yours" means the work of this chat. When the person wants the work of an earlier chat undone,
+- In Bloom's Assistant, "yours" means the work of this chat. When the person wants the work of an earlier chat undone,
   `list` shows which chat did it: add `--chat <id>` to `restore`. An AI outside of Bloom does the same to undo the work of
   a chat.
 - If Bloom was closed while an AI was in the middle of a job, `list` shows a copy from "before a job" and no work done after it,

@@ -221,7 +221,7 @@ A skill is a folder with a `SKILL.md`, and it can hold scripts and reference pag
 from a marketplace, which can be a GitHub repo or [a folder on the computer](https://code.claude.com/docs/en/plugins/install).
 Updates from a marketplace like ours are off until the person turns them on, so a plugin could fall behind the person's Bloom.
 
-**The skill ships inside Bloom (decided, and built on this branch).** That way it always matches the version of Bloom. The AI Helper tab gives
+**The skill ships inside Bloom (decided, and built on this branch).** That way it always matches the version of Bloom. The Assistant tab gives
 it to the AI that runs there. "Copy prompt" in that tab's settings gives the person words to paste into another AI app, which name the path of
 the guide, the open collection and the path of Node.
 

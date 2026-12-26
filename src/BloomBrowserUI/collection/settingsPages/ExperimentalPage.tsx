@@ -9,8 +9,8 @@ import { ISettingsPage, ISettingsPageContext } from "./settingsPage";
 export const kTeamCollectionsFeatureToken = "team-collections";
 // ExperimentalFeatures.kTables in C#.
 const kTablesFeatureToken = "tables";
-// ExperimentalFeatures.kAiHelper in C#.
-const kAiHelperFeatureToken = "ai-helper";
+// ExperimentalFeatures.kAssistant in C#.
+const kAssistantFeatureToken = "assistant";
 
 // One row of the Experimental page: a checkbox that turns an experimental feature on or off, with
 // the badge for the subscription feature it needs.
@@ -54,16 +54,16 @@ export function useExperimentalPage(
         "Tables",
         "CollectionSettingsDialog.AdvancedTab.Experimental.Tables",
     );
-    const aiHelperLabel = useL10n(
-        "AI Helper",
-        "CollectionSettingsDialog.AdvancedTab.Experimental.AiHelper",
+    const assistantLabel = useL10n(
+        "Assistant",
+        "CollectionSettingsDialog.AdvancedTab.Experimental.Assistant",
     );
 
     // Asked when the dialog opens, not when Config-R mounts this page (it mounts only the page
     // showing), so the answer is in before anyone gets here. Until then the box stays disabled.
     const teamCollectionStatus = useGetFeatureStatus("TeamCollection");
     const tablesStatus = useGetFeatureStatus("Table");
-    const aiHelperStatus = useGetFeatureStatus("AiChat");
+    const assistantStatus = useGetFeatureStatus("AiChat");
 
     const element = (
         <ConfigrPage label={label} pageKey="experimental" topLevel={true}>
@@ -89,10 +89,10 @@ export function useExperimentalPage(
                     disabled={tablesStatus?.enabled !== true}
                 />
                 <ExperimentalFeatureSetting
-                    label={aiHelperLabel}
-                    featureToken={kAiHelperFeatureToken}
+                    label={assistantLabel}
+                    featureToken={kAssistantFeatureToken}
                     subscriptionFeature="AiChat"
-                    disabled={aiHelperStatus?.enabled !== true}
+                    disabled={assistantStatus?.enabled !== true}
                 />
             </ConfigrGroup>
         </ConfigrPage>

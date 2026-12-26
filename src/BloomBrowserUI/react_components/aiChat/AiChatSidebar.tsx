@@ -50,7 +50,7 @@ const TabOrSidebar: React.FunctionComponent = () => {
 const OpenerTab: React.FunctionComponent = () => (
     <button
         type="button"
-        data-testid="ai-helper-tab"
+        data-testid="assistant-tab"
         onClick={() => {
             setAiChatOpen(true);
             // For analytics.
@@ -88,7 +88,7 @@ const OpenerTab: React.FunctionComponent = () => (
         `}
     >
         <AutoAwesomeIcon />
-        AI Helper
+        Assistant
     </button>
 );
 
@@ -100,7 +100,7 @@ const NotInTeamCollections: React.FunctionComponent = () => (
             padding: 20px 16px;
         `}
     >
-        The AI Helper does not work with Team Collections yet.
+        The Assistant does not work with Team Collections yet.
         <div
             css={css`
                 margin-top: 8px;
@@ -238,7 +238,7 @@ const OpenSidebar: React.FunctionComponent = () => {
                             font-weight: 600;
                         `}
                     >
-                        AI Helper
+                        Assistant
                         {/* Straight and small, since the heading is low and has buttons beside it. */}
                         <ExperimentalBadge
                             css={css`

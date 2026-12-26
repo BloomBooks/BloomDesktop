@@ -38,7 +38,7 @@ examples and the test books.
   `CLAUDE_CONFIG_DIR` keeps its transcript in that folder.
 - **PERHAPS STILL OPEN** means that the session was used in the last half hour. Leave it for the next run.
 - **SENT BY A PROGRAM** means a headless session, such as a rehearsal by an agent, or an app that talks to Claude for the
-  person. The AI Helper tab in Bloom is such an app, so a person who uses it shows up here too. Judge by the collection and
+  person. The Assistant tab in Bloom is such an app, so a person who uses it shows up here too. Judge by the collection and
   the requests: a person has a real collection and says what they want for it, while a test has a practice collection, or
   sends the same request in several sessions. When you cannot tell, ask the developer. Mark a rehearsal as one (step 6).
   Read a test's digest only for faults in Bloom and in our tools, which are as real there; its other findings are not

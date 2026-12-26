@@ -111,7 +111,7 @@ namespace BloomTests
         public void FormatForLog_PrivateProperties_AreOnlyTheirLength()
         {
             var line = BloomAnalytics.FormatForLog(
-                "AI Helper Request",
+                "Assistant Request",
                 new Dictionary<string, string>
                 {
                     { "request", "Make the cat blue" },
@@ -125,7 +125,7 @@ namespace BloomTests
             Assert.That(
                 line,
                 Is.EqualTo(
-                    "[analytics] AI Helper Request -- outcome=finished, request=(17 characters), request2=(7 characters)"
+                    "[analytics] Assistant Request -- outcome=finished, request=(17 characters), request2=(7 characters)"
                 )
             );
         }

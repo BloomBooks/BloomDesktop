@@ -18,7 +18,7 @@ using SIL.Windows.Forms.ImageToolbox;
 namespace Bloom.AiChat
 {
     /// <summary>
-    /// Makes files that tell the developers how a conversation in the AI Helper went.
+    /// Makes files that tell the developers how a conversation in the Assistant went.
     /// </summary>
     public static class AiTranscript
     {
@@ -61,7 +61,7 @@ namespace Bloom.AiChat
         {
             if (sessionFile != null)
             {
-                var transcript = Path.Combine(folder, "AI Helper transcript.jsonl");
+                var transcript = Path.Combine(folder, "Assistant transcript.jsonl");
                 WriteTrimmedCopy(sessionFile, transcript, maxBytes);
                 return new[] { transcript };
             }
@@ -82,7 +82,7 @@ namespace Bloom.AiChat
             }
             if (leftOut > 0)
                 text += $"\n\n[Bloom left out {leftOut} of the pictures, to keep this small]";
-            var conversation = Path.Combine(folder, "AI Helper conversation.txt");
+            var conversation = Path.Combine(folder, "Assistant conversation.txt");
             RobustFile.WriteAllText(conversation, text);
             return pictures.Prepend(conversation).ToArray();
         }

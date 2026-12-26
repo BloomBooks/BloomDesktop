@@ -18,7 +18,7 @@ computer, to compare with `$env:COMPUTERNAME`. Both must be this person and this
 user` marks a new book that was never checked in. The person's Bloom is the authority; the file is what it last wrote.
 
 **While Bloom has a Team Collection open, change no books in it.** `bloom.mjs lock` and `refresh` refuse them, and Bloom could
-save its older copy of a book over your work. The AI Helper does not work there either. So the person closes Bloom, or opens
+save its older copy of a book over your work. The Assistant does not work there either. So the person closes Bloom, or opens
 another collection, before you change a book.
 
 1. Count the books that the job concerns, and who has each. Tell the person.

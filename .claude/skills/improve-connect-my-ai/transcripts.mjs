@@ -16,7 +16,7 @@ export const openings = [
 ];
 
 /**
- * The line after which, in the AI Helper, the person's first request stands in the same message (kLineBeforeRequest in
+ * The line after which, in the Assistant, the person's first request stands in the same message (kLineBeforeRequest in
  * ConnectMyAi.cs).
  */
 export const lineBeforeRequest =

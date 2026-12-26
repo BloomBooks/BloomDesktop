@@ -140,7 +140,7 @@ namespace BloomTests.web.controllers
                     .And.Member("readerTools.letters")
                     .And.Member("experimental." + ExperimentalFeatures.kTeamCollections)
                     .And.Member("experimental." + ExperimentalFeatures.kTables)
-                    .And.Member("experimental." + ExperimentalFeatures.kAiHelper),
+                    .And.Member("experimental." + ExperimentalFeatures.kAssistant),
                 "Sanity check: the paths should cover every group"
             );
 

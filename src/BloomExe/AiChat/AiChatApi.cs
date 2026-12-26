@@ -247,7 +247,7 @@ namespace Bloom.AiChat
                         else
                             request.Failed(
                                 HttpStatusCode.Forbidden,
-                                "The AI Helper is turned off."
+                                "The Assistant is turned off."
                             );
                     },
                     onUiThread,
@@ -269,7 +269,7 @@ namespace Bloom.AiChat
                         if (_collectionModel.IsEditableCollectionATeamCollection)
                             request.Failed(
                                 HttpStatusCode.Forbidden,
-                                "The AI Helper does not work with Team Collections yet."
+                                "The Assistant does not work with Team Collections yet."
                             );
                         else
                             handler(request);
@@ -592,7 +592,7 @@ namespace Bloom.AiChat
 
         /// <summary>Whether the person has turned on this experimental feature.</summary>
         internal static bool IsTurnedOn =>
-            ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kAiHelper);
+            ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kAssistant);
 
         /// <summary>Remember whether somebody is signed in to an AI. Call it inside the lock.</summary>
         private void NoteSignedIn(string id, bool signedIn)
@@ -736,7 +736,7 @@ namespace Bloom.AiChat
                 problemCategory,
                 _collectionSettings.Subscription
             );
-            // The person can have turned the AI Helper off, which closes the collection.
+            // The person can have turned the Assistant off, which closes the collection.
             if (properties != null && IsTurnedOn)
                 Track(AiChatAnalytics.kRequestEvent, properties);
         }
@@ -1273,7 +1273,7 @@ namespace Bloom.AiChat
                 }
                 // These connect the report to the analytics events.
                 ShowProblemReport(
-                    $"AI Helper request {work.RequestId} in conversation {work.ConversationId}",
+                    $"Assistant request {work.RequestId} in conversation {work.ConversationId}",
                     files
                 );
             });
@@ -1294,7 +1294,7 @@ namespace Bloom.AiChat
                                 null,
                                 details,
                                 ProblemLevel.kUser,
-                                "Feedback about the AI Helper",
+                                "Feedback about the Assistant",
                                 additionalPathsToInclude: files
                             )
                     )

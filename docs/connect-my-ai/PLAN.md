@@ -10,7 +10,7 @@ In a year, many people will work with an AI partner beside their desktop apps. T
 drive Bloom for development. This effort asks how to give that knowledge to an advanced Bloom user, so that the user's own AI can get
 real work done on the user's own books.
 
-The first users (decided) are people who have an account with an AI that can run commands on their computer. Bloom's AI Helper talks with
+The first users (decided) are people who have an account with an AI that can run commands on their computer. Bloom's Assistant talks with
 Claude Code, ChatGPT/Codex or Gemini. Another AI app that can run commands gets words to paste. The trials so far were all with Claude. These users have an installed Bloom, and they have no build, no knowledge of
 Git and no command-line habits.
 
@@ -110,7 +110,7 @@ this branch to the next, with the same Node, is 2.1 MB.
 
 ### How it reaches the person's Claude
 
-**Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The AI Helper
+**Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The Assistant
 tab, at the right edge of Bloom's window, gives the guide to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
 paste into the app. Both say where the guide (`SKILL.md`), the open collection and Node are. The tab and "Copy prompt" are built, and
 the installer includes the package, Node and Git. **Tried:** a Bloom unpacked from that installer uses its own Node and Git, on a PATH that has
@@ -131,8 +131,8 @@ outside this effort.
 book again, neither the person nor Bloom can change it, and the person can take it back.
 
 **Decided: no Undo for work that two AIs do at once.** `snapshot.mjs` keeps the state of the whole collection. When an AI in a
-terminal saves one while the AI Helper's AI is in the middle of a book, that half of the work is recorded as the other AI's, or as the
-person's, and the AI Helper offers no Undo for it. Neither does it when another AI had a book locked while its own AI worked, because
+terminal saves one while the Assistant's AI is in the middle of a book, that half of the work is recorded as the other AI's, or as the
+person's, and the Assistant offers no Undo for it. Neither does it when another AI had a book locked while its own AI worked, because
 an Undo could then put back that AI's work too. Nothing is lost: the earlier snapshot can still be put back by its number. We built a
 way for each AI's snapshots to leave out the books that another AI has locked, and took it out again, because we know of nobody who works this way and
 it cost several hundred lines. Two snapshot commands on one collection do wait for each other, and an AI in a terminal must
@@ -172,10 +172,15 @@ below.
 
 **In Bloom:**
 
-- The AI Helper tab, a chat with the Claude Code, ChatGPT/Codex or Gemini (Google's Antigravity CLI) that is on the computer. Its settings,
+- The Assistant tab, a chat with the Claude Code, ChatGPT/Codex or Gemini (Google's Antigravity CLI) that is on the computer. Its settings,
   behind the gear, list them with each account, install a missing one, and have the person sign in. They also have "Copy prompt" for people
   who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
-- **It is an experimental feature, and off until the person ticks AI Helper in Settings > Experimental.** While it is off, the tab does not
+- **The person pays for what the AI reads, so nothing goes to a model until they ask for something.** The tab is closed each time that Bloom
+  starts. Opening it starts the AI's program, which says at no cost who is signed in and which models there are, and Bloom itself shows a
+  short greeting. Bloom's words for the AI, which name the guide, go in the same message as the person's first request.
+- The settings also show how much space the copies for Undo use, of all collections, and can delete them. The copies are in
+  `%LOCALAPPDATA%\SIL\Bloom\snapshots`.
+- **It is an experimental feature, and off until the person ticks Assistant in Settings > Experimental.** While it is off, the tab does not
   show, and Bloom starts no AI, looks for none, sends no waiting chats and no analytics about it. `external/connect-my-ai` then answers
   how to turn it on. `external/lock-book` and the other `external/` endpoints work all the same, since they do nothing until a program calls them.
 - OpenRouter in the same list, for people who have no subscription to an AI and want to pay by use. They enter a key, or Bloom uses the one
@@ -194,9 +199,9 @@ below.
   Claude Code or Gemini, whose commands Bloom does not keep from reading files. Or the person lets Codex run a command outside its
   sandbox. We accept that, and advise people to make a key just for Bloom, with a spending limit of its own, so that a stolen key can cost
   no more than that.
-- Analytics about the AI Helper: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
+- Analytics about the Assistant: that it was opened, each request with what the person typed and how it ended, the happy or sad button, and
   each undo. What the AI said and what is in the book stay out.
-- "Send AI Helper chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the
+- "Send Assistant chats to the Bloom developers", also behind the gear, is off until the person turns it on. It sends each whole chat when the
   chat ends. The server for it is not live yet, so until then the chats wait on the computer.
 - `Bloom.exe processBook`, new on this branch, does with no window what `external/process-book` does in a running Bloom.
 - `Bloom.exe aiImages` and `external/ai-images`, also new, run the AI Image Editor's tools on a book.
@@ -257,11 +262,11 @@ These came to John's mind as examples. **We use them as tests. They are not a li
 ## Open questions
 
 - **Should the `external/` endpoints require a key?** The pasted words could carry it. BloomBridge uses them, so a key affects it too.
-- **What do we do about Team Collections?** Today the AI Helper is off in them, both the command and the `external/` endpoints refuse to
+- **What do we do about Team Collections?** Today the Assistant is off in them, both the command and the `external/` endpoints refuse to
   change their books, and the person must check the book out and work in Bloom. Nothing stops an AI from changing the files directly, which can lose the work.
 - **What about Mac and Linux?** Bloom, `node.exe` and `tools/bloom/bloom.mjs` are for Windows today. Some of the package's other scripts
   allow for the other systems, but they have been run only on Windows.
-- **Do the four scenario skills meet the bar?** We need to learn which requests real users make often. The analytics of the AI Helper will
+- **Do the four scenario skills meet the bar?** We need to learn which requests real users make often. The analytics of the Assistant will
   help with that.
 
 ## Before any of this merges
@@ -270,9 +275,9 @@ This work ships in Bloom 6.6, as an experimental feature. **Each PR merges only 
 
 - Build the remaining abilities that the first version needs.
 - Answer the question above about the API key.
-- Write e2e tests for the AI Helper tab, and for finishing a book with Bloom open. So far there are only unit and
+- Write e2e tests for the Assistant tab, and for finishing a book with Bloom open. So far there are only unit and
   component tests in Bloom, and one e2e test of `processBook`, which finishes a book with Bloom closed. The nightly run has the package's own Node tests.
-- Localize what the AI Helper tab shows.
+- Localize what the Assistant tab shows.
 - Try the whole path on a computer with an installed Bloom, a Claude app and no developer tools.
 
 ## How the package is tested

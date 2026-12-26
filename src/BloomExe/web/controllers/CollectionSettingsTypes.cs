@@ -506,12 +506,12 @@ namespace Bloom.web.controllers
         }
 
         // AiChatApi and the window ask for this only when the collection opens.
-        [JsonProperty(ExperimentalFeatures.kAiHelper)]
+        [JsonProperty(ExperimentalFeatures.kAssistant)]
         [RequiresRestart]
-        public bool AiHelper
+        public bool Assistant
         {
-            get => ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kAiHelper);
-            set => ExperimentalFeatures.SetValue(ExperimentalFeatures.kAiHelper, value);
+            get => ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kAssistant);
+            set => ExperimentalFeatures.SetValue(ExperimentalFeatures.kAssistant, value);
         }
     }
 

@@ -91,7 +91,7 @@ namespace BloomTests
         [TestCase(true, SubscriptionTier.Pro, false, null)]
         [TestCase(true, SubscriptionTier.Pro, true, "Team Collection")]
         [TestCase(true, SubscriptionTier.Basic, true, "Team Collection")]
-        [TestCase(false, SubscriptionTier.Pro, false, "tick AI Helper")]
+        [TestCase(false, SubscriptionTier.Pro, false, "tick Assistant")]
         public async Task HandleConnectMyAi_NeedsTheFeatureOn_ASubscriptionAndNoTeamCollection(
             bool isTurnedOn,
             SubscriptionTier tier,
@@ -99,7 +99,7 @@ namespace BloomTests
             string expectedRefusal
         )
         {
-            ExperimentalFeatures.SetValue(ExperimentalFeatures.kAiHelper, isTurnedOn);
+            ExperimentalFeatures.SetValue(ExperimentalFeatures.kAssistant, isTurnedOn);
             var settings = new CollectionSettings
             {
                 Subscription = Subscription.CreateTempSubscriptionForTier(tier),

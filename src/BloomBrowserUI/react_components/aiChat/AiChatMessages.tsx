@@ -20,7 +20,7 @@ function isFromAi(message?: IAiChatMessage): boolean {
 // What Bloom itself says at the top of each chat. The AI says nothing before the person has asked for something, because
 // they pay for that, and it is told not to repeat this (ConnectMyAi.cs).
 const kGreeting =
-    "What would you like to change, check or make in your books? Bloom keeps a copy of them, so you can undo what the AI does.";
+    "What would you like to change, check or make in your books? Bloom keeps a copy of them, so you can undo what the Assistant does.";
 
 // The conversation so far, newest at the bottom.
 export const AiChatMessages: React.FunctionComponent<{

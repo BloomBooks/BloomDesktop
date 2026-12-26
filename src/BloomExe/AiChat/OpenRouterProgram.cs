@@ -83,7 +83,7 @@ namespace Bloom.AiChat
 
         // One of our own, so that the person's sign-in and settings for Codex stay as they are, and have no effect here.
         private static string Folder =>
-            Path.Combine(ProjectContext.AppDataPath, "OpenRouter for the AI Helper");
+            Path.Combine(ProjectContext.AppDataPath, "OpenRouter for the Assistant");
 
         /// <inheritdoc />
         public override IReadOnlyList<string> GetAccountFolders() => new[] { "" };

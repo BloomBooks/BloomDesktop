@@ -7,7 +7,7 @@ using NUnit.Framework;
 
 namespace BloomTests.AiChat
 {
-    /// <summary>Tests what analytics may say about the AI Helper. See also AiChatApiTests.</summary>
+    /// <summary>Tests what analytics may say about the Assistant. See also AiChatApiTests.</summary>
     [TestFixture]
     public class AiChatAnalyticsTests
     {
@@ -155,7 +155,7 @@ namespace BloomTests.AiChat
             Assert.That(properties["requestLength"], Is.EqualTo(typed.Length.ToString()));
             Assert.That(
                 BloomAnalytics.FormatForLog(
-                    "AI Helper Request",
+                    "Assistant Request",
                     properties,
                     true,
                     AiChatAnalytics.RequestTextProperties

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Deletes the copies that snapshot.mjs keeps, of all collections, to free the space on the disk. Bloom runs this when the
-// person asks for it in the settings of its AI Helper. The guide does not mention it, because an AI has no reason to do it.
+// person asks for it in the settings of its Assistant. The guide does not mention it, because an AI has no reason to do it.
 //
 // It leaves the copies of a collection that a snapshot command is using at this moment, and prints how many those are:
 // { "inUse": 1 }.

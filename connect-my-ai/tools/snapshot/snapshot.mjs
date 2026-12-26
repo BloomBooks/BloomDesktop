@@ -60,7 +60,7 @@ const kUsage = `Keeps copies of a Bloom collection so that changes can be undone
 "latest". Options: --json; --moved-from <old folder> when the collection was moved and is not
 recognised; --chat <id>, see below.
 
-What a chat in Bloom's AI Helper did is that chat's. For any other chat or AI it counts like the person's edits, so
+What a chat in Bloom's Assistant did is that chat's. For any other chat or AI it counts like the person's edits, so
 restore leaves it alone, or refuses. To put back the work of an earlier chat, give
 restore that chat's id with --chat; list shows the ids. Exit code: 0 done, 1 failed, 2 refused in order to protect the person's edits.`;
 
@@ -428,9 +428,9 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
 
 /** One collection and the copies kept for it. */
 class Snapshots {
-    /** @param chat the conversation of Bloom's AI Helper that the caller belongs to, or undefined */
+    /** @param chat the conversation of Bloom's Assistant that the caller belongs to, or undefined */
     constructor(collection, store, notes, chat) {
-        // Bloom sets this for the AI of its AI Helper.
+        // Bloom sets this for the AI of its Assistant.
         const callersChat = process.env.CONNECT_MY_AI_CHAT;
         // Whose work the caller asks about, and to whom new snapshots belong.
         this.chat = chat ?? callersChat;

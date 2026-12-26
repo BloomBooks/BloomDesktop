@@ -50,7 +50,7 @@ const initialValues: ICollectionSettingsValues = {
     experimental: {
         "team-collections": false,
         tables: false,
-        "ai-helper": false,
+        assistant: false,
     },
     // Untidy, as a hand-edited reader tools file might have it.
     readerTools: { letters: "a  b,c", sentencePunct: "", isUnreadable: false },
@@ -93,7 +93,7 @@ const {
     dialogState,
     teamCollectionFeature,
     tableFeature,
-    aiHelperFeature,
+    assistantFeature,
     enterpriseBookshelves,
 } = vi.hoisted(() => ({
     mockGet: vi.fn(),
@@ -109,8 +109,8 @@ const {
     teamCollectionFeature: { loaded: true, enabled: true },
     // The same, for Tables.
     tableFeature: { loaded: true, enabled: true },
-    // The same, for the AI Helper.
-    aiHelperFeature: { loaded: true, enabled: true },
+    // The same, for the Assistant.
+    assistantFeature: { loaded: true, enabled: true },
     // What useGetEnterpriseBookshelves reports: the subscription's shelves (after its "none"),
     // and whether Bloom Library could not be reached.
     enterpriseBookshelves: {
@@ -135,7 +135,7 @@ vi.mock("../react_components/featureStatus", () => ({
     useGetFeatureStatus: (featureName: string | undefined) => {
         let feature = teamCollectionFeature;
         if (featureName === "Table") feature = tableFeature;
-        else if (featureName === "AiChat") feature = aiHelperFeature;
+        else if (featureName === "AiChat") feature = assistantFeature;
         return feature.loaded ? { enabled: feature.enabled } : undefined;
     },
 }));
@@ -703,8 +703,8 @@ describe("CollectionSettingsDialog", () => {
         enterpriseBookshelves.error = false;
         tableFeature.loaded = true;
         tableFeature.enabled = true;
-        aiHelperFeature.loaded = true;
-        aiHelperFeature.enabled = true;
+        assistantFeature.loaded = true;
+        assistantFeature.enabled = true;
         mockGet.mockReset();
         respondWith(settingsResponse);
         mockUseApiObject.mockReset();
@@ -2102,31 +2102,31 @@ describe("CollectionSettingsDialog", () => {
             expect(teamCollectionsCheckbox().disabled).toBe(false);
         });
 
-        const aiHelperCheckbox = () =>
+        const assistantCheckbox = () =>
             container.querySelector<HTMLInputElement>(
-                '[data-testid="configr-page"][data-page-key="experimental"] [data-path="experimental.ai-helper"]',
+                '[data-testid="configr-page"][data-page-key="experimental"] [data-path="experimental.assistant"]',
             )!;
 
         it.each([
-            ["offers the AI Helper when the tier allows it", true, true, true],
+            ["offers the Assistant when the tier allows it", true, true, true],
             [
-                "disables the AI Helper when the tier does not include it",
+                "disables the Assistant when the tier does not include it",
                 true,
                 false,
                 false,
             ],
             [
-                "disables the AI Helper until the subscription check has answered",
+                "disables the Assistant until the subscription check has answered",
                 false,
                 true,
                 false,
             ],
         ])("%s", async (_, loaded, enabled, isOffered) => {
-            Object.assign(aiHelperFeature, { loaded, enabled });
+            Object.assign(assistantFeature, { loaded, enabled });
 
             await renderDialog();
 
-            expect(aiHelperCheckbox().disabled).toBe(!isOffered);
+            expect(assistantCheckbox().disabled).toBe(!isOffered);
             expect(tablesCheckbox().disabled).toBe(false);
         });
 

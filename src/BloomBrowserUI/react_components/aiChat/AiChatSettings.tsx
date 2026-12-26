@@ -262,7 +262,7 @@ const SendTranscripts: React.FunctionComponent = () => {
             `}
         >
             <FormControlLabel
-                label="Send AI Helper chats to the Bloom developers"
+                label="Send Assistant chats to the Bloom developers"
                 control={
                     <Checkbox
                         size="small"
@@ -280,7 +280,7 @@ const SendTranscripts: React.FunctionComponent = () => {
                     font-size: 12px;
                 `}
             >
-                This helps us improve the AI Helper by seeing where it struggled
+                This helps us improve the Assistant by seeing where it struggled
                 so that we can teach it to do better.
             </div>
         </div>
@@ -404,9 +404,9 @@ const CopiesForUndo: React.FunctionComponent<{ aiIsBusy: boolean }> = (
             {step === "asking" && (
                 <>
                     <div>
-                        You will not be able to undo anything that the AI has
-                        done up to now, in any collection. Your books stay as
-                        they are.
+                        You will not be able to undo anything that the Assistant
+                        has done up to now, in any collection. Your books stay
+                        as they are.
                     </div>
                     <div
                         css={css`

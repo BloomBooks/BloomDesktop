@@ -988,7 +988,7 @@ for (const [before, after] of kRealPairs)
         },
     );
 
-test("a chat of the AI Helper sees which work is its own, and undoes only that", () => {
+test("a chat of the Assistant sees which work is its own, and undoes only that", () => {
     const chat = { chat: "aaaa1111" };
     take(collection, "before the job", chat);
     write("Cat/Cat.htm", "by the chat");

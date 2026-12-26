@@ -9,14 +9,16 @@
     ],
     "entries": [
         {
-            "id": "ai-helper",
-            "name": "AI Helper: talk with an AI that works on the books",
+            "id": "assistant",
+            "name": "Assistant: talk with an AI that works on the books",
             "says": [
                 "chat with AI in Bloom",
                 "ask the AI",
                 "where is Claude in Bloom",
-                "turn on the AI Helper",
-                "the AI Helper tab is missing",
+                "AI Helper",
+                "AI chat",
+                "turn on the Assistant",
+                "the Assistant tab is missing",
                 "let an AI do the work",
                 "chatbot assistant",
                 "ChatGPT or Codex",
@@ -26,31 +28,47 @@
                 "talk to artificial intelligence",
                 "have a robot edit for me"
             ],
-            "where": "The tab AI Helper at the right edge of the window, once the feature is turned on: the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage) > [AI Helper](CollectionSettingsDialog.AdvancedTab.Experimental.AiHelper). The gear in it is for the settings",
+            "where": "The tab Assistant at the right edge of the window, once the feature is turned on: the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage) > [Assistant](CollectionSettingsDialog.AdvancedTab.Experimental.Assistant). The gear in it is for the settings",
             "agent": "person",
             "feature": "AiChat",
             "tier": "Pro",
-            "experimental": "ai-helper",
+            "experimental": "assistant",
             "since": "6.6",
             "note": "If the person sees no such tab, the feature is off, as it is until they turn it on. Bloom opens the collection again when they do. The box is gray without the subscription. It does not work in a Team Collection. It uses Claude Code, ChatGPT (Codex) or Gemini on this computer, with the person's own account, or OpenRouter, for which one enters a key and pays by use. Claude and ChatGPT need a paid plan. The settings list them all, with a button that installs one or signs in. For another AI app, the settings have words to copy."
         },
         {
             "id": "send-ai-chats",
-            "name": "Send the chats with the AI Helper to Bloom's developers",
+            "name": "Send the chats with the Assistant to Bloom's developers",
             "says": [
                 "share my chats with the Bloom team",
                 "send the conversation to the developers",
                 "who can read what I write to the AI",
                 "stop sending my chats",
-                "help test the AI Helper"
+                "help test the Assistant"
             ],
-            "where": "The tab AI Helper at the right edge of the window > the gear > Send AI Helper chats to the Bloom developers",
+            "where": "The tab Assistant at the right edge of the window > the gear > Send Assistant chats to the Bloom developers",
             "agent": "person",
             "feature": "AiChat",
             "tier": "Pro",
-            "experimental": "ai-helper",
+            "experimental": "assistant",
             "since": "6.6",
             "note": "It is off until the person turns it on, and shows once they have chosen an AI. A chat is sent when it ends. A person can also send the developers one chat, with the sad face under an answer."
+        },
+        {
+            "id": "undo-copies",
+            "name": "See and free the disk space of the Assistant's copies for Undo",
+            "says": [
+                "the disk is full because of the Assistant",
+                "how much space do the copies for undo take",
+                "delete the backups that the AI made"
+            ],
+            "where": "The tab Assistant at the right edge of the window > the gear > Copies for Undo > Delete copies",
+            "agent": "person",
+            "feature": "AiChat",
+            "tier": "Pro",
+            "experimental": "assistant",
+            "since": "6.6",
+            "note": "It deletes the copies of all collections, and then nothing that an AI did before can be undone. The books stay as they are."
         },
         {
             "id": "ui-language",

@@ -97,7 +97,7 @@ test("the words are read when they are pasted, in either form of path", () => {
 
 test("a request in the same message as the words is a request of the person", async () => {
     const file = writeSession(
-        "in the AI Helper",
+        "in the Assistant",
         [
             person(
                 `${words}\n\n${lineBeforeRequest}\n\n[In Bloom now: edit tab]\n\nremove page 6`,

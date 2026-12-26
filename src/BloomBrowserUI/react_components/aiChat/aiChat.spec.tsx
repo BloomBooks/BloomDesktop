@@ -307,11 +307,11 @@ describe("AiChatSidebar", () => {
         const page = show(<AiChatSidebar />);
         act(() =>
             page
-                .querySelector<HTMLElement>('[data-testid="ai-helper-tab"]')!
+                .querySelector<HTMLElement>('[data-testid="assistant-tab"]')!
                 .click(),
         );
         expect(post.mock.calls).toEqual([["aiChat/opened"]]);
-        expect(page.querySelector('[data-testid="ai-helper-tab"]')).toBeNull();
+        expect(page.querySelector('[data-testid="assistant-tab"]')).toBeNull();
     });
 
     it.each([

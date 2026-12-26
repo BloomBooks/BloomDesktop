@@ -156,7 +156,7 @@ namespace BloomTests.AiChat
         }
 
         private static void TurnOn(bool isOn) =>
-            ExperimentalFeatures.SetValue(ExperimentalFeatures.kAiHelper, isOn);
+            ExperimentalFeatures.SetValue(ExperimentalFeatures.kAssistant, isOn);
 
         [TestCase("conversation", HttpMethods.Get)]
         [TestCase("assistants", HttpMethods.Get)]
@@ -194,7 +194,7 @@ namespace BloomTests.AiChat
         [TestCase(true, true, true)]
         [TestCase(true, false, false)]
         [TestCase(false, true, false)]
-        public void ChatsGoToTheDevelopers_OnlyWhileTheAiHelperIsOnToo(
+        public void ChatsGoToTheDevelopers_OnlyWhileTheAssistantIsOnToo(
             bool isOn,
             bool sendChats,
             bool expected
@@ -1445,7 +1445,7 @@ namespace BloomTests.AiChat
             expected["requestLength"] = typed.Length.ToString();
             expected["pictureCount"] = "0";
             var (name, properties) = _events.Single();
-            Assert.That(name, Is.EqualTo("AI Helper Request"));
+            Assert.That(name, Is.EqualTo("Assistant Request"));
             var ids = TakeIds(properties);
             Assert.That(properties, Is.EquivalentTo(expected));
             return ids;
@@ -1601,7 +1601,7 @@ namespace BloomTests.AiChat
             Assert.That(await PressUndo(), Is.EqualTo("undone"));
 
             var (name, properties) = _events.Single();
-            Assert.That(name, Is.EqualTo("AI Helper Undo"));
+            Assert.That(name, Is.EqualTo("Assistant Undo"));
             Assert.That(TakeIds(properties), Is.EqualTo(request));
             Assert.That(properties, Is.EquivalentTo(PropertiesOfWork));
         }
@@ -1780,7 +1780,7 @@ namespace BloomTests.AiChat
                 Assert.That(await GetFeedback("b"), Is.EqualTo(feeling));
             }
 
-            var feedback = _events.Where(e => e.name == "AI Helper Feedback").ToList();
+            var feedback = _events.Where(e => e.name == "Assistant Feedback").ToList();
             Assert.That(
                 feedback.Select(e => e.properties["feeling"]),
                 Is.EqualTo(new[] { "sad", "happy" })
@@ -1881,7 +1881,7 @@ namespace BloomTests.AiChat
             await Request("opened", HttpMethods.Post);
 
             var (name, properties) = _events.Single();
-            Assert.That(name, Is.EqualTo("AI Helper Open"));
+            Assert.That(name, Is.EqualTo("Assistant Open"));
             Assert.That(properties["subscriptionTier"], Is.EqualTo("Basic"));
             Assert.That(properties["readiness"], Is.EqualTo("no-subscription"));
         }
