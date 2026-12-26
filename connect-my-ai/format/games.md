@@ -87,7 +87,6 @@ copy of the answer in each target).
 
 Unpack it (a `.wdgt` or `.zip` file) into `activities/<name>/`. On a "Widget Page", take `bloom-noWidgetSelected` off the
 `.bloom-widgetContainer`, put `<iframe src="activities/<name>/index.html"></iframe>` in it, and set `data-activity="iframe"` on the page.
-You can also write a small activity yourself: one web page that needs nothing from the internet.
 
 ## See also
 

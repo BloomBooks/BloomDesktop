@@ -39,8 +39,8 @@ The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs
 
 **The pictures** stay. `list-pictures.mjs --below 210` on the finished A4 book names those that will look a bit soft from
 near by when it is enlarged to A3, which is fine from a few steps away. Say so in a "by the way" at the end, and offer to have
-Bloom's AI Image Editor redraw them sharper ([../../core/pictures-and-sound.md](../../core/pictures-and-sound.md), its tool
-`improve_quality`), with the price from `estimate-pictures`.
+an AI sharpen them, with the price: `estimate-pictures` with the tool `improve_quality`
+([../../core/pictures-and-sound.md](../../core/pictures-and-sound.md), "Bloom's AI Image Editor").
 
 ## Finding the right size
 

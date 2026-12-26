@@ -11,7 +11,7 @@ The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs
 **There are two ways, and the person chooses before you make anything.** Bloom's AI Image Editor can redraw the pictures: its
 style "Black & White for Printing" gives ink drawings, which print best, and you run it yourself. The person pays for it, a
 cent or two for each picture. Or you only take the color out, which is free and prints less well. So get the price of this
-book (`estimate-pictures`, step 3 below), and send one message with both ways, the price, and the one that you would take. For
+book (`estimate-pictures`, step 3 below), and send one message with both ways, as equals, and the price. For
 a phone-shaped book, add that you will make it for A4 paper unless they want another. If the editor cannot be used, say why.
 
 ## Redraw the pictures
