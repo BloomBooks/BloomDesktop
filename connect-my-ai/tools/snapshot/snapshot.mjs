@@ -410,6 +410,9 @@ function runGit(args, { gitDir, workTree, indexFile, input, binary } = {}) {
     if (result.error) throw result.error;
     if (result.status !== 0) {
         const message = result.stderr.toString("utf8").trim();
+        if (/index\.lock.*(Permission denied|not permitted)/.test(message))
+            // Deleting the file would not help: it is not even there. We may not write in this folder.
+            throw new ToolError(`${kAskToBeLetOut} ${message}`);
         if (/index\.lock/.test(message))
             throw new ToolError(
                 "Another snapshot command is running on this collection, or one was interrupted. " +

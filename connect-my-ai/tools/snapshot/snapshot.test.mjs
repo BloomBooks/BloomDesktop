@@ -20,6 +20,7 @@ import {
     take,
     where,
 } from "./snapshot.mjs";
+import { kAskToBeLetOut } from "../lib/sandbox.mjs";
 
 const script = fileURLToPath(new URL("./snapshot.mjs", import.meta.url));
 let temp;
@@ -482,6 +483,49 @@ test("the command line: messages, exit codes, and a missing Git", () => {
     assert.equal(
         JSON.parse(run(["list", collection, "--json"]).stdout).snapshots.length,
         2,
+    );
+});
+
+test("where Git may not write, the AI is told to ask for permission, and not to delete a lock", () => {
+    take(collection, "before");
+    write("Cat/Cat.htm", "by AI");
+    const { folder } = where(collection);
+    const git = path.join(folder, "git");
+    // Nobody may make a file in it. (On Windows, chmod does not do that.)
+    const setMayWrite = (may) => {
+        if (process.platform !== "win32")
+            return fs.chmodSync(git, may ? 0o755 : 0o555);
+        const everyone = "*S-1-1-0";
+        const result = spawnSync("icacls", [
+            git,
+            ...(may ? ["/remove:d", everyone] : ["/deny", everyone + ":(WD)"]),
+        ]);
+        assert.equal(result.status, 0);
+    };
+    setMayWrite(false);
+    try {
+        assert.throws(
+            () => done(collection, "stage"),
+            (error) =>
+                error instanceof ToolError &&
+                error.message.startsWith(kAskToBeLetOut) &&
+                !/delete/.test(error.message),
+        );
+    } finally {
+        setMayWrite(true);
+    }
+});
+
+test("a lock that another command left is named", () => {
+    take(collection, "before");
+    write("Cat/Cat.htm", "by AI");
+    fs.writeFileSync(
+        path.join(where(collection).folder, "git", "index.lock"),
+        "",
+    );
+    assert.throws(
+        () => done(collection, "stage"),
+        /delete the \.lock file named here/,
     );
 });
 
