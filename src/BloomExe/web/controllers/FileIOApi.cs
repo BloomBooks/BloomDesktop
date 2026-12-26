@@ -51,14 +51,19 @@ namespace Bloom.web.controllers
 
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            apiHandler.RegisterEndpointHandler("fileIO/openFileInDefaultEditor", OpenFile, true);
+            // These open, copy and write any file without asking the person, so another program must not have Bloom do
+            // that for it. The commands that an AI runs in a sandbox could get out of it that way.
+            void RegisterOnlyForBloomsPages(string name, EndpointHandler handler) =>
+                apiHandler.RegisterEndpointHandler(name, handler, true).OnlyForBloomsPages = true;
+            RegisterOnlyForBloomsPages("fileIO/openFileInDefaultEditor", OpenFile);
+            RegisterOnlyForBloomsPages("fileIO/copyFile", CopyFile);
+            RegisterOnlyForBloomsPages("fileIO/writeFile", WriteFile);
             apiHandler.RegisterEndpointHandler("fileIO/chooseFile", ChooseFile, true);
             apiHandler.RegisterEndpointHandler(
                 "fileIO/getSpecialLocation",
                 GetSpecialLocation,
                 true
             );
-            apiHandler.RegisterEndpointHandler("fileIO/copyFile", CopyFile, true);
             apiHandler.RegisterEndpointHandler("fileIO/chooseFolder", HandleChooseFolder, true);
             apiHandler.RegisterEndpointHandler(
                 "fileIO/showInFolder",
@@ -72,7 +77,6 @@ namespace Bloom.web.controllers
                 HandleCompleteRelativePath,
                 false
             );
-            apiHandler.RegisterEndpointHandler("fileIO/writeFile", WriteFile, true);
         }
 
         private void WriteFile(ApiRequest request)

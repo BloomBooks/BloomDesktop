@@ -73,12 +73,14 @@ namespace Bloom.web.controllers
         {
             foreach (var service in kServices)
             {
-                apiHandler.RegisterAsyncEndpointHandler(
-                    "gateway/" + service,
-                    request => PassOnToGateway(request, service),
-                    handleOnUiThread: false,
-                    requiresSync: false
-                );
+                apiHandler
+                    .RegisterAsyncEndpointHandler(
+                        "gateway/" + service,
+                        request => PassOnToGateway(request, service),
+                        handleOnUiThread: false,
+                        requiresSync: false
+                    )
+                    .OnlyForBloomsPages = true;
             }
         }
 
@@ -141,7 +143,7 @@ namespace Bloom.web.controllers
         /// that, Chromium sends Sec-Fetch-Site "cross-site", which is refused too. (A page served
         /// from localhost on another port is "same-site", like the Vite dev server.)
         /// </summary>
-        private static bool IsFromBloomsOwnPage(string origin, string fetchSite)
+        internal static bool IsFromBloomsOwnPage(string origin, string fetchSite)
         {
             if (fetchSite == "cross-site")
                 return false;

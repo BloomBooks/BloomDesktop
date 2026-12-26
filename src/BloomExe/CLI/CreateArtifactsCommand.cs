@@ -323,7 +323,13 @@ namespace Bloom.CLI
                     bookInfo
                 );
 
-                using (var folderForUnzipped = new TemporaryFolder("BloomCreateArtifacts_Unzipped"))
+                // With our process id, because making a TemporaryFolder deletes one of the same name, which
+                // can belong to another command that runs at the same time.
+                using (
+                    var folderForUnzipped = new TemporaryFolder(
+                        "BloomCreateArtifacts_Unzipped-" + Environment.ProcessId
+                    )
+                )
                 {
                     // Ensure directory exists, just in case.
                     Directory.CreateDirectory(Path.GetDirectoryName(zippedBloomPubOutputPath));

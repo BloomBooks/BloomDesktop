@@ -34,8 +34,8 @@ namespace Bloom.AiImages
     /// - <see cref="AskEditor"/> happens in a Bloom of its own that has no window
     ///   (AiImagesCommand), on a temporary copy of the book. The editor saves each picture in the
     ///   .ai-image-editor folder of the real book, which Bloom does not hold in memory.
-    /// - <see cref="Apply"/> changes the book, which takes a moment. No other Bloom may have the
-    ///   collection open then.
+    /// - <see cref="Apply"/> changes the book, which takes a moment. It happens in the Bloom that has the
+    ///   collection open, if one has.
     /// </remarks>
     internal static class AiImageRuns
     {

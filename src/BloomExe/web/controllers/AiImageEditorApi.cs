@@ -187,12 +187,15 @@ namespace Bloom.web.controllers
                 handleOnUiThread: true,
                 requiresSync: false
             );
-            apiHandler.RegisterEndpointHandler(
-                "aiImageEditor/launch",
-                HandleLaunch,
-                handleOnUiThread: true,
-                requiresSync: false
-            );
+            apiHandler
+                .RegisterEndpointHandler(
+                    "aiImageEditor/launch",
+                    HandleLaunch,
+                    handleOnUiThread: true,
+                    requiresSync: false
+                )
+                // The reply has the person's key for OpenRouter.
+                .OnlyForBloomsPages = true;
             apiHandler.RegisterEndpointHandler(
                 "aiImageEditor/file",
                 HandleFile,

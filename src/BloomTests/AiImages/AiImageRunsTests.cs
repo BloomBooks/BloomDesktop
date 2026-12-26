@@ -415,6 +415,28 @@ namespace BloomTests.AiImages
         }
 
         [Test]
+        public void ReadReply_NothingPrinted_GivesTheFailure()
+        {
+            Assert.That(
+                AiImagesJob
+                    .ReadReply(new ChildBloom.Result { Output = " ", Failure = "It broke." })
+                    .Error,
+                Is.EqualTo("It broke.")
+            );
+            var reply = AiImagesJob.ReadReply(
+                new ChildBloom.Result
+                {
+                    Output = JsonConvert.SerializeObject(
+                        new AiImagesReply { Error = "No.", PersonMustAct = true }
+                    ),
+                    Failure = "Not this, since there is output.",
+                }
+            );
+            Assert.That(reply.Error, Is.EqualTo("No."));
+            Assert.That(reply.PersonMustAct, Is.True);
+        }
+
+        [Test]
         public void CopyWithItsCollection_LeavesOutWhatTheEditorDoesNotNeed()
         {
             var collection = Path.Combine(_testFolder.Path, "My Books");
