@@ -2937,6 +2937,11 @@ describe("audio recording tests", () => {
     });
 
     describe("- importRecordingAsync()", () => {
+        // Each test sets up its own axios spies, and the tests read the calls they record.
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
         function simulateBloomApiResponses(
             audioToCopyFilePath: string,
             bookPath: string,
@@ -2977,6 +2982,26 @@ describe("audio recording tests", () => {
                 .replace(/:/g, "%3A")
                 .replace(/\//g, "%2F");
         }
+
+        // An imported file replaces the earlier recording, so the earlier recording's length must
+        // not stay (BL-17647): the browser may not be able to tell the new file's length.
+        it("importRecording() removes the length of the recording it replaces", async () => {
+            SetupIFrameFromHtml(
+                '<div class="bloom-editable audio-sentence" data-test-preselect="true" data-audiorecordingmode="TextBox" id="div1" data-duration="2"><p>One.</p></div>',
+            );
+            const recording = new AudioRecording();
+            setHighlightedElementFromDom(recording);
+            recording.recordingMode = RecordingMode.TextBox;
+            simulateBloomApiResponses("C:/somewhere/longer.mp3", "C:/Book");
+
+            await recording.importRecordingAsync();
+
+            expect(
+                recording
+                    .getCurrentAudioSentence()!
+                    .getAttribute("data-duration"),
+            ).toBeNull();
+        });
 
         // Also Refer to BloomExe tests "CopyFile_InputWithSpecialChars_CompletesSuccessfully"
         it("importRecording() encodes special characters", async () => {
@@ -3051,9 +3076,6 @@ describe("audio recording tests", () => {
             recording.recordingMode = RecordingMode.TextBox;
 
             const bookPath = "C:/Collection/Book";
-            // The test above leaves its own axios spies in place, and they answer for this one
-            // unless they are cleared first.
-            vi.restoreAllMocks();
             simulateBloomApiResponses("C:/elsewhere/narration.mp3", bookPath);
 
             await recording.importRecordingAsync();
@@ -3113,7 +3135,6 @@ describe("audio recording tests", () => {
             original?.replaceWith(replacement);
 
             const bookPath = "C:/Collection/Book";
-            vi.restoreAllMocks();
             simulateBloomApiResponses("C:/elsewhere/narration.mp3", bookPath);
 
             await recording.importRecordingAsync();
@@ -3163,7 +3184,6 @@ describe("audio recording tests", () => {
             ).highlightedElement = detachedDiv2;
 
             const bookPath = "C:/Collection/Book";
-            vi.restoreAllMocks();
             simulateBloomApiResponses("C:/elsewhere/narration.mp3", bookPath);
 
             await recording.importRecordingAsync();
@@ -3967,8 +3987,12 @@ describe("audio recording tests", () => {
         };
 
         // Sets up a page whose one sentence is the current one, with the given data-duration, and
-        // a player that has loaded that sentence's recording and reports kBrowserLength.
-        function setUpSentenceAndPlayer(existingDuration: string | undefined): {
+        // a player that has loaded that sentence's recording and reports playerLength
+        // (kBrowserLength unless a test gives another).
+        function setUpSentenceAndPlayer(
+            existingDuration: string | undefined,
+            playerLength = kBrowserLength,
+        ): {
             recording: RecordingInternals;
             sentence: HTMLElement;
             player: HTMLMediaElement;
@@ -3988,7 +4012,7 @@ describe("audio recording tests", () => {
             const player = recording.getMediaPlayer();
             Object.defineProperty(player, "duration", {
                 configurable: true,
-                get: () => kBrowserLength,
+                get: () => playerLength,
             });
             Object.defineProperty(player, "readyState", {
                 configurable: true,
@@ -4032,6 +4056,8 @@ describe("audio recording tests", () => {
             ["has no length", undefined],
             ["has a different recording's length", "5.2244"],
         ];
+        // What a browser reports when it cannot tell how long a recording is.
+        const unknownLengths = [Infinity, NaN];
         it.each(
             noteWays.flatMap(([way, note]) =>
                 startingLengths.map(
@@ -4049,6 +4075,59 @@ describe("audio recording tests", () => {
 
                 expect(sentence.getAttribute("data-duration")).toBe(
                     kBrowserLength.toString(),
+                );
+            },
+        );
+
+        // A browser that cannot tell how long a recording is (an Ogg file named .mp3, for
+        // example) reports Infinity or NaN; writing that would break making an ePUB (BL-17647).
+        // A new recording then leaves the element with no length, so that Bloom's C# measures
+        // the file, rather than keeping the length of the recording that it replaced.
+        it.each(
+            unknownLengths.flatMap((length) =>
+                startingLengths.map(
+                    ([state, existing]) => [length, state, existing] as const,
+                ),
+            ),
+        )(
+            "a new recording whose player length is %s leaves no length when the element %s",
+            (length, _state, existing) => {
+                const { recording, sentence } = setUpSentenceAndPlayer(
+                    existing,
+                    length,
+                );
+                recording.awaitingNewRecording = true;
+
+                recording.durationChanged();
+
+                expect(sentence.getAttribute("data-duration")).toBeNull();
+            },
+        );
+
+        // Noting the length of a recording that was there already changes nothing when the
+        // browser cannot tell it: a length that the element has came from Bloom's C# or from a
+        // browser that could tell.
+        it.each(
+            noteWays.flatMap(([way, note]) =>
+                unknownLengths.flatMap((length) =>
+                    startingLengths.map(
+                        ([, existing]) =>
+                            [way, length, existing, note] as const,
+                    ),
+                ),
+            ),
+        )(
+            "%s with a player length of %s keeps the element's length (%s)",
+            (_way, length, existing, note) => {
+                const { recording, sentence, player } = setUpSentenceAndPlayer(
+                    existing,
+                    length,
+                );
+
+                note(recording, player);
+
+                expect(sentence.getAttribute("data-duration")).toBe(
+                    existing ?? null,
                 );
             },
         );

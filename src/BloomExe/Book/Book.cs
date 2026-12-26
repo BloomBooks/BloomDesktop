@@ -5910,7 +5910,8 @@ namespace Bloom.Book
 
         /// <summary>
         /// Notes data-duration on each audio-sentence element in (or being) root that has a
-        /// recording in the book's audio folder but no noted length, reading the length from the
+        /// recording in the book's audio folder but no usable noted length (none, or one that is not
+        /// a finite number of seconds, such as "Infinity": BL-17647), reading the length from the
         /// recording. The Talking Book tool notes these lengths as its player loads recordings,
         /// and misses one whose recording finishes loading after its page was left (BL-17361);
         /// the Motion tool and a published motion book time a page by them.
@@ -5941,8 +5942,8 @@ namespace Bloom.Book
                     .SelectAudioSentenceElements(root)
                     .Cast<SafeXmlElement>()
                     .Where(e =>
-                        !e.HasAttribute("data-duration")
-                        && recordedIds.Contains(e.GetAttribute("id"))
+                        recordedIds.Contains(e.GetAttribute("id"))
+                        && !HtmlDom.TryGetAudioDurationSeconds(e, out _)
                     )
             )
             {
@@ -5955,6 +5956,10 @@ namespace Bloom.Book
                         "data-duration",
                         seconds.ToString(CultureInfo.InvariantCulture)
                     );
+                else
+                    // A length that cannot be used and cannot be measured is no length: every
+                    // reader of data-duration handles a missing one.
+                    element.RemoveAttribute("data-duration");
             }
         }
 
@@ -5986,13 +5991,8 @@ namespace Bloom.Book
                         )
                     )
                     {
-                        double.TryParse(
-                            span.GetAttribute("data-duration"),
-                            NumberStyles.AllowDecimalPoint,
-                            CultureInfo.InvariantCulture,
-                            out var time
-                        );
-                        duration += time;
+                        if (HtmlDom.TryGetAudioDurationSeconds(span, out var time))
+                            duration += time;
                     }
                 }
                 if (duration == 0.0)
