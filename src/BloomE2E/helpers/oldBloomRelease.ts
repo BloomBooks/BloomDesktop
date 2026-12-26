@@ -13,7 +13,7 @@
 // run anywhere but on CI (README.md, "Testing an installed Bloom").
 
 import { expect } from "@playwright/test";
-import { execFile, spawn } from "node:child_process";
+import { ChildProcess, execFile, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
@@ -116,9 +116,14 @@ export async function installOldRelease(version: string): Promise<string> {
 
 /**
  * Start `exe` as a person's double-click on a .bloomCollection does, with no --e2e (a release
- * before 6.5 has none). Returns its process id.
+ * before 6.5 has none). Returns its process: while the test holds it, its `exitCode` says whether
+ * this Bloom has ended, which its id cannot, since Windows gives the id of a process that has
+ * ended to a process that starts later.
  */
-export function startBloomOn(exe: string, collectionFile: string): number {
+export function startBloomOn(
+    exe: string,
+    collectionFile: string,
+): ChildProcess {
     const child = spawn(exe, [collectionFile], {
         cwd: Path.dirname(exe),
         detached: true,
@@ -126,7 +131,7 @@ export function startBloomOn(exe: string, collectionFile: string): number {
     });
     child.unref();
     expect(child.pid, `${exe} should have started`).toBeDefined();
-    return child.pid!;
+    return child;
 }
 
 /**
@@ -281,32 +286,6 @@ export async function stopEverythingInReleaseFolder(): Promise<void> {
         slowed(30000),
     );
     killProcessTree(output.split(/\s+/).filter(Boolean).map(Number));
-}
-
-/** One process as Windows lists it: `started` tells it apart from a later process with its id. */
-export interface IWindowsProcess {
-    pid: number;
-    /** When Windows started it, as an ISO time in UTC. */
-    started: string;
-    name: string;
-    exe: string;
-}
-
-/**
- * The process that has the id `pid` now, or undefined when none has. Windows gives the id of a
- * process that has ended to a process that starts later, so a check by id alone (isRunning) can
- * take another process for one that has ended; compare `started` to tell them apart.
- */
-export async function processWithId(
-    pid: number,
-): Promise<IWindowsProcess | undefined> {
-    const output = await runPowerShell(
-        `$p = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$env:BLOOM_E2E_PID)"
-if ($p) { ConvertTo-Json -Compress -InputObject @{ pid = [int]$p.ProcessId; started = $p.CreationDate.ToUniversalTime().ToString('o'); name = "$($p.Name)"; exe = "$($p.ExecutablePath)" } }`,
-        { BLOOM_E2E_PID: String(pid) },
-        slowed(30000),
-    );
-    return output ? (JSON.parse(output) as IWindowsProcess) : undefined;
 }
 
 /**

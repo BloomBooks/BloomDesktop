@@ -32,9 +32,7 @@ import {
     describeReleaseProcesses,
     installOldRelease,
     keepReleaseLogs,
-    IWindowsProcess,
     newestPublishedRelease,
-    processWithId,
     releaseFolder,
     saveScreenPicture,
     squirrelBloomExe,
@@ -107,15 +105,13 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
     const oldExe = squirrelBloomExe(kOldRelease);
     const oldBloom =
         await test.step(`Start Bloom ${kOldRelease} on a collection and accept its license`, async () => {
-            const pid = startBloomOn(oldExe, collectionFile);
-            const title = await acceptOldLicenseDialog(pid, slowed(180000));
+            const child = startBloomOn(oldExe, collectionFile);
+            const title = await acceptOldLicenseDialog(
+                child.pid!,
+                slowed(180000),
+            );
             expect(title).toBe(`Bloom ${kOldRelease}.0`);
-            const started = await processWithId(pid);
-            expect(
-                started,
-                `Bloom ${kOldRelease} (process ${pid}) should be running`,
-            ).toBeDefined();
-            return started!;
+            return child;
         });
 
     await test.step(`Bloom ${kOldRelease} opens the collection`, async () => {
@@ -139,25 +135,22 @@ test(`Bloom ${kOldRelease}, installed by Squirrel, updates itself to the newest 
             // Bloom 6.2.8 starts Velopack's Update.exe and then calls Environment.Exit, which
             // can take a few seconds to end the process; Update.exe may meanwhile start the
             // newest release, whose window can therefore show before the old process is gone.
-            // Once it has ended, Windows may give its id to another process, which may run for
-            // minutes, so the test checks for this process, by its id and the time it started,
-            // and not for any process with its id.
-            let holder: IWindowsProcess | undefined;
+            // Once it has ended, Windows may give its id to another process, so the test asks
+            // the process that it started whether it has exited, and not whether its id is in use.
             await expect
                 .poll(
-                    async () => {
-                        holder = await processWithId(oldBloom.pid);
-                        return holder?.started === oldBloom.started;
-                    },
+                    () =>
+                        oldBloom.exitCode !== null ||
+                        oldBloom.signalCode !== null,
                     {
                         timeout: slowed(60000),
                         message: `Bloom ${kOldRelease} should have quit for the update`,
                     },
                 )
-                .toBe(false);
-            if (holder)
+                .toBe(true);
+            if (isRunning(oldBloom.pid!))
                 console.log(
-                    `Bloom ${kOldRelease} quit, and its process id ${oldBloom.pid} now belongs to another process: ${JSON.stringify(holder)}`,
+                    `Bloom ${kOldRelease} has exited, and its process id ${oldBloom.pid} now belongs to another process.`,
                 );
             return newBloom;
         });
