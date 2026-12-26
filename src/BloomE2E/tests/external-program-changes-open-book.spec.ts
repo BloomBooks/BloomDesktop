@@ -1,0 +1,197 @@
+// Another program, such as a person's own AI, changes the book that is open in the Edit tab
+// (BL-17639). It locks the book, so that Bloom saves what the person typed and then leaves the files
+// alone, changes the files, and has Bloom read them again. Or the person takes the book back first.
+// The tests are that program: they write in the book's folder and call external/lock-book and
+// external/update-book.
+
+import fs from "node:fs";
+import Path from "node:path";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "../fixtures/bloomTest";
+import { apiGetJson, apiPost } from "../helpers/api";
+import { bookHtmlPath } from "../helpers/bookHtml";
+import {
+    getContentPages,
+    getShownPageId,
+    goToPage,
+    groupTextBox,
+    makeBasicBookWithText,
+    makeBookFromTemplate,
+    typeInGroup,
+    waitForEditTabSettled,
+} from "../helpers/bookMaking";
+import { readBookId, selectBook } from "../helpers/collection";
+import { typeWithKeys } from "../helpers/keys";
+import { getTabs, switchTab, waitForActiveTab } from "../helpers/workspace";
+
+test.use({
+    collectionSpec: {
+        name: "external-program-changes-open-book",
+        languages: ["en"],
+    },
+});
+
+const kTextGroup = ".bloom-translationGroup";
+
+const lockBar = (page: Page): Locator => page.getByTestId("book-lock-bar");
+
+const textBox = (page: Page): Locator => groupTextBox(page, kTextGroup, "en");
+
+const readHtml = (bookFolder: string): string =>
+    fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+
+/** Make a book with this title and leave its page of text open in the Edit tab. Returns its folder. */
+async function makeBookAndOpenItsText(
+    page: Page,
+    title: string,
+): Promise<string> {
+    const folder = await makeBasicBookWithText(page, title);
+    await goToPage(page, (await getContentPages(page))[0].id);
+    return folder;
+}
+
+/** Lock a book as another program does, and return the folder that it has then. */
+async function lockBook(page: Page, bookFolder: string): Promise<string> {
+    const reply = await apiPost(
+        page,
+        "external/lock-book",
+        JSON.stringify({ paths: [bookFolder] }),
+        "application/json",
+    );
+    return JSON.parse(reply.body).books[0].newBookFolder;
+}
+
+/** Say, as another program does, that it has changed the book. */
+async function sayBookIsChanged(page: Page, bookId: string): Promise<void> {
+    await apiPost(
+        page,
+        "external/update-book",
+        JSON.stringify({ id: bookId, keepPlace: true }),
+        "application/json",
+    );
+}
+
+/** Change the text of the book on the disk, and a setting of the book, as another program does. */
+function changeFiles(bookFolder: string, from: string, to: string): void {
+    const html = readHtml(bookFolder);
+    expect(html, "what the person typed was not saved").toContain(from);
+    fs.writeFileSync(bookHtmlPath(bookFolder), html.replaceAll(from, to));
+    const metaPath = Path.join(bookFolder, "meta.json");
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    meta.summary = to;
+    fs.writeFileSync(metaPath, JSON.stringify(meta));
+}
+
+const readSummary = (bookFolder: string): string =>
+    JSON.parse(fs.readFileSync(Path.join(bookFolder, "meta.json"), "utf8"))
+        .summary;
+
+test("a program locks the open book, changes it and gives it back", async ({
+    page,
+}) => {
+    const folder = await makeBookAndOpenItsText(page, "Given Back");
+    const bookId = readBookId(folder);
+    await typeInGroup(page, kTextGroup, "en", "Typed by the person");
+    const pageId = await getShownPageId(page);
+    expect(readHtml(folder), "test setup").not.toContain("Typed by the person");
+
+    const lockedFolder = await lockBook(page, folder);
+
+    expect(readHtml(lockedFolder)).toContain("Typed by the person");
+    await expect(lockBar(page)).toBeVisible();
+    expect((await getTabs(page)).tabStates.publish).toBe("disabled");
+    // The caret was in the text. What the person types now must not get there, since it would be lost.
+    await typeWithKeys(page, "lost");
+    await expect(textBox(page)).toHaveText("Typed by the person");
+    const instance = await apiGetJson<{
+        openPageId: string;
+        selectedBookIsOpenInEditTab: boolean;
+    }>(page, "common/instanceInfo");
+    expect(instance.openPageId).toBe(pageId);
+    expect(instance.selectedBookIsOpenInEditTab).toBe(true);
+
+    changeFiles(lockedFolder, "Typed by the person", "Changed by the program");
+    await sayBookIsChanged(page, bookId);
+
+    await waitForActiveTab(page, "edit");
+    await waitForEditTabSettled(page);
+    expect(await getShownPageId(page)).toBe(pageId);
+    await expect(textBox(page)).toHaveText("Changed by the program");
+    await expect(lockBar(page)).toBeHidden();
+    expect((await getTabs(page)).tabStates.publish).toBe("enabled");
+
+    // The person can go on, and the next save keeps what the program did.
+    await typeInGroup(page, kTextGroup, "en", "Changed by the program, and me");
+    await switchTab(page, "collection");
+    expect(readHtml(lockedFolder)).toContain("Changed by the program, and me");
+    expect(readSummary(lockedFolder)).toBe("Changed by the program");
+});
+
+test("the person takes a locked book back, and the program cannot replace what they type then", async ({
+    page,
+}) => {
+    let folder = await makeBookAndOpenItsText(page, "Taken Back");
+    const bookId = readBookId(folder);
+    await typeInGroup(page, kTextGroup, "en", "Before the lock");
+    folder = await lockBook(page, folder);
+    changeFiles(folder, "Before the lock", "Half of a change");
+
+    await lockBar(page).getByRole("button").click();
+
+    await expect(lockBar(page)).toBeHidden();
+    // Bloom goes to the Collection tab and back to read the book, so there is no page for a moment.
+    await expect
+        .poll(() =>
+            page
+                .frame({ name: "page" })
+                ?.locator(".bloom-page")
+                .innerText()
+                .catch(() => undefined),
+        )
+        .toContain("Half of a change");
+    await waitForEditTabSettled(page);
+    await typeInGroup(page, kTextGroup, "en", "Typed after taking it back");
+    changeFiles(folder, "Half of a change", "The whole change");
+    await expect(sayBookIsChanged(page, bookId)).rejects.toThrow(
+        "took this book back",
+    );
+
+    await expect(textBox(page)).toHaveText("Typed after taking it back");
+    await switchTab(page, "collection");
+    expect(readHtml(folder)).toContain("Typed after taking it back");
+});
+
+test("while a program changes a book, the person can go on with another one", async ({
+    page,
+}) => {
+    let locked = await makeBookAndOpenItsText(page, "Locked Meanwhile");
+    const lockedId = readBookId(locked);
+    await typeInGroup(page, kTextGroup, "en", "Before the program");
+    locked = await lockBook(page, locked);
+    changeFiles(locked, "Before the program", "After the program");
+
+    // Leaving the Edit tab, and selecting another book, would each save the open book.
+    await switchTab(page, "collection");
+    const other = await makeBookFromTemplate(page, "Basic Book");
+    await expect(lockBar(page)).toBeHidden();
+    await typeInGroup(page, ".bookTitle", "en", "The Other Book");
+    const otherPageId = await getShownPageId(page);
+    expect(readHtml(locked)).toContain("After the program");
+    expect(readHtml(locked)).not.toContain("Before the program");
+
+    await sayBookIsChanged(page, lockedId);
+
+    // The person stays where they were, with what they typed.
+    await waitForEditTabSettled(page);
+    expect(await getShownPageId(page)).toBe(otherPageId);
+    await expect(groupTextBox(page, ".bookTitle", "en")).toHaveText(
+        "The Other Book",
+    );
+    expect(readBookId(other)).not.toBe(lockedId);
+    await switchTab(page, "collection");
+    await selectBook(page, locked);
+    await switchTab(page, "edit");
+    await switchTab(page, "collection");
+    expect(readHtml(locked)).toContain("After the program");
+    expect(readSummary(locked)).toBe("After the program");
+});
