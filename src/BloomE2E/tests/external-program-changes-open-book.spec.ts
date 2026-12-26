@@ -146,6 +146,7 @@ test("a program locks the open book, changes it and gives it back", async ({
 
     // The person can go on, and the next save keeps what the program did.
     await switchTab(page, "edit");
+    await waitForEditTabSettled(page);
     await typeInGroup(page, kTextGroup, "en", "Changed by the program, and me");
     await switchTab(page, "collection");
     expect(readHtml(lockedFolder)).toContain("Changed by the program, and me");
