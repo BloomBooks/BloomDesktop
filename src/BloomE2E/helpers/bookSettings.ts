@@ -228,6 +228,40 @@ function bookSettingsTab(page: Page, pageName: string): Locator {
     });
 }
 
+/** One row of the table on the Fonts page of the Book and Page Settings dialog, as it shows. */
+export interface IFontsTableRow {
+    styleName: string;
+    /** The font's name alone, without any warning that the cell shows under it. */
+    fontName: string;
+}
+
+/**
+ * Read the rows of the first table on the dialog's Fonts page (the collection's languages), which
+ * must be showing. The table fetches its rows when it appears, so this waits until it has some,
+ * and fails if it never does.
+ */
+export async function readFontsTable(page: Page): Promise<IFontsTableRow[]> {
+    const rows = bookSettingsDialog(page)
+        .locator("table")
+        .first()
+        .locator("tbody tr");
+    await expect(
+        rows.first(),
+        "the Fonts page of Book and Page Settings never showed a row in its table",
+    ).toBeVisible({ timeout: slowed(15000) });
+    return rows.evaluateAll((trs) =>
+        trs.map((tr) => {
+            const cells = Array.from(tr.children) as HTMLElement[];
+            // The font cell shows the name in its first line, and may show a warning under it.
+            const fontName = cells[2].querySelector("div > div")!.textContent!;
+            return {
+                styleName: cells[0].textContent!.trim(),
+                fontName: fontName.trim(),
+            };
+        }),
+    );
+}
+
 /**
  * Tick or untick "Use full bleed page layout" on the dialog's Print Publishing page, which must be
  * showing, and return once the box shows that state. Nothing is saved until OK.
