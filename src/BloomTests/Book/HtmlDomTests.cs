@@ -187,6 +187,52 @@ namespace BloomTests.Book
             Assert.That(html, Does.Not.Match("<button[^>]*/>"));
         }
 
+        // A browser reads <em /> as an open em that takes in the rest of the paragraph, so every
+        // empty element that is not one of HTML's void elements gets an end tag (BL-17642).
+        [Test]
+        public void GetHtmlStringDisplayOnly_EmptyCharacterMarkup_GetsEndTags()
+        {
+            // Read the way a book's .htm is read, so the empty markup is held as empty elements.
+            var dom = new HtmlDom(
+                XmlHtmlConverter.GetXmlDomFromHtml(
+                    @"<html><head></head><body><div class='bloom-editable'><p><strong><em></em></strong><strong>A SUMMARY</strong> b<u></u>c<sup></sup>d<a href='https://example.org'></a>e<br/>f<BR/><img src='a.png'/></p><p></p></div></body></html>"
+                )
+            );
+
+            var html = dom.getHtmlStringDisplayOnly();
+
+            Assert.That(html, Does.Match("<em\\s*></em>"));
+            Assert.That(html, Does.Match("<u\\s*></u>"));
+            Assert.That(html, Does.Match("<sup\\s*></sup>"));
+            Assert.That(html, Does.Match("<a href=\"https://example.org\"\\s*></a>"));
+            Assert.That(html, Does.Match("<p\\s*></p>"));
+            Assert.That(html, Does.Not.Match("<(em|strong|u|sup|a|p)\\b[^>]*/>"));
+            // Void elements have no end tag in HTML, and stay as they were.
+            Assert.That(html, Does.Match("<br />"));
+            Assert.That(html, Does.Match("<img src=\"a.png\" />"));
+            Assert.That(html, Does.Not.Match("(?i)</br>|</img>"));
+        }
+
+        // The user stylesheet is CDATA, so its text is CSS, not markup, even where it spells a tag.
+        [Test]
+        public void GetHtmlStringDisplayOnly_TagSpelledInUserStylesheetOrComment_IsLeftAsItIs()
+        {
+            var dom = new HtmlDom(
+                XmlHtmlConverter.GetXmlDomFromHtml(
+                    "<html><head></head><body><div class='bloom-editable'><p>a<em></em>b<!-- note <u /> --></p></div></body></html>"
+                )
+            );
+            dom.Head.InnerXml = HtmlDom.CreateUserModifiedStyles(
+                ".example-style::before { content: \"<em />\"; }"
+            );
+
+            var html = dom.getHtmlStringDisplayOnly();
+
+            Assert.That(html, Does.Contain("content: \"<em />\";"));
+            Assert.That(html, Does.Contain("<!-- note <u /> -->"));
+            Assert.That(html, Does.Match("a<em\\s*></em>b"));
+        }
+
         [Test]
         public void BaseForRelativePaths_NoHead_NoLongerThrows()
         {
