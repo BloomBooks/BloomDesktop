@@ -75,7 +75,7 @@ End your last reply to each of my messages with this line for Bloom, which the p
                     : nodePath;
             return $@"Please help me work on the books that I make with Bloom, a program on this computer. Bloom wrote this message for you.
 
-Before you do anything else, read this guide, which came with my Bloom. It says how Bloom books work, how to change them safely, and which tools you have:
+Before you do anything else, tell me ""I am reading Bloom’s guide so I can work safely on your books."", in just those words. Then read this guide, which came with my Bloom. It says how Bloom books work, how to change them safely, and which tools you have:
 {guidePath}
 
 My collection of books: {collectionFolder}
