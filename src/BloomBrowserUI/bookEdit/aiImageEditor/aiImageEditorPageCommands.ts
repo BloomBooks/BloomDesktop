@@ -1,30 +1,34 @@
-// The PAGE-FRAME half of the AI Image Editor integration — the only two things that have
+// The PAGE-FRAME half of the AI Image Editor integration — what has
 // to run where the live page lives. The overlay and the whole conversation with the AI
 // image editor are in the top window (aiImageEditorOverlay.ts); read that file's header for the
 // full flow, and AiImageEditorApi.cs for the C# side.
 //
 //   launchAiImageEditor            the "Edit with AI…" menu command: report the clicked
-//                                  image to C# and ask it to save the page.
+//                                  image to C# and ask it to save the page. Called from
+//                                  canvasControlRegistry (this frame).
 //   applyAiImageEditorReplacements the commit's current-page swaps, applied to the live DOM.
+//                                  Called from the overlay, via getEditablePageBundleExports().
 //   getAiImageEditorPageMetrics    how big the open page is and whether it is meant for a
-//                                  screen, which only a laid-out browser page can say.
-//
-// Both are reached from elsewhere: the first from canvasControlRegistry (this frame), the
-// second from the overlay in the top window, via
-// getEditablePageBundleExports().applyAiImageEditorReplacements().
+//                                  screen, which only a laid-out browser page can say. Called
+//                                  from the overlay, too.
+//   getBookImagesWithSuggestedTargets  what size each image wants, for a run without the window.
+//                                  Called from C# in an off-screen browser (AiImageRuns.cs).
 
 import { postJson } from "../../utils/bloomApi";
 import { kImageContainerClass } from "../js/bloomImages";
 import {
     getOpenPageMetrics,
+    IDigitalScreen,
     IPageMetrics,
     kGameTargetSelector,
 } from "../js/imageTargetResolution";
 import { changeImageByElement } from "../js/bloomEditing";
 import { theOneCanvasElementManager } from "../js/canvasElementManager/CanvasElementManager";
 import {
+    addSuggestedTargetsForPage,
     IAiImageEditorApplyOutcome,
     IAiImageEditorCommitResult,
+    IAiImageEditorSizedImage,
     isCurrentPageSwap,
 } from "./aiImageEditorShared";
 
@@ -104,6 +108,19 @@ function imageSlotsOnPage(pageRoot: ParentNode): HTMLElement[] {
 // an error.
 export function getAiImageEditorPageMetrics(): IPageMetrics | null {
     return getOpenPageMetrics(document.querySelector(".bloom-page"));
+}
+
+// Works out the size that each of a book's images wants, for a run of the AI Image Editor without
+// its window, where there is no overlay to do it. C# calls this in an off-screen browser that has
+// a page of the book open (AiImageRuns.cs), and gets the images back as JSON.
+export function getBookImagesWithSuggestedTargets(
+    bookImages: IAiImageEditorSizedImage[],
+    digitalScreen: IDigitalScreen,
+): string {
+    const page = getAiImageEditorPageMetrics();
+    if (!page) throw new Error("The page has not been laid out.");
+    addSuggestedTargetsForPage(bookImages, page, digitalScreen);
+    return JSON.stringify(bookImages);
 }
 
 // The element of a slot that carries the picture: the container's own img, or the container

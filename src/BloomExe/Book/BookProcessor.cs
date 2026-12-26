@@ -235,7 +235,7 @@ namespace Bloom.Book
             //
             // The browser loads the pages one after another into the same control, so its renderer keeps
             // the compiled editing bundle from one page to the next; a new renderer for every page roughly
-            // doubles the time per page. See ProcessOnePage for what that requires.
+            // doubles the time per page. See LoadPageForEditing for what that requires.
             using (var browser = new OffScreenBrowser())
             {
                 try
@@ -685,12 +685,11 @@ namespace Bloom.Book
             SIL.Reporting.Logger.WriteEvent(line);
         }
 
-        private static void ProcessOnePage(
-            Book book,
-            OffScreenBrowser browser,
-            IPage page,
-            bool fitImageTextSplits
-        )
+        /// <summary>
+        /// Load one page off-screen as the Edit tab would show it, and wait until its own code has laid
+        /// it out.
+        /// </summary>
+        internal static void LoadPageForEditing(Book book, OffScreenBrowser browser, IPage page)
         {
             var dom = book.GetEditableHtmlDomForPage(page);
             // So the page's relative links (images, css) resolve against the book folder.
@@ -737,6 +736,19 @@ namespace Bloom.Book
                 "the editing bundle to initialize",
                 page.Id
             );
+        }
+
+        /// <summary>
+        /// Load one page off-screen, let its own code lay it out, and put the result in the book.
+        /// </summary>
+        private static void ProcessOnePage(
+            Book book,
+            OffScreenBrowser browser,
+            IPage page,
+            bool fitImageTextSplits
+        )
+        {
+            LoadPageForEditing(book, browser, page);
 
             // Ask the bundle to gather the (now browser-processed) page content. It stashes the
             // result on window for us to poll, rather than posting to the live editView API (which
