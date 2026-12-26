@@ -190,7 +190,7 @@ CKEditor is gone, so check `git log -- src/BloomBrowserUI/lib/ckeditor` and a se
 | `decodableReaderTool.tsx`, `LeveledReaderToolControls.tsx` (BL-16916) | Work around CKEditor locking the selection when the box loses focus, which made the caret jump. | Moot without CKEditor; `reader-tool-keeps-caret.spec.ts` says whether anything is left. |
 | `bloomEditing.ts` `afterCommandExec` list, and a patch to `lib/ckeditor/plugins/colorbutton/plugin.js` that fires `bloomTextColorApplied` (BL-17304) | Repaint the reader tools' marks after each formatting command. This is the only change under `lib/ckeditor/` since 2026-08-01. | `inlineFormat.ts` commands call `updateMarkupAfterEditorAction` themselves. |
 | `js/ckeditorToolbarPlacement.ts` (BL-17442), `CanvasElementClickOutside.ts` (BL-17205), `markupSelectionPreservation.ts` (BL-17244) | Place the selection toolbar, count a click on it as inside the canvas element, and keep the canvas element selected through the bookmark pass. | `FormatToolbar.tsx` needs the same three behaviours; their e2e specs are `canvas-bubble-toolbar-at-page-top`, `canvas-bubble-text-formatting` and `canvas-selection-survives-markup-pass`. |
-| `undo/ckeditorChanges.ts`, `undo/changeOrder.ts`, `undo/undoKeys.ts`, the CKEditor and reader-tools providers in `undo/legacyUndoProviders.ts` (BL-16900) | Order CKEditor's per-box typing history against the stack's entries, and route the undo keys between them (§3). | All of it exists only because typing is not on the stack. Stage 3.2 bypasses it with the flag on; Stage 4 deletes it. |
+| `undo/ckeditorChanges.ts`, `undo/changeOrder.ts`, `undo/undoKeys.ts`, the CKEditor and reader-tools providers in `undo/legacyUndoProviders.ts` (BL-16900) | Order CKEditor's per-box typing history against the stack's entries, and route the undo keys between them (§3). | All of it exists only because typing is not on the stack. Stage 3.2 bypasses it with the flag on; Stage 4 keeps it for the `old-text-editor` path only, and Stage 5 deletes it. |
 | `lib/errorHandler.ts` (BL-16587) | Swallows an error from CKEditor's `resourceManager.load`. | Stage 5 deletion. |
 | `src/BloomE2E/helpers/selectionToolbar.ts`, `undo.ts`, `canvasElements.ts`, `ckeditorStartup.ts`, `inlineImages.ts` (`blockCkeditorCanUndo`) | The e2e helpers read `CKEDITOR.instances` or a box's `bloomCkEditor`, wait for editors, and find the toolbar by its `cke_` classes. One spec, `reader-tool-keeps-caret`, reads `bloomCkEditor._.savedSelection` itself. | Each helper gets a path for the new editor in the slice that replaces what it drives (§7), and that spec's read moves into a helper. The helpers are then the one place where the suite knows which editor is in use. |
 
@@ -1751,12 +1751,16 @@ behaviour inventory has no open row.
 
 - `Book.AddJavaScriptForEditing` loads CKEditor only when a new token, `old-text-editor`, is on;
   the nightly's two passes swap. The old path stays reachable through the development period only.
-- Delete the `ckeditor` and `toolbox` providers, `ckeditorChanges.ts`, the CKEditor half of
-  `changeOrder.ts`, and the old `undoKeys.ts`.
+- The `ckeditor` and `toolbox` providers, `ckeditorChanges.ts`, the CKEditor half of
+  `changeOrder.ts` and the old `undoKeys.ts` stay through this stage, and are used only when
+  `old-text-editor` is on. On the old path, typing is still in CKEditor's own history, and those
+  files are what lets the Undo button and the undo keys reach it and order it against the
+  stack's entries. Without them the old editor would have no working undo, and it could not be
+  compared with the new one during the soak. Stage 5 deletes them with the old path.
 - Convert origami's undo to entries on the stack, **keeping the clone** (it carries the
   jQuery-bound handlers that make its restore work, §4.11), and retire its own key handler in the
   same commit, so that its Redo never stops working. Convert `ImageUndoManager`'s commits to
-  entries. Then `legacyUndoProviders.ts` goes too.
+  entries. `legacyUndoProviders.ts` then holds only the two providers of the old editor.
 - Soak on real books: a Talking Book, a decodable and a leveled reader, a drag-activity book, a
   right-to-left book, a book with pictures and a table in its text, and typing with Keyman and an
   input method.
@@ -1764,6 +1768,10 @@ behaviour inventory has no open row.
 ### Stage 5 — Delete (mechanical; regenerate rather than rebase)
 
 - `src/BloomBrowserUI/lib/ckeditor/**` (1.5 MB) and `typings/ckeditor/`.
+- The undo wiring of the old editor, which Stage 4 kept for the `old-text-editor` path:
+  `undo/legacyUndoProviders.ts` (by then only the `ckeditor` and `toolbox` providers),
+  `undo/ckeditorChanges.ts`, the CKEditor half of `undo/changeOrder.ts`, and the old
+  `undo/undoKeys.ts`.
 - C#: the script tag in `Book.AddJavaScriptForEditing` (and the dead commented line above it);
   the skin path in `ProjectContext.cs`; the icon special case in `BloomServer.cs`; the script
   strip in `BookProcessor.cs`.
