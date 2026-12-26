@@ -35,6 +35,8 @@ vi.mock("comicaljs", () => {
         Comical: {
             setSelectorForBubblesWhichTailMidpointMayOverlap: () => {},
             activateElement: () => {},
+            findAncestors: () => [],
+            findRelatives: () => [],
             update: () => {},
             deleteBubbleFromFamily: (
                 element: HTMLElement,
@@ -53,6 +55,7 @@ import {
 } from "./canvasElementRotation";
 import { moveCanvasElementInZOrder } from "./CanvasElementZOrder";
 import {
+    canUndoImageOperation,
     clearImageOperationUndoState,
     pushUndoForCanvasElementRotation,
     undoImageOperation,
@@ -318,11 +321,20 @@ describe("undoing a canvas element deletion through CanvasElementManager", () =>
         setCanvasElementRotation(el("text"), 45);
         pushUndoForCanvasElementRotation(el("text"), 0);
 
+        manager.setActiveElement(el("text"));
+        // sanity check: the turn is what Undo would take back
+        expect(canUndoImageOperation()).toBe(true);
+
         manager.deleteCanvasElement(el("text"));
+        // sanity check: with its element gone, the turn is not on offer
+        expect(canUndoImageOperation()).toBe(false);
         void theOneUndoStack.undo();
         // sanity check: it is back, still rotated
         expect(getCanvasElementRotation(el("text"))).toBe(45);
 
+        // The restored element is selected at once, so the turn is on offer to an Undo that
+        // comes straight after.
+        expect(canUndoImageOperation()).toBe(true);
         expect(undoImageOperation()).toBe(true);
         expect(getCanvasElementRotation(el("text"))).toBe(0);
     });
