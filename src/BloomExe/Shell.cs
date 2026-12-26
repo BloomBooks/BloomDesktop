@@ -11,6 +11,7 @@ using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Collection;
 using Bloom.Edit;
+using Bloom.MiscUI;
 using Bloom.Properties;
 using Bloom.ToPalaso;
 using Bloom.Utils;
@@ -26,17 +27,22 @@ namespace Bloom
 {
     public partial class Shell : SIL.Windows.Forms.Miscellaneous.FormForUsingPortableClipboard
     {
+        /// <summary>
+        /// The open Bloom main window, or null. Safe to call from any thread.
+        /// </summary>
         public static Shell GetShellOrNull()
         {
-            return Application.OpenForms.OfType<Shell>().FirstOrDefault();
+            return OpenForms.Snapshot().OfType<Shell>().FirstOrDefault();
         }
 
+        /// <summary>
+        /// The open Bloom main window, or else the form that opened last, or null.
+        /// Safe to call from any thread.
+        /// </summary>
         public static Form GetShellOrOtherOpenForm()
         {
-            Form form = GetShellOrNull();
-            if (form == null)
-                form = Application.OpenForms.Cast<Form>().LastOrDefault();
-            return form;
+            var forms = OpenForms.Snapshot();
+            return forms.OfType<Shell>().FirstOrDefault() ?? forms.LastOrDefault();
         }
 
         private readonly CollectionSettings _collectionSettings;
