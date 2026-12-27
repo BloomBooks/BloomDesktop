@@ -220,13 +220,13 @@ export const AiAssistantCard: React.FunctionComponent<{
     );
 };
 
-// For an AI that Bloom cannot run itself, so there is nothing to choose here. Bloom composes the prompt (AssistantGuide.cs),
+// For an AI that Bloom cannot run itself, so there is nothing to choose here. Bloom composes the prompt (AssistantSkills.cs),
 // in English, because it is for the AI. It also says what to do if that AI cannot run commands.
 export const OutsideBloomCard: React.FunctionComponent = () => {
     const [copied, setCopied] = React.useState(false);
 
     const copyPrompt = () =>
-        get("external/assistant-guide", (result) => {
+        get("external/assistant-prompt", (result) => {
             postJson("common/clipboardText", { text: result.data.words });
             setCopied(true);
         });

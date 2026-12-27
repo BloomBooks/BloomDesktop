@@ -18,7 +18,7 @@ Git and no command-line habits.
 
 ### A generic core, and a scenario skill only where it earns its place
 
-**Decided.** The package, `assistant/` at the root of the repo, holds generic knowledge: the book format, what Bloom does to a
+**Decided.** The package, `assistant-skills/` at the root of the repo, holds generic knowledge: the book format, what Bloom does to a
 book and when, the tools that an AI has, and how to work safely. A general fact about Bloom that we find while doing one job goes into
 this core, where every other job can use it.
 
@@ -105,14 +105,14 @@ in another place, and work after the update.
 
 **Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. An unsigned installer of
 this branch, built on 25 December 2026, is 152.5 MB. That of the alpha 6.6.1944 is 113.1 MB. In the package, Node takes 36.0 MB of the
-difference, Git 4.0 and the guide 0.4. The delta package from one build of
+difference, Git 4.0 and assistant-skills 0.4. The delta package from one build of
 this branch to the next, with the same Node, is 2.1 MB.
 
 ### How it reaches the person's Claude
 
 **Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The Assistant
-tab, at the right edge of Bloom's window, gives the guide to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
-paste into the app. Both say where the guide (`SKILL.md`), the open collection and Node are. The tab and "Copy prompt" are built, and
+tab, at the right edge of Bloom's window, gives assistant-skills to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
+paste into the app. Both say where its first page `SKILL.md`, the open collection and Node are. The tab and "Copy prompt" are built, and
 the installer includes the package, Node and Git. **Tried:** a Bloom unpacked from that installer uses its own Node and Git, on a PATH that has
 neither.
 
@@ -153,7 +153,7 @@ below.
 
 ## What is built on this branch
 
-**In the package, `assistant/`:**
+**In the package, `assistant-skills/`:**
 
 - `SKILL.md`, the page that Claude reads first; `core/`, the generic pages (what Bloom does to a book and when, working safely, the
   tools, looking at pages); and `format/`, what a Bloom book is on disk, which started from BloomBridge's format pages.
@@ -167,7 +167,7 @@ below.
 - `tools/bloom/bloom.mjs`, the script that chooses between a running Bloom and the command. `find` says which Blooms are here, and which are too
   old. `finish` lays out changed books. `lock` and `refresh` keep a running Bloom off a book and make it read the book again.
   `check` has Bloom publish a temporary copy, and reports the pages and languages that a reader would get. It does not say why a page is
-  left out: the guide lists the reasons. The four commands for pictures
+  left out: assistant-skills lists the reasons. The four commands for pictures
   run the AI Image Editor without its window: [IMAGE-API.md](IMAGE-API.md).
 
 **In Bloom:**
@@ -177,7 +177,7 @@ below.
   who use another AI app. It needs a Pro subscription and does not work in a Team Collection.
 - **The person pays for what the AI reads, so nothing goes to a model until they ask for something.** The tab is closed each time that Bloom
   starts. Opening it starts the AI's program, which says at no cost who is signed in and which models there are, and Bloom itself shows a
-  short greeting. Bloom's words for the AI, which name the guide, go in the same message as the person's first request.
+  short greeting. Bloom's words for the AI, which name the path of assistant-skills, go in the same message as the person's first request.
 - **The person can go back to earlier chats.** Before, a chat was gone when Bloom restarted, when another collection was opened, and at "New
   chat". Now an arrow in the header opens a list of all chats about the open collection. The AI names each chat in a line for Bloom in its
   first words, so the name costs no request of its own. After a restart the tab shows the latest chat, and what the person had typed and not
@@ -188,7 +188,7 @@ below.
 - The settings also show how much space the snapshots use, of the open collection, of deleted ones and of all, and can delete them. The snapshots are in
   `%LOCALAPPDATA%\SIL\Bloom\snapshots`.
 - **It is an experimental feature, and off until the person ticks AI Assistant in Settings > Experimental.** While it is off, the tab does not
-  show, and Bloom starts no AI, looks for none, sends no waiting chats and no analytics about it. `external/assistant-guide` then answers
+  show, and Bloom starts no AI, looks for none, sends no waiting chats and no analytics about it. `external/assistant-prompt` then answers
   how to turn it on. `external/lock-book` and the other `external/` endpoints work all the same, since they do nothing until a program calls them.
 - OpenRouter in the same list, for people who have no subscription to an AI and want to pay by use. They enter a key, or Bloom uses the one
   that the AI Image Editor has. OpenRouter has no program of its own, so Bloom runs OpenAI's Codex with OpenRouter as its provider, which
@@ -287,6 +287,6 @@ This work ships in Bloom 6.6, as an experimental feature. **Each PR merges only 
 
 ## How the package is tested
 
-An agent that has only `assistant/` and a request in a user's words plays the user's Claude, on copies of real books under
+An agent that has only `assistant-skills/` and a request in a user's words plays the user's Claude, on copies of real books under
 `D:/connect-my-ai-poc/`. We fix in the package whatever it got wrong, and a fresh agent tries again. The proof of concept spends no
 money. The original repo `D:/BloomBridge` is read and never changed.

@@ -15,7 +15,7 @@ namespace Bloom.AiChat
 {
     /// <summary>
     /// Finds out what the sidebar's AI has changed in the books, and puts books back as they were. The
-    /// guide's snapshot tool keeps the copies (see SnapshotTool). Its methods can take seconds, so do
+    /// Assistant's snapshot tool keeps the copies (see SnapshotTool). Its methods can take seconds, so do
     /// not call them inside the lock of AiChatApi, unless they say that they are quick.
     /// </summary>
     internal class AiBookChanges : IDisposable

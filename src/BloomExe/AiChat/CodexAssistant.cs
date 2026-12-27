@@ -146,7 +146,7 @@ namespace Bloom.AiChat
                 {
                     ["type"] = "workspaceWrite",
                     ["writableRoots"] = new JArray(CollectionFolder, WorkFolder),
-                    // The guide's tools talk to this Bloom.
+                    // The tools in assistant-skills talk to this Bloom.
                     ["networkAccess"] = true,
                 };
             Request(++_lastRequestId, "turn/start", turn);

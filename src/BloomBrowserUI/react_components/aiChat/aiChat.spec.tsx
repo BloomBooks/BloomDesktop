@@ -641,7 +641,7 @@ describe("AiChatSettings", () => {
         vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
             if (url.startsWith("aiChat/assistants"))
                 callback({ data: [] } as never);
-            if (url === "external/assistant-guide")
+            if (url === "external/assistant-prompt")
                 callback({ data: { words: "Please help" } } as never);
         });
         const postJson = vi

@@ -28,8 +28,8 @@ namespace Bloom.AiChat
     /// <summary>
     /// The sidebar in which a person talks with their own AI about the books of the open collection.
     /// It runs an AI program that is already on the computer (see AiAssistant), and gives it the
-    /// same words that the person could paste into any AI (AssistantGuide), so all that the AI knows about
-    /// Bloom and about how to behave is in the guide that those words name.
+    /// same words that the person could paste into any AI (AssistantSkills), so all that the AI knows about
+    /// Bloom and about how to behave is in assistant-skills, which those words name.
     ///
     /// The person pays for all that the AI reads, so nothing goes to a model until they ask for something. Bloom's words
     /// go with their first request.
@@ -107,7 +107,7 @@ namespace Bloom.AiChat
         private readonly Queue<(string text, string typed, List<string> images)> _waiting =
             new Queue<(string text, string typed, List<string> images)>();
         private string _workFolder;
-        private readonly GuideToolJobs _guideTools = new GuideToolJobs();
+        private readonly AssistantToolJobs _assistantTools = new AssistantToolJobs();
 
         // True while we end one conversation in order to start another, which takes a second when the AI was
         // at work.
@@ -485,7 +485,7 @@ namespace Bloom.AiChat
             Register("feedback", HandleFeedback);
             // POST the id of an answer, to send the developers a problem report about it.
             Register("reportProblem", HandleReportProblem);
-            _guideTools.RegisterWithApiHandler(apiHandler);
+            _assistantTools.RegisterWithApiHandler(apiHandler);
         }
 
         // How long an AI that the person stopped may keep its books locked.
@@ -513,7 +513,7 @@ namespace Bloom.AiChat
                 foreach (var message in _messages.Where(m => m.answer == "asking").ToList())
                     AnswerPermission(message, false);
                 _bookLocks.WorkingChatId = null;
-                _guideTools.StopAll();
+                _assistantTools.StopAll();
                 _wasStopped = true;
                 chatId = ChatId;
                 StopPictures(chatId);
@@ -559,7 +559,7 @@ namespace Bloom.AiChat
         {
             _endsOfWork++;
             _bookLocks.WorkingChatId = null;
-            _guideTools.StopAll();
+            _assistantTools.StopAll();
             _bookLocks.ReleaseAllOf(ChatId);
             _bookChanges.NoteEndOfWork();
         }
@@ -1237,24 +1237,24 @@ namespace Bloom.AiChat
             _wasStopped = false;
             _bookChanges.NoteStartOfWork();
             _bookLocks.WorkingChatId = ChatId;
-            _guideTools.Allow(_workFolder, _collectionSettings.FolderPath);
+            _assistantTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
             _requests.Begin(DescribeRequest(next.typed, next.images.Count));
             _assistant.Send(Introduce() + _noteForAi + next.text, next.images);
         }
 
-        /// <summary>What Bloom has to say to the AI before the next request, so that it reads the guide.</summary>
+        /// <summary>What Bloom has to say to the AI before the next request, so that it reads assistant-skills.</summary>
         private string Introduce()
         {
             switch (_introduction)
             {
                 case AiIntroduction.Needed:
-                    return AssistantGuide.GetWordsForSidebar(
+                    return AssistantSkills.GetWordsForSidebar(
                             _collectionSettings.FolderPath,
                             _workFolder
                         ) + "\n\n";
                 case AiIntroduction.Given:
-                    return "[You did not finish what the person asked before. If you have not read Bloom's guide yet, read it before you go on.]\n";
+                    return "[You did not finish what the person asked before. If you have not read Bloom's instructions yet, read them before you go on.]\n";
                 default:
                     return "";
             }
@@ -2018,7 +2018,7 @@ namespace Bloom.AiChat
             _bookLocks.MustStop -= StopIfCurrent;
             _setup.Dispose();
             StopPictures(ChatId);
-            _guideTools.Dispose();
+            _assistantTools.Dispose();
             _bookChanges.Dispose();
             lock (_lock)
             {

@@ -6,7 +6,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { bookFile, readText } from "../../../assistant/tools/lib/books.mjs";
+import {
+    bookFile,
+    readText,
+} from "../../../assistant-skills/tools/lib/books.mjs";
 import { costOf, tokensOf } from "./tokens.mjs";
 
 const kUsage = `  node run.mjs setup <evals folder>
@@ -41,11 +44,11 @@ const kScoredJobs = [
     "one-name",
     "eight-pages",
 ];
-/** Scored too, but only when somebody names it: at present our guide says that an AI cannot search Bloom Library. */
+/** Scored too, but only when somebody names it: at present assistant-skills says that an AI cannot search Bloom Library. */
 const kLibraryJob = "library-books";
 const isScored = (name) => kScoredJobs.includes(name) || name === kLibraryJob;
 const repo = path.resolve(here, "../../..");
-const tools = path.join(repo, "assistant", "tools");
+const tools = path.join(repo, "assistant-skills", "tools");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const write = (file, data) =>
     fs.writeFileSync(file, JSON.stringify(data, null, 4));
@@ -144,12 +147,12 @@ function buildBloom(evals) {
     const bloom = path.join(evals, "bloom");
     fs.rmSync(bloom, { recursive: true, force: true });
     const isForDevelopers =
-        /\.test\.mjs$|\.map$|assistant.(README\.md|sources\.json)$/;
+        /\.test\.mjs$|\.map$|assistant-skills.(README\.md|sources\.json)$/;
     for (const [from, to] of [
         [built, ""],
         [path.join(repo, "DistFiles"), ""],
         [path.join(repo, "output/browser"), "browser"],
-        [path.join(repo, "assistant"), "assistant"],
+        [path.join(repo, "assistant-skills"), "assistant-skills"],
     ])
         fs.cpSync(from, path.join(bloom, to), {
             recursive: true,

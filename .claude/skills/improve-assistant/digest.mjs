@@ -17,7 +17,7 @@ export async function analyzeSession(
 ) {
     const session = {
         file,
-        guideFolders: [],
+        skillsFolders: [],
         requests: [],
         models: new Set(),
         lines: 0,
@@ -33,7 +33,7 @@ export async function analyzeSession(
             const connect = readConnectWords(event.text);
             if (connect) {
                 session.connect = connect;
-                session.guideFolders.push(connect.guideFolder);
+                session.skillsFolders.push(connect.skillsFolder);
                 session.collection = connect.collection;
             }
             request = newRequest(event, connect);
@@ -98,13 +98,17 @@ function summarize(request, session) {
         call.programs = programsIn(call);
         call.failure = failureOf(call);
     });
-    request.guideFiles = tally(
+    request.skillsFiles = tally(
         calls.flatMap((call) =>
             call.places
                 .filter(
-                    (one) => one.place === "guide" && /\.\w+$/.test(one.name),
+                    (one) =>
+                        one.place === "assistant-skills" &&
+                        /\.\w+$/.test(one.name),
                 )
-                .map((one) => one.name.replace(/^.*?assistant\//i, "")),
+                .map((one) =>
+                    one.name.replace(/^.*?assistant(?:-skills)?\//i, ""),
+                ),
         ),
     );
     request.interrupted = request.events.some(
@@ -202,7 +206,7 @@ export function formatDigest(session, { id, afterLine = 0, subagents = [] }) {
         `Transcript: ${session.file} (${session.lines} lines)`,
         `Worked in: ${session.cwd}`,
         `Model: ${[...session.models].join(", ")}`,
-        `Guide: ${session.guideFolders.at(-1) ?? "none"}`,
+        `assistant-skills: ${session.skillsFolders.at(-1) ?? "none"}`,
         `Collection: ${session.collection ?? "none"}`,
         `Last activity: ${stamp(session.lastTime)}`,
     );
@@ -270,7 +274,7 @@ function formatRequest(request, number) {
         out.push("", "**The person:** " + clip(request.text, 2500));
     section(
         out,
-        "Outside the guide, the collection and the AI's own folder",
+        "Outside assistant-skills, the collection and the AI's own folder",
         outside(request),
     );
     section(
@@ -311,8 +315,8 @@ function formatRequest(request, number) {
     section(out, "Questions to the person", request.questions);
     section(
         out,
-        "Of the guide, named in calls",
-        request.guideFiles.map(([name, times]) =>
+        "Of assistant-skills, named in calls",
+        request.skillsFiles.map(([name, times]) =>
             times > 1 ? `${name} (${times} times)` : name,
         ),
     );
@@ -346,7 +350,7 @@ function outside(request) {
     };
     return request.calls.flatMap((call) => {
         const paths = call.places.filter(
-            (one) => !["guide", "books", "own"].includes(one.place),
+            (one) => !["assistant-skills", "books", "own"].includes(one.place),
         );
         if (!paths.length) return [];
         const byPlace = Map.groupBy(paths, (one) => one.place);
@@ -393,7 +397,8 @@ function brief(call, session) {
             name,
         );
     };
-    for (const folder of session.guideFolders) shorten(folder, "<guide>");
+    for (const folder of session.skillsFolders)
+        shorten(folder, "<assistant-skills>");
     shorten(session.collection, "<collection>");
     return `${call.tool}: ${line}`;
 }

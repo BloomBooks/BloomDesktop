@@ -1,6 +1,6 @@
 // Puts the two programs that the Assistant needs into DistFiles, from where they go into the installer:
-//   DistFiles/node/     runs the tools of the guide (assistant/tools)
-//   DistFiles/git/      keeps the copies of the person's books (assistant/tools/snapshot)
+//   DistFiles/node/     runs the Assistant's tools (assistant-skills/tools)
+//   DistFiles/git/      keeps the copies of the person's books (assistant-skills/tools/snapshot)
 // init.sh and the installer build run it. It downloads nothing when the right versions are there already.
 //
 // Of Git we take only git.exe and the libraries that it loads, 8 MB of 120. That is enough for the commands
@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// To change a version, change its url and its hash, and run the tests of assistant/tools/snapshot with
+// To change a version, change its url and its hash, and run the tests of assistant-skills/tools/snapshot with
 // BLOOM_ASSISTANT_GIT set to the new git.exe.
 const kNode = {
     url: "https://nodejs.org/dist/v24.20.0/win-x64/node.exe",

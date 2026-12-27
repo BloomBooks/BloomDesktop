@@ -1362,8 +1362,8 @@ namespace BloomTests.AiChat
 
         private Task<string> Ask(string text) => Post("send", new { text, images = new string[0] });
 
-        // Only the words that name the guide have this.
-        private const string kGuide = "SKILL.md";
+        // Only the words that name the first page to read have this.
+        private const string kFirstPage = "SKILL.md";
 
         [Test]
         public async Task ProgramIsReady_TheAiGetsNothing_UntilThePersonAsks_ThenAllInOneMessage()
@@ -1377,10 +1377,10 @@ namespace BloomTests.AiChat
             await Ask(kRequestText);
 
             var sent = _assistant.Asked.Single();
-            Assert.That(sent, Does.Contain(kGuide));
+            Assert.That(sent, Does.Contain(kFirstPage));
             Assert.That(
                 sent.Substring(
-                    sent.IndexOf(AssistantGuide.kLineBeforeRequest, StringComparison.Ordinal)
+                    sent.IndexOf(AssistantSkills.kLineBeforeRequest, StringComparison.Ordinal)
                 ),
                 Does.Contain("[In Bloom now:").And.EndsWith("\n\n" + kRequestText)
             );
@@ -1398,7 +1398,7 @@ namespace BloomTests.AiChat
             _api.LeaveConversation(kNoSnapshots, kNoBooks);
             LetProgramStart();
             await Ask("in a new chat");
-            Assert.That(_assistant.Asked.Last(), Does.Contain(kGuide));
+            Assert.That(_assistant.Asked.Last(), Does.Contain(kFirstPage));
         }
 
         [Test]
@@ -1413,7 +1413,7 @@ namespace BloomTests.AiChat
 
             Assert.That(
                 _assistant.Asked.Last(),
-                Does.Contain(kGuide).And.EndsWith("one").And.Not.Contains("two")
+                Does.Contain(kFirstPage).And.EndsWith("one").And.Not.Contains("two")
             );
             // It says that again after a change of its settings.
             _api.OnReady(_assistant);
@@ -1427,7 +1427,7 @@ namespace BloomTests.AiChat
         [TestCase(
             "I am reading",
             false,
-            TestName = "StoppedWhileTheAiReadTheGuide_IsToldToReadItFirst"
+            TestName = "StoppedWhileTheAiReadTheInstructions_IsToldToReadItFirst"
         )]
         public async Task StoppedDuringTheFirstRequest(string said, bool getsWordsAgain)
         {
@@ -1441,9 +1441,9 @@ namespace BloomTests.AiChat
 
             var sent = _assistant.Asked.Last();
             Assert.That(sent, Does.EndWith("something else"));
-            Assert.That(sent.Contains(kGuide), Is.EqualTo(getsWordsAgain));
+            Assert.That(sent.Contains(kFirstPage), Is.EqualTo(getsWordsAgain));
             Assert.That(
-                sent.Contains("If you have not read Bloom's guide yet"),
+                sent.Contains("If you have not read Bloom's instructions yet"),
                 Is.EqualTo(!getsWordsAgain)
             );
         }
@@ -2255,7 +2255,7 @@ namespace BloomTests.AiChat
 
                 var sent = _assistant.Asked.Last();
                 Assert.That(sent, Does.EndWith("And bigger"));
-                Assert.That(sent.Contains(kGuide), Is.EqualTo(!programHasTheConversation));
+                Assert.That(sent.Contains(kFirstPage), Is.EqualTo(!programHasTheConversation));
                 Assert.That(sent.Contains("It is blue"), Is.EqualTo(!programHasTheConversation));
                 Assert.That(
                     sent.Contains("I have opened this chat again"),

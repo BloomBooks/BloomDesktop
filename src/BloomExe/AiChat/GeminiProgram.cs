@@ -69,7 +69,7 @@ namespace Bloom.AiChat
         /// <summary>
         /// The arguments that start it as a server for a conversation. It gets a folder of ours for its
         /// settings, so that it works without the instructions, hooks and connections that the person set up for other
-        /// work, and with the permissions that Bloom's guide needs.
+        /// work, and with the permissions that the Assistant's skills need.
         /// </summary>
         internal static string[] GetArguments()
         {
@@ -77,15 +77,15 @@ namespace Bloom.AiChat
                 Folder,
                 new[]
                 {
-                    // The guide's tools talk to this Bloom.
+                    // The tools in assistant-skills talk to this Bloom.
                     "read_url(localhost)",
                     // The folders of the conversations.
                     $"write_file({AiChatApi.WorkFolders})",
-                    $"read_file({Path.GetDirectoryName(AssistantGuide.GuidePath)})",
+                    $"read_file({Path.GetDirectoryName(AssistantSkills.FirstPagePath)})",
                 }.Concat(
-                    AssistantGuide.NodePath == null
+                    AssistantSkills.NodePath == null
                         ? Array.Empty<string>()
-                        : new[] { $"read_file({Path.GetDirectoryName(AssistantGuide.NodePath)})" }
+                        : new[] { $"read_file({Path.GetDirectoryName(AssistantSkills.NodePath)})" }
                 )
             );
             return new[] { "acp", "--gemini-dir", Folder };

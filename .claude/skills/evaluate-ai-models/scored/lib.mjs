@@ -16,18 +16,18 @@ import {
     pictureUrl,
     rawText,
     readText,
-} from "../../../../assistant/tools/lib/books.mjs";
+} from "../../../../assistant-skills/tools/lib/books.mjs";
 import {
     fileNameFromUrl,
     readableText,
-} from "../../../../assistant/tools/compare/book-model.mjs";
+} from "../../../../assistant-skills/tools/compare/book-model.mjs";
 import {
     measureBook,
     openBook,
     withBrowser,
-} from "../../../../assistant/tools/pictures/browser.mjs";
+} from "../../../../assistant-skills/tools/pictures/browser.mjs";
 
-import { withCreditOf } from "../../../../assistant/tools/lib/pictures.mjs";
+import { withCreditOf } from "../../../../assistant-skills/tools/lib/pictures.mjs";
 
 export { openBook, readableText, withBrowser };
 

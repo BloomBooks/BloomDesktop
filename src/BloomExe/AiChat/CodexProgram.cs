@@ -111,7 +111,7 @@ namespace Bloom.AiChat
             {
                 kPreferredProtection,
                 kTable + ".extends=':workspace'",
-                // The guide's tools talk to this Bloom.
+                // The tools in assistant-skills talk to this Bloom.
                 kTable + ".network.enabled=true",
                 $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny'}}",
                 $"default_permissions='{kName}'",

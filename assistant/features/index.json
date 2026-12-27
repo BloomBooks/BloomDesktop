@@ -1,7 +1,0 @@
-{
-    "bloomVersion": "6.6",
-    "leftOut": {
-        "BasicPage": "no feature of its own: it exists for Bloom's unit tests",
-        "DeleteBook": "it exists for Bloom's unit tests. Deleting a book has an entry, delete-book, and needs no subscription"
-    }
-}

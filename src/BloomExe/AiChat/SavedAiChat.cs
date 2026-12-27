@@ -8,12 +8,12 @@ using SIL.Reporting;
 
 namespace Bloom.AiChat
 {
-    /// <summary>How far the AI of a conversation is with Bloom's own words, which tell it to read the guide.</summary>
+    /// <summary>How far the AI of a conversation is with Bloom's own words, which tell it to read assistant-skills.</summary>
     internal enum AiIntroduction
     {
         Needed,
 
-        // The AI has the words. It may have been stopped before it had read the guide.
+        // The AI has the words. It may have been stopped before it had read assistant-skills.
         Given,
         Read,
     }
