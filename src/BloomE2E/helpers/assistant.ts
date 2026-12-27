@@ -33,7 +33,7 @@ export async function openAssistant(page: Page): Promise<void> {
         await expect(claude, "nobody is signed in to Claude").toBeEnabled();
         await claude.click();
         // The settings stay until the person has seen which models there are.
-        const backToChat = page.getByTestId("ai-chat-settings-done");
+        const backToChat = page.getByTestId("ai-chat-back");
         await expect(messageBox(page).or(backToChat)).toBeVisible();
         if (await backToChat.isVisible()) await backToChat.click();
     }

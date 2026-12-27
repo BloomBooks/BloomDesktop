@@ -438,24 +438,26 @@ describe("going back to earlier chats", () => {
         ["undoing", true],
         ["idle", false],
         ["off", false],
-    ])("while the AI is %s, the arrow is off: %s", (status, isOff) => {
-        const { page } = showSidebar(status);
-        expect(find(page, "ai-chat-list-button")!.disabled).toBe(isOff);
-    });
-
-    it.each([true, false])(
-        "New chat in the list leaves the list, and starts one if the open one has begun: %s",
-        (hasBegun) => {
-            const { page, post } = showSidebar(
-                "idle",
-                hasBegun ? undefined : [],
-            );
-            act(() => find(page, "ai-chat-list-button")!.click());
-            act(() => find(page, "ai-chat-new")!.click());
-            expect(post.mock.calls).toEqual(hasBegun ? [["aiChat/start"]] : []);
-            expect(find(page, "ai-chat-list")).toBeNull();
+    ])(
+        "while the AI is %s, the button for the list is off: %s",
+        (status, isOff) => {
+            const { page } = showSidebar(status);
+            expect(find(page, "ai-chat-list-button")!.disabled).toBe(isOff);
         },
     );
+
+    it("goes back to the open chat from the list", () => {
+        const { page, post, postJson } = showSidebar("idle");
+        act(() => find(page, "ai-chat-list-button")!.click());
+        expect(find(page, "ai-chat-list")).not.toBeNull();
+
+        act(() => find(page, "ai-chat-back")!.click());
+
+        expect(find(page, "ai-chat-list")).toBeNull();
+        expect(find(page, "ai-chat-title")!.textContent).toBe("Blue cat");
+        expect(post).not.toHaveBeenCalled();
+        expect(postJson).not.toHaveBeenCalled();
+    });
 
     it.each([
         [59 * 1000, "just now"],
@@ -592,7 +594,7 @@ describe("AiChatSidebar's settings", () => {
         ]);
         expect(find("ai-chat-messages")).toBeNull();
 
-        click("ai-chat-settings-done");
+        click("ai-chat-back");
         expect(hasBadge()).toBe(true);
         expect(find("ai-chat-messages")).not.toBeNull();
         expect(find("ai-chat-settings")).not.toBeNull();
