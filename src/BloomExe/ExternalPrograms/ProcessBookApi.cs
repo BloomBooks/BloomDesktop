@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.CollectionTab;
@@ -189,7 +190,9 @@ namespace Bloom.ExternalPrograms
                     return;
                 }
 
-                var whyNot = WhyNotProcessBookNow(folderPath, id);
+                var whyNot =
+                    WhyNotProcessLockedBook(_bookLocks, folderPath, id, (string)data["chat"])
+                    ?? WhyNotProcessBookNow(folderPath, id);
                 if (whyNot != null)
                 {
                     request.Failed(whyNot);
@@ -249,6 +252,26 @@ namespace Bloom.ExternalPrograms
             _ = System.Threading.Tasks.Task.Run(() =>
                 RunProcessBookJob(jobId, folderPath, id, fitImageTextSplits)
             );
+        }
+
+        /// <summary>
+        /// Why process-book must not process this book, if another AI than the caller's has it locked, or null. That AI may
+        /// have written half of its change. The caller has us read the book again afterwards, which would end the lock.
+        /// </summary>
+        /// <param name="chatId">see BookLock</param>
+        internal static string WhyNotProcessLockedBook(
+            BookLocks bookLocks,
+            string folderPath,
+            string id,
+            string chatId
+        )
+        {
+            // By the folder, because a copy of a locked book can have the same id.
+            if (!string.IsNullOrEmpty(folderPath))
+                id = bookLocks.All.FirstOrDefault(l => AreSameFolder(l.FolderPath, folderPath))?.Id;
+            return id != null && bookLocks.IsLockedByAnother(id, null, chatId)
+                ? "Another AI is changing this book at this moment. Leave it alone, and tell the person."
+                : null;
         }
 
         /// <summary>
@@ -325,7 +348,8 @@ namespace Bloom.ExternalPrograms
         {
             if (isSelectedBook && tab == WorkspaceTab.edit)
                 return "This book is open in Bloom's Edit tab. Ask the person to click Bloom's Collection tab, then try again. "
-                    + "If you have already changed the book's files, first use external/update-book, or Bloom will save its older copy over your changes when the person leaves the Edit tab.";
+                    + "But if you have already changed the book's files, Bloom would save its older copy over your changes when the person leaves the Edit tab. "
+                    + "If you locked the book (external/lock-book) before you changed it, use external/update-book now. If you did not, lock it first, make your changes again in the files as they are then, and use external/update-book.";
             if (isSelectedBook && tab == WorkspaceTab.publish)
                 return "This book is open in Bloom's Publish tab. Ask the person to click Bloom's Collection tab, then try again.";
             if (otherWork != null)

@@ -41,12 +41,14 @@ namespace Bloom.ExternalPrograms
             _editingModel = editingModel;
             _bookSelection = bookSelection;
             _bookLocks.Changed += OnChanged;
+            _bookLocks.MustReadAgain += OnMustReadAgain;
+            _bookLocks.RunRelease = SoonOnUiThread;
         }
 
         /// <summary>Register the endpoints.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            // POST {paths, processId?} before an AI changes some books in the open collection. On
+            // POST {paths, chat?, processId?} before an AI changes some books in the open collection. On
             // the UI thread because it saves the page that is open. external/update-book ends the lock.
             // Replies {books: [{bookFolder, newBookFolder}]}, since saving can rename a book's folder.
             apiHandler.RegisterEndpointHandler(
@@ -56,7 +58,7 @@ namespace Bloom.ExternalPrograms
                 requiresSync: false
             );
             // POST the id of a locked book to have it back. The lock ends on the UI thread, where nothing can
-            // save Bloom's old copy before we have read the book again.
+            // save Bloom's old copy before we have read the book again. The Assistant's AI has to stop first.
             apiHandler
                 .RegisterEndpointHandler(
                     "bookLock/takeBack",
@@ -85,7 +87,12 @@ namespace Bloom.ExternalPrograms
                     request.Failed("external/lock-book requires the 'paths' of the books");
                     return;
                 }
-                whyNot = LockBooks(paths.Values<string>(), (int?)data["processId"], out books);
+                whyNot = LockBooks(
+                    paths.Values<string>(),
+                    (string)data["chat"],
+                    (int?)data["processId"],
+                    out books
+                );
             }
             catch (Exception e)
             {
@@ -109,19 +116,30 @@ namespace Bloom.ExternalPrograms
                 );
         }
 
+        /// <summary>What an AI hears that the person has stopped.</summary>
+        internal const string kStopped =
+            "The person has stopped you. Do not change any books until they ask for something again.";
+
+        /// <summary>Part of what an AI hears about a book that stays unlockable until the person selects another.</summary>
+        internal const string kIsCopyOfSelected = "is a copy of the one that is selected in Bloom";
+
         /// <summary>
         /// Lock some books, after saving what the person typed. Call it on the UI thread. Returns null, or
         /// why we did not, in words for an AI.
         /// </summary>
-        /// <param name="processId">see BookLocks.Lock</param>
+        /// <param name="chatId">see BookLock</param>
+        /// <param name="processId">see BookLock</param>
         /// <param name="locked">the folders that we were asked for, and what they are called now</param>
         internal string LockBooks(
             IEnumerable<string> folders,
+            string chatId,
             int? processId,
             out List<(string id, string asked, string folder)> locked
         )
         {
             locked = new List<(string id, string asked, string folder)>();
+            if (!_bookLocks.MayLock(chatId))
+                return kStopped;
             if (_collectionModel.IsEditableCollectionATeamCollection)
                 return "Using an AI to change the books of a Team Collection does not work yet.";
             if (_processBookApi.IsFinishingABook)
@@ -142,8 +160,8 @@ namespace Bloom.ExternalPrograms
                     return "There is no book at " + folder;
                 // Locks go by id, so this one would keep Bloom from saving what the person types in the original.
                 if (!isSelected && id == selected?.ID && Directory.Exists(selected.FolderPath))
-                    return $"The book in {folder} is a copy of the one that is selected in Bloom, {selected.FolderPath}, with the same id. Bloom does not have the copy open, so you can change it without a lock.";
-                if (_bookLocks.IsLockedByAnother(id, processId))
+                    return $"The book in {folder} {kIsCopyOfSelected}, {selected.FolderPath}, with the same id. Bloom does not have the copy open, so you can change it without a lock.";
+                if (_bookLocks.IsLockedByAnother(id, processId, chatId))
                     return $"Another AI is changing the book in {folder} at this moment. Do not change it, and tell the person.";
                 if (isSelected)
                 {
@@ -157,8 +175,9 @@ namespace Bloom.ExternalPrograms
                 }
                 locked.Add((id, asked, folder));
             }
-            _bookLocks.Lock(locked.Select(b => b.id), processId);
-            return null;
+            return _bookLocks.Lock(locked.Select(b => (b.id, b.folder)), processId, chatId)
+                ? null
+                : kStopped;
         }
 
         /// <summary>
@@ -182,14 +201,11 @@ namespace Bloom.ExternalPrograms
         /// <summary>
         /// Tell Bloom's pages and tabs that the selected book has been locked, or that its lock has ended. This
         /// waits for its turn on the UI thread, so that a page can be typed on again only when the book has
-        /// been read again. Nothing happens if Bloom's window is gone.
+        /// been read again.
         /// </summary>
         private void OnChanged(string id)
         {
-            var shell = Shell.GetShellOrNull();
-            if (shell == null || shell.IsDisposed || !shell.IsHandleCreated)
-                return;
-            shell.BeginInvoke(() =>
+            SoonOnUiThread(() =>
             {
                 // This is how a change of whether the book can be saved reaches the pages, tabs, menus and
                 // buttons. It makes the selected book's thumbnail again, among other things, so other books
@@ -199,7 +215,37 @@ namespace Bloom.ExternalPrograms
             });
         }
 
+        /// <summary>
+        /// Do something when its turn comes on the UI thread. Nothing happens if Bloom's window is gone.
+        /// </summary>
+        private static void SoonOnUiThread(Action action)
+        {
+            var shell = Shell.GetShellOrNull();
+            if (shell != null && !shell.IsDisposed && shell.IsHandleCreated)
+                shell.BeginInvoke(action);
+        }
+
+        /// <summary>
+        /// The Assistant's AI stopped without having Bloom read these books again, and may have changed them.
+        /// </summary>
+        private void OnMustReadAgain(IReadOnlyList<string> ids)
+        {
+            // Reading a book, for its thumbnail, takes too long for hundreds of books. So of several, we read only the
+            // one that the person is looking at.
+            var selectedId = _collectionModel.GetSelectedBookOrNull()?.ID;
+            if (ids.Contains(selectedId))
+                _externalApi.ReadBookAgain(selectedId, keepPlace: true);
+            else if (ids.Count == 1)
+                _externalApi.ReadBookAgain(ids[0], keepPlace: true);
+            else
+                _collectionModel.ReloadEditableCollection();
+        }
+
         /// <summary>Stop reacting to changes, because the collection is closing.</summary>
-        public void Dispose() => _bookLocks.Changed -= OnChanged;
+        public void Dispose()
+        {
+            _bookLocks.Changed -= OnChanged;
+            _bookLocks.MustReadAgain -= OnMustReadAgain;
+        }
     }
 }

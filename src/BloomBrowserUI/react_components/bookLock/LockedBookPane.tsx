@@ -35,7 +35,13 @@ export const LockedBookPane: React.FunctionComponent<{
                 outline: none;
             `}
         >
-            {book.lockedByAi && <BookLockBar key={book.id} bookId={book.id!} />}
+            {book.lockedByAi && (
+                <BookLockBar
+                    key={book.id}
+                    bookId={book.id!}
+                    lockedBy={book.lockedBy}
+                />
+            )}
             <div
                 {...editingDisabledProps(isInert)}
                 css={css`

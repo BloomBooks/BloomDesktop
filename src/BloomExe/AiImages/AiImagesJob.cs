@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Bloom.CLI;
 using Newtonsoft.Json;
@@ -17,6 +18,19 @@ namespace Bloom.AiImages
         private AiImagesReply _reply;
 
         public readonly string Id = Guid.NewGuid().ToString("N");
+
+        /// <summary>See AiImagesRequest.Chat. Set it before Start.</summary>
+        public string ChatId;
+        private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+
+        /// <summary>
+        /// Stop, if the work is for the AI of this conversation. Pictures that are finished stay in the book's history.
+        /// </summary>
+        public void StopIfFor(string chatId)
+        {
+            if (ChatId != null && ChatId == chatId)
+                _stop.Cancel();
+        }
 
         /// <summary>Whether it has a reply yet.</summary>
         public bool IsRunning
@@ -56,6 +70,14 @@ namespace Bloom.AiImages
                 {
                     reply = await work();
                 }
+                catch (OperationCanceledException)
+                {
+                    reply = new AiImagesReply
+                    {
+                        Error =
+                            "The person has stopped you. The pictures that were finished are in the book's history.",
+                    };
+                }
                 catch (Exception e)
                 {
                     reply = AiImageRuns.MakeErrorReply(e);
@@ -73,8 +95,19 @@ namespace Bloom.AiImages
         {
             using var requestFile = TempFile.WithExtension(".json");
             RobustFile.WriteAllText(requestFile.Path, JsonConvert.SerializeObject(request));
-            return ReadReply(await ChildBloom.Run("aiImages", requestFile.Path, NoteProgress));
+            return ReadReply(
+                await RunBloom("aiImages", requestFile.Path, NoteProgress, _stop.Token)
+            );
         }
+
+        // Tests replace this, which starts Bloom.
+        internal Func<
+            string,
+            string,
+            Action<string>,
+            CancellationToken,
+            Task<ChildBloom.Result>
+        > RunBloom = ChildBloom.Run;
 
         /// <summary>
         /// Keep what a line such as "progress 3/12" says, for the status.

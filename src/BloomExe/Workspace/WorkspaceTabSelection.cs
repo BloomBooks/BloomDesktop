@@ -43,8 +43,19 @@ namespace Bloom.Workspace
         public string PathInTab { get; set; }
 
         /// <summary>
-        /// Where in Bloom the user is, such as "collection", "edit" or "publish/epub".
+        /// Where in Bloom the user is, such as "collection", "edit" or "publish/epub". The front end's request
+        /// that sets PathInTab can arrive after the user has left the Publish tab, so it counts only in that tab.
         /// </summary>
-        public string Path => PathInTab == null ? ActiveTab.ToString() : $"{ActiveTab}/{PathInTab}";
+        public string Path
+        {
+            get
+            {
+                var tab = ActiveTab;
+                var tool = PathInTab;
+                return tab == WorkspaceTab.publish && tool != null
+                    ? $"{tab}/{tool}"
+                    : tab.ToString();
+            }
+        }
     }
 }

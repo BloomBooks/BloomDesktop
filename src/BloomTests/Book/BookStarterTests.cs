@@ -221,7 +221,7 @@ namespace BloomTests.Book
             BookLocks.Current = locks;
             try
             {
-                locks.Lock(new[] { book.ID });
+                locks.Lock(new[] { (book.ID, book.FolderPath) });
                 Assert.That(book.IsSaveable, Is.False);
             }
             finally
