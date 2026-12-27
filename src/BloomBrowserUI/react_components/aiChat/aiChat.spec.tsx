@@ -1690,6 +1690,23 @@ describe("what the person has typed and not sent", () => {
         );
     });
 
+    it("takes back what no AI got also while it shows", () => {
+        const page = show(<AiChatComposer status="off" />);
+        type(page, "and bigger");
+        act(() =>
+            root!.render(
+                <AiChatComposer
+                    status="starting"
+                    unsent={{ id: "b", text: "Make it blue", images: [] }}
+                />,
+            ),
+        );
+        expect(page.querySelector("textarea")!.value).toBe(
+            "Make it blue\n\nand bigger",
+        );
+        type(page, "");
+    });
+
     it.each([true, false])(
         "comes back if Bloom refuses it after the composer has gone (another has come already: %s)",
         async (anotherHasCome) => {

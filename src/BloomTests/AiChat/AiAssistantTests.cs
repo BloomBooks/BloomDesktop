@@ -315,6 +315,33 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public void Gemini_OpensAnOldConversation_WithoutRepeatingItsId_SendsTheMessage()
+        {
+            _gemini.SessionId = "s1";
+            _gemini.Send("hello", new string[0]);
+            _gemini.Receive(
+                "{id:1,result:{models:{availableModels:[{modelId:'big-low'}]},"
+                    + "configOptions:[{id:'model',currentValue:'big',options:[{value:'big',name:'Big'}]}]}}"
+            );
+            // The mode, the model and the level.
+            for (var i = 0; i < 3; i++)
+                _gemini.Receive("{id:2,result:{}}");
+            Assert.That(
+                (string)_gemini.GetWritten("session/prompt").Single()["sessionId"],
+                Is.EqualTo("s1")
+            );
+            Assert.That(_gemini.SessionId, Is.EqualTo("s1"));
+        }
+
+        [Test]
+        public void Claude_ModelWithoutLevelsOfThinking_StartsWithoutOne()
+        {
+            Assert.That(_claude.Arguments, Has.Some.EqualTo("--effort"), "sanity check");
+            _claude.Use("opus", null);
+            Assert.That(_claude.Arguments, Has.None.EqualTo("--effort").And.None.Null);
+        }
+
+        [Test]
         public void ProgramUsesItsIdsAgain_InAnOldConversation_TheyAreOtherMessages()
         {
             using var later = new CodexForTest(_listener);
@@ -672,6 +699,24 @@ namespace BloomTests.AiChat
             _codex.Send("something else", new string[0]);
             _codex.Receive("{method:'turn/started',params:{turn:{id:'two'}}}");
             Assert.That((string)_codex.Written.Last()["method"], Is.EqualTo("turn/start"));
+        }
+
+        [Test]
+        public void Codex_RefusesToStop_TheNextTurnGoesOn()
+        {
+            _codex.Receive("{id:1,result:{thread:{id:'t'}}}");
+            _codex.Send("do it", new string[0]);
+            _codex.Receive("{method:'turn/started',params:{turn:{id:'one'}}}");
+            _codex.Interrupt();
+            var interrupt = _codex.Written.Last();
+            Assert.That((string)interrupt["method"], Is.EqualTo("turn/interrupt"), "sanity check");
+            _codex.Receive("{method:'turn/completed',params:{turn:{status:'completed'}}}");
+            _codex.Send("something else", new string[0]);
+            Assert.That(_listener.Problems.Count, Is.EqualTo(1), "sanity check");
+
+            _codex.Receive($"{{id:{interrupt["id"]},error:{{code:1,message:'no such turn'}}}}");
+
+            Assert.That(_listener.Problems.Count, Is.EqualTo(1));
         }
 
         private class OpenRouterForTest : OpenRouterAssistant

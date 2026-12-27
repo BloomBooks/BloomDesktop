@@ -64,12 +64,13 @@ namespace Bloom.AiChat
                 "stdio",
                 "--model",
                 Model,
-                "--effort",
-                Thinking,
                 "--add-dir",
                 Path.GetDirectoryName(ConnectMyAi.GuidePath),
                 workFolder,
             };
+            // Some models have no levels.
+            if (Thinking != null)
+                arguments.AddRange(new[] { "--effort", Thinking });
             if (SessionId != null)
                 arguments.AddRange(new[] { "--resume", SessionId });
             return arguments;

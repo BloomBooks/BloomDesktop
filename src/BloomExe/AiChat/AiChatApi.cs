@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Api;
@@ -173,7 +175,8 @@ namespace Bloom.AiChat
         // When the person last asked for something in this chat.
         private DateTime _lastUsed;
 
-        // Something that happened outside of the conversation, to tell the AI with the next message.
+        // Something that happened outside of the conversation, to tell the AI with the next message. We keep it until the AI
+        // has answered, because a message that the person stops may not have reached the AI.
         private string _noteForAi = "";
 
         // Called by autofac, which creates the one instance and registers it with the server.
@@ -240,7 +243,17 @@ namespace Bloom.AiChat
             // after the person has turned the feature off.
             var isTurnedOn = IsTurnedOn;
             if (isTurnedOn && RobustFile.Exists(UnsentFile))
-                _unsent = JToken.Parse(RobustFile.ReadAllText(UnsentFile)) as JObject;
+            {
+                try
+                {
+                    _unsent = JToken.Parse(RobustFile.ReadAllText(UnsentFile)) as JObject;
+                }
+                catch (JsonException e)
+                {
+                    // Bloom or Windows was cut off while it wrote.
+                    Logger.WriteEvent("AI chat could not read the unsent text: {0}", e.GetType());
+                }
+            }
             // None of these needs the API lock, and an AI at work calls the API itself.
             void Register(string name, EndpointHandler handler, bool onUiThread = false)
             {
@@ -897,6 +910,9 @@ namespace Bloom.AiChat
                     return;
                 }
                 _isChangingConversation = true;
+                // The AI had ended before it got what waits. The same chat goes on with that (see LeaveConversation).
+                if (_status == "off" && saved?.Folder != _workFolder)
+                    GiveBackWhatWaits();
                 wasWorking = _status == "working";
                 // From now on, nothing is sent to the old AI.
                 SetStatus("starting");
@@ -1066,11 +1082,23 @@ namespace Bloom.AiChat
             }.Save();
         }
 
-        // Holds _unsent. There is one for each collection.
+        // Holds _unsent. There is one for each collection, also when two have folders with the same name in different places.
         private string UnsentFile =>
             Path.Combine(
                 WorkFolders,
-                $"unsent in {Path.GetFileName(_collectionSettings.FolderPath)}.json"
+                "unsent in "
+                    + Path.GetFileName(_collectionSettings.FolderPath)
+                    + " "
+                    + Convert.ToHexString(
+                        SHA256.HashData(
+                            Encoding.UTF8.GetBytes(
+                                _collectionSettings.FolderPath?.ToLowerInvariant() ?? ""
+                            )
+                        ),
+                        0,
+                        4
+                    )
+                    + ".json"
             );
 
         /// <summary>Change _unsent, also in its file. Call it inside the lock.</summary>
@@ -1103,7 +1131,9 @@ namespace Bloom.AiChat
             _name = next?.name;
             _lastUsed = next?.lastUsed ?? default;
             _latestReply = null;
-            _waiting.Clear();
+            // When the AI has ended, the person starts the same chat again, which still shows what they said.
+            if (next == null || next.Folder != _workFolder)
+                _waiting.Clear();
             _noteForAi = "";
             SendToSidebar(
                 "conversationStarted",
@@ -1209,7 +1239,6 @@ namespace Bloom.AiChat
             _latestReply = null;
             _requests.Begin(DescribeRequest(next.typed, next.images.Count));
             _assistant.Send(Introduce() + _noteForAi + next.text, next.images);
-            _noteForAi = "";
         }
 
         /// <summary>What Bloom has to say to the AI before the next request, so that it reads the guide.</summary>
@@ -1555,6 +1584,7 @@ namespace Bloom.AiChat
                 {
                     if (_introduction == AiIntroduction.Needed)
                         _introduction = AiIntroduction.Given;
+                    _noteForAi = "";
                     var text = AiChatAnalytics.RemoveLinesForBloom(
                         textSoFar,
                         out var helped,
@@ -1639,7 +1669,10 @@ namespace Bloom.AiChat
                     else
                         NoteSignedIn(from.Program.Id, true);
                     if (problem == null && !_wasStopped)
+                    {
                         _introduction = AiIntroduction.Read;
+                        _noteForAi = "";
+                    }
                     if (
                         _requests.IsRequestUnderway
                         && problem == null
@@ -1773,7 +1806,8 @@ namespace Bloom.AiChat
                 {
                     from.Dispose();
                     _assistant = null;
-                    var program = ChosenProgram;
+                    // An old chat goes on with its own AI, which need not be the one that the person chose.
+                    var program = from.Program;
                     // Then the settings show the account as one that cannot be used.
                     foreach (
                         var account in KnownDescriptions
@@ -1804,22 +1838,32 @@ namespace Bloom.AiChat
         )
         {
             _notice = why;
-            if (_waiting.Any())
-                SetUnsent(
-                    new JObject
-                    {
-                        ["id"] = Guid.NewGuid().ToString(),
-                        ["text"] = string.Join("\n\n", _waiting.Select(w => w.typed)),
-                        ["images"] = new JArray(
-                            _waiting.SelectMany(w => w.images).Select(ReadPastedImage)
-                        ),
-                    }
-                );
+            GiveBackWhatWaits();
             Settings.Default.AiChatAssistant = "";
             Settings.Default.Save();
             LeaveConversation(snapshots, unfinished);
             SetModels(new List<AiModel>());
             SetStatus("off");
+        }
+
+        /// <summary>
+        /// Have the box for messages show again what the person said and no AI got. Call it inside the lock.
+        /// </summary>
+        private void GiveBackWhatWaits()
+        {
+            if (!_waiting.Any())
+                return;
+            SetUnsent(
+                new JObject
+                {
+                    ["id"] = Guid.NewGuid().ToString(),
+                    ["text"] = string.Join("\n\n", _waiting.Select(w => w.typed)),
+                    ["images"] = new JArray(
+                        _waiting.SelectMany(w => w.images).Select(ReadPastedImage)
+                    ),
+                }
+            );
+            _waiting.Clear();
         }
 
         private void SetModels(List<AiModel> models)

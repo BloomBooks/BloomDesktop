@@ -872,7 +872,9 @@ namespace BloomTests.AiChat
             var original = Settings.Default.AiChatAssistant;
             try
             {
-                Settings.Default.AiChatAssistant = "codex";
+                // An old chat goes on with its own AI.
+                Settings.Default.AiChatAssistant = "gemini";
+                _api.AssistantForTests = _assistant = new FakeAssistant("codex");
                 var got = CatchWhatTheSidebarGets();
                 _api.OnNoGoodModel(_assistant);
 
@@ -1445,6 +1447,30 @@ namespace BloomTests.AiChat
                 Is.EqualTo(!getsWordsAgain)
             );
         }
+
+        [TestCase(null, true)]
+        [TestCase("I see", false)]
+        public Task Stop_TheNoteForTheAiGoesWithTheNextMessage_UnlessItHasAnswered(
+            string said,
+            bool expected
+        ) =>
+            WithSavedChats(async collection =>
+            {
+                const string kNote = "I have opened this chat again";
+                await AskAndAnswer("Make it blue", "It is blue");
+                await RestartBloom(collection);
+                await Ask("And bigger");
+                Assert.That(_assistant.Asked.Last(), Does.Contain(kNote), "sanity check");
+                if (said != null)
+                    _api.OnText(_assistant, "a", said);
+                await Request("stop", HttpMethods.Post);
+                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+                await Ask("something else");
+
+                Assert.That(_assistant.Asked.Last(), Does.EndWith("something else"));
+                Assert.That(_assistant.Asked.Last().Contains(kNote), Is.EqualTo(expected));
+            });
 
         [Test]
         public Task Send_WhileAnotherConversationBegins_TheSidebarKeepsTheMessage() =>
@@ -2314,6 +2340,61 @@ namespace BloomTests.AiChat
                 );
             });
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public Task ProgramOfTheAiExits_WhatStillWaited_GoesToTheAiOfTheSameChat_OrBackIntoTheBox(
+            bool sameChat
+        ) =>
+            WithSavedChats(async collection =>
+            {
+                await Ask("Make it blue");
+                await Ask("And bigger");
+                _api.EndChat(_assistant, "it crashed", kNoSnapshots, kNoBooks);
+
+                if (sameChat)
+                    await OpenChat(null);
+                else
+                {
+                    await Request("start", HttpMethods.Post);
+                    _api.OnReady(_assistant);
+                }
+
+                Assert.That(_made.Count, Is.EqualTo(2), "sanity check");
+                Assert.That(
+                    _assistant.Asked.Count(a => a.EndsWith("And bigger", StringComparison.Ordinal)),
+                    Is.EqualTo(sameChat ? 1 : 0)
+                );
+                Assert.That(
+                    (string)(await GetConversation()).SelectToken("unsent.text"),
+                    Is.EqualTo(sameChat ? null : "And bigger")
+                );
+            });
+
+        [Test]
+        public Task DamagedFiles_AreSkipped() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                await Post(
+                    "unsent",
+                    new
+                    {
+                        id = "u",
+                        text = "And big",
+                        images = new string[0],
+                    }
+                );
+                var unsent = Directory.GetFiles(AiChatApi.WorkFolders, "unsent in *").Single();
+                File.WriteAllText(unsent, "{\"id\": ");
+                var damaged = Path.Combine(AiChatApi.WorkFolders, "damaged");
+                Directory.CreateDirectory(damaged);
+                File.WriteAllText(Path.Combine(damaged, "chat.json"), "");
+
+                await RestartBloom(collection);
+
+                Assert.That(await GetTexts(), Is.EqualTo(new[] { "Make it blue", "It is blue" }));
+            });
+
         [Test]
         public Task Restart_WhileTheAiWaitsForPermission_ItWasRefused() =>
             WithSavedChats(async collection =>
@@ -2341,6 +2422,9 @@ namespace BloomTests.AiChat
                 );
 
                 await RestartBloom(Path.Combine(Path.GetDirectoryName(collection), "plants"));
+                Assert.That(await GetUnsent(), Is.Null);
+                // Another with the same name.
+                await RestartBloom(Path.Combine(collection, "animals"));
                 Assert.That(await GetUnsent(), Is.Null);
                 await RestartBloom(collection);
                 Assert.That(await GetUnsent(), Is.EqualTo("Make it bl"));

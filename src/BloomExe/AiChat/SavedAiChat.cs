@@ -87,6 +87,9 @@ namespace Bloom.AiChat
                 Logger.WriteEvent("AI chat could not read a saved chat: {0}", e.GetType());
                 return null;
             }
+            // An empty file has no chat in it.
+            if (chat?.messages == null)
+                return null;
             chat.Folder = folder;
             // Bloom can have closed in the middle of these.
             foreach (var message in chat.messages)
