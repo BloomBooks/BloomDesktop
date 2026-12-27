@@ -64,9 +64,9 @@ has. Notes for us belong in this file or in a comment in the code.
 1. Copy a collection to a place outside your real ones, and use only the copy.
 2. Start Claude Code, or the Code tab of Claude Desktop, in a folder that is **not** the BloomDesktop repo, where it
    would read our developer instructions too.
-3. Paste the words that "Copy prompt" gives, behind the gear in Bloom's Assistant tab. (The tab shows once Assistant is ticked in
-   Settings > Experimental.) To
-   try it as most people will use it, talk in the Assistant tab instead of steps 2 and 3.
+3. Paste the words that "Copy prompt" gives, behind the gear in Bloom's Assistant tab. (The tab shows once AI Assistant
+   is ticked in Settings > Experimental.) To try it as most people will use it, talk in the Assistant tab instead of
+   steps 2 and 3.
 4. Ask in a user's words: "I have all these blank strips between the pictures and the text in my books. Take them out."
 5. Notice where it was wrong or slow, or talked like a programmer. Fix the page that should have told it, and try again
    in a new conversation.

@@ -279,6 +279,40 @@ test("undoing a renamed book leaves one copy of it, with its history", () => {
     assert.equal(read("Cat/history.db"), "history");
 });
 
+test(
+    "undoing a new name that differs only in capital letters keeps the book's history",
+    { skip: process.platform !== "win32" && "these are two folders here" },
+    () => {
+        makeBook("the lost dog");
+        write("the lost dog/history.db", "history");
+        write("the lost dog/TeamCollection.status", "status");
+        take(collection, "before");
+        for (const end of ["", "/the lost dog.htm"])
+            fs.renameSync(
+                path.join(collection, `the lost dog${end}`),
+                path.join(
+                    collection,
+                    `the lost dog${end}`.replace(/[^/]+$/, "The Lost Dog") +
+                        path.extname(end),
+                ),
+            );
+        done(collection, "gave it a title");
+        restore(collection, 1);
+        assert.ok(fs.readdirSync(collection).includes("the lost dog"));
+        assert.deepEqual(
+            fs.readdirSync(path.join(collection, "the lost dog")).sort(),
+            [
+                "TeamCollection.status",
+                "audio",
+                "history.db",
+                "meta.json",
+                "the lost dog.htm",
+            ],
+        );
+        assert.equal(read("the lost dog/history.db"), "history");
+    },
+);
+
 test("undoing a renamed book also removes the empty folders that Bloom made in it", () => {
     take(collection, "before");
     fs.renameSync(
@@ -792,6 +826,15 @@ for (const [what, kind, edit] of [
             editCat(
                 '<img src="cat.jpg" style="',
                 '<img src="cat.jpg" style="left: -40px; top: -10px; width: 300px;',
+            ),
+    ],
+    [
+        "a picture by flipping it",
+        "pictures",
+        () =>
+            editCat(
+                '<img src="cat.jpg" style="',
+                '<img src="cat.jpg" style="transform: scale(-1, 1);',
             ),
     ],
     [

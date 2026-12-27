@@ -11,7 +11,7 @@ import { crc32 } from "./crc32.mjs";
 
 // ---- the parts of a file ----
 
-const isPng = (b) => b.length > 8 && b.readUInt32BE(0) === 0x89504e47;
+export const isPng = (b) => b.length > 8 && b.readUInt32BE(0) === 0x89504e47;
 const isJpeg = (b) => b.length > 4 && b[0] === 0xff && b[1] === 0xd8;
 
 function pngChunks(png) {

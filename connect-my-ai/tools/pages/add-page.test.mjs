@@ -19,7 +19,7 @@ const kStyles =
 /** Bloom's "browser" folder with one template book that has a game for each orientation. */
 function makeBrowser(root) {
     const game = (id, orientation) =>
-        `<div class="bloom-page numberedPage" id="${id}" data-page="extra" data-feature="game" data-tool-id="game" data-pagelineage="old" data-initial-page-orientation="${orientation}" data-correct-sound="yes.webm"><div class="pageLabel" lang="en">
+        `<div class="bloom-page numberedPage" id="${id}" data-page="extra" data-page-number="2" data-feature="game" data-tool-id="game" data-pagelineage="old" data-initial-page-orientation="${orientation}" data-correct-sound="yes.webm"><div class="pageLabel" lang="en">
             Order  Words</div><div class="pageDescription" lang="en">Sort them</div><div class="marginBox"><img id="i1" src="smile%20big.gif"></img><div class="bloom-editable Header-style" lang="en"><p>Hi</p></div></div></div>`;
     const browser = path.join(root, "browser");
     const folder = path.join(browser, "templates/template books/Games");
@@ -72,6 +72,7 @@ test("the page gets a new id, the book's size, and all that it needs", (t) => {
     assert.match(done.ids[0], /^[\da-f-]{36}$/);
     assert.ok(has(added, "A5Portrait"));
     assert.equal(attr(added, "data-page"), "");
+    assert.equal(attr(added, "data-page-number"), undefined);
     assert.equal(attr(added, "data-pagelineage"), "old;tall");
     assert.notEqual(
         attr(all(added, (n) => n.tagName === "img")[0], "id"),

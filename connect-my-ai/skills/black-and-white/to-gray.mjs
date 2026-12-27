@@ -26,6 +26,7 @@ import {
 } from "../../tools/lib/command.mjs";
 import { findGm } from "../../tools/lib/installed-bloom.mjs";
 import {
+    isPng,
     pictureSize,
     readPictures,
     withCreditOf,
@@ -75,11 +76,22 @@ function makeGray(gm, original, extension, { mix, level }) {
     };
     try {
         const [from, to] = [`in${extension}`, `out${extension}`];
-        const onWhite = ["convert", from, "-background", "white", "-flatten"];
+        // Of a PNG with clear parts, the colors become gray without them, and the last step puts them back.
+        const hasClearParts =
+            extension === ".png" &&
+            isPng(original) &&
+            ([4, 6].includes(original[25]) || original.includes("tRNS"));
+        const opaque = [
+            "convert",
+            from,
+            ...(hasClearParts
+                ? ["+matte"]
+                : ["-background", "white", "-flatten"]),
+        ];
         fs.writeFileSync(path.join(work, from), original);
         // The third channel of HWB is the darkness of the brightest color.
         run(
-            ...onWhite,
+            ...opaque,
             "-colorspace",
             "HWB",
             "-channel",
@@ -88,7 +100,7 @@ function makeGray(gm, original, extension, { mix, level }) {
             "bright.png",
         );
         if (mix) {
-            run(...onWhite, "-colorspace", "GRAY", "plain.png");
+            run(...opaque, "-colorspace", "GRAY", "plain.png");
             run(
                 "composite",
                 "-dissolve",
@@ -109,6 +121,8 @@ function makeGray(gm, original, extension, { mix, level }) {
             "88",
         ];
         run("convert", mix ? "mixed.png" : "bright.png", ...last, to);
+        if (hasClearParts)
+            run("composite", "-compose", "CopyOpacity", from, to, to);
         const made = withoutPngColorNotes(fs.readFileSync(path.join(work, to)));
         const [was, is] = [pictureSize(original), pictureSize(made)];
         if (was?.width !== is?.width || was?.height !== is?.height)

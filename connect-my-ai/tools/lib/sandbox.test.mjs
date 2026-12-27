@@ -56,7 +56,7 @@ async function fakeBloom(t, asked, refusal) {
 }
 
 for (const [tool, args] of [
-    ["bloom/bloom.mjs", ["lock", "Zakadam can’t dance"]],
+    ["bloom/bloom.mjs", ["lock", "The dog can’t swim"]],
     ["pictures/check-fit.mjs", ["x", "--json"]],
     ["pictures/page-pictures.mjs", ["x", "--out", "y"]],
     ["pictures/text-sizes.mjs", ["x"]],
@@ -177,15 +177,15 @@ for (const [tool, args] of [
 ])
     test(`${tool} says so when the shell broke a name at its quote`, (t) => {
         const { folder, makeBook } = makeCollection(t);
-        makeBook("Zakadam can’t dance", { pages: [] });
-        // What PowerShell makes of 'Zakadam can’t dance'.
+        makeBook("The dog can’t swim", { pages: [] });
+        // What PowerShell makes of 'The dog can’t swim'.
         const broken = runCli(
             import.meta.url,
             `../${tool}`,
-            args(path.join(folder, "Zakadam cant dance")),
+            args(path.join(folder, "The dog cant swim")),
         );
         assert.notEqual(broken.code, 0);
-        assert.match(broken.err, /If you mean "Zakadam can’t dance".*double quotes/);
+        assert.match(broken.err, /If you mean "The dog can’t swim".*double quotes/);
         const other = runCli(import.meta.url, `../${tool}`, args(path.join(folder, "Dog")));
         assert.doesNotMatch(other.err, /If you mean/);
     });

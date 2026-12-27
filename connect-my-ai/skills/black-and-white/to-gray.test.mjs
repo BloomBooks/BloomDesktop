@@ -115,6 +115,38 @@ test(
     },
 );
 
+test("a picture with a clear background keeps it", { skip }, (t) => {
+    const { root, folder, makeBook } = makeCollection(t);
+    // Clear, with a red square in a corner. The gray of its clear dots must not matter.
+    const clear = path.join(root, "clear.png");
+    spawnSync(findGm(), [
+        ..."convert -size 20x20 xc:transparent -fill red -draw".split(" "),
+        "rectangle 0,0 9,9",
+        clear,
+    ]);
+    makeBook("Dog", {
+        pages: [page(1, picture("dog.png"))],
+        files: { "dog.png": fs.readFileSync(clear) },
+    });
+    const out = path.join(root, "gray");
+    for (const mix of ["0", "35"]) {
+        const args = [path.join(folder, "Dog"), "--out", out, "--mix", mix];
+        assert.equal(toGray(...args).code, 0);
+        const onGround = (color) => {
+            const flat = path.join(root, `${color}.png`);
+            const gray = path.join(out, "dog-bw.png");
+            spawnSync(findGm(), [
+                ...["convert", gray, "-background", color, "-flatten"],
+                flat,
+            ]);
+            return flat;
+        };
+        assert.equal(lightness(onGround("black"), 15, 15), 0);
+        assert.equal(lightness(onGround("white"), 15, 15), 255);
+        assert.ok(lightness(onGround("black"), 2, 2) > 100);
+    }
+});
+
 test(
     "--write puts the gray pictures into the book, and a second run does nothing",
     { skip },

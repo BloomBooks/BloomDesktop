@@ -38,7 +38,7 @@ answers it ([core/tools.md](core/tools.md)) are enough: do not search the books'
    say: "This copy of Bloom didn't bring the helper program that I need to work safely, so I can look at your books but
    not change them." If it names no collection, `node <package>/tools/survey/survey.mjs "<Documents>/Bloom"` lists
    those in the usual place, with their languages. If several could be meant, ask.
-   **In PowerShell, write each path in double quotes: `"D:\My Books\Zakadam can’t dance"`.** The curly ’ of a title ends a
+   **In PowerShell, write each path in double quotes: `"D:\My Books\The dog can’t swim"`.** The curly ’ of a title ends a
    text in single quotes, and then the command stops with exit code 1 and no message, or gets the wrong names.
 2. **See which Bloom is here and whether it is open:** `node <package>/tools/bloom/bloom.mjs find`. If it calls a
    running Bloom TOO OLD, that one cannot work with you: ask the person to close it, and to update Bloom.

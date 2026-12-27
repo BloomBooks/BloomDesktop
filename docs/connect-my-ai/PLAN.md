@@ -123,8 +123,8 @@ connection. Bloom cannot know that the person pasted the words, so it shows no "
 
 **Decided and built.** Before Claude changes anything, and after each stage, it takes a Git snapshot that is kept outside the
 collection. This is an instruction in the package plus a script, `tools/snapshot/snapshot.mjs`. Claude also tries a change on two or
-three books and shows them before doing the rest, and it leaves uploads and Team Collection check-ins until the person has looked. In the AI
-Helper tab, an Undo button beside the AI's report puts back what the AI recorded as its own, with the same script. An undo for other changes in Bloom is
+three books and shows them before doing the rest, and it leaves uploads and Team Collection check-ins until the person has looked. In the
+Assistant tab, an Undo button beside the AI's report puts back what the AI recorded as its own, with the same script. An undo for other changes in Bloom is
 outside this effort.
 
 **Decided and built.** The AI locks a book in Bloom before it changes the files (`external/lock-book`). Until the AI has Bloom read the
@@ -187,7 +187,7 @@ below.
   cannot be a folder in `%TEMP%` whose name begins with "bloom", because Bloom deletes those when it quits.
 - The settings also show how much space the snapshots use, of the open collection, of deleted ones and of all, and can delete them. The snapshots are in
   `%LOCALAPPDATA%\SIL\Bloom\snapshots`.
-- **It is an experimental feature, and off until the person ticks Assistant in Settings > Experimental.** While it is off, the tab does not
+- **It is an experimental feature, and off until the person ticks AI Assistant in Settings > Experimental.** While it is off, the tab does not
   show, and Bloom starts no AI, looks for none, sends no waiting chats and no analytics about it. `external/connect-my-ai` then answers
   how to turn it on. `external/lock-book` and the other `external/` endpoints work all the same, since they do nothing until a program calls them.
 - OpenRouter in the same list, for people who have no subscription to an AI and want to pay by use. They enter a key, or Bloom uses the one
@@ -282,9 +282,7 @@ This work ships in Bloom 6.6, as an experimental feature. **Each PR merges only 
 
 - Build the remaining abilities that the first version needs.
 - Answer the question above about the API key.
-- Write e2e tests for the Assistant tab, and for finishing a book with Bloom open. So far there are only unit and
-  component tests in Bloom, and one e2e test of `processBook`, which finishes a book with Bloom closed. The nightly run has the package's own Node tests.
-- Localize what the Assistant tab shows.
+- Localize what the Assistant tab shows, in a PR of its own.
 - Try the whole path on a computer with an installed Bloom, a Claude app and no developer tools.
 
 ## How the package is tested
