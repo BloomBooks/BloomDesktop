@@ -45,7 +45,7 @@ namespace Bloom.AiChat
         private readonly CollectionSettings _collectionSettings;
         private readonly CollectionModel _collectionModel;
         private readonly EditingModel _editingModel;
-        private readonly WhatUserSees _whatUserSees;
+        private readonly BloomUIState _uiState;
         private readonly BookLocks _bookLocks;
         private readonly AiBookChanges _bookChanges;
 
@@ -184,7 +184,7 @@ namespace Bloom.AiChat
             CollectionSettings collectionSettings,
             CollectionModel collectionModel,
             EditingModel editingModel,
-            WhatUserSees whatUserSees,
+            BloomUIState uiState,
             BloomWebSocketServer webSocketServer,
             BookLocks bookLocks,
             BookLockApi bookLockApi,
@@ -204,7 +204,7 @@ namespace Bloom.AiChat
             _collectionSettings = collectionSettings;
             _collectionModel = collectionModel;
             _editingModel = editingModel;
-            _whatUserSees = whatUserSees;
+            _uiState = uiState;
             Send = webSocketServer.SendBundle;
             SaveOpenPage = () => _editingModel.SaveCurrentPageAndBook();
             StopPictures = chatId => aiImagesApi.StopFor(chatId);
@@ -1179,7 +1179,7 @@ namespace Bloom.AiChat
                 return;
             }
             var text = (string)data["text"];
-            var showing = _whatUserSees.DescribeForAi();
+            var showing = _uiState.DescribeForAi();
             lock (_lock)
             {
                 // The present conversation is about to end, and the next has not begun. Or the AI had stopped before the
