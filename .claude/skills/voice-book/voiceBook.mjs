@@ -31,7 +31,7 @@ const browserUIDir = path.resolve(
     "BloomBrowserUI",
 );
 const browserUIRequire = createRequire(path.join(browserUIDir, "package.json"));
-const { JSDOM } = browserUIRequire("jsdom");
+export const { JSDOM } = browserUIRequire("jsdom");
 const esbuild = createRequire(browserUIRequire.resolve("vite"))("esbuild");
 
 /** Parses the command line into an options object; exits with usage text on bad input. */
@@ -67,7 +67,7 @@ function parseArgs(argv) {
 }
 
 /** Bundles Bloom's sentence splitter and checksum from source and returns them, running in jsdom. */
-async function loadBloomTextFunctions() {
+export async function loadBloomTextFunctions() {
     const result = await esbuild.build({
         entryPoints: [
             path.join(browserUIDir, "spreadsheet", "spreadsheetBundleRoot.ts"),
@@ -86,7 +86,7 @@ async function loadBloomTextFunctions() {
 }
 
 /** Finds the book's .htm file: the one named after the folder, or else the only one there. */
-function findBookHtm(folder) {
+export function findBookHtm(folder) {
     const named = path.join(folder, path.basename(folder) + ".htm");
     if (fs.existsSync(named)) return named;
     const htms = fs
@@ -167,7 +167,7 @@ function fragmentToSpeech(doc, html) {
  * Splits a text box into paragraphs of fragments using Bloom's splitter, and builds the text to
  * send to ElevenLabs, remembering where each sentence starts and ends in it.
  */
-function planTextBox(doc, editable, bloom) {
+export function planTextBox(doc, editable, bloom) {
     const paragraphs = [...editable.querySelectorAll("p")];
     const containers = paragraphs.length ? paragraphs : [editable];
     const plannedParagraphs = [];
@@ -341,7 +341,7 @@ function sentenceEndTimes(sentences, speech, alignment, duration) {
 }
 
 /** Rewrites the text box's paragraphs with one bloom-highlightSegment span per sentence. */
-function writeSegmentSpans(doc, plan) {
+export function writeSegmentSpans(doc, plan) {
     for (const { container, fragments } of plan.paragraphs) {
         container.innerHTML = "";
         for (const fragment of fragments) {
@@ -396,7 +396,7 @@ function newId() {
 }
 
 /** Formats seconds for an attribute, invariantly and without float noise. */
-function formatSeconds(seconds) {
+export function formatSeconds(seconds) {
     return String(Math.round(seconds * 1000) / 1000);
 }
 
@@ -502,4 +502,6 @@ async function main() {
     if (characters > 0) await reportCredits(options, creditsBefore);
 }
 
-await main();
+// splitRecordings.mjs imports functions from this file without voicing anything.
+if (path.resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url))
+    await main();

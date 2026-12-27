@@ -12,9 +12,14 @@
 // Play those with a script of your own that imports openBook from this file: example-playMoneyGame.mjs is one.
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { devices, launchBrowser, serveFolders } from "./bookServer.mjs";
 import { playGamePage } from "./playGamePage.mjs";
+
+const repoRoot = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../..",
+);
 
 // What a script of your own needs beside openBook.
 export { check, describe, dragTo, press } from "./playGamePage.mjs";
@@ -27,6 +32,9 @@ export { check, describe, dragTo, press } from "./playGamePage.mjs";
  */
 export async function openBook(playerDist, bookHtm) {
     const server = await serveFolders({
+        // Bloom itself serves these fonts, and the player looks for them beside itself. Without them, a book
+        // in ABeeZee shows in a serif font. This path comes first, because the first match is used.
+        "/player/host/fonts/": path.join(repoRoot, "DistFiles", "fonts"),
         "/player/": playerDist,
         "/book/": path.dirname(bookHtm),
     });
