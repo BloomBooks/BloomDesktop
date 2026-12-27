@@ -18,7 +18,8 @@ OpenRouter's list prices of that day, without the opening of the conversation.
 - **These jobs do not tell Opus and Sonnet apart.** The largest difference, in `easy-words`, is one try, and it goes the other way.
 - **Their use is to try the cheap models**, which none of them has done yet.
 - `library-books`, about Bloom Library, waits until an AI can search there. No model has done it.
-- `misspellings` and `one-name` have been made harder once already, after Opus got 100 in both. It got 100 again.
+- `misspellings` and `one-name` have been made harder once already, after Opus got 100 in both. It got 100 again. `misspellings` was taken out on
+  27 December 2026, because it asked for what the Assistant now says that it cannot do: find misspellings in a language that it does not know.
 - In `easy-words` both kept the rules on every page. The points are lost in what the story no longer tells.
 - In `landscape-large` both lost 5 points because the new book has the same title inside as the first one.
 - All eight jobs take 21 to 24 minutes for one model, and cost 5.50 dollars for Opus and 2.55 dollars for Sonnet, with the openings.

@@ -39,7 +39,6 @@ const kScoredJobs = [
     "which-lack",
     "landscape-large",
     "bigger-text",
-    "misspellings",
     "easy-words",
     "one-name",
     "eight-pages",
