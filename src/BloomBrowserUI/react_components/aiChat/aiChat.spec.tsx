@@ -910,6 +910,26 @@ describe("AiChatSettings", () => {
             );
         });
 
+        it("says why the free plan is not enough, until it knows the plan", () => {
+            const { find } = showSettings([
+                assistant("codex"),
+                assistant("claude"),
+            ]);
+            const why = '[data-testid="ai-chat-why-not-free"]';
+            expect(
+                find("ai-chat-card-codex")!.querySelector(why),
+            ).not.toBeNull();
+            expect(find("ai-chat-card-claude")!.querySelector(why)).toBeNull();
+        });
+
+        it("does not say so to somebody who has a plan", () => {
+            const { find } = showSettings([
+                assistant("codex", { accounts: [kWork] }),
+            ]);
+            expect(find("ai-chat-card-codex")).not.toBeNull();
+            expect(find("ai-chat-why-not-free")).toBeNull();
+        });
+
         it("tells the choice when it has settled, and not each card that the arrow keys pass", () => {
             const { choose, radios } = showSettings([
                 assistant("claude", { accounts: [kHome] }),
