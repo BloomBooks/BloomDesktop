@@ -19,7 +19,7 @@ function isFromAi(message?: IAiChatMessage): boolean {
 }
 
 // What Bloom itself says at the top of each chat. The AI says nothing before the person has asked for something, because
-// they pay for that, and it is told not to repeat this (ConnectMyAi.cs).
+// they pay for that, and it is told not to repeat this (AssistantGuide.cs).
 const kGreeting =
     "What would you like to change, check or make in your books? Bloom keeps a copy of them, so you can undo what the Assistant does.";
 

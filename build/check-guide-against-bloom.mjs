@@ -1,4 +1,4 @@
-// Tells whether the validator of the guide for a person's own AI (connect-my-ai) still agrees with Bloom. It has Bloom
+// Tells whether the validator of the guide for a person's own AI (assistant) still agrees with Bloom. It has Bloom
 // update and save copies of the shared test books, and then nothing that Bloom wrote may break a rule of the validator.
 // When it fails, Bloom's format has changed or a rule is wrong. Correct the rule, its page and its test.
 //
@@ -16,10 +16,7 @@ const kBloomsAtOnce = 4;
 const kUnfinished = ["audio/file-missing"];
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const testCollections = path.join(repo, "output/testing-inputs/collections");
-const validator = path.join(
-    repo,
-    "connect-my-ai/tools/validate/validate-book.mjs",
-);
+const validator = path.join(repo, "assistant/tools/validate/validate-book.mjs");
 
 /** What the validator says about each book of a collection: Map of book id → { name, folder, findings }. */
 function validate(collection) {

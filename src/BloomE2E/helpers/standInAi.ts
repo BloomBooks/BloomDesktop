@@ -22,10 +22,7 @@ import { slowed } from "../fixtures/slowMode";
 import { lockBook } from "./externalProgram";
 
 const kSnapshotTool = fileURLToPath(
-    new URL(
-        "../../../connect-my-ai/tools/snapshot/snapshot.mjs",
-        import.meta.url,
-    ),
+    new URL("../../../assistant/tools/snapshot/snapshot.mjs", import.meta.url),
 );
 
 // The source of claude.exe. Its first line to us says who it is: its arguments and its conversation's name.
@@ -43,7 +40,7 @@ static class StandIn
         var pipe = new NamedPipeClientStream(".", Environment.GetEnvironmentVariable("BLOOM_E2E_AI_PIPE"),
             PipeDirection.InOut, PipeOptions.Asynchronous);
         pipe.Connect(30000);
-        var about = string.Join("\\u001f", args) + "\\u001e" + Environment.GetEnvironmentVariable("CONNECT_MY_AI_CHAT") + "\\n";
+        var about = string.Join("\\u001f", args) + "\\u001e" + Environment.GetEnvironmentVariable("BLOOM_ASSISTANT_CHAT") + "\\n";
         var bytes = new UTF8Encoding(false).GetBytes(about);
         pipe.Write(bytes, 0, bytes.Length);
         pipe.Flush();
@@ -136,7 +133,7 @@ export class StandInAi {
             BLOOM_E2E_AI_PROGRAMS: Path.join(this.folder, "programs"),
             BLOOM_E2E_AI_PIPE: this.pipeName,
             CLAUDE_CONFIG_DIR: Path.join(this.folder, "account"),
-            CONNECT_MY_AI_SNAPSHOTS: this.snapshotsFolder,
+            BLOOM_ASSISTANT_SNAPSHOTS: this.snapshotsFolder,
         };
     }
 
@@ -280,8 +277,8 @@ export class StandInAi {
             {
                 env: {
                     ...process.env,
-                    CONNECT_MY_AI_SNAPSHOTS: this.snapshotsFolder,
-                    CONNECT_MY_AI_CHAT: this.program.chat,
+                    BLOOM_ASSISTANT_SNAPSHOTS: this.snapshotsFolder,
+                    BLOOM_ASSISTANT_CHAT: this.program.chat,
                 },
                 timeout: slowed(60000),
             },

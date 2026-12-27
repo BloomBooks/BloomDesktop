@@ -1380,7 +1380,7 @@ namespace BloomTests.AiChat
             Assert.That(sent, Does.Contain(kGuide));
             Assert.That(
                 sent.Substring(
-                    sent.IndexOf(ConnectMyAi.kLineBeforeRequest, StringComparison.Ordinal)
+                    sent.IndexOf(AssistantGuide.kLineBeforeRequest, StringComparison.Ordinal)
                 ),
                 Does.Contain("[In Bloom now:").And.EndsWith("\n\n" + kRequestText)
             );
@@ -2051,7 +2051,7 @@ namespace BloomTests.AiChat
         /// </summary>
         private async Task WithSnapshot(Func<Task> action)
         {
-            const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
+            const string kStores = "BLOOM_ASSISTANT_SNAPSHOTS";
             var storesBefore = Environment.GetEnvironmentVariable(kStores);
             using var folder = new TemporaryFolder("AiChatApiTests_Snapshots");
             Environment.SetEnvironmentVariable(kStores, folder.Combine("stores"));
@@ -2512,7 +2512,7 @@ namespace BloomTests.AiChat
                 await WithSnapshot(async () =>
                 {
                     // This chat, unlike that of WithSnapshot, is one that is saved.
-                    var folder = Environment.GetEnvironmentVariable("CONNECT_MY_AI_SNAPSHOTS");
+                    var folder = Environment.GetEnvironmentVariable("BLOOM_ASSISTANT_SNAPSHOTS");
                     var collection = Path.Combine(Path.GetDirectoryName(folder), "animals");
                     // Until it has started, Bloom can still take the snapshot that we make below for an old one.
                     await RestartAndWaitForStart(collection);

@@ -220,12 +220,12 @@ namespace Bloom.web.controllers
             );
 
             // GET the words that the user pastes into their own AI so that it can work on the books in
-            // this collection (see ConnectMyAi). The Assistant sidebar copies them. This needs the same
+            // this collection (see AssistantGuide). The Assistant sidebar copies them. This needs the same
             // subscription as the sidebar, and it is off when that is.
             apiHandler.RegisterEndpointHandler(
-                "external/connect-my-ai",
+                "external/assistant-guide",
                 request =>
-                    HandleConnectMyAi(
+                    HandleAssistantGuide(
                         request,
                         _collectionSettings,
                         _collectionModel.IsEditableCollectionATeamCollection
@@ -236,10 +236,10 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Answer external/connect-my-ai, or say, to an AI or a person, that it needs a subscription or
+        /// Answer external/assistant-guide, or say, to an AI or a person, that it needs a subscription or
         /// does not work in a Team Collection.
         /// </summary>
-        internal static void HandleConnectMyAi(
+        internal static void HandleAssistantGuide(
             ApiRequest request,
             CollectionSettings settings,
             bool inTeamCollection
@@ -263,7 +263,7 @@ namespace Bloom.web.controllers
             var feature = FeatureStatus.GetFeatureStatus(settings.Subscription, FeatureName.AiChat);
             if (feature.Enabled)
                 request.ReplyWithJson(
-                    new { words = ConnectMyAi.GetWordsToPaste(settings.FolderPath) }
+                    new { words = AssistantGuide.GetWordsToPaste(settings.FolderPath) }
                 );
             else
                 request.Failed(

@@ -199,9 +199,9 @@ namespace Bloom.AiChat
                 start.ArgumentList.Add(argument);
             // The snapshot tool finds this folder by itself, except where Codex shuts it in, because there
             // Windows gives a program another folder for its local data.
-            start.Environment["CONNECT_MY_AI_SNAPSHOTS"] = SnapshotTool.StoresFolder;
+            start.Environment["BLOOM_ASSISTANT_SNAPSHOTS"] = SnapshotTool.StoresFolder;
             // Tells Bloom, when the guide's tools ask it to lock a book, that it can stop this AI.
-            start.Environment["CONNECT_MY_AI_CHAT"] = Path.GetFileName(_workFolder);
+            start.Environment["BLOOM_ASSISTANT_CHAT"] = Path.GetFileName(_workFolder);
             AdjustEnvironment(start.Environment);
             Process process;
             lock (_startLock)
@@ -250,7 +250,7 @@ namespace Bloom.AiChat
             // The guide's tools that cannot work where the program shuts its commands in have us run them. See
             // GuideToolJobs.
             if (Program.ShutsCommandsIn)
-                environment["CONNECT_MY_AI_BLOOM"] = BloomServer.ServerUrl;
+                environment["BLOOM_ASSISTANT_BLOOM"] = BloomServer.ServerUrl;
         }
 
         /// <summary>

@@ -81,11 +81,11 @@ namespace Bloom.AiChat
                     "read_url(localhost)",
                     // The folders of the conversations.
                     $"write_file({AiChatApi.WorkFolders})",
-                    $"read_file({Path.GetDirectoryName(ConnectMyAi.GuidePath)})",
+                    $"read_file({Path.GetDirectoryName(AssistantGuide.GuidePath)})",
                 }.Concat(
-                    ConnectMyAi.NodePath == null
+                    AssistantGuide.NodePath == null
                         ? Array.Empty<string>()
-                        : new[] { $"read_file({Path.GetDirectoryName(ConnectMyAi.NodePath)})" }
+                        : new[] { $"read_file({Path.GetDirectoryName(AssistantGuide.NodePath)})" }
                 )
             );
             return new[] { "acp", "--gemini-dir", Folder };

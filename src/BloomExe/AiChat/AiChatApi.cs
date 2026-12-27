@@ -28,7 +28,7 @@ namespace Bloom.AiChat
     /// <summary>
     /// The sidebar in which a person talks with their own AI about the books of the open collection.
     /// It runs an AI program that is already on the computer (see AiAssistant), and gives it the
-    /// same words that the person could paste into any AI (ConnectMyAi), so all that the AI knows about
+    /// same words that the person could paste into any AI (AssistantGuide), so all that the AI knows about
     /// Bloom and about how to behave is in the guide that those words name.
     ///
     /// The person pays for all that the AI reads, so nothing goes to a model until they ask for something. Bloom's words
@@ -1249,7 +1249,7 @@ namespace Bloom.AiChat
             switch (_introduction)
             {
                 case AiIntroduction.Needed:
-                    return ConnectMyAi.GetWordsForSidebar(
+                    return AssistantGuide.GetWordsForSidebar(
                             _collectionSettings.FolderPath,
                             _workFolder
                         ) + "\n\n";
