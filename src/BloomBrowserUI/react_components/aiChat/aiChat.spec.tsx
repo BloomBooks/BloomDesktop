@@ -687,6 +687,7 @@ describe("AiChatSettings", () => {
         const showSnapshots = (
             sizes: Record<string, string | null | undefined>,
             status: AiChatStatus,
+            settingUpWith?: IAiReadiness,
         ) => {
             vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([
                 false,
@@ -703,7 +704,8 @@ describe("AiChatSettings", () => {
                 .mockResolvedValue(undefined);
             const page = show(
                 <AiChatSettings
-                    readiness={kReady}
+                    readiness={settingUpWith ?? kReady}
+                    startChatting={settingUpWith && vi.fn()}
                     chosen="claude"
                     chosenAccount=""
                     models={{ models: [], model: "", thinking: "" }}
@@ -756,6 +758,24 @@ describe("AiChatSettings", () => {
             expect(button("this", "Delete")).toBeUndefined();
             expect(button("all", "Delete")).toBeTruthy();
         });
+
+        it.each<[string, string | null, boolean, boolean]>([
+            ["there are some", "8 MB", true, true],
+            ["there are none", null, true, false],
+            // Without them Bloom cannot delete any.
+            ["the helper programs are missing", "8 MB", false, false],
+        ])(
+            "during the set-up, when %s",
+            (_, all, hasHelperPrograms, areShown) => {
+                const { row } = showSnapshots({ all }, "off", {
+                    ...kReady,
+                    hasHelperPrograms,
+                    hasAi: false,
+                    isSetUp: false,
+                });
+                expect(!!row("all")).toBe(areShown);
+            },
+        );
 
         it.each<[AiChatStatus, boolean]>([
             ["off", true],

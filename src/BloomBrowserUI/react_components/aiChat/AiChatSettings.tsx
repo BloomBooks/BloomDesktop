@@ -185,16 +185,16 @@ export const AiChatSettings: React.FunctionComponent<{
                         </>
                     )}
                 </Part>
-                {!props.startChatting && (
-                    <>
-                        <SendTranscripts />
-                        <SnapshotStorage
-                            aiIsBusy={
-                                props.status !== "idle" &&
-                                props.status !== "off"
-                            }
-                        />
-                    </>
+                {!props.startChatting && <SendTranscripts />}
+                {/* Somebody who works only with an AI outside of Bloom never gets past the set-up, but has snapshots.
+                    Bloom needs the helper programs to measure and delete them. */}
+                {hasHelperPrograms && (
+                    <SnapshotStorage
+                        onlyIfAny={!!props.startChatting}
+                        aiIsBusy={
+                            props.status !== "idle" && props.status !== "off"
+                        }
+                    />
                 )}
             </div>
             {props.startChatting && (
@@ -387,9 +387,19 @@ const SendTranscripts: React.FunctionComponent = () => {
 };
 
 // Shows how much space the snapshots take, and lets the person delete them.
-const SnapshotStorage: React.FunctionComponent<{ aiIsBusy: boolean }> = (
-    props,
-) => {
+const SnapshotStorage: React.FunctionComponent<{
+    aiIsBusy: boolean;
+    // Whether to show nothing unless there were some when the settings opened.
+    onlyIfAny: boolean;
+}> = (props) => {
+    const [showing, setShowing] = React.useState(!props.onlyIfAny);
+    // An effect, because this gets the initial state from outside of React.
+    useMountEffect(() => {
+        if (props.onlyIfAny)
+            get("aiChat/snapshotStorage?which=all", (result) =>
+                setShowing(!!result.data.size),
+            );
+    });
     // Another number here has all the rows measure again.
     const [timesDeleted, setTimesDeleted] = React.useState(0);
     const row = (which: string, label: string, warning?: string) => (
@@ -402,6 +412,7 @@ const SnapshotStorage: React.FunctionComponent<{ aiIsBusy: boolean }> = (
             onDeleted={() => setTimesDeleted((old) => old + 1)}
         />
     );
+    if (!showing) return null;
     return (
         <div
             data-testid="ai-chat-snapshot-storage"
