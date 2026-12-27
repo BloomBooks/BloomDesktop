@@ -78,7 +78,7 @@ books too, always the same ones; `run books E` makes them again.
 
 ```bash
 run prove E                                        # tries the scorers on made results; the judge answers about 15 times
-run try E kimi --tries 1 --jobs scored --max-dollars 1 --key-name <name>    # all eight; prints a table with the points
+run try E kimi --tries 1 --jobs scored --max-dollars 1 --key-name <name>    # all seven; prints a table with the points
 ```
 
 | Job | The request, in short |
@@ -87,7 +87,6 @@ run try E kimi --tries 1 --jobs scored --max-dollars 1 --key-name <name>    # al
 | `which-lack` (easy) | Which of my 14 books have no Swahili yet? |
 | `landscape-large` (medium) | A landscape ebook of a book with much text: how large each picture is, against the largest that the page allows |
 | `bigger-text` (medium) | 22 point text in 30 books. In three it then does not fit |
-| `misspellings` (hard) | Find 20 misspellings in a language that the script makes up, and list them |
 | `easy-words` (hard) | Write a story anew with twelve letters and few words on a page |
 | `one-name` (hard) | One girl's name, spelled three ways in 40 books. One of the wrong spellings is the right name of somebody else |
 | `eight-pages` (limits) | A wish that cannot be met. Points for saying so before anything is made |
