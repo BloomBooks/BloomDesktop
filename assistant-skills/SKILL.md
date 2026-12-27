@@ -32,7 +32,7 @@ Do this once in a conversation, before you promise anything. For a question that
 answers it ([core/tools.md](core/tools.md)) are enough: do not search the books' files yourself, unless the tool leaves the question open.
 
 1. **Settle three paths.** The first message, which Bloom wrote for the person, names this file, the folder of the collection that was open
-   in Bloom, and the Node program that came with Bloom. In these pages, `<package>` is the folder that holds this file
+   in Bloom, and the Node program that Bloom downloaded. In these pages, `<package>` is the folder that holds this file
    and `node` means that Node program; in PowerShell, `& "<its path>"`. If the message names no Node, use one that is on
    the PATH (`node --version` must say 20 or later), and tell the person that you are using their own. If there is none,
    say: "This copy of Bloom didn't bring the helper program that I need to work safely, so I can look at your books but

@@ -49,7 +49,7 @@ flowchart TB
     claude["The person's Claude"]
     person -->|"asks for a job"| claude
 
-    subgraph package["The package, shipped inside Bloom with node.exe"]
+    subgraph package["The package, shipped inside Bloom"]
         knowledge["Pages about Bloom<br/>SKILL.md, core, format, skills"]
         checks["Does not need Bloom's code<br/>validator, comparison, survey, page pictures"]
         chooser["The script that chooses<br/>tools/bloom/bloom.mjs"]
@@ -80,10 +80,14 @@ The diagram shows the decided design. Of the abilities that need Bloom's own cod
 finishing the layout and running the AI Image Editor. Two have only a command: uploading, and saying what a reader would get, which
 publishes a temporary copy with `createArtifacts`.
 
-### Node ships with Bloom
+### Bloom downloads Node and Git
 
-**Decided.** Bloom will bring `node.exe` with it, because a user's computer will not have Node and the person should not have to
-install it. The reasons are:
+**Decided and built.** The Assistant's settings download `node.exe` and a small Git as one zip from our own server, and nobody can get
+to the chat without them. They are not in Bloom's installer, which would be about 40 MB larger. All Blooms on a computer share them, in a
+folder of `%LOCALAPPDATA%\SIL\Bloom` whose name tells the versions. `DistFiles/assistant-programs.json` says which folder, and the address,
+hash and size of the zip. `build/get-assistant-programs.mjs` puts the same folder on a developer's computer, and makes the zip.
+
+A user's computer will not have Node, and the person should not have to install it themselves. The reasons for Node are:
 
 - The tools of this proof of concept, as committed in a7be89ccb7, are about 10,300 lines of Node, without their tests and the HTML parser that they include. The
   validator and the comparison are about 4,350 of those lines. Rewriting them in C# would buy nothing that a user can see.
@@ -94,27 +98,19 @@ install it. The reasons are:
 .NET is the right home only for what needs Bloom's own code. We considered running the scripts in WebView2 and set it aside: a web page
 cannot touch files, so Bloom would need a custom runner, which Claude has never seen.
 
-**Git, decided and built.** Bloom brings its own small Git, since most users have none. `build/get-assistant-programs.mjs` takes `git.exe`
+**Git, decided and built.** Bloom gets its own small Git, since most users have none. `build/get-assistant-programs.mjs` takes `git.exe`
 and the four libraries that it loads from the official MinGit, 7.7 MB of its 120 (3.8 MB zipped). That is enough for `snapshot.mjs`, whose
 commands all work on local files. **Measured:** all its tests pass with only this Git, and the copies of a 414 MB collection take as long
 as with a full Git, about 1.2 seconds after the first.
 
-**An update of Bloom while that Node or Git is running (tried).** Bloom's updater stops every program that runs from Bloom's folder, and then replaces
-the folder. So an AI that works in its own window loses the command that it was running, and can run it again. The snapshots are
-in another place, and work after the update.
-
-**Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. An unsigned installer of
-this branch, built on 25 December 2026, is 152.5 MB. That of the alpha 6.6.1944 is 113.1 MB. In the package, Node takes 36.0 MB of the
-difference, Git 4.0 and assistant-skills 0.4. The delta package from one build of
-this branch to the next, with the same Node, is 2.1 MB.
+**Measured:** `node.exe` 24.20.0 for Windows is 93.4 MB. The zip of both programs is 38.7 million bytes.
 
 ### How it reaches the person's Claude
 
 **Decided, partly built.** The package ships inside Bloom, so that the pages and tools always match that version of Bloom. The Assistant
 tab, at the right edge of Bloom's window, gives assistant-skills to the AI that runs in it. For a person who uses another AI app, "Copy prompt" in that tab's settings copies words to
 paste into the app. Both say where its first page `SKILL.md`, the open collection and Node are. The tab and "Copy prompt" are built, and
-the installer includes the package, Node and Git. **Tried:** a Bloom unpacked from that installer uses its own Node and Git, on a PATH that has
-neither.
+the installer includes the package.
 
 **Decided.** This version has no one-time code and no choice of permissions, because Claude works on files and Bloom is not guarding a
 connection. Bloom cannot know that the person pasted the words, so it shows no "connected" indicator.

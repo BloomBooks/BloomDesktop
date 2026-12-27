@@ -25,6 +25,28 @@ using SIL.Reporting;
 
 namespace Bloom.AiChat
 {
+    /// <summary>Whether the Assistant is set up, and what is missing if not. See AiChatApi.GetReadiness.</summary>
+    public class AssistantReadiness
+    {
+        /// <summary>See AssistantPrograms.</summary>
+        public bool hasHelperPrograms;
+
+        /// <summary>
+        /// Whether the person has chosen an AI, and its program and the folder of its account are on this computer. Only
+        /// the program itself can tell whether they are still signed in.
+        /// </summary>
+        public bool hasAi;
+
+        /// <summary>Whether the person can chat. While this is false, the sidebar shows only the settings.</summary>
+        public bool isSetUp => hasHelperPrograms && hasAi;
+
+        /// <summary>How much there is to download for the helper programs, such as "37 MB".</summary>
+        public string downloadSize;
+
+        /// <summary>How far the download is, or why it did not work. Null when neither.</summary>
+        public AiSetupState helperProgramsSetup;
+    }
+
     /// <summary>
     /// The sidebar in which a person talks with their own AI about the books of the open collection.
     /// It runs an AI program that is already on the computer (see AiAssistant), and gives it the
@@ -153,6 +175,7 @@ namespace Bloom.AiChat
         internal Func<bool> SaveOpenPage;
         internal Func<AiProgram, Task<AiAssistantInfo>> Describe = program => program.Describe();
         internal Func<AiProgram, string> FindExe = program => program.FindExe();
+        internal AssistantPrograms HelperPrograms = AssistantPrograms.Default;
         internal Func<AiProgram, IAiAssistantListener, AiAssistant> CreateAssistant = (
             program,
             listener
@@ -214,13 +237,44 @@ namespace Bloom.AiChat
                 _bookChanges.PutBack(message.ChatId, message.SnapshotBefore, overwriteLaterEdits);
         }
 
-        /// <summary>Tell the sidebar how far we are with what the person started on the card of an AI.</summary>
+        /// <summary>
+        /// Find out whether the Assistant is set up. This is the only place that decides it, and it looks each time at what is
+        /// on this computer, because that can change without Bloom.
+        /// </summary>
+        internal AssistantReadiness GetReadiness()
+        {
+            var program = ChosenProgram;
+            return new AssistantReadiness
+            {
+                hasHelperPrograms = HelperPrograms.AreInstalled,
+                hasAi =
+                    program != null && FindExe(program) != null && program.ChosenAccount != null,
+                downloadSize = DescribeSize(HelperPrograms.DownloadSize),
+                helperProgramsSetup = _setup.GetState(AiSetup.kHelperPrograms),
+            };
+        }
+
+        // Not through SendToSidebar, since this has nothing to do with the conversation.
+        private void SendReadiness() =>
+            Send(kWebsocketContext, "readiness", JObject.FromObject(GetReadiness()));
+
+        /// <summary>
+        /// Tell the sidebar how far we are with what the person started on the card of an AI, or with the helper programs.
+        /// </summary>
         /// <param name="state">null when it has ended</param>
         internal void HandleSetupChanged(string id, AiSetupState state)
         {
+            if (id == AiSetup.kHelperPrograms)
+            {
+                SendReadiness();
+                return;
+            }
             // Now it can have a program or an account that it did not have.
             if (state == null)
+            {
                 ForgetDescriptions(AiProgram.Get(id).IdsOfAisWithSameProgram);
+                SendReadiness();
+            }
             SendSetupToSidebar(id, state);
         }
 
@@ -319,7 +373,7 @@ namespace Bloom.AiChat
                     request.ReplyWithJson(programs);
                 }
             );
-            // POST the id of an AI to install its program, or {assistant, account} to have the person sign in, in
+            // POST the id of an AI to install its program ("helperPrograms" for AssistantPrograms), or {assistant, account} to have the person sign in, in
             // place of that account if there is one. These return at once, and the "setup" event tells how it goes. After
             // signing in, the conversation is with that AI.
             RegisterForAi(
@@ -572,6 +626,7 @@ namespace Bloom.AiChat
                     {
                         assistant = Settings.Default.AiChatAssistant,
                         account = ChosenProgram?.ChosenAccount,
+                        readiness = GetReadiness(),
                         notice = _notice,
                         unsent = _unsent,
                         status = _status,
@@ -983,6 +1038,12 @@ namespace Bloom.AiChat
                 }
                 _program = program;
                 SetModels(new List<AiModel>());
+                if (!HelperPrograms.AreInstalled)
+                {
+                    // The person chose another AI in the settings. The sidebar opens this chat when the programs are here.
+                    SetStatus("off");
+                    return;
+                }
                 var workFolder = _workFolder;
                 var chatId = ChatId;
                 Task.Run(() =>
@@ -1149,6 +1210,8 @@ namespace Bloom.AiChat
                     ["messages"] = JArray.FromObject(_messages),
                 }
             );
+            // The person can have chosen an AI, or have to choose again.
+            SendReadiness();
             _wasStopped = true;
             ReportEndOfRequest("stopped");
             OfferUndo(snapshots, unfinished);
@@ -1170,6 +1233,13 @@ namespace Bloom.AiChat
         private void HandleSend(ApiRequest request)
         {
             var data = JObject.Parse(request.RequiredPostJson());
+            if (!GetReadiness().isSetUp)
+            {
+                // The sidebar goes to the settings, and keeps the message.
+                SendReadiness();
+                request.ReplyWithBoolean(false);
+                return;
+            }
             // What the person just typed on the page must be in the file, where the AI will look, and
             // is lost when Bloom reads the book again after the AI has changed it.
             // The reply says whether we took the message, so that the sidebar can keep it if not.

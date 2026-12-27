@@ -123,20 +123,26 @@ const NotInTeamCollections: React.FunctionComponent = () => (
 
 const OpenSidebar: React.FunctionComponent = () => {
     const conversation = useAiChatConversation();
-    const [settingsOpen, setSettingsOpen] = React.useState(false);
+    // "settingUp" from when something is missing until the person clicks Start chatting.
+    const [settings, setSettings] = React.useState<
+        "closed" | "open" | "settingUp"
+    >("closed");
     const [listOpen, setListOpen] = React.useState(false);
     const featureStatus = useGetFeatureStatus(kFeatureName);
     const canUseAi =
         !!featureStatus?.enabled &&
         !!conversation &&
         !conversation.inTeamCollection;
+    const isSetUp = !!conversation?.readiness.isSetUp;
+    if (canUseAi && !isSetUp && settings !== "settingUp")
+        setSettings("settingUp");
 
     // Open the latest chat and start its AI's program when the person opens the sidebar, so that it is ready when they have typed something, and so that
     // they learn at once if nobody is signed in. That costs nothing, because the AI gets no message before theirs. This
     // is an effect because it reacts to the state that we get from C#. After a problem, the person has to start it again.
     const shouldStart =
         canUseAi &&
-        !!conversation.assistant &&
+        isSetUp &&
         conversation.status === "off" &&
         !conversation.messages.some((m) => m.kind === "problem");
     React.useEffect(() => {
@@ -153,16 +159,21 @@ const OpenSidebar: React.FunctionComponent = () => {
         )
             postJson("aiChat/choose", { assistant, account });
     };
-    const showSettings = settingsOpen || !conversation.assistant;
+    const showSettings = settings !== "closed";
     const settingsShowing = canUseAi && showSettings;
     const chatShowing = canUseAi && !showSettings && !listOpen;
     // The person comes back from the settings and from the list of chats in the same way.
     const awayFromChat = canUseAi && !chatShowing;
     // Until the person has said something, a new chat would be the same as this one.
     const hasBegun = conversation.messages.some((m) => m.kind === "person");
-    const title =
-        (chatShowing && conversation.name) ||
-        (listOpen && !showSettings ? "Chats" : "Assistant");
+    let title = "Assistant";
+    if (canUseAi && settings === "settingUp") title = "Set up the Assistant";
+    else if (chatShowing && conversation.name) title = conversation.name;
+    else if (listOpen && !showSettings) title = "Chats";
+    const goToChat = () => {
+        setSettings("closed");
+        setListOpen(false);
+    };
 
     let content: React.ReactNode;
     if (conversation.inTeamCollection) {
@@ -187,6 +198,8 @@ const OpenSidebar: React.FunctionComponent = () => {
                 chosen={conversation.assistant}
                 chosenAccount={conversation.account}
                 notice={conversation.notice}
+                readiness={conversation.readiness}
+                startChatting={settings === "settingUp" ? goToChat : undefined}
                 models={conversation.models}
                 status={conversation.status}
                 choose={choose}
@@ -308,16 +321,13 @@ const OpenSidebar: React.FunctionComponent = () => {
                         )}
                     </div>
                     {/* This takes the place of the buttons that belong to the chat. */}
-                    {awayFromChat && !!conversation.assistant && (
+                    {awayFromChat && settings !== "settingUp" && (
                         <Button
                             variant="contained"
                             size="small"
                             startIcon={<ArrowBackIcon />}
                             data-testid="ai-chat-back"
-                            onClick={() => {
-                                setSettingsOpen(false);
-                                setListOpen(false);
-                            }}
+                            onClick={goToChat}
                             css={css`
                                 margin-right: 4px;
                                 white-space: nowrap;
@@ -357,7 +367,7 @@ const OpenSidebar: React.FunctionComponent = () => {
                             size="small"
                             title="Settings"
                             data-testid="ai-chat-settings"
-                            onClick={() => setSettingsOpen(true)}
+                            onClick={() => setSettings("open")}
                         >
                             <SettingsOutlinedIcon fontSize="small" />
                         </IconButton>
