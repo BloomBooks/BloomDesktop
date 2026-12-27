@@ -13,6 +13,7 @@ import {
     changed,
     done,
     findCollection,
+    findGit,
     list,
     openSnapshots,
     restore,
@@ -482,6 +483,15 @@ test("where says how much is kept, outside the collection", () => {
     const outcome = where(collection);
     assert.equal(outcome.snapshots, 1);
     assert.ok(outcome.folder.startsWith(process.env.BLOOM_ASSISTANT_SNAPSHOTS));
+});
+
+test("Git is the one beside the Node that runs the tool, if there is one", () => {
+    const node = path.join(temp, "programs", "node", "node.exe");
+    const git = path.join(temp, "programs", "git", "git.exe");
+    assert.equal(findGit(node), "git");
+    fs.mkdirSync(path.dirname(git), { recursive: true });
+    fs.writeFileSync(git, "");
+    assert.equal(findGit(node), git);
 });
 
 test("the command line: messages, exit codes, and a missing Git", () => {

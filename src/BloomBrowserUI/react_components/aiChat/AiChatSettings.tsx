@@ -9,17 +9,22 @@ import {
 import { get, postJson, useApiBoolean } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
+import CheckIcon from "@mui/icons-material/Check";
 import { AiAssistantCard, OutsideBloomCard } from "./AiAssistantCard";
+import { AiHelperPrograms } from "./AiHelperPrograms";
+import { Problem } from "./aiChatParts";
 import {
     AiAssistantId,
     AiChatStatus,
     canBeUsed,
     IAiAssistantInfo,
     IAiModels,
+    IAiReadiness,
     IAiSetup,
     kWebSocketContext,
 } from "./aiChatConversation";
-import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
+import { kBloomBlue } from "../../bloomMaterialUITheme";
+import { kChatBorder, kChatQuietText } from "./aiChatTheme";
 
 const kHeadingId = "ai-chat-which-ai";
 
@@ -27,13 +32,16 @@ const kHeadingId = "ai-chat-which-ai";
 // they do not want, so we wait this long, in milliseconds, before we take one for their choice.
 const kTimeToSettle = 500;
 
-// Shows the AI programs that Bloom can use, each with its accounts, and lets the person choose the one to
-// talk with, or get it. For any other AI on this computer, it gives a prompt to paste into that AI's own app.
+// Lets the person get the programs that the Assistant itself needs, and shows the AI programs that Bloom can use, each with
+// its accounts, and lets the person choose the one to talk with, or get it. For any other AI on this computer, it gives a prompt to paste into that AI's own app.
 export const AiChatSettings: React.FunctionComponent<{
     chosen: AiAssistantId | "";
     chosenAccount: string | null;
     // Why the person must choose again, if so.
     notice?: string | null;
+    readiness: IAiReadiness;
+    // Given while the person sets up the Assistant. Then the only way to the chat is a button here, which calls it.
+    startChatting?: () => void;
     models: IAiModels;
     status: AiChatStatus;
     choose: (assistant: AiAssistantId, account: string) => void;
@@ -77,98 +85,206 @@ export const AiChatSettings: React.FunctionComponent<{
         (props.models.assistant ?? props.chosen) === props.chosen &&
         (props.status !== "off" || props.models.models.length > 0);
 
+    const { hasHelperPrograms, hasAi, isSetUp } = props.readiness;
+    // Somebody who had it all before can still change the AI while the helper programs are missing.
+    const mustGetHelpersFirst = !hasHelperPrograms && !hasAi;
+
     return (
-        <div
-            css={css`
-                flex: 1;
-                overflow-y: auto;
-                padding: 12px 16px 20px;
-                display: flex;
-                flex-direction: column;
-                gap: 12px;
-            `}
-        >
-            <Heading id={kHeadingId}>Which AI do you want to use?</Heading>
-            <Explanation>
-                You will need an AI program installed on this computer, with
-                your own account.
-            </Explanation>
-            {props.notice && (
-                <div
-                    role="alert"
+        <>
+            <div
+                css={css`
+                    flex: 1;
+                    overflow-y: auto;
+                    padding: 12px 16px 20px;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 12px;
+                `}
+            >
+                <Part
+                    number={1}
+                    title="Helper programs"
+                    done={hasHelperPrograms}
+                >
+                    <AiHelperPrograms readiness={props.readiness} />
+                </Part>
+                <Part
+                    number={2}
+                    title="Your AI"
+                    titleId={kHeadingId}
+                    done={hasAi}
+                    dimmed={mustGetHelpersFirst}
+                >
+                    {props.notice && <Problem>{props.notice}</Problem>}
+                    {!assistants && (
+                        <div
+                            css={css`
+                                display: flex;
+                                align-items: center;
+                                gap: 10px;
+                                color: ${kChatQuietText};
+                            `}
+                        >
+                            <CircularProgress size={18} />
+                            Looking for AI programs on this computer…
+                        </div>
+                    )}
+                    {assistants && (
+                        <>
+                            <div
+                                role="radiogroup"
+                                aria-labelledby={kHeadingId}
+                                css={css`
+                                    display: flex;
+                                    flex-direction: column;
+                                    gap: 10px;
+                                `}
+                            >
+                                {assistants.flatMap((assistant) =>
+                                    // One that nobody is signed in to still gets a card, which says what to do.
+                                    (assistant.accounts.length
+                                        ? assistant.accounts
+                                        : [undefined]
+                                    ).map((account) => {
+                                        const key = getKey(
+                                            assistant.id,
+                                            account?.id,
+                                        );
+                                        const chosen =
+                                            canBeUsed(account) &&
+                                            key === selected;
+                                        return (
+                                            <AiAssistantCard
+                                                key={key}
+                                                assistant={assistant}
+                                                account={account}
+                                                chosen={chosen}
+                                                showModels={
+                                                    chosen &&
+                                                    (key !== inUse ||
+                                                        willTellModels)
+                                                }
+                                                models={
+                                                    key === inUse
+                                                        ? props.models
+                                                        : undefined
+                                                }
+                                                choose={() =>
+                                                    select(
+                                                        assistant.id,
+                                                        account!.id,
+                                                    )
+                                                }
+                                                disabled={mustGetHelpersFirst}
+                                            />
+                                        );
+                                    }),
+                                )}
+                            </div>
+                            <OutsideBloomCard disabled={!hasHelperPrograms} />
+                        </>
+                    )}
+                </Part>
+                {!props.startChatting && (
+                    <>
+                        <SendTranscripts />
+                        <SnapshotStorage
+                            aiIsBusy={
+                                props.status !== "idle" &&
+                                props.status !== "off"
+                            }
+                        />
+                    </>
+                )}
+            </div>
+            {props.startChatting && (
+                <Button
+                    variant="contained"
+                    data-testid="ai-chat-start"
+                    disabled={!isSetUp}
+                    onClick={props.startChatting}
                     css={css`
-                        color: ${kChatProblemText};
+                        margin: 12px 16px;
                     `}
                 >
-                    {props.notice}
-                </div>
+                    Start chatting
+                </Button>
             )}
-            {!assistants && (
-                <div
-                    css={css`
-                        display: flex;
-                        align-items: center;
-                        gap: 10px;
-                        color: ${kChatQuietText};
-                    `}
-                >
-                    <CircularProgress size={18} />
-                    Looking for AI programs on this computer…
-                </div>
-            )}
-            {assistants && (
-                <>
-                    <div
-                        role="radiogroup"
-                        aria-labelledby={kHeadingId}
-                        css={css`
-                            display: flex;
-                            flex-direction: column;
-                            gap: 10px;
-                        `}
-                    >
-                        {assistants.flatMap((assistant) =>
-                            // One that nobody is signed in to still gets a card, which says what to do.
-                            (assistant.accounts.length
-                                ? assistant.accounts
-                                : [undefined]
-                            ).map((account) => {
-                                const key = getKey(assistant.id, account?.id);
-                                const chosen =
-                                    canBeUsed(account) && key === selected;
-                                return (
-                                    <AiAssistantCard
-                                        key={key}
-                                        assistant={assistant}
-                                        account={account}
-                                        chosen={chosen}
-                                        showModels={
-                                            chosen &&
-                                            (key !== inUse || willTellModels)
-                                        }
-                                        models={
-                                            key === inUse
-                                                ? props.models
-                                                : undefined
-                                        }
-                                        choose={() =>
-                                            select(assistant.id, account!.id)
-                                        }
-                                    />
-                                );
-                            }),
-                        )}
-                    </div>
-                    <OutsideBloomCard />
-                </>
-            )}
-            {props.chosen && <SendTranscripts />}
-            <SnapshotStorage
-                aiIsBusy={props.status !== "idle" && props.status !== "off"}
-            />
-        </div>
+        </>
     );
 };
+
+// One of the things that the Assistant needs, with its number, or a check mark when it is there.
+const Part: React.FunctionComponent<{
+    number: number;
+    title: string;
+    titleId?: string;
+    done: boolean;
+    // Whether the person has to do another part first.
+    dimmed?: boolean;
+}> = (props) => (
+    <div
+        data-testid={`ai-chat-part-${props.number}`}
+        css={css`
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            opacity: ${props.dimmed ? 0.45 : 1};
+        `}
+    >
+        <div
+            css={css`
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            `}
+        >
+            <span
+                css={css`
+                    width: 22px;
+                    height: 22px;
+                    flex: none;
+                    box-sizing: border-box;
+                    border-radius: 50%;
+                    border: 1.5px solid
+                        ${props.done ? kBloomBlue : kChatQuietText};
+                    background: ${props.done ? kBloomBlue : "none"};
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-size: 12px;
+                `}
+            >
+                {props.done ? (
+                    <CheckIcon
+                        titleAccess="Done"
+                        css={css`
+                            font-size: 16px;
+                        `}
+                    />
+                ) : (
+                    props.number
+                )}
+            </span>
+            <Heading id={props.titleId}>{props.title}</Heading>
+        </div>
+        <div
+            css={css`
+                margin-left: 30px;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 10px;
+                > [role="radiogroup"],
+                > [data-testid="ai-chat-card-outside-bloom"] {
+                    align-self: stretch;
+                }
+            `}
+        >
+            {props.children}
+        </div>
+    </div>
+);
 
 // Names an account of an AI among all the cards.
 function getKey(assistant: string, account?: string | null): string {

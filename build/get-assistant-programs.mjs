@@ -1,7 +1,12 @@
-// Puts the two programs that the Assistant needs into DistFiles, from where they go into the installer:
-//   DistFiles/node/     runs the Assistant's tools (assistant-skills/tools)
-//   DistFiles/git/      keeps the copies of the person's books (assistant-skills/tools/snapshot)
-// init.sh and the installer build run it. It downloads nothing when the right versions are there already.
+// Puts the two programs that the Assistant needs where Bloom looks for them (AssistantPrograms.cs), the folder that
+// DistFiles/assistant-programs.json names, in %LOCALAPPDATA%\SIL\Bloom:
+//   node/     runs the Assistant's tools (assistant-skills/tools)
+//   git/      keeps the copies of the person's books (assistant-skills/tools/snapshot)
+// init.sh and the nightly tests run it. It downloads nothing when they are there already.
+//
+// A person's Bloom gets the same folder as one zip from our own server. To make that zip:
+//   node build/get-assistant-programs.mjs --zip <where to write it>
+// Then put what this prints into DistFiles/assistant-programs.json, and the zip at the address in there.
 //
 // Of Git we take only git.exe and the libraries that it loads, 8 MB of 120. That is enough for the commands
 // that snapshot.mjs uses, which all work on local files. It cannot reach a server.
@@ -11,11 +16,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
-// To change a version, change its url and its hash, and run the tests of assistant-skills/tools/snapshot with
-// BLOOM_ASSISTANT_GIT set to the new git.exe.
+// To change a version, change its url and its hash here, and the folder and the address in assistant-programs.json. Make a
+// new zip, and run the tests of assistant-skills/tools/snapshot with BLOOM_ASSISTANT_GIT set to the new git.exe.
 const kNode = {
+    version: "node-24.20.0",
     url: "https://nodejs.org/dist/v24.20.0/win-x64/node.exe",
     license: "https://raw.githubusercontent.com/nodejs/node/v24.20.0/LICENSE",
     sha256: "5c976096e04e5c2c1f091938926234cc9fbebfe9787ddd149351b3b0ecc707b5",
@@ -26,9 +32,10 @@ const kNode = {
 // snapshot command that is quick enough to start for each save, LibGit2Sharp is the better choice: the
 // snapshots need only basic operations, which it has; it runs no programs named in a repository's
 // settings, which with Git we have to prevent (see writeGitSettings in snapshot.mjs); it is about 2 MB
-// instead of 7.7; and it is one program less to ship. We did not measure its speed. The JavaScript ones
+// instead of 7.7; and it is one program less to download. We did not measure its speed. The JavaScript ones
 // (isomorphic-git, es-git) save too little to matter.
 const kGit = {
+    version: "git-2.56.1.2",
     url: "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
     sha256: "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
 };
@@ -40,7 +47,20 @@ const kGitFiles = [
     "libz-1.dll",
 ];
 
-const distFiles = fileURLToPath(new URL("../DistFiles/", import.meta.url));
+const { folder: folderName } = JSON.parse(
+    fs.readFileSync(
+        new URL("../DistFiles/assistant-programs.json", import.meta.url),
+        "utf8",
+    ),
+);
+const target = path.join(process.env.LOCALAPPDATA, "SIL", "Bloom", folderName);
+
+// Windows brings a tar that reads and writes zip files. Git Bash has another one, which does not.
+function runTar(args) {
+    const tar = path.join(process.env.SystemRoot, "System32", "tar.exe");
+    const { status, stderr } = spawnSync(tar, args);
+    if (status !== 0) throw new Error(`tar failed: ${stderr}`);
+}
 
 async function download(url) {
     const response = await fetch(url);
@@ -56,32 +76,13 @@ async function downloadChecked({ url, sha256 }) {
     return bytes;
 }
 
-/**
- * Makes `target` with `make(folder)`, unless it was made from the same download already. It is made beside its
- * place and then moved, so that an interrupted run leaves nothing half done.
- */
-async function ensure(target, { url }, make) {
-    const stamp = path.join(target, "source.txt");
-    if (fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === url) return;
-    console.log(`Getting ${url}`);
-    const partial = `${target}.partial`;
-    fs.rmSync(partial, { recursive: true, force: true });
-    fs.mkdirSync(partial, { recursive: true });
-    await make(partial);
-    fs.writeFileSync(path.join(partial, "source.txt"), url);
-    fs.rmSync(target, { recursive: true, force: true });
-    fs.renameSync(partial, target);
-}
-
 async function getGit(folder) {
+    fs.mkdirSync(folder, { recursive: true });
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mingit-"));
     try {
         const zip = path.join(temp, "git.zip");
         fs.writeFileSync(zip, await downloadChecked(kGit));
-        // Windows brings a tar that reads zip files. Git Bash has another one, which does not.
-        const tar = path.join(process.env.SystemRoot, "System32", "tar.exe");
-        const { status, stderr } = spawnSync(tar, ["-xf", zip, "-C", temp]);
-        if (status !== 0) throw new Error(`tar failed: ${stderr}`);
+        runTar(["-xf", zip, "-C", temp]);
         for (const name of kGitFiles)
             fs.copyFileSync(
                 path.join(temp, "ucrt64", "bin", name),
@@ -105,6 +106,7 @@ async function getGit(folder) {
 }
 
 async function getNode(folder) {
+    fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(
         path.join(folder, "node.exe"),
         await downloadChecked(kNode),
@@ -115,7 +117,43 @@ async function getNode(folder) {
     );
 }
 
-await Promise.all([
-    ensure(path.join(distFiles, "git"), kGit, getGit),
-    ensure(path.join(distFiles, "node"), kNode, getNode),
-]);
+const isComplete = () =>
+    ["node/node.exe", "git/git.exe"].every((file) =>
+        fs.existsSync(path.join(target, file)),
+    );
+
+/** Makes the folder beside its place and then moves it, so that an interrupted run leaves nothing half done. */
+async function getPrograms() {
+    console.log(`Getting Node and Git for ${target}`);
+    const partial = `${target}.${process.pid}.partial`;
+    try {
+        await Promise.all([
+            getNode(path.join(partial, "node")),
+            getGit(path.join(partial, "git")),
+        ]);
+        // Another run, or a Bloom, can have put them there in the meantime.
+        if (isComplete()) return;
+        fs.rmSync(target, { recursive: true, force: true });
+        fs.renameSync(partial, target);
+    } finally {
+        fs.rmSync(partial, { recursive: true, force: true });
+    }
+}
+
+function writeZip(zip) {
+    fs.rmSync(zip, { force: true });
+    runTar(["-a", "-cf", zip, "-C", target, "node", "git"]);
+    const bytes = fs.readFileSync(zip);
+    const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+    console.log(`"sha256": "${sha256}",\n"size": ${bytes.length}`);
+}
+
+// Bloom never replaces a folder that is complete, so another version must have another name.
+for (const { version } of [kNode, kGit])
+    if (!folderName.includes(version))
+        throw new Error(
+            `The folder in assistant-programs.json must name version ${version}`,
+        );
+if (!isComplete()) await getPrograms();
+const { values } = parseArgs({ options: { zip: { type: "string" } } });
+if (values.zip) writeZip(path.resolve(values.zip));

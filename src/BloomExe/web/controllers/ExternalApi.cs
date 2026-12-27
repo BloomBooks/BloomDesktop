@@ -228,7 +228,8 @@ namespace Bloom.web.controllers
                     HandleAssistantPrompt(
                         request,
                         _collectionSettings,
-                        _collectionModel.IsEditableCollectionATeamCollection
+                        _collectionModel.IsEditableCollectionATeamCollection,
+                        AssistantPrograms.Default.AreInstalled
                     ),
                 handleOnUiThread: false,
                 requiresSync: false
@@ -236,13 +237,15 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Answer external/assistant-prompt, or say, to an AI or a person, that it needs a subscription or
-        /// does not work in a Team Collection.
+        /// Answer external/assistant-prompt, or say, to an AI or a person, that it needs a subscription or some programs,
+        /// or does not work in a Team Collection.
         /// </summary>
+        /// <param name="hasPrograms">see AssistantPrograms</param>
         internal static void HandleAssistantPrompt(
             ApiRequest request,
             CollectionSettings settings,
-            bool inTeamCollection
+            bool inTeamCollection,
+            bool hasPrograms
         )
         {
             if (!AiChatApi.IsTurnedOn)
@@ -264,13 +267,17 @@ namespace Bloom.web.controllers
                 settings.Subscription,
                 FeatureName.AiAssistant
             );
-            if (feature.Enabled)
-                request.ReplyWithJson(
-                    new { words = AssistantSkills.GetWordsToPaste(settings.FolderPath) }
-                );
-            else
+            if (!feature.Enabled)
                 request.Failed(
                     $"Using your own AI with Bloom needs a Bloom subscription of the {feature.SubscriptionTier} tier or higher, and this collection does not have one. A person can enter a subscription code in Bloom, under Settings."
+                );
+            else if (!hasPrograms)
+                request.Failed(
+                    "Using your own AI with Bloom needs two programs that are not on this computer yet, Node and Git. A person can download them in Bloom: open the Assistant at the right edge of the window, and click Download."
+                );
+            else
+                request.ReplyWithJson(
+                    new { words = AssistantSkills.GetWordsToPaste(settings.FolderPath) }
                 );
         }
 

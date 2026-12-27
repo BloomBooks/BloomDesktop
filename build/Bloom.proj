@@ -448,9 +448,6 @@
     <Exec Command="move /y $(RootDir)\output\$(Configuration)\arm64\Bloom.exe $(RootDir)\output\$(Configuration)\arm64\Bloom$(channel).exe"/>
     -->
 
-    <!-- Before the items below are collected, since these go into DistFiles. -->
-    <Exec Command="node &quot;$(RootDir)\build\get-assistant-programs.mjs&quot;"/>
-
     <!-- Copy everything we want installed on the user's computer into ../installer/content. (First we remove the directory,
     so as not to include anything obsolete from an earlier build).-->
     <ItemGroup>

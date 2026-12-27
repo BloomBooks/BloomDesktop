@@ -11,8 +11,12 @@ import {
     assistantTab,
     assistantTitle,
     assistantUndoButton,
+    closeAssistant,
+    downloadHelpersButton,
+    messageBox,
     openAssistant,
     startAssistantAgain,
+    startChattingButton,
     waitUntilAssistantIsIdle,
 } from "../helpers/assistant";
 import { bookHtmlPath } from "../helpers/bookHtml";
@@ -305,4 +309,62 @@ test("a chat is still there after Bloom restarts, and goes on", async ({
     expect(
         await askAndAnswer(page, ai, "And the red dog", "That too."),
     ).toContain("I have opened this chat again");
+});
+
+test("without the programs that the Assistant needs, the person sees only its settings, also when they go during a chat", async ({
+    bloomApp,
+}) => {
+    // The next test gets a Bloom with the programs.
+    standIn = undefined;
+    const parent = Path.join(Path.dirname(bloomApp.userSettingsDir), "helpers");
+    fs.mkdirSync(parent);
+    const { folder } = JSON.parse(
+        fs.readFileSync(
+            new URL(
+                "../../../DistFiles/assistant-programs.json",
+                import.meta.url,
+            ),
+            "utf8",
+        ),
+    ) as { folder: string };
+    // A link to the developer's own, which stay as they are.
+    const programs = Path.join(parent, folder);
+    const putInPlace = () =>
+        fs.symlinkSync(
+            Path.join(process.env.LOCALAPPDATA!, "SIL", "Bloom", folder),
+            programs,
+            "junction",
+        );
+    const ai = await restartWithStandInAi(bloomApp, [kAssistantToken], {
+        BLOOM_E2E_ASSISTANT_PROGRAMS: parent,
+    });
+    const page = bloomApp.page;
+    await waitForCollectionReady(page);
+
+    await assistantTab(page).click();
+    await expect(downloadHelpersButton(page)).toBeVisible();
+    await expect(startChattingButton(page)).toBeDisabled();
+    await expect(messageBox(page)).toBeHidden();
+    expect(ai.programs).toEqual([]);
+
+    // Bloom looks again each time the panel opens.
+    await closeAssistant(page);
+    putInPlace();
+    await openAssistant(page);
+    await askAndAnswer(page, ai, "Hello", "Hello to you.");
+
+    fs.rmdirSync(programs);
+    await messageBox(page).fill("Are you there?");
+    await messageBox(page).press("Enter");
+    await expect(downloadHelpersButton(page)).toBeVisible();
+    await expect(startChattingButton(page)).toBeDisabled();
+    await expect(messageBox(page)).toBeHidden();
+    expect(ai.requests).toEqual([]);
+
+    await closeAssistant(page);
+    putInPlace();
+    await assistantTab(page).click();
+    await expect(messageBox(page)).toHaveValue("Are you there?");
+    // Whatever deletes the temp folder must not follow the link.
+    fs.rmdirSync(programs);
 });

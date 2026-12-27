@@ -3,13 +3,7 @@ import * as React from "react";
 import CheckIcon from "@mui/icons-material/Check";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import {
-    Button,
-    Collapse,
-    LinearProgress,
-    Radio,
-    useMediaQuery,
-} from "@mui/material";
+import { Button, Collapse, Radio, useMediaQuery } from "@mui/material";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
 import { get, postJson, postString } from "../../utils/bloomApi";
 import { BloomTooltip } from "../BloomToolTip";
@@ -21,7 +15,8 @@ import {
     IAiModels,
 } from "./aiChatConversation";
 import { AiChatModelChooser } from "./AiChatModelChooser";
-import { kChatBorder, kChatProblemText, kChatQuietText } from "./aiChatTheme";
+import { Problem, Progress, Quiet } from "./aiChatParts";
+import { kChatBorder } from "./aiChatTheme";
 import { OpenRouterKey } from "./OpenRouterCredit";
 
 interface IDescription {
@@ -114,11 +109,13 @@ export const AiAssistantCard: React.FunctionComponent<{
     // Whether to show the choice of its models, and those that there are. Undefined until we know them.
     showModels: boolean;
     models?: IAiModels;
+    // Whether the person has something else to do first. Then the card only shows which AI it is for.
+    disabled: boolean;
 }> = (props) => {
     const lessMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     const { id, name } = props.assistant;
     const description = kDescriptions[id];
-    const selectable = canBeUsed(props.account);
+    const selectable = !props.disabled && canBeUsed(props.account);
     return (
         <div
             data-testid={`ai-chat-card-${id}`}
@@ -199,7 +196,7 @@ export const AiAssistantCard: React.FunctionComponent<{
                     <AiChatModelChooser models={props.models} name={name} />
                 </div>
             </Collapse>
-            {(!selectable || id === "openrouter") && (
+            {!props.disabled && (!selectable || id === "openrouter") && (
                 <div
                     css={css`
                         display: flex;
@@ -222,7 +219,10 @@ export const AiAssistantCard: React.FunctionComponent<{
 
 // For an AI that Bloom cannot run itself, so there is nothing to choose here. Bloom composes the prompt (AssistantSkills.cs),
 // in English, because it is for the AI. It also says what to do if that AI cannot run commands.
-export const OutsideBloomCard: React.FunctionComponent = () => {
+export const OutsideBloomCard: React.FunctionComponent<{
+    // That AI needs the helper programs too.
+    disabled: boolean;
+}> = (props) => {
     const [copied, setCopied] = React.useState(false);
 
     const copyPrompt = () =>
@@ -255,6 +255,7 @@ export const OutsideBloomCard: React.FunctionComponent = () => {
                 size="small"
                 variant="outlined"
                 data-testid="ai-chat-copy-prompt"
+                disabled={props.disabled}
                 startIcon={copied ? <CheckIcon /> : <ContentCopyIcon />}
                 onClick={copyPrompt}
                 css={css`
@@ -266,17 +267,6 @@ export const OutsideBloomCard: React.FunctionComponent = () => {
         </div>
     );
 };
-
-const Quiet: React.FunctionComponent = (props) => (
-    <div
-        css={css`
-            color: ${kChatQuietText};
-            font-size: 12px;
-        `}
-    >
-        {props.children}
-    </div>
-);
 
 const Info: React.FunctionComponent<{ text: string }> = (props) => (
     <BloomTooltip tip={props.text} placement="bottom">
@@ -396,14 +386,7 @@ const NextStep: React.FunctionComponent<{
     if (setup?.problem) {
         return (
             <>
-                <div
-                    role="alert"
-                    css={css`
-                        color: ${kChatProblemText};
-                    `}
-                >
-                    {setup.problem}
-                </div>
+                <Problem>{setup.problem}</Problem>
                 <div
                     css={css`
                         display: flex;
@@ -499,39 +482,5 @@ const NextStep: React.FunctionComponent<{
                 {installed ? "Sign in" : "Install"}
             </Button>
         </>
-    );
-};
-
-const Progress: React.FunctionComponent<{
-    label: string;
-    // From 0 to 1, if we know it.
-    progress?: number | null;
-}> = (props) => {
-    const percent =
-        typeof props.progress === "number"
-            ? Math.round(props.progress * 100)
-            : undefined;
-    return (
-        <div
-            css={css`
-                align-self: stretch;
-            `}
-        >
-            <div
-                css={css`
-                    margin-bottom: 6px;
-                `}
-            >
-                {props.label}
-                {percent === undefined ? "…" : `… ${percent}%`}
-            </div>
-            <LinearProgress
-                aria-label={props.label}
-                variant={
-                    percent === undefined ? "indeterminate" : "determinate"
-                }
-                value={percent}
-            />
-        </div>
     );
 };

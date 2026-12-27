@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.ToPalaso;
@@ -108,6 +109,24 @@ namespace Bloom.AiChat
             if (getHash != null)
                 CheckHash(path, getHash, hash);
             CheckSigner(path, signer);
+            return path;
+        }
+
+        /// <summary>
+        /// Download a file of our own, which nobody has signed, and return its path. Throws unless it is the one that we
+        /// know.
+        /// </summary>
+        /// <param name="fileName">must tell the version, as for DownloadAndCheck</param>
+        public async Task<string> DownloadAndCheckHash(
+            string url,
+            string fileName,
+            string sha256,
+            CancellationToken cancel
+        )
+        {
+            var path = await Download(url, fileName, cancel);
+            ReportProgress(null);
+            CheckHash(path, SHA256.HashData, sha256);
             return path;
         }
 
@@ -296,6 +315,20 @@ namespace Bloom.AiChat
         /// <summary>Say for the person why an installation failed.</summary>
         internal static string DescribeProblem(Exception e, string maker)
         {
+            if (DescribeProblemHere(e) is { } problem)
+                return problem;
+            if (e is HttpRequestException { StatusCode: not null })
+                return $"The website of {maker} did not give Bloom the program.";
+            if (IsConnectionProblem(e))
+                return $"Bloom could not reach the website of {maker}. Check your internet connection.";
+            return "The installation did not work.";
+        }
+
+        /// <summary>
+        /// Say for the person why an installation failed, if the reason is on this computer or in the file. Otherwise null.
+        /// </summary>
+        internal static string DescribeProblemHere(Exception e)
+        {
             if (e is AiInstallException)
                 return e.Message;
             if (IsDiskFull(e))
@@ -306,11 +339,7 @@ namespace Bloom.AiChat
                 || (e is IOException && kErrorsOfAGuard.Contains(e.HResult & 0xFFFF))
             )
                 return "Something on this computer did not allow it, such as an antivirus program or a rule of your organization.";
-            if (e is HttpRequestException { StatusCode: not null })
-                return $"The website of {maker} did not give Bloom the program.";
-            if (IsConnectionProblem(e))
-                return $"Bloom could not reach the website of {maker}. Check your internet connection.";
-            return "The installation did not work.";
+            return null;
         }
     }
 }

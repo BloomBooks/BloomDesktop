@@ -83,9 +83,17 @@ namespace BloomTests.AiChat
             protected override void HandleOutput(JObject line) { }
         }
 
+        // Stands for the program of any AI.
+        private static readonly string kSomeExe = Path.Combine(
+            Environment.SystemDirectory,
+            "cmd.exe"
+        );
+
         private string _featuresBefore;
         private string _workFoldersBefore;
         private TemporaryFolder _workFolders;
+        private string _assistantBefore;
+        private AssistantPrograms _helperPrograms;
 
         [SetUp]
         public void Setup()
@@ -95,6 +103,14 @@ namespace BloomTests.AiChat
             AiChatApi.WorkFolders = _workFolders.FolderPath;
             _featuresBefore = Settings.Default.EnabledExperimentalFeatures;
             TurnOn(true);
+            _assistantBefore = Settings.Default.AiChatAssistant;
+            Settings.Default.AiChatAssistant = "claude";
+            _helperPrograms = new AssistantPrograms
+            {
+                FolderName = "helper programs",
+                ParentFolder = _workFolders.FolderPath,
+            };
+            PutHelperProgramsInPlace();
             _webSocketServer = new BloomWebSocketServer();
             _bookSelection = new BookSelection();
             _handler = new BloomApiHandler(_bookSelection);
@@ -150,6 +166,8 @@ namespace BloomTests.AiChat
             )
             {
                 AssistantForTests = _assistant,
+                HelperPrograms = _helperPrograms,
+                FindExe = program => kSomeExe,
                 Track = (name, properties) => _events.Add((name, properties)),
                 SaveOpenPage = () => true,
                 StopPictures = chatId => _picturesStoppedFor.Add(chatId),
@@ -167,7 +185,106 @@ namespace BloomTests.AiChat
             AiChatApi.WorkFolders = _workFoldersBefore;
             _workFolders.Dispose();
             Settings.Default.EnabledExperimentalFeatures = _featuresBefore;
+            Settings.Default.AiChatAssistant = _assistantBefore;
             Settings.Default.Save();
+        }
+
+        private void PutHelperProgramsInPlace()
+        {
+            AssistantProgramsTests.MakeProgram(_helperPrograms, "node/node.exe");
+            AssistantProgramsTests.MakeProgram(_helperPrograms, "git/git.exe");
+        }
+
+        /// <summary>Whether Bloom says that there are the helper programs, an AI, and all that a chat needs.</summary>
+        private async Task<string> GetReadiness()
+        {
+            var readiness = (await GetConversation())["readiness"];
+            return $"{readiness["hasHelperPrograms"]} {readiness["hasAi"]} {readiness["isSetUp"]}";
+        }
+
+        [Test]
+        public async Task Readiness_IsWhatIsOnThisComputerAtThatMoment()
+        {
+            Assert.That(await GetReadiness(), Is.EqualTo("True True True"));
+
+            Settings.Default.AiChatAssistant = "";
+            Assert.That(await GetReadiness(), Is.EqualTo("True False False"));
+            Settings.Default.AiChatAssistant = "claude";
+
+            _api.FindExe = program => program.Id == "claude" ? null : kSomeExe;
+            Assert.That(await GetReadiness(), Is.EqualTo("True False False"));
+            _api.FindExe = program => kSomeExe;
+
+            foreach (var file in new[] { "git/git.exe", "node/node.exe" })
+            {
+                File.Delete(Path.Combine(_helperPrograms.Folder, file));
+                Assert.That(await GetReadiness(), Is.EqualTo("False True False"), file);
+                PutHelperProgramsInPlace();
+                Assert.That(await GetReadiness(), Is.EqualTo("True True True"), file);
+            }
+        }
+
+        [Test]
+        public Task Readiness_FolderOfTheChosenAccountIsGone_HasNoAi() =>
+            WithoutTheChosenAccount(async () =>
+                Assert.That(await GetReadiness(), Is.EqualTo("True False False"))
+            );
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task Send_NotSetUp_IsRefused_AndTheSidebarHearsWhatIsMissing(
+            bool programsAreMissing
+        )
+        {
+            LetProgramStart();
+            _assistant.Asked.Clear();
+            if (programsAreMissing)
+                Directory.Delete(_helperPrograms.Folder, true);
+            else
+                _api.FindExe = program => null;
+            var got = CatchWhatTheSidebarGets();
+
+            Assert.That(await Ask("Hello"), Is.EqualTo("false"));
+
+            var (eventId, data) = got.Single();
+            Assert.That(eventId, Is.EqualTo("readiness"));
+            Assert.That((bool)data["isSetUp"], Is.False);
+            Assert.That((bool)data["hasHelperPrograms"], Is.EqualTo(!programsAreMissing));
+            Assert.That(_assistant.Asked, Is.Empty);
+            Assert.That(await GetMessages(), Is.Empty);
+        }
+
+        [Test]
+        public Task Choose_WithoutTheHelperPrograms_StartsTheAiOnlyWhenTheyAreHere() =>
+            WithSavedChats(async collection =>
+            {
+                Directory.Delete(_helperPrograms.Folder, true);
+                await Post("choose", new { assistant = "gemini", account = "" });
+
+                var conversation = await GetConversation();
+                Assert.That((string)conversation["assistant"], Is.EqualTo("gemini"));
+                Assert.That((string)conversation["status"], Is.EqualTo("off"));
+                Assert.That(await GetReadiness(), Is.EqualTo("False True False"));
+                var chosen = _assistant;
+
+                PutHelperProgramsInPlace();
+                await Post("openChat", new { });
+
+                Assert.That(chosen.HasStarted, Is.False);
+                Assert.That(_assistant, Is.Not.SameAs(chosen));
+                Assert.That(_assistant.Program.Id, Is.EqualTo("gemini"));
+                Assert.That((string)(await GetConversation())["status"], Is.EqualTo("starting"));
+            });
+
+        [Test]
+        public void HelperProgramsChange_TheSidebarHearsIt()
+        {
+            var got = CatchWhatTheSidebarGets();
+            _api.HandleSetupChanged(
+                AiSetup.kHelperPrograms,
+                new AiSetupState { step = "installing", progress = 0.5 }
+            );
+            Assert.That(got.Single().eventId, Is.EqualTo("readiness"));
         }
 
         private static void TurnOn(bool isOn) =>
@@ -924,6 +1041,8 @@ namespace BloomTests.AiChat
                             .Parse(await Request("conversation", HttpMethods.Get))
                             .SelectToken("unsent.id");
                 Assert.That(await GetId(), Is.Not.Null.And.EqualTo((string)unsent["id"]));
+                // They have to choose an AI first.
+                Settings.Default.AiChatAssistant = "codex";
                 await Post("send", new { text = "Make it blue", images = new string[0] });
                 Assert.That(await GetId(), Is.Null);
             }
@@ -2201,7 +2320,6 @@ namespace BloomTests.AiChat
                 SubscriptionTier.Pro,
                 Path.Combine(collection, Path.GetFileName(collection) + ".bloomCollection")
             );
-            _api.FindExe = program => Path.Combine(Environment.SystemDirectory, "cmd.exe");
             _api.CreateAssistant = (program, listener) =>
             {
                 _made.Add(_assistant = new FakeAssistant(program.Id));

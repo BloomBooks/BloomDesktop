@@ -28,20 +28,19 @@ namespace BloomTests
             Settings.Default.Save();
         }
 
-        [TestCase(null, "use the one on this computer")]
-        [TestCase(@"C:\Bloom\node.exe", @"C:\Bloom\node.exe")]
-        public void MakeWordsToPaste_HoldsWhatTheAiNeeds(string node, string expected)
+        [Test]
+        public void MakeWordsToPaste_HoldsWhatTheAiNeeds()
         {
             var words = AssistantSkills.MakeWordsToPaste(
                 @"C:\Bloom\assistant-skills\SKILL.md",
                 @"C:\Books\Mine",
-                node,
+                @"C:\Bloom\node.exe",
                 "6.6.1",
                 "http://localhost:8092"
             );
             Assert.That(words, Does.Contain(@"C:\Bloom\assistant-skills\SKILL.md"));
             Assert.That(words, Does.Contain(@"C:\Books\Mine"));
-            Assert.That(words, Does.Contain(expected));
+            Assert.That(words, Does.Contain(@"C:\Bloom\node.exe"));
             Assert.That(words, Does.Contain("6.6.1"));
             Assert.That(words, Does.Contain("http://localhost:8092"));
         }
@@ -87,15 +86,17 @@ namespace BloomTests
                 Assert.That(words, Does.Contain(expectedOption));
         }
 
-        [TestCase(true, SubscriptionTier.Basic, false, "Pro tier")]
-        [TestCase(true, SubscriptionTier.Pro, false, null)]
-        [TestCase(true, SubscriptionTier.Pro, true, "Team Collection")]
-        [TestCase(true, SubscriptionTier.Basic, true, "Team Collection")]
-        [TestCase(false, SubscriptionTier.Pro, false, "tick AI Assistant")]
-        public async Task HandleAssistantPrompt_NeedsTheFeatureOn_ASubscriptionAndNoTeamCollection(
+        [TestCase(true, SubscriptionTier.Basic, false, true, "Pro tier")]
+        [TestCase(true, SubscriptionTier.Pro, false, true, null)]
+        [TestCase(true, SubscriptionTier.Pro, false, false, "Node and Git")]
+        [TestCase(true, SubscriptionTier.Pro, true, true, "Team Collection")]
+        [TestCase(true, SubscriptionTier.Basic, true, true, "Team Collection")]
+        [TestCase(false, SubscriptionTier.Pro, false, true, "tick AI Assistant")]
+        public async Task HandleAssistantPrompt_NeedsTheFeatureOn_ASubscription_ThePrograms_AndNoTeamCollection(
             bool isTurnedOn,
             SubscriptionTier tier,
             bool inTeamCollection,
+            bool hasPrograms,
             string expectedRefusal
         )
         {
@@ -107,7 +108,7 @@ namespace BloomTests
             var handler = new BloomApiHandler(new BookSelection());
             handler.RegisterEndpointHandler(
                 "external/assistant-prompt",
-                r => ExternalApi.HandleAssistantPrompt(r, settings, inTeamCollection),
+                r => ExternalApi.HandleAssistantPrompt(r, settings, inTeamCollection, hasPrograms),
                 handleOnUiThread: false,
                 requiresSync: false
             );

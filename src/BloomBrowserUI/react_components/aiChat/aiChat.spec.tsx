@@ -24,11 +24,19 @@ import {
     IAiChatMessage,
     IAiCredit,
     IAiModels,
+    IAiReadiness,
     IAiSetup,
     IUnsent,
     splitIntoParts,
     useAiChatConversation,
 } from "./aiChatConversation";
+
+const kReady: IAiReadiness = {
+    hasHelperPrograms: true,
+    hasAi: true,
+    isSetUp: true,
+    downloadSize: "37 MB",
+};
 
 let root: ReactDOM.Root | undefined;
 
@@ -104,6 +112,7 @@ describe("AiChatMessages", () => {
             <AiChatMessages
                 conversation={{
                     assistant,
+                    readiness: kReady,
                     account: "",
                     status,
                     messages,
@@ -328,6 +337,7 @@ describe("AiChatSidebar", () => {
             callback({
                 data: {
                     assistant: "claude",
+                    readiness: kReady,
                     status: "off",
                     messages: [],
                     usage: [],
@@ -390,6 +400,7 @@ describe("going back to earlier chats", () => {
                           ]
                         : {
                               assistant: "claude",
+                              readiness: kReady,
                               status,
                               name: messages.length ? "Blue cat" : null,
                               messages,
@@ -500,6 +511,7 @@ describe("AiChatSidebar as an experimental feature", () => {
             callback({
                 data: {
                     assistant: "claude",
+                    readiness: kReady,
                     status: "off",
                     messages: [],
                     usage: [],
@@ -539,6 +551,7 @@ describe("AiChatSidebar's settings", () => {
                 callback({
                     data: {
                         assistant: "claude",
+                        readiness: kReady,
                         account: "",
                         status: "idle",
                         messages: [],
@@ -615,6 +628,7 @@ describe("AiChatSettings", () => {
                 .mockReturnValue([sends, setSends]);
             const page = show(
                 <AiChatSettings
+                    readiness={kReady}
                     chosen="claude"
                     chosenAccount=""
                     models={{ models: [], model: "", thinking: "" }}
@@ -649,6 +663,8 @@ describe("AiChatSettings", () => {
             .mockResolvedValue(undefined);
         const page = show(
             <AiChatSettings
+                readiness={{ ...kReady, hasAi: false, isSetUp: false }}
+                startChatting={vi.fn()}
                 chosen=""
                 chosenAccount=""
                 models={{ models: [], model: "", thinking: "" }}
@@ -687,6 +703,7 @@ describe("AiChatSettings", () => {
                 .mockResolvedValue(undefined);
             const page = show(
                 <AiChatSettings
+                    readiness={kReady}
                     chosen="claude"
                     chosenAccount=""
                     models={{ models: [], model: "", thinking: "" }}
@@ -831,6 +848,7 @@ describe("AiChatSettings", () => {
             const choose = vi.fn();
             const page = show(
                 <AiChatSettings
+                    readiness={kReady}
                     chosen="codex"
                     chosenAccount={kWork.id}
                     models={models}
@@ -1348,6 +1366,7 @@ it("shows the AI that Bloom starts a new conversation with", () => {
     );
     const old = {
         assistant: "claude",
+        readiness: kReady,
         status: "idle",
         messages: [{ id: "a" }],
     };
@@ -1410,6 +1429,7 @@ it("shows the choice of AIs, and why, when Bloom cannot use the one that the per
             callback({
                 data: {
                     assistant: "codex",
+                    readiness: kReady,
                     account: "",
                     status: "starting",
                     messages: [],
@@ -1434,10 +1454,206 @@ it("shows the choice of AIs, and why, when Bloom cannot use the one that the per
             messages: [],
         }),
     );
+    act(() =>
+        listeners["readiness"]({ ...kReady, hasAi: false, isSetUp: false }),
+    );
     expect(page.querySelector('[role="alert"]')!.textContent).toBe(
         "Please choose another.",
     );
-    expect(page.textContent).toContain("Which AI do you want to use?");
+    expect(
+        page.querySelector('[data-testid="ai-chat-title"]')!.textContent,
+    ).toBe("Set up the Assistant");
+});
+
+describe("setting up the Assistant", () => {
+    const kNothing: IAiReadiness = {
+        ...kReady,
+        hasHelperPrograms: false,
+        hasAi: false,
+        isSetUp: false,
+    };
+    const kNoAi: IAiReadiness = { ...kReady, hasAi: false, isSetUp: false };
+    const kHelpersGone: IAiReadiness = {
+        ...kReady,
+        hasHelperPrograms: false,
+        isSetUp: false,
+    };
+
+    const showSidebar = (readiness: IAiReadiness) => {
+        const listeners: Record<string, (data: unknown) => void> = {};
+        vi.spyOn(
+            webSockets,
+            "useSubscribeToWebSocketForObject",
+        ).mockImplementation((_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        });
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+        vi.spyOn(bloomApi, "useApiBoolean").mockReturnValue([false, vi.fn()]);
+        const postString = vi
+            .spyOn(bloomApi, "postString")
+            .mockImplementation(() => undefined as never);
+        const postJson = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(() => undefined as never);
+        vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+            if (url === "aiChat/conversation")
+                callback({
+                    data: {
+                        assistant: readiness.hasAi ? "claude" : "",
+                        account: readiness.hasAi ? "" : null,
+                        readiness,
+                        status: "off",
+                        messages: [],
+                        usage: [],
+                        models: { models: [], model: "", thinking: "" },
+                        inTeamCollection: false,
+                    },
+                } as never);
+            if (url.startsWith("aiChat/assistants"))
+                callback({
+                    data: [
+                        {
+                            id: "claude",
+                            name: "Claude Code",
+                            installed: true,
+                            accounts: [{ id: "", offersGoodModel: true }],
+                        },
+                        {
+                            id: "gemini",
+                            name: "Gemini",
+                            installed: false,
+                            accounts: [],
+                        },
+                    ],
+                } as never);
+        });
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+            enabled: true,
+        } as featureStatus.FeatureStatus);
+        setAiChatOpen(true);
+        const page = show(<AiChatSidebar />);
+        const find = (testId: string) =>
+            page.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
+        return {
+            page,
+            find,
+            click: (testId: string) => act(() => find(testId)!.click()),
+            tellReadiness: (data: IAiReadiness) =>
+                act(() => listeners["readiness"](data)),
+            postString,
+            // The chats that it opened, each of which starts an AI.
+            opened: () =>
+                postJson.mock.calls.filter((c) => c[0] === "aiChat/openChat"),
+        };
+    };
+
+    it.each<[string, IAiReadiness, boolean, boolean, boolean]>([
+        ["nothing is there", kNothing, true, false, false],
+        ["an AI is missing", kNoAi, false, true, true],
+        ["the helper programs have gone", kHelpersGone, true, true, false],
+    ])(
+        "when %s, shows only the settings, with what the person can do now",
+        (_, readiness, offersDownload, canChooseAi, canCopyPrompt) => {
+            const { page, find, opened } = showSidebar(readiness);
+
+            expect(find("ai-chat-title")!.textContent).toBe(
+                "Set up the Assistant",
+            );
+            expect(!!find("ai-chat-download-helpers")).toBe(offersDownload);
+            const radio = page.querySelector<HTMLInputElement>(
+                '[data-testid="ai-chat-card-claude"] input',
+            )!;
+            expect(radio.disabled).toBe(!canChooseAi);
+            expect(!!find("ai-chat-install-gemini")).toBe(canChooseAi);
+            expect(find("ai-chat-copy-prompt")!.disabled).toBe(!canCopyPrompt);
+
+            // There is no way to the chat, but the person can close the panel.
+            expect(find("ai-chat-start")!.disabled).toBe(true);
+            for (const way of [
+                "ai-chat-back",
+                "ai-chat-input",
+                "ai-chat-list-button",
+                "ai-chat-new",
+            ])
+                expect(find(way), way).toBeNull();
+            expect(opened()).toEqual([]);
+            act(() =>
+                page
+                    .querySelector<HTMLElement>('button[title="Close"]')!
+                    .click(),
+            );
+            expect(find("assistant-tab")).not.toBeNull();
+        },
+    );
+
+    it("downloads the helper programs, and can stop that and try it again", () => {
+        const { page, find, click, tellReadiness, postString } =
+            showSidebar(kNothing);
+        const tell = (setup: Partial<IAiSetup> | null) =>
+            tellReadiness({
+                ...kNothing,
+                helperProgramsSetup: setup && { step: "installing", ...setup },
+            });
+        click("ai-chat-download-helpers");
+        expect(postString.mock.calls.pop()).toEqual([
+            "aiChat/install",
+            "helperPrograms",
+        ]);
+
+        tell({ progress: 0.45 });
+        expect(find("ai-chat-download-helpers")).toBeNull();
+        expect(find("ai-chat-part-1")!.textContent).toContain("45%");
+        click("ai-chat-cancel-helpers");
+        expect(postString.mock.calls.pop()).toEqual([
+            "aiChat/cancelSetup",
+            "helperPrograms",
+        ]);
+
+        tell({ problem: "It did not work." });
+        expect(page.querySelector('[role="alert"]')!.textContent).toBe(
+            "It did not work.",
+        );
+        expect(find("ai-chat-cancel-helpers")).toBeNull();
+        click("ai-chat-download-helpers");
+        expect(postString.mock.calls.pop()).toEqual([
+            "aiChat/install",
+            "helperPrograms",
+        ]);
+
+        tellReadiness(kNoAi);
+        expect(find("ai-chat-download-helpers")).toBeNull();
+        expect(find("ai-chat-start")!.disabled).toBe(true);
+    });
+
+    it("starts the AI when all is there, and goes to the chat only when the person clicks", () => {
+        const { find, click, tellReadiness, opened } = showSidebar(kNoAi);
+        expect(opened()).toEqual([]);
+
+        tellReadiness(kReady);
+
+        expect(opened().length).toBe(1);
+        expect(find("ai-chat-input")).toBeNull();
+        expect(find("ai-chat-title")!.textContent).toBe("Set up the Assistant");
+        click("ai-chat-start");
+        expect(find("ai-chat-input")).not.toBeNull();
+        expect(find("ai-chat-start")).toBeNull();
+    });
+
+    it("takes the place of the chat when Bloom finds that something has gone", () => {
+        const { find, tellReadiness } = showSidebar(kReady);
+        expect(find("ai-chat-input")).not.toBeNull();
+        tellReadiness(kHelpersGone);
+        expect(find("ai-chat-input")).toBeNull();
+        expect(find("ai-chat-start")!.disabled).toBe(true);
+    });
 });
 
 describe("AiChatComposer", () => {
@@ -1540,6 +1756,7 @@ describe("a chat about the selected book", () => {
                 <AiChatMessages
                     conversation={{
                         assistant: "claude",
+                        readiness: kReady,
                         account: "",
                         status: "idle",
                         messages: shown,

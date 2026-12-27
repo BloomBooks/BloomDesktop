@@ -171,7 +171,7 @@ namespace Bloom.AiChat
         {
             var start = new ProcessStartInfo
             {
-                // Without a Node of our own, as when a developer runs Bloom, use the one on the PATH.
+                // Tests also run where the Assistant has not been set up, with the one on the PATH.
                 FileName = AssistantSkills.NodePath ?? "node",
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
