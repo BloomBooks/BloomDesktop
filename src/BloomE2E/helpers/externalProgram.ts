@@ -38,16 +38,18 @@ export async function runExternalJob<TStatus>(
 
 /**
  * Lock a book (external/lock-book), and return the folder that it has then. Bloom first saves what the person
- * typed, which can rename the folder.
+ * typed, which can rename the folder. `chat` names the conversation of Bloom's Assistant that the AI
+ * belongs to (helpers/standInAi.ts), and is left out for any other program.
  */
 export async function lockBook(
     page: Page,
     bookFolder: string,
+    chat?: string,
 ): Promise<string> {
     const reply = await apiPost(
         page,
         "external/lock-book",
-        JSON.stringify({ paths: [bookFolder] }),
+        JSON.stringify({ paths: [bookFolder], chat }),
         "application/json",
     );
     return JSON.parse(reply.body).books[0].newBookFolder;
