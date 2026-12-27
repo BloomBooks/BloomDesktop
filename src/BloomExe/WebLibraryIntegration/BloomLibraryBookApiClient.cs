@@ -51,7 +51,7 @@ namespace Bloom.WebLibraryIntegration
         /// </summary>
         public event EventHandler LoginDataChanged;
 
-        const string kHost = "https://api.bloomlibrary.org";
+        internal const string kHost = "https://api.bloomlibrary.org";
 
         //const string kHost = "http://localhost:7071"; // For local testing
 

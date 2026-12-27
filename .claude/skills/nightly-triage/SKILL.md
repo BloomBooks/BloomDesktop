@@ -285,7 +285,7 @@ A nightly passed a test only when all of these hold:
 - Its results name the test itself as passed. The results are uploaded on every run and kept 14
   days: `e2e-junit-shard-<n>` for each BloomE2E shard, `installed-bloom-junit` for the tests of an
   installed Bloom, and `nightly-test-results` for the C#,
-  vitest, visual-regression and component tests (`TestResults.xml` and the `*-junit.xml` files).
+  vitest, visual-regression, component and guide (`connect-my-ai`) tests (`TestResults.xml` and the `*-junit.xml` files).
   The HTML report is uploaded only when a shard fails or a test passed only on its retry, so it is
   not where a pass is read. A test that was skipped, left out of the run, or missing from its
   results did not pass, and a run that succeeded does not count on its own. A nightly whose results
