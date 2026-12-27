@@ -292,17 +292,19 @@ export class StandInAi {
 /**
  * Start Bloom again with a stand-in in the place of the person's AI programs, and with these experimental features.
  * What the stand-in keeps goes into the run's temp folder, which is deleted with it.
+ * @param environment what this Bloom needs in its environment besides what the stand-in needs
  */
 export async function restartWithStandInAi(
     bloomApp: IBloomApp,
     experimentalFeatures: string[],
+    environment: Record<string, string> = {},
 ): Promise<StandInAi> {
     const ai = new StandInAi(
         Path.join(Path.dirname(bloomApp.userSettingsDir), `ai-${randomUUID()}`),
     );
     await bloomApp.restart(undefined, {
         experimentalFeatures,
-        environment: ai.environment,
+        environment: { ...ai.environment, ...environment },
     });
     return ai;
 }

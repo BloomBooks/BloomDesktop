@@ -1,4 +1,5 @@
 using System.IO;
+using Bloom.AiChat;
 using Bloom.Api;
 using L10NSharp;
 using SIL.IO;
@@ -23,11 +24,10 @@ namespace Bloom
             );
 
         /// <summary>
-        /// The Node that came with this Bloom to run the tools in assistant-skills, or null if none did (as when a
-        /// developer has not run init.sh).
+        /// The Node that runs the tools in assistant-skills, or null while it is not on this computer (see AssistantPrograms).
         /// </summary>
         public static string NodePath =>
-            FileLocationUtilities.GetFileDistributedWithApplication(true, "node", "node.exe");
+            AssistantPrograms.Default.AreInstalled ? AssistantPrograms.Default.NodePath : null;
 
         /// <summary>
         /// The words to paste into the AI, about the collection in <paramref name="collectionFolder"/>.
@@ -89,7 +89,6 @@ End your last reply to each of my messages with this line for Bloom, which the p
         /// <summary>
         /// Write the words to paste. They are for the AI, so they are not localized.
         /// </summary>
-        /// <param name="nodePath">null if no Node came with this Bloom</param>
         /// <param name="aboutTheChat">a paragraph on what the place where the person talks with the AI
         /// can do, or null for an app that we know nothing about. If it is there, the person's first request comes after
         /// these words. Otherwise the AI must ask for it.</param>
@@ -100,19 +99,14 @@ End your last reply to each of my messages with this line for Bloom, which the p
             string bloomVersion,
             string serverUrl,
             string aboutTheChat = null
-        )
-        {
-            var node =
-                nodePath == null
-                    ? "use the one on this computer, version 20 or later (none came with this Bloom)"
-                    : nodePath;
-            return $@"Please help me work on the books that I make with Bloom, a program on this computer. Bloom wrote this message for you.
+        ) =>
+            $@"Please help me work on the books that I make with Bloom, a program on this computer. Bloom wrote this message for you.
 
 Before you do anything else, tell me ""I am reading Bloom’s instructions so I can work safely on your books."", {(aboutTheChat == null ? "in just those words" : "in just those words if I write to you in English, or else those words in my language")}. Then read these instructions, which came with my Bloom. They say how Bloom books work, how to change them safely, and which tools you have:
 {firstPagePath}
 
 My collection of books: {collectionFolder}
-Node, to run the tools that the instructions describe: {node}
+Node, to run the tools that the instructions describe: {nodePath}
 My Bloom: version {bloomVersion}, running now at {serverUrl}
 
 Keep a copy of my books as they are, in the way that the instructions describe, before you change anything. Then you can undo anything that you do on this computer whenever I ask. Tell me first if I ask for something that you could not undo, such as an upload.
@@ -122,6 +116,5 @@ Talk with me as a helpful colleague would, and keep it short. When what I ask co
 {(aboutTheChat == null ? "" : aboutTheChat + "\n\n")}If you cannot run commands on this computer, or cannot read that file, stop there and tell me so. Say that I need to paste this message into an AI app that can run commands on my computer, such as the Code tab of the Claude desktop app, or Claude Code.
 
 {(aboutTheChat == null ? kAskForRequest : kDoTheRequest)}".Replace("\r\n", "\n");
-        }
     }
 }

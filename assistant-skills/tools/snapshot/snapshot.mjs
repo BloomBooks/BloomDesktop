@@ -15,7 +15,6 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { looksLikeBook, readInstanceId } from "../compare/book-folders.mjs";
 import { whatPersonChanged } from "../compare/persons-changes.mjs";
 import {
@@ -359,15 +358,13 @@ function createStore(collection) {
 // Git
 // ---------------------------------------------------------------------------------------------
 
-/** The Git that came with Bloom, which stands beside this package, or else the one on this computer. */
+/** The Git that Bloom downloaded, which stands beside the Node that Bloom downloaded, or else the one on this computer. */
 // Why not LibGit2Sharp: see kGit in build/get-assistant-programs.mjs.
-const kGit =
-    process.env.BLOOM_ASSISTANT_GIT ??
-    // An installed Bloom, and a developer's.
-    ["../../../git/git.exe", "../../../DistFiles/git/git.exe"]
-        .map((relative) => fileURLToPath(new URL(relative, import.meta.url)))
-        .find((file) => fs.existsSync(file)) ??
-    "git";
+export function findGit(nodePath) {
+    const besideNode = path.join(nodePath, "../../git/git.exe");
+    return fs.existsSync(besideNode) ? besideNode : "git";
+}
+const kGit = process.env.BLOOM_ASSISTANT_GIT ?? findGit(process.execPath);
 
 const kNoGit =
     "Git, the free program that keeps the copies, is not installed on this computer. Nothing was " +

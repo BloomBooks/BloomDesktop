@@ -19,11 +19,20 @@ export const assistantUndoButton = (page: Page): Locator =>
 export const assistantTitle = (page: Page): Locator =>
     page.getByTestId("ai-chat-title");
 
-const messageBox = (page: Page): Locator => page.getByTestId("ai-chat-input");
+export const messageBox = (page: Page): Locator =>
+    page.getByTestId("ai-chat-input");
+
+/** The button that leaves the set-up for the chat, disabled while something is missing. */
+export const startChattingButton = (page: Page): Locator =>
+    page.getByTestId("ai-chat-start");
+
+/** The button that downloads the programs that the Assistant needs, which is there only while they are missing. */
+export const downloadHelpersButton = (page: Page): Locator =>
+    page.getByTestId("ai-chat-download-helpers");
 
 /**
  * Open the panel, if it is closed, and see to it that it shows a chat with Claude, choosing Claude as a person does when no
- * AI has been chosen.
+ * AI has been chosen. The programs that the Assistant needs must be on this computer (build/get-assistant-programs.mjs).
  */
 export async function openAssistant(page: Page): Promise<void> {
     if (await assistantTab(page).isVisible()) await assistantTab(page).click();
@@ -32,12 +41,18 @@ export async function openAssistant(page: Page): Promise<void> {
     if (await claude.isVisible()) {
         await expect(claude, "nobody is signed in to Claude").toBeEnabled();
         await claude.click();
-        // The settings stay until the person has seen which models there are.
-        const backToChat = page.getByTestId("ai-chat-back");
-        await expect(messageBox(page).or(backToChat)).toBeVisible();
-        if (await backToChat.isVisible()) await backToChat.click();
+        await startChattingButton(page).click();
     }
     await expect(messageBox(page)).toBeVisible();
+}
+
+/** Close the panel. */
+export async function closeAssistant(page: Page): Promise<void> {
+    await page
+        .getByTestId("ai-chat-sidebar")
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+    await expect(assistantTab(page)).toBeVisible();
 }
 
 /** Type a request in the panel and send it with Enter. */

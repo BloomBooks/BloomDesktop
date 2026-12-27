@@ -42,6 +42,15 @@ export interface IAiSetup {
     problem?: string;
 }
 
+// See AssistantReadiness in AiChatApi.cs, which explains the fields.
+export interface IAiReadiness {
+    hasHelperPrograms: boolean;
+    hasAi: boolean;
+    isSetUp: boolean;
+    downloadSize: string;
+    helperProgramsSetup?: IAiSetup | null;
+}
+
 // See AiAssistantInfo in AiProgram.cs, which explains the fields.
 export interface IAiAssistantInfo {
     id: AiAssistantId;
@@ -107,6 +116,8 @@ export interface IAiChatConversation {
     assistant: AiAssistantId | "";
     // The id of the account in use, or null until the person has chosen an assistant, or if it is gone.
     account: string | null;
+    // While this says that something is missing, there is no way to the chat.
+    readiness: IAiReadiness;
     // Why the person must choose an assistant again, if so.
     notice?: string | null;
     unsent?: IUnsent | null;
@@ -189,6 +200,11 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
                 ...old,
                 messages: addOrReplace(old.messages, data.message),
             })),
+    );
+    useSubscribeToWebSocketForObject<IAiReadiness>(
+        kWebSocketContext,
+        "readiness",
+        (data) => apply((old) => ({ ...old, readiness: data })),
     );
     useSubscribeToWebSocketForObject<{ usage: IAiUsageLimit[] }>(
         kWebSocketContext,
