@@ -115,6 +115,10 @@ test("an entry says what to tell the person when the AI or Bloom cannot do it", 
     assert.match(advice("no-live-coediting"), /Bloom does not do this/);
     assert.match(advice("no-live-coediting"), /no substitute/);
     assert.match(advice("no-spell-check"), /offer what you can do/);
+    assert.match(
+        run("--id", "no-spell-check").out,
+        /In any other language, say that you cannot do this reliably yet/,
+    );
     assert.equal(advice("text-size"), undefined);
 });
 

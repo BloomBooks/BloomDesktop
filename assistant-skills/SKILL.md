@@ -129,6 +129,5 @@ needs them: the core pages are enough for a request that nobody planned for.
 | Skill | Open it when the person wants |
 | --- | --- |
 | [skills/remove-empty-panes/SKILL.md](skills/remove-empty-panes/SKILL.md) | the blank strips or empty boxes gone from their pages |
-| [skills/find-misspellings/SKILL.md](skills/find-misspellings/SKILL.md) | possible misspellings found, in a language that you do not know |
 | [skills/big-book/SKILL.md](skills/big-book/SKILL.md) | a big book, or a paper version of a book made for phones |
 | [skills/black-and-white/SKILL.md](skills/black-and-white/SKILL.md) | a black and white version of a color book, for printing or copying |
