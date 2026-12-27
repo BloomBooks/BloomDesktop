@@ -504,8 +504,10 @@ namespace Bloom.AiChat
             string chatId;
             AiAssistant assistant;
             int endsBefore;
+            bool wasWorking;
             lock (_lock)
             {
+                wasWorking = _status == "working";
                 _waiting.Clear();
                 // What it asked is off the table, and it may wait for the answer.
                 foreach (var message in _messages.Where(m => m.answer == "asking").ToList())
@@ -524,10 +526,10 @@ namespace Bloom.AiChat
                 {
                     lock (_lock)
                     {
-                        // Otherwise the AI has stopped, or has nothing that the person needs back.
+                        // Otherwise the AI has stopped, or it had no work and has nothing that the person needs back.
                         if (
                             _endsOfWork != endsBefore
-                            || _bookLocks.All.All(l => l.ChatId != chatId)
+                            || (!wasWorking && _bookLocks.All.All(l => l.ChatId != chatId))
                         )
                             return;
                         // It may still be changing the books, so it must end before the person gets them back.

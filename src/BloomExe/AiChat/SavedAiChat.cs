@@ -105,14 +105,18 @@ namespace Bloom.AiChat
         /// <summary>All the chats of a collection, the latest first.</summary>
         /// <param name="chatFolders">see AiChatApi.WorkFolders</param>
         /// <param name="id">see CollectionSettings.CollectionId. It finds the chats after the collection has moved. But some old
-        /// collections have none.</param>
+        /// collections have none, and a copy of a collection has the id of the original.</param>
         public static List<SavedAiChat> FindAll(string chatFolders, string id, string collection) =>
             Directory.Exists(chatFolders)
                 ? Directory
                     .GetDirectories(chatFolders)
                     .Select(Load)
                     .Where(c =>
-                        c != null && (c.collectionId == id || c.collectionFolder == collection)
+                        c != null
+                        && (
+                            c.collectionFolder == collection
+                            || (c.collectionId == id && !Directory.Exists(c.collectionFolder))
+                        )
                     )
                     .OrderByDescending(c => c.lastUsed)
                     .ToList()

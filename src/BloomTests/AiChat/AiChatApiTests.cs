@@ -2294,6 +2294,40 @@ namespace BloomTests.AiChat
                 Assert.That(await GetTexts(), Is.Empty);
             });
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public Task Chats_OfACollectionWithTheSameId_AreThoseOfThisOneOnlyIfItMoved(bool isCopy) =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "It is blue");
+                var chats = AiChatApi.WorkFolders;
+                var id = SavedAiChat.FindAll(chats, null, collection).Single().collectionId;
+                Assert.That(id, Is.Not.Null.And.Not.Empty, "sanity check");
+                if (!isCopy)
+                    Directory.Delete(collection, true);
+
+                Assert.That(
+                    SavedAiChat.FindAll(chats, id, collection + " 2").Count,
+                    Is.EqualTo(isCopy ? 0 : 1)
+                );
+            });
+
+        [Test]
+        public Task Stop_AiWithoutALockDoesNotStop_ItsProgramEnds() =>
+            WithSavedChats(async collection =>
+            {
+                _api.WaitForStop = () => Task.CompletedTask;
+                await _api.Stop();
+                Assert.That(await GetTexts(), Is.Empty, "it was not at work");
+
+                await Ask("Make it blue");
+                Assert.That((string)(await GetConversation())["status"], Is.EqualTo("working"));
+                await _api.Stop();
+
+                Assert.That((string)(await GetConversation())["status"], Is.EqualTo("off"));
+                Assert.That((await GetTexts()).Last(), Does.Contain("did not stop"));
+            });
+
         [TestCase(true, "claude")]
         [TestCase(false, "gemini")]
         public Task OpenChat_OfAnotherAi_UsesThatOneIfItIsStillHere_AndTheChoiceStays(

@@ -302,7 +302,12 @@ const KeyBox: React.FunctionComponent<{
                     {isChecking ? "Checking…" : "Use this key"}
                 </Button>
                 {props.onCancel ? (
-                    <Button size="small" onClick={props.onCancel}>
+                    <Button
+                        size="small"
+                        // Bloom keeps the key if it is good, so it is too late.
+                        disabled={isChecking}
+                        onClick={props.onCancel}
+                    >
                         Cancel
                     </Button>
                 ) : (
