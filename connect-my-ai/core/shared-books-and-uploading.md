@@ -105,14 +105,17 @@ When they ask, they can press the button in the Publish tab ("Web"), or you do i
 Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
 ```
 
+- **The person closes Bloom first.** The command brings the books on this computer up to date, and does not notice that
+  a Bloom has the collection open. That Bloom could later save its older copy over them.
 - `--dry-run` uploads nothing and says what would happen. For a collection it still brings the books on this computer up
   to date, so save a copy first.
 - One book needs a subscription, and `--accept-agreements`, which states that the person accepts the
   site's terms. Without it the command prints the terms: only the person can say yes to them. `--help` has the option
   that replaces a book that is already on the site.
-- A whole collection needs an Enterprise subscription. It skips books that `.lastUploadInfo` calls unchanged.
-- The person signs in first, in the Publish tab or with `Bloom.exe login`. `-d dev` goes to a test site with accounts of
-  its own.
+- A whole collection needs an Enterprise subscription, and a default bookshelf, which the person chooses in the
+  collection's Settings > Bloom Library. It skips books that `.lastUploadInfo` calls unchanged.
+- The person signs in first, in the Publish tab or, with Bloom closed, by `Bloom.exe login -d production`, which opens the
+  browser. `-d dev` goes to a test site with accounts of its own.
 
 We have not tried these commands for this page.
 

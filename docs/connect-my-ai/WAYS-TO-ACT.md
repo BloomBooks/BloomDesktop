@@ -66,7 +66,7 @@ click on a thumbnail, or a dialog that the script did not expect.
 | Picture: removing the old picture's copyright, creator and license | Done | Done |
 | Picture: the old file, which no page uses now | **Deleted** | **Deleted** |
 | Picture: the frame's shape | **Still the old picture's shape** | Still the old picture's shape |
-| Longer text: marking the page as overflowing | **Not marked, and not reported** (this branch now reports it) | Not tried |
+| Longer text: marking the page as overflowing | **Not marked, and not reported.** The package's `check-fit.mjs` finds it | Not tried |
 | The thumbnail in the collection list | Not remade. `external/update-book` remade it, in 0.25 s | Remade when the book was added |
 
 Three of these need explaining.
@@ -253,8 +253,8 @@ a7be89ccb7). They need no Bloom, so validating a book is already fully scripted.
 **Node ships with Bloom.** Claude writes its own programs best in Node, and it writes one for nearly every job. A future Bloom built on Electron
 contains Node and can run a script with its own binary, through the `ELECTRON_RUN_AS_NODE` switch, unless the build disables it.
 We considered running scripts in WebView2 and set it aside: a page cannot touch files, so Bloom would need a custom runner that Claude has
-never seen. Measured: `node.exe` 24.20.0 is 93.4 MB, and compressed by itself it is 34.7 MB with gzip and 23.6 MB with xz. What it adds to
-the installer is not verified.
+never seen. Measured: `node.exe` 24.20.0 is 93.4 MB, and compressed by itself it is 34.7 MB with gzip and 23.6 MB with xz. It adds
+36.0 MB to the installer.
 
 ## The scenarios
 
@@ -301,8 +301,8 @@ open. The `external/` endpoints also serve BloomBridge, so they are the one supp
 runs from any tab, except on a book that is open in the Edit or Publish tab, and `external/lock-book` keeps the person and Bloom from changing
 a book while an AI works on it.
 
-**4. Bringing it to the user.** The package, Node and a small Git inside Bloom. The installer build includes them, but no installer
-has been made yet. A first release cannot do without it; it comes fourth here because it adds no ability.
+**4. Bringing it to the user.** The package, Node and a small Git inside Bloom. The installer includes them (PLAN.md has the
+sizes). A first release cannot do without it; it comes fourth here because it adds no ability.
 
 **5. Team Collections, later.** Letting `external/*` work on books that are checked out to this person means about 60 lines in
 `ExternalApi.cs`, plus care over renamed books. The command would need the same. Until then, tell the person to check out the book and work in
@@ -347,8 +347,8 @@ lack what this branch adds, and it tells the person to update any other.
 - We did not try a Team Collection, a sign-in, an upload, an image service or a voice service.
 - We did not build an MCP server or a plugin, or try the package on a computer without developer tools.
 - The line count for Team Collections is an estimate from the file named. The counts of what is built come from commit a7be89ccb7.
-- `processBook` and the new `external/` behavior are in no released Bloom. Only `processBook` has an e2e test.
-- We have not built an installer with Node in it, or run the package's scripts on Mac or Linux.
+- `processBook` and the new `external/` behavior are in no released Bloom. Both have e2e tests.
+- We have not run the package's scripts on Mac or Linux.
 
 The scripts, the before and after books and the timings are in `D:/connect-my-ai-poc/ways/`. `HOW-TO-START-BLOOM.md` there
 says how to start Bloom the same way.

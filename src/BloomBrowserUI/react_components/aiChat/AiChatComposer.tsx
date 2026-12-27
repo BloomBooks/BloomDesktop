@@ -52,8 +52,8 @@ export function addToMessage(words: string) {
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
     status: AiChatStatus;
-    // Bloom gives this back only while the choice of AIs shows or when it has just started, so it is there when this
-    // appears.
+    // Bloom gives this back when it starts, when the person has to choose an AI again, and with a new chat after an AI
+    // that ended.
     unsent?: IUnsent | null;
 }> = (props) => {
     const [text, setText] = React.useState(() => {
@@ -78,6 +78,15 @@ export const AiChatComposer: React.FunctionComponent<{
             showUnsent = undefined;
         };
     });
+
+    // An effect, because this changes what is kept outside of React. It puts nothing back that is there already.
+    const idOfUnsent = props.unsent?.id;
+    React.useEffect(() => {
+        if (!idOfUnsent || idOfUnsent === idOfTakenBack) return;
+        takeBack(props.unsent);
+        showUnsent?.();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the id tells whether it is another
+    }, [idOfUnsent]);
 
     // An effect with a timer, so that Bloom hears of it when the person has stopped typing for a moment.
     React.useEffect(() => {

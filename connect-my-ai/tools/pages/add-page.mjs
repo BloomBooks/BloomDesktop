@@ -166,6 +166,8 @@ function makePage({ page, html }, sizeClass) {
     const edits = [
         attrEdit(page, "id", id),
         attrEdit(page, "data-page", ""),
+        // The number in the template is not this page's number in the book, by which --after finds a page.
+        attrEdit(page, "data-page-number"),
         attrEdit(
             page,
             "class",

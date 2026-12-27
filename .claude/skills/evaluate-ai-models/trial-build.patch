@@ -37,6 +37,15 @@ diff --git a/src/BloomExe/AiChat/GeminiProgram.cs b/src/BloomExe/AiChat/GeminiPr
 index 7fe0766251..bd2b2863f0 100644
 --- a/src/BloomExe/AiChat/GeminiProgram.cs
 +++ b/src/BloomExe/AiChat/GeminiProgram.cs
+@@ -48,7 +48,7 @@ public class GeminiProgram : AiProgram
+         // In December 2026, on Google's free plan and at medium thinking, Gemini Helium did all five requests about books
+         // that it finished. Gemini Hydrogen only got two, and in one of them the tail of a speech bubble ended at the wrong
+         // place. That is little to go by, so try Hydrogen again.
+-        private static readonly Regex kWeakModels = MakeWeakModels("hydrogen");
++        private static readonly Regex kWeakModels = MakeWeakModels("no-model");
+ 
+         /// <inheritdoc />
+         protected override Regex WeakModels => kWeakModels;
 @@ -92,7 +92,7 @@ internal static string[] GetArguments()
          }
  

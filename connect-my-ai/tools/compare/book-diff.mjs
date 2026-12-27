@@ -327,7 +327,7 @@ function compareLayout(pairs, removed, added, found) {
 }
 
 /**
- * What somebody moved, resized or cropped on a picture, or whose bubble they gave another look. Bloom
+ * What somebody moved, resized, cropped, turned or flipped on a picture, or whose bubble they gave another look. Bloom
  * moves all of it together when the picture gets more or less room, so only a difference in the place
  * within the picture counts. Without a picture and with another size, we can't tell, and say nothing.
  */
@@ -366,6 +366,8 @@ function comparePlacesOnPictures(pairs, found) {
                 const y = is.things[j];
                 const changes = [];
                 if (differ(cropOf(x), cropOf(y))) changes.push("cropped");
+                if (x.transforms !== y.transforms)
+                    changes.push("turned or flipped");
                 if (
                     x.bubble &&
                     y.bubble &&

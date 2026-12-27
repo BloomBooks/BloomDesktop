@@ -157,8 +157,8 @@ function placeOf(node) {
 }
 
 /**
- * What a person can place on the canvases of a page: the crop of each background picture, and the place,
- * size and look of each other thing (a text, a second picture). Places are fractions of the background
+ * What a person can place on the canvases of a page: the crop of each background picture, the place, size
+ * and look of each other thing (a text, a second picture), and how each is turned or flipped. Places are fractions of the background
  * picture, because Bloom moves everything along when that gets another size.
  */
 function readCanvases(page) {
@@ -186,6 +186,10 @@ function readCanvases(page) {
                         "an empty box",
                     place: placeOf(node),
                     crop: picture && placeOf(picture),
+                    // Bloom tilts the thing itself, and turns or flips the picture inside it.
+                    transforms: [node, picture]
+                        .map((n) => (n && styleOf(n).transform) ?? "")
+                        .join(" / "),
                     bubble: readBubble(attr(node, "data-bubble")),
                 };
             }),

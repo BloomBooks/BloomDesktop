@@ -37,8 +37,10 @@ boxes show, where a picture sits in its frame, `meta.json`, and the CSS files. W
   sizes of text can change: "The other stylesheets" in [../format/styles.md](../format/styles.md).
 - **Unused files are deleted**: pictures, recordings and videos that no page uses. So an original kept beside its
   replacement vanishes.
-- **Pictures larger than 3840 by 2800 dots are made smaller**, and the credit on the page is replaced by the one inside
-  the picture file. See [pictures-and-sound.md](pictures-and-sound.md).
+- **The credit on the page is replaced** by the one inside the picture file. See
+  [pictures-and-sound.md](pictures-and-sound.md).
+- **Pictures larger than 3840 by 2800 dots are made smaller** each time by `bloom.mjs finish` and "Update Book". When
+  the person only clicks the book, Bloom does this once, for a book from before Bloom 4.9.
 - **`meta.json` is written again** from the HTML: title, license, page count.
 
 If a book is broken, Bloom may put its own older copy back, and your work is gone. So let Bloom touch a book only after

@@ -10,6 +10,8 @@
     ],
     "core/shared-books-and-uploading.md": [
         "src/BloomExe/CLI/UploadCommand.cs",
+        "src/BloomExe/CLI/LoginCommand.cs",
+        "src/BloomExe/WebLibraryIntegration/BulkUploader.cs",
         "src/BloomExe/CLI/DownloadBookCommand.cs",
         "src/BloomExe/TeamCollection/",
         "src/BloomExe/Book/PublishSettings.cs",
@@ -29,6 +31,7 @@
     "core/what-bloom-does.md": [
         "src/BloomExe/Book/Book.cs#EnsureUpToDate",
         "src/BloomExe/Book/BookSelection.cs#SelectBook",
+        "src/BloomExe/Book/BookStorage.cs#MigrateToMediaLevel1ShrinkLargeImages",
         "src/BloomExe/Book/BookProcessor.cs",
         "src/BloomExe/Book/AppearanceMigrator.cs",
         "src/BloomExe/Book/AppearanceSettings.cs#GetThemeAndSubstituteCss",
@@ -146,7 +149,8 @@
         "src/BloomBrowserUI/bookEdit/toolbox/talkingBook/recordable.ts",
         "src/BloomExe/Publish/AudioProcessor.cs",
         "src/BloomExe/Book/Book.cs#AddMissingAudioDurations",
-        "src/BloomExe/Book/Book.cs#FixDuplicateAudioIdInBookPages"
+        "src/BloomExe/Book/Book.cs#FixDuplicateAudioIdInBookPages",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Music"
     ],
     "format/translation-groups.md": [
         "src/BloomExe/Book/TranslationGroupManager.cs",

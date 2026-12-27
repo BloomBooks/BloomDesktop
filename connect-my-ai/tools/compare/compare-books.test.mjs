@@ -297,6 +297,30 @@ test("a picture replaced, repainted, renamed or left without its file", () => {
     assert.equal(cover.pictures.changed[0].page, "the cover");
 });
 
+test("a picture that is turned or flipped, and a tilted thing on it, are reported", () => {
+    const canvas = (tilt, turn) =>
+        `<div class="bloom-canvas"><div class="bloom-canvas-element" style="left: 5px; top: 5px; width: 50px; height: 50px; ${tilt}"><div class="bloom-imageContainer"><img src="dog.png" style="${turn}"></img></div></div></div>`;
+    const changed = (tilt, turn) =>
+        changesOf(
+            changeBook(
+                { pages: [page("p1", canvas(tilt, turn))] },
+                {
+                    pages: [
+                        page("p1", canvas("", "transform: rotate(90deg);")),
+                    ],
+                },
+            ).layout?.onPictures ?? [],
+        );
+    assert.deepEqual(changed("", "transform: rotate(90deg);"), []);
+    assert.deepEqual(changed("", "transform: rotate(90deg) scale(-1, 1);"), [
+        "turned or flipped",
+    ]);
+    assert.deepEqual(
+        changed("transform: rotate(12deg);", "transform: rotate(90deg);"),
+        ["turned or flipped"],
+    );
+});
+
 test("lost credits are a change to a picture; a new size is not", () => {
     const withPicture = (options) => ({
         pages: [

@@ -917,7 +917,7 @@ export function restore(given, name, only = [], options = {}) {
               )
             : byAi.has(bookOf(p));
     const everything = snapshots.diff(now, target.tree);
-    const plan = everything.filter((c) => isWanted(c.path));
+    let plan = everything.filter((c) => isWanted(c.path));
     for (const w of wanted)
         if (
             !plan.some(
@@ -971,6 +971,10 @@ export function restore(given, name, only = [], options = {}) {
         `Going back to snapshot ${target.number}`,
     );
     checkForLinks(snapshots.collection, plan);
+    if (putBackCapitalLetters(snapshots.collection, sameBook, plan))
+        plan = snapshots
+            .diff(snapshots.storeCurrentState(), target.tree)
+            .filter((c) => isWanted(c.path));
     keepBloomsOwnFiles(snapshots.collection, sameBook, plan);
     writeFiles(snapshots, target.tree, plan);
 
@@ -1035,6 +1039,33 @@ function checkForLinks(root, plan) {
             throw new ToolError(
                 `Nothing was put back, because ${folder} is a link to a folder outside of the collection.`,
             );
+}
+
+/**
+ * Gives the folders in the plan whose old name differs only in capital letters that name again, and says whether
+ * there were any. On Windows both names are the same folder, so deleting the newer one would delete the book's
+ * history and Team Collection status.
+ */
+function putBackCapitalLetters(root, renamed, plan) {
+    if (process.platform !== "win32") return false;
+    const folders = [...renamed].filter(
+        ([newFolder, oldFolder]) =>
+            newFolder.toLowerCase() === oldFolder.toLowerCase() &&
+            plan.some((c) => unitOf(c.path) === newFolder),
+    );
+    for (const [newFolder, oldFolder] of folders) {
+        try {
+            fs.renameSync(
+                path.join(root, newFolder),
+                path.join(root, oldFolder),
+            );
+        } catch {
+            throw new ToolError(
+                `The folder "${newFolder}" could not get its old name back, probably because Bloom or another program has it open. Close Bloom and run the same command again.`,
+            );
+        }
+    }
+    return folders.length > 0;
 }
 
 /**

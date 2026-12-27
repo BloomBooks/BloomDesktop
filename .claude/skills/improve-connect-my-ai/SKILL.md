@@ -107,8 +107,8 @@ With "only propose", report the sorted findings now and stop.
 ## 4. Make the improvements
 
 1. Look at `git status` first. When somebody else is changing `connect-my-ai/`, agree on the files before you edit.
-2. **Check a fact in the source** and not in the transcript, where the AI may have been wrong too. The README's table
-   "Keeping it true" says where to look. When the source and the session disagree, find out why before you write.
+2. **Check a fact in the source** and not in the transcript, where the AI may have been wrong too. `connect-my-ai/sources.json`
+   says where to look. When the source and the session disagree, find out why before you write.
 3. Make the change.
 4. Run the tests: `node --test "connect-my-ai/**/*.test.mjs"`. For a change to `ConnectMyAi.cs`, run its tests through
    `build/agent-dotnet.sh` (`src/BloomTests/AGENTS.md`), and `node --test ".claude/skills/improve-connect-my-ai/*.test.mjs"`,

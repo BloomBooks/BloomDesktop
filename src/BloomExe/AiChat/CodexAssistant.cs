@@ -15,7 +15,8 @@ namespace Bloom.AiChat
         private const int kListModelsRequest = 2;
         private const int kUsageRequest = 3;
         private const int kAccountRequest = 4;
-        private int _lastRequestId = kAccountRequest;
+        private const int kInterruptRequest = 5;
+        private int _lastRequestId = kInterruptRequest;
 
         // The conversation once this Codex has opened it. SessionId is the same, but can be there before that.
         private string _threadId;
@@ -161,7 +162,7 @@ namespace Bloom.AiChat
                     _mustInterruptAtStart = _turnId == null;
                     if (!_mustInterruptAtStart)
                         Request(
-                            ++_lastRequestId,
+                            kInterruptRequest,
                             "turn/interrupt",
                             new JObject { ["threadId"] = _threadId, ["turnId"] = _turnId }
                         );
@@ -193,7 +194,8 @@ namespace Bloom.AiChat
         protected override void HandleError(int id, JObject error)
         {
             // An account that pays by use has no limits to tell us.
-            if (id == kUsageRequest)
+            // And Codex refuses to stop a turn that has just ended, which it has told us then. The next can be underway.
+            if (id is kUsageRequest or kInterruptRequest)
                 return;
             // Such as without the internet. Then we do not keep the person from trying.
             if (id == kAccountRequest)

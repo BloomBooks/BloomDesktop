@@ -71,7 +71,7 @@ export const listOption = (options, name) =>
 const kQuotes = /['‘’‚‛"“”„]/g;
 /**
  * What to say about a path that does not exist, when the shell seems to have broken it at a quote in a
- * name: PowerShell takes the curly ’ of "Zakadam can’t dance" for the end of a text in single quotes.
+ * name: PowerShell takes the curly ’ of "The dog can’t swim" for the end of a text in single quotes.
  */
 export function hintOnQuotes(missing) {
     const plain = (name) => name.replace(kQuotes, "").normalize("NFC").toLowerCase();

@@ -295,7 +295,8 @@ namespace Bloom.AiChat
                 return;
             lock (_lock)
             {
-                SessionId = _sessionId = (string)session["sessionId"];
+                // The reply to session/resume need not repeat the id.
+                SessionId = _sessionId = (string)session["sessionId"] ?? SessionId;
                 var mode = CanJudgeSteps(session) ? kModeThatJudges : kModeThatAsks;
                 Set(
                     SettingsOfModel.Prepend(("session/set_mode", new JObject { ["modeId"] = mode }))
