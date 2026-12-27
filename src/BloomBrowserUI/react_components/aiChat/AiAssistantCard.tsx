@@ -32,6 +32,8 @@ interface IDescription {
     cost: string;
     // Why the plan that costs nothing is not enough, if there is one.
     whyNotFree?: string;
+    // Why another program of the same maker, which the person may have, is not enough.
+    whyThisProgram?: string;
     // For somebody who has the free plan, if there is something that they should still know.
     freePlan?: string;
     // What helps when the models of the free plan are not good enough.
@@ -52,6 +54,9 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
     claude: {
         maker: "Anthropic",
         cost: "Needs a paid Claude plan.",
+        // https://code.claude.com/docs/en/desktop-quickstart
+        whyThisProgram:
+            "The Claude desktop app is not enough by itself. Bloom needs a separate program, Claude Code, and can install it for you. It uses the same Claude plan.",
         paidPlan: "a paid Claude plan",
         programName: "Claude Code",
         program:
@@ -165,7 +170,10 @@ export const AiAssistantCard: React.FunctionComponent<{
                     <Quiet>
                         {describeMaker(description, props.account)}
                         {description.whyNotFree && !props.account?.plan && (
-                            <WhyNotFree why={description.whyNotFree} />
+                            <Info text={description.whyNotFree} />
+                        )}
+                        {description.whyThisProgram && (
+                            <Info text={description.whyThisProgram} />
                         )}
                         {props.assistant.asksBeforeEachStep && (
                             <>
@@ -270,15 +278,15 @@ const Quiet: React.FunctionComponent = (props) => (
     </div>
 );
 
-const WhyNotFree: React.FunctionComponent<{ why: string }> = (props) => (
-    <BloomTooltip tip={props.why} placement="bottom">
+const Info: React.FunctionComponent<{ text: string }> = (props) => (
+    <BloomTooltip tip={props.text} placement="bottom">
         <InfoOutlinedIcon
             // For somebody without a mouse, or who does not see the tooltip.
             tabIndex={0}
             role="img"
             aria-hidden={false}
-            aria-label={props.why}
-            data-testid="ai-chat-why-not-free"
+            aria-label={props.text}
+            data-testid="ai-chat-info"
             css={css`
                 font-size: 15px;
                 margin-left: 4px;
