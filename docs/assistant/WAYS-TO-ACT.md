@@ -142,7 +142,7 @@ more abilities behind the API. A key carried in the words that the person pastes
 ### Changing the files
 
 This is the fastest way by far and the only one that suits 400 books. Everything rests on knowing the format, which
-`assistant/format/` now describes, and on checking afterward with the validator and the comparison tool.
+`assistant-skills/format/` now describes, and on checking afterward with the validator and the comparison tool.
 
 Nothing protects a Team Collection here. If a book that is not checked out is changed on disk, Bloom's sync can move that
 version to Lost and Found and put the team's version back (`TeamCollection.cs`; read, not tried). On master, the check in process-book
@@ -223,7 +223,7 @@ Updates from a marketplace like ours are off until the person turns them on, so 
 
 **The skill ships inside Bloom (decided, and built on this branch).** That way it always matches the version of Bloom. The Assistant tab gives
 it to the AI that runs there. "Copy prompt" in that tab's settings gives the person words to paste into another AI app, which name the path of
-the guide, the open collection and the path of Node.
+the skill, the open collection and the path of Node.
 
 **An ordinary user probably has neither Node nor Git.** Claude Code on Windows
 [needs neither](https://code.claude.com/docs/en/setup) and falls back to PowerShell. All the scripts in the package need Node, and the

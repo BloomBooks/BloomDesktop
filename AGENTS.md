@@ -79,17 +79,6 @@ Checks the `preflight` skill runs on this repo, in addition to its own.
     `src/BloomE2E/README.md`).
   - **Passes when** every test in those files passes. A failure here that does not show at your
     own window size is still a failure: the nightly will hit it.
-- **The guide for a person's own AI is still true.** `assistant/` tells the AI of a Bloom user how books are stored and
-  what Bloom can do, and that AI cannot see our source.
-  - **Applies when** the diff touches `src/`, `DistFiles/localization/en/` or `assistant/`.
-  - **Run** `node build/guide-pages-to-review.mjs <base>`, which takes a second. For each page that it lists, read the
-    change that it names and the page. Correct the page, or the rule in `assistant/tools/validate`, when the
-    change makes it untrue. A change that only moves code, or fixes something the guide does not mention, needs nothing.
-    Then run `node --test build/assistant-guide.test.mjs "assistant/tools/features/*.test.mjs" "assistant/tools/validate/*.test.mjs"`
-    (a few seconds). When the diff touches `assistant/`, run all of its tests instead of those two folders:
-    `"assistant/**/*.test.mjs"` (two minutes).
-  - **Passes when** the tests pass, and the preflight report says for each listed page, in a few words, what you corrected
-    or why it is still true.
 
 # Terminal
 The vscode terminal often loses the first character sent from copilot agents. So if you send "cd" it might just say "bash: d: command not found". Try prefixing commands with a space.

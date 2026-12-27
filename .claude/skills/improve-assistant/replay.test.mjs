@@ -6,7 +6,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { foldersTouched, prepareReplay, replayEnvironment } from "./replay.mjs";
 
-const kGuide = fileURLToPath(new URL("../../../assistant", import.meta.url));
+const kSkills = fileURLToPath(
+    new URL("../../../assistant-skills", import.meta.url),
+);
 
 function makeCollection(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-replay-"));
@@ -20,24 +22,24 @@ function makeCollection(t) {
     return { root, collection };
 }
 
-test("a replay gets copies of the guide and of the named books, and its tool finds no running Bloom", (t) => {
+test("a replay gets copies of assistant-skills and of the named books, and its tool finds no running Bloom", (t) => {
     const { root, collection } = makeCollection(t);
     const folder = path.join(root, "replay");
     const copies = prepareReplay({
         folder,
         collection,
         books: ["One"],
-        guide: kGuide,
+        skills: kSkills,
         forbidden: [],
     });
     assert.deepEqual(fs.readdirSync(copies.collection).sort(), [
         "Mine.bloomCollection",
         "One",
     ]);
-    assert.ok(fs.existsSync(path.join(copies.guide, "SKILL.md")));
+    assert.ok(fs.existsSync(path.join(copies.skills, "SKILL.md")));
     assert.match(
         fs.readFileSync(
-            path.join(copies.guide, "tools/bloom/bloom.mjs"),
+            path.join(copies.skills, "tools/bloom/bloom.mjs"),
             "utf8",
         ),
         /async function runningBlooms\(\) \{\s+return \[\];/,
@@ -51,7 +53,7 @@ test("a replay is refused beside Bloom's source, in a folder that exists, and fo
             folder: path.join(root, "replay"),
             collection,
             books: ["One"],
-            guide: kGuide,
+            skills: kSkills,
             forbidden: [],
             ...more,
         });

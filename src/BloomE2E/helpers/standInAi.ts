@@ -22,7 +22,10 @@ import { slowed } from "../fixtures/slowMode";
 import { lockBook } from "./externalProgram";
 
 const kSnapshotTool = fileURLToPath(
-    new URL("../../../assistant/tools/snapshot/snapshot.mjs", import.meta.url),
+    new URL(
+        "../../../assistant-skills/tools/snapshot/snapshot.mjs",
+        import.meta.url,
+    ),
 );
 
 // The source of claude.exe. Its first line to us says who it is: its arguments and its conversation's name.
@@ -261,12 +264,12 @@ export class StandInAi {
         this.write({ type: "result", subtype: "success", is_error: false });
     }
 
-    /** Lock a book, as the guide tells an AI to do before it changes one. Returns the folder that it has then. */
+    /** Lock a book, as assistant-skills tells an AI to do before it changes one. Returns the folder that it has then. */
     public async lock(page: Page, bookFolder: string): Promise<string> {
         return lockBook(page, bookFolder, this.program.chat);
     }
 
-    /** Record the state of the collection before a job ("take") or after it ("done"), as the guide tells an AI to do. */
+    /** Record the state of the collection before a job ("take") or after it ("done"), as assistant-skills tells an AI to do. */
     public async recordSnapshot(
         when: "take" | "done",
         collectionDir: string,

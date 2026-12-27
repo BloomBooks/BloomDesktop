@@ -120,8 +120,8 @@ namespace Bloom.AiChat
         public abstract string AnalyticsName { get; }
 
         /// <summary>
-        /// Whether the program shuts the commands of the AI in (a "sandbox"), so that some of the guide's tools cannot
-        /// work there. See GuideToolJobs.
+        /// Whether the program shuts the commands of the AI in (a "sandbox"), so that some of the tools in assistant-skills cannot
+        /// work there. See AssistantToolJobs.
         /// </summary>
         public abstract bool ShutsCommandsIn { get; }
 

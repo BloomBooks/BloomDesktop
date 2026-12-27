@@ -41,7 +41,7 @@ What we considered instead:
   also have to be given the person's OpenRouter key.
 - **Driving the window's own interface.** This is what the AI did in the practice session. It took 3 minutes 20 seconds and 18 calls for
   one picture, needs the developer's tools, and breaks when the interface changes.
-- **A second implementation in C# or in the guide.** The prompts, models and prices would drift from the editor's.
+- **A second implementation in C# or in assistant-skills.** The prompts, models and prices would drift from the editor's.
 
 ## Making and applying are two steps
 

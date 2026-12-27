@@ -8,7 +8,7 @@ import { Ledger } from "./ledger.mjs";
 import { findSessions, formats } from "./transcripts.mjs";
 
 const usage = `node review.mjs find [--all]
-    Lists the sessions that worked from the guide and have something not yet reviewed (--all: every one).
+    Lists the sessions that worked from assistant-skills and have something not yet reviewed (--all: every one).
 node review.mjs digest <session id | transcript.jsonl> [--whole]
     Writes a digest of what has not been reviewed (--whole: of everything) and prints where it is.
 node review.mjs mark <session id> "<outcome in one line>"
@@ -44,7 +44,7 @@ async function find() {
     for (const folder of ledger.configFolders()) {
         const { total, found, mentions } = await findSessions(folder);
         console.log(
-            `${folder}: ${total} sessions, ${found.length} from the guide`,
+            `${folder}: ${total} sessions, ${found.length} from assistant-skills`,
         );
         for (const session of found.sort((a, b) => a.first - b.first)) {
             const review = ledger.review(session.id);

@@ -18,15 +18,15 @@ import {
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "improve-assistant-"));
 after(() => fs.rmSync(temp, { recursive: true, force: true }));
 
-const guide = "D:\\Bloom\\assistant";
+const skills = "D:\\Bloom\\assistant-skills";
 const collection = "C:\\Users\\ann\\Documents\\Bloom\\Ann's Books";
 const words = `${openings[0]} Bloom wrote this message for you.
 
-Read this guide:
-${guide}\\SKILL.md
+Read these instructions:
+${skills}\\SKILL.md
 
 My collection of books: ${collection}
-Node, to run the guide's tools: use the one on this computer`;
+Node, to run the tools that the instructions describe: use the one on this computer`;
 
 // Each builder makes one line of a transcript. `second` is the time after the start.
 const at = (second) =>
@@ -67,29 +67,32 @@ function writeSession(name, lines, config = "config") {
 test("the opening sentence and the line before the request are still those that Bloom composes", () => {
     const source = path.join(
         import.meta.dirname,
-        "../../../src/BloomExe/AssistantGuide.cs",
+        "../../../src/BloomExe/AssistantSkills.cs",
     );
     assert.ok(
         fs.readFileSync(source, "utf8").includes(`"${lineBeforeRequest}"`),
-        `AssistantGuide.cs no longer has "${lineBeforeRequest}"`,
+        `AssistantSkills.cs no longer has "${lineBeforeRequest}"`,
     );
     assert.ok(
         fs.readFileSync(source, "utf8").includes(openings.at(-1)),
-        `AssistantGuide.cs no longer has "${openings.at(-1)}". Add its new opening to \`openings\` in transcripts.mjs.`,
+        `AssistantSkills.cs no longer has "${openings.at(-1)}". Add its new opening to \`openings\` in transcripts.mjs.`,
     );
 });
 
 test("the words are read when they are pasted, in either form of path", () => {
     const pasted = `<pasted_content id="1">\n${words}\n</pasted_content id="1">`;
     const read = readConnectWords(pasted);
-    assert.equal(read.guideFolder, guide);
+    assert.equal(read.skillsFolder, skills);
     assert.equal(read.collection, collection);
     assert.ok(!read.words.includes("pasted_content"));
     const slashes = words.replace(
-        `${guide}\\SKILL.md`,
-        "/opt/bloom/assistant/SKILL.md",
+        `${skills}\\SKILL.md`,
+        "/opt/bloom/assistant-skills/SKILL.md",
     );
-    assert.equal(readConnectWords(slashes).guideFolder, "/opt/bloom/assistant");
+    assert.equal(
+        readConnectWords(slashes).skillsFolder,
+        "/opt/bloom/assistant-skills",
+    );
 });
 
 test("a request in the same message as the words is a request of the person", async () => {
@@ -125,7 +128,7 @@ test("a session counts when the person gave the words, first or later, and not w
     writeSession(
         "read by a tool",
         [
-            person("Look at AssistantGuide.cs", 0),
+            person("Look at AssistantSkills.cs", 0),
             calls("a", "Read", {}, 1),
             result("a", words, 2),
         ],
@@ -154,7 +157,7 @@ test("the digest gives each request its time, calls, programs, failures and word
         person(words, 0),
         says("I'm ready. What would you like to do?", 10),
         person("remove page 6", 100),
-        calls("a", "Read", { file_path: `${guide}\\core\\tools.md` }, 101),
+        calls("a", "Read", { file_path: `${skills}\\core\\tools.md` }, 101),
         result("a", "…", 102),
         calls(
             "b",
@@ -187,7 +190,10 @@ test("the digest gives each request its time, calls, programs, failures and word
     assert.ok(!connecting.slow);
     const [read, command, retry] = removing.calls;
     assert.deepEqual(read.places, [
-        { name: "D:/Bloom/assistant/core/tools.md", place: "guide" },
+        {
+            name: "D:/Bloom/assistant-skills/core/tools.md",
+            place: "assistant-skills",
+        },
     ]);
     assert.deepEqual(
         command.places.map((one) => one.place),
@@ -202,14 +208,14 @@ test("the digest gives each request its time, calls, programs, failures and word
         markdown,
         /\| 2 \| remove page 6 \| 1m 30s \| 32s \| 3 \| 1, 1 \| 1 \| 1 \| 2 \| SLOW \|/,
     );
-    assert.match(markdown, /Read: <guide>\\core\\tools\.md/);
+    assert.match(markdown, /Read: <assistant-skills>\\core\\tools\.md/);
 });
 
 test("paths are found in commands, whatever way they are written", () => {
     const command =
         `$b="C:\\Users\\ann\\Documents\\Bloom\\Ann's Books"; node x.mjs "$b\\Dog" "$b@2" ` +
         `/d/games/a.txt "file:///C:/Users/ann/Documents/Bloom/Other%20Books/Cat/Cat.htm"`;
-    const session = { collection, guideFolders: [guide], cwd: "C:\\work" };
+    const session = { collection, skillsFolders: [skills], cwd: "C:\\work" };
     const places = Object.fromEntries(
         pathsIn("PowerShell", { command }).map((name) => [
             name,

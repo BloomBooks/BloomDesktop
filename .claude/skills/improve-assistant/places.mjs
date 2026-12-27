@@ -66,18 +66,18 @@ export function pathsIn(tool, input) {
         return " ";
     });
     found.push(...(rest.match(bare) ?? []));
-    // Paths in Bloom's repo and in the guide are often written from the folder above, after a `cd`.
+    // Paths in Bloom's repo and in assistant-skills are often written from the folder above, after a `cd`.
     found.push(
         ...(rest.match(
-            /(?<![\w/.])(?:src\/|output\/|DistFiles\/|assistant\/)[^\s"'`;|&<>(),]+/g,
+            /(?<![\w/.])(?:src\/|output\/|DistFiles\/|assistant(?:-skills)?\/)[^\s"'`;|&<>(),]+/g,
         ) ?? []),
     );
     return [...new Set(found.map(normalize))].filter((name) => name.length > 3);
 }
 
 /**
- * Says where a path is: "guide", "books", "own" (the session's folder and temporary files), "bloom"
- * (Bloom's program folder or source), "other books", or "elsewhere". `session` has guideFolders,
+ * Says where a path is: "assistant-skills", "books", "own" (the session's folder and temporary files), "bloom"
+ * (Bloom's program folder or source), "other books", or "elsewhere". `session` has skillsFolders,
  * collection and cwd.
  */
 export function placeOf(name, session) {
@@ -86,7 +86,7 @@ export function placeOf(name, session) {
         const root = folder && normalize(folder).toLowerCase();
         return !!root && (file === root || file.startsWith(root + "/"));
     };
-    if (/(^|\/)assistant(\/|$)/.test(file)) return "guide";
+    if (/(^|\/)assistant(-skills)?(\/|$)/.test(file)) return "assistant-skills";
     if (within(session.collection)) return "books";
     if (session.collection) {
         // "<collection>@2" is a saved copy of it. A path without quotes ends at its first space.
@@ -108,11 +108,11 @@ export function placeOf(name, session) {
         /\/\.claude\//.test(file)
     )
         return "own";
-    // The guide sits in Bloom's program folder, or at the root of its repo.
-    const besideGuide = session.guideFolders.map((folder) =>
+    // assistant-skills sits in Bloom's program folder, or at the root of its repo.
+    const besideSkills = session.skillsFolders.map((folder) =>
         normalize(folder).replace(/\/[^/]*$/, ""),
     );
-    if (besideGuide.some(within)) return "bloom";
+    if (besideSkills.some(within)) return "bloom";
     if (
         session.collection &&
         within(normalize(session.collection).replace(/\/[^/]*$/, ""))

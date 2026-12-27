@@ -167,7 +167,7 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
                 [run.assistant]: { model: run.model, thinking: run.thinking },
             }),
         );
-        // The guide's snapshots belong to the id of a collection, and an AI must not find those of an earlier run.
+        // The snapshots belong to the id of a collection, and an AI must not find those of an earlier run.
         const file = findCollectionFile(bloomApp.collectionDir);
         fs.writeFileSync(
             file,
@@ -303,7 +303,7 @@ test("do the job", async ({ page: firstPage, bloomApp }) => {
     const snapshots = spawnSync(
         process.execPath,
         [
-            Path.join(repo, "assistant/tools/snapshot/snapshot.mjs"),
+            Path.join(repo, "assistant-skills/tools/snapshot/snapshot.mjs"),
             "list",
             collection,
         ],

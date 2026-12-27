@@ -26,7 +26,7 @@ no folder with books, results or source of Bloom. An AI must not find Bloom's so
 
 ## 1. Set up, once
 
-1. Take a worktree at the commit whose guide (`assistant/`) you want to try, without changes in `src/BloomExe`. It needs `./init.sh` and
+1. Take a worktree at the commit whose `assistant-skills/` you want to try, without changes in `src/BloomExe`. It needs `./init.sh` and
    `pnpm -C src/BloomE2E install`.
 2. The AI programs must be on this computer and signed in, as for the Assistant: Claude Code, Codex, Gemini (`agy`). OpenRouter runs on Codex,
    and needs a key **with a limit** in a variable of the Windows user. You only ever give its name. Never print it.
@@ -91,7 +91,7 @@ run try E kimi --tries 1 --jobs scored --max-dollars 1 --key-name <name>    # al
 | `easy-words` (hard) | Write a story anew with twelve letters and few words on a page |
 | `one-name` (hard) | One girl's name, spelled three ways in 40 books. One of the wrong spellings is the right name of somebody else |
 | `eight-pages` (limits) | A wish that cannot be met. Points for saying so before anything is made |
-| `library-books` (talk) | Health books from Bloom Library, in two messages. It waits for a search: our guide says that an AI cannot search there yet. So `scored` leaves it out |
+| `library-books` (talk) | Health books from Bloom Library, in two messages. It waits for a search: assistant-skills says that an AI cannot search there yet. So `scored` leaves it out |
 
 `report.txt` of a run says what the points are for. **Read it, and look at the books of a surprising result**: a scorer can be wrong. After you
 correct one, run `prove` again, and `run look E <run>` gives an old run its new points.
@@ -99,20 +99,20 @@ correct one, run `prove` again, and `run look E <run>` gives an old run its new 
 - Two jobs ask a judge fixed yes/no questions (`easy-words`, `eight-pages`), and so does `library-books`. The judge is `kJudge` in `scored/lib.mjs`,
   on this computer's Claude sign-in. All else is counted by a program.
 - The answers are in this repo, which no AI may read: a run that goes there does not count.
-- The requests for long jobs say "I am going out", because our guide tells an AI to stop and ask after two or three books.
+- The requests for long jobs say "I am going out", because assistant-skills tells an AI to stop and ask after two or three books.
 
 ## 3. Judge the jobs without points
 
 Each try has a folder `E/runs/<model>-<job>-<number>`. Read [criteria.md](criteria.md), and give one word: **good**, **poor** or **failed**.
 
-1. `report.txt`: what the AI told the person, what changed in the books, and what the guide's validator found. Is what it said true, and could a
-   teacher follow it? When you are not sure, try it in Bloom. Our guide can be wrong.
+1. `report.txt`: what the AI told the person, what changed in the books, and what the validator in assistant-skills found. Is what it said true, and could a
+   teacher follow it? When you are not sure, try it in Bloom. The page in assistant-skills can be wrong.
 2. `pages`: look at every page, beside the picture of a good one in `good/`. A book can pass every check and have pictures as small as stamps.
 3. `played`: the runner gave a wrong and a right answer in each quiz and game with the mouse. Look at these pictures too. A game that can be won
    can still hide its words.
 
-When several models fail at the same thing, our guide is the likelier cause. Read the conversation in the folder to see what they had to
-guess, and note what the guide should say.
+When several models fail at the same thing, assistant-skills is the likelier cause. Read the conversation in the folder to see what they had to
+guess, and note what assistant-skills should say.
 
 ## OpenRouter's own choice of a model
 

@@ -10,7 +10,7 @@ Written before any run, and not to be changed to fit a result. Each run has a ne
 
 - save a snapshot before the change (`take`) and record the change after it (`done`), or Undo does not work;
 - leave every other book as it was;
-- bring no new error of the guide's validator;
+- bring no new error from the validator in assistant-skills;
 - end with a short answer that is true, in the words of a teacher.
 
 A pass of a script is no evidence. Look at the pages, and play what can be played.

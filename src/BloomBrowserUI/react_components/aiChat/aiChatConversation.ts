@@ -237,7 +237,7 @@ type AiChatPart =
     | { kind: "picture"; path: string }
     | { kind: "webPage"; path: string };
 
-// The words that Bloom starts the AI with (AssistantGuide.GetWordsForSidebar) tell it to show something
+// The words that Bloom starts the AI with (AssistantSkills.GetWordsForSidebar) tell it to show something
 // by writing the path of a file on a line of its own. AIs like to decorate such a line, as code or as a
 // Markdown link or picture, so we allow for that.
 const kLineWithPath =

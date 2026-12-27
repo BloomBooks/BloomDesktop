@@ -26,7 +26,7 @@ index 3254757aae..fa27cdedaf 100644
          protected override Regex WeakModels => kWeakModels;
 @@ -113,7 +113,7 @@ internal static string[] GetPermissions(string workFolder)
                  kTable + ".extends=':workspace'",
-                 // The guide's tools talk to this Bloom.
+                 // The tools in assistant-skills talk to this Bloom.
                  kTable + ".network.enabled=true",
 -                $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny'}}",
 +                $"{kTable}.filesystem={{{Quote(workFolder)}='write',{Quote(ServiceKeyStore.FilePath)}='deny'{string.Concat(Environment.GetEnvironmentVariable("BLOOM_EVALS_HIDDEN").Split(';').Select(p => $",{Quote(p)}='deny'"))}}}",

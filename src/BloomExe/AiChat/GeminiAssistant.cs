@@ -187,7 +187,7 @@ namespace Bloom.AiChat
             });
 
         /// <summary>
-        /// Read what "agy usage --json" prints: how much is left for each group of models. The guide's work goes to
+        /// Read what "agy usage --json" prints: how much is left for each group of models. The Assistant's work goes to
         /// Google's own models.
         /// </summary>
         internal static List<AiUsageLimit> ReadUsage(JObject usage)

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Sends a person's request again to a Claude that has only a copy of the guide and of some books, and fails when that
+// Sends a person's request again to a Claude that has only a copy of assistant-skills and of some books, and fails when that
 // Claude went to the source of Bloom or to the original books. Run it without arguments for help.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -8,14 +8,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const kUsage = `Replays a request in a new folder with copies of the guide and the books.
+const kUsage = `Replays a request in a new folder with copies of assistant-skills and the books.
 
   node replay.mjs --folder <new folder> --collection <folder> --book <name> [--book <name>...]
       --words <file> --request "<the request>" --config <Claude config folder> [--model <model>]
 
   --folder      a folder that does not exist yet, outside every repo and outside Documents/Bloom
   --collection  the collection to copy, as it was before the request
-  --words       the words that Bloom gives the AI. {guide}, {collection} and {node} become the paths of the copies
+  --words       the words that Bloom gives the AI. {skills}, {collection} and {node} become the paths of the copies
   --request     may be given several times, for requests that follow one another
   --config      a config folder where somebody has signed in, without a developer's instructions and skills
   --prepare     only make the folder
@@ -56,8 +56,14 @@ export function hideRunningBlooms(source) {
     return source.replace(start, `${start}\n    return [];`);
 }
 
-/** Makes the folder of a replay: { guide, collection }. */
-export function prepareReplay({ folder, collection, books, guide, forbidden }) {
+/** Makes the folder of a replay: { skills, collection }. */
+export function prepareReplay({
+    folder,
+    collection,
+    books,
+    skills,
+    forbidden,
+}) {
     if (fs.existsSync(folder))
         throw new Error(`${folder} exists already. Name a new folder.`);
     const inRepo = forbidden.find((repo) => isInside(folder, repo));
@@ -68,11 +74,11 @@ export function prepareReplay({ folder, collection, books, guide, forbidden }) {
             throw new Error(`There is no book "${book}" in ${collection}.`);
 
     const copies = {
-        guide: path.join(folder, "assistant"),
+        skills: path.join(folder, "assistant-skills"),
         collection: path.join(folder, "books", path.basename(collection)),
     };
-    fs.cpSync(guide, copies.guide, { recursive: true });
-    const tool = path.join(copies.guide, "tools/bloom/bloom.mjs");
+    fs.cpSync(skills, copies.skills, { recursive: true });
+    const tool = path.join(copies.skills, "tools/bloom/bloom.mjs");
     fs.writeFileSync(tool, hideRunningBlooms(fs.readFileSync(tool, "utf8")));
 
     fs.mkdirSync(copies.collection, { recursive: true });
@@ -157,7 +163,9 @@ function main() {
         folder,
         collection: path.resolve(values.collection),
         books: values.book,
-        guide: fileURLToPath(new URL("../../../assistant", import.meta.url)),
+        skills: fileURLToPath(
+            new URL("../../../assistant-skills", import.meta.url),
+        ),
         forbidden,
     });
     console.log(`Copies: ${folder}`);
@@ -165,7 +173,7 @@ function main() {
 
     const words = fs
         .readFileSync(values.words, "utf8")
-        .replaceAll("{guide}", copies.guide)
+        .replaceAll("{skills}", copies.skills)
         .replaceAll("{collection}", copies.collection)
         .replaceAll("{node}", process.execPath);
     let sessionId;

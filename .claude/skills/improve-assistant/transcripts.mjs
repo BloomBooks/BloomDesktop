@@ -8,7 +8,7 @@ import readline from "node:readline";
 
 /**
  * How the words begin that Bloom composes for a person's AI (MakeWordsToPaste in
- * src/BloomExe/AssistantGuide.cs). They are what marks a session as one that worked from the guide.
+ * src/BloomExe/AssistantSkills.cs). They are what marks a session as one that worked from assistant-skills.
  * When that sentence changes, add the new one and keep the old one, because old transcripts have it.
  */
 export const openings = [
@@ -17,7 +17,7 @@ export const openings = [
 
 /**
  * The line after which, in the Assistant, the person's first request stands in the same message (kLineBeforeRequest in
- * AssistantGuide.cs).
+ * AssistantSkills.cs).
  */
 export const lineBeforeRequest =
     "Bloom wrote everything above this line. Here is what I ask:";
@@ -39,12 +39,15 @@ export function readConnectWords(text) {
         .slice(start)
         .replace(/\s*<\/pasted_content[^>]*>\s*$/, "")
         .split(`\n${lineBeforeRequest}\n`);
-    const guide = words.match(/^(.*assistant)[\\/]SKILL\.md\s*$/m);
-    if (!guide) return undefined;
+    // The folder was called "assistant" when the older transcripts were made.
+    const firstPage = words.match(
+        /^(.*assistant(?:-skills)?)[\\/]SKILL\.md\s*$/m,
+    );
+    if (!firstPage) return undefined;
     return {
         words,
         request: request?.trim(),
-        guideFolder: guide[1].trim(),
+        skillsFolder: firstPage[1].trim(),
         collection: words.match(/^My collection of books: (.+)$/m)?.[1].trim(),
     };
 }
@@ -208,7 +211,7 @@ function blocksText(content) {
 }
 
 /**
- * Looks through a config folder for the sessions that worked from the guide. Returns those, how many
+ * Looks through a config folder for the sessions that worked from assistant-skills. Returns those, how many
  * transcripts the folder holds, and those that have the opening sentence anywhere else (sessions about
  * the words, such as a developer's).
  */
