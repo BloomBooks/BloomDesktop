@@ -645,7 +645,7 @@ namespace Bloom.AiChat
 
         private bool SubscriptionIncludesAiChat =>
             FeatureStatus
-                .GetFeatureStatus(_collectionSettings.Subscription, FeatureName.AiChat)
+                .GetFeatureStatus(_collectionSettings.Subscription, FeatureName.AiAssistant)
                 .Enabled;
 
         /// <summary>Whether the person has turned on this experimental feature.</summary>

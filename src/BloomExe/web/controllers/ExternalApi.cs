@@ -260,7 +260,10 @@ namespace Bloom.web.controllers
                 );
                 return;
             }
-            var feature = FeatureStatus.GetFeatureStatus(settings.Subscription, FeatureName.AiChat);
+            var feature = FeatureStatus.GetFeatureStatus(
+                settings.Subscription,
+                FeatureName.AiAssistant
+            );
             if (feature.Enabled)
                 request.ReplyWithJson(
                     new { words = AssistantSkills.GetWordsToPaste(settings.FolderPath) }

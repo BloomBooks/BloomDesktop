@@ -69,7 +69,7 @@ export function useExperimentalPage(
     // showing), so the answer is in before anyone gets here. Until then the box stays disabled.
     const teamCollectionStatus = useGetFeatureStatus("TeamCollection");
     const tablesStatus = useGetFeatureStatus("Table");
-    const assistantStatus = useGetFeatureStatus("AiChat");
+    const assistantStatus = useGetFeatureStatus("AiAssistant");
 
     const element = (
         <ConfigrPage label={label} pageKey="experimental" topLevel={true}>
@@ -98,7 +98,7 @@ export function useExperimentalPage(
                     label={assistantLabel}
                     description={assistantDescription}
                     featureToken={kAssistantFeatureToken}
-                    subscriptionFeature="AiChat"
+                    subscriptionFeature="AiAssistant"
                     disabled={assistantStatus?.enabled !== true}
                 />
             </ConfigrGroup>
