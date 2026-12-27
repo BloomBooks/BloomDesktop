@@ -15,7 +15,7 @@ source.
 
 One JSON file for each area. JSON, because a program must search it, a field that is missing or misspelled is easy to
 test, and a changed entry shows in a pull request as a few changed lines. `index.json` holds the version of Bloom that the
-index was last checked against, and the subscription features that have no entry, with the reason.
+index was last checked against, the commit up to which it was checked, and the subscription features that have no entry, with the reason.
 
 Each area has an `id`, a `title`, the `sources` that its entries were read from (files and folders of the repo), and
 `entries`:
@@ -58,10 +58,6 @@ The index is in English only. The AI translates what the person said before it s
 
 ## At each release
 
-1. Run the tests. They name each label whose English changed or that is obsolete.
-2. `node build/assistant-skills-to-review.mjs origin/Version6.5` lists the areas of the index, and the pages, whose source has changed since
-   that version. Read each change, and correct the entries and the page. Look for controls that moved, disappeared or got a new condition.
-3. `git diff origin/Version6.5 -- DistFiles/localization/en` shows the new strings. For each, decide whether a feature without an
-   entry is behind it.
-4. Run the tests, and correct what they report.
-5. Set `bloomVersion` in `index.json`. A test fails until it is the version in `build/Bloom.proj`.
+1. Run the skill `update-assistant-skills` without arguments. It keeps `checkedUpTo` in `index.json`, the commit of master up to which
+   Bloom's changes have been looked at.
+2. Set `bloomVersion` in `index.json`. A test fails until it is the version in `build/Bloom.proj`.

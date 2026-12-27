@@ -194,6 +194,6 @@ test("the index was brought up to date for this version of Bloom", () => {
     assert.equal(
         readIndexInfo().bloomVersion,
         version,
-        "Bloom has a new version number. Do the release step in assistant-skills/features/README.md, then change bloomVersion in assistant-skills/features/index.json.",
+        'Bloom has a new version number. Do what assistant-skills/features/README.md says under "At each release", then change bloomVersion in assistant-skills/features/index.json.',
     );
 });

@@ -78,14 +78,12 @@ The tools need Node 20 or later, and the snapshots need Git.
 
 A page here is a promise to somebody who cannot check it. `sources.json` says which part of Bloom's source each page came
 from, as a file, a folder, or a file with the name of a function in it. When a page and the source disagree, the source is
-right. Four checks look after this:
+right. These look after it:
 
 | When | What | What it finds |
 | --- | --- | --- |
-| in every preflight | `node build/assistant-skills-to-review.mjs` | the pages and index entries whose source this branch changes. Somebody reads the change and decides whether they are still true |
-| in every preflight | the tests that the root `AGENTS.md` names under "Preflight checks" | a label, command, subscription feature or source that a page names and Bloom no longer has |
-| every night | all tests, and `build/check-assistant-skills-against-bloom.mjs` | Bloom writes books in a way that the validator does not accept |
-| at each release | the steps in `features/README.md` | what the others missed |
+| when Bloom gets something new for people, and before a release | the skill `update-assistant-skills` | the pages and index entries that a change made untrue, and what it added that the AI should know |
+| every night | all tests, and `build/check-assistant-skills-against-bloom.mjs` | a label, command, subscription feature or source that a page names and Bloom no longer has, and a way of writing books that the validator does not accept |
 
 `format/validation.md` is generated: change `tools/validate/lib/rules.mjs` and run `tools/validate/write-rule-docs.mjs`.
 

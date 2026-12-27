@@ -8,8 +8,11 @@ import {
     newFindings,
 } from "./check-assistant-skills-against-bloom.mjs";
 import {
+    findNewPackages,
+    findNews,
     findPages,
     isOf,
+    readPackageVersions,
     readPageSources,
     showsChangeOf,
     showsChangeOfControls,
@@ -91,6 +94,66 @@ test("the feature index is found by a change that a person could see", () => {
     assert.ok(showsChangeOfControls("-    disabled={!canEdit}"));
     assert.ok(!showsChangeOfControls(' l10nKey="EditTab.Image.Crop"'));
     assert.ok(!showsChangeOfControls("+    const width = 3;"));
+});
+
+test("what a change adds is found, but not what it moves or what the feature index has", () => {
+    const xlf = (id, text) => [
+        `<trans-unit id="${id}">`,
+        `  <source xml:lang="en">${text}</source>`,
+    ];
+    const diff = (sign, ...lines) =>
+        lines.map((line) => sign + line).join("\n");
+    const diffs = new Map([
+        [
+            "DistFiles/localization/en/Bloom.xlf",
+            diff(
+                "+",
+                ...xlf("Edit.New", "Sparkle"),
+                ...xlf("Edit.Moved", "Old"),
+                ...xlf("Edit.Known", "Crop"),
+            ),
+        ],
+        [
+            "DistFiles/localization/en/BloomLowPriority.xlf",
+            diff("-", ...xlf("Edit.Moved", "Old")),
+        ],
+        ["DistFiles/localization/fr/Bloom.xlf", diff("+", ...xlf("A.B", "C"))],
+        [
+            "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs",
+            diff("+", "    Feature = FeatureName.Sparkle,"),
+        ],
+        [
+            "src/BloomExe/ExperimentalFeatures.cs",
+            diff("+", '    public const string kSparkle = "sparkle";'),
+        ],
+        [
+            "src/BloomExe/CLI/SparkleCommand.cs",
+            diff("+", "[Verb(", '    "addSparkle",'),
+        ],
+    ]);
+    assert.deepEqual(findNews(diffs, "the [Crop](Edit.Known) button"), [
+        { kind: "Strings", names: ["Edit.New: Sparkle"] },
+        { kind: "Subscription features", names: ["Sparkle"] },
+        { kind: "Experimental features", names: ["sparkle"] },
+        { kind: "Commands of Bloom.exe", names: ["addSparkle"] },
+    ]);
+});
+
+test("a new version of a package of ours is found in the lock file", () => {
+    const lockFile = fs.readFileSync(
+        path.join(repo, "src/BloomBrowserUI/pnpm-lock.yaml"),
+        "utf8",
+    );
+    const now = readPackageVersions(lockFile);
+    assert.match(now["bloom-ai-image-tools"], /^[0-9a-f]{40}$/);
+    assert.match(now["bloom-image-gallery"], /^[0-9a-f]{40}$/);
+    assert.deepEqual(findNewPackages(now, now), []);
+    assert.deepEqual(
+        findNewPackages({ ...now, "bloom-image-gallery": "abc" }, now),
+        [
+            `BloomBooks/bloom-image-gallery: abc to ${now["bloom-image-gallery"]}`,
+        ],
+    );
 });
 
 // The nightly run names the Bloom that it built. It takes a minute.
