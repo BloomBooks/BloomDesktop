@@ -39,15 +39,9 @@ const kGit = {
     url: "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
     sha256: "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
 };
-const kGitFiles = [
-    "git.exe",
-    "libiconv-2.dll",
-    "libintl-8.dll",
-    "libpcre2-8-0.dll",
-    "libz-1.dll",
-];
 
-const { folder: folderName } = JSON.parse(
+// files: what must be there for the programs to work. The licenses come on top of these.
+const { folder: folderName, files } = JSON.parse(
     fs.readFileSync(
         new URL("../DistFiles/assistant-programs.json", import.meta.url),
         "utf8",
@@ -83,7 +77,9 @@ async function getGit(folder) {
         const zip = path.join(temp, "git.zip");
         fs.writeFileSync(zip, await downloadChecked(kGit));
         runTar(["-xf", zip, "-C", temp]);
-        for (const name of kGitFiles)
+        for (const name of files
+            .filter((file) => file.startsWith("git/"))
+            .map((file) => path.basename(file)))
             fs.copyFileSync(
                 path.join(temp, "ucrt64", "bin", name),
                 path.join(folder, name),
@@ -118,9 +114,7 @@ async function getNode(folder) {
 }
 
 const isComplete = () =>
-    ["node/node.exe", "git/git.exe"].every((file) =>
-        fs.existsSync(path.join(target, file)),
-    );
+    files.every((file) => fs.existsSync(path.join(target, file)));
 
 /** Makes the folder beside its place and then moves it, so that an interrupted run leaves nothing half done. */
 async function getPrograms() {

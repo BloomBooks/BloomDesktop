@@ -20,6 +20,7 @@ namespace BloomTests.AiChat
     public class AssistantProgramsTests
     {
         private const string kUrl = "https://example.com/programs.zip";
+        private static readonly string[] kFiles = { "node/node.exe", "git/git.exe", "git/lib.dll" };
         private TemporaryFolder _folder;
         private AiInstallerTests.FakeServer _server;
         private AssistantPrograms _programs;
@@ -34,9 +35,10 @@ namespace BloomTests.AiChat
             {
                 FolderName = "programs-2",
                 Url = kUrl,
+                Files = kFiles,
                 ParentFolder = _folder.Combine("Bloom"),
             };
-            PutOnServer("node/node.exe", "git/git.exe", "git/LICENSE.txt");
+            PutOnServer(kFiles.Append("git/LICENSE.txt").ToArray());
             _setup = new AiSetup(
                 id => null,
                 _folder.Combine("downloads"),
@@ -72,12 +74,15 @@ namespace BloomTests.AiChat
             _programs.Sha256 = Convert.ToHexString(SHA256.HashData(bytes));
         }
 
-        /// <summary>Put a pretend program where programs would be installed.</summary>
-        internal static void MakeProgram(AssistantPrograms programs, string file, string text = "")
+        /// <summary>Put pretend programs where programs would be installed.</summary>
+        internal static void MakePrograms(AssistantPrograms programs, string text = "")
         {
-            var path = Path.Combine(programs.Folder, file);
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllText(path, text);
+            foreach (var file in programs.Files)
+            {
+                var path = Path.Combine(programs.Folder, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, text);
+            }
         }
 
         private Task Install() => _setup.Install(AiSetup.kHelperPrograms);
@@ -100,10 +105,10 @@ namespace BloomTests.AiChat
             var older = new AssistantPrograms
             {
                 FolderName = "programs-1",
+                Files = kFiles,
                 ParentFolder = _programs.ParentFolder,
             };
-            MakeProgram(older, "node/node.exe");
-            MakeProgram(older, "git/git.exe");
+            MakePrograms(older);
             Assert.That(older.AreInstalled, Is.True, "sanity check");
             Assert.That(_programs.AreInstalled, Is.False, "sanity check");
 
@@ -143,7 +148,7 @@ namespace BloomTests.AiChat
         public async Task Install_UnpackingDoesNotWork_InstallsNothing(bool isZip)
         {
             if (isZip)
-                PutOnServer("node/node.exe");
+                PutOnServer("node/node.exe", "git/git.exe");
             else
                 PutOnServer(new byte[] { 1, 2, 3 });
             await Install();
@@ -196,8 +201,7 @@ namespace BloomTests.AiChat
             {
                 if (_programs.AreInstalled)
                     return;
-                MakeProgram(_programs, "node/node.exe", "of the other Bloom");
-                MakeProgram(_programs, "git/git.exe");
+                MakePrograms(_programs, "of the other Bloom");
             };
             await Install();
             Assert.That(State, Is.Null);
@@ -205,10 +209,15 @@ namespace BloomTests.AiChat
             Assert.That(Directory.GetDirectories(_programs.ParentFolder).Length, Is.EqualTo(1));
         }
 
-        [Test]
-        public async Task Install_OneOfThemHasGone_PutsBothBack()
+        // An antivirus program can take away any of them, also a library without which Git does not start.
+        [TestCase("node/node.exe")]
+        [TestCase("git/git.exe")]
+        [TestCase("git/lib.dll")]
+        public async Task Install_OneFileHasGone_PutsAllBack(string gone)
         {
-            MakeProgram(_programs, "node/node.exe", "old");
+            MakePrograms(_programs, "old");
+            Assert.That(_programs.AreInstalled, Is.True, "sanity check");
+            File.Delete(Path.Combine(_programs.Folder, gone));
             Assert.That(_programs.AreInstalled, Is.False);
             await Install();
             Assert.That(_programs.AreInstalled, Is.True);
@@ -223,6 +232,7 @@ namespace BloomTests.AiChat
             Assert.That(programs.Url, Does.StartWith("https://").And.EndsWith(".zip"));
             Assert.That(programs.Sha256, Does.Match("^[0-9a-f]{64}$"));
             Assert.That(programs.DownloadSize, Is.GreaterThan(0));
+            Assert.That(programs.Files, Does.Contain("node/node.exe").And.Contain("git/git.exe"));
         }
     }
 }

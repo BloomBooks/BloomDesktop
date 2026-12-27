@@ -107,6 +107,7 @@ namespace BloomTests.AiChat
             Settings.Default.AiChatAssistant = "claude";
             _helperPrograms = new AssistantPrograms
             {
+                Files = new[] { "node/node.exe", "git/git.exe" },
                 FolderName = "helper programs",
                 ParentFolder = _workFolders.FolderPath,
             };
@@ -191,8 +192,7 @@ namespace BloomTests.AiChat
 
         private void PutHelperProgramsInPlace()
         {
-            AssistantProgramsTests.MakeProgram(_helperPrograms, "node/node.exe");
-            AssistantProgramsTests.MakeProgram(_helperPrograms, "git/git.exe");
+            AssistantProgramsTests.MakePrograms(_helperPrograms);
         }
 
         /// <summary>Whether Bloom says that there are the helper programs, an AI, and all that a chat needs.</summary>

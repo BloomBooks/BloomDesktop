@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -23,7 +24,7 @@ namespace Bloom.AiChat
         /// </summary>
         internal const string kParentFolderVariable = "BLOOM_E2E_ASSISTANT_PROGRAMS";
 
-        // These four are in assistant-programs.json, which build/get-assistant-programs.mjs reads too.
+        // These five are in assistant-programs.json, which build/get-assistant-programs.mjs reads too.
         [JsonProperty("folder")]
         internal string FolderName;
 
@@ -36,6 +37,10 @@ namespace Bloom.AiChat
         /// <summary>How many bytes there are to download.</summary>
         [JsonProperty("size")]
         public long DownloadSize;
+
+        /// <summary>What must be in the folder for both programs to work: themselves and the libraries that they load.</summary>
+        [JsonProperty("files")]
+        internal string[] Files;
 
         // Tests replace it.
         internal string ParentFolder =
@@ -61,18 +66,14 @@ namespace Bloom.AiChat
         internal string Folder => Path.Combine(ParentFolder, FolderName);
 
         /// <summary>The path of Node, also if it is not there.</summary>
-        public string NodePath => GetNodePath(Folder);
+        public string NodePath => Path.Combine(Folder, "node", "node.exe");
 
-        private static string GetNodePath(string folder) =>
-            Path.Combine(folder, "node", "node.exe");
-
-        /// <summary>Whether both are on this computer now.</summary>
+        /// <summary>Whether both are on this computer now, with all that they need to run.</summary>
         public bool AreInstalled => AreIn(Folder);
 
         // The snapshot tool finds Git by its place beside Node (see findGit in snapshot.mjs).
-        private static bool AreIn(string folder) =>
-            RobustFile.Exists(GetNodePath(folder))
-            && RobustFile.Exists(Path.Combine(folder, "git", "git.exe"));
+        private bool AreIn(string folder) =>
+            Files.All(file => RobustFile.Exists(Path.Combine(folder, file)));
 
         /// <summary>
         /// Download both, and put them in their folder. Throws if that does not work, and then they do not count as installed.
