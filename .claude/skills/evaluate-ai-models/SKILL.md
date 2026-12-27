@@ -128,9 +128,3 @@ whether to offer the model, which is set in `kWeakModels` of its program and in 
 
 `run finish E` at the end. It gives Bloom's files in Windows back. Then delete `E` when nobody needs the books and pictures in it anymore. Keep it
 out of the repo: the conversations in it name folders of your computer.
-
-## More jobs
-
-`jobs.json` has six earlier jobs too: `--jobs question,small-change,blank-strips,french-quiz,practice-book,bubbles`. They need the
-collections "Story Books" and "Practice Books" in `E/collections`, with books by others that are not in a repo. Ask the developer for them.
-The three jobs on "The Moon and the Cap" are enough for a decision.
