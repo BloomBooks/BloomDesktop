@@ -106,6 +106,20 @@ describe("the bar over a book that an AI is changing", () => {
         expect(button.disabled).toBe(true);
     });
 
+    it.each([
+        { lockedBy: "assistant" as const, label: "Stop" },
+        { lockedBy: "otherAi" as const, label: "Take the book back" },
+    ])("offers '$label' for $lockedBy", (testCase) => {
+        const page = show({ ...lockedCat, lockedBy: testCase.lockedBy });
+        expect(page.querySelector("button")!.textContent).toBe(testCase.label);
+    });
+
+    it("offers nothing while Bloom undoes the change", () => {
+        const page = show({ ...lockedCat, lockedBy: "undo" });
+        expect(page.textContent).toContain("undoing");
+        expect(page.querySelector("button")).toBeNull();
+    });
+
     it.each([true, false])(
         "makes the tab inert only if it must be: %s",
         (inertUnderLock) => {

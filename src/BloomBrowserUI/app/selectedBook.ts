@@ -5,16 +5,21 @@ import { useSubscribeToWebSocketForObjectInMessageParam } from "../utils/WebSock
 
 export interface ISelectedBookInfo {
     id: string | undefined;
+    title: string | undefined; // what the Collections tab calls it
     saveable: boolean; // changes can safely be saved, including considering whether checked out if necessary
     deletable: boolean; // if true, the book can be deleted, even if not saveable (e.g., book in error state)
     collectionKind: "main" | "factory" | "error" | "other"; //error indicates the book is not usable for anything.
     aboutBookInfoUrl: string | undefined;
     isTemplate: boolean;
     lockedByAi: boolean; // an AI is changing the book's files, so it cannot be saved (see BookLocks.cs)
+    // Who has it locked: the AI of the Assistant, which Bloom can stop; an AI somewhere else, such as in a
+    // terminal, which goes on by itself; or Bloom, which is undoing an AI's change and needs only a moment.
+    lockedBy?: "assistant" | "otherAi" | "undo" | null;
 }
 
 export const DefaultSelectedBookInfo: ISelectedBookInfo = {
     id: undefined,
+    title: undefined,
     saveable: false,
     deletable: false,
     collectionKind: "error", // better to see no button at all until we know which it is
