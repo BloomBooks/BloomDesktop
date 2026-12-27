@@ -23,7 +23,11 @@ const BOOK_TITLE = "Moon Луна เดือน";
 let workFolder: string;
 
 test.beforeEach(() => {
-    workFolder = fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-cli-"));
+    // os.tmpdir() can give an 8.3 short path (C:\Users\RUNNER~1\... on GitHub's runners), while Bloom
+    // reports every folder in its long form, so the test works in the long form too.
+    workFolder = fs.realpathSync.native(
+        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-cli-")),
+    );
 });
 
 test.afterEach(async () => {
