@@ -141,7 +141,7 @@ namespace BloomTests.AiChat
                 },
                 collectionModel,
                 null,
-                new WhatUserSees(new WorkspaceTabSelection(), new PageSelection(), _bookSelection),
+                new BloomUIState(new WorkspaceTabSelection(), new PageSelection(), _bookSelection),
                 _webSocketServer,
                 _bookLocks,
                 null,

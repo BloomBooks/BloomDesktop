@@ -135,7 +135,7 @@ vi.mock("../react_components/featureStatus", () => ({
     useGetFeatureStatus: (featureName: string | undefined) => {
         let feature = teamCollectionFeature;
         if (featureName === "Table") feature = tableFeature;
-        else if (featureName === "AiChat") feature = assistantFeature;
+        else if (featureName === "AiAssistant") feature = assistantFeature;
         return feature.loaded ? { enabled: feature.enabled } : undefined;
     },
 }));

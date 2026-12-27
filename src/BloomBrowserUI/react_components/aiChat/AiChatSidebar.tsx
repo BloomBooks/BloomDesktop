@@ -37,7 +37,7 @@ import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 const kAiChatSidebarWidth = 380;
 
 // See FeatureRegistry.cs.
-const kFeatureName = "AiChat";
+const kFeatureName = "AiAssistant";
 
 // The panel at the right of Bloom's window in which a person talks with their own AI (Claude,
 // ChatGPT/Codex, Gemini, or a model of OpenRouter) about their books. AiChatApi.cs runs the AI and keeps the conversation.

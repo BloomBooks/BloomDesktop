@@ -5,10 +5,12 @@ using Bloom.Workspace;
 namespace Bloom.ExternalPrograms
 {
     /// <summary>
-    /// What the person has in front of them in Bloom, which is what "this page" and "this book" mean when they talk
-    /// to an AI. common/instanceInfo gives it to any program that asks.
+    /// What is going on in Bloom's window, for answering what the person means or asks about: "this page", "this
+    /// book", and later also open dialogs, the active tool, and the selected object or text.
+    /// It stores nothing. It asks the owner of each fact each time, and leaves out what does not fit with the rest.
+    /// common/instanceInfo gives it to any program that asks, and the Assistant sends a line of it with each request.
     /// </summary>
-    public class WhatUserSees
+    public class BloomUIState
     {
         private readonly WorkspaceTabSelection _tabSelection;
         private readonly PageSelection _pageSelection;
@@ -18,9 +20,9 @@ namespace Bloom.ExternalPrograms
         /// The one for the collection that is open, for the application-level common/instanceInfo.
         /// Null when none is open.
         /// </summary>
-        public static WhatUserSees Current { get; set; }
+        public static BloomUIState Current { get; set; }
 
-        public WhatUserSees(
+        public BloomUIState(
             WorkspaceTabSelection tabSelection,
             PageSelection pageSelection,
             BookSelection bookSelection
@@ -35,10 +37,22 @@ namespace Bloom.ExternalPrograms
         public WorkspaceTab ActiveTab => _tabSelection.ActiveTab;
 
         /// <summary>
-        /// The id of the page that is open in the Edit tab, or null if that tab is not showing.
+        /// The id of the page that is open in the Edit tab, or null if that tab is not showing. It is null too while
+        /// the tab opens with another book, until it has a page of that book.
         /// </summary>
-        public string PageId =>
-            ActiveTab == WorkspaceTab.edit ? _pageSelection.CurrentSelection?.Id : null;
+        public string PageId
+        {
+            get
+            {
+                var page = _pageSelection.CurrentSelection;
+                return
+                    ActiveTab == WorkspaceTab.edit
+                    && page != null
+                    && page.Book == _bookSelection.CurrentSelection
+                    ? page.Id
+                    : null;
+            }
+        }
 
         /// <summary>
         /// Where in Bloom the person is, such as "collection", "edit" or "publish/epub".

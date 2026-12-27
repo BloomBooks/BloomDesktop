@@ -284,7 +284,7 @@ namespace Bloom
                                 typeof(WorkspaceTabSelection),
                                 typeof(CopyrightAndLicenseApi),
                                 typeof(ExternalApi),
-                                typeof(ExternalPrograms.WhatUserSees),
+                                typeof(ExternalPrograms.BloomUIState),
                                 typeof(ExternalPrograms.BookLocks),
                                 typeof(ExternalPrograms.BookLockApi),
                                 typeof(ExternalPrograms.ProcessBookApi),
@@ -503,7 +503,7 @@ namespace Bloom
             // constructor) report this collection's folder via common/instanceInfo, so external tools
             // can pick the right running Bloom when several are open.
             web.controllers.CommonApi.CurrentCollectionSettings = collectionSettings;
-            ExternalPrograms.WhatUserSees.Current = _scope.Resolve<ExternalPrograms.WhatUserSees>();
+            ExternalPrograms.BloomUIState.Current = _scope.Resolve<ExternalPrograms.BloomUIState>();
             ExternalPrograms.BookLocks.Current = _scope.Resolve<ExternalPrograms.BookLocks>();
             server.EnsureListening();
 
@@ -1085,7 +1085,7 @@ namespace Bloom
             // server's copy, this one is read as "which collection is current", and the collection
             // chooser uses it to decide what to highlight.
             web.controllers.CommonApi.CurrentCollectionSettings = null;
-            ExternalPrograms.WhatUserSees.Current = null;
+            ExternalPrograms.BloomUIState.Current = null;
             ExternalPrograms.BookLocks.Current = null;
 
             try

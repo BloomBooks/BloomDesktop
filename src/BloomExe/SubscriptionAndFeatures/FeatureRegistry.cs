@@ -31,7 +31,7 @@ namespace Bloom.SubscriptionAndFeatures
         Bookshelf,
         AppBuilder,
         AiImageEditing,
-        AiChat, // talking with one's own AI in the sidebar
+        AiAssistant, // talking with one's own AI in the sidebar
         Table,
     }
 
@@ -214,7 +214,7 @@ namespace Bloom.SubscriptionAndFeatures
             },
             new FeatureInfo
             {
-                Feature = FeatureName.AiChat,
+                Feature = FeatureName.AiAssistant,
                 SubscriptionTier = SubscriptionTier.Pro,
                 ExperimentalFeatureToken = Bloom.ExperimentalFeatures.kAssistant,
                 // The AI can change every book in the collection, so a selected Playground book must

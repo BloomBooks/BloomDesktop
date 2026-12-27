@@ -115,7 +115,7 @@ test("a person turns the Assistant on, and their AI hears nothing before their f
     page,
     bloomApp,
 }) => {
-    expect((await getFeatureStatus(page, "AiChat")).visible).toBe(false);
+    expect((await getFeatureStatus(page, "AiAssistant")).visible).toBe(false);
     await expect(assistantTab(page)).toBeHidden();
 
     await openCollectionSettings(page);
