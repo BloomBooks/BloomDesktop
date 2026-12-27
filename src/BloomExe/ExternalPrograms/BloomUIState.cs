@@ -37,10 +37,22 @@ namespace Bloom.ExternalPrograms
         public WorkspaceTab ActiveTab => _tabSelection.ActiveTab;
 
         /// <summary>
-        /// The id of the page that is open in the Edit tab, or null if that tab is not showing.
+        /// The id of the page that is open in the Edit tab, or null if that tab is not showing. It is null too while
+        /// the tab opens with another book, until it has a page of that book.
         /// </summary>
-        public string PageId =>
-            ActiveTab == WorkspaceTab.edit ? _pageSelection.CurrentSelection?.Id : null;
+        public string PageId
+        {
+            get
+            {
+                var page = _pageSelection.CurrentSelection;
+                return
+                    ActiveTab == WorkspaceTab.edit
+                    && page != null
+                    && page.Book == _bookSelection.CurrentSelection
+                    ? page.Id
+                    : null;
+            }
+        }
 
         /// <summary>
         /// Where in Bloom the person is, such as "collection", "edit" or "publish/epub".
