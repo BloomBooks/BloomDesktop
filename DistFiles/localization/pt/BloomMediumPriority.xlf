@@ -65,6 +65,16 @@
         <target xml:lang="pt-PT" state="needs-translation">Tables</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Tables</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.Assistant" translate="no">
+        <source xml:lang="en">AI Assistant</source>
+        <target xml:lang="pt-PT" state="needs-translation">AI Assistant</target>
+        <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Assistant</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description" translate="no">
+        <source xml:lang="en">Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. It works with your own Claude, ChatGPT or Gemini account, or you can purchase credits on OpenRouter.</source>
+        <target xml:lang="pt-PT" state="needs-translation">Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. It works with your own Claude, ChatGPT or Gemini account, or you can purchase credits on OpenRouter.</target>
+        <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BloomLibraryPage.Bookshelf" translate="no">
         <source xml:lang="en">Bookshelf</source>
         <target xml:lang="pt-PT" state="needs-translation">Bookshelf</target>
