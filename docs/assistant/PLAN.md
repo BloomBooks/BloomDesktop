@@ -157,7 +157,7 @@ below.
 
 - `SKILL.md`, the page that Claude reads first; `core/`, the generic pages (what Bloom does to a book and when, working safely, the
   tools, looking at pages); and `format/`, what a Bloom book is on disk, which started from BloomBridge's format pages.
-- `skills/`, four scenario skills that Claude opens only when the request matches: removing empty panes, finding misspellings, black
+- `skills/`, three scenario skills that Claude opens only when the request matches: removing empty panes, black
   and white versions, and big books. That users ask for these often is an assumption that the first users should confirm.
 - `features/`, an index of what Bloom can do and where it is in the window, which Claude searches with `tools/features/find-feature.mjs`.
 - Tools for checking and safety: the validator, the comparison, the snapshots.
