@@ -178,7 +178,7 @@ namespace BloomTests.web.controllers
 
         [TestCase(false)]
         [TestCase(true)]
-        public void Submit_TranscriptCannotBeAttached_TheCardSaysWhy_AndAZipHasItIfItExists(
+        public void Submit_TranscriptCannotBeAttached_TheCardSaysWhy_AndNoPublicZipHasIt(
             bool fileIsGone
         )
         {
@@ -191,10 +191,7 @@ namespace BloomTests.web.controllers
                 Does.Contain("Assistant transcript.jsonl is missing from this card: ")
                     .And.Contain(fileIsGone ? "no such file" : "413 Too Large")
             );
-            Assert.That(
-                zips.SelectMany(names => names),
-                Is.EqualTo(fileIsGone ? new string[0] : new[] { "Assistant transcript.jsonl" })
-            );
+            Assert.That(zips, Is.Empty);
         }
 
         #region Non-interactive (console) suppression -- BL-16869

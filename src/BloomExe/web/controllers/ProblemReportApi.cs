@@ -383,38 +383,26 @@ namespace Bloom.web.controllers
                 // user reporting a problem by hand and a Doctor noticing the same problem are exactly the
                 // situation where both would fire.
                 FreezeDoctor.FreezeDoctorSupport.NoteBloomReportedAProblem(issueId);
-                // On the card a developer sees them, and nobody else does. Anyone can get the zip.
+                // On the card a developer sees them, and nobody else does. They must not go into the zip, which anyone can get.
                 var problems = new List<string>();
-                var filesForZip = new List<string>();
                 foreach (var path in filesFromDialog)
                 {
                     var problem = issueSubmission.AttachFileForDevelopers(issueId, path);
-                    if (problem == null)
-                        continue;
-                    problems.Add($"{Path.GetFileName(path)} is missing from this card: {problem}");
-                    if (RobustFile.Exists(path))
-                        filesForZip.Add(path);
+                    if (problem != null)
+                        problems.Add(
+                            $"{Path.GetFileName(path)} is missing from this card: {problem}"
+                        );
                 }
                 if (problems.Any())
-                    issueSubmission.AddCommentToIssue(
-                        issueId,
-                        string.Join("\n", problems)
-                            + (
-                                filesForZip.Any()
-                                    ? "\nBloom will try to upload in a zip: "
-                                        + string.Join(", ", filesForZip.Select(Path.GetFileName))
-                                    : ""
-                            )
-                    );
-                if (includeBook || filesForZip.Any())
+                    issueSubmission.AddCommentToIssue(issueId, string.Join("\n", problems));
+                if (includeBook)
                 {
                     try
                     {
                         string zipPath = CreateReportZipFile(
                             issueId,
                             userDesc,
-                            filesForZip,
-                            includeBook
+                            Array.Empty<string>()
                         );
                         if (zipPath == null)
                             issueSubmission.AddCommentToIssue(

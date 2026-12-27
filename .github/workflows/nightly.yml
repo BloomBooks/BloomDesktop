@@ -87,7 +87,7 @@ on:
                 type: boolean
                 default: true
             run_guide_tests:
-                description: "Tests of the guide for a person's own AI (~4 min)"
+                description: "Tools that a person's own AI runs on books, connect-my-ai/ (~4 min)"
                 type: boolean
                 default: true
             run_installed_bloom_tests:
@@ -395,12 +395,12 @@ jobs:
                   retention-days: 14
                   if-no-files-found: ignore
 
-            # ----- Tests of the guide for a person's own AI -----
+            # ----- Tests of the tools that a person's own AI runs on books, in connect-my-ai/ -----
             # connect-my-ai/ tells the AI of a Bloom user how books are stored and what Bloom can do. Its
             # tests find what it says that Bloom no longer has, and one has this run's Bloom update the test
             # books and then checks that the guide's validator accepts them. They run before the visual
             # regression tests, because those sometimes hang.
-            - name: Run the guide's tests
+            - name: Run the tests of the tools for a person's own AI
               id: guide_tests
               if: ${{ !cancelled() && steps.build_csharp.outcome == 'success' && env.RUN_GUIDE_TESTS == 'true' }}
               timeout-minutes: 20
@@ -1028,11 +1028,11 @@ jobs:
                   action_fail_on_inconclusive: true
                   files: output/Tests/visual-regression-junit.xml
 
-            - name: Publish the guide's test results
+            - name: Publish the test results of the tools for a person's own AI
               if: ${{ !cancelled() && needs.build-and-test.outputs.guide_tests != '' && needs.build-and-test.outputs.guide_tests != 'skipped' }}
               uses: EnricoMi/publish-unit-test-result-action/windows@d0a4676d0e0b938bc201470d88276b7c74c712b3 # v2.24.0
               with:
-                  check_name: "Nightly run: Guide for a person's own AI"
+                  check_name: "Nightly run: Tools for a person's own AI"
                   comment_mode: "off"
                   action_fail_on_inconclusive: true
                   files: output/Tests/guide-junit.xml
@@ -1364,13 +1364,13 @@ jobs:
                   $lines += Format-Suite "C# unit tests" $env:CSHARP_TESTS "output/Tests/Release/x64/TestResults.xml" $stepTimes["Run C# tests"]
                   $lines += Format-Suite "BloomE2E tests" $env:E2E_RESULT "output/Tests/e2e/*.xml" $e2eStepSeconds $retried.Count
                   $lines += Format-Suite "React component tests" $env:COMPONENT_TESTS "output/Tests/component-tester-junit.xml" $stepTimes["Run component-tester tests"]
-                  $lines += Format-Suite "Guide for a person's own AI" $env:GUIDE_TESTS "output/Tests/guide-junit.xml" $stepTimes["Run the guide's tests"]
+                  $lines += Format-Suite "Tools for a person's own AI" $env:GUIDE_TESTS "output/Tests/guide-junit.xml" $stepTimes["Run the tests of the tools for a person's own AI"]
                   $lines += Format-Suite "Visual regression tests" $env:VISUAL_REGRESSION "output/Tests/visual-regression-junit.xml" $stepTimes["Run visual regression tests"]
                   # Last, since it tests the published alphas rather than this run's build.
                   $lines += Format-Suite "Installed Bloom tests" $env:INSTALLED_RESULT "output/Tests/installed/*.xml" $installedStepSeconds
                   # build-and-test's five suite steps, for the accounting at the end. BloomE2E ran
                   # in jobs of its own, so it is not part of that job's time.
-                  $suiteSteps = @("Run browser UI tests", "Run C# tests", "Run component-tester tests", "Run the guide's tests", "Run visual regression tests")
+                  $suiteSteps = @("Run browser UI tests", "Run C# tests", "Run component-tester tests", "Run the tests of the tools for a person's own AI", "Run visual regression tests")
 
                   # A job's result is success, failure, cancelled or skipped. The BloomE2E and
                   # installed-bloom jobs are skipped when a manual run leaves them out, which is fine.
