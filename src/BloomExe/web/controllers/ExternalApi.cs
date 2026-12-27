@@ -1,10 +1,12 @@
 using System;
+using Bloom.AiChat;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.ExternalPrograms;
+using Bloom.SubscriptionAndFeatures;
 using Bloom.WebLibraryIntegration;
 using Bloom.Workspace;
 using SIL.Reporting;
@@ -216,6 +218,57 @@ namespace Bloom.web.controllers
                 HandleCollectionLanguages,
                 handleOnUiThread: false
             );
+
+            // GET the words that the user pastes into their own AI so that it can work on the books in
+            // this collection (see ConnectMyAi). The Assistant sidebar copies them. This needs the same
+            // subscription as the sidebar, and it is off when that is.
+            apiHandler.RegisterEndpointHandler(
+                "external/connect-my-ai",
+                request =>
+                    HandleConnectMyAi(
+                        request,
+                        _collectionSettings,
+                        _collectionModel.IsEditableCollectionATeamCollection
+                    ),
+                handleOnUiThread: false,
+                requiresSync: false
+            );
+        }
+
+        /// <summary>
+        /// Answer external/connect-my-ai, or say, to an AI or a person, that it needs a subscription or
+        /// does not work in a Team Collection.
+        /// </summary>
+        internal static void HandleConnectMyAi(
+            ApiRequest request,
+            CollectionSettings settings,
+            bool inTeamCollection
+        )
+        {
+            if (!AiChatApi.IsTurnedOn)
+            {
+                request.Failed(
+                    "The Assistant, with which a person uses their own AI on their books, is an experimental feature, and it is turned off. A person can turn it on in Bloom: click Settings in the Collections tab, then Experimental, and tick AI Assistant."
+                );
+                return;
+            }
+            // The Assistant sidebar is off there for the same reason (see AiChatApi).
+            if (inTeamCollection)
+            {
+                request.Failed(
+                    "Using your own AI with Bloom does not work with Team Collections yet, and the collection that is open in Bloom is a Team Collection. An AI must not change the books in it, because Bloom could save its older copy of a book over the AI's work. A person can open a collection that is not a Team Collection, and use their AI there."
+                );
+                return;
+            }
+            var feature = FeatureStatus.GetFeatureStatus(settings.Subscription, FeatureName.AiChat);
+            if (feature.Enabled)
+                request.ReplyWithJson(
+                    new { words = ConnectMyAi.GetWordsToPaste(settings.FolderPath) }
+                );
+            else
+                request.Failed(
+                    $"Using your own AI with Bloom needs a Bloom subscription of the {feature.SubscriptionTier} tier or higher, and this collection does not have one. A person can enter a subscription code in Bloom, under Settings."
+                );
         }
 
         private void HandleCollectionLanguages(ApiRequest request)

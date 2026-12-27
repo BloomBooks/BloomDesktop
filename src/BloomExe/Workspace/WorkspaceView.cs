@@ -743,12 +743,14 @@ window.showWorkspaceInitializationFailure = function(message) {
                 new
                 {
                     id = book?.ID,
+                    title = book?.NameBestForUserDisplay,
                     saveable,
                     deletable,
                     collectionKind,
                     aboutBookInfoUrl,
                     isTemplate = book?.IsTemplateBook,
                     lockedByAi = ExternalPrograms.BookLocks.IsLockedInOpenCollection(book?.ID),
+                    lockedBy = ExternalPrograms.BookLocks.WhoLockedInOpenCollection(book?.ID),
                 }
             );
             return result;

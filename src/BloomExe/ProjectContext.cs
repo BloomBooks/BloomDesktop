@@ -289,6 +289,7 @@ namespace Bloom
                                 typeof(ExternalPrograms.BookLockApi),
                                 typeof(ExternalPrograms.ProcessBookApi),
                                 typeof(ExternalPrograms.AiImagesApi),
+                                typeof(AiChat.AiChatApi),
                                 typeof(BrandingPreviewApi),
                                 typeof(PublishView),
                             }.Contains(t)
@@ -584,6 +585,10 @@ namespace Bloom
             _scope
                 .Resolve<ExternalPrograms.BookLockApi>()
                 .RegisterWithApiHandler(server.ApiHandler);
+            _scope.Resolve<AiChat.AiChatApi>().RegisterWithApiHandler(server.ApiHandler);
+            // What the last Bloom had no time for.
+            if (!Program.RunningUnitTests)
+                AiChat.AiTranscriptSender.Default.SendWaiting();
             _scope.Resolve<BrandingPreviewApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<LoggerApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<AnalyticsApi>().RegisterWithApiHandler(server.ApiHandler);

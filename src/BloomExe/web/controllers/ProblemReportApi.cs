@@ -153,7 +153,17 @@ namespace Bloom.web.controllers
             request.PostSucceeded();
         }
 
-        private static IEnumerable<string> _additionalPathsToInclude; // typically a problem image file
+        internal static IEnumerable<string> _additionalPathsToInclude; // typically a problem image file
+
+        // Tests replace these, so that they send nothing.
+        internal Func<YouTrackIssueSubmitter> MakeSubmitter = () =>
+            new YouTrackIssueSubmitter(YouTrackProjectKey);
+        internal Func<string, string> UploadZip = zipPath =>
+            ProblemBookUploader.UploadBook(
+                BloomS3Client.ProblemBookUploadsBucketName,
+                zipPath,
+                new NullProgress()
+            );
 
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
@@ -304,6 +314,8 @@ namespace Bloom.web.controllers
             string issueId;
             string diagnosticInfo = "";
             YouTrackIssueSubmitter issueSubmission = null;
+            // Closing the dialog, which the person can do while we send, clears the field.
+            var filesFromDialog = _additionalPathsToInclude?.ToList() ?? new List<string>();
             try
             {
                 var subject =
@@ -311,7 +323,7 @@ namespace Bloom.web.controllers
                     : reportKind == "Fatal" ? "Crash Report"
                     : "Error Report";
 
-                issueSubmission = new YouTrackIssueSubmitter(YouTrackProjectKey);
+                issueSubmission = MakeSubmitter();
                 if (
                     includeScreenshot
                     && _reportInfo?.ScreenshotTempFile != null
@@ -355,6 +367,7 @@ namespace Bloom.web.controllers
             if (issueId == kFailureResult)
             {
                 var zipPath = MakeEmailableReportFile(
+                    filesFromDialog,
                     includeBook,
                     includeScreenshot,
                     userDesc,
@@ -370,21 +383,50 @@ namespace Bloom.web.controllers
                 // user reporting a problem by hand and a Doctor noticing the same problem are exactly the
                 // situation where both would fire.
                 FreezeDoctor.FreezeDoctorSupport.NoteBloomReportedAProblem(issueId);
-                if (includeBook || _additionalPathsToInclude?.Any() == true)
+                // On the card a developer sees them, and nobody else does. Anyone can get the zip.
+                var problems = new List<string>();
+                var filesForZip = new List<string>();
+                foreach (var path in filesFromDialog)
+                {
+                    var problem = issueSubmission.AttachFileForDevelopers(issueId, path);
+                    if (problem == null)
+                        continue;
+                    problems.Add($"{Path.GetFileName(path)} is missing from this card: {problem}");
+                    if (RobustFile.Exists(path))
+                        filesForZip.Add(path);
+                }
+                if (problems.Any())
+                    issueSubmission.AddCommentToIssue(
+                        issueId,
+                        string.Join("\n", problems)
+                            + (
+                                filesForZip.Any()
+                                    ? "\nBloom will try to upload in a zip: "
+                                        + string.Join(", ", filesForZip.Select(Path.GetFileName))
+                                    : ""
+                            )
+                    );
+                if (includeBook || filesForZip.Any())
                 {
                     try
                     {
-                        string zipPath = CreateReportZipFile(issueId, userDesc, includeBook);
-                        if (zipPath != null)
+                        string zipPath = CreateReportZipFile(
+                            issueId,
+                            userDesc,
+                            filesForZip,
+                            includeBook
+                        );
+                        if (zipPath == null)
+                            issueSubmission.AddCommentToIssue(
+                                issueId,
+                                "Bloom could not make the zip of the problem book. Its log says why."
+                            );
+                        else
                         {
                             // This could be used provided the file is not too large (about 10M as of July 2020),
                             // but it seems simpler to do the same thing every time.
                             //issueSubmission.AttachFileToExistingIssue(issueId, zipPath);
-                            var uploadUrl = ProblemBookUploader.UploadBook(
-                                BloomS3Client.ProblemBookUploadsBucketName,
-                                zipPath,
-                                new NullProgress()
-                            );
+                            var uploadUrl = UploadZip(zipPath);
                             issueSubmission.AddCommentToIssue(
                                 issueId,
                                 "Problem book uploaded to " + uploadUrl
@@ -422,6 +464,7 @@ namespace Bloom.web.controllers
         private string CreateReportZipFile(
             string basename,
             string userDesc,
+            IEnumerable<string> otherFiles,
             bool includeBook = true
         )
         {
@@ -462,7 +505,8 @@ namespace Bloom.web.controllers
                     );
                 }
 
-                AddOtherTopLevelFiles();
+                foreach (var path in otherFiles)
+                    _reportZipFile.AddTopLevelFile(path);
 
                 _reportZipFile.Save();
                 return _reportZipFileTemp.Path;
@@ -528,16 +572,8 @@ namespace Bloom.web.controllers
             }
         }
 
-        private void AddOtherTopLevelFiles()
-        {
-            if (_additionalPathsToInclude != null)
-            {
-                foreach (var path in _additionalPathsToInclude)
-                    _reportZipFile.AddTopLevelFile(path);
-            }
-        }
-
         private string MakeEmailableReportFile(
+            List<string> otherFiles,
             bool includeBook,
             bool includeScreenshot,
             string userDesc,
@@ -568,11 +604,12 @@ namespace Bloom.web.controllers
                     }
                     emailZipper.AddTopLevelFile(file.Path);
                 }
-                if (includeBook || _additionalPathsToInclude?.Any() == true)
+                if (includeBook || otherFiles.Any())
                 {
                     string bookZipPath = CreateReportZipFile(
                         includeBook ? "ProblemBook" : "ProblemFiles",
                         userDesc,
+                        otherFiles,
                         includeBook
                     );
                     if (bookZipPath != null)
@@ -1659,7 +1696,11 @@ namespace Bloom.web.controllers
                 }
             }
             if (_additionalPathsToInclude?.Any() == true)
-                ListFiles(_additionalPathsToInclude, bldr);
+            {
+                bldr.AppendLine();
+                bldr.AppendLine("#### Files Attached for the Developers");
+                ListFiles(_additionalPathsToInclude.Select(Path.GetFileName), bldr);
+            }
         }
 
         private static IEnumerable<string> GetReaderFilePaths(string collectionFolder)
