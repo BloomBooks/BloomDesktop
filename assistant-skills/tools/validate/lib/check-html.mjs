@@ -1123,10 +1123,7 @@ const checkGame = (page, add) => {
     const targets = parts.filter(
         (e) => e.attrs["data-target-of"] !== undefined,
     );
-    const wanted = targets.map((t) => t.attrs["data-target-of"]);
     const say = (text, el = page) => add("game/targets", text, el);
-    if (new Set(ids).size < ids.length)
-        say("Two things to drag have the same data-draggable-id.");
     if (ids.length && !targets.length)
         say("Nothing on this page is a target, so any answer counts as right.");
     if (page.has("draggables-need-shuffling"))
@@ -1140,8 +1137,16 @@ const checkGame = (page, add) => {
                 `The target of "${id}" belongs to nothing on the page.`,
                 target,
             );
-        else if (wanted.indexOf(id) !== wanted.lastIndexOf(id))
-            say(`"${id}" has more than one target.`, target);
+    }
+    // Each ordinary target needs a piece of its own, even when the pieces are interchangeable.
+    const ordinaryTargetIds = targets
+        .filter((target) => target.attrs["data-target-holds"] === undefined)
+        .map((target) => target.attrs["data-target-of"]);
+    for (const id of new Set(ordinaryTargetIds)) {
+        const available = ids.filter((piece) => piece === id).length;
+        const needed = ordinaryTargetIds.filter((target) => target === id).length;
+        if (available > 0 && available < needed)
+            say(`There are ${needed} targets for "${id}" but only ${available} matching pieces.`);
     }
 
     const answer = (text) => add("game/right-answer", text, page);

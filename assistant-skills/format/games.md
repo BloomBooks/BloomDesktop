@@ -56,16 +56,19 @@ A quiz has no "Check" button: a tap on an answer shows at once whether it is rig
 
 ## Things to drag
 
-- **A thing to drag** is a `.bloom-canvas-element` with a `data-draggable-id`, any short word that is unique on the page. Its place is
+- **A thing to drag** is a `.bloom-canvas-element` with a `data-draggable-id`, a short word that identifies the kind of piece. Its place is
   where it starts.
 - **Its target** is `<div data-target-of="<that id>" tabindex="0" style="left: 40px; top: 300px; width: 120px; height: 50px"></div>` in
-  the same `.bloom-canvas`. The answer is right when every thing that has a target lies on it.
+  the same `.bloom-canvas`. Each ordinary target needs a piece with its id.
+- **Interchangeable pieces** share an id. To let a child put two apples in either of two spots, give both pictures
+  `data-draggable-id="apple"` and both spots `data-target-of="apple"`. Place the spots separately. Each ordinary spot
+  needs one matching piece, and spare pieces can stay unused. Try the page twice in **Play**, swapping the apples.
 - **A thing without a target** is a wrong answer to choose from.
 - **The template's targets have an empty `data-target-of`. Join each one to a thing yourself, and take the class
   `draggables-need-shuffling` off the page**, or Bloom joins them at random when the person opens the Game Tool there. Join them in
   another order than the things stand in, so that the places do not give the answer away. Empty the inside of the
   targets: Bloom fills it.
-- **To add one**, copy a thing and its target, and give them a new id, another place and the next `level`. To take one out, take both.
+- **To add one**, copy a thing and its target, and give them another place and the next `level`. Use a new id for a distinct answer, or keep the id for an interchangeable pair. To take one out, take both.
 - **A sound to drag**: `data-sound="dog.mp3"` on the thing, with the file in `audio/`.
 - A picture with a white background makes a black box as a shadow, so "Drag Images to Shadows" needs pictures with a transparent
   one. "Drag Images to Targets" needs a main picture on the canvas to put the targets on.

@@ -1048,6 +1048,16 @@ describe("canvases", () => {
         ["game/targets"],
         game(drag, thing("a") + target("a"), "draggables-need-shuffling"),
     );
+    breaks(
+        "two interchangeable targets and a spare piece",
+        [],
+        game(drag, thing("a").repeat(3) + target("a").repeat(2)),
+    );
+    breaks(
+        "too few matching pieces to fill both targets",
+        ["game/targets"],
+        game(drag, thing("a") + thing("b") + target("a").repeat(2)),
+    );
     const choices = (...roles) =>
         `<div class="bloom-canvas-element"><div class="bloom-rectangle">${roles.map((r) => `<div class="player-button" data-activityRole="${r}-answer">x</div>`).join("")}</div></div>`;
     breaks(

@@ -88,6 +88,7 @@
         "src/BloomExe/Book/BookCopyrightAndLicense.cs"
     ],
     "format/games.md": [
+        "src/BloomBrowserUI/bookEdit/toolbox/games/interchangeableTargets.test.ts",
         "src/BloomBrowserUI/bookEdit/toolbox/games/GameTool.tsx",
         "src/BloomBrowserUI/bookEdit/js/simpleComprehensionQuiz.ts",
         "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts",

@@ -268,6 +268,8 @@
                 "distractors and wrong answers",
                 "instructions on the activity",
                 "insert a target",
+                "interchangeable pieces",
+                "either picture fits either spot",
                 "add a draggable object"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Objects to Drag](EditTab.Toolbox.DragActivity.ObjectsToDrag) and [Objects that do not Move](EditTab.Toolbox.DragActivity.FixedInPlace). In the ... menu of an item: [Draggable](EditTab.Toolbox.DragActivity.Draggability), [Part of the right answer](EditTab.Toolbox.DragActivity.PartOfRightAnswer)",

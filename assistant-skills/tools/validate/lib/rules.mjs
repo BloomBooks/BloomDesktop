@@ -415,7 +415,7 @@ export const RULES = [
         id: "game/targets",
         severity: "warning",
         page: "games.md",
-        rule: "In a game with things to drag, each `data-target-of` names one `data-draggable-id` of the page, each thing has at most one target, and the page does not have the class `draggables-need-shuffling`.",
+        rule: "In a game with things to drag, each `data-target-of` names a `data-draggable-id` on the page, each ordinary target has a matching piece available, and the page does not have the class `draggables-need-shuffling`.",
         why: "A target that belongs to nothing counts for nothing, so a wrong answer passes for right. With that class, Bloom joins them again at random.",
     },
     {
