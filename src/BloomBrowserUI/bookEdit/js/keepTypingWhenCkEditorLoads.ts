@@ -10,11 +10,15 @@
 // inline() registers its handler at priority 10000, so a handler at the default priority runs
 // first. Ours refreshes the editor's copy from the box, with the same call inline() uses, so the
 // rewrite writes back what the person typed. The rewrite still replaces the box's nodes, which
-// loses the caret. So before refreshing the copy we put a marker element at the caret; the rewrite
-// carries it through like any other markup, and once the editor is ready (instanceReady fires at
-// the end of that same handler, before any further keystroke) we put the caret where the marker is
-// and remove it. Marking the caret in the markup, rather than recording a position, means we need
-// not predict how CKEditor's rewrite tidies the markup (it drops some whitespace, for instance).
+// loses the caret, or the text the person selected: a selection whose nodes are replaced shrinks to
+// a caret at the start of the box, so Ctrl+A, then Delete and typing, would delete only the first
+// letter and put the new text before the old (BL-17658). So before refreshing the copy we put a
+// marker element at the caret, or one at each end of the selection; the rewrite carries them
+// through like any other markup, and once the editor is ready (instanceReady fires at the end of
+// that same handler, before any further keystroke) we put the caret or the selection where the
+// markers are and remove them. Marking the selection in the markup, rather than recording a
+// position, means we need not predict how CKEditor's rewrite tidies the markup (it drops some
+// whitespace, for instance).
 //
 // The marker is made the way CKEditor makes its own bookmarks, which its parser keeps; Bloom turns
 // CKEditor's content filter off (allowedContent in lib/ckeditor/config.js), so nothing strips it.
@@ -33,19 +37,23 @@ export interface ILoadingCkEditor {
     setData(data: string, options: null, internal: boolean): void;
 }
 
-/** The attribute that tells our caret marker apart from any CKEditor bookmark. */
-const kCaretMarkerAttribute = "data-bloom-caret-marker";
+/**
+ * The attribute that tells our markers apart from any CKEditor bookmark. Its value says what the
+ * marker stands for: the start of a selection (or the caret), or its end.
+ */
+const kMarkerAttribute = "data-bloom-caret-marker";
+type MarkerRole = "start" | "end";
 
 /**
  * Make sure that whatever `element` holds when `editor` finishes loading, which may include text
- * typed after CKEDITOR.inline(), is what the editor starts with, and that the caret stays put.
- * Call it straight after CKEDITOR.inline(element).
+ * typed after CKEDITOR.inline(), is what the editor starts with, and that the caret, or the text
+ * the person selected, stays put. Call it straight after CKEDITOR.inline(element).
  */
 export function keepTypingWhenCkEditorLoads(
     editor: ILoadingCkEditor,
     element: HTMLElement,
 ): void {
-    let caretWasInBox = false;
+    let selectionWasInBox = false;
     // While an input method composes a word: where the word starts, and the letters it shows but
     // has not committed yet. The start is a live range, so the DOM keeps it in place as the letters
     // go in, and it holds even if the person moves the caret within the word.
@@ -78,12 +86,12 @@ export function keepTypingWhenCkEditorLoads(
                 composition.start,
                 composition.letters,
             );
-        caretWasInBox = markCaretIn(element);
+        selectionWasInBox = markSelectionIn(element);
         editor.setData(element.innerHTML, null, true);
     });
     editor.on("instanceReady", () => {
-        if (caretWasInBox) restoreCaretIn(element);
-        caretWasInBox = false;
+        if (selectionWasInBox) restoreSelectionIn(element);
+        selectionWasInBox = false;
         composition = undefined;
         compositionEvents.forEach((name) =>
             element.removeEventListener(name, noteComposition),
@@ -92,31 +100,94 @@ export function keepTypingWhenCkEditorLoads(
 }
 
 /**
- * If the document's selection is a caret inside `element`, put a marker element there and return
- * true. A caret that sits directly in a box that holds paragraphs (between two of them, say) gets
- * no marker, because there CKEditor would wrap the marker in a paragraph of its own; it still
- * counts as in the box, and restoreCaretIn() puts it at the end.
+ * If the document's selection is inside `element`, put marker elements there and return true: one
+ * at a caret, or one at each end of a stretch of selected text. A caret that sits directly in a box
+ * that holds paragraphs (between two of them, say) gets no marker, because there CKEditor would
+ * wrap the marker in a paragraph of its own; it still counts as in the box, and
+ * restoreSelectionIn() puts it at the end. An end of a selection that sits there, as both ends of
+ * Ctrl+A's selection can, is first moved into the nearest paragraph within the selection, which
+ * leaves the same text selected. A selection with an end that has no such paragraph gets no
+ * markers, like a caret between paragraphs.
  */
-function markCaretIn(element: HTMLElement): boolean {
+function markSelectionIn(element: HTMLElement): boolean {
     const selection = element.ownerDocument.getSelection();
-    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed)
-        return false;
+    if (!selection || selection.rangeCount === 0) return false;
     const range = selection.getRangeAt(0);
-    const container = range.startContainer;
-    if (!element.contains(container)) return false;
+    if (
+        !element.contains(range.startContainer) ||
+        !element.contains(range.endContainer)
+    )
+        return false;
+    if (range.collapsed) {
+        if (!isBetweenBlocks(element, range.startContainer))
+            insertMarker(range, "start");
+        return true;
+    }
+    const start = range.cloneRange();
+    start.collapse(true);
+    const end = range.cloneRange();
+    end.collapse(false);
+    // A selection of nothing but the whitespace before the first paragraph or after the last has
+    // an end with no paragraph to move into; treat it as a caret between paragraphs.
+    if (
+        !moveIntoBlock(element, start, true) ||
+        !moveIntoBlock(element, end, false)
+    )
+        return true;
+    // The end first: a marker put in at the start would split the text that the end is in.
+    insertMarker(end, "end");
+    insertMarker(start, "start");
+    return true;
+}
+
+/** Whether a boundary in `container` sits directly in `element` among its paragraphs. */
+function isBetweenBlocks(element: HTMLElement, container: Node): boolean {
     const host =
         container.nodeType === Node.TEXT_NODE
             ? container.parentNode
             : container;
-    if (host === element && element.querySelector(":scope > p, :scope > div"))
-        return true;
-    const marker = element.ownerDocument.createElement("span");
+    return host === element && Array.from(element.childNodes).some(isBlock);
+}
+
+/** Whether `node` is one of the paragraphs that a box can hold. */
+function isBlock(node: Node): boolean {
+    return node.nodeName === "P" || node.nodeName === "DIV";
+}
+
+/**
+ * If the collapsed range `boundary` sits directly in `element` among its paragraphs, move it to the
+ * start of the first paragraph after it (`forward`) or to the end of the last one before it.
+ * Return false if there is no such paragraph, so the boundary is still among the paragraphs.
+ */
+function moveIntoBlock(
+    element: HTMLElement,
+    boundary: Range,
+    forward: boolean,
+): boolean {
+    const container = boundary.startContainer;
+    if (!isBetweenBlocks(element, container)) return true;
+    const children = Array.from(element.childNodes);
+    const index =
+        container === element
+            ? boundary.startOffset
+            : children.indexOf(container as ChildNode);
+    const block = forward
+        ? children.slice(index).find(isBlock)
+        : children.slice(0, index).reverse().find(isBlock);
+    if (!block) return false;
+    boundary.setStart(block, forward ? 0 : block.childNodes.length);
+    boundary.collapse(true);
+    return true;
+}
+
+/** Put a marker for `role` at the collapsed range `at`. */
+function insertMarker(at: Range, role: MarkerRole): void {
+    const marker = at.startContainer.ownerDocument!.createElement("span");
     marker.setAttribute("data-cke-bookmark", "1");
-    marker.setAttribute(kCaretMarkerAttribute, "1");
+    marker.setAttribute(kMarkerAttribute, role);
     marker.style.display = "none";
     marker.innerHTML = "&nbsp;";
-    range.insertNode(marker);
-    return true;
+    at.insertNode(marker);
 }
 
 /**
@@ -150,38 +221,53 @@ function dropUncommittedComposition(
 }
 
 /**
- * Put the caret where markCaretIn() left its marker, and remove the marker, joining the text on
- * either side of it again. If there is no marker (the editor's markup came from somewhere else, or
- * the caret was between paragraphs), the caret goes to the end of the box, where the person was
- * most likely typing.
+ * Put the caret, or the selection, where markSelectionIn() left its markers, and remove the
+ * markers, joining the text on either side of each again. If there is no marker (the editor's
+ * markup came from somewhere else, or the caret was between paragraphs), the caret goes to the end
+ * of the box, where the person was most likely typing. If only one end of a selection kept its
+ * marker, the caret goes there.
  */
-function restoreCaretIn(element: HTMLElement): void {
+function restoreSelectionIn(element: HTMLElement): void {
+    const findMarker = (role: MarkerRole) =>
+        element.querySelector(`[${kMarkerAttribute}="${role}"]`);
+    const startMarker = findMarker("start");
+    const endMarker = findMarker("end");
     const range = element.ownerDocument.createRange();
-    const marker = element.querySelector(`[${kCaretMarkerAttribute}]`);
-    if (marker) {
-        const before = marker.previousSibling;
-        const after = marker.nextSibling;
-        const parent = marker.parentNode!;
-        const index = Array.prototype.indexOf.call(parent.childNodes, marker);
-        marker.remove();
-        if (before?.nodeType === Node.TEXT_NODE) {
-            const beforeText = before as Text;
-            const caretOffset = beforeText.length;
-            if (after?.nodeType === Node.TEXT_NODE) {
-                beforeText.appendData((after as Text).data);
-                after.remove();
-            }
-            range.setStart(beforeText, caretOffset);
-        } else if (after?.nodeType === Node.TEXT_NODE) {
-            range.setStart(after, 0);
-        } else {
-            range.setStart(parent, index);
-        }
+    const first = startMarker ?? endMarker;
+    if (first) {
+        // A Range is live, so taking out the end marker afterwards, which may join the text that
+        // the start is in to the text after it, leaves the start where it belongs.
+        range.setStart(...takeOutMarker(first));
+        range.collapse(true);
+        if (startMarker && endMarker) range.setEnd(...takeOutMarker(endMarker));
     } else {
         range.selectNodeContents(element);
+        range.collapse(false);
     }
-    range.collapse(false);
     const selection = element.ownerDocument.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
+}
+
+/**
+ * Remove `marker`, joining the text on either side of it again, and return the position where it
+ * was.
+ */
+function takeOutMarker(marker: Element): [Node, number] {
+    const before = marker.previousSibling;
+    const after = marker.nextSibling;
+    const parent = marker.parentNode!;
+    const index = Array.prototype.indexOf.call(parent.childNodes, marker);
+    marker.remove();
+    if (before?.nodeType === Node.TEXT_NODE) {
+        const beforeText = before as Text;
+        const offset = beforeText.length;
+        if (after?.nodeType === Node.TEXT_NODE) {
+            beforeText.appendData((after as Text).data);
+            after.remove();
+        }
+        return [beforeText, offset];
+    }
+    if (after?.nodeType === Node.TEXT_NODE) return [after, 0];
+    return [parent, index];
 }
