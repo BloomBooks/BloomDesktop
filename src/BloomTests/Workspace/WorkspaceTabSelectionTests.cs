@@ -33,5 +33,17 @@ namespace BloomTests.Workspace
             selection.ActiveTab = WorkspaceTab.publish;
             Assert.That(selection.Path, Is.EqualTo("publish"));
         }
+
+        [Test]
+        public void Path_PublishToolNamedAfterTheUserLeftTheTab_IsTheTab()
+        {
+            var selection = new WorkspaceTabSelection { ActiveTab = WorkspaceTab.publish };
+            selection.ActiveTab = WorkspaceTab.collection;
+            selection.PathInTab = "epub";
+            Assert.That(selection.Path, Is.EqualTo("collection"));
+
+            selection.ActiveTab = WorkspaceTab.publish;
+            Assert.That(selection.Path, Is.EqualTo("publish"));
+        }
     }
 }
