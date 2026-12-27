@@ -287,6 +287,8 @@ namespace Bloom
                                 typeof(ExternalPrograms.WhatUserSees),
                                 typeof(ExternalPrograms.BookLocks),
                                 typeof(ExternalPrograms.BookLockApi),
+                                typeof(ExternalPrograms.ProcessBookApi),
+                                typeof(ExternalPrograms.AiImagesApi),
                                 typeof(BrandingPreviewApi),
                                 typeof(PublishView),
                             }.Contains(t)
@@ -573,6 +575,12 @@ namespace Bloom
             _scope.Resolve<FontsApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<WorkspaceApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<ExternalApi>().RegisterWithApiHandler(server.ApiHandler);
+            _scope
+                .Resolve<ExternalPrograms.ProcessBookApi>()
+                .RegisterWithApiHandler(server.ApiHandler);
+            _scope
+                .Resolve<ExternalPrograms.AiImagesApi>()
+                .RegisterWithApiHandler(server.ApiHandler);
             _scope
                 .Resolve<ExternalPrograms.BookLockApi>()
                 .RegisterWithApiHandler(server.ApiHandler);
