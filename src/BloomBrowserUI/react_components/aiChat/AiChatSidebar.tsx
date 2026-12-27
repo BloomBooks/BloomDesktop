@@ -1,6 +1,7 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import HistoryIcon from "@mui/icons-material/History";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CloseIcon from "@mui/icons-material/Close";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
@@ -19,7 +20,10 @@ import {
 } from "./aiChatConversation";
 import { ExperimentalBadge } from "../experimentalBadge";
 import { useGetFeatureStatus } from "../featureStatus";
-import { RequiresSubscriptionNotice } from "../requiresSubscription";
+import {
+    RequiresSubscriptionNotice,
+    SubscriptionBadgeWithTooltipAndDialog,
+} from "../requiresSubscription";
 import { AiChatComposer, SelectedBook } from "./AiChatComposer";
 import { AiChatList } from "./AiChatList";
 import { AiChatMessages } from "./AiChatMessages";
@@ -152,6 +156,8 @@ const OpenSidebar: React.FunctionComponent = () => {
     const showSettings = settingsOpen || !conversation.assistant;
     const settingsShowing = canUseAi && showSettings;
     const chatShowing = canUseAi && !showSettings && !listOpen;
+    // The person comes back from the settings and from the list of chats in the same way.
+    const awayFromChat = canUseAi && !chatShowing;
     // Until the person has said something, a new chat would be the same as this one.
     const hasBegun = conversation.messages.some((m) => m.kind === "person");
     const title =
@@ -248,27 +254,9 @@ const OpenSidebar: React.FunctionComponent = () => {
                     css={css`
                         display: flex;
                         align-items: center;
-                        padding: 8px 6px 4px ${chatShowing ? 6 : 16}px;
+                        padding: 8px 6px 4px 16px;
                     `}
                 >
-                    {chatShowing && (
-                        <IconButton
-                            size="small"
-                            title="All chats"
-                            data-testid="ai-chat-list-button"
-                            // Only one chat works at a time.
-                            disabled={
-                                conversation.status === "working" ||
-                                conversation.status === "undoing"
-                            }
-                            onClick={() => setListOpen(true)}
-                            css={css`
-                                margin-right: 4px;
-                            `}
-                        >
-                            <ArrowBackIcon fontSize="small" />
-                        </IconButton>
-                    )}
                     <div
                         css={css`
                             flex: 1;
@@ -277,10 +265,8 @@ const OpenSidebar: React.FunctionComponent = () => {
                             align-items: center;
                             gap: 10px;
                             font-size: 15px;
-                            font-weight: ${settingsShowing ? 400 : 600};
-                            color: ${settingsShowing
-                                ? kChatQuietText
-                                : kChatText};
+                            font-weight: ${awayFromChat ? 400 : 600};
+                            color: ${awayFromChat ? kChatQuietText : kChatText};
                         `}
                     >
                         <span
@@ -298,24 +284,40 @@ const OpenSidebar: React.FunctionComponent = () => {
                             The settings do without it, so that nothing competes with the way back. The name of a chat needs
                             the room. */}
                         {title === "Assistant" && !settingsShowing && (
-                            <ExperimentalBadge
-                                css={css`
-                                    transform: none;
-                                    margin-left: 0;
-                                    padding: 1px 6px;
-                                    font-size: 11px;
-                                `}
-                            />
+                            <>
+                                <ExperimentalBadge
+                                    css={css`
+                                        transform: none;
+                                        margin-left: 0;
+                                        padding: 1px 6px;
+                                        font-size: 11px;
+                                    `}
+                                />
+                                <div
+                                    css={css`
+                                        // The badge has a wide margin of its own.
+                                        margin-left: -14px;
+                                        line-height: 0;
+                                    `}
+                                >
+                                    <SubscriptionBadgeWithTooltipAndDialog
+                                        featureName={kFeatureName}
+                                    />
+                                </div>
+                            </>
                         )}
                     </div>
                     {/* This takes the place of the buttons that belong to the chat. */}
-                    {settingsShowing && !!conversation.assistant && (
+                    {awayFromChat && !!conversation.assistant && (
                         <Button
                             variant="contained"
                             size="small"
                             startIcon={<ArrowBackIcon />}
-                            data-testid="ai-chat-settings-done"
-                            onClick={() => setSettingsOpen(false)}
+                            data-testid="ai-chat-back"
+                            onClick={() => {
+                                setSettingsOpen(false);
+                                setListOpen(false);
+                            }}
                             css={css`
                                 margin-right: 4px;
                                 white-space: nowrap;
@@ -325,20 +327,32 @@ const OpenSidebar: React.FunctionComponent = () => {
                             Back to chat
                         </Button>
                     )}
-                    {canUseAi && !showSettings && (hasBegun || listOpen) && (
+                    {chatShowing && hasBegun && (
                         <IconButton
                             size="small"
                             title="Start a new chat"
                             data-testid="ai-chat-new"
-                            onClick={() => {
-                                if (hasBegun) post("aiChat/start");
-                                setListOpen(false);
-                            }}
+                            onClick={() => post("aiChat/start")}
                         >
                             <NewChatIcon fontSize="small" />
                         </IconButton>
                     )}
-                    {canUseAi && !showSettings && (
+                    {chatShowing && (
+                        <IconButton
+                            size="small"
+                            title="Your earlier chats"
+                            data-testid="ai-chat-list-button"
+                            // Only one chat works at a time.
+                            disabled={
+                                conversation.status === "working" ||
+                                conversation.status === "undoing"
+                            }
+                            onClick={() => setListOpen(true)}
+                        >
+                            <HistoryIcon fontSize="small" />
+                        </IconButton>
+                    )}
+                    {chatShowing && (
                         <IconButton
                             size="small"
                             title="Settings"
