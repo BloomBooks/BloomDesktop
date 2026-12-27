@@ -2,6 +2,7 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import CheckIcon from "@mui/icons-material/Check";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import {
     Button,
     Collapse,
@@ -11,6 +12,7 @@ import {
 } from "@mui/material";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
 import { get, postJson, postString } from "../../utils/bloomApi";
+import { BloomTooltip } from "../BloomToolTip";
 import {
     AiAssistantId,
     canBeUsed,
@@ -28,6 +30,8 @@ interface IDescription {
     // https://learn.chatgpt.com/docs/pricing, https://antigravity.google/docs/plans and
     // https://code.claude.com/docs/en/setup.
     cost: string;
+    // Why the plan that costs nothing is not enough, if there is one.
+    whyNotFree?: string;
     // For somebody who has the free plan, if there is something that they should still know.
     freePlan?: string;
     // What helps when the models of the free plan are not good enough.
@@ -59,6 +63,8 @@ const kDescriptions: Record<AiAssistantId, IDescription> = {
         maker: "OpenAI",
         // There is a free plan too, but not with models that are good enough (see CodexProgram.cs).
         cost: "Needs a paid ChatGPT plan.",
+        whyNotFree:
+            "The AI models that come with the free ChatGPT plan make too many mistakes when they work on books.",
         paidPlan: "a paid ChatGPT plan",
         programName: "Codex",
         program:
@@ -158,6 +164,9 @@ export const AiAssistantCard: React.FunctionComponent<{
                     )}
                     <Quiet>
                         {describeMaker(description, props.account)}
+                        {description.whyNotFree && !props.account?.plan && (
+                            <WhyNotFree why={description.whyNotFree} />
+                        )}
                         {props.assistant.asksBeforeEachStep && (
                             <>
                                 <br />
@@ -259,6 +268,24 @@ const Quiet: React.FunctionComponent = (props) => (
     >
         {props.children}
     </div>
+);
+
+const WhyNotFree: React.FunctionComponent<{ why: string }> = (props) => (
+    <BloomTooltip tip={props.why} placement="bottom">
+        <InfoOutlinedIcon
+            // For somebody without a mouse, or who does not see the tooltip.
+            tabIndex={0}
+            role="img"
+            aria-hidden={false}
+            aria-label={props.why}
+            data-testid="ai-chat-why-not-free"
+            css={css`
+                font-size: 15px;
+                margin-left: 4px;
+                vertical-align: text-bottom;
+            `}
+        />
+    </BloomTooltip>
 );
 
 // What one needs to begin only matters until we know that the person has it.
