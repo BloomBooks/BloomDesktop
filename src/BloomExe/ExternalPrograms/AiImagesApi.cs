@@ -136,10 +136,18 @@ namespace Bloom.ExternalPrograms
         /// <summary>
         /// Throw a RefusedException if we must not put pictures into this book now. Call this on the UI thread.
         /// </summary>
-        private void CheckMayApplyAiImagesNow(AiImagesRequest aiRequest)
+        internal void CheckMayApplyAiImagesNow(AiImagesRequest aiRequest)
         {
             AiImageRuns.CheckBookFolder(aiRequest);
             var folderPath = aiRequest.BookFolder;
+            var whyLocked = ProcessBookApi.WhyNotProcessLockedBook(
+                _bookLocks,
+                folderPath,
+                null,
+                aiRequest.Chat
+            );
+            if (whyLocked != null)
+                throw new AiImageRuns.RefusedException(whyLocked);
             if (_processBookApi.IsFinishingABook)
                 throw new AiImageRuns.RefusedException(
                     "Bloom is busy finishing a book. Try again when it has finished."

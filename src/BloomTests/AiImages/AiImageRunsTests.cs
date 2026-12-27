@@ -452,6 +452,33 @@ namespace BloomTests.AiImages
         }
 
         [Test]
+        public void CheckMayApplyAiImagesNow_BookLockedByAnotherAi_IsRefused()
+        {
+            using var collection = new BloomTemp.TemporaryFolder("AiImageRunsTests_Locked");
+            var book = collection.Combine("Cat");
+            Directory.CreateDirectory(book);
+            RobustFile.WriteAllText(Path.Combine(book, "Cat.htm"), "<html></html>");
+            RobustFile.WriteAllText(Path.Combine(book, "meta.json"), "{}");
+            RobustFile.WriteAllText(collection.Combine("My Books.bloomCollection"), "<x/>");
+            using var locks = new BookLocks { WorkingChatId = "chat1" };
+            Assert.That(locks.Lock(new[] { ("cat", book) }), Is.True, "sanity check");
+            var api = new AiImagesApi(null, null, null, null, null, locks);
+
+            var refusal = Assert.Throws<AiImageRuns.RefusedException>(() =>
+                api.CheckMayApplyAiImagesNow(
+                    new AiImagesRequest
+                    {
+                        Action = "apply",
+                        BookFolder = book,
+                        Chat = "chat1",
+                    }
+                )
+            );
+
+            Assert.That(refusal.Message, Does.Contain("Another AI"));
+        }
+
+        [Test]
         public void StopIfFor_WorkOfNoChat_GoesOn()
         {
             var job = new AiImagesJob();
