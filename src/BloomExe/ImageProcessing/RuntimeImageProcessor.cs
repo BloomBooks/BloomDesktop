@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,10 +32,8 @@ namespace Bloom.ImageProcessing
         // using a ConcurrentDictionary because there isn't a thread-safe List in .Net 4.0
         private ConcurrentDictionary<string, bool> _imageFilesToReturnUnprocessed;
 
-        // The folder of this processor's cached files; see GetCacheFolder. It must be this
-        // processor's own: several Blooms can run at once, sharing the temp folder, and each deletes its
-        // cache when it closes. PublishStaging gives each user of a folder a new one, and has Bloom
-        // delete, as it exits, those that a killed Bloom left behind.
+        // This processor's own folder of cached files, made by GetCacheFolder. PublishStaging says why
+        // each user of the temp folder gets a folder of its own.
         private TemporaryFolder _cacheFolder;
 
         public RuntimeImageProcessor(BookRenamedEvent bookRenamedEvent)
@@ -68,10 +66,9 @@ namespace Bloom.ImageProcessing
             if (_originalPathToProcessedVersionPath == null)
                 return;
 
-            TryToDeleteCachedImages();
-            _originalPathToProcessedVersionPath = null;
-
+            // Every cached file is in the folder, so deleting the folder deletes them all.
             _cacheFolder?.Dispose();
+            _originalPathToProcessedVersionPath = null;
 
             GC.SuppressFinalize(this);
         }
@@ -114,7 +111,9 @@ namespace Bloom.ImageProcessing
                     }
                     catch (Exception e)
                     {
-                        Debug.WriteLine("RuntimeImageProcessor Dispose(): " + e.Message);
+                        Debug.WriteLine(
+                            "RuntimeImageProcessor could not delete a cached image: " + e.Message
+                        );
                     }
                 }
                 _originalPathToProcessedVersionPath.Clear();

@@ -1,9 +1,11 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Utils;
@@ -50,6 +52,62 @@ namespace BloomTests.web
             _folder.Dispose();
 
             Monitor.Exit(EndpointHandlerTests._portMonitor);
+        }
+
+        [TestCase("serviceKeys/key?name=OR", true)]
+        [TestCase("serviceKeys/key?name=OR", false)]
+        [TestCase("serviceKeys/keys?prefix=O", true)]
+        [TestCase("serviceKeys/keys?prefix=O", false)]
+        public async Task Keys_AreOnlyForBloomsPages(string endpoint, bool isPage)
+        {
+            ServiceKeyStore.Set("OR", "my key");
+            try
+            {
+                PagePass.IsNeeded = true;
+                var request = new PretendRequestInfo(
+                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endpoint,
+                    headers: new Dictionary<string, string>
+                    {
+                        ["Cookie"] = isPage ? "other=1; " + PagePass.Header : "other=1",
+                    }
+                );
+                await _server.ApiHandler.ProcessRequestAsync(
+                    request,
+                    "api/" + endpoint.Split('?')[0]
+                );
+
+                Assert.That((request.ReplyContents ?? "").Contains("my key"), Is.EqualTo(isPage));
+                if (!isPage)
+                    Assert.That(request.StatusCode, Is.EqualTo(403));
+            }
+            finally
+            {
+                PagePass.IsNeeded = false;
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ProblemReportAboutARequest_LeavesOutWhatIsPrivate(bool isPrivate)
+        {
+            var registration = new EndpointRegistration { PostIsPrivate = isPrivate };
+            var info = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/serviceKeys/key",
+                HttpMethods.Post
+            )
+            {
+                RequestContentType = "application/json",
+            };
+            info.SetPostJson("{\"key\":\"secret\"}");
+            var exception = new System.ApplicationException("disk full");
+
+            ApiRequest.AddDetails(exception, registration, new ApiRequest(info, null, null));
+
+            Assert.That(exception.Data.Contains("Raw Url"), Is.True, "sanity check");
+            Assert.That(
+                exception.Data.Values.Cast<object>().Any(v => v.ToString().Contains("secret")),
+                Is.EqualTo(!isPrivate)
+            );
         }
 
         [Test]

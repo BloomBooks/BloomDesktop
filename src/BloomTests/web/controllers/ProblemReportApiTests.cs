@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using Bloom;
@@ -8,6 +10,7 @@ using Bloom.Book;
 using Bloom.web.controllers;
 using Moq;
 using NUnit.Framework;
+using SIL.TestUtilities;
 using SIL.Text;
 
 namespace BloomTests.web.controllers
@@ -90,6 +93,105 @@ namespace BloomTests.web.controllers
                     "Fake Problem: See <a href=\"http://bloomlibrary.org\">Bloom Library</a> for help"
                 )
             );
+        }
+
+        /// <summary>An issue tracker that keeps what it gets.</summary>
+        private class FakeSubmitter : YouTrackIssueSubmitter
+        {
+            public string Description;
+            public string ProblemWithFiles;
+            public readonly List<string> ForDevelopers = new List<string>();
+            public readonly List<string> Comments = new List<string>();
+
+            public FakeSubmitter()
+                : base("AUT") { }
+
+            public override string SubmitToYouTrack(string summary, string description)
+            {
+                Description = description;
+                return "AUT-1";
+            }
+
+            public override string AttachFileForDevelopers(string issueId, string filePath)
+            {
+                if (!File.Exists(filePath))
+                    return "no such file";
+                if (ProblemWithFiles == null)
+                    ForDevelopers.Add(File.ReadAllText(filePath));
+                return ProblemWithFiles;
+            }
+
+            public override bool AddCommentToIssue(string issueId, string comment)
+            {
+                Comments.Add(comment);
+                return true;
+            }
+        }
+
+        /// <summary>Send a report with a transcript, and return the names in each zip that was uploaded.</summary>
+        private static List<string[]> SendReportWithTranscript(
+            FakeSubmitter submitter,
+            bool fileIsGone = false
+        )
+        {
+            using var folder = new TemporaryFolder("ProblemReportApiTests");
+            var transcript = folder.Combine("Assistant transcript.jsonl");
+            if (!fileIsGone)
+                File.WriteAllText(transcript, "what was said");
+            var zips = new List<string[]>();
+            var api = new ProblemReportApi(new BookSelection())
+            {
+                MakeSubmitter = () => submitter,
+                UploadZip = path =>
+                {
+                    using var zip = ZipFile.OpenRead(path);
+                    zips.Add(zip.Entries.Select(e => e.Name).ToArray());
+                    return "https://example.com/zip";
+                },
+            };
+            ProblemReportApi.GatherReportInfoExceptScreenshot(null, "Details", "Feedback", false);
+            ProblemReportApi._additionalPathsToInclude = new[] { transcript };
+            try
+            {
+                var link = api.SubmitToYouTrack("User", "It broke", "", false, false, null);
+                Assert.That(link, Does.EndWith("/AUT-1"));
+            }
+            finally
+            {
+                ProblemReportApi._additionalPathsToInclude = null;
+            }
+            return zips;
+        }
+
+        [Test]
+        public void Submit_WithTranscript_TheCardHasItForTheDevelopers_AndNoPublicZipDoes()
+        {
+            var submitter = new FakeSubmitter();
+
+            var zips = SendReportWithTranscript(submitter);
+
+            Assert.That(submitter.ForDevelopers, Is.EqualTo(new[] { "what was said" }));
+            Assert.That(submitter.Description, Does.Contain("Assistant transcript.jsonl"));
+            Assert.That(zips, Is.Empty);
+            Assert.That(submitter.Comments, Is.Empty);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Submit_TranscriptCannotBeAttached_TheCardSaysWhy_AndNoPublicZipHasIt(
+            bool fileIsGone
+        )
+        {
+            var submitter = new FakeSubmitter { ProblemWithFiles = "413 Too Large" };
+
+            var zips = SendReportWithTranscript(submitter, fileIsGone);
+
+            Assert.That(
+                submitter.Comments.First(),
+                Does.Contain("Assistant transcript.jsonl is missing from this card: ")
+                    .And.Contain(fileIsGone ? "no such file" : "413 Too Large")
+            );
+            Assert.That(zips, Is.Empty);
         }
 
         #region Non-interactive (console) suppression -- BL-16869

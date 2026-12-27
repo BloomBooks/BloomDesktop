@@ -1,0 +1,319 @@
+{
+    "id": "sound-and-video",
+    "title": "Recordings, music, motion and sign language",
+    "sources": [
+        "src/BloomBrowserUI/bookEdit/toolbox/talkingBook",
+        "src/BloomBrowserUI/bookEdit/toolbox/music",
+        "src/BloomBrowserUI/bookEdit/toolbox/motion",
+        "src/BloomBrowserUI/bookEdit/toolbox/signLanguage"
+    ],
+    "entries": [
+        {
+            "id": "talking-book",
+            "name": "Talking Book Tool: record the text",
+            "says": [
+                "read the book aloud",
+                "add my voice",
+                "audio book",
+                "make the book talk",
+                "narration",
+                "record sound",
+                "speak the story",
+                "voice over"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Speak](EditTab.Toolbox.TalkingBookTool.SpeakLabel): hold the button down while speaking, then [Next](EditTab.Toolbox.TalkingBookTool.NextLabel)",
+            "stores": "audio/<id>.wav or .mp3; the class audio-sentence on the text",
+            "see": "format/talking-books.md",
+            "agent": "person",
+            "note": "Opening the tool is enough to mark the text for recording."
+        },
+        {
+            "id": "listen-recording",
+            "name": "Listen to a recording",
+            "says": [
+                "play what I recorded",
+                "check the voice",
+                "hear the page",
+                "playback of the narration",
+                "is the sound good",
+                "test the audio",
+                "is it loud enough",
+                "replay a sentence"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Check](EditTab.Toolbox.TalkingBookTool.CheckLabel), or [Listen to the whole page](EditTab.Toolbox.TalkingBookTool.Listen)",
+            "agent": "person"
+        },
+        {
+            "id": "clear-recording",
+            "name": "Delete a recording",
+            "says": [
+                "remove the sound",
+                "record again",
+                "wrong recording",
+                "erase my voice",
+                "redo the narration",
+                "discard the audio",
+                "mispronounced a word",
+                "noise in the background"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Clear](EditTab.Toolbox.TalkingBookTool.Clear)",
+            "stores": "the file in audio/",
+            "see": "format/talking-books.md#files",
+            "agent": "files"
+        },
+        {
+            "id": "microphone",
+            "name": "Choose the microphone",
+            "says": [
+                "Bloom does not hear me",
+                "no sound is recorded",
+                "use my headset",
+                "microphone problem",
+                "mic volume",
+                "input device",
+                "USB headphones",
+                "sound is too quiet"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > the small picture of the sound device beside the level meter",
+            "agent": "person"
+        },
+        {
+            "id": "record-by-sentence",
+            "name": "Record by sentence or by whole text box",
+            "says": [
+                "one recording for the whole page",
+                "record each sentence by itself",
+                "read the paragraph in one go",
+                "sentence at a time",
+                "continuous reading",
+                "choose the recording mode",
+                "split at full stops"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Recording Mode](EditTab.Toolbox.TalkingBookTool.RecordingMode): [By Sentence](EditTab.Toolbox.TalkingBookTool.RecordingModeSentence) or [By Whole Text Box](EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox)",
+            "stores": "data-audiorecordingmode on the box",
+            "see": "format/talking-books.md#recorded-as-a-whole-box",
+            "agent": "person",
+            "note": "[By Whole Text Box](EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox) needs the Pro tier. A recording of the whole box must be cleared before changing back to [By Sentence](EditTab.Toolbox.TalkingBookTool.RecordingModeSentence)."
+        },
+        {
+            "id": "import-recording",
+            "name": "Import a recording",
+            "says": [
+                "use an mp3 that I already have",
+                "put in a studio recording",
+                "recording from my phone",
+                "audio file from somewhere else",
+                "convert a wav file",
+                "upload audio",
+                "professional narrator",
+                "existing sound file"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [By Whole Text Box](EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox), then [Import Recording...](EditTab.Toolbox.TalkingBookTool.ImportRecording)",
+            "stores": "audio/<id>.mp3",
+            "see": "format/talking-books.md#recorded-as-a-whole-box",
+            "agent": "files",
+            "feature": "WholeTextBoxAudio",
+            "tier": "Pro",
+            "note": "Only .mp3, and one file for one text box."
+        },
+        {
+            "id": "adjust-timings",
+            "name": "Adjust Timings: match the highlight to the voice",
+            "says": [
+                "the highlight is too early",
+                "words light up at the wrong time",
+                "split the recording into sentences",
+                "synchronize words and audio",
+                "karaoke timing",
+                "alignment of the audio",
+                "delay between sound and highlight",
+                "shift the boundaries"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Adjust Timings...](EditTab.Toolbox.TalkingBookTool.AdjustTimings). Its [More](CollectionTab.ContextMenu.More) menu has [Re-run pause-based timing guesses](EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun), [Use Aeneas to guess timings](EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas) and [Apply Timings File...](EditTab.Toolbox.TalkingBookTool.ApplyTimingsFile)",
+            "stores": "data-audiorecordingendtimes on the box",
+            "see": "format/talking-books.md#the-attributes",
+            "agent": "files",
+            "since": "6.2",
+            "note": "Only for a box that is recorded as a whole, which needs the Pro tier."
+        },
+        {
+            "id": "segment-marker",
+            "name": "Segment marker: divide a sentence for recording",
+            "says": [
+                "record half a sentence",
+                "long sentence in two parts",
+                "highlight by phrase",
+                "break in the sentence",
+                "pause at a comma",
+                "smaller chunks",
+                "too long to read in one breath"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Insert Segment Marker](EditTab.Toolbox.TalkingBookTool.InsertSegmentMarker)",
+            "stores": "a | in the text, which Bloom hides when it publishes",
+            "agent": "files"
+        },
+        {
+            "id": "playback-order",
+            "name": "Order in which the boxes of a page are read",
+            "says": [
+                "the caption is read before the story",
+                "wrong order when it reads aloud",
+                "sequence of audio",
+                "reads the bubbles in the wrong order",
+                "title first",
+                "which text is spoken first",
+                "change the reading order",
+                "number the boxes"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Show playback order buttons](EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder), then the arrows on the page",
+            "stores": "tabindex on the groups",
+            "see": "format/translation-groups.md#what-can-be-set-on-one-box",
+            "agent": "files"
+        },
+        {
+            "id": "record-image-descriptions",
+            "name": "Record the picture descriptions",
+            "says": [
+                "read the picture descriptions aloud",
+                "audio for blind children",
+                "narrate the alt text",
+                "spoken explanation of images",
+                "voice for the description box",
+                "hear what the picture shows",
+                "accessible audio"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Show image descriptions](EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions)",
+            "stores": "audio/, as for other text",
+            "see": "format/picture-descriptions.md",
+            "agent": "person"
+        },
+        {
+            "id": "music",
+            "name": "Background music",
+            "says": [
+                "song behind the story",
+                "music while reading",
+                "add a melody to a page",
+                "instrumental soundtrack",
+                "quiet tune",
+                "loudness of the song",
+                "turn off the background sound",
+                "lullaby on a page"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Music Tool](EditTab.Toolbox.MusicTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Start new music](EditTab.Toolbox.Music.NewMusic), [Continue music from previous page](EditTab.Toolbox.Music.ContinueMusic) or [No Music](EditTab.Toolbox.Music.NoMusic), with a slider for the loudness",
+            "stores": "data-backgroundaudio and data-backgroundaudiovolume on the page; the file in audio/",
+            "see": "format/talking-books.md#music-and-sound-effects",
+            "agent": "files",
+            "feature": "Music",
+            "tier": "Pro",
+            "note": "It plays when the book is read in the Bloom Reader app."
+        },
+        {
+            "id": "motion",
+            "name": "Motion Tool: pan and zoom over a picture",
+            "says": [
+                "the picture moves",
+                "zoom in slowly",
+                "Ken Burns effect",
+                "camera moves over the drawing",
+                "animated picture",
+                "move across the image",
+                "documentary effect",
+                "slide over the scene"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Motion Tool](EditTab.Toolbox.MotionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Enable motion on this page](EditTab.Toolbox.Motion.ThisPage), then place the two numbered rectangles on the picture. [Preview](EditTab.Toolbox.Motion.Preview) shows it",
+            "stores": "data-initialrect and data-finalrect on the .bloom-canvas",
+            "see": "format/canvas.md#motion-moving-over-a-picture",
+            "agent": "files",
+            "feature": "Motion",
+            "tier": "Pro",
+            "note": "Readers see it when they hold the phone sideways, or in a video."
+        },
+        {
+            "id": "record-sign-language",
+            "name": "Record sign language video",
+            "says": [
+                "film the signer",
+                "deaf children",
+                "use the camera",
+                "video of somebody signing",
+                "record with a webcam",
+                "interpreter signs the story",
+                "ASL video",
+                "record myself signing"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Sign Language Tool](EditTab.Toolbox.SignLanguageTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > the record button; the page needs a video box",
+            "stores": "video/<name>.mp4 and a .bloom-videoContainer",
+            "agent": "person"
+        },
+        {
+            "id": "import-video",
+            "name": "Import a video",
+            "says": [
+                "put a film in the book",
+                "use a video from my phone",
+                "add an mp4",
+                "upload a clip",
+                "YouTube clip",
+                "existing recording of a signer",
+                "load a movie",
+                "insert footage"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Sign Language Tool](EditTab.Toolbox.SignLanguageTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Import](EditTab.Toolbox.SignLanguage.ImportVideo); or click the video on the page > its ... menu > [Choose video from your computer...](EditTab.Toolbox.ComicTool.Options.ChooseVideo)",
+            "stores": "video/<name>.mp4",
+            "see": "format/adding-a-page.md#a-page-from-blooms-template-books",
+            "agent": "files",
+            "how": "tools/pages/add-page.mjs for a page that has a place for it",
+            "note": "Bloom makes large videos smaller. In a collection with a sign language, it takes the sound out."
+        },
+        {
+            "id": "trim-video",
+            "name": "Trim a video",
+            "says": [
+                "cut the start of the film",
+                "the video is too long",
+                "shorten the clip",
+                "remove the end",
+                "start later",
+                "edit the length",
+                "unwanted seconds"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Sign Language Tool](EditTab.Toolbox.SignLanguageTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Trim](EditTab.Toolbox.SignLanguage.Trim)",
+            "stores": "#t=<start>,<end> after the name in the src",
+            "agent": "files"
+        },
+        {
+            "id": "video-box",
+            "name": "Page with a video",
+            "says": [
+                "where can I put a film",
+                "page with video and text",
+                "insert a video",
+                "clip beside the story",
+                "space for a movie",
+                "video page layout",
+                "film next to a picture",
+                "placeholder for a video"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Just Video](TemplateBooks.PageLabel.Just Video), or one of [Sign Language Pages](TemplateBooks.BookName.Sign Language Pages), or [Change Layout](EditTab.CustomPage.ChangeLayout) > [Video](EditTab.CustomPage.Video)",
+            "stores": "a .bloom-videoContainer",
+            "agent": "files"
+        },
+        {
+            "id": "video-files",
+            "name": "Find the video files of a book",
+            "says": [
+                "edit the video in another program",
+                "where is the film saved",
+                "location of the clips",
+                "open the clip in an editor",
+                "mp4 folder",
+                "copy the footage",
+                "backup of the recordings"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Sign Language Tool](EditTab.Toolbox.SignLanguageTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Show in Folder](EditTab.Toolbox.SignLanguage.ShowInFolder)",
+            "stores": "the video folder of the book",
+            "agent": "files"
+        }
+    ]
+}

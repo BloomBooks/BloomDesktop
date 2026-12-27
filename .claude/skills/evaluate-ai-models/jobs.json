@@ -1,0 +1,20 @@
+{
+    "landscape": {
+        "level": "basic",
+        "collection": "Moon Books",
+        "book": "The Moon and the Cap",
+        "text": "Make a landscape ebook version of this book, so that my pupils can read it on phones. Keep the book that I have as it is."
+    },
+    "quiz": {
+        "level": "intermediate",
+        "collection": "Moon Books",
+        "book": "The Moon and the Cap",
+        "text": "Add a comprehension quiz with three questions to the end of this book, so that I can see whether my pupils understood the story."
+    },
+    "game": {
+        "level": "advanced",
+        "collection": "Moon Books",
+        "book": "The Moon and the Cap",
+        "text": "Add a drag and drop game to the end of this book, so that my pupils can practice words from the story."
+    }
+}

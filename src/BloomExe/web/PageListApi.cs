@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Dynamic;
 using System.Linq;
@@ -382,15 +382,7 @@ namespace Bloom.web
         /// </summary>
         private static void RemoveWidgetFrames(SafeXmlElement pageElement)
         {
-            foreach (
-                var frame in pageElement
-                    .SafeSelectNodes(".//iframe")
-                    .Cast<SafeXmlElement>()
-                    .ToArray()
-            )
-            {
-                frame.ParentNode.RemoveChild(frame);
-            }
+            pageElement.DeleteNodes(".//iframe");
         }
 
         /// <summary>
