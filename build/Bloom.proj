@@ -470,8 +470,11 @@
       <BrowserFiles
         Include="..\output\browser\**\*"
         Exclude="**\*.ts;**\*.tsx;**\*.map;**\*.pug;**\*.jade;**\*.less;**\*Spec.js;**\*.jsx" />
+      <!-- node and git are the Assistant's helper programs, which people download (AssistantPrograms.cs). A folder
+      in which an older Bloom was built still holds them. -->
       <DistFiles
-        Include="..\DistFiles\**\*"/>
+        Include="..\DistFiles\**\*"
+        Exclude="..\DistFiles\node\**;..\DistFiles\git\**"/>
       <!-- What the Assistant's AI reads, and its tools -->
       <AssistantFiles
         Include="..\assistant-skills\**\*"
