@@ -16,6 +16,7 @@ import { expect, test } from "../fixtures/bloomTest";
 import { apiPost } from "../helpers/api";
 import {
     addPage,
+    clickInGroup,
     editablePageFrame,
     getContentPages,
     getPages,
@@ -25,6 +26,12 @@ import {
     waitForEditTabSettled,
 } from "../helpers/bookMaking";
 import { readBook } from "../helpers/bookHtml";
+import {
+    getStatusOfFocusedEditor,
+    holdCkEditorStartup,
+    waitForEditorsToBeReady,
+} from "../helpers/ckeditorStartup";
+import { getSelectedText } from "../helpers/selectionToolbar";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
@@ -133,4 +140,63 @@ test("text typed while CKEditor is still loading survives its arrival (BL-17022)
         (p) => p.id === contentPage.id,
     );
     expect(saved?.text).toContain(expected);
+});
+
+// BL-17658: text selected in the window stays selected across the editor's rewrite of the box, so
+// Ctrl+A, then Delete and typing, replaces all of the old text. typeInGroup selects and types over
+// this way, often on a page that has just loaded, while its editors may still be loading.
+test("text selected while CKEditor is still loading stays selected, so typing replaces it (BL-17658)", async ({
+    page,
+}) => {
+    test.setTimeout(slowed(300000));
+    await makeBookFromTemplate(page, "Basic Book");
+    await addPage(page, "Basic Text & Image");
+    const [contentPage] = await getContentPages(page);
+    const otherPage = (await getPages(page)).find(
+        (p) => p.id !== contentPage.id,
+    );
+    if (!otherPage)
+        throw new Error("test setup: the book should have more than one page");
+    await goToPage(page, otherPage.id);
+
+    const hold = await holdCkEditorStartup(page);
+    await apiPost(page, "editView/jumpToPage", contentPage.id, "text/plain");
+    await hold.requested;
+
+    const box = await clickInGroup(
+        page,
+        `.bloom-page[id="${contentPage.id}"] .bloom-translationGroup`,
+        "en",
+    );
+    const oldText = "Old text in the box";
+    await page.keyboard.insertText(oldText);
+    await expect(box).toHaveText(oldText, { useInnerText: true });
+    await page.keyboard.press("Control+a");
+    expect(
+        await getSelectedText(page),
+        "test setup: Ctrl+A should select the box's text",
+    ).toBe(oldText);
+    const status = await getStatusOfFocusedEditor(page);
+    expect(
+        status,
+        "test setup: the box's editor should still be loading when the text is selected",
+    ).not.toBe("ready");
+    expect(status, "test setup: the box should have an editor").not.toBe(
+        "no editor",
+    );
+
+    await hold.release();
+    await waitForEditorsToBeReady(page);
+
+    expect(
+        await getSelectedText(page),
+        "The text selected before the editor was ready should still be selected.",
+    ).toBe(oldText);
+    await page.keyboard.press("Delete");
+    const newText = "New text";
+    await page.keyboard.insertText(newText);
+    await expect(
+        box,
+        "Typing after Delete should replace all of the text selected before the editor was ready.",
+    ).toHaveText(newText, { useInnerText: true });
 });
