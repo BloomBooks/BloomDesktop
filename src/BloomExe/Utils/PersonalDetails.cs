@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Bloom.Utils
 {
-    /// <summary>Takes out of a text what tells who a person is, and their keys, before Bloom sends it to the developers.</summary>
+    /// <summary>Removes from a text what tells who a person is, and their keys, before Bloom sends it to the developers.</summary>
     public static class PersonalDetails
     {
         private static readonly Regex kEmail = new Regex(
