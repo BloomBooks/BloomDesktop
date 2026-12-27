@@ -444,7 +444,7 @@ namespace BloomTests.AiChat
         public void Codex_GetsOurAddress_SoThatWeRunWhatItCannot()
         {
             Assert.That(
-                _codex.Environment["CONNECT_MY_AI_BLOOM"],
+                _codex.Environment["BLOOM_ASSISTANT_BLOOM"],
                 Is.EqualTo(Bloom.Api.BloomServer.ServerUrl)
             );
         }

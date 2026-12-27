@@ -40,7 +40,7 @@ namespace Bloom.AiChat
         private const string kUnknown = "unknown";
         private const string kOther = "other";
 
-        // What the AI can report about a request. ConnectMyAi.GetWordsForSidebar tells it when to use which.
+        // What the AI can report about a request. AssistantGuide.GetWordsForSidebar tells it when to use which.
         private static readonly string[] kHelpedValues = { "yes", "partly", "no", "not-a-request" };
 
         private static readonly string[] kStartsOfLinesForBloom = { "<!--helped", "<!--name" };

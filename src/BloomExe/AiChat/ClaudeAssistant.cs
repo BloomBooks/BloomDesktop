@@ -65,7 +65,7 @@ namespace Bloom.AiChat
                 "--model",
                 Model,
                 "--add-dir",
-                Path.GetDirectoryName(ConnectMyAi.GuidePath),
+                Path.GetDirectoryName(AssistantGuide.GuidePath),
                 workFolder,
             };
             // Some models have no levels.

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { bookFile, readText } from "../../../connect-my-ai/tools/lib/books.mjs";
+import { bookFile, readText } from "../../../assistant/tools/lib/books.mjs";
 import { costOf, tokensOf } from "./tokens.mjs";
 
 const kUsage = `  node run.mjs setup <evals folder>
@@ -45,7 +45,7 @@ const kScoredJobs = [
 const kLibraryJob = "library-books";
 const isScored = (name) => kScoredJobs.includes(name) || name === kLibraryJob;
 const repo = path.resolve(here, "../../..");
-const tools = path.join(repo, "connect-my-ai", "tools");
+const tools = path.join(repo, "assistant", "tools");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const write = (file, data) =>
     fs.writeFileSync(file, JSON.stringify(data, null, 4));
@@ -144,12 +144,12 @@ function buildBloom(evals) {
     const bloom = path.join(evals, "bloom");
     fs.rmSync(bloom, { recursive: true, force: true });
     const isForDevelopers =
-        /\.test\.mjs$|\.map$|connect-my-ai.(README\.md|sources\.json)$/;
+        /\.test\.mjs$|\.map$|assistant.(README\.md|sources\.json)$/;
     for (const [from, to] of [
         [built, ""],
         [path.join(repo, "DistFiles"), ""],
         [path.join(repo, "output/browser"), "browser"],
-        [path.join(repo, "connect-my-ai"), "connect-my-ai"],
+        [path.join(repo, "assistant"), "assistant"],
     ])
         fs.cpSync(from, path.join(bloom, to), {
             recursive: true,
@@ -317,7 +317,7 @@ async function runOnce(
     const relay =
         paysByUse && (await startRelay(notes, dollars, model.plugins));
     drive(evals, name, run, {
-        spec: "ai-helper-jobs",
+        spec: "assistant-jobs",
         keyName,
         openRouter: relay.address,
     });
@@ -474,7 +474,7 @@ function look(evals, name) {
         evals,
         `look-${name}`,
         { collection: run.collection, book, folder: played },
-        { spec: "ai-helper-jobs-look", inputs },
+        { spec: "assistant-jobs-look", inputs },
     );
     fs.rmSync(inputs, { recursive: true });
     const file = path.join(played, "played.txt");
@@ -673,7 +673,7 @@ async function main() {
         const books = path.join(evals, "collections", "Moon Books");
         fs.rmSync(books, { recursive: true, force: true });
         const run = { do: "make-books", folder: books };
-        if (!drive(evals, "make-books", run, { spec: "ai-helper-jobs" }))
+        if (!drive(evals, "make-books", run, { spec: "assistant-jobs" }))
             return 1;
         for (const name of [...kScoredJobs, kLibraryJob])
             await (await scoredJob(name)).make(evals);

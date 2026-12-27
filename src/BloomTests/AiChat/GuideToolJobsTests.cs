@@ -14,7 +14,7 @@ namespace BloomTests.AiChat
     public class GuideToolJobsTests
     {
         private const string kChat = "c0de0001";
-        private const string kStores = "CONNECT_MY_AI_SNAPSHOTS";
+        private const string kStores = "BLOOM_ASSISTANT_SNAPSHOTS";
         private string _storesBefore;
         private string StoresFolder => Path.Combine(_folder.FolderPath, "stores");
         private GuideToolJobs _jobs;
@@ -189,10 +189,10 @@ namespace BloomTests.AiChat
                     @"C:\"
                 )
                 .Environment;
-            Assert.That(environment["CONNECT_MY_AI_CHAT"], Is.EqualTo(kChat));
-            Assert.That(environment["CONNECT_MY_AI_OUTPUT"], Is.EqualTo(@"C:\work\" + kChat));
+            Assert.That(environment["BLOOM_ASSISTANT_CHAT"], Is.EqualTo(kChat));
+            Assert.That(environment["BLOOM_ASSISTANT_OUTPUT"], Is.EqualTo(@"C:\work\" + kChat));
             Assert.That(
-                environment["CONNECT_MY_AI_ONLY_BLOOM"],
+                environment["BLOOM_ASSISTANT_ONLY_BLOOM"],
                 Is.EqualTo(System.Environment.ProcessPath)
             );
         }

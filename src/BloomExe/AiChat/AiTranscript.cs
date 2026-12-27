@@ -26,7 +26,7 @@ namespace Bloom.AiChat
         // still easy to read.
         internal const int kMaxPictureSide = 1200;
 
-        // What .claude/skills/improve-connect-my-ai/transcripts.mjs reads of a line, and what puts a line in
+        // What .claude/skills/improve-assistant/transcripts.mjs reads of a line, and what puts a line in
         // its place. The rest is about the person's account, or is there twice, such as toolUseResult.
         private static readonly string[] kFieldsToKeep =
         {

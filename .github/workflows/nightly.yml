@@ -3,7 +3,7 @@
 # This is a health check, not a release: it builds the front-end and the C# solution and
 # runs all six test suites — front-end vitest, C# NUnit, the BloomE2E suite, the visual
 # regression suite, the component-tester Playwright suite, and the tests of the guide for a person's
-# own AI (connect-my-ai) — but produces no installer, does
+# own AI (assistant) — but produces no installer, does
 # no signing, and publishes nothing. It exists to catch breakage that the PR checks miss — e.g.
 # tests excluded from PR runs, or rot from dependency/runner drift — on a predictable cadence.
 #
@@ -87,7 +87,7 @@ on:
                 type: boolean
                 default: true
             run_guide_tests:
-                description: "Assistant's tools, connect-my-ai/ (~4 min)"
+                description: "Assistant's tools (~4 min)"
                 type: boolean
                 default: true
             run_installed_bloom_tests:
@@ -395,8 +395,8 @@ jobs:
                   retention-days: 14
                   if-no-files-found: ignore
 
-            # ----- Tests of the Assistant's tools, in connect-my-ai/ -----
-            # connect-my-ai/ tells the AI of a Bloom user how books are stored and what Bloom can do. Its
+            # ----- Tests of the Assistant's tools, in assistant/ -----
+            # assistant/ tells the AI of a Bloom user how books are stored and what Bloom can do. Its
             # tests find what it says that Bloom no longer has, and one has this run's Bloom update the test
             # books and then checks that the guide's validator accepts them. They run before the visual
             # regression tests, because those sometimes hang.
@@ -411,7 +411,7 @@ jobs:
                   mkdir -p output/Tests
                   node --test --test-reporter=spec --test-reporter-destination=stdout \
                     --test-reporter=junit --test-reporter-destination=output/Tests/guide-junit.xml \
-                    build/connect-my-ai-guide.test.mjs "connect-my-ai/**/*.test.mjs" || failed=1
+                    build/assistant-guide.test.mjs "assistant/**/*.test.mjs" || failed=1
                   node build/ci/junit-of-node-tests.mjs output/Tests/guide-junit.xml guide
                   exit ${failed:-0}
 

@@ -14,7 +14,7 @@ using SIL.Reporting;
 namespace Bloom.AiChat
 {
     /// <summary>
-    /// Runs some of the guide's tools (connect-my-ai/tools) for an AI that cannot run them itself. Codex and
+    /// Runs some of the guide's tools (assistant/tools) for an AI that cannot run them itself. Codex and
     /// Gemini shut their commands in (a "sandbox"). There they cannot see which other programs are running, such as
     /// this Bloom, and a browser that they start sometimes hangs. They also must not write where the copies for
     /// Undo are. So we give them our address, and those tools hand themselves over to us (see sandbox.mjs).
@@ -175,7 +175,7 @@ namespace Bloom.AiChat
             {
                 mayWriteIn.Add(collectionFolder);
                 mayWriteIn.Add(SnapshotTool.StoresFolder);
-                start.Environment["CONNECT_MY_AI_ONLY_COLLECTION"] = collectionFolder;
+                start.Environment["BLOOM_ASSISTANT_ONLY_COLLECTION"] = collectionFolder;
             }
             // Node follows links out of these folders, so the tools look for those themselves. And it does not limit
             // the programs that they start.
@@ -192,11 +192,11 @@ namespace Bloom.AiChat
             start.Environment["TEMP"] = temporaryFolder;
             start.Environment["TMP"] = temporaryFolder;
             start.WorkingDirectory = folder;
-            start.Environment["CONNECT_MY_AI_CHAT"] = Path.GetFileName(workFolder);
-            start.Environment["CONNECT_MY_AI_OUTPUT"] = workFolder;
-            start.Environment["CONNECT_MY_AI_ONLY_BLOOM"] = Environment.ProcessPath;
+            start.Environment["BLOOM_ASSISTANT_CHAT"] = Path.GetFileName(workFolder);
+            start.Environment["BLOOM_ASSISTANT_OUTPUT"] = workFolder;
+            start.Environment["BLOOM_ASSISTANT_ONLY_BLOOM"] = Environment.ProcessPath;
             // Or it would hand itself over again.
-            start.Environment.Remove("CONNECT_MY_AI_BLOOM");
+            start.Environment.Remove("BLOOM_ASSISTANT_BLOOM");
             return start;
         }
 

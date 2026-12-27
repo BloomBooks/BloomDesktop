@@ -353,7 +353,7 @@ const reply = {reply};
 readline.createInterface({{ input: process.stdin }}).on(""line"", (line) => reply(JSON.parse(line)));"
             );
             var exe = folder.Combine("program.cmd");
-            File.WriteAllText(exe, $"@\"{ConnectMyAi.NodePath ?? "node"}\" \"{script}\"");
+            File.WriteAllText(exe, $"@\"{AssistantGuide.NodePath ?? "node"}\" \"{script}\"");
             return exe;
         }
 

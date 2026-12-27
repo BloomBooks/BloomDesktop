@@ -16,18 +16,18 @@ import {
     pictureUrl,
     rawText,
     readText,
-} from "../../../../connect-my-ai/tools/lib/books.mjs";
+} from "../../../../assistant/tools/lib/books.mjs";
 import {
     fileNameFromUrl,
     readableText,
-} from "../../../../connect-my-ai/tools/compare/book-model.mjs";
+} from "../../../../assistant/tools/compare/book-model.mjs";
 import {
     measureBook,
     openBook,
     withBrowser,
-} from "../../../../connect-my-ai/tools/pictures/browser.mjs";
+} from "../../../../assistant/tools/pictures/browser.mjs";
 
-import { withCreditOf } from "../../../../connect-my-ai/tools/lib/pictures.mjs";
+import { withCreditOf } from "../../../../assistant/tools/lib/pictures.mjs";
 
 export { openBook, readableText, withBrowser };
 

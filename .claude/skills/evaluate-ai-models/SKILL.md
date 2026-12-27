@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 A teacher's request goes to a model through Bloom's own Assistant, in a new conversation with a new copy of a book. The runner keeps
 the books, the time, the tokens and the cost, and opens the result in Bloom. **Whether it is good, you decide by looking.** What we
-know so far, with the results of each model, is in [docs/connect-my-ai/model-evals.md](../../../docs/connect-my-ai/model-evals.md).
+know so far, with the results of each model, is in [docs/assistant/model-evals.md](../../../docs/assistant/model-evals.md).
 Read it first: it says what decides, and what does not.
 
 One model takes about an hour, most of it waiting: three jobs, two tries each, 1 to 10 minutes a try. At OpenRouter's prices the six
@@ -26,7 +26,7 @@ no folder with books, results or source of Bloom. An AI must not find Bloom's so
 
 ## 1. Set up, once
 
-1. Take a worktree at the commit whose guide (`connect-my-ai/`) you want to try, without changes in `src/BloomExe`. It needs `./init.sh` and
+1. Take a worktree at the commit whose guide (`assistant/`) you want to try, without changes in `src/BloomExe`. It needs `./init.sh` and
    `pnpm -C src/BloomE2E install`.
 2. The AI programs must be on this computer and signed in, as for the Assistant: Claude Code, Codex, Gemini (`agy`). OpenRouter runs on Codex,
    and needs a key **with a limit** in a variable of the Windows user. You only ever give its name. Never print it.
@@ -122,7 +122,7 @@ cost. They stand in `report.txt` and in `E/logs/<run>.requests.jsonl`. The level
 
 ## 4. Report, and clean up
 
-Add the results to `docs/connect-my-ai/model-evals.md`. For a report, use the table that `try` prints: a row for each model with its
+Add the results to `docs/assistant/model-evals.md`. For a report, use the table that `try` prints: a row for each model with its
 thinking level, a column for each job with a mark for each try, then the typical minutes and cost. Put ✓ (good), ~ (poor) or ✗ (failed) in place of each `?`. Say in a sentence why each poor or failed one was so. Then recommend
 whether to offer the model, which is set in `kWeakModels` of its program and in `OpenRouterProgram.Models`.
 

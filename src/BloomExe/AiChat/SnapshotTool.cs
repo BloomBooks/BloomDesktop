@@ -11,7 +11,7 @@ using SIL.Reporting;
 namespace Bloom.AiChat
 {
     /// <summary>
-    /// Runs the guide's own tools (connect-my-ai/tools) that record what an AI did to a collection and
+    /// Runs the guide's own tools (assistant/tools) that record what an AI did to a collection and
     /// put it back.
     /// </summary>
     public static class SnapshotTool
@@ -20,7 +20,7 @@ namespace Bloom.AiChat
         /// The folder in which snapshot.mjs keeps its copies of every collection. See storesRoot there.
         /// </summary>
         public static string StoresFolder =>
-            Environment.GetEnvironmentVariable("CONNECT_MY_AI_SNAPSHOTS")
+            Environment.GetEnvironmentVariable("BLOOM_ASSISTANT_SNAPSHOTS")
             ?? Path.Combine(ProjectContext.AppDataPath, "snapshots");
 
         /// <summary>
@@ -165,14 +165,14 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// How to run one of the guide's tools, given by its path in connect-my-ai/tools, with no window.
+        /// How to run one of the guide's tools, given by its path in assistant/tools, with no window.
         /// </summary>
         internal static ProcessStartInfo GetStartInfo(string tool, IEnumerable<string> arguments)
         {
             var start = new ProcessStartInfo
             {
                 // Without a Node of our own, as when a developer runs Bloom, use the one on the PATH.
-                FileName = ConnectMyAi.NodePath ?? "node",
+                FileName = AssistantGuide.NodePath ?? "node",
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -180,7 +180,7 @@ namespace Bloom.AiChat
                 StandardErrorEncoding = Encoding.UTF8,
             };
             start.ArgumentList.Add(
-                Path.Combine(Path.GetDirectoryName(ConnectMyAi.GuidePath), "tools", tool)
+                Path.Combine(Path.GetDirectoryName(AssistantGuide.GuidePath), "tools", tool)
             );
             foreach (var argument in arguments)
                 start.ArgumentList.Add(argument);

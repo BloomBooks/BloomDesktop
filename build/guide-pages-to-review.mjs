@@ -1,5 +1,5 @@
-// Tells which pages of the guide for a person's own AI (connect-my-ai) a change to Bloom may have made untrue. The pages
-// and the parts of Bloom's source that they came from are in connect-my-ai/sources.json; the areas of the feature index
+// Tells which pages of the guide for a person's own AI (assistant) a change to Bloom may have made untrue. The pages
+// and the parts of Bloom's source that they came from are in assistant/sources.json; the areas of the feature index
 // name theirs in "sources". It only finds candidates: whether a page is still true, somebody has to read.
 //
 //   node build/guide-pages-to-review.mjs [<base>]     what this branch changes, compared with <base> (origin/master)
@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
-const guide = path.join(repo, "connect-my-ai");
+const guide = path.join(repo, "assistant");
 
 const kIsTest = /\.(spec|test|uitest)\.tsx?$|Tests\//;
 
@@ -121,9 +121,9 @@ function main(base = "origin/master") {
     );
     const show = (found) => {
         for (const { page, sources } of found) {
-            const isChanged = changedFiles.includes(`connect-my-ai/${page}`);
+            const isChanged = changedFiles.includes(`assistant/${page}`);
             console.log(
-                `\nconnect-my-ai/${page}${isChanged ? "  (this branch changes it too)" : ""}`,
+                `\nassistant/${page}${isChanged ? "  (this branch changes it too)" : ""}`,
             );
             for (const source of [...new Set(sources)])
                 console.log(`    ${source}`);
