@@ -80,7 +80,10 @@ Checks the `preflight` skill runs on this repo, in addition to its own.
   - **Passes when** every test in those files passes. A failure here that does not show at your
     own window size is still a failure: the nightly will hit it.
 - **New for the Assistant?** If this PR adds or changes something a person can do in Bloom, or takes a new version of the
-  image editor or the image gallery, suggest running the skill `update-assistant-skills` in the report. Do not run it.
+  image editor or the image gallery, ask the developer with a mini-decider (the `decider` skill), naming what is new:
+  "The Assistant does not know about <what is new> yet. Update its skills in this PR?", with the buttons "Yes" and "No".
+  On "Yes", run the skill `update-assistant-skills` on this PR. Ask once per PR, and go on with the preflight while you
+  wait.
 
 # Terminal
 The vscode terminal often loses the first character sent from copilot agents. So if you send "cd" it might just say "bash: d: command not found". Try prefixing commands with a space.
