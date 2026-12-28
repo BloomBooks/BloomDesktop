@@ -1941,6 +1941,46 @@ namespace BloomTests.Book
             Assert.That(File.Exists(Path.Combine(book.FolderPath, "something.js")));
         }
 
+        // BL-17665: the background music that the Music tool sets on a page is named in
+        // data-backgroundaudio, URL-encoded, and lives in the book's audio folder.
+        [TestCase("music.mp3", "music.mp3")]
+        [TestCase("my%20music.mp3", "my music.mp3")]
+        public void InsertPageAfter_FromBookWithBackgroundMusic_CopiesMusicFile(
+            string attributeValue,
+            string fileName
+        )
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            Mock<IPage> templatePage = CreateTemplatePage(
+                $"<div class='bloom-page' data-page='extra' data-backgroundaudio='{attributeValue}' data-backgroundaudiovolume='0.5'>hello</div>"
+            );
+            using (
+                var tempFolder = new TemporaryFolder(
+                    "InsertPageAfter_FromBookWithBackgroundMusic_CopiesMusicFile"
+                )
+            )
+            {
+                var sourceAudio = Directory.CreateDirectory(
+                    Path.Combine(tempFolder.FolderPath, "audio")
+                );
+                File.WriteAllText(
+                    Path.Combine(sourceAudio.FullName, fileName),
+                    "the other book's music"
+                );
+                var mockTemplateBook = new Moq.Mock<Bloom.Book.Book>();
+                mockTemplateBook.Setup(x => x.FolderPath).Returns(tempFolder.FolderPath);
+                mockTemplateBook
+                    .Setup(x => x.OurHtmlDom.GetTemplateStyleSheets())
+                    .Returns(new string[] { });
+                templatePage.Setup(x => x.Book).Returns(mockTemplateBook.Object);
+                book.InsertPageAfter(existingPage, templatePage.Object);
+            }
+            var musicPath = Path.Combine(book.FolderPath, "audio", fileName);
+            Assert.That(File.Exists(musicPath), "the page's music should be copied with it");
+            Assert.That(File.ReadAllText(musicPath), Is.EqualTo("the other book's music"));
+        }
+
         [Test]
         public void InsertPageAfter_SourcePageHasLineage_GetsLineageOfSourcePlusItsAncestor()
         {
