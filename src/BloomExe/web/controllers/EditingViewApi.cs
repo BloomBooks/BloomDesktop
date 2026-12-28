@@ -138,7 +138,8 @@ namespace Bloom.web.controllers
                 false
             );
             apiHandler.RegisterEndpointHandler("editView/jumpToPage", HandleJumpToPage, true);
-            // The browser tells us which mode a game page is in, each time that this is set.
+            // The game page calls this when it loads and when the person changes its mode (Start, Correct, Wrong or
+            // Play), which only the page knows. The Assistant's AI gets it with the person's next message.
             apiHandler.RegisterEndpointHandler(
                 "editView/gameMode",
                 request =>

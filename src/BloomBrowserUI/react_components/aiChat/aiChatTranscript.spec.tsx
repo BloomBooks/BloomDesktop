@@ -144,6 +144,12 @@ describe("makeTranscript", () => {
         expect(shown.body.textContent).toContain("a spy");
         expect(inner).not.toMatch(/script|evil|https:|<iframe|<link/i);
         expect(html).not.toContain("evil");
+        // Its own policy, before anything else, has the browser refuse what its styles would load, also while we measure it.
+        const first = shown.head.firstElementChild!;
+        expect(first.getAttribute("http-equiv")).toBe(
+            "Content-Security-Policy",
+        );
+        expect(first.getAttribute("content")).toContain("default-src 'none'");
         expect(fetched.filter((url) => url.includes("example.com"))).toEqual(
             [],
         );
@@ -203,9 +209,12 @@ describe("AiChatMenu", () => {
         ]);
     });
 
-    it("has nothing to save before anybody has said something", () => {
-        expect(open(makeConversation([])).getAttribute("aria-disabled")).toBe(
-            "true",
-        );
+    it.each([
+        ["an empty chat", []],
+        ["news from Bloom", [{ kind: "note" as const, text: "News" }]],
+    ])("saves nothing before the person speaks: %s", (_, messages) => {
+        expect(
+            open(makeConversation(messages)).getAttribute("aria-disabled"),
+        ).toBe("true");
     });
 });

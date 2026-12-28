@@ -31,13 +31,17 @@ const markdown = new MarkdownIt({ breaks: true, linkify: true });
 // other link shows as the text that the AI wrote. (Bloom refuses to open one too: ExternalLinkController.MayOpen.)
 markdown.validateLink = (url: string) => /^(https?|mailto):/i.test(url);
 
-export const renderMarkdown = (text: string): string => markdown.render(text);
+export function renderMarkdown(text: string): string {
+    return markdown.render(text);
+}
 
-export const describeAnswer = (answer: IAiChatMessage["answer"]): string =>
-    answer === "allowed" ? "You allowed this" : "You did not allow this";
+export function describeAnswer(answer: IAiChatMessage["answer"]): string {
+    return answer === "allowed" ? "You allowed this" : "You did not allow this";
+}
 
-export const describeProblem = (message: IAiChatMessage): string =>
-    message.text || "The AI program stopped.";
+export function describeProblem(message: IAiChatMessage): string {
+    return message.text || "The AI program stopped.";
+}
 
 // One thing in the conversation, without the avatar beside it.
 //

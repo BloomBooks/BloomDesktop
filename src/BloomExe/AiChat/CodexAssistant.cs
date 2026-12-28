@@ -17,7 +17,7 @@ namespace Bloom.AiChat
 
         // What the number of the question for AskForUsage adds to kUsageRequest, once for each. No other request has so large
         // an id.
-        private const int kPerUsageQuestion = 1_000_000;
+        private const int kPerUsageQuestion = 100_000;
         private const int kAccountRequest = 4;
         private const int kInterruptRequest = 5;
         private int _lastRequestId = kInterruptRequest;

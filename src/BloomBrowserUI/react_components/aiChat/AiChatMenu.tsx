@@ -9,9 +9,9 @@ import { makeTranscript } from "./aiChatTranscript";
 export const AiChatMenu: React.FunctionComponent<{
     conversation: IAiChatConversation;
 }> = (props) => {
-    const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);
+    const [anchor, setAnchor] = React.useState<HTMLElement>();
     const saveTranscript = async () => {
-        setAnchor(null);
+        setAnchor(undefined);
         // Bloom asks the person where to save it.
         postJson("aiChat/saveTranscript", {
             html: await makeTranscript(props.conversation),
@@ -30,11 +30,16 @@ export const AiChatMenu: React.FunctionComponent<{
             <Menu
                 anchorEl={anchor}
                 open={!!anchor}
-                onClose={() => setAnchor(null)}
+                onClose={() => setAnchor(undefined)}
             >
                 <MenuItem
                     data-testid="ai-chat-save-transcript"
-                    disabled={props.conversation.messages.length === 0}
+                    // Before the person says something, the chat has no name, and only news from Bloom can be in it.
+                    disabled={
+                        !props.conversation.messages.some(
+                            (m) => m.kind === "person",
+                        )
+                    }
                     onClick={saveTranscript}
                 >
                     Save transcript...

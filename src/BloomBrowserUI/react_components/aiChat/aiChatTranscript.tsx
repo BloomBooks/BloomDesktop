@@ -177,6 +177,11 @@ async function showWebPage(path: string, key: number) {
             new URL(url, window.location.href).host;
         return isOfBloom ? getDataUrl(address) : undefined;
     });
+    // The file's own policy counts for this page too, but not yet when we measure it.
+    const policy = page.createElement("meta");
+    policy.httpEquiv = "Content-Security-Policy";
+    policy.content = kPolicy;
+    page.head.prepend(policy);
     const html = "<!DOCTYPE html>\n" + page.documentElement.outerHTML;
     return (
         <iframe
