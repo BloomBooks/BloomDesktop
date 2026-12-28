@@ -2,12 +2,10 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import HistoryIcon from "@mui/icons-material/History";
-import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CloseIcon from "@mui/icons-material/Close";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { Button, IconButton, ThemeProvider } from "@mui/material";
 import {
-    kBloomBlue,
     kDarkestBackground,
     kPanelBackground,
     kUiFontStack,
@@ -32,39 +30,34 @@ import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
 import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
-import {
-    aiChatTheme,
-    kChatLink,
-    kChatQuietText,
-    kChatText,
-} from "./aiChatTheme";
+import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
 import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
-const kStripWidth = 28;
 const kClosingMilliseconds = 200;
 
 // See FeatureRegistry.cs.
-const kFeatureName = "AiAssistant";
+export const kAiAssistantFeatureName = "AiAssistant";
 
 // The panel at the right of Bloom's window in which a person talks with their own AI (Claude,
 // ChatGPT/Codex, Gemini, or a model of OpenRouter) about their books. AiChatApi.cs runs the AI and keeps the conversation.
+// The Assistant tab (SideTabs.tsx) opens it.
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
     // Nothing shows until the person has turned on this experimental feature in the settings.
-    return useGetFeatureStatus(kFeatureName)?.visible ? (
-        <StripOrSidebar />
+    return useGetFeatureStatus(kAiAssistantFeatureName)?.visible ? (
+        <GrowingSidebar />
     ) : null;
 };
 
-const StripOrSidebar: React.FunctionComponent = () => {
+const GrowingSidebar: React.FunctionComponent = () => {
     const isOpen = useAiChatOpen();
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
     // the chat. When it closes, it stays until it has shrunk.
     const [isMounted, setIsMounted] = React.useState(isOpen);
     if (isOpen && !isMounted) setIsMounted(true);
     // An effect, because it runs a timer. It does not wait for the end of the transition, which never comes for a person who
-    // wants less motion. They do not see the sidebar meanwhile, since the strip covers what is left of it.
+    // wants less motion. They do not see the sidebar meanwhile, since it has no width left.
     React.useEffect(() => {
         if (isOpen) return;
         const timer = window.setTimeout(
@@ -77,9 +70,8 @@ const StripOrSidebar: React.FunctionComponent = () => {
     return (
         <div
             css={css`
-                position: relative;
                 flex-shrink: 0;
-                width: ${isOpen ? kAiChatSidebarWidth : kStripWidth}px;
+                width: ${isOpen ? kAiChatSidebarWidth : 0}px;
                 // The sidebar keeps its width and its place at the right, and this uncovers it.
                 display: flex;
                 justify-content: flex-end;
@@ -94,56 +86,9 @@ const StripOrSidebar: React.FunctionComponent = () => {
             `}
         >
             {isMounted && <OpenSidebar />}
-            {!isOpen && <OpenerStrip />}
         </div>
     );
 };
-
-// The strip down the right side of Bloom's window that opens the sidebar. It has room of its own, so that it covers nothing.
-const OpenerStrip: React.FunctionComponent = () => (
-    <button
-        type="button"
-        data-testid="assistant-tab"
-        onClick={() => {
-            setAiChatOpen(true);
-            // For analytics.
-            post("aiChat/opened");
-        }}
-        css={css`
-            // Over the right edge of the sidebar while that shrinks.
-            position: absolute;
-            right: 0;
-            box-sizing: border-box;
-            width: ${kStripWidth}px;
-            height: 100%;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            writing-mode: vertical-rl;
-            padding: 10px 0;
-            border: none;
-            background: ${kDarkestBackground};
-            color: ${kBloomBlue};
-            font-family: ${kUiFontStack};
-            font-size: 13px;
-            cursor: pointer;
-            &:hover {
-                background: ${kPanelBackground};
-                color: ${kChatLink};
-            }
-            &:focus-visible {
-                outline: 2px solid ${kChatLink};
-                outline-offset: -3px;
-            }
-            svg {
-                font-size: 17px;
-            }
-        `}
-    >
-        <AutoAwesomeIcon />
-        Assistant
-    </button>
-);
 
 // What the sidebar shows instead of a chat while the open collection is a Team Collection.
 const NotInTeamCollections: React.FunctionComponent = () => (
@@ -172,7 +117,7 @@ const OpenSidebar: React.FunctionComponent = () => {
         "closed" | "open" | "settingUp"
     >("closed");
     const [listOpen, setListOpen] = React.useState(false);
-    const featureStatus = useGetFeatureStatus(kFeatureName);
+    const featureStatus = useGetFeatureStatus(kAiAssistantFeatureName);
     const canUseAi =
         !!featureStatus?.enabled &&
         !!conversation &&
@@ -232,7 +177,7 @@ const OpenSidebar: React.FunctionComponent = () => {
             >
                 <RequiresSubscriptionNotice
                     darkTheme={true}
-                    featureName={kFeatureName}
+                    featureName={kAiAssistantFeatureName}
                 />
             </div>
         );
@@ -348,7 +293,7 @@ const OpenSidebar: React.FunctionComponent = () => {
                                     `}
                                 >
                                     <SubscriptionBadgeWithTooltipAndDialog
-                                        featureName={kFeatureName}
+                                        featureName={kAiAssistantFeatureName}
                                     />
                                 </div>
                             </>
