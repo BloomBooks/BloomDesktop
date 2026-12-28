@@ -8,7 +8,7 @@ So do not write this:
 <div class="bloom-editable normal-style" lang="en" style="font-size: 14pt; text-align: center">
 ```
 
-Write a rule for the style instead (see [styles.md](styles.md)):
+Write a rule for the style instead (see [fonts-and-styles](../skills/fonts-and-styles/SKILL.md)):
 
 ```css
 .Question-style { font-size: 14pt !important; text-align: center !important; }
@@ -28,8 +28,8 @@ Position and size, which are different for every element:
 
 | Where | What |
 | --- | --- |
-| Panes and dividers | `bottom`, `right`, `height`, `width` in percent. See [origami.md](origami.md) |
-| Elements on a canvas | `left`, `top`, `width`, `height` in pixels. See [canvas.md](canvas.md) |
+| Panes and dividers | `bottom`, `right`, `height`, `width` in percent. See [page-layout](../skills/page-layout/SKILL.md) |
+| Elements on a canvas | `left`, `top`, `width`, `height` in pixels. See [pictures](../skills/pictures/SKILL.md) |
 | A cropped `<img>` | `left`, `top`, `width` |
 | A page | CSS variables, such as `--page-background-color` |
 
@@ -39,7 +39,7 @@ and do not add more.
 
 ## In the text
 
-When a user colors a few words, Bloom writes `<span style="color: #ff1616">`. Keep these. For bold and italic it uses
+When a user colors a few words, Bloom writes `<span style="color: #rrggbb">`. Keep these. For bold and italic it uses
 `<strong>` and `<em>`. Do not use a `<span>` with a style to give a whole paragraph a look.
 
 ## Activity pages
@@ -49,4 +49,4 @@ not apply this rule to them.
 
 ## See also
 
-[styles.md](styles.md), [validation.md](validation.md).
+[fonts-and-styles](../skills/fonts-and-styles/SKILL.md), [validation.md](validation.md).

@@ -1,13 +1,19 @@
+---
+name: front-and-back-matter
+description: "Change the cover, title page, credits page or back cover of a Bloom book: title, author, copyright, acknowledgments, logo, a cover laid out freely, which such pages there are."
+---
+
 # Front and back matter (xMatter)
 
 The covers, the title page and the credits page are **xMatter**. Bloom builds them, from a template that the
-collection's settings choose (an "xMatter pack") and from the values in the [data div](data-div.md).
+collection's settings choose (an "xMatter pack") and from the values in the [data div](../../format/data-div.md).
 
 **Bloom throws these pages away and builds new ones every time it updates the book.** So:
 
 - Never change a front or back page itself. Change the data div, and let Bloom build the page.
 - Never copy, move or delete one, or put a new page among them.
-- To change what such a page looks like, change the [appearance settings](appearance.md) or the [styles](styles.md).
+- To change what such a page looks like, change its settings (the skill [book-theme-and-colors](../book-theme-and-colors/SKILL.md)) or
+  its styles (the skill [fonts-and-styles](../fonts-and-styles/SKILL.md)).
 - Which pages there are, and their order, depends on the pack. The user picks it in the collection's settings.
 
 ## Recognizing them
@@ -35,7 +41,7 @@ Everything between the last front page and the first back page belongs to the au
 
 ## Covers that are laid out freely
 
-In Bloom 6.4 and later, some covers can be one [canvas](canvas.md): a picture that fills the page, and the words anywhere
+In Bloom 6.4 and later, some covers can be one canvas: a picture that fills the page, and the words anywhere
 on it. Such a page has the class `bloom-customLayout`, and its content is kept whole in the data div, under the name that
 the page has in `data-custom-layout-id`: `customOutsideFrontCover`, `customInsideBackCover` or
 `customOutsideBackCover`. This needs a subscription of the Pro level or higher; without one, Bloom shows the standard
@@ -63,10 +69,10 @@ from that, fills in the titles, and works out the frame of the picture:
 </div>
 ```
 
-- The names with `inactive` are explained in [data-div.md](data-div.md).
+- The names with `inactive` are explained in [data-div.md](../../format/data-div.md).
 - **`bloom-imageObjectFit-cover` makes the picture fill the page.** Bloom keeps the middle and cuts off the rest. Without
   this class the whole picture shows, with empty bands beside it. To keep another part, write the main picture in its
-  element and container, as in [canvas.md](canvas.md), with `left: 0px; top: 0px;` and the size of the page on the element.
+  element and container, as in the skill [pictures](../pictures/SKILL.md), with `left: 0px; top: 0px;` and the size of the page on the element.
   Then put the class on the `<img>`, with `style="width: 672px; left: 0px; top: -272px;"` for the part that shows.
 - Places are in pixels from the corner of the page, 96 to an inch: a `Device16x9Landscape` page is 672 by 378, and an
   `A5Portrait` page 559 by 794.
@@ -76,7 +82,3 @@ from that, fills in the titles, and works out the frame of the picture:
   logo), and copy what must stay, with the `inactive` names.
 
 To go back to the standard cover, take the class off the page. The copy in the data div can stay.
-
-## See also
-
-[data-div.md](data-div.md), [pages.md](pages.md), [appearance.md](appearance.md).

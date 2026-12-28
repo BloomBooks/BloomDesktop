@@ -1,3 +1,8 @@
+---
+name: text-and-languages
+description: "Change, add, translate or read the words of a Bloom book, choose which languages a page shows, or set a border, hint, picture or reading order of a text box. Use for a typing error, a translation, a second language, text that does not show. Not for how text looks (fonts-and-styles) or its sound (recordings)."
+---
+
 # Text and languages
 
 All the text that a reader sees is in a **translation group**: a container with one box for each language. Bloom shows
@@ -26,7 +31,7 @@ the boxes of the languages that the book is set to show, and hides the others.
 
 - Take the boxes on pages, not those in the data div, or you will count the title twice.
 - Choose the language by `lang`. **Hidden languages are there too.** The book's main language is the value of
-  `contentLanguage1` in the [data div](data-div.md).
+  `contentLanguage1` in the [data div](../../format/data-div.md).
 - `tools/text/extract-text.mjs` and `word-list.mjs` follow these rules. Use them, or `readBooks` in
   `tools/lib/books.mjs`, before you write your own.
 - Leave out `lang="z"`. It is the pattern that Bloom copies to add a language, and `lang="*"` marks text that has no
@@ -34,7 +39,7 @@ the boxes of the languages that the book is set to show, and hides the others.
 - Text on the front and back matter is mostly names, credits and Bloom's own words. For a word list, take content pages
   and the title.
 - A group with the class `bloom-imageDescription` describes a picture for people who cannot see it. It is text of the
-  book, but it is not printed: [picture-descriptions.md](picture-descriptions.md). In one collection these were a third of all the words, so say whether you counted them.
+  book, but it is not printed. In one collection these were a third of all the words, so say whether you counted them.
 - Text that is part of a picture, or of a scanned page, is in no box.
 - Words are not always whole: `<span>` elements for recordings can begin and end anywhere, and a word may have a soft
   hyphen or a joiner (such as U+200D) that belongs to the script. Join the text of the whole `<p>` first.
@@ -59,10 +64,10 @@ shared.
 
 1. Change only the text of the right box, inside its `<p>` elements.
 2. Keep `<strong>`, `<em>`, `<u>` and `<sup>` where they still fit.
-3. If the box or a `<span>` in it has `audio-sentence`, the text is recorded. Keep the spans and ids, and see
-   [talking-books.md](talking-books.md).
+3. If the box or a `<span>` in it has `audio-sentence`, the text is recorded. Keep the spans and ids, and see "Changing
+   recorded text" in the skill [recordings](../recordings/SKILL.md).
 4. If the box has a `data-book` attribute, the same text is in the data div, and perhaps on other pages. **Change the
-   data div**, because it wins. See [data-div.md](data-div.md).
+   data div**, because it wins. See [data-div.md](../../format/data-div.md).
 5. Write `&`, `<` and `>` as `&amp;`, `&lt;` and `&gt;`.
 
 To add a language, add a box beside the others in the same group: copy one, change its `lang` and text, and leave out
@@ -128,10 +133,6 @@ book, `bloom-visibility-code-on` says so.
 
 ## Style
 
-A class that ends in `-style` says how the text looks. See [styles.md](styles.md), and
-[styling-rule.md](styling-rule.md) for why there is no `style` attribute with a font here. A `min-height` in the `style`
+A class that ends in `-style` says how the text looks. See
+[styling-rule.md](../../format/styling-rule.md) for why there is no `style` attribute with a font here. A `min-height` in the `style`
 of a box is Bloom's own.
-
-## See also
-
-[data-div.md](data-div.md), [talking-books.md](talking-books.md), [pages.md](pages.md).

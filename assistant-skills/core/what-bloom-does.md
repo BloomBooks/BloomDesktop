@@ -25,20 +25,20 @@ boxes show, where a picture sits in its frame, `meta.json`, and the CSS files. W
 - **The front and back pages are thrown away and made again**, from the data div and from the front and back matter set
   of the collection (`XMatterPack`). A title or a credit that you changed only on the cover is lost: change it in the
   data div. The set decides which pages there are and where: with `Device`, the title and credits pages stand at the
-  back of the book, also in a book for paper. See [../format/xmatter.md](../format/xmatter.md).
+  back of the book, also in a book for paper. See [front-and-back-matter](../skills/front-and-back-matter/SKILL.md).
 - **Logos and the sponsor's text are taken from the subscription of the collection.** When the book was made under
   another one, or the subscription has lapsed, they disappear from the book. Sponsors often require them, so tell the
   person before it happens. The survey warns of a different branding.
 - **An old book gets a theme** (see below), and its pictures get newer markup.
 - **The folder and the `.htm` file are renamed to match the title**, unless `meta.json` has `"nameLocked": true`.
   Afterwards find the book by its `bookInstanceId`, or use the folder that `bloom.mjs finish` prints. The rules for
-  names are in [../format/book-folder.md](../format/book-folder.md).
+  names are in [format/book-folder.md](../format/book-folder.md).
 - **Stylesheets are replaced**, and a `customCollectionStyles.css` that came with a book from elsewhere stops counting, so
-  sizes of text can change: "The other stylesheets" in [../format/styles.md](../format/styles.md).
+  sizes of text can change: "The other stylesheets" in [fonts-and-styles](../skills/fonts-and-styles/SKILL.md).
 - **Unused files are deleted**: pictures, recordings and videos that no page uses. So an original kept beside its
   replacement vanishes.
 - **The credit on the page is replaced** by the one inside the picture file. See
-  [pictures-and-sound.md](pictures-and-sound.md).
+  [pictures](../skills/pictures/SKILL.md).
 - **Pictures larger than 3840 by 2800 dots are made smaller** each time by `bloom.mjs finish` and "Update Book". When
   the person only clicks the book, Bloom does this once, for a book from before Bloom 4.9.
 - **`meta.json` is written again** from the HTML: title, license, page count.

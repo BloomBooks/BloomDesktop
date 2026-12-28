@@ -24,7 +24,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > choose a layout > [Add Page](EditTab.AddPageDialog.AddPageButton). The new page comes after the page that is selected. [Number of pages to add](EditTab.AddPageDialog.NumberOfPagesTooltip) adds several at once",
             "stores": "a div with the class bloom-page",
-            "see": "format/adding-a-page.md",
+            "see": "skills/add-or-remove-pages/SKILL.md",
             "agent": "files"
         },
         {
@@ -41,7 +41,7 @@
                 "blank page at the end"
             ],
             "where": "The [Edit](EditTab.Edit) tab > right-click the page in the list at the left > [Remove Page](EditTab.DeletePageButton), or the button below the list",
-            "see": "format/adding-a-page.md#deleting-a-page",
+            "see": "skills/add-or-remove-pages/SKILL.md#deleting-a-page",
             "agent": "files",
             "note": "Pages of the front and back matter cannot be removed one by one. Another front/back matter pack has other pages."
         },
@@ -58,7 +58,7 @@
                 "multiply this page"
             ],
             "where": "The [Edit](EditTab.Edit) tab > right-click the page in the list at the left > [Duplicate Page](EditTab.DuplicatePageButton) or [Duplicate Page Many Times...](EditTab.DuplicatePageMultiple)",
-            "see": "format/adding-a-page.md#copying-a-page-inside-the-book",
+            "see": "skills/add-or-remove-pages/SKILL.md#copying-a-page-inside-the-book",
             "agent": "files"
         },
         {
@@ -75,7 +75,7 @@
                 "share pages between books"
             ],
             "where": "The [Edit](EditTab.Edit) tab > right-click the page in the list at the left > [Copy Page](EditTab.CopyPage); then in the other book right-click a page > [Paste Page](EditTab.PastePage)",
-            "see": "format/adding-a-page.md#copying-a-page-from-another-book",
+            "see": "skills/add-or-remove-pages/SKILL.md#copying-a-page-from-another-book",
             "agent": "files"
         },
         {
@@ -111,7 +111,7 @@
                 "different page type"
             ],
             "where": "The [Edit](EditTab.Edit) tab > right-click the page in the list at the left > [Choose Different Layout](EditTab.ChooseLayoutButton). The tick [Change all similar pages in this book to this layout.](EditTab.AddPageDialog.ChooseLayoutConvertBookCheckbox) does all pages like it",
-            "see": "format/origami.md#changing-the-layout",
+            "see": "skills/page-layout/SKILL.md#changing-the-layout",
             "agent": "files",
             "note": "Not for game pages, nor for front and back matter pages."
         },
@@ -130,7 +130,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the switch [Change Layout](EditTab.CustomPage.ChangeLayout) above the page. The + buttons split a box, the x takes one away, and an empty box offers [Image](EditTab.CustomPage.Image), [Text](EditTab.CustomPage.Text), [Video](EditTab.CustomPage.Video), [Canvas](EditTab.CustomPage.Canvas) and [HTML Widget](EditTab.CustomPage.HtmlWidget). The line between two boxes can be dragged at any time",
             "stores": "split-pane divs in the .marginBox",
-            "see": "format/origami.md",
+            "see": "skills/page-layout/SKILL.md",
             "agent": "files",
             "note": "Not possible on front and back matter pages. [Canvas](EditTab.CustomPage.Canvas) and [HTML Widget](EditTab.CustomPage.HtmlWidget) show only with the Pro subscription."
         },
@@ -147,7 +147,7 @@
                 "illustrations jump around"
             ],
             "where": "The [Edit](EditTab.Edit) tab > drag the line between two boxes. Bloom shows [Matches previous page](EditTab.Snap.MatchPreviousPage) or [Fit image](EditTab.Snap.MatchImageAspect) when it snaps; CTRL turns snapping off",
-            "see": "format/origami.md#a-split",
+            "see": "skills/page-layout/SKILL.md#a-split",
             "agent": "files",
             "how": "shareEdits in tools/lib/panes.mjs"
         },
@@ -166,7 +166,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the menu at the top that shows the present size, such as [A5 Portrait](LayoutChoices.A5Portrait)",
             "stores": "a class such as A5Portrait on every page",
-            "see": "format/pages.md#page-size-and-orientation",
+            "see": "skills/page-size/SKILL.md",
             "agent": "files",
             "how": "change the class on every page, then tools/bloom/bloom.mjs finish. For a big book see skills/big-book/SKILL.md",
             "note": "It is for the whole book. One page cannot have a size of its own."
@@ -186,7 +186,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the page size menu > [Ebooks](EditTab.LayoutChoicesMenu.Ebooks)",
             "stores": "Device16x9Portrait, Device16x9Landscape, Ebook2x3Portrait or Ebook7x5Landscape on every page",
-            "see": "format/pages.md#page-size-and-orientation",
+            "see": "skills/page-size/SKILL.md",
             "agent": "files",
             "note": "The 2x3 and 7x5 sizes are new in Bloom 6.4."
         },
@@ -431,7 +431,7 @@
                 "translator's guide"
             ],
             "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > [Special Pages](TemplateBooks.BookName.Special Pages) > [Translation Instructions](TemplateBooks.PageLabel.Translation Instructions)",
-            "see": "format/adding-a-page.md#a-page-from-blooms-template-books",
+            "see": "skills/add-or-remove-pages/SKILL.md#a-page-from-blooms-template-books",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "note": "It shows only in the Edit tab."
@@ -450,7 +450,7 @@
                 "full page illustration"
             ],
             "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > [Basic Pages](TemplateBooks.BookName.Basic Pages): [Basic Text & Image](TemplateBooks.PageLabel.Basic Text & Image), [Image in Middle](TemplateBooks.PageLabel.Image in Middle), [Image on Left](TemplateBooks.PageLabel.Image on Left), [Image on Right](TemplateBooks.PageLabel.Image on Right), [Image on Bottom](TemplateBooks.PageLabel.Image on Bottom), [Bilingual & Image in Middle](TemplateBooks.PageLabel.Bilingual & Image in Middle), [Image & Word](TemplateBooks.PageLabel.Image & Word), [Just Text](TemplateBooks.PageLabel.Just Text), [Just an Image](TemplateBooks.PageLabel.Just an Image), [Custom](TemplateBooks.PageLabel.Custom)",
-            "see": "format/adding-a-page.md",
+            "see": "skills/add-or-remove-pages/SKILL.md",
             "agent": "files"
         },
         {
@@ -467,7 +467,7 @@
                 "overview of our books"
             ],
             "where": "The [Edit](EditTab.Edit) tab > below the list of pages, [Add Page](EditTab.AddPageDialog.AddPageButton) > [Special Pages](TemplateBooks.BookName.Special Pages) > [Page with Simple Book Grid](TemplateBooks.PageLabel.Page with Simple Book Grid)",
-            "see": "format/canvas-elements.md#videos-buttons-and-books-on-a-canvas",
+            "see": "skills/picture-bubbles-and-buttons/SKILL.md#videos-buttons-and-books-on-a-canvas",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Canvas",

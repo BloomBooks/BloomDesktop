@@ -34,7 +34,7 @@
                 "batch edit images by command"
             ],
             "where": "No window: run by a program. `Bloom.exe aiImages --help` gives the options",
-            "see": "core/pictures-and-sound.md#blooms-ai-image-editor",
+            "see": "skills/redraw-pictures-with-ai/SKILL.md",
             "agent": "command",
             "how": "through tools/bloom/bloom.mjs make-pictures",
             "verb": "aiImages",
@@ -120,7 +120,7 @@
                 "unattended headless upload"
             ],
             "where": "No window: run by a program. `Bloom.exe upload --help` gives the options",
-            "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
+            "see": "skills/upload-to-bloom-library/SKILL.md",
             "agent": "command",
             "how": "only when the person has seen the books and asks for it",
             "verb": "upload",
@@ -139,7 +139,7 @@
                 "log on from the terminal"
             ],
             "where": "No window: run by a program. `Bloom.exe login --help` gives the options",
-            "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
+            "see": "skills/upload-to-bloom-library/SKILL.md",
             "agent": "command",
             "how": "the person signs in, in the browser window that it opens",
             "verb": "login",

@@ -1,3 +1,8 @@
+---
+name: book-theme-and-colors
+description: "Change the look of a whole Bloom book apart from its text: the color of the cover or the pages, margins, page numbers, theme, what the cover shows, full bleed. Bloom calls this Book and Page Settings. Also to choose colors that suit a book."
+---
+
 # Appearance: theme, margins and colors
 
 `appearance.json` says how the pages look around the text and pictures: the theme, the margins, the cover's color, page
@@ -10,7 +15,7 @@ changes in Bloom under "Book and Page Settings".
   "fullBleed": false,
   "pageNumber-show": true,
   "pageNumber-position": "automatic",
-  "cover-background-color": "#98D0B9",
+  "cover-background-color": "#RRGGBB",
   "cover-title-L1-show": true,
   "cover-title-L2-show": true,
   "cover-title-L3-show": false,
@@ -32,11 +37,11 @@ writes nothing for it to `appearance.css`, and what the theme says holds. The di
 | `legacy-5-6` | how books looked before Bloom 6.0 |
 
 A book from before 6.0 has no `appearance.json`. Bloom adds one the first time that it brings the book up to date. Which
-theme it chooses, and how to forecast it, is in [../core/what-bloom-does.md](../core/what-bloom-does.md). **With
+theme it chooses, and how to forecast it, is in [core/what-bloom-does.md](../../core/what-bloom-does.md). **With
 `legacy-5-6`, the settings below have no effect**, `appearance.css` is not used, and nothing puts space between a
 picture and text. That is why older books have empty panes as spacers. The other themes give a text box some padding
 (`--topLevel-text-padding`, 1em in the default theme), but only in the common layouts: see "The space between a picture
-and text" in [origami.md](origami.md).
+and text" in the skill [page-layout](../page-layout/SKILL.md).
 
 Changing the theme changes every page of the book. Show the person some pages. `edge-to-edge` and `rounded-border-ebook`
 are for screens: most printers cannot print to the edge.
@@ -46,7 +51,7 @@ are for screens: most printers cannot print to the edge.
 There it is a rule in a `<style>` in the head of the HTML, and Bloom takes it from there:
 
 ```css
-DIV.bloom-page.coverColor { background-color: #EE3644 !important; }
+DIV.bloom-page.coverColor { background-color: #RRGGBB !important; }
 ```
 
 Old books may also set colors and backgrounds of pages in `customBookStyles.css`.
@@ -69,9 +74,26 @@ Old books may also set colors and backgrounds of pages in `customBookStyles.css`
 Each of the settings with a unit or a color becomes a CSS variable on `.bloom-page`, with `--` before its name. A book's
 `customBookStyles2.css` can set the same variables for one page size or one kind of page.
 
-After a change to the margins, pictures on canvases must be laid out again. See "What only Bloom can do" in
-[canvas.md](canvas.md).
+After a change to the margins, pictures on canvases must be laid out again, which only Bloom can do: `bloom.mjs finish`.
 
-## See also
+## Choosing colors that suit the book
 
-[styles.md](styles.md), [pages.md](pages.md), [xmatter.md](xmatter.md).
+This is for colors that are yours to pick, for a cover, a page background or a speech bubble. When the person named colors, use those. When they asked for a mood
+("night", "cheerful"), that comes first and the book's colors second.
+
+1. **Measure**: `node <package>/tools/pictures/picture-colors.mjs "<book>"` gives the main colors of all the pictures, as exact values, with how
+   much of the pictures each covers and how many have it. You need not look at the pictures for this. Do not guess the values from a picture
+   that you see, because they come out dull and brownish.
+2. **Look at one picture**, to learn what the colors belong to, such as the sky or the main character's clothes. A page that you have seen in this chat
+   is enough. Otherwise use the cover: `page-pictures.mjs "<book>" --out <folder> --pages cover --scale 0.5`.
+3. **Choose few colors.** Every color more than these makes a page noisy, even when it is in the pictures too:
+   - **A page or box behind words** is very pale or quite deep: white, a very pale tint, or a deep shade from the book. A middle tone is lovely in a
+     picture and tiring as a whole page. Pale sand or cream looks like old paper.
+   - **The words** are a very dark shade of the same hue, or nearly black, and white on a deep color.
+   - **A strong color**, for a cover, is one that most of the pictures have, and not one that is in only a few.
+
+Keep the hue from the book, and change how light it is. A deep or a very pale blue is still the sky of the book, and a middle tone rarely gives
+enough contrast with words. Let the pictures stand out: do not put mostly green ones on a green page. Use the same colors through the book. If the pictures are only
+black, white and grey, keep to the color that the cover has, and do not bring many colors into the book.
+
+Look at the changed page once. Then tell the person in a few words where the colors came from, and how to change them.

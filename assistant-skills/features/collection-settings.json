@@ -70,7 +70,7 @@
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Languages](CollectionSettingsDialog.LanguageTab.LanguageTabLabel) > [Default Font](CollectionSettingsDialog.LanguagesPage.DefaultFont)",
             "stores": "DefaultLanguage1FontName in the .bloomCollection file; Bloom writes it to defaultLangStyles.css of each book",
-            "see": "format/styles.md#the-other-stylesheets",
+            "see": "skills/fonts-and-styles/SKILL.md#the-other-stylesheets",
             "agent": "person"
         },
         {
@@ -203,7 +203,7 @@
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Front & Back Matter](CollectionSettingsDialog.FrontBackMatterPage) > [Style](CollectionSettingsDialog.FrontBackMatterPage.Style). The choices include [Paper Saver](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Paper Saver), [Super Paper Saver](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Super Paper Saver), [Traditional](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Traditional) and [Device](CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Device)",
             "stores": "XMatterPack in the .bloomCollection file",
-            "see": "format/xmatter.md",
+            "see": "skills/front-and-back-matter/SKILL.md",
             "agent": "person",
             "note": "It changes all books of the collection. It is locked when the subscription's branding chooses it."
         },
@@ -344,7 +344,7 @@
             ],
             "where": "No place in Bloom's window",
             "stores": "customCollectionStyles.css in the collection folder",
-            "see": "format/styles.md#the-other-stylesheets",
+            "see": "skills/fonts-and-styles/SKILL.md#the-other-stylesheets",
             "agent": "files"
         }
     ]

@@ -1,3 +1,8 @@
+---
+name: pictures
+description: "Replace, add, crop, turn or resize a picture in a Bloom book, keep its credit, find free pictures, make a white background transparent, or let a page move over a picture (motion). Not for an AI that redraws or sharpens it (redraw-pictures-with-ai), nor for what lies on it (picture-bubbles-and-buttons)."
+---
+
 # Pictures and canvases
 
 A picture on a page is on a **canvas**: an area that holds a background picture, and whatever the user has put over it,
@@ -33,11 +38,11 @@ such as speech bubbles, labels and more pictures.
 - `style` on a canvas element is its place and size in pixels. New background pictures have `width:100%; height:100%`
   until Bloom lays the page out.
 - `data-bubble` is JSON with backquotes in place of quotes. It says what bubble to draw, and its color and tails. How to
-  add, change and move bubbles, captions, videos and buttons is in [canvas-elements.md](canvas-elements.md).
+  add, change and move bubbles, captions, videos and buttons is in the skill [picture-bubbles-and-buttons](../picture-bubbles-and-buttons/SKILL.md).
 - `svg.comical-generated` is the drawing of the bubbles, which Bloom makes from `data-bubble`. Do not remove it: readers
   that are not Bloom's editor show it. `svg.comical-alternate` are drawings for the other languages.
 - `aria-hidden="true"` on the `.bloom-canvas` is the user's tick "This image should not be described". The description of
-  the picture is a group beside it: [picture-descriptions.md](picture-descriptions.md).
+  the picture is a group beside it, `bloom-imageDescription`.
 - A cropped picture has a `style` on its `<img>`: see "Cropping a picture".
 
 ## The structure in older books (`maintenanceLevel` below 7)
@@ -71,8 +76,16 @@ structures. If a job is easier with the new one, have Bloom finish the book firs
    `bloom-backgroundImage`, and put a plain `<img src="new.jpg">` directly into the `.bloom-canvas`. Bloom keeps an old
    frame as long as it is there, with the old shape, and taking out only its numbers or `data-imgsizebasedon` does not
    help. Then have Bloom lay out the book.
-4. The cover's picture is also in the data div: see [data-div.md](data-div.md).
+4. The cover's picture is also in the data div: see [data-div.md](../../format/data-div.md).
 5. Leave `placeHolder.png` as it is. It marks a place with no picture.
+6. **Run `tools/pictures/check-credits.mjs` at the end**, because the comparison of books does not see inside picture files. Most programs drop the
+   credit, Bloom's `gm.exe` too when it writes a PNG or changes the type of a file.
+7. **Look at the license.** One with `-nd` (no derivatives) does not allow changed pictures to be shared, so tell the person.
+
+Bloom deletes a picture that no page uses, so keep the original outside the collection if the person wants it.
+
+A picture that is printed looks sharp from near by at 150 dots per inch, and well printed books use 300. `tools/pictures/list-pictures.mjs`
+gives the number for each picture on its page, and lists the places that still wait for a picture.
 
 **Where free pictures are.** If Art of Reading is installed, its folder is `%ProgramData%\SIL\ImageCollections\Art Of
 Reading`: `index.txt` has a line for each of its ink drawings, with tabs between the file name, the artist, the country
@@ -85,11 +98,22 @@ The class `bloom-transparent` on the `<img>` does it for any picture, and `bloom
 the cover, the class goes on `coverImage` in the data div. Pictures of pages that you make from the files show it white
 in any case.
 
+## Changing the picture file itself
+
+The program for this comes with Bloom, beside `Bloom.exe` (`%LOCALAPPDATA%\Bloom\current`), and needs no permission to use.
+
+- **`gm\gm.exe`** (GraphicsMagick) resizes, crops, straightens (`-rotate 1.5`), changes light and color (`-normalize`),
+  removes dots (`-despeckle`). It reads and writes PNG and JPEG. **It cannot open a path with letters such as ŋ, ɔ or
+  Cyrillic ones**, which many book folders have. So copy the picture to a plain name in your work folder, run `gm`
+  there, and copy the result back with Node.
+- **When a job needs parts of the book's own pictures**, such as the cap and the tree for a game, crop them with `gm` and make
+  the thing. If clean cut-outs would look clearly better, offer them afterwards, with the price (the skill [redraw-pictures-with-ai](../redraw-pictures-with-ai/SKILL.md)).
+
 ## Cropping a picture
 
 The file stays whole. The frame (`.bloom-canvas-element`) has the size of the part that shows, and the `<img>` in it has the
 size of the whole picture at that scale: `style="width: 576px; left: -230px; top: -44px"`. `cropEdits` in
-`tools/lib/pictures.mjs` works the numbers out, for your program ([../core/writing-a-program.md](../core/writing-a-program.md)):
+`tools/lib/pictures.mjs` works the numbers out, for your program ([core/writing-a-program.md](../../core/writing-a-program.md)):
 
 ```js
 const { cropEdits, pictureSize } = await import(lib + "lib/pictures.mjs");
@@ -118,7 +142,3 @@ the **page size, the margins, the panes, or the shape of a picture**. Do not com
 
 Bloom scales what lies over a picture along with the picture. Look at pages with bubbles afterwards, because text does
 not scale.
-
-## See also
-
-[canvas-elements.md](canvas-elements.md), [origami.md](origami.md), [book-folder.md](book-folder.md), [translation-groups.md](translation-groups.md).

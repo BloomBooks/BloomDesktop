@@ -20,7 +20,7 @@
                 "release the finished book"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > [Upload Book](PublishTab.Upload.UploadButton)",
-            "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
+            "see": "skills/upload-to-bloom-library/SKILL.md",
             "agent": "command",
             "how": "Bloom.exe upload, and only when the person has seen the book and asks for it",
             "note": "In Bloom's window it is free. The command for one book needs the Pro tier."
@@ -40,7 +40,7 @@
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > [Upload Book](PublishTab.Upload.UploadButton) > [Yes, I want to update this book](PublishTab.UploadCollisionDialog.Radio.SameBook2)",
             "stores": "the same bookInstanceId in meta.json",
-            "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
+            "see": "skills/upload-to-bloom-library/SKILL.md",
             "agent": "command",
             "how": "Bloom.exe upload; its --help has the option that replaces a book"
         },
@@ -56,7 +56,7 @@
                 "publish a whole series"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [Web](PublishTab.ButtonThatShowsUploadForm) > the arrow beside [Upload Book](PublishTab.Upload.UploadButton) > [Upload this Collection](PublishTab.Upload.UploadCollection) or [Upload Folder of Collections](PublishTab.Upload.UploadFolder)",
-            "see": "core/shared-books-and-uploading.md#uploading-to-bloomlibraryorg",
+            "see": "skills/upload-to-bloom-library/SKILL.md",
             "agent": "command",
             "how": "Bloom.exe upload \"<collection>\", when the person asks for it",
             "feature": "BulkUpload",
@@ -128,7 +128,7 @@
                 "existing books to adapt"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Get more source books at BloomLibrary.org](CollectionTab.BloomLibraryLinkLabel). On the website, choose a book and its button for translating. It then shows under [Books From BloomLibrary.org](CollectionTab.Books From BloomLibrary.org)",
-            "see": "core/shared-books-and-uploading.md#getting-a-book-from-bloomlibraryorg",
+            "see": "skills/get-books-from-bloom-library/SKILL.md",
             "agent": "command",
             "how": "Bloom.exe download, with the address of the book's page"
         },
@@ -145,7 +145,7 @@
                 "recommend a book"
             ],
             "where": "Planned for a later Bloom. The person can look at https://bloomlibrary.org and give the AI the link of a book",
-            "see": "core/shared-books-and-uploading.md#getting-a-book-from-bloomlibraryorg",
+            "see": "skills/get-books-from-bloom-library/SKILL.md",
             "agent": "person",
             "note": "The AI must name no books from memory. It can offer to make a book on the topic."
         },

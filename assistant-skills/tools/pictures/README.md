@@ -6,6 +6,7 @@ node page-pictures.mjs  <book> --out <folder> --bubbles 4
 node check-fit.mjs      <book or collection> [--before <earlier>]
 node text-sizes.mjs     <book or collection>
 node list-pictures.mjs  <book or collection>... [--below 150]
+node picture-colors.mjs <book>
 node check-credits.mjs  <before> <after>
 node copy-credit.mjs    <original> <new>
 ```
@@ -26,6 +27,7 @@ Node 20 or later, nothing to install.
 - **text-sizes** gives the size of text that a reader sees, for each named style and language, and names a stylesheet that overrides the
   book's own rule.
 - **list-pictures** gives size, resolution on the page, and the credit inside the file and on the page, and the places without a picture.
+- **picture-colors** gives the main colors of the pictures of a book, as exact values, the strong ones apart from the quiet ones.
 - **copy-credit** puts the artist, copyright and license from one PNG or JPEG file into another.
 - **check-credits** finds pictures that lost the artist, copyright or license inside the file. `compare-books.mjs` cannot see that.
 

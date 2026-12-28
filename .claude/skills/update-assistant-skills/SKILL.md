@@ -34,9 +34,9 @@ Write the least that is enough, and only what you read in the source.
 | What is new | What it gets |
 | --- | --- |
 | something that a person can do in Bloom | an entry in the feature index |
-| something in a book's files | a few sentences on the page about that part, and its source in `sources.json` |
+| something in a book's files | a few sentences in the skill (`skills/`) or page (`format/`) about that part, and its source in `sources.json` |
 | a check or a command | a line in `core/tools.md` |
-| a mistake that transcripts show AIs making again and again | perhaps a skill: "A skill earns its place" in the README |
+| a mistake that transcripts show AIs making again and again | perhaps a skill: "What goes where" in the README. `docs/assistant/SKILL-TREE.md` shows the skills |
 
 **For a package of ours**, ask both questions of what changed in its repo between the two versions. Read commit messages and
 PR titles first (`gh api repos/BloomBooks/<name>/compare/<old>...<new>`), and code only where something looks visible to a

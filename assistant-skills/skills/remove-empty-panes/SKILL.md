@@ -1,17 +1,18 @@
 ---
 name: remove-empty-panes
-description: Remove the blank strips or empty boxes that older Bloom books have between a picture and its text, or at the edges of pages, from one book or hundreds. Use when the person asks to clear empty panes, blank strips, empty boxes or extra space from their Bloom pages.
+description: "Remove the blank strips or empty boxes that older Bloom books have between a picture and its text, or at the edges of pages, from one book or hundreds. Use when the person asks to clear empty panes, blank strips, empty boxes or extra space from their Bloom pages."
 ---
 
 # Removing blank strips from many books
+
+Read [`many-books`](../many-books/SKILL.md) first, if you have not already.
 
 Older Blooms put no space between a picture and its text, so people added an empty pane with "Change Layout" to make
 some. Newer themes give that space themselves, so in many books the strips are surplus. In others they are still all the
 space there is. This job goes wrong in one way: the books pass every check, and the text sits right against the picture
 or at the edge of the paper.
 
-You need [../../core/what-bloom-does.md](../../core/what-bloom-does.md) (themes) and
-[../../core/working-safely.md](../../core/working-safely.md) first.
+What Bloom does with the theme of an old book decides how this ends: "The theme of an old book" in [core/what-bloom-does.md](../../core/what-bloom-does.md).
 
 ## 1. Sort the panes
 
@@ -35,7 +36,7 @@ the strip, after Bloom has updated the book:
 
 | Theme | With the strip | Without it |
 | --- | --- | --- |
-| `default` | mostly 40 to 54 pixels | 15 to 21 pixels (4 to 5 mm), which looks normal. **Less where the text is not in one of the usual places**: "The space between a picture and text" in [../../format/origami.md](../../format/origami.md) |
+| `default` | mostly 40 to 54 pixels | 15 to 21 pixels (4 to 5 mm), which looks normal. **Less where the text is not in one of the usual places**: "The space between a picture and text" in the skill [page-layout](../page-layout/SKILL.md) |
 | `legacy-5-6` | 7 to 20 | **2 to 5: the text almost touches the picture** |
 | `rounded-border-ebook` (few books) | 15 | 5 |
 
@@ -58,7 +59,7 @@ panes marked `ask`.
   collection's (the survey says CAREFUL). Opening the book in Bloom does the same. So the person decides about that
   first.
 - **A book without a theme (FORECAST) will look different once Bloom has it.** Rehearse on a copy in the look that Bloom
-  will give: [../../core/looking-at-pages.md](../../core/looking-at-pages.md) says how.
+  will give: [core/looking-at-pages.md](../../core/looking-at-pages.md) says how.
 - **A strip between text and the edge of the page is a margin.** In six of 63 books, text came within 2 mm of the edge
   of the paper without it. Keep it unless you measured.
 - **Text can lose room.** A text box that comes against a page edge or a picture gets padding from the theme, and in one
@@ -86,7 +87,7 @@ node <package>/skills/remove-empty-panes/remove-panes.mjs "<collection>" <plan.j
 
 It takes out what the plan calls `remove`, refuses a pane that is not empty, and tells Bloom to lay out those books
 again. The second command counts the pages of the first books as already done. After it, follow steps 8 to 11 in
-[../../core/working-safely.md](../../core/working-safely.md), with `bloom.mjs finish` for the books that need it (step 2).
+`many-books`, with `bloom.mjs finish` for the books that need it (step 2).
 
 ## Done when
 

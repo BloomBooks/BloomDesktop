@@ -404,6 +404,21 @@ readline.createInterface({{ input: process.stdin }}).on(""line"", (line) => repl
         }
 
         [Test]
+        public void Gemini_WriteSettings_NamesTheFolderOfTheSkills()
+        {
+            GeminiProgram.WriteSettings(_folder.FolderPath, new[] { "read_file(x)" });
+
+            var skills = JObject.Parse(
+                File.ReadAllText(Path.Combine(_folder.FolderPath, "config", "skills.json"))
+            );
+            var folder = (string)skills["entries"].Single()["path"];
+            Assert.That(
+                Directory.GetDirectories(folder).Select(d => Path.Combine(d, "SKILL.md")),
+                Is.Not.Empty.And.All.Exist
+            );
+        }
+
+        [Test]
         public async Task Gemini_AskForUsage_StartsTheProgramOnlyWhenSomeTimeHasPassed()
         {
             var gemini = new GeminiForTest

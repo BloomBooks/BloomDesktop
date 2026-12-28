@@ -1,3 +1,8 @@
+---
+name: picture-descriptions
+description: "Write, find or tick off descriptions of pictures (alt text) in a Bloom book, for people who cannot see them."
+---
+
 # Picture descriptions
 
 A description says in words what a picture shows, for people who cannot see it. It is text in the book that is never
@@ -23,7 +28,7 @@ The description is a translation group with the class `bloom-imageDescription`, 
   page, or the box of the book's first language is empty (`<p></p>`). A description in another language does not count
   for Bloom.
 - **The cover's picture has one too.** Its boxes have `data-book="coverImageDescription"`, and the text is in the
-  [data div](data-div.md) under that key. Change it there.
+  [data div](../../format/data-div.md) under that key. Change it there.
 - Pictures that lie over another picture have no description of their own.
 - `bloom-visibility-code-on` on such a box does not mean that a reader sees it on the page.
 
@@ -43,7 +48,3 @@ look at the tick. So ask the person which of the two they meant.
 
 `node <package>/tools/survey/whats-missing.mjs "<collection>"` lists pictures without a description, the ticks, pictures
 with both, and descriptions without a recording. `extract-text.mjs` gives the descriptions themselves.
-
-## See also
-
-[canvas.md](canvas.md), [translation-groups.md](translation-groups.md), [talking-books.md](talking-books.md).

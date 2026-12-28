@@ -223,8 +223,11 @@ test("the report on a book says where the reasons for leaving out a page are, on
             languagesInBook: [],
             languagesPublished: [],
         }).join("\n");
-    assert.doesNotMatch(report([]), /shared-books-and-uploading/);
+    assert.doesNotMatch(report([]), /check-before-publishing/);
     const text = report([{ page: "3", id: "x", languagesWithText: ["fr"] }]);
     assert.match(text, /DROPPED: page 3\. It has text in: fr\./);
-    assert.match(text, /"Why Bloom leaves a page out" in core\/shared-books/);
+    assert.match(
+        text,
+        /"Why Bloom leaves a page out" in skills\/check-before-publishing/,
+    );
 });

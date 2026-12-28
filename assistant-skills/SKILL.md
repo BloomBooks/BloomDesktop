@@ -5,8 +5,8 @@ description: Work on books made with Bloom (the SIL book-making program) that ar
 
 # Working on somebody's Bloom books
 
-**For a job on one page or a few pages of one book, this page is enough, with one more about what the job is about** ("Which page
-to read"). You then do not need the pages in `core/`. "Bigger jobs" says which jobs do.
+**For a job on one page or a few pages of one book, this page is enough, with one skill about what the job is about** ("Which
+skill to open"). You then do not need the pages in `core/`.
 
 You need to run programs and change files on this computer. If you cannot, for example because this is an ordinary chat, stop
 and tell the person: "I can't reach the books on your computer from this chat. Please open the Claude app on the computer
@@ -29,7 +29,7 @@ Do this once in a conversation. For a question that changes nothing, use the too
 2. **`node <package>/tools/bloom/bloom.mjs find`** tells which Bloom is open, on which book and page, with its port. If it
    says TOO OLD, ask the person to close that Bloom and update it.
 3. **If it says Team Collection**, or `TeamCollectionLink.txt` is in the collection's folder, read
-   [core/shared-books-and-uploading.md](core/shared-books-and-uploading.md) before you change a book.
+   the skill [team-collections](skills/team-collections/SKILL.md) before you change a book.
 
 ## What always holds
 
@@ -115,38 +115,34 @@ something from there. For a small change that the person named exactly (remove t
    `bloom.mjs check "<book>"` says whether readers would get them.
 
 **To undo**: `lock`, `snapshot.mjs restore "<collection>" <number that take printed> "<name of the book's folder>"`, `refresh`. If it refuses because the person has
-edited the book since, ask which version they want. "Undoing" in [core/working-safely.md](core/working-safely.md) goes on from there.
+edited the book since, ask which version they want. "Undoing" in `many-books` goes on from there.
 
 **Put nothing of yours into the collection.** Bloom takes a stray folder for a book and deletes files that no book uses. Use a work folder elsewhere.
 
-### Which page to read
+## Which skill to open
 
-| The job is about | Page |
+Open a skill by its name, or read the file.
+
+| The job is about | Skill |
 | --- | --- |
-| words, languages; recorded text | [translation-groups](format/translation-groups.md); [talking-books](format/talking-books.md) |
-| fonts, sizes, alignment; margins, colors of pages and cover | [styles](format/styles.md); [appearance](format/appearance.md) |
-| a picture: replace, crop, motion; its file, credit, or AI | [canvas](format/canvas.md); [pictures-and-sound](core/pictures-and-sound.md) |
-| bubbles, captions, videos, buttons on a picture | [canvas-elements](format/canvas-elements.md) |
-| a game, a quiz, or a widget (an activity made in another program) | [games](format/games.md) |
-| adding, copying or deleting a page | [adding-a-page](format/adding-a-page.md) |
-| how a page is divided; a table | [origami](format/origami.md); [tables](format/tables.md) |
-| the cover, title or credits page | [xmatter](format/xmatter.md) |
-| anything else in a book's files | [format](format/README.md) |
+| words, translations, which languages show | [text-and-languages](skills/text-and-languages/SKILL.md) |
+| voices, music, text that is recorded | [recordings](skills/recordings/SKILL.md) |
+| a picture: replace, crop, credit, motion | [pictures](skills/pictures/SKILL.md) |
+| an AI that redraws, sharpens or cleans up a picture | [redraw-pictures-with-ai](skills/redraw-pictures-with-ai/SKILL.md) |
+| speech bubbles, captions, videos or buttons on a picture | [picture-bubbles-and-buttons](skills/picture-bubbles-and-buttons/SKILL.md) |
+| descriptions of pictures for blind readers | [picture-descriptions](skills/picture-descriptions/SKILL.md) |
+| a game, a quiz, or a widget (an activity made in another program) | [games](format/games.md). If a link in it is dead, use this table |
+| adding, copying or deleting a page | [add-or-remove-pages](skills/add-or-remove-pages/SKILL.md) |
+| how a page is divided | [page-layout](skills/page-layout/SKILL.md) |
+| a table | [tables](skills/tables/SKILL.md) |
+| fonts, sizes, alignment | [fonts-and-styles](skills/fonts-and-styles/SKILL.md) |
+| text that is cut off or does not fit | [make-text-fit](skills/make-text-fit/SKILL.md) |
+| colors of pages and cover, margins, theme | [book-theme-and-colors](skills/book-theme-and-colors/SKILL.md) |
+| the cover, title or credits page | [front-and-back-matter](skills/front-and-back-matter/SKILL.md) |
+| decodable or leveled readers | [decodable-and-leveled-readers](skills/decodable-and-leveled-readers/SKILL.md) |
+| **many books or a whole book**, a new version of a book (page size, big book, black and white), blank strips | [many-books](skills/many-books/SKILL.md) |
+| what is missing, what readers would get, publishing, uploading | [check-before-publishing](skills/check-before-publishing/SKILL.md) |
+| a book from bloomlibrary.org | [get-books-from-bloom-library](skills/get-books-from-bloom-library/SKILL.md) |
+| a Team Collection | [team-collections](skills/team-collections/SKILL.md) |
 
-## Bigger jobs
-
-| When | Read first |
-| --- | --- |
-| the job covers many books or a whole book, makes a new book, or changes page size, margins, theme, styles or panes in more than one page | [working-safely](core/working-safely.md) for the order of work, and [what-bloom-does](core/what-bloom-does.md) |
-| it is big, you can do it only in part, or you hand over a list or questions | [core/talking-with-the-person.md](core/talking-with-the-person.md) |
-| you need to find the tool for a question | [core/tools.md](core/tools.md) |
-| you judge many pages, or text does not fit | [core/looking-at-pages.md](core/looking-at-pages.md) |
-| the person asks what is missing, or wants to publish or upload | [core/what-a-reader-misses.md](core/what-a-reader-misses.md), [core/shared-books-and-uploading.md](core/shared-books-and-uploading.md) |
-
-Open one of these only when the request is that job:
-
-| Skill | The person wants |
-| --- | --- |
-| [remove-empty-panes](skills/remove-empty-panes/SKILL.md) | the blank strips or empty boxes gone from their pages |
-| [big-book](skills/big-book/SKILL.md) | a big book, or a paper version of a book made for phones |
-| [black-and-white](skills/black-and-white/SKILL.md) | a black and white version of a color book, for printing or copying |
+To look something up: [the files of a book](format/README.md), and [how to judge pictures of pages](core/looking-at-pages.md). For a job that is big, that you can do only in part, or that ends in questions, read [core/talking-with-the-person.md](core/talking-with-the-person.md).

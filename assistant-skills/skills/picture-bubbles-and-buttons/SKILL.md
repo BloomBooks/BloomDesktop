@@ -1,8 +1,13 @@
+---
+name: picture-bubbles-and-buttons
+description: "Add, change, color, move or remove what lies on a picture in a Bloom book: speech bubbles and their tails, captions, labels, videos, buttons that lead to a page or another book, a contents page of books. Also for which thing lies in front."
+---
+
 # Bubbles, captions, videos and buttons on a picture
 
 A picture on a page is on a `.bloom-canvas`. What lies over the picture is in elements with the class `bloom-canvas-element`, directly
 in that canvas. The one with `bloom-backgroundImage` is the main picture and comes first. The drawing of the bubbles,
-`svg.comical-generated`, comes last. The rest of the structure is in [canvas.md](canvas.md).
+`svg.comical-generated`, comes last.
 
 - `style` on an element is its place and size in pixels.
 - `data-bubble` is JSON with backquotes in place of quotes. It says what bubble to draw, its colors and its tails.
@@ -45,7 +50,8 @@ other pictures of the page show only the words. Do not draw it yourself. For a s
   and the midpoint on it too, about halfway between the edge of the balloon and the tip. In the example, the middle of the box is at 95, 40
   and the mouth at 165, 180. For a bend, move the midpoint a little to one side. The tail then points in the direction of its last
   stretch, from the midpoint to the tip and turned a little further, so move the tip until the dashed line goes to the mouth again.
-- **A caption**, a box without a tail: `{`version`:`1.0`,`style`:`caption`,`tails`:[],`level`:3,`backgroundColors`:[`#FFFFFF`,`#DFB28B`],`shadowOffset`:5}`.
+- **A caption**, a box without a tail: `{`version`:`1.0`,`style`:`caption`,`tails`:[],`level`:3,`backgroundColors`:[`#RRGGBB`,`#RRGGBB`],`shadowOffset`:5}`. With two
+  colors, the first turns into the second from top to bottom. With one, the box is plain.
 - The other styles are `thought`, `pointedArcs` (an exclamation), `ellipse`, `circle`, `rectangle` and `none` (only the words).
 - **Each has its own `level`**, one higher than the last. Bloom takes two with the same level for parts of one bubble.
 - **Two joined bubbles**, for one speaker who says two things: both have the same `level`; the first has also `order`:1 and
@@ -67,7 +73,7 @@ other pictures of the page show only the words. Do not draw it yourself. For a s
 - **What comes later in the `.bloom-canvas` lies in front.** To bring an element to the front, move it to the end (before the
   drawing), with the highest `level`; to send it back, put it right after the main picture. Then have Bloom finish the book.
 - **To make a picture that lies on the canvas the main picture**, delete its element and put the picture in as in "Changing a
-  picture" in [canvas.md](canvas.md), for another shape.
+  picture" in the skill [pictures](../pictures/SKILL.md), for another shape.
 
 ## Videos, buttons and books on a canvas
 
@@ -91,7 +97,3 @@ Each is a `.bloom-canvas-element` like a picture, with style `none` and a `level
 
 Buttons work only on screens. A link to another book works where that book is too: on bloomlibrary.org, or in an app
 that holds both. These need a Pro subscription, like bubbles.
-
-## See also
-
-[canvas.md](canvas.md), [translation-groups.md](translation-groups.md), [styles.md](styles.md).
