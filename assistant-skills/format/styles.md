@@ -41,6 +41,7 @@ do nothing.
 
    A size in the rule for a language wins over the one for the style. So when you change sizes, **look for both**.
 3. **Every value has `!important`**, as Bloom writes it.
+   On a game page, take a color from the page's theme, not a fixed one: see "Sounds and colors" in [games.md](games.md).
 4. **The color that follows the reading** is in three rules, without `!important`. Give all three the same body, such as
    `{ background-color: rgb(255, 230, 0); color: rgb(0, 0, 0); }`: `.X-style span.ui-audioCurrent`,
    `.X-style span.ui-audioCurrent > span.ui-enableHighlight` and `.X-style.ui-audioCurrent p`.

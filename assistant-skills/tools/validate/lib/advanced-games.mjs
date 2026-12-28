@@ -14,6 +14,17 @@ const stringSettings = [
     "goToPageWhenFinished",
     "playRecordingAtTaskStart",
 ];
+// What the Game tool can show on a scripted page: the Theme menu, and the settings in GamePageAdvancedSettings.tsx.
+const whatScriptCanUse = new Set([
+    "theme",
+    "allowTriesPerTask",
+    "shuffleOptions",
+    "tryAgainKeepsPlayersWork",
+    "offerShowAnswer",
+    "keepPlayerOnPageUntilFinished",
+    "addScoreTo",
+    "goToPageWhenFinished",
+]);
 const isObject = (value) =>
     value !== null && typeof value === "object" && !Array.isArray(value);
 const positiveInteger = (value) => Number.isInteger(value) && value >= 1;
@@ -82,6 +93,11 @@ export function checkGameConfiguration(page, pageIds, add) {
                 );
         }
     }
+    for (const name of (page.attrs["data-game-script-uses"] ?? "").split(/\s+/))
+        if (name && !whatScriptCanUse.has(name))
+            say(
+                `data-game-script-uses names "${name}", which the Game Tool does not know, so it shows nothing for it. It knows ${[...whatScriptCanUse].join(", ")}.`,
+            );
     const rows = readJson(page, "data-game-tasks", add);
     if (rows === undefined) return;
     if (!page.attrs["data-game-script"])
@@ -108,6 +124,48 @@ export function checkGameConfiguration(page, pageIds, add) {
         }
     });
 }
+
+// The themes in Bloom's gamesThemes.less, for a book whose folder does not have Bloom's game stylesheet yet.
+export const builtInGameThemes = [
+    "arctic-dawn",
+    "blue-on-white",
+    "cherry-blossom",
+    "coral-reef",
+    "garden-path",
+    "pollinator",
+    "red-on-white",
+    "white-and-orange-on-blue",
+];
+
+/**
+ * Check that the theme of a page has a rule, in one of Bloom's themes or in `stylesheets`, the texts of those that the
+ * book uses.
+ */
+export function checkGameTheme(page, stylesheets, add) {
+    const names = [
+        ...[...page.classes]
+            .filter((name) => name.startsWith("game-theme-"))
+            .map((name) => name.slice("game-theme-".length)),
+        // When Bloom shows a page whose theme has no rule, it moves the name here and shows the page in blue.
+        page.attrs["data-missing-game-theme"],
+    ].filter(Boolean);
+    for (const name of new Set(names))
+        if (
+            !builtInGameThemes.includes(name) &&
+            !stylesheets.some((css) => hasThemeRule(css, name))
+        )
+            add(
+                "game/theme",
+                `No stylesheet of the book or its collection has a rule for this page's theme, "${name}".`,
+                page,
+            );
+}
+const hasThemeRule = (css, name) =>
+    [
+        ...css
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .matchAll(/\.game-theme-([\w-]+)[^{}]*\{/g),
+    ].some((match) => match[1] === name);
 
 /** Check the drag marks that control how many matching pieces a target can take. */
 export function checkTargetMarks(target, add) {

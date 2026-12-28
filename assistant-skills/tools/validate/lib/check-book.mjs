@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { readCollection } from "../../lib/books.mjs";
+import { checkGameTheme } from "./advanced-games.mjs";
 import { Findings, checkHtml, isPlaceholder } from "./check-html.mjs";
 import { parseStyle } from "./parse-html.mjs";
 
@@ -128,9 +129,42 @@ export const checkBook = (input, { htmlOnly = false } = {}) => {
     });
     if (htmlOnly) return { name, folder, htmlPath, findings: findings.list };
 
+    checkGameThemes(folder, book, findings);
     checkMedia(folder, book, findings);
     const instanceId = checkMetadata(folder, book, findings);
     return { name, folder, htmlPath, instanceId, findings: findings.list };
+};
+
+/** Check that a stylesheet that Bloom uses for the book has a rule for the theme of each page. */
+const checkGameThemes = (
+    folder,
+    { everything, inDataDiv, pageOf },
+    findings,
+) => {
+    const isLegacy = /"cssThemeName"\s*:\s*"legacy-5-6"/.test(
+        readIfThere(path.join(folder, "appearance.json")) ?? "",
+    );
+    // In a collection, Bloom uses the collection's own file instead of the copy in the book's folder.
+    const isInCollection = !!languagesOfCollection(path.dirname(folder));
+    const stylesheets = fs
+        .readdirSync(folder)
+        .filter(
+            (name) =>
+                /\.css$/i.test(name) &&
+                !(
+                    isInCollection &&
+                    /^customCollectionStyles\.css$/i.test(name)
+                ) &&
+                !(isLegacy && /^customBookStyles2\.css$/i.test(name)),
+        )
+        .map((name) => path.join(folder, name))
+        .concat(path.join(folder, "..", "customCollectionStyles.css"))
+        .map((file) => readIfThere(file) ?? "");
+    for (const el of everything)
+        if (el.has("bloom-page") && !inDataDiv.has(el))
+            checkGameTheme(el, stylesheets, (rule, message) =>
+                findings.add(rule, message, { el, page: pageOf(el) }),
+            );
 };
 
 /** The tags of the languages of the collection in a folder, or undefined when there is none. */

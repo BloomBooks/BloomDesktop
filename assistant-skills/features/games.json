@@ -250,13 +250,13 @@
                 "colorful buttons"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Theme](EditTab.Toolbox.Games.Theme)",
-            "stores": "a class such as game-theme-coral-reef on the page",
+            "stores": "a class such as game-theme-coral-reef on the page. A theme of one's own is a rule in customBookStyles2.css of the book or customCollectionStyles.css of the collection",
             "see": "format/games.md#sounds-and-colors",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2",
-            "note": "Among them are [Pollinator](EditTab.Toolbox.Games.Themes.pollinator) and [Coral Reef](EditTab.Toolbox.Games.Themes.coral-reef)."
+            "note": "Among them are [Pollinator](EditTab.Toolbox.Games.Themes.pollinator) and [Coral Reef](EditTab.Toolbox.Games.Themes.coral-reef). The pencil beside the menu, [Edit theme colors](EditTab.Toolbox.Games.EditThemeColors), changes the colors of a theme that the person or you made. For a copy of one of Bloom's own: [Customize…](EditTab.Toolbox.Games.CustomizeTheme) in the menu."
         },
         {
             "id": "game-items",

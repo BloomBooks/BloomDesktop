@@ -422,8 +422,15 @@ export const RULES = [
         id: "game/configuration",
         severity: "warning",
         page: "games.md",
-        rule: "Page settings are a JSON object. Tries are positive integers, switches are booleans and a destination names a page. A scripted page may supply a non-empty array of task objects with named values.",
-        why: "Malformed settings or tasks can prevent play or send readers to the wrong page.",
+        rule: "Page settings are a JSON object. Tries are positive integers, switches are booleans and a destination names a page. A scripted page may supply a non-empty array of task objects with named values. `data-game-script-uses` has only names that the Game Tool knows.",
+        why: "Malformed settings or tasks can prevent play or send readers to the wrong page. A choice that the Game Tool does not know does not show there.",
+    },
+    {
+        id: "game/theme",
+        severity: "warning",
+        page: "games.md",
+        rule: "The `game-theme-…` class of a page is one of Bloom's themes, or has a rule in a stylesheet that the book uses. With `legacy-5-6`, Bloom does not use `customBookStyles2.css`.",
+        why: "Otherwise the page loses its colors: it shows in blue or black on white.",
     },
     {
         id: "game/script-file",

@@ -94,11 +94,12 @@ pictures, text and videos of their own, so find elements by role and read their 
 
 On a scripted page the Game Tool hides the theme and the play options, because the script may ignore them. Name the ones that
 do work in `data-game-script-uses` on the page div, with spaces between: `theme` when the game takes its colors from the
-page's theme, and the names of settings, such as `data-game-script-uses="theme allowTriesPerTask"`. The settings that the tool
+page's theme, as a new game should (["Sounds and colors"](#sounds-and-colors)), and the names of settings, such as `data-game-script-uses="theme allowTriesPerTask"`. The settings that the tool
 can show are `allowTriesPerTask`, `shuffleOptions`, `tryAgainKeepsPlayersWork`, `offerShowAnswer`,
 `keepPlayerOnPageUntilFinished`, `addScoreTo` and `goToPageWhenFinished`.
 
-The page div's `data-game-script="activity.js"` names an **ES module beside the book's .htm file**. The player
+The page div's `data-game-script="activity.js"` names an **ES module beside the book's .htm file**. Give the files that you make
+yourself (scripts, pictures, sounds) simple names of a-z, 0-9 and hyphens. Leave the names of files that are there already. The player
 loads it when play starts. For a game that judges a tap immediately, set `data-game-settings='{"showCheckButton":false,"offerShowAnswer":false}'`
 on the same page. This example finishes when the reader taps a piece marked with the role "finish":
 
@@ -133,10 +134,53 @@ Play again control when the page finishes. Test the starting state, an intermedi
 
 ## Sounds and colors
 
-- `data-correct-sound` and `data-wrong-sound` on the page name files in `audio/`; `none` is silence. Bloom's own are in the folder
+- **Sounds**: `data-correct-sound` and `data-wrong-sound` on the page name files in `audio/`; `none` is silence. Bloom's own are in the folder
   `browser\sounds` of its program folder: copy the file. The quiz and the two choosing games play a standard sound when they have none.
-- The class `game-theme-…` on the page gives the colors: `blue-on-white` (the usual one), `red-on-white`, `white-and-orange-on-blue`,
-  `arctic-dawn`, `cherry-blossom`, `coral-reef`, `garden-path`, `pollinator`. Take the old one off. Only pages with Bloom's game styles have them.
+- **Colors** come from the page's theme, its one class `game-theme-…`. The person can choose another theme in the Theme menu of the
+  Game Tool. A page with a script shows that menu only when `data-game-script-uses` lists `theme`.
+
+**Take a theme of Bloom's own when one fits**: `blue-on-white` (the usual one), `red-on-white`, `white-and-orange-on-blue`,
+`arctic-dawn` (white on dark blue, with pink), `cherry-blossom`, `coral-reef` (white on teal), `garden-path`, `pollinator`. Take the old class off, and the attribute `data-missing-game-theme` if the page has it.
+
+**Otherwise make a theme for the game.** The person can then change its colors with the pencil beside the Theme menu. Put one rule in
+`customBookStyles2.css` in the book folder, after what is there (make the file if there is none), and the class
+`game-theme-night-sky` on the page:
+
+```css
+.bloom-page.game-theme-night-sky {
+    --game-primary-color: #fff6cf;
+    --game-secondary-color: #16264f;
+    --game-control-button-bg-color: #4a68ad;
+    --game-button-correct-bg-color: #4a68ad;
+    --game-button-correct-color: #ffffff;
+}
+```
+
+- **The name** is short, plain English, of a-z, 0-9 and hyphens. The menu shows this one as "Night Sky". Do not use the name of one of Bloom's themes.
+- **In the rule**, write only lines like these: no comments, no braces and no `!important`, or the pencil cannot change it.
+- **A book with the look `legacy-5-6`** does not use this file, so take one of Bloom's themes there.
+
+Always set the first two variables. The others follow them, so set one only to make it differ:
+
+| Variable | What it colors | What follows it |
+| --- | --- | --- |
+| `--game-primary-color` | nothing by itself | `--game-text-color` (words on the page, and the page number), `--game-header-bg-color`, `--game-draggable-bg-color` (pieces to drag, and through it `--game-draggable-target-outline-color`), `--game-button-text-color` and `--game-button-outline-color` (answers to choose), `--game-control-button-bg-color` (Check, Try Again, Show Answer, Next, Play again), `--game-button-correct-bg-color` (a right answer) |
+| `--game-secondary-color` | nothing by itself | `--game-page-bg-color`, `--game-header-color` (words in the header), `--game-draggable-color` (words on a piece), `--game-button-bg-color`, `--game-button-correct-color` (words on a right answer, and on Next and Play again) |
+
+**Every color needs enough contrast with the one behind it**, at least 4.5 to 1 for words: text with the page, header words with the header,
+the words on a piece with the piece. The pictures on Check, Try Again and Show Answer are always white, but the words on Next and Play again
+follow the theme. So a theme with a pale primary color needs all three button lines above:
+a darker color behind both kinds of button, and white words.
+
+**Words follow the theme only when their style does.** Bloom's own styles do: `GameHeader-style`, `GameText…-style` and
+`GameAnswer-style`. Words in any other style are black on every theme. So give a style of your own its color from the theme:
+`.MoonTitle-style { color: var(--game-text-color) !important; }` in `userModifiedStyles`. Leave the color out of a style for words on a piece
+to drag (`draggable-text`): they take the right one by themselves. Do the same for each part that you color with CSS, also
+in a script: `background-color: var(--game-button-bg-color)`. Do not write a fixed color for these, because the Theme menu could not change it.
+**A fixed color is right only where a theme cannot reach**, such as inside a picture, also an SVG file.
+
+**A picture that covers the page hides the theme's background.** For a sky with stars, draw only the stars, on a transparent ground, and let the
+theme color the sky.
 
 ## A widget: an activity from another program
 

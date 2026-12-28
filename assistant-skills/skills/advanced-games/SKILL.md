@@ -17,6 +17,9 @@ Start with the person's book, the usual snapshot and the [game page format](../.
 
 ## Page and task setup
 
+Take the game's colors from a theme, one of Bloom's or a new one for this game, and list `theme` in `data-game-script-uses`. The person can then
+change the colors in the Game Tool. How: ["Sounds and colors"](../../format/games.md#sounds-and-colors).
+
 Add the chosen template with `tools/pages/add-page.mjs`. Keep its authored parts in the canvas, including its controls. Put instructions and feedback in translation groups. Mark the elements the script needs with `data-game-role`; find them within the current page. On the Correct and Wrong tabs, leave enough space to see what the reader just did.
 
 Use an object for `data-game-settings`, for example `{"allowTriesPerTask":2,"offerShowAnswer":false}`. Use JSON booleans and numbers. Optional switches include `tryAgainKeepsPlayersWork`, `keepPlayerOnPageUntilFinished` and `shuffleOptions`. Set a script's `showCheckButton` to match the interaction. Include a general setting such as `offerShowAnswer` to get the finished-page controls.

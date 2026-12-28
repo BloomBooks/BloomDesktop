@@ -8,6 +8,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { booksInCollection, checkBook, fileOfSrc } from "./lib/check-book.mjs";
+import { builtInGameThemes } from "./lib/advanced-games.mjs";
 import { checkHtml, textChecksums } from "./lib/check-html.mjs";
 import { parseHtml, parseStyle } from "./lib/parse-html.mjs";
 import { RULES } from "./lib/rules.mjs";
@@ -1116,6 +1117,102 @@ describe("canvases", () => {
         ["game/configuration"],
         configured(`data-game-settings='{"showCheckButon":false}'`),
     );
+    breaks(
+        "what the script uses",
+        [],
+        configured(script + ' data-game-script-uses="theme allowTriesPerTask"'),
+        moduleFiles,
+    );
+    breaks(
+        "misspelled name of what the script uses",
+        ["game/configuration"],
+        configured(script + ' data-game-script-uses="themes"'),
+        moduleFiles,
+    );
+    // A page with a theme of its own, and where its rule is.
+    const themed = game(drag, thing("tool"), "game-theme-night-sky").replace(
+        "data-activity",
+        `${script} data-activity`,
+    );
+    const themeRule = (name) =>
+        `.bloom-page.game-theme-${name} { --game-primary-color: white; }`;
+    const withRuleIn = (file, css = themeRule("night-sky")) => ({
+        ...moduleFiles,
+        [file]: css,
+    });
+    breaks(
+        "a theme of Bloom's own",
+        [],
+        change(themed, ["night-sky", "coral-reef"]),
+        moduleFiles,
+    );
+    breaks(
+        "a theme with a rule in the book",
+        [],
+        themed,
+        withRuleIn("customBookStyles2.css"),
+    );
+    breaks("a theme without a rule", ["game/theme"], themed, moduleFiles);
+    breaks(
+        "a theme whose rule has a longer name, or is in a comment",
+        ["game/theme"],
+        themed,
+        withRuleIn(
+            "customBookStyles2.css",
+            `/* ${themeRule("night-sky")} */ ${themeRule("night-sky-2")}`,
+        ),
+    );
+    breaks(
+        "a theme that Bloom has replaced because it had no rule",
+        ["game/theme"],
+        change(themed, [
+            'game-theme-night-sky"',
+            'game-theme-blue-on-white" data-missing-game-theme="night-sky"',
+        ]),
+        moduleFiles,
+    );
+    breaks(
+        "a theme in a stylesheet that the old look does not use",
+        ["game/theme"],
+        themed,
+        {
+            ...withRuleIn("customBookStyles2.css"),
+            "appearance.json": '{"cssThemeName":"legacy-5-6"}',
+        },
+    );
+    test("game/theme: the collection's stylesheet counts, and not the book's old copy of it", () => {
+        const parent = fs.mkdtempSync(path.join(scratch, "themes-"));
+        fs.writeFileSync(path.join(parent, "x.bloomCollection"), kSettings);
+        const book = makeBook(
+            themed,
+            withRuleIn("customCollectionStyles.css"),
+            "Book",
+            parent,
+        );
+        const themeFindings = () =>
+            checkBook(book).findings.filter((f) => f.rule === "game/theme");
+        assert.equal(themeFindings().length, 1);
+        fs.writeFileSync(
+            path.join(parent, "customCollectionStyles.css"),
+            themeRule("night-sky"),
+        );
+        assert.equal(themeFindings().length, 0);
+    });
+    test("Bloom's own game themes are those that the validator knows", () => {
+        const less = fs.readFileSync(
+            path.join(
+                here,
+                "../../../src/content/templates/template books/Games/gamesThemes.less",
+            ),
+            "utf8",
+        );
+        assert.deepEqual(
+            [...less.matchAll(/^\.bloom-page\.game-theme-([\w-]+)/gm)]
+                .map((match) => match[1])
+                .sort(),
+            builtInGameThemes,
+        );
+    });
     const bucket = (holds, count) =>
         `<div data-target-of="a" data-target-holds="${holds}" data-target-count="${count}"></div>`;
     breaks(
