@@ -45,6 +45,42 @@ namespace Bloom.AiChat
 
         /// <summary>When the period ends, in milliseconds since 1970 as JavaScript has it.</summary>
         public long? resetsAt;
+
+        /// <summary>The smallest difference that percentUsed can show: 0.1, or 1 if the service gives whole numbers.</summary>
+        [JsonIgnore]
+        public double Step = 1;
+
+        private const int kMinutesInWeek = 7 * 24 * 60;
+
+        // The services do not give the end of the same week as exactly the same time.
+        private const long kSameTime = 60 * 60 * 1000;
+
+        /// <summary>
+        /// Say how much of the person's week was used between two answers, such as "1.3%", or "&lt;0.1%" if it is less than the
+        /// service can tell. Null if they do not tell that, as when there is no limit for a week, or when it has started over.
+        /// </summary>
+        internal static string DescribeUseOfWeek(
+            List<AiUsageLimit> before,
+            List<AiUsageLimit> after
+        )
+        {
+            var from = before.Find(l => l.minutes == kMinutesInWeek);
+            var to = after.Find(l => l.minutes == kMinutesInWeek);
+            if (from?.resetsAt == null || to?.resetsAt == null)
+                return null;
+            if (Math.Abs(to.resetsAt.Value - from.resetsAt.Value) > kSameTime)
+                return null;
+            var step = Math.Min(from.Step, to.Step);
+            var steps = Math.Round((to.percentUsed - from.percentUsed) / step);
+            if (steps < 0)
+                return null;
+            var used = steps * step;
+            return (steps == 0 ? "<" + Format(step) : Format(used)) + "%";
+        }
+
+        // With at most two digits.
+        private static string Format(double percent) =>
+            percent.ToString(percent < 9.95 ? "0.#" : "0", UserCulture.Current);
     }
 
     /// <summary>
@@ -96,7 +132,8 @@ namespace Bloom.AiChat
         void OnNoGoodModel(AiAssistant from);
 
         /// <summary>The answer to AskForUsage. Empty for an account that has no such limits.</summary>
-        void OnUsage(AiAssistant from, List<AiUsageLimit> limits);
+        /// <param name="question">what AskForUsage got</param>
+        void OnUsage(AiAssistant from, List<AiUsageLimit> limits, int question = 0);
 
         /// <summary>The answer to AskForUsage for an AI that the person pays by use through OpenRouter.</summary>
         void OnCredit(AiAssistant from, OpenRouterCredit credit);
@@ -326,10 +363,12 @@ namespace Bloom.AiChat
         public abstract void Interrupt();
 
         /// <summary>
-        /// Ask how much of the person's plan is used, which costs nothing. OnUsage gets the answer. Call it only when the
-        /// program is ready, and not while it works on a message.
+        /// Ask how much of the person's plan is used, which costs nothing. OnUsage gets the answer, if there is one. Call it
+        /// only when the program is ready, and not while it works on a message.
         /// </summary>
-        public abstract void AskForUsage();
+        /// <param name="question">A number for OnUsage, which tells what the answer is for. With 0, the answer can be some
+        /// minutes old.</param>
+        public abstract void AskForUsage(int question = 0);
 
         /// <summary>Answer what OnPermissionNeeded asked.</summary>
         public abstract void AnswerPermission(string permissionId, bool allow);

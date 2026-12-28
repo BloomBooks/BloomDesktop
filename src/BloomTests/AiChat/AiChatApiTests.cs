@@ -75,7 +75,16 @@ namespace BloomTests.AiChat
 
             public override void Interrupt() => Asked.Add("interrupt");
 
-            public override void AskForUsage() => Asked.Add("usage");
+            // What the questions about usage are, which the chat does not wait for.
+            public readonly List<int> UsageQuestions = new List<int>();
+
+            public override void AskForUsage(int question = 0)
+            {
+                if (question == 0)
+                    Asked.Add("usage");
+                else
+                    UsageQuestions.Add(question);
+            }
 
             public override void AnswerPermission(string permissionId, bool allow) =>
                 Asked.Add($"answer {permissionId} {allow}");
@@ -1836,6 +1845,128 @@ namespace BloomTests.AiChat
             );
 
             Assert.That(_assistant.Asked.Last().Contains("pressed Undo"), Is.EqualTo(!newChat));
+        }
+
+        private void TellUsage(int question, double percent) =>
+            _api.OnUsage(
+                _assistant,
+                new List<AiUsageLimit>
+                {
+                    new AiUsageLimit
+                    {
+                        minutes = 7 * 24 * 60,
+                        percentUsed = percent,
+                        Step = 0.1,
+                        resetsAt = 1798154400000,
+                    },
+                },
+                question
+            );
+
+        private void AnswerAs(string id)
+        {
+            _api.OnText(_assistant, id, "Done");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+        }
+
+        private async Task<string[]> GetUseOfWeek() =>
+            (await GetMessages())
+                .Where(m => (string)m["kind"] == "assistant")
+                .Select(m => (string)m["usedOfWeek"])
+                .ToArray();
+
+        [Test]
+        public async Task UseOfWeek_IsWhatThatRequestTook_AlsoWithAnotherWaiting()
+        {
+            LetProgramStart();
+            await Ask("one");
+            TellUsage(1, 10);
+            await Ask("two");
+            AnswerAs("a");
+            // The second has begun, so there are two questions: for the end of the first, and for the second.
+            Assert.That(_assistant.UsageQuestions, Is.EqualTo(new[] { 1, 2, 3 }));
+            TellUsage(3, 11.5);
+            TellUsage(2, 11.5);
+            AnswerAs("b");
+            Assert.That(await GetUseOfWeek(), Is.EqualTo(new[] { "1.5%", null }));
+            TellUsage(4, 11.9);
+            Assert.That(await GetUseOfWeek(), Is.EqualTo(new[] { "1.5%", "0.4%" }));
+        }
+
+        [TestCase(true, TestName = "UseOfWeek_AiSpokeBeforeWeKnewTheUsage_IsUnknown")]
+        [TestCase(false, TestName = "UseOfWeek_UsageTookTooLong_IsUnknown")]
+        public async Task UseOfWeek_IsUnknown(bool aiSpoke)
+        {
+            LetProgramStart();
+            await Ask("one");
+            if (aiSpoke)
+                _api.OnText(_assistant, "a", "I am reading");
+            else
+                _api.TimeForUsage = TimeSpan.Zero;
+            TellUsage(1, 10);
+            _assistant.Asked.Clear();
+            AnswerAs("a");
+            Assert.That(_assistant.UsageQuestions, Is.EqualTo(new[] { 1 }));
+            Assert.That(_assistant.Asked, Is.EqualTo(new[] { "usage" }), "for the bar");
+            Assert.That(await GetUseOfWeek(), Is.EqualTo(new string[] { null }));
+        }
+
+        [Test]
+        public async Task UseOfWeek_AnswerTookTooLong_CountsOnlyIfNoOtherRequestHasBegun()
+        {
+            LetProgramStart();
+            await Ask("one");
+            TellUsage(1, 10);
+            AnswerAs("a");
+            await Ask("two");
+            TellUsage(3, 11);
+            _api.TimeForUsage = TimeSpan.Zero;
+            TellUsage(2, 12);
+            AnswerAs("b");
+            TellUsage(4, 12);
+            Assert.That(await GetUseOfWeek(), Is.EqualTo(new[] { null, "1%" }));
+        }
+
+        [Test]
+        public Task UseOfWeek_IsStillThereAfterARestart() =>
+            WithSavedChats(async collection =>
+            {
+                await Ask("one");
+                TellUsage(1, 10);
+                AnswerAs("a");
+                TellUsage(2, 11);
+                await RestartBloom(collection);
+                Assert.That(await GetUseOfWeek(), Is.EqualTo(new[] { "1%" }));
+            });
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task SaveTranscript_IsNamedForTheChat_AndSavedUnlessThePersonCancels(
+            bool cancels
+        )
+        {
+            await Ask("What is 1/2?");
+            using var folder = new TemporaryFolder("AiChatApiTests_Transcript");
+            var saved = folder.Combine("saved.html");
+            string suggested = null;
+            _api.ChooseFileToSave = path =>
+            {
+                suggested = path;
+                return cancels ? null : saved;
+            };
+            await Post("saveTranscript", new { html = "<p>½</p>" });
+            Assert.That(
+                suggested,
+                Is.EqualTo(
+                    Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                        "What is 1 2.html"
+                    )
+                )
+            );
+            Assert.That(File.Exists(saved), Is.EqualTo(!cancels));
+            if (!cancels)
+                Assert.That(File.ReadAllText(saved), Is.EqualTo("<p>½</p>"));
         }
 
         /// <summary>Note what the sidebar gets, in place of sending it.</summary>

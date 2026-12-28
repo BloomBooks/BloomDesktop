@@ -415,6 +415,8 @@ readline.createInterface({{ input: process.stdin }}).on(""line"", (line) => repl
             var first = await gemini.AskForUsage();
             Assert.That(first["run"], Is.Not.Null, "sanity check");
             Assert.That(await gemini.AskForUsage(), Is.SameAs(first));
+            Assert.That(await gemini.AskForUsage(mustBeNew: true), Is.Not.SameAs(first));
+            first = await gemini.AskForUsage();
             gemini.TimeBetweenUsage = TimeSpan.Zero;
             Assert.That(await gemini.AskForUsage(), Is.Not.SameAs(first));
         }

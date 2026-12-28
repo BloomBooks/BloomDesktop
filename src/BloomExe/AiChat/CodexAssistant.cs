@@ -14,6 +14,10 @@ namespace Bloom.AiChat
         private const int kStartThreadRequest = 1;
         private const int kListModelsRequest = 2;
         private const int kUsageRequest = 3;
+
+        // What the number of the question for AskForUsage adds to kUsageRequest, once for each. No other request has so large
+        // an id.
+        private const int kPerUsageQuestion = 1_000_000;
         private const int kAccountRequest = 4;
         private const int kInterruptRequest = 5;
         private int _lastRequestId = kInterruptRequest;
@@ -174,8 +178,12 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        public override void AskForUsage() =>
-            Request(kUsageRequest, "account/rateLimits/read", new JObject());
+        public override void AskForUsage(int question = 0) =>
+            Request(
+                kUsageRequest + question * kPerUsageQuestion,
+                "account/rateLimits/read",
+                new JObject()
+            );
 
         /// <inheritdoc />
         public override void AnswerPermission(string permissionId, bool allow)
@@ -195,7 +203,7 @@ namespace Bloom.AiChat
         {
             // An account that pays by use has no limits to tell us.
             // And Codex refuses to stop a turn that has just ended, which it has told us then. The next can be underway.
-            if (id is kUsageRequest or kInterruptRequest)
+            if (id % kPerUsageQuestion is kUsageRequest or kInterruptRequest)
                 return;
             // Such as without the internet. Then we do not keep the person from trying.
             if (id == kAccountRequest)
@@ -212,7 +220,7 @@ namespace Bloom.AiChat
 
         protected override void HandleResult(int id, JObject result)
         {
-            switch (id)
+            switch (id % kPerUsageQuestion)
             {
                 case kInitializeRequest:
                     Notify("initialized");
@@ -248,7 +256,8 @@ namespace Bloom.AiChat
                                 percentUsed = (double)limit["usedPercent"],
                                 resetsAt = (long?)limit["resetsAt"] * 1000,
                             })
-                            .ToList()
+                            .ToList(),
+                        id / kPerUsageQuestion
                     );
                     break;
                 case kStartThreadRequest:

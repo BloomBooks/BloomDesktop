@@ -169,13 +169,15 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        public override void AskForUsage() =>
+        public override void AskForUsage(int question = 0) =>
             Task.Run(async () =>
             {
                 try
                 {
-                    var usage = await ((GeminiProgram)Program).AskForUsage();
-                    Listener.OnUsage(this, ReadUsage(usage));
+                    var usage = await ((GeminiProgram)Program).AskForUsage(
+                        mustBeNew: question != 0
+                    );
+                    Listener.OnUsage(this, ReadUsage(usage), question);
                 }
                 catch (Exception e)
                 {
@@ -201,6 +203,7 @@ namespace Bloom.AiChat
                 {
                     minutes = GetMinutes((string)bucket["window"]),
                     percentUsed = 100 * (1 - (double)bucket["remaining_fraction"]),
+                    Step = HasTenthsOfPercent((double)bucket["remaining_fraction"]) ? 0.1 : 1,
                     resetsAt = bucket["reset_time"] is { Type: not JTokenType.Null } reset
                         ? new DateTimeOffset((DateTime)reset).ToUnixTimeMilliseconds()
                         : null,
@@ -208,6 +211,10 @@ namespace Bloom.AiChat
                 .Where(limit => limit.minutes > 0)
                 .ToList();
         }
+
+        // Google does not say how exact its numbers are.
+        private static bool HasTenthsOfPercent(double fraction) =>
+            Math.Abs(fraction - Math.Round(fraction, 2)) > 0.0001;
 
         // Google documents a limit for a week, and for the paid plans another for five hours.
         private static int GetMinutes(string window)

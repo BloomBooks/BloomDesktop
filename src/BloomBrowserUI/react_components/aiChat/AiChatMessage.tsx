@@ -31,6 +31,14 @@ const markdown = new MarkdownIt({ breaks: true, linkify: true });
 // other link shows as the text that the AI wrote. (Bloom refuses to open one too: ExternalLinkController.MayOpen.)
 markdown.validateLink = (url: string) => /^(https?|mailto):/i.test(url);
 
+export const renderMarkdown = (text: string): string => markdown.render(text);
+
+export const describeAnswer = (answer: IAiChatMessage["answer"]): string =>
+    answer === "allowed" ? "You allowed this" : "You did not allow this";
+
+export const describeProblem = (message: IAiChatMessage): string =>
+    message.text || "The AI program stopped.";
+
 // One thing in the conversation, without the avatar beside it.
 //
 // Memoized, because the conversation changes with every few words that the AI says, and working out the
@@ -126,7 +134,7 @@ export const AiChatMessage = React.memo<{
                         overflow-wrap: anywhere;
                     `}
                 >
-                    {message.text || "The AI program stopped."}
+                    {describeProblem(message)}
                     {props.canStartAgain && (
                         <div>
                             <Button size="small" onClick={() => openChat()}>
@@ -213,7 +221,7 @@ const Words: React.FunctionComponent<{ text: string }> = (props) => (
             e.preventDefault();
             postString("link", link.href);
         }}
-        dangerouslySetInnerHTML={{ __html: markdown.render(props.text) }}
+        dangerouslySetInnerHTML={{ __html: renderMarkdown(props.text) }}
     />
 );
 
@@ -361,7 +369,7 @@ const kChosenFace = "#f2c94c";
 const Feedback: React.FunctionComponent<{ message: IAiChatMessage }> = (
     props,
 ) => {
-    const { id, feedback } = props.message;
+    const { id, feedback, usedOfWeek } = props.message;
     const [asking, setAsking] = React.useState(false);
 
     const makeButton = (
@@ -398,6 +406,7 @@ const Feedback: React.FunctionComponent<{ message: IAiChatMessage }> = (
         <>
             <div
                 css={css`
+                    align-self: stretch;
                     display: flex;
                     gap: 4px;
                     margin-top: -3px;
@@ -413,6 +422,20 @@ const Feedback: React.FunctionComponent<{ message: IAiChatMessage }> = (
                     "sad",
                     "This did not help",
                     <SentimentVeryDissatisfiedIcon />,
+                )}
+                {usedOfWeek && (
+                    <div
+                        data-testid="ai-chat-used-of-week"
+                        title="How much of your plan’s weekly limit this took. It includes anything else that you did with the same plan at the same time."
+                        css={css`
+                            margin-left: auto;
+                            align-self: center;
+                            color: ${kChatQuietText};
+                            font-size: 12px;
+                        `}
+                    >
+                        {usedOfWeek} of week
+                    </div>
                 )}
             </div>
             {asking && (
@@ -526,9 +549,7 @@ const Permission: React.FunctionComponent<{ message: IAiChatMessage }> = (
                         font-size: 12px;
                     `}
                 >
-                    {props.message.answer === "allowed"
-                        ? "You allowed this"
-                        : "You did not allow this"}
+                    {describeAnswer(props.message.answer)}
                 </div>
             )}
         </div>

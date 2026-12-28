@@ -27,6 +27,12 @@ namespace Bloom.AiChat
         /// </summary>
         public string feedback;
 
+        /// <summary>
+        /// For the answer to a request: how much of the person's plan for a week it used, such as "1.3%". Null if we do not
+        /// know. See AiUsageLimit.DescribeUseOfWeek.
+        /// </summary>
+        public string usedOfWeek;
+
         /// <summary>For kind "permission": what exactly it would do, such as a command.</summary>
         public string details;
 
