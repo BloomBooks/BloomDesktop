@@ -127,7 +127,7 @@ edited the book since, ask which version they want. "Undoing" in [core/working-s
 | fonts, sizes, alignment; margins, colors of pages and cover | [styles](format/styles.md); [appearance](format/appearance.md) |
 | a picture: replace, crop, motion; its file, credit, or AI | [canvas](format/canvas.md); [pictures-and-sound](core/pictures-and-sound.md) |
 | bubbles, captions, videos, buttons on a picture | [canvas-elements](format/canvas-elements.md) |
-| a game or quiz | [games](format/games.md) |
+| a game, a quiz, or a widget (an activity made in another program) | [games](format/games.md) |
 | adding, copying or deleting a page | [adding-a-page](format/adding-a-page.md) |
 | how a page is divided; a table | [origami](format/origami.md); [tables](format/tables.md) |
 | the cover, title or credits page | [xmatter](format/xmatter.md) |
