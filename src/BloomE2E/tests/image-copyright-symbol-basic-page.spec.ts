@@ -29,7 +29,11 @@ import {
     pictureCanvasOf,
 } from "../helpers/canvasElements";
 import { setCopyrightHolder } from "../helpers/copyrightAndLicense";
-import { chooseImageFile, FIRST_IMAGE } from "../helpers/images";
+import {
+    chooseImageFile,
+    expectPictureCopyright,
+    FIRST_IMAGE,
+} from "../helpers/images";
 import { realClick } from "../helpers/realClick";
 import {
     getCurrentUiLanguageTag,
@@ -153,13 +157,11 @@ test("a Basic Text & Image picture's information button changes from the missing
                 imageInfoButton(page, pictureCanvasOf(picture(page))),
             );
             await setCopyrightHolder(page, kHolder);
-            await expect
-                .poll(async () => getPictureCopyright(page), {
-                    timeout: slowed(30000),
-                    message:
-                        "OK in the dialog opened from the button did not put the copyright on the picture.",
-                })
-                .toContain(kHolder);
+            await expectPictureCopyright(
+                picture(page),
+                kHolder,
+                "OK in the dialog opened from the button did not put the copyright on the picture.",
+            );
         },
     );
 
