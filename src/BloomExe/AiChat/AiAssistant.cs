@@ -56,8 +56,8 @@ namespace Bloom.AiChat
         private const long kSameTime = 60 * 60 * 1000;
 
         /// <summary>
-        /// Say how much of the person's week was used between two answers, such as "1.3%", or "&lt;0.1%" if it is less than the
-        /// service can tell. Null if they do not tell that, as when there is no limit for a week, or when it has started over.
+        /// Say how much of the person's week was used between two answers, such as "1.3%". Less than 1% is in thousandths if the
+        /// service tells that much, such as "4/1000", since a small fraction of a percent says little to people. Null if they do not tell that, as when there is no limit for a week, or when it has started over.
         /// </summary>
         internal static string DescribeUseOfWeek(
             List<AiUsageLimit> before,
@@ -75,12 +75,13 @@ namespace Bloom.AiChat
             if (steps < 0)
                 return null;
             var used = steps * step;
-            return (steps == 0 ? "<" + Format(step) : Format(used)) + "%";
+            if (steps == 0)
+                return step < 1 ? "less than 1/1000" : "less than 1%";
+            if (used < 0.95)
+                return $"{used * 10:0}/1000";
+            // With at most two digits.
+            return used.ToString(used < 9.95 ? "0.#" : "0", UserCulture.Current) + "%";
         }
-
-        // With at most two digits.
-        private static string Format(double percent) =>
-            percent.ToString(percent < 9.95 ? "0.#" : "0", UserCulture.Current);
     }
 
     /// <summary>

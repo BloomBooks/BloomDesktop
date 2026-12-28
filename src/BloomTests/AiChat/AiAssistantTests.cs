@@ -672,13 +672,15 @@ namespace BloomTests.AiChat
 
         // Claude tells tenths of a percent, and ChatGPT whole ones.
         [TestCase(60.5, 61.8, 0.1, "1.3%")]
-        [TestCase(60.5, 60.9, 0.1, "0.4%")]
+        [TestCase(60.5, 60.9, 0.1, "4/1000")]
+        [TestCase(60.5, 61.4, 0.1, "9/1000")]
+        [TestCase(60.5, 61.5, 0.1, "1%")]
         [TestCase(60.5, 62.5, 0.1, "2%")]
         [TestCase(10.1, 22.5, 0.1, "12%")]
         [TestCase(0, 9.96, 0.1, "10%")]
-        [TestCase(60.5, 60.5, 0.1, "<0.1%")]
+        [TestCase(60.5, 60.5, 0.1, "less than 1/1000")]
         [TestCase(22, 25, 1, "3%")]
-        [TestCase(22, 22, 1, "<1%")]
+        [TestCase(22, 22, 1, "less than 1%")]
         [TestCase(60.5, 60.1, 0.1, null)]
         public void DescribeUseOfWeek_IsTheDifference_AsExactAsTheServiceTells(
             double before,
