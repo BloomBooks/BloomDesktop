@@ -189,7 +189,7 @@
                 "create a unique activity"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Custom Game](TemplateBooks.PageLabel.Custom Game)",
-            "see": "format/games.md#a-custom-game-with-a-script",
+            "see": "format/game-scripts.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -232,7 +232,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Correct Sound](EditTab.Toolbox.DragActivity.CorrectSound) and [Wrong Sound](EditTab.Toolbox.DragActivity.WrongSound). For a game with dragging, first the tab [Correct](EditTab.Toolbox.DragActivity.Correct) or [Wrong](EditTab.Toolbox.DragActivity.Wrong) above the page",
             "stores": "data-correct-sound and data-wrong-sound on the page",
-            "see": "format/games.md#sounds-and-colors",
+            "see": "format/games.md#sounds",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro"
@@ -251,7 +251,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Theme](EditTab.Toolbox.Games.Theme)",
             "stores": "a class such as game-theme-coral-reef on the page. A theme of one's own is a rule in customBookStyles2.css of the book or customCollectionStyles.css of the collection",
-            "see": "format/games.md#sounds-and-colors",
+            "see": "format/game-colors.md",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",

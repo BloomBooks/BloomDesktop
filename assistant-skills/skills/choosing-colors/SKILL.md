@@ -11,13 +11,12 @@ colors, use those. When they asked for a mood ("night", "cheerful"), that comes 
 ## 1. Measure the book's colors
 
 `node <package>/tools/pictures/picture-colors.mjs "<book>"` gives the main colors of all the pictures, as exact values, with
-how much of the pictures each one covers and how many pictures have it. **You need not look at the pictures for this**, and
-measuring uses up almost nothing of the person's plan. Do not guess the values from a picture that you see: they come out dull and brownish.
+how much of the pictures each one covers and how many pictures have it. **You need not look at the pictures for this.**
+Do not guess the values from a picture that you see: they come out dull and brownish.
 
 **Then look at one picture**, to learn what the colors belong to: the sky, the ground, the main character's clothes. If you
-have already seen a page of this book in this chat, that is enough. Otherwise look at the cover:
-`node <package>/tools/pictures/page-pictures.mjs "<book>" --out <folder> --pages cover --scale 0.5`.
-Look at one inside page as well only if the cover has no picture, or one unlike the rest. Never go through the whole book for this.
+have seen a page of this book in this chat, that is enough. Otherwise look at the cover, or at one inside page if the cover has no picture:
+`node <package>/tools/pictures/page-pictures.mjs "<book>" --out <folder> --pages cover --scale 0.5`. Never go through the whole book for this.
 
 **If the pictures have no colors**, only black, white and grey, keep to the cover's color (`cover-background-color` in
 `appearance.json`) if it has one, or to one of Bloom's own themes. Do not bring many colors into a book that has none.
@@ -40,30 +39,36 @@ the pictures too. Each has one job:
 - **The answer that the reader chose takes the theme color**, the one of the header. A color that is nowhere else on the page looks like a mistake there.
 - **Do not tell right from wrong by color alone**, since some readers cannot see the difference.
 - **Let the pictures stand out.** If the pieces of a game are mostly green, do not put them on a green page.
-- **Give the games of one book the same theme**, unless the person wants them to differ. Look for one that is there before you make another.
+- **Give the games of one book the same theme**, unless the person wants them to differ.
 - **Choose the name last**, from the colors that you took. Do not think of a name such as "Desert" first and then of colors that go with it.
 
-An example, for a book with a pale blue sky, sand, a green robe and an orange scarf. Each of these is good:
+For example, a book about fishing may have a grey-green sea, a red boat and yellow nets. Any of these would be good. Work out the exact values from
+your own book's colors:
 
-| | Page | Theme color | Words |
-| --- | --- | --- | --- |
-| From the sky | `#eaf6f9` | `#1d5f7a` | `#17404f` |
-| From the robe | `#f5f9ec` | `#3f7a24` | `#2a4a17` |
-| From the scarf | `#ffffff` | `#b8400f` | `#3a2410` |
-| A deep sky, with the gold of a dress | `#1a526b` | `#eac34f` | `#ffffff` |
+- **From the sea**: a nearly white page with a breath of green, a deep sea green as the theme color, and words in a darker green still.
+- **From the boat**: a white page, a deep red as the theme color, and words in a very dark brown.
+- **A deep sea, with the yellow of the nets**: a deep green page, the yellow as the theme color, and white words.
 
-These two were rejected by the person: a cream page with a dark teal header and rust circles, which had no relation to the book, and a page in the exact blue
-of the sky with a header in the exact green of the robe and orange circles, which had the book's colors but was noisy and had too little contrast.
+## 3. For a game: let the person choose
 
-## 3. Put them in
+**When the person left the colors open, make three themes and let them pick.**
 
-- **A game**: use one of Bloom's themes if it is close to the book's colors, or else make a theme that the person can edit.
-  How, and which color does what: ["Sounds and colors"](../../format/games.md#sounds-and-colors).
-  The theme color is `--game-primary-color`, the page is `--game-secondary-color`, and the words are `--game-text-color`. Often these three lines are
-  the whole theme. **With a bright or pale theme color, such as the gold above, set the three button lines too**, as that page shows, because the pictures
-  on Check and Try Again are always white and would not show on gold. Then run `node <package>/tools/pictures/check-theme.mjs "<book>"` until it finds nothing.
+1. Make three that differ clearly, each from another of the book's colors, and at least one with a deep page. Not three shades of one idea.
+2. `node <package>/tools/pictures/try-themes.mjs "<book>" --page 10 --theme "<name>:<theme color>,<page>,<words>" --theme … --theme … --out <folder>`
+   makes one picture of the page in all three, beside a page of the story, and says which colors are too much alike. Correct those, and run it again.
+3. Look at the picture. Replace a theme that looks poor or does not seem to belong to the story.
+4. Show the picture, with one short line for each theme that says where its color comes from. Ask which one they want, or whether you should choose. Then
+   **end your turn**. Nothing in the book has changed yet, so do not lock it before they answer. Then put in only that theme.
+
+**Make one, without asking,** when the person named the colors, or said "just do it" or the like; when the theme is a small part of a bigger job, such as a new
+game; or when the book's other games have a theme already that suits.
+
+## 4. Put them in
+
+- **A game**: how to write the theme, and which color does what: [game-colors.md](../../format/game-colors.md). **You need no other page of
+  instructions for a theme.** The theme color is `--game-primary-color`, the page is `--game-secondary-color`, and the words are `--game-text-color`. Often
+  these three lines are the whole theme. Then run `node <package>/tools/pictures/check-theme.mjs "<book>"` until it finds nothing.
 - **The cover**: [appearance.md](../../format/appearance.md). **A canvas or a speech bubble**: [canvas.md](../../format/canvas.md).
 
-Look at the changed page once, beside the picture that you saw in step 1. If you cannot say which color came from what in the
-book, start step 2 again. Then tell the person in a few words where the colors came from, such as "a deep
-version of the blue sky, with the gold of the mother's dress", and how to change them.
+If you did not show the person themes, look at the changed page once. Can you say which color came from what in the book? Then tell the person where
+the colors came from, in a few words, and how to change them.

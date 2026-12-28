@@ -87,11 +87,17 @@
         "src/BloomExe/Book/BookStarter.cs#SetOriginalCopyrightAndLicense",
         "src/BloomExe/Book/BookCopyrightAndLicense.cs"
     ],
-    "format/games.md": [
-        "src/BloomE2E/tests/game-scripted-page-play-tab.spec.ts",
-        "src/BloomE2E/helpers/scriptedGames.ts",
+    "format/game-colors.md": [
         "src/gameThemeEditor/src/themeModel.ts",
         "src/BloomExe/web/controllers/GameThemeEditorApi.cs",
+        "src/content/templates/template books/Games/gamesThemes.less"
+    ],
+    "format/game-scripts.md": [
+        "src/BloomE2E/tests/game-scripted-page-play-tab.spec.ts",
+        "src/BloomE2E/helpers/scriptedGames.ts",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/scriptedGames.ts"
+    ],
+    "format/games.md": [
         "src/BloomBrowserUI/bookEdit/toolbox/games/gameMarks.ts",
         "src/BloomBrowserUI/bookEdit/toolbox/games/multipleChoiceAuthoring.ts",
         "src/BloomBrowserUI/bookEdit/toolbox/games/interchangeableTargets.test.ts",

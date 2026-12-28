@@ -52,7 +52,7 @@ figure{margin:0}figcaption{height:${kSheet.label}px;color:#fff;overflow:hidden;w
 .canvas-and-tails{flex-wrap:nowrap;width:max-content}.canvas-and-tails>div{display:grid;grid-auto-flow:column;gap:${kSheet.gap}px}`;
 
 /** Photographs a web page made of pictures with captions. */
-async function compose(browser, inside, file) {
+export async function compose(browser, inside, file) {
     const page = path.join(browser.folder, "sheet.htm");
     fs.writeFileSync(
         page,
@@ -75,7 +75,7 @@ async function compose(browser, inside, file) {
     return file;
 }
 
-const figure = ({ png, width, height, label, question = "" }) =>
+export const figure = ({ png, width, height, label, question = "" }) =>
     `<figure style="width:${Math.round(width)}px"><figcaption>${escapeHtml(label)}</figcaption>${question && `<b>${escapeHtml(question)}</b>`}<img width="${Math.round(width)}" height="${Math.round(height)}" src="data:image/png;base64,${png.toString("base64")}"></figure>`;
 
 /** Puts cells on as many sheets as needed. A sheet stays small enough for an AI to see it at full size. */
@@ -170,7 +170,7 @@ async function makeBubblePictures(browser, book, pages, nameOf) {
 }
 
 /** The person's file names must not depend on what Windows forbids in them. */
-const fileName = (text) =>
+export const fileName = (text) =>
     text
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
         .replace(/\s+/g, " ")

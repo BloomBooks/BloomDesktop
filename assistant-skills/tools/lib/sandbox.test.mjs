@@ -61,6 +61,7 @@ for (const [tool, args] of [
     ["pictures/check-theme.mjs", ["x"]],
     ["pictures/page-pictures.mjs", ["x", "--out", "y"]],
     ["pictures/text-sizes.mjs", ["x"]],
+    ["pictures/try-themes.mjs", ["x"]],
     ["pictures/list-pictures.mjs", ["x"]],
     ["pictures/picture-colors.mjs", ["x"]],
     ["snapshot/snapshot.mjs", ["take", "x", "Before"]],

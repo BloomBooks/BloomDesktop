@@ -28,6 +28,8 @@ author. Books sit side by side in a [collection folder](collection-folder.md).
 | [canvas.md](canvas.md) | you change pictures, or text that lies over a picture |
 | [tables.md](tables.md) | the book has a table, or the person wants one |
 | [games.md](games.md) | the person wants a quiz, a game or a widget, or one does not work |
+| [game-colors.md](game-colors.md) | you choose or change the colors or the theme of a game |
+| [game-scripts.md](game-scripts.md) | a game needs rules of its own, which a script carries out |
 | [picture-descriptions.md](picture-descriptions.md) | you look for missing descriptions of pictures, or change one |
 | [xmatter.md](xmatter.md) | the change is on the cover, title or credits page |
 | [appearance.md](appearance.md) | you change margins, colors, the cover's color or the theme |

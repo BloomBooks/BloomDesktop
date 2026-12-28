@@ -8,6 +8,7 @@ node text-sizes.mjs     <book or collection>
 node list-pictures.mjs  <book or collection>... [--below 150]
 node picture-colors.mjs <book>
 node check-theme.mjs    <book> [--pages 10]
+node try-themes.mjs     <book> --page 10 --theme "<name>:<colors>" --theme ... --out <folder>
 node check-credits.mjs  <before> <after>
 node copy-credit.mjs    <original> <new>
 ```
@@ -31,6 +32,8 @@ Node 20 or later, nothing to install.
 - **picture-colors** gives the main colors of the pictures of a book, as exact values, the strong ones apart from the quiet ones.
 - **check-theme** checks whether the colors of each game theme in a book differ enough, by the same list as the Game Theme Editor in Bloom.
   For what fails it names a color of the same hue that passes, if there is one that spoils nothing else.
+- **try-themes** makes one picture of a game page in 2 to 4 themes, beside a page of the story, so that the person can choose. It checks each
+  theme as check-theme does.
 - **copy-credit** puts the artist, copyright and license from one PNG or JPEG file into another.
 - **check-credits** finds pictures that lost the artist, copyright or license inside the file. `compare-books.mjs` cannot see that.
 

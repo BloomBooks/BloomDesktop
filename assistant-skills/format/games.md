@@ -1,13 +1,16 @@
 # Games, quizzes and widgets
 
 A game is a page of its own that readers play in Bloom Reader, on bloomlibrary.org or in an app. On paper it is only a
-picture. It needs a Pro subscription; without one Bloom leaves the page out when it publishes, except in a translation
-([why](../core/shared-books-and-uploading.md#why-bloom-leaves-a-page-out)). For questions on paper, make a page of
+picture. It needs a Pro subscription; without one Bloom leaves the page out when it publishes, except in a translation. For questions on paper, make a page of
 text: [adding-a-page.md](adding-a-page.md).
 
+**Open another page only for these**: [game-colors.md](game-colors.md) for the colors of a game, [game-scripts.md](game-scripts.md) for a game with rules of its own,
+and [modernize-game](../skills/modernize-game/SKILL.md) to turn an older quiz or choosing game into the new kind, for which there is a tool.
+
 **Start from Bloom's own page**, because a game has buttons, sounds and hidden parts: `node <package>/tools/pages/add-page.mjs "<book>"
-"Comprehension Quiz" --count 3 --write`. The tool fits the game to the size of the book's pages. Then fill the page as below, run the
-validator, whose `game/…` rules find what would make it impossible to win, and have Bloom finish the book. Tell the person
+"Comprehension Quiz" --count 3 --write`. The tool fits the game to the size of the book's pages. Then fill the page as below, run
+`node <package>/tools/validate/validate-book.mjs "<book>"`, whose `game/…` rules find what would make it impossible to win, and
+`node <package>/tools/bloom/bloom.mjs finish "<book>"`. Tell the person
 to try each outcome. For a canvas game, use **Play** above the page in the Edit tab and the BloomPUB preview in Publish.
 For a Comprehension Quiz or a legacy choice page, use the BloomPUB preview. **Never send the person to the Edit tab to try a quiz**: there, a click on
 an answer changes which answers are right, and Bloom does not say so.
@@ -80,115 +83,10 @@ wrong one. (The person sees them under the tabs **Correct** and **Wrong** above 
 **On the page** can stand `data-show-targets-during-play="false"` (no dashed boxes) and `data-show-answers-in-targets="true"` (a pale
 copy of the answer in each target).
 
-## A Custom Game with a script
+## Sounds
 
-For counted drops, multiple rounds, score groups and choosing the script's judging mode, see [advanced games](../skills/advanced-games/SKILL.md).
-
-Use the Custom Game template when the page needs its own rule, such as remembering earlier moves. Add it with
-`node <package>/tools/pages/add-page.mjs "<book>" "Custom Game" --write`. Keep the template's canvas and result
-controls. Put the instruction and pieces on the canvas so they are visible on the Start tab and on paper.
-Give each piece the script needs a `data-game-role` on its canvas element. Its words can then change in translation.
-Bloom lets nobody delete or duplicate an element with a role, and lets people do both with one that has none. So give a
-role to everything that the script would miss, and to nothing else. People can move and resize every element, and add
-pictures, text and videos of their own, so find elements by role and read their places when play starts.
-
-On a scripted page the Game Tool hides the theme and the play options, because the script may ignore them. Name the ones that
-do work in `data-game-script-uses` on the page div, with spaces between: `theme` when the game takes its colors from the
-page's theme, as a new game should (["Sounds and colors"](#sounds-and-colors)), and the names of settings, such as `data-game-script-uses="theme allowTriesPerTask"`. The settings that the tool
-can show are `allowTriesPerTask`, `shuffleOptions`, `tryAgainKeepsPlayersWork`, `offerShowAnswer`,
-`keepPlayerOnPageUntilFinished`, `addScoreTo` and `goToPageWhenFinished`.
-
-The page div's `data-game-script="activity.js"` names an **ES module beside the book's .htm file**. Give the files that you make
-yourself (scripts, pictures, sounds) simple names of a-z, 0-9 and hyphens. Leave the names of files that are there already. The player
-loads it when play starts. For a game that judges a tap immediately, set `data-game-settings='{"showCheckButton":false,"offerShowAnswer":false}'`
-on the same page. This example finishes when the reader taps a piece marked with the role "finish":
-
-```js
-export function declareWhatGameNeeds() {
-    return {
-        expectTaskValues: {},
-        canPlayWithCheckButton: false,
-        canPlayWithoutCheckButton: true,
-    };
-}
-
-export function startGame(page, host) {
-    const piece = page.querySelector('[data-game-role="finish"]');
-    function tapped(event) {
-        if (piece.contains(event.target)) host.playerAnsweredRight();
-    }
-    page.addEventListener("click", tapped, true);
-    return {
-        stopGame() {
-            page.removeEventListener("click", tapped, true);
-        },
-    };
-}
-```
-
-**Everything that the game uses must be on the page**: each picture on a canvas element, and each sound in `data-sound` on one. The script takes
-them from there. It must not name or load a file by itself, nor import another script, because Bloom copies and keeps only what the page
-mentions: a sound that only the script knows is missing when somebody copies the page into another book, and Bloom deletes such a picture.
-
-Keep counters and other state inside `startGame`, which runs again on replay. Capture clicks on the page because
-clicks in the editor's Play tab can stop bubbling before they reach it. Report a completed answer with
-`host.playerAnsweredRight()` or `host.playerAnsweredWrong()` so Bloom shows the result. Bloom adds the
-Play again control when the page finishes. Test the starting state, an intermediate move, the result and a second round in
-**Play** and in the **BloomPUB preview**. A validator pass alone cannot tell whether the script actually ran.
-
-## Sounds and colors
-
-- **Sounds**: `data-correct-sound` and `data-wrong-sound` on the page name files in `audio/`; `none` is silence. Bloom's own are in the folder
-  `browser\sounds` of its program folder: copy the file. The quiz and the two choosing games play a standard sound when they have none.
-- **Colors** come from the page's theme, its one class `game-theme-…`. The person can choose another theme in the Theme menu of the
-  Game Tool. A page with a script shows that menu only when `data-game-script-uses` lists `theme`.
-
-**Which colors?** Ones that suit the book. A tool measures the colors of its pictures, so do not guess them: [choosing-colors](../skills/choosing-colors/SKILL.md).
-
-**Take a theme of Bloom's own when one fits**: `blue-on-white` (the usual one), `red-on-white`, `white-and-orange-on-blue`,
-`arctic-dawn` (white on dark blue, with pink), `cherry-blossom`, `coral-reef` (white on teal), `garden-path`, `pollinator`. Take the old class off, and the attribute `data-missing-game-theme` if the page has it.
-
-**Otherwise make a theme for the game.** The person can then change its colors with the pencil beside the Theme menu. Put one rule in
-`customBookStyles2.css` in the book folder, after what is there (make the file if there is none), and the class
-`game-theme-night-sky` on the page:
-
-```css
-.bloom-page.game-theme-night-sky {
-    --game-primary-color: #fff6cf;
-    --game-secondary-color: #16264f;
-    --game-control-button-bg-color: #4a68ad;
-    --game-button-correct-bg-color: #4a68ad;
-    --game-button-correct-color: #ffffff;
-}
-```
-
-- **The name** is short, plain English, of a-z, 0-9 and hyphens. The menu shows this one as "Night Sky". Do not use the name of one of Bloom's themes.
-- **In the rule**, write only lines like these: no comments, no braces and no `!important`, or the pencil cannot change it.
-- **A book with the look `legacy-5-6`** does not use this file, so take one of Bloom's themes there.
-
-Always set the first two variables. The others follow them, so set one only to make it differ:
-
-| Variable | What it colors | What follows it |
-| --- | --- | --- |
-| `--game-primary-color` | nothing by itself | `--game-text-color` (words on the page, and the page number), `--game-header-bg-color`, `--game-draggable-bg-color` (pieces to drag, and through it `--game-draggable-target-outline-color`), `--game-button-text-color` and `--game-button-outline-color` (answers to choose), `--game-control-button-bg-color` (Check, Try Again, Show Answer, Next, Play again), `--game-button-correct-bg-color` (a right answer) |
-| `--game-secondary-color` | nothing by itself | `--game-page-bg-color`, `--game-header-color` (words in the header), `--game-draggable-color` (words on a piece), `--game-button-bg-color`, `--game-button-correct-color` (words on a right answer, and on Next and Play again) |
-
-**A theme is not finished until `node <package>/tools/pictures/check-theme.mjs "<book>"` finds nothing.** Run it after you make or change
-a theme. It checks the contrast that Bloom's own Game Theme Editor checks: 4.5 to 1 for small words (the page number and the words beside
-a checkbox), and 3 to 1 for the other words, and for the header, buttons, pieces and targets against the page. For a color that fails, it names one of the same
-hue that passes. It does not look at pictures, nor at Next and Play again. The pictures on Check, Try Again and Show Answer are always white, but the words on Next and Play again
-follow the theme. So a theme with a pale primary color needs all three button lines above:
-a darker color behind both kinds of button, and white words.
-
-**Words follow the theme only when their style does.** Bloom's own styles do: `GameHeader-style`, `GameText…-style` and
-`GameAnswer-style`. Words in any other style are black on every theme. So give a style of your own its color from the theme:
-`.MoonTitle-style { color: var(--game-text-color) !important; }` in `userModifiedStyles`. Leave the color out of a style for words on a piece
-to drag (`draggable-text`): they take the right one by themselves. Do the same for each part that you color with CSS, also
-in a script: `background-color: var(--game-button-bg-color)`. Do not write a fixed color for these, because the Theme menu could not change it.
-**A fixed color is right only where a theme cannot reach**, such as inside a picture, also an SVG file.
-
-**A picture that covers the page hides the theme's background.** For a sky with stars, draw only the stars, on a transparent ground, and let the
-theme color the sky.
+`data-correct-sound` and `data-wrong-sound` on the page name files in `audio/`; `none` is silence. Bloom's own are in the folder
+`browser\sounds` of its program folder: copy the file. The quiz and the two choosing games play a standard sound when they have none.
 
 ## A widget: an activity from another program
 

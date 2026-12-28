@@ -34,6 +34,7 @@ namespace Bloom.AiChat
             "pictures/page-pictures.mjs",
             "pictures/picture-colors.mjs",
             "pictures/text-sizes.mjs",
+            "pictures/try-themes.mjs",
             kSnapshotTool,
         };
         private const string kSnapshotTool = "snapshot/snapshot.mjs";

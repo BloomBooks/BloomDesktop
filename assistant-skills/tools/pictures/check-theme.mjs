@@ -18,7 +18,7 @@ import { openBooks } from "./sources.mjs";
 
 const kPageColor = "--game-page-bg-color";
 // The checks do not look at the last three, but other colors follow them, so one change there can mend several checks.
-const kVariables = [
+export const kVariables = [
     ...new Set(
         themeChecks.flatMap((c) => [c.fg, c.bg, c.border].filter(Boolean)),
     ),
@@ -47,7 +47,7 @@ they are now. Exit code: 0 all pass, 3 something is too much alike, 1 could not 
  * `colors` has [red, green, blue, alpha] for each variable, and `followers` the variables that get the same color when a
  * variable changes, itself among them.
  */
-function readThemes(pageIds, variables) {
+export function readThemes(pageIds, variables) {
     /* global document, getComputedStyle, CSSStyleRule */
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
@@ -68,11 +68,17 @@ function readThemes(pageIds, variables) {
         probe.remove();
         return colors;
     };
-    const selectors = [...document.styleSheets].flatMap((sheet) =>
-        [...sheet.cssRules]
-            .filter((rule) => rule instanceof CSSStyleRule)
-            .map((rule) => rule.selectorText),
-    );
+    const rulesOf = (sheet) => {
+        try {
+            return [...sheet.cssRules];
+        } catch {
+            return []; // The book links to a file that is not there.
+        }
+    };
+    const selectors = [...document.styleSheets]
+        .flatMap(rulesOf)
+        .filter((rule) => rule instanceof CSSStyleRule)
+        .map((rule) => rule.selectorText);
     const themes = new Map();
     for (const id of pageIds) {
         const page = document.getElementById(id);
@@ -181,7 +187,7 @@ const written = ([r, g, b, a]) =>
     toHex(a < 1 ? [r, g, b, Math.round(a * 255)] : [r, g, b]);
 
 /** What fails in a theme, and what to change. */
-function judge({ theme, hasRule, pageIds, colors, followers }, nameOf) {
+export function judge({ theme, hasRule, pageIds, colors, followers }, nameOf) {
     const result = {
         theme,
         isBuiltIn: builtInGameThemes.includes(theme),

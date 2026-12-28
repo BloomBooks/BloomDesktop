@@ -59,6 +59,7 @@ for (const tool of [
     "text-sizes",
     "picture-colors",
     "check-theme",
+    "try-themes",
 ])
     test(`${tool}: usage`, () => checkUsage(import.meta.url, `./${tool}.mjs`));
 
@@ -1409,6 +1410,8 @@ const kGameStyles = `.bloom-page[class*="game-theme-"]{${[
     ["button-wrong-color", "white"],
     ["button-wrong-bg-color", "#707070"],
     ["button-outline-color", "button-text-color"],
+    ["control-button-color", "secondary-color"],
+    ["control-button-bg-color", "primary-bg-color"],
     ["draggable-color", "secondary-color"],
     ["draggable-bg-color", "primary-bg-color"],
     ["draggable-target-outline-color", "draggable-bg-color"],
@@ -1425,6 +1428,65 @@ const kGameStyles = `.bloom-page[class*="game-theme-"]{${[
     )
     .join(";")}}`;
 
+test("try-themes: one picture of the game in each theme, with the checks of each, and the book stays as it is", (t) => {
+    const { root, makeBook } = makeCollection(t);
+    const book = makeBook("Game", {
+        pages: [
+            page(1, picture("cat.png")),
+            page(2, group(textBox("en", "No picture here."))),
+            page(3, "").replace(
+                'class="bloom-page',
+                'data-activity="multiple-choice" class="bloom-page game-theme-old',
+            ),
+        ],
+        head: `${kStyle()}<style>${kGameStyles}</style>`,
+        files: { "cat.png": fakePng(10, 10) },
+    });
+    const file = path.join(book, "Game.htm");
+    const before = fs.readFileSync(file, "utf8");
+    const out = path.join(root, "pictures");
+    const themes = [
+        "Dark:#00467a,#ffffff,#102030",
+        "Faint:#9ec5e8,#ffffff,#102030",
+    ];
+    const { code, json } = run(
+        "try-themes",
+        book,
+        "--page",
+        "3",
+        ...themes.flatMap((theme) => ["--theme", theme]),
+        "--out",
+        out,
+        "--json",
+    );
+    assert.equal(code, 3, "one theme fails");
+    const result = json();
+    assert.equal(result.beside, "page 1");
+    assert.deepEqual(
+        result.themes.map((theme) => [theme.name, !theme.failures.length]),
+        [
+            ["Dark", true],
+            ["Faint", false],
+        ],
+    );
+    assert.ok(result.themes[1].changes.length);
+    assert.equal(fs.readdirSync(out).length, 1);
+    assert.ok(pictureSize(fs.readFileSync(result.picture)).width < 1000);
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+
+    const wrong = (...args) =>
+        run("try-themes", book, "--out", out, ...args).err;
+    assert.match(wrong("--page", "3", "--theme", themes[0]), /2 to 4 themes/);
+    assert.match(
+        wrong("--page", "3", "--theme", "Bad:red", "--theme", themes[0]),
+        /is not a theme/,
+    );
+    assert.match(
+        wrong("--page", "1", "--theme", themes[0], "--theme", themes[1]),
+        /not a game page/,
+    );
+});
+
 /** Runs check-theme on a book whose pages have these themes, each { name: "the lines of its rule" }. */
 function checkThemes(t, themes, { isLinked = true, args = [] } = {}) {
     const { makeBook } = makeCollection(t);
@@ -1438,7 +1500,7 @@ function checkThemes(t, themes, { isLinked = true, args = [] } = {}) {
                 `class="bloom-page game-theme-${name}`,
             ),
         ),
-        head: `${kStyle()}<style>${kGameStyles}</style>${isLinked ? '<link rel="stylesheet" href="customBookStyles2.css"/>' : ""}`,
+        head: `${kStyle()}<style>${kGameStyles}</style><link rel="stylesheet" href="not there.css"/>${isLinked ? '<link rel="stylesheet" href="customBookStyles2.css"/>' : ""}`,
         files: {
             "customBookStyles2.css": rules,
             "appearance.json": '{"cssThemeName":"default"}',
@@ -1499,6 +1561,21 @@ test("check-theme: checks the colors that follow another one, and mends them the
     assert.equal(variable, "--game-primary-color");
     const again = checkThemes(t, { faint: `${lines};${variable}:${color}` });
     assert.equal(again.code, 0);
+});
+
+test("check-theme: finds buttons at the bottom that cannot be read, or not be seen on the page", (t) => {
+    const theme = "--game-primary-color:#00467a;--game-secondary-color:white";
+    for (const [lines, expected] of [
+        ["--game-control-button-color:#00508a", "Control button text/icon"],
+        [
+            "--game-control-button-bg-color:#eeeeee;--game-control-button-color:black",
+            "Control button",
+        ],
+    ]) {
+        const { code, themes } = checkThemes(t, { bad: `${theme};${lines}` });
+        assert.equal(code, 3);
+        assert.deepEqual(failuresOf(themes[0]), [expected]);
+    }
 });
 
 test("check-theme: names no change that would spoil another check", (t) => {

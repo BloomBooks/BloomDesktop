@@ -46,6 +46,7 @@ All the tools with a "before" accept that.
 | Can Bloom open these books? | `validate/validate-book.mjs "<collection>"` |
 | What did I change? Was a word, a picture or a recording lost? | `compare/compare-books.mjs "<collection>@1" --expect-no-text-change` |
 | Is the new book the same as the old one, apart from what I meant? | `compare/compare-books.mjs "<old book>" "<new book>"` |
+| Which of these themes does the person want for a game? | `pictures/try-themes.mjs "<book>" --page 10 --theme "<name>:<colors>" --theme … --out <folder>` |
 | Can people read the colors of a game's theme, and which color would do? | `pictures/check-theme.mjs "<book>"` |
 | Does the text fit, and did a page get worse? | `pictures/check-fit.mjs "<collection>" --before "<collection>@1"` |
 | How did the pages look before, and how do they look now? | `pictures/page-pictures.mjs "<book>" --before "<collection>@1" --out <folder>` |

@@ -115,7 +115,7 @@ See [canvas.md](canvas.md).
 
 ## Games
 
-See [games.md](games.md).
+See [game-scripts.md](game-scripts.md), [game-colors.md](game-colors.md), [games.md](games.md).
 
 - **`game/configuration`** (warning): Page settings are a JSON object. Tries are positive integers, switches are booleans and a destination names a page. A scripted page may supply a non-empty array of task objects with named values. `data-game-script-uses` has only names that the Game Tool knows. *Malformed settings or tasks can prevent play or send readers to the wrong page. A choice that the Game Tool does not know does not show there.*
 - **`game/theme`** (warning): The `game-theme-…` class of a page is one of Bloom's themes, or has a rule in a stylesheet that the book uses. With `legacy-5-6`, Bloom does not use `customBookStyles2.css`. *Otherwise the page loses its colors: it shows in blue or black on white.*

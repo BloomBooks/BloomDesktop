@@ -5,7 +5,7 @@ description: Author playable Bloom pages with custom rules, task rows, counted d
 
 # Make an advanced game
 
-Start with the person's book, the usual snapshot and the [game page format](../../format/games.md). Decide what the reader does, what counts as a win, and what happens on another try. Most games need only a template and its settings.
+Start with the person's book, the usual snapshot and the [page on games with a script](../../format/game-scripts.md). Decide what the reader does, what counts as a win, and what happens on another try. Most games need only a template and its settings.
 
 | The reader's action | What to author |
 | --- | --- |
@@ -13,12 +13,12 @@ Start with the person's book, the usual snapshot and the [game page format](../.
 | Put a specified number in a container | On a drag target, set `data-target-of="bean" data-target-holds="3" data-target-count="3"`. Give at least three pieces `data-draggable-id="bean"`. A wrong piece takes up a place. To allow only named kinds to land, set `data-target-accepts` to their space-separated ids. Use `any` for unlimited capacity. |
 | Move a ruler or other tool freely | Give the tool a draggable id and `data-drop-anywhere`. It needs no target; a separate choice or script can judge the answer. |
 | Link a series of scored pages | On each page use the same string for `addScoreTo` in `data-game-settings`. For a level menu, link to each first page with `data-href="#page-id"`. Its last page's `goToPageWhenFinished` is the menu page id without the hash. Check navigation and the shared score in BloomPUB preview. |
-| Remember earlier moves, check a calculation, or accept typed input | Start from Custom Game and attach a book-local module. The [complete minimal module](../../format/games.md#a-custom-game-with-a-script) shows both required exports and how to listen for taps. |
+| Remember earlier moves, check a calculation, or accept typed input | Start from Custom Game and attach a book-local module. The [complete minimal module](../../format/game-scripts.md) shows both required exports and how to listen for taps. |
 
 ## Page and task setup
 
 Take the game's colors from a theme, one of Bloom's or a new one for this game, and list `theme` in `data-game-script-uses`. The person can then
-change the colors in the Game Tool. How: ["Sounds and colors"](../../format/games.md#sounds-and-colors).
+change the colors in the Game Tool. The page on scripts says where to read how.
 
 Add the chosen template with `tools/pages/add-page.mjs`. Keep its authored parts in the canvas, including its controls. Put instructions and feedback in translation groups. Mark the elements the script needs with `data-game-role`; find them within the current page. On the Correct and Wrong tabs, leave enough space to see what the reader just did.
 
@@ -34,6 +34,6 @@ For several rounds on the same layout, set `data-game-tasks='[{"values":{"goal":
 
 ## Check the saved book
 
-Run the book validator. It checks page markup and the module file without executing book code. The module must stand alone: no imports, and no pictures or sounds that are not on the page ([why](../../format/games.md#a-custom-game-with-a-script)).
+Run the book validator. It checks page markup and the module file without executing book code. The module must stand alone: no imports, and no pictures or sounds that are not on the page ([why](../../format/game-scripts.md)).
 
 Open a fresh play session in the Edit tab's **Play** tab and in the **BloomPUB preview**. Wait until the scripted controls are ready. Try an incomplete move, the winning move, any wrong-answer path, and Play again. Watch the actual counter or result change and confirm that replay clears it. In a published book a picture can be a background image instead of an `img`. Reopen the Start tab and confirm that play left the authored page intact. Tell the person which of these checks you could perform.
