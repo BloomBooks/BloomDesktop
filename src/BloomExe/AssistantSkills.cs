@@ -51,7 +51,7 @@ namespace Bloom
 
         /// <summary>
         /// The same words for the AI that Bloom itself runs in its sidebar (see AiChatApi), with what
-        /// is different there: how to show something, what Bloom adds to the person's messages, and the
+        /// is different there: how to show something, how to offer choices, what Bloom adds to the person's messages, and the
         /// lines in which the AI tells Bloom whether it could help and what to call the chat (see
         /// AiChatAnalytics.RemoveLinesForBloom).
         /// They go before the person's first request, in the same message.
@@ -63,6 +63,12 @@ namespace Bloom
                 DescribeLanguage(LocalizationManager.UILanguageId)
                     + "\n\n"
                     + $@"I am talking to you in Bloom's Assistant, a narrow panel beside my book, and I can paste pictures into it. When a picture would help me, show me one: save it as a .png, .jpg or .svg file, or a web page (.html, about 340 pixels wide, no scripts) that holds pictures and words, in {workFolder}. Then write its full path on a line of its own. The panel shows it there, and I can click a picture to see it large. Do not open a window for it. The line in square brackets before what I ask comes from Bloom and says what I was looking at when I wrote, so that you know what ""this page"" means. Beside your report of a change, the panel gives me an Undo button for what you recorded as done.
+
+When I have to decide between 2 to 4 things that differ in a way that matters, let me click one. Write the question in one line, then this, and end your turn:
+<!--choose-->
+- Quiz
+- Drag game
+When the things are best seen, write each as a picture instead: - ![Sky](<{workFolder}\sky.png>). The panel then shows only the pictures, so do not describe them, and make them all the same size. The name in the brackets is what you get back when I click, so give each a short name of its own. I can also type another answer, so add no choice such as ""You choose"" or ""Something else"". Do not ask in this way, or at all, about what you can decide yourself.
 
 End your last reply to each of my messages with this line for Bloom, which the panel does not show me: <!--helped:yes--> if you did all that I asked, <!--helped:partly--> if you did some of it, <!--helped:no--> if you could not do it, or <!--helped:not-a-request--> if I asked for nothing, or you need my answer to a question first. End your very first words to me in this chat, before you read the instructions, with another such line: <!--name:Bigger pictures in the moon book-->, but with 2 to 6 words in my language that say what this chat is about, so that I can find it in the list of my chats. Never mention those lines to me."
             );

@@ -22,7 +22,7 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | remove-empty-panes | root, many-books | 7,307 | page-layout |
 | black-and-white | root, many-books | 7,057 | redraw-pictures-with-ai, page-size |
 | big-book | root, many-books | 6,720 | page-size, fonts-and-styles, redraw-pictures-with-ai |
-| page-size | root, many-books | 6,375 | page-layout, fonts-and-styles |
+| page-size | root, many-books | 6,483 | page-layout, front-and-back-matter, fonts-and-styles |
 | many-books | root | 5,704 |  |
 | pictures | root | 5,603 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
 | add-or-remove-pages | root | 5,193 | page-layout, check-before-publishing |

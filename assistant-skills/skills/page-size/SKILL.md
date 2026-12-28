@@ -25,6 +25,9 @@ To change the size, replace the class on **every** page, the front and back matt
 - Panes have their sizes in percent, so they stretch with the page.
 - **From portrait to landscape, put the picture and the text side by side.** If they stay one above the other, the picture becomes
   a small stamp above the text. "Changing the layout" in the skill [page-layout](../page-layout/SKILL.md) says how to turn the panes.
+- **On a phone page in landscape, the picture on the front cover becomes tiny**, because Bloom puts it below the words. A custom cover, with the
+  picture beside them, mends that: see the skill [front-and-back-matter](../front-and-back-matter/SKILL.md). Copy the text of every language
+  into it from the data div, with its recording marks, or Bloom drops the voice from the cover. Look at the cover before you do the other books.
 - Text does not change size. From a phone page to A4, it is far too small; from A4 to a phone page, it overflows. See "For
   another page size" in the skill [fonts-and-styles](../fonts-and-styles/SKILL.md).
 - A canvas and what lies on it have positions in pixels, measured on the old page. Only Bloom can work them out again.
