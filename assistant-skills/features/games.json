@@ -63,7 +63,7 @@
                 "word recognition"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Choose Image from Word](TemplateBooks.PageLabel.Choose Image from Word)",
-            "stores": "data-activity=\"simple-dom-choice\" on the page",
+            "stores": "data-activity=\"multiple-choice\" on new pages; game-choice-correct marks the right answer",
             "see": "format/games.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
@@ -82,7 +82,7 @@
                 "read and select"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Choose Word from Image](TemplateBooks.PageLabel.Choose Word from Image)",
-            "stores": "data-activity=\"simple-dom-choice\" on the page",
+            "stores": "data-activity=\"multiple-choice\" on new pages; game-choice-correct marks the right answer",
             "see": "format/games.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
@@ -184,11 +184,12 @@
                 "blank activity",
                 "design an exercise",
                 "memory game",
+                "scripted game",
                 "combine sounds and images in a game",
                 "create a unique activity"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Custom Game](TemplateBooks.PageLabel.Custom Game)",
-            "see": "format/games.md#things-to-drag",
+            "see": "format/games.md#a-custom-game-with-a-script",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -214,7 +215,7 @@
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",
-            "note": "Only on pages where things are dragged. Editing is off in [Play](EditTab.Toolbox.DragActivity.Play)."
+            "note": "On canvas game pages. Editing is off in [Play](EditTab.Toolbox.DragActivity.Play)."
         },
         {
             "id": "game-sounds",

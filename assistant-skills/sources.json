@@ -88,6 +88,10 @@
         "src/BloomExe/Book/BookCopyrightAndLicense.cs"
     ],
     "format/games.md": [
+        "src/BloomE2E/tests/game-scripted-page-play-tab.spec.ts",
+        "src/BloomE2E/helpers/scriptedGames.ts",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/gameMarks.ts",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/multipleChoiceAuthoring.ts",
         "src/BloomBrowserUI/bookEdit/toolbox/games/interchangeableTargets.test.ts",
         "src/BloomBrowserUI/bookEdit/toolbox/games/GameTool.tsx",
         "src/BloomBrowserUI/bookEdit/js/simpleComprehensionQuiz.ts",

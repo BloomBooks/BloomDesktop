@@ -1028,6 +1028,121 @@ describe("canvases", () => {
         `<div class="bloom-canvas-element" data-draggable-id="${id}"><div class="bloom-imageContainer">${IMG}</div></div>`;
     const target = (id) => `<div data-target-of="${id}"></div>`;
     const drag = "drag-image-to-target";
+    const configured = (attributes, content = "", activity = drag) =>
+        game(activity, content).replace(
+            `data-activity="${activity}"`,
+            `data-activity="${activity}" ${attributes}`,
+        );
+    const script = 'data-game-script="play.js"';
+    const moduleFiles = {
+        "play.js":
+            'throw Error("validator executed book code"); export function declareWhatGameNeeds() {} export function startGame() {}',
+    };
+    breaks(
+        "scripted drag without a target",
+        [],
+        configured(script, thing("tool")),
+        moduleFiles,
+    );
+    breaks("missing game module", ["game/script-file"], configured(script));
+    breaks("invalid module syntax", ["game/script-file"], configured(script), {
+        "play.js": "export function {",
+    });
+    breaks("missing module export", ["game/script-file"], configured(script), {
+        "play.js": "export const startGame = () => ({});",
+    });
+    breaks(
+        "task values and per-task tries",
+        [],
+        configured(
+            script +
+                ` data-game-tasks='[{"values":{"goal":2},"allowTries":1}]' data-game-settings='{"showCheckButton":false}'`,
+        ),
+        moduleFiles,
+    );
+    breaks(
+        "bad settings JSON",
+        ["game/configuration"],
+        configured("data-game-settings='{'"),
+    );
+    breaks(
+        "string instead of a boolean",
+        ["game/configuration"],
+        configured(`data-game-settings='{"shuffleOptions":"false"}'`),
+    );
+    breaks(
+        "missing destination",
+        ["game/configuration"],
+        configured(`data-game-settings='{"goToPageWhenFinished":"missing"}'`),
+    );
+    breaks(
+        "empty task list",
+        ["game/configuration"],
+        configured(script + " data-game-tasks='[]'"),
+        moduleFiles,
+    );
+    breaks(
+        "invalid task tries",
+        ["game/configuration"],
+        configured(script + ` data-game-tasks='[{"allowTries":0}]'`),
+        moduleFiles,
+    );
+    breaks(
+        "misspelled game setting",
+        ["game/configuration"],
+        configured(`data-game-settings='{"showCheckButon":false}'`),
+    );
+    const bucket = (holds, count) =>
+        `<div data-target-of="a" data-target-holds="${holds}" data-target-count="${count}"></div>`;
+    breaks(
+        "counting pieces into a bucket",
+        [],
+        game(drag, thing("a").repeat(2) + bucket("any", "2")),
+    );
+    breaks(
+        "count above capacity",
+        ["game/targets"],
+        game(drag, thing("a") + bucket("1", "2")),
+    );
+    breaks(
+        "too few pieces across counted targets",
+        ["game/targets"],
+        game(drag, thing("a").repeat(3) + bucket("any", "2").repeat(2)),
+    );
+    breaks("game module supplied by a re-export", [], configured(script), {
+        "play.js":
+            'export { startGame, declareWhatGameNeeds } from "./game.js";',
+    });
+    breaks(
+        "task value with mixed types",
+        ["game/configuration"],
+        configured(
+            script + ` data-game-tasks='[{"values":{"pieces":[1,"word"]}}]'`,
+        ),
+        moduleFiles,
+    );
+    const choice =
+        '<div class="bloom-canvas-element game-choice game-choice-correct"><div class="bloom-imageContainer">' +
+        IMG +
+        "</div></div>";
+    breaks(
+        "two correct selections",
+        [],
+        configured(
+            'data-choice-mode="multiple"',
+            choice.repeat(2),
+            "multiple-choice",
+        ),
+    );
+    breaks(
+        "two correct radio answers",
+        ["game/right-answer"],
+        configured(
+            'data-choice-mode="single"',
+            choice.repeat(2),
+            "multiple-choice",
+        ),
+    );
     breaks(
         "a game of dragging",
         [],

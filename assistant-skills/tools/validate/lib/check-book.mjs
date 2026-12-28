@@ -1,6 +1,8 @@
 // Checks one book on disk: its HTML (check-html.mjs) and the files around it.
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { readCollection } from "../../lib/books.mjs";
 import { Findings, checkHtml, isPlaceholder } from "./check-html.mjs";
 import { parseStyle } from "./parse-html.mjs";
@@ -143,6 +145,7 @@ const languagesOfCollection = (folder) => {
 const checkMedia = (folder, book, findings) => {
     const { everything, inDataDiv, pageOf } = book;
     const listings = new Map();
+    const moduleProblems = new Map();
     /** Whether the book has this file; `relative` may name a subfolder. */
     const has = (relative) => {
         const dir = path.dirname(relative);
@@ -157,6 +160,52 @@ const checkMedia = (folder, book, findings) => {
         if (inDataDiv.has(el)) continue;
         const page = pageOf(el);
         if (!page) continue;
+        if (el === page.el && "data-game-script" in el.attrs) {
+            const file = el.attrs["data-game-script"];
+            if (
+                !file ||
+                /[\\/:]/.test(file) ||
+                file === "." ||
+                file === ".." ||
+                !has(file) ||
+                !fs
+                    .statSync(path.join(folder, file), {
+                        throwIfNoEntry: false,
+                    })
+                    ?.isFile()
+            )
+                findings.add(
+                    "game/script-file",
+                    `data-game-script must name a file beside the book HTML. Found "${file}".`,
+                    { el, page },
+                );
+            else {
+                if (!moduleProblems.has(file)) {
+                    const inspector = fileURLToPath(
+                        new URL("./inspect-game-module.mjs", import.meta.url),
+                    );
+                    moduleProblems.set(
+                        file,
+                        execFileSync(
+                            process.execPath,
+                            [
+                                "--no-warnings",
+                                "--experimental-vm-modules",
+                                inspector,
+                                path.join(folder, file),
+                            ],
+                            { encoding: "utf8", windowsHide: true },
+                        ).trim(),
+                    );
+                }
+                const problem = moduleProblems.get(file);
+                if (problem)
+                    findings.add("game/script-file", `${file}: ${problem}`, {
+                        el,
+                        page,
+                    });
+            }
+        }
         const background = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))/.exec(
             parseStyle(el.attrs.style)["background-image"] ?? "",
         );

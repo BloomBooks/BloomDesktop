@@ -412,17 +412,31 @@ export const RULES = [
 
     // --- Games -----------------------------------------------------------------------------
     {
+        id: "game/configuration",
+        severity: "warning",
+        page: "games.md",
+        rule: "Page settings are a JSON object. Tries are positive integers, switches are booleans and a destination names a page. A scripted page may supply a non-empty array of task objects with named values.",
+        why: "Malformed settings or tasks can prevent play or send readers to the wrong page.",
+    },
+    {
+        id: "game/script-file",
+        severity: "error",
+        page: "games.md",
+        rule: "A page's `data-game-script` names a JavaScript module beside the book HTML. A standalone module exports `declareWhatGameNeeds` and `startGame`.",
+        why: "Bloom imports this module when play starts.",
+    },
+    {
         id: "game/targets",
         severity: "warning",
         page: "games.md",
-        rule: "In a game with things to drag, each `data-target-of` names a `data-draggable-id` on the page, each ordinary target has a matching piece available, and the page does not have the class `draggables-need-shuffling`.",
+        rule: "Each drag target names a piece on the page. A target that holds several pieces has a positive capacity or `any`; its required count may be zero. For built-in scoring, enough matching pieces must be available and allowed to land. Remove `draggables-need-shuffling` after pairing targets.",
         why: "A target that belongs to nothing counts for nothing, so a wrong answer passes for right. With that class, Bloom joins them again at random.",
     },
     {
         id: "game/right-answer",
         severity: "warning",
         page: "games.md",
-        rule: "A page of choices has one right answer that is not empty, a quiz has at least one, and a sentence to put in order has two words or more.",
+        rule: "Single-choice pages have one right choice. Multiple-answer pages have at least one. A quiz needs a right answer with content, and a sentence to put in order needs two words or more.",
         why: "Otherwise nobody can answer it right, and the page looks as it should.",
     },
     {

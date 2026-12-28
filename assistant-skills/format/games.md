@@ -8,8 +8,8 @@ text: [adding-a-page.md](adding-a-page.md).
 **Start from Bloom's own page**, because a game has buttons, sounds and hidden parts: `node <package>/tools/pages/add-page.mjs "<book>"
 "Comprehension Quiz" --count 3 --write`. The tool fits the game to the size of the book's pages. Then fill the page as below, run the
 validator, whose `game/…` rules find what would make it impossible to win, and have Bloom finish the book. Tell the person
-to play each once, right and wrong: a game with things to drag under **Play** above its page in the Edit tab, and the others in the preview of the
-Publish tab (BloomPUB), because their pages have no such tabs. **Never send the person to the Edit tab to try a quiz**: there, a click on
+to try each outcome. For a canvas game, use **Play** above the page in the Edit tab and the BloomPUB preview in Publish.
+For a Comprehension Quiz or a legacy choice page, use the BloomPUB preview. **Never send the person to the Edit tab to try a quiz**: there, a click on
 an answer changes which answers are right, and Bloom does not say so.
 
 **Words**: the page has only boxes with `lang="z"`. Put beside each one a box in the book's language with the same `-style`
@@ -25,7 +25,8 @@ language must be chosen for publishing too: [adding-a-page.md](adding-a-page.md)
 | Page | `data-activity` | What makes an answer right |
 | --- | --- | --- |
 | Comprehension Quiz | `simple-checkbox-quiz` | the class `correct-answer` on a `.checkbox-and-textbox-choice`. One question to a page, up to six answers, one or more right. Empty ones do not show |
-| Choose Word from Image, Choose Image from Word | `simple-dom-choice` | `data-activityRole="correct-answer"` on one `.player-button`, `wrong-answer` on the others. Bloom mixes them |
+| Multiple Choice with Text or Pictures, Choose Word from Image, Choose Image from Word | `multiple-choice` | Mark each answer with `game-choice` and each right one with `game-choice-correct`. Set `data-choice-mode="multiple"` when several must be selected. Test in **Play**. |
+| Older Choose Word from Image and Choose Image from Word pages | `simple-dom-choice` | `data-activityRole="correct-answer"` on one `.player-button`, `wrong-answer` on the others. Bloom mixes them |
 | Match Word with Image, Drag Images to Targets, Words or Shadows, Drag Sound to Word, Drag Sounds to Words, Custom Game | `drag-image-to-target` | see "Things to drag" |
 | Order Words | `drag-sort-sentence` | the words of the sentence in the `.drag-item-order-sentence`, in the order in which you write them. Bloom mixes them |
 
@@ -78,6 +79,48 @@ wrong one. (The person sees them under the tabs **Correct** and **Wrong** above 
 
 **On the page** can stand `data-show-targets-during-play="false"` (no dashed boxes) and `data-show-answers-in-targets="true"` (a pale
 copy of the answer in each target).
+
+## A Custom Game with a script
+
+For counted drops, multiple rounds, score groups and choosing the script's judging mode, see [advanced games](../skills/advanced-games/SKILL.md).
+
+Use the Custom Game template when the page needs its own rule, such as remembering earlier moves. Add it with
+`node <package>/tools/pages/add-page.mjs "<book>" "Custom Game" --write`. Keep the template's canvas and result
+controls. Put the instruction and pieces on the canvas so they are visible on the Start tab and on paper.
+Give each piece the script needs a `data-game-role` on its canvas element. Its words can then change in translation.
+
+The page div's `data-game-script="activity.js"` names an **ES module beside the book's .htm file**. The player
+loads it when play starts. For a game that judges a tap immediately, set `data-game-settings='{"showCheckButton":false,"offerShowAnswer":false}'`
+on the same page. This example finishes when the reader taps a piece marked with the role "finish":
+
+```js
+export function declareWhatGameNeeds() {
+    return {
+        expectTaskValues: {},
+        canPlayWithCheckButton: false,
+        canPlayWithoutCheckButton: true,
+    };
+}
+
+export function startGame(page, host) {
+    const piece = page.querySelector('[data-game-role="finish"]');
+    function tapped(event) {
+        if (piece.contains(event.target)) host.playerAnsweredRight();
+    }
+    page.addEventListener("click", tapped, true);
+    return {
+        stopGame() {
+            page.removeEventListener("click", tapped, true);
+        },
+    };
+}
+```
+
+Keep counters and other state inside `startGame`, which runs again on replay. Capture clicks on the page because
+clicks in the editor's Play tab can stop bubbling before they reach it. Report a completed answer with
+`host.playerAnsweredRight()` or `host.playerAnsweredWrong()` so Bloom shows the result. Bloom adds the
+Play again control when the page finishes. Test the starting state, an intermediate move, the result and a second round in
+**Play** and in the **BloomPUB preview**. A validator pass alone cannot tell whether the script actually ran.
 
 ## Sounds and colors
 
